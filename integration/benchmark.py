@@ -27,7 +27,20 @@ PROFILES = {
 }
 
 
-def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None):
+def prepare_classpath(command, waits=(30, 90)):
+    # Only the untimed API build is eligible. A failed trial must invalidate its run.
+    for delay in (*waits, None):
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(result.stdout, end="", flush=True)
+        if result.returncode == 0:
+            return
+        if delay is None or "Received status code 429 from server:" not in result.stdout:
+            result.check_returncode()
+        print(f"Repository throttled this classpath build. Retrying in {delay}s.", flush=True)
+        time.sleep(delay)
+
+
+def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None, prepare=False):
     version = compiler((project / "settings.gradle.kts").read_bytes())
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "-Pkotlin.incremental=true", f"-Pcompiler={version}"]
     if engine:
@@ -36,8 +49,11 @@ def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None):
         command.append("-Pdispatch=true")
     if matrix:
         command.append(f"-Pmatrix={matrix}")
+    command.extend(f":{module}:{task}" for task in tasks)
+    if prepare:
+        return prepare_classpath(command)
     start = time.perf_counter()
-    subprocess.run([*command, *[f":{module}:{task}" for task in tasks]], check=True)
+    subprocess.run(command, check=True)
     return time.perf_counter() - start
 
 
@@ -103,7 +119,8 @@ def check_dependencies(engine, jars, *, matrix=None, allow_legacy=False):
 
 
 def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, allow_legacy=False):
-    gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch, matrix=matrix)
+    gradle(project, "api-benchmarks", "clean", "benchmarkClasspath",
+           engine=engine, dispatch=dispatch, matrix=matrix, prepare=True)
     folder = project / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
     files = [Path(p) for p in classpath.split(os.pathsep)]

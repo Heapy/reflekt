@@ -123,9 +123,13 @@ def main():
             else:
                 endpoints(project, max(RECEIVERS), annotated=suite == "discovery", pair=matrix == "receivers")
             engines = ("reflekt",) if suite == "discovery" else args.engines
+            # Gradle uses one build directory per engine. Resolve all dependencies before starting JMH.
+            classpaths = {}
             for engine in engines:
                 cp, size = prepare_api(project, engine, suite != "calls", matrix, directory)
                 report["artifacts"][f"{suite}-{engine}"] = size
+                classpaths[engine] = cp
+            for engine, cp in classpaths.items():
                 for threads in args.threads if matrix == "receivers" else [1]:
                     report["results"].extend(jmh(cp, suite, engine, threads, args.profile, directory))
                     verify_inputs(report)
