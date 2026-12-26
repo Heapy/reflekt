@@ -14,6 +14,7 @@ fun indexedReflection() {
     genericMembers()
     furtherChecks()
     accessorChecks()
+    genericMethodChecks()
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
@@ -171,4 +172,32 @@ fun accessorChecks() {
     val host = MutableExtension()
     extension.setter.call(host, "a", "z")
     check(extension.getter.call(host, "a") == "az")
+}
+
+class Enclosing(val prefix: String) {
+    inner class Message(val text: String = "default") {
+        fun show() = prefix + text
+    }
+}
+
+class Converter<T>(val source: T) {
+    fun <R : CharSequence> pair(value: R): Pair<T, R> = source to value
+}
+
+fun genericMethodChecks() {
+    val type = Enclosing.Message::class
+    val outer = Enclosing(">")
+    val ctor = type.primaryConstructor!!
+    check(ctor.parameters.first().kind == KParameter.Kind.INSTANCE)
+    val message = ctor.callBy(mapOf(ctor.parameters.first() to outer))
+    check(message.show() == ">default")
+    check(ctor.call(outer, "ok").show() == ">ok")
+    val converter = Converter(7)
+    val method = Converter::class.memberFunctions.single { it.name == "pair" }
+    val parameter = method.typeParameters.single()
+    check(parameter.name == "R")
+    check(parameter.upperBounds.single().classifier == CharSequence::class)
+    check(method.returnType.arguments[0].type!!.classifier == Converter::class.typeParameters.single())
+    check(method.returnType.arguments[1].type!!.classifier == parameter)
+    check(method.call(converter, "ok") == (7 to "ok"))
 }

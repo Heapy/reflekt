@@ -198,10 +198,9 @@ private class IndexGenerator(private val context: IrPluginContext) {
 // Metadata in DetailGenerator retains the original type parameters and projections.
 internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
     irCall(target.symbol, target.returnType.eraseTypeParameters()).apply {
-        if (target is IrConstructor) {
-            target.parentAsClass.typeParameters.forEachIndexed { index, parameter ->
-                typeArguments[index] = parameter.defaultType.eraseTypeParameters()
-            }
+        val parameters = if (target is IrConstructor) target.parentAsClass.typeParameters else target.typeParameters
+        parameters.forEachIndexed { index, parameter ->
+            typeArguments[index] = parameter.defaultType.eraseTypeParameters()
         }
     }
 

@@ -14,17 +14,25 @@ class Details internal constructor() {
 
     private val typeParameters = mutableListOf<KTypeParameter>()
 
-    fun declare(owner: KClass<*>, name: String, variance: String) {
-        typeParameters += Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
-        values["typeParameters"] = typeParameters
+    private val methodParameters = mutableListOf<KTypeParameter>()
+
+    fun declare(owner: Any, name: String, variance: String) {
+        val parameter = Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
+        if (owner is KClass<*>) {
+            typeParameters += parameter
+            values["typeParameters"] = typeParameters
+        } else methodParameters += parameter
     }
 
+    private fun typeParameter(index: Int) = if (index < typeParameters.size) typeParameters[index]
+        else methodParameters[index - typeParameters.size]
+
     fun bounds(index: Int, vararg bounds: KType) {
-        Reflection.setUpperBounds(typeParameters[index], *bounds)
+        Reflection.setUpperBounds(typeParameter(index), *bounds)
     }
 
     fun parameterType(index: Int, nullable: Boolean): KType {
-        val parameter = typeParameters[index]
+        val parameter = typeParameter(index)
         return if (nullable) Reflection.nullableTypeOf(parameter) else Reflection.typeOf(parameter)
     }
 
@@ -38,7 +46,8 @@ class Details internal constructor() {
         reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,
         invoke: (Arguments) -> Any?,
     ) {
-        val function = GeneratedFunction(reference, signature, flags.split(' ').toSet(), annotations, invoke)
+        val function = GeneratedFunction(reference, signature, flags.split(' ').toSet(), annotations, methodParameters.toList(), invoke)
+        methodParameters.clear()
         (if ("setter" in function.flags) setters else functions)[reference] = function
         if ("primary" in function.flags) values["primaryConstructor"] = reference
         last = function
@@ -70,7 +79,7 @@ private class Parameter(
 internal class GeneratedFunction(
     private val reference: KCallable<*>, private val signature: KType,
     val flags: Set<String>, private val metadata: List<Annotation>?,
-    private val invoke: (Arguments) -> Any?,
+    override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
 ) : KFunction<Any?> {
     private val inputs = mutableListOf<KParameter>()
     fun parameter(name: String?, kind: KParameter.Kind, optional: Boolean, vararg: Boolean, annotations: List<Annotation>?) {
@@ -85,7 +94,6 @@ internal class GeneratedFunction(
     override val parameters: List<KParameter> get() = inputs
     override val annotations get() = metadata ?: reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
-    override val typeParameters get() = emptyList<KTypeParameter>()
     override val visibility get() = KVisibility.PUBLIC
     override val isFinal get() = "FINAL" in flags
     override val isOpen get() = "OPEN" in flags

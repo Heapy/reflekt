@@ -64,16 +64,19 @@ internal class DetailGenerator(
                 members.lower(this, initializer, owner, null, operation, generic?.let { it::token })?.let { fact(operation, it) }
             }
             if (owner.modality != Modality.SEALED) fact("sealedSubclasses", emptyListExpression())
-            if ((tokens != null && generic == null) || owner.isInner ||
+            val genericInner = owner.isInner && (owner.typeParameters.isNotEmpty() ||
+                owner.parentClassOrNull?.let { it.typeParameters.isNotEmpty() || it.isInner } == true)
+            if ((tokens != null && generic == null) || genericInner ||
                 owner.kind !in setOf(ClassKind.CLASS, ClassKind.OBJECT, ClassKind.INTERFACE, ClassKind.ENUM_CLASS)) return@lambda
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
                 if (owner.primaryConstructor == null) fact("primaryConstructor", irNull())
-                if (owner.constructors.all { it.visibility == DescriptorVisibilities.PUBLIC }) {
-                    fact("completeConstructors", irBoolean(true))
-                }
+                var constructorsComplete = true
                 for (ctor in owner.constructors) {
-                    if (ctor.visibility == DescriptorVisibilities.PUBLIC) emit(initializer, sink, ctor, generic = generic)
+                    if (ctor.visibility != DescriptorVisibilities.PUBLIC || !emit(initializer, sink, ctor, generic = generic)) {
+                        constructorsComplete = false
+                    }
                 }
+                if (constructorsComplete) fact("completeConstructors", irBoolean(true))
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
                 fact("primaryConstructor", irNull())
                 fact("constructors", emptyListExpression())
@@ -82,12 +85,12 @@ internal class DetailGenerator(
             var propertiesComplete = true
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (fn.visibility != DescriptorVisibilities.PUBLIC || fn.typeParameters.isNotEmpty() ||
+                if (fn.visibility != DescriptorVisibilities.PUBLIC || fn.typeParameters.any { it.isReified } ||
                     fn.isSuspend || fn.parameters.any { it.kind == IrParameterKind.Context }) {
                     functionsComplete = false
                     continue
                 }
-                emit(initializer, sink, fn, generic = generic)
+                if (!emit(initializer, sink, fn, generic = generic)) functionsComplete = false
             }
             for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
                 val getter = prop.getter
@@ -98,8 +101,8 @@ internal class DetailGenerator(
                     propertiesComplete = false
                     continue
                 }
-                emit(initializer, sink, getter, prop, generic)
-                prop.setter?.let { emit(initializer, sink, it, prop, generic) }
+                if (!emit(initializer, sink, getter, prop, generic)) propertiesComplete = false
+                prop.setter?.let { if (!emit(initializer, sink, it, prop, generic)) propertiesComplete = false }
             }
             if (functionsComplete) fact("completeFunctions", irBoolean(true))
             if (propertiesComplete) fact("completeProperties", irBoolean(true))
@@ -108,6 +111,7 @@ internal class DetailGenerator(
     /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
     private inner class GenericTokens(
         private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass,
+        private val method: IrSimpleFunction? = null,
     ) {
         private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
             builtins.kClassClass.starProjectedType, type.symbol, type.symbol.starProjectedType)
@@ -123,10 +127,15 @@ internal class DetailGenerator(
         private fun variance(value: org.jetbrains.kotlin.types.Variance) =
             body.irString(value.name.removeSuffix("_VARIANCE"))
 
-        fun declare(): Boolean = with(body) {
-            val bounds = owner.typeParameters.map { p -> p.superTypes.map { token(it) ?: return false } }
-            for (p in owner.typeParameters) +invoke("declare", reference(owner), irString(p.name.asString()), variance(p.variance))
-            bounds.forEachIndexed { i, types -> +invoke("bounds", irInt(i), array("bounds", types)) }
+        fun declare(function: IrVariable? = null): Boolean = with(body) {
+            val parameters = method?.typeParameters ?: owner.typeParameters
+            val offset = if (method == null) 0 else owner.typeParameters.size
+            val bounds = parameters.map { p -> p.superTypes.map { token(it) ?: return false } }
+            for (p in parameters) {
+                val container = if (function == null) reference(owner) else irGet(function)
+                +invoke("declare", container, irString(p.name.asString()), variance(p.variance))
+            }
+            bounds.forEachIndexed { i, types -> +invoke("bounds", irInt(offset + i), array("bounds", types)) }
             true
         }
 
@@ -135,8 +144,12 @@ internal class DetailGenerator(
             val nullable = irBoolean(simple.isMarkedNullable())
             when (val classifier = simple.classifier.owner) {
                 is IrTypeParameter -> {
-                    if (classifier.parent != owner) return null
-                    invoke("parameterType", irInt(classifier.index), nullable)
+                    val index = when (classifier.parent) {
+                        owner -> classifier.index
+                        method -> owner.typeParameters.size + classifier.index
+                        else -> return null
+                    }
+                    invoke("parameterType", irInt(index), nullable)
                 }
                 is IrClass -> {
                     val projections = simple.arguments.map { arg ->
@@ -158,7 +171,7 @@ internal class DetailGenerator(
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
         generic: GenericTokens? = null,
-    ) {
+    ): Boolean {
         val flags = buildList {
             if (target is IrConstructor) {
                 add("constructor")
@@ -178,16 +191,19 @@ internal class DetailGenerator(
             if (target.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) add("extension")
         }
         val reference = if (property == null) callable(plugin, parent, target)
-            else members.property(this, parent, property) ?: return
+            else members.property(this, parent, property) ?: return false
         val functionType = builtins.functionN(target.parameters.size)
             .typeWith(target.parameters.map { it.type } + target.returnType)
-        val signature = if (generic == null) irCall(typeOf).apply { typeArguments[0] = functionType }
-            else generic.token(functionType) ?: return
+        val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty()) irTemporary(reference) else null
+        val tokens = if (function == null) generic else GenericTokens(this, sink, target.parentAsClass, target as IrSimpleFunction)
+        val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
+            else tokens.token(functionType) ?: return false
+        if (function != null && tokens?.declare(function) != true) return false
         val annotations = members.annotations(this, parent, property ?: target)
         val invoke = invoker(parent, target)
         +irCall(add).apply {
             arguments[0] = irGet(sink)
-            arguments[1] = reference
+            arguments[1] = if (function == null) reference else irGet(function)
             arguments[2] = signature
             arguments[3] = irString(flags.joinToString(" "))
             arguments[4] = annotations ?: irNull()
@@ -209,6 +225,7 @@ internal class DetailGenerator(
                 arguments[5] = metadata ?: irNull()
             }
         }
+        return true
     }
 
     private val inherited by lazy {
@@ -250,7 +267,7 @@ internal class DetailGenerator(
                             locals[expression.symbol.owner]?.let { irGet(it) } ?: expression
                     }, null
                 ) ?: p.varargElementType?.let { IrVarargImpl(startOffset, endOffset, erased, it.eraseTypeParameters(), emptyList()) }
-                if (target.parentClassOrNull?.typeParameters?.isNotEmpty() == true) {
+                if (target.typeParameters.isNotEmpty() || target.parentClassOrNull?.typeParameters?.isNotEmpty() == true) {
                     default?.remapTypes(object : AbstractTypeRemapper() {
                         override fun remapTypeOrNull(type: IrType) = type.eraseTypeParameters()
                     })

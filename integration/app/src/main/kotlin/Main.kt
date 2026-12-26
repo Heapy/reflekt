@@ -17,6 +17,7 @@ fun main() {
     check(staticReflection())
     dynamicChecks()
     genericMembers()
+    genericMethodChecks()
     callableChecks()
     compareReflection()
     checkIncrementalMembers()
