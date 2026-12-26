@@ -44,6 +44,7 @@ suspend fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val expected = System.getProperty("expectIndexed").toBoolean()
     compareAccessorHandles(expected)
+    compareMethodHandles(expected)
     val public = PublicApi::class.java.asLite
     val instance = PublicApi(2)
     var calls = 0

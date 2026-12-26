@@ -4,6 +4,9 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.lite.*
+import java.lang.invoke.MethodType
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
@@ -29,25 +32,38 @@ public fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflec
         .firstOrNull { it.name == field.name } ?: field.originalProperty
 }
 
-public fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
+private fun descriptor(result: Class<*>, arguments: Array<Class<*>>) =
+    MethodType.methodType(result, arguments.toList()).toMethodDescriptorString()
+
+private fun Method.signature() = name + descriptor(returnType, parameterTypes)
+
+private val LiteFunction<*>.indexedSignature: String?
+    get() = ((this as? FunctionAdapter<*>)?.original as? CallableReference)?.signature
+
+public fun liteFunctionFromMethod(method: Method): LiteFunction<*>? {
+    // A real @JvmSynthetic declaration has metadata. An erased bridge does not.
+    if (method.isBridge) return null
     val owner = method.declaringClass
-    if (java.lang.reflect.Modifier.isStatic(method.modifiers)) {
-        if (indexedFacade(owner) == null) return method.originalFunction
-        return litePackage(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
-            ?: method.originalFunction
+    val signature = method.signature()
+    val members = when {
+        !Modifier.isStatic(method.modifiers) -> liteClass(owner).members
+        indexedFacade(owner) != null -> litePackage(owner).members
+        // @JvmStatic points at a companion method with the same descriptor but another owner.
+        else -> return method.originalFunction?.takeIf { it.originalMethod?.signature() == signature }
     }
-    if (indexedEntry(owner.kotlin) == null) return method.originalFunction
-    return liteClass(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
-        ?: method.originalFunction
+    for (member in members) {
+        if (member !is LiteFunction<*>) continue
+        val candidate = member.indexedSignature
+        if (candidate == signature || (candidate == null && liteJavaMethod(member) == method)) return member
+    }
+    return null
 }
 
 public fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
     if (indexedEntry(ctor.declaringClass.kotlin) == null) return ctor.originalFunction
-    val signature = "<init>" + java.lang.invoke.MethodType.methodType(Void.TYPE, ctor.parameterTypes.toList())
-        .toMethodDescriptorString()
-    return liteClass(ctor.declaringClass).constructors.firstOrNull {
-        ((it as? FunctionAdapter<*>)?.original as? CallableReference)?.signature == signature
-    } ?: ctor.originalFunction
+    val signature = "<init>" + descriptor(Void.TYPE, ctor.parameterTypes)
+    return liteClass(ctor.declaringClass).constructors.firstOrNull { it.indexedSignature == signature }
+        ?: ctor.originalFunction
 }
 
 public fun <T> liteJava(type: LiteClass<T>): Class<T> =
@@ -63,6 +79,9 @@ private fun LiteCallable<*>.nativeCallable(): LiteCallable<*>? {
         it.name == name && (it is LiteFunction<*>) == (this is LiteFunction<*>)
     }
     if (candidates.size <= 1) return candidates.singleOrNull()
+    if (this is LiteFunction<*> && name != "<init>") indexedSignature?.let { signature ->
+        return candidates.singleOrNull { (it as? LiteFunction<*>)?.originalMethod?.signature() == signature }
+    }
     val signature = parameters.map { (it.type.classifier as? LiteClass<*>)?.qualifiedName }
     return candidates.singleOrNull { candidate ->
         candidate.parameters.map { (it.type.classifier as? LiteClass<*>)?.qualifiedName } == signature
