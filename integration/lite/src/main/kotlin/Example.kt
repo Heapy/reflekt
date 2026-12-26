@@ -29,6 +29,8 @@ data class Item(val name: String, var count: Int = 3) {
 class PublicApi(val number: Int) {
     fun plus(delta: Int = 7) = number + delta
     fun greet(who: String? = "guest") = who ?: "explicit null"
+    fun echo(value: Int) = value
+    fun echo(value: String) = value
 }
 
 fun literal() = Item::class.java.asLite.isData
@@ -40,6 +42,11 @@ suspend fun main() {
     val expected = System.getProperty("expectIndexed").toBoolean()
     val public = PublicApi::class.java.asLite
     val instance = PublicApi(2)
+    check(runCatching { public.members.single { it.name == "missing" } }.exceptionOrNull() is NoSuchElementException)
+    check(runCatching { public.members.single { it.name == "echo" } }.exceptionOrNull() is IllegalArgumentException)
+    var visited = 0
+    public.members.single { visited++; it.name == "number" }
+    check(visited == public.members.size)
     val greet = public.members.single { it.name == "greet" }
     val (receiver, who) = greet.parameters
     val args = mapOf(who to null, receiver to instance)

@@ -23,6 +23,14 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
     private fun helper(name: String) = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))).single()
 
+    fun singleMember(call: IrCall, type: IrExpression, name: String, lite: Boolean, scope: IrSymbol): IrExpression {
+        val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
+        return builder.irCall(helper(if (lite) "liteSingleMember" else "indexedSingleMember"), call.type).apply {
+            arguments[0] = type
+            arguments[1] = builder.irString(name)
+        }
+    }
+
     fun lower(call: IrCall, scope: IrSymbol): IrExpression {
         val target = call.symbol.owner
         val fqName = target.fqNameWhenAvailable?.asString() ?: return call

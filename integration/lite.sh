@@ -15,7 +15,7 @@ done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
 grep -q 'getLiteKClass' "$folder/lite-false.bytecode"
 grep -A3 'boolean literal()' "$folder/lite-true.bytecode" | grep -q 'iconst_1'
-for entry in liteClass liteCallSuspend litePackage liteFunctionFromMethod liteFunctionFromConstructor litePropertyFromField; do
+for entry in liteClass liteSingleMember liteCallSuspend litePackage liteFunctionFromMethod liteFunctionFromConstructor litePropertyFromField; do
     grep -q "io/heapy/reflekt/.*$entry:" "$folder/lite-true.bytecode"
 done
 if grep -E 'kotlinx/reflect/lite/(jvm/JvmClassMappingKt|jvm/ReflectJvmMapping|full/KClasses|full/KCallables)' "$folder/lite-true.bytecode"; then exit 1; fi

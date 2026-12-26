@@ -17,6 +17,12 @@ class Details internal constructor() {
     internal val publicLists = ConcurrentHashMap<String, List<KCallable<*>>>(2)
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    internal val byName by lazy {
+        if ("completeFunctions" !in values || "completeProperties" !in values) emptyMap()
+        else uniqueNames(functions.values, { it.name }) { fn ->
+            if ("constructor" in fn.flags) null else expose(fn.reference).takeUnless(::hasAccessGrant)
+        }
+    }
 
     fun put(name: String, value: Any?) { values[name] = value }
 

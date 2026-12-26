@@ -24,4 +24,6 @@ grep -F 'Reflekt compilation report:' "$folder/REPORT.log"
 grep -E 'Unsupported.kt.*Reflekt REPORT: javaMethod' "$folder/REPORT.log"
 if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"
-if grep -Fq 'Reflekt STRICT: isFinal' "$folder/STRICT.log"; then exit 1; fi
+# A literal class flag folds directly. A dynamic function flag in the differential suite uses the index.
+if grep -Eq 'Unsupported\.kt.*Reflekt STRICT: isFinal' "$folder/STRICT.log"; then exit 1; fi
+grep -E 'Scenarios\.kt.*Reflekt STRICT: isFinal \(indexed operation' "$folder/STRICT.log"

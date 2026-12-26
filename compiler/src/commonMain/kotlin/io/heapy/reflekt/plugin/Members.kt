@@ -58,6 +58,7 @@ internal class Members(private val plugin: IrPluginContext) {
         call: IrCall?,
         operation: String,
         genericToken: ((IrType) -> IrExpression?)? = null,
+        singleName: String? = null,
     ): IrExpression? = with(builder) {
         fun reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
             plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
@@ -148,6 +149,7 @@ internal class Members(private val plugin: IrPluginContext) {
         if (combined || operation.endsWith("Properties")) {
             for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
                 if (declared && prop.isFakeOverride) continue
+                if (singleName != null && prop.name.asString() != singleName) continue
                 val getter = prop.getter ?: return null
                 val hasReceiver = getter.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }
                 if (!combined && hasReceiver != extension) continue
@@ -160,6 +162,7 @@ internal class Members(private val plugin: IrPluginContext) {
             val includeAll = combined || operation == "functions" || operation == "declaredFunctions"
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || (declared && fn.isFakeOverride)) continue
+                if (singleName != null && fn.name.asString() != singleName) continue
                 if (fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
                 if (!includeAll && fn.parameters.any { it.kind == IrParameterKind.ExtensionReceiver } != extension) continue
                 if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend ||
@@ -167,7 +170,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 values += callable(plugin, parent, fn)
             }
         }
-        collection(call, values)
+        if (singleName == null) collection(call, values) else values.singleOrNull()
     }
 
     fun annotations(builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer): IrExpression? = with(builder) {

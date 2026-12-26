@@ -36,6 +36,9 @@ internal class ReflectionLowering(
     val coverage = Coverage(configuration)
 
     override fun visitCall(expression: IrCall): IrExpression {
+        if (rewriteStandard && expression.symbol.owner.name.asString() == "single") {
+            singleMember(expression)?.let { return it }
+        }
         if (rewriteStandard) liteLiteral(expression)?.let { literal ->
             val direct = fold(expression, literal)
             if (direct !== expression) {
@@ -65,7 +68,45 @@ internal class ReflectionLowering(
         return literal
     }
 
-    private fun fold(expression: IrCall, lite: IrClassReference? = null): IrExpression {
+    // Fuse only the exact, side-effect-free predicate { it.name == "constant" }.
+    private fun singleMember(call: IrCall): IrExpression? {
+        if (call.symbol.owner.fqNameWhenAvailable?.asString() != "kotlin.collections.single" ||
+            call.arguments.size != 2) return null
+        val access = call.arguments[0] as? IrCall ?: return null
+        val property = access.symbol.owner.correspondingPropertySymbol?.owner ?: return null
+        if (property.name.asString() != "members") return null
+        val type = access.arguments.singleOrNull() ?: return null
+        val lite = when (type.type.classOrNull?.owner?.fqNameWhenAvailable?.asString()) {
+            "kotlin.reflect.KClass" -> false
+            "kotlinx.reflect.lite.KClass" -> true
+            else -> return null
+        }
+        val api = if (lite) "kotlinx.reflect.lite." else "kotlin.reflect."
+        if (property.fqNameWhenAvailable?.asString()?.startsWith(api) != true) return null
+        val lambda = (call.arguments[1] as? IrFunctionExpression)?.function ?: return null
+        val result = (lambda.body as? IrBlockBody)?.statements?.singleOrNull() as? IrReturn ?: return null
+        if (result.returnTargetSymbol != lambda.symbol) return null
+        val comparison = result.value as? IrCall ?: return null
+        if (comparison.symbol != context.irBuiltIns.eqeqSymbol) return null
+        val constant = comparison.arguments.filterIsInstance<IrConst>().singleOrNull()?.value as? String ?: return null
+        val read = comparison.arguments.filterIsInstance<IrCall>().singleOrNull() ?: return null
+        val name = read.symbol.owner.correspondingPropertySymbol?.owner ?: return null
+        if (name.fqNameWhenAvailable?.asString() != "${api}KCallable.name") return null
+        val parameter = read.arguments.singleOrNull() as? IrGetValue ?: return null
+        if (parameter.symbol != lambda.parameters.singleOrNull()?.symbol) return null
+        val scope = currentScope?.scope?.scopeOwnerSymbol ?: return null
+        if (type is IrClassReference && !lite) {
+            val direct = fold(access, singleName = constant)
+            if (direct === access) return null
+            coverage.record(currentFile, access, direct, direct)
+            return direct
+        }
+        val rewritten = dynamic.singleMember(call, type.transform(this, null), constant, lite, scope)
+        coverage.record(currentFile, access, access, rewritten)
+        return rewritten
+    }
+
+    private fun fold(expression: IrCall, lite: IrClassReference? = null, singleName: String? = null): IrExpression {
         val receiver = lite ?: expression.arguments.firstOrNull()
         if (receiver !is IrClassReference && receiver !is IrGetObjectValue) return expression
         val callee = expression.symbol.owner
@@ -113,7 +154,7 @@ internal class ReflectionLowering(
                 }
                 operation in Members.operations -> {
                     val parent = currentDeclarationParent ?: return expression
-                    members.lower(this, parent, type, expression, operation!!)
+                    members.lower(this, parent, type, expression, operation!!, singleName = singleName)
                 }
                 literal != null && (lite != null || callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass") ->
                     when (callee.correspondingPropertySymbol?.owner?.name?.asString()) {

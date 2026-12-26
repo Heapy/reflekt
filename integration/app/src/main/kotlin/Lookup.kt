@@ -22,9 +22,31 @@ interface FactoryTest
 class Overloaded private constructor(val label: String, val size: Int) : FactoryTest {
     constructor(label: String) : this(label, 0)
     constructor(size: Number) : this("number", size.toInt())
+    fun echo(a: String) = a
+    fun echo(a: Int) = a
 }
 
 private inline fun <reified T : Any, reified F : Function<T>> typedFactory(): F = Reflekt.constructor<T, F>()
+
+fun literalMember() = PublicApi::class.members.single { it.name == "plus" }
+fun dynamicMember(type: KClass<*>) = type.members.single { it.name == "plus" }
+fun dynamicProperty(type: KClass<*>) = type.members.single { "number" == it.name }
+
+private fun checkNames(type: KClass<*>) {
+    val value = PublicApi(9)
+    check(literalMember().call(value, 3) == 12 && dynamicMember(type).call(value, 4) == 13)
+    check(dynamicProperty(type).call(value) == 9)
+    check(runCatching { type.members.single { it.name == "missing" } }.exceptionOrNull() is NoSuchElementException)
+    val overloaded: KClass<*> = Overloaded::class
+    check(runCatching { overloaded.members.single { it.name == "echo" } }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { Overloaded::class.members.single { it.name == "echo" } }.exceptionOrNull() is IllegalArgumentException)
+    var calls = 0
+    fun next(): KClass<*> { calls++; return type }
+    check(next().members.single { it.name == "plus" } == literalMember() && calls == 1)
+    var tested = 0
+    type.members.single { tested++; it.name == "plus" }
+    check(tested == type.members.size)
+}
 
 @Suppress("UNCHECKED_CAST")
 fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
@@ -62,6 +84,7 @@ fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
             val (otherMembers, otherConstructors) = result.get()
             check(otherMembers === members && otherConstructors === constructors)
         }
+        checkNames(public)
         check(runCatching { (members as MutableCollection<KCallable<*>>).clear() }.isFailure)
         check(runCatching { (constructors as MutableCollection<KFunction<PublicApi>>).clear() }.isFailure)
         check(public.declaredMemberProperties.single().name == "number")

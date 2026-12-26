@@ -3,6 +3,24 @@ package io.heapy.reflekt
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
+// Null also marks an overloaded name. Only a single unambiguous public handle can skip single().
+internal inline fun <T, R : Any> uniqueNames(
+    items: Collection<T>, name: (T) -> String, share: (T) -> R?,
+): Map<String, R?> {
+    val result = HashMap<String, R?>(items.size)
+    for (item in items) {
+        val key = name(item)
+        result[key] = if (key in result) null else share(item)
+    }
+    return result
+}
+
+@Suppress("UNCHECKED_CAST")
+fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> {
+    catalog.types[type]?.details?.byName?.get(name)?.let { return it }
+    return (indexedClassValue(type, "members") as Collection<KCallable<*>>).single { it.name == name }
+}
+
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 fun indexedClassValue(type: KClass<*>, operation: String): Any? {
     val entry = catalog.types[type]

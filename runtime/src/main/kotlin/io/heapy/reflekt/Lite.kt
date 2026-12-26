@@ -88,6 +88,11 @@ fun <T : Any> litePrimary(type: LiteClass<T>): LiteFunction<T>? =
 fun liteCompanion(type: kotlinx.reflect.lite.KDeclarationContainer): LiteClass<*>? =
     if (type is IndexedClass<*>) type.nestedClasses.firstOrNull { it.isCompanion } else type.originalCompanion
 
+fun liteSingleMember(type: LiteClass<*>, name: String): LiteCallable<*> {
+    if (type is IndexedClass<*>) type.byName[name]?.let { return it }
+    return type.members.single { it.name == name }
+}
+
 suspend fun <R> liteCallSuspend(value: LiteCallable<R>, vararg args: Any?): R =
     if (value is CallableAdapter<R>) indexedCallSuspend(value.original, *args) else value.originalSuspend(*args)
 
@@ -102,6 +107,10 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     private val details get() = entry.details
     @Volatile private var publicConstructors: List<LiteFunction<T>>? = null
     @Volatile private var publicMembers: List<LiteCallable<*>>? = null
+    val byName by lazy {
+        val all = members
+        if (publicMembers == null) emptyMap() else uniqueNames(all, { it.name }) { it }
+    }
     private val native get() = source.java.originalClass
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName
