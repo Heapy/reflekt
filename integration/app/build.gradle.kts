@@ -26,3 +26,16 @@ tasks.register<JavaExec>("closedRun") {
     classpath = files(tasks.named("compileReflektBootstrap")) + sourceSets.main.get().runtimeClasspath
     mainClass = "ReflektBootstrap"
 }
+
+tasks.register<JavaExec>("examples") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "examples.ExamplesKt"
+}
+
+// Use exactly the same application classes for R8, Native Image and the JVM smoke test.
+tasks.register<Sync>("closedClasspath") {
+    from(tasks.named("compileReflektBootstrap"))
+    from(tasks.jar)
+    from(configurations.runtimeClasspath)
+    into(layout.buildDirectory.dir("closed"))
+}

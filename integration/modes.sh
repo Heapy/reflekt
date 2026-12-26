@@ -5,7 +5,7 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 mkdir -p "$folder"
-cp -R integration/. "$folder/"
+tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
 file=$folder/scenarios/Unsupported.kt
 trap 'rm -f "$file"' EXIT
 cat > "$file" <<'KOTLIN'

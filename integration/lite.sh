@@ -5,7 +5,7 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 mkdir -p "$folder"
-cp -R integration/. "$folder/"
+tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
 for rewrite in false true; do
     log=$folder/lite-$rewrite.log
     ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" --console=plain :lite:run >"$log" 2>&1 || { cat "$log"; exit 1; }

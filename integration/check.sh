@@ -5,7 +5,7 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 mkdir -p "$folder"
-cp -R integration/. "$folder/"
+tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
 file=$folder/app/src/main/kotlin/Added.kt
 library=$folder/lib/src/main/kotlin/Extra.kt
 trap 'rm -f "$file" "$library"' EXIT
@@ -16,10 +16,10 @@ run() {
 }
 payload=null
 expected=local,remote
-./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :app:withoutReflect :app:closedRun > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
-run :regression:run
+run :regression:run :regression-consumer:run
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
 expected=added,local,remote
 run

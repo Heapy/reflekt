@@ -6,7 +6,15 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            tasks: :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest :consumer:linuxX64Test
+          - runner: macos-15
+            tasks: :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -16,4 +24,4 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew build publishAllPublicationsToFixtureRepository
-      - run: ./gradlew -p portable :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest :consumer:linuxX64Test --continue
+      - run: ./gradlew -p portable ${{ matrix.tasks }} --continue

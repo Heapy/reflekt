@@ -8,7 +8,7 @@ import time
 
 root = Path(__file__).resolve().parents[1]
 folder = root / "build" / "benchmark"
-shutil.copytree(root / "integration", folder, dirs_exist_ok=True)
+shutil.copytree(root / "integration", folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin"))
 module = folder / "benchmarks"
 smoke = "--smoke" in sys.argv
 
