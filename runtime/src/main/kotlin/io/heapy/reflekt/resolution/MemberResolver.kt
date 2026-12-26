@@ -48,10 +48,12 @@ internal class MemberResolver(val metadata: ClassMetadata) {
     }
 
     fun select(operation: ClassOperation, kind: MemberKind): List<KCallable<*>>? {
-        if (!metadata.completeness.covers(kind)) return null
+        val statics = operation == ClassOperation.STATIC_FUNCTIONS || operation == ClassOperation.STATIC_PROPERTIES
+        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(kind)) return null
         return selections.getOrPut(operation) {
             Selection.from(metadata) { fn ->
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
+                    (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
                     (operation.extensions == null || operation.extensions == fn.flags.isExtension) &&
                     when (kind) {
                         MemberKind.MEMBERS -> true

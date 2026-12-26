@@ -26,6 +26,7 @@ internal fun IrFunction.modifierBits(property: IrProperty?): Int {
             Modality.FINAL -> Flag.FINAL
             Modality.SEALED -> error("A function cannot be sealed")
         }
+        if (parent is IrClass && dispatchReceiverParameter == null) bits = bits or Flag.STATIC
         if (!isFakeOverride) bits = bits or Flag.DECLARED
         if (isOperator) bits = bits or Flag.OPERATOR
         if (isInfix) bits = bits or Flag.INFIX

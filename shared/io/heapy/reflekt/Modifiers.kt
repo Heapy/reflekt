@@ -38,6 +38,7 @@ internal value class FunctionModifiers(val bits: Int) {
     val isConstructor get() = has(CONSTRUCTOR)
     val isPrimary get() = has(PRIMARY)
     val isDeclared get() = has(DECLARED)
+    val isStatic get() = has(STATIC)
     val isSetter get() = has(SETTER)
     val isExtension get() = has(EXTENSION)
     val isSuspend get() = has(SUSPEND)
@@ -70,6 +71,7 @@ internal value class FunctionModifiers(val bits: Int) {
         const val EXTERNAL = 1 shl 14
         const val LATEINIT = 1 shl 15
         const val CONST = 1 shl 16
+        const val STATIC = 1 shl 17
     }
 }
 

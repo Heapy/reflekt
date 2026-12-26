@@ -1,14 +1,19 @@
 package io.heapy.reflekt.access
 
 import io.heapy.reflekt.indexedGetter1
+import io.heapy.reflekt.ProtectedEnumMethod
 import io.heapy.reflekt.indexedSetter1
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
-internal class AccessGrant {
+internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null) {
     @Volatile var enabled = false
+        set(value) {
+            if (value) inherited?.checkAccess()
+            field = value
+        }
 
     fun check(function: GeneratedFunction) {
         if (!enabled && (function.visibility == KVisibility.PRIVATE || function.visibility == KVisibility.PROTECTED)) {
@@ -29,7 +34,7 @@ private interface AccessControlled {
 }
 
 private class CheckedFunction(
-    private val target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(),
+    private val target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
 ) : KFunction<Any?> by target, AccessControlled {
     override val identity get() = target.reference
     override fun equals(other: Any?) = sameDeclaration(other)

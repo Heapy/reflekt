@@ -5,6 +5,13 @@ import kotlin.reflect.full.instanceParameter
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.jvm.isAccessible
+import kotlin.reflect.full.declaredMembers
+import kotlin.reflect.full.functions
+import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.staticFunctions
+import kotlin.reflect.full.staticProperties
+
+enum class Shade { LIGHT, DARK }
 
 class Contract(val id: Int) {
     var count = id
@@ -18,6 +25,22 @@ class Contract(val id: Int) {
 
 /** Reflective selection must finish before call arguments are evaluated. */
 fun compareContracts(source: KClass<Contract>) {
+    fun statics(owner: KClass<*>) =
+        owner.staticFunctions.map { it.name }.sorted() to owner.staticProperties.map { it.name }.sorted()
+    println("case statics " + listOf(statics(source), statics(Shade::class)))
+    val enum = Shade::class
+    val values = enum.staticFunctions.single { it.name == "values" }
+    val valueOf = enum.staticFunctions.single { it.name == "valueOf" }
+    val entries = enum.staticProperties.single { it.name == "entries" }
+    println("case enum " + listOf((values.call() as Array<*>).toList(), valueOf.call("DARK"),
+        valueOf.parameters.map { it.name }))
+    // Kotlin 2.4.21 Full treats the static getter as an instance method. Assert its exact result separately.
+    println("enum entries " + runCatching { entries.call() }.fold({ it.toString() }, { it::class.simpleName }))
+    println("case enumMembers " + listOf(enum.members, enum.declaredMembers, enum.functions,
+        enum.memberFunctions, enum.memberProperties).map { collection -> collection.map { it.name }.sorted() })
+    val cleanup = enum.members.single { it.name == "finalize" }
+    val restricted = runCatching { cleanup.isAccessible = true }
+    println("case enumProtected " + listOf(restricted.exceptionOrNull()?.let { it::class.simpleName }, cleanup.isAccessible))
     val first = source.memberProperties.single { it.name == "count" }
     val second = source.memberProperties.single { it.name == "count" }
     val hidden = source.declaredMemberFunctions.single { it.name == "hidden" }

@@ -67,6 +67,7 @@ internal value class Completeness(val bits: Int = 0) {
     val companion get() = has(COMPANION)
     val functions get() = has(FUNCTIONS)
     val properties get() = has(PROPERTIES)
+    val statics get() = has(STATICS)
     val members get() = functions && properties
     fun covers(selection: MemberKind) = when (selection) {
         MemberKind.MEMBERS -> members
@@ -82,5 +83,6 @@ internal value class Completeness(val bits: Int = 0) {
         const val COMPANION = 1 shl 2
         const val FUNCTIONS = 1 shl 3
         const val PROPERTIES = 1 shl 4
+        const val STATICS = 1 shl 5
     }
 }

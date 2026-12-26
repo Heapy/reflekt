@@ -6,6 +6,7 @@ import kotlin.reflect.KVariance
 import org.jetbrains.kotlin.types.Variance
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Completeness
+import io.heapy.reflekt.FunctionModifiers
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.*
@@ -97,11 +98,12 @@ internal class MetadataGenerator(
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
                 markComplete(sink, Completeness.PRIMARY or Completeness.CONSTRUCTORS)
             }
+            if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
             var functionsComplete = true
             var propertiesComplete = true
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (!canGenerateInvoker(fn) || fn.typeParameters.any { it.isReified } ||
+                if (!canGenerateInvoker(fn) && !fn.isInheritedEnumMethod() || fn.typeParameters.any { it.isReified } ||
                     fn.parameters.any { it.kind == IrParameterKind.Context }) {
                     functionsComplete = false
                     continue
@@ -126,6 +128,18 @@ internal class MetadataGenerator(
             val properties = if (propertiesComplete) Completeness.PROPERTIES else 0
             markComplete(sink, functions or properties)
         }
+
+    private fun IrBlockBodyBuilder.emitEnumStatics(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
+        val functions = owner.declarations.filterIsInstance<IrSimpleFunction>().filter {
+            it.dispatchReceiverParameter == null && it.name.asString() in setOf("values", "valueOf")
+        }
+        val entries = owner.declarations.filterIsInstance<IrProperty>().singleOrNull {
+            it.getter?.dispatchReceiverParameter == null && it.name.asString() == "entries"
+        } ?: return
+        val getter = entries.getter ?: return
+        if (functions.size != 2 || !functions.all { emit(initializer, sink, it) }) return
+        if (emit(initializer, sink, getter, entries)) markComplete(sink, Completeness.STATICS)
+    }
 
     /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
     private inner class GenericTokens(
@@ -196,12 +210,13 @@ internal class MetadataGenerator(
     ): Boolean {
         val defaults = target.analyzeDefaults()
         if (defaults == DefaultArguments.Unavailable) return false
-        val flags = target.modifierBits(property)
+        val inheritedEnum = target.isInheritedEnumMethod()
+        val flags = if (inheritedEnum) FunctionModifiers.PROTECTED or FunctionModifiers.FINAL else target.modifierBits(property)
         val inheritedAny = target is IrSimpleFunction && target.isFakeOverride &&
             target.overriddenSymbols.singleOrNull()?.owner?.parentClassOrNull?.symbol == builtins.anyClass &&
             target.name.asString() in setOf("equals", "hashCode", "toString") && target.annotations.isEmpty()
         val reference = when {
-            inheritedAny -> null
+            inheritedAny || inheritedEnum -> null
             property == null -> callable(plugin, parent, target)
             else -> members.property(this, parent, property) ?: return false
         }
@@ -216,8 +231,8 @@ internal class MetadataGenerator(
         val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
             else tokens.token(functionType) ?: return false
         if (function != null && tokens?.declare(function) != true) return false
-        if (inheritedAny) {
-            +irCall(details.method("addAnyMethod")).apply {
+        if (inheritedAny || inheritedEnum) {
+            +irCall(details.method("addInheritedMethod")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = irString(target.name.asString())
                 arguments[2] = signature

@@ -32,6 +32,7 @@ reflekt {
 | Surface | Scenario | Executable contract |
 |---|---|---|
 | Kotlin classes | Literal folding, dynamic flags, visibility, objects, companions, constructors, members, nested classes, sealed subclasses, type parameters and supertypes | [Static paths](../integration/app/src/main/kotlin/FastPath.kt), [dynamic paths](../integration/app/src/main/kotlin/Dynamic.kt) |
+| Kotlin enums | Static selection and invocation, inherited methods and access restrictions in java.base. Full 2.4.21 throws when calling the entries getter. The probe must return the enum entries on both versions. | [Oracle and probe](../integration/scenarios/Contracts.kt), [version-specific assertion](../integration/compare.sh) |
 | Class relations | Casts, subclass checks, generic substitution, projections, nullability and star bounds | [Differential cases](../integration/scenarios/Scenarios.kt), [generated cases](../integration/generate.py) |
 | Callables | Arguments, defaults, varargs, property accessors, delegates, bound and inherited references, parameter metadata and suspend dispatch | [Dynamic paths](../integration/app/src/main/kotlin/Dynamic.kt), [Full reference](../integration/compare.sh) |
 | Member lookup | Missing and overloaded names, inaccessible results, left-to-right evaluation, argument count and repeated lookup | [Contracts](../integration/scenarios/Contracts.kt), [access isolation](../integration/app/src/main/kotlin/Lookup.kt) |

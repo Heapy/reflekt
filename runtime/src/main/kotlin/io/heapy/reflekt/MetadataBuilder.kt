@@ -127,7 +127,7 @@ class MetadataBuilder internal constructor() {
         }
     }
 
-    fun addAnyMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)
+    fun addInheritedMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)
 
     fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
 

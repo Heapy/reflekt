@@ -16,6 +16,7 @@ for pass in "${@:2}"; do
         --console=plain :probe:run :lite:run :app:withoutReflect > "$log" 2>&1 || { tail -80 "$log"; exit 1; }
     diff -u "$folder/oracle.txt" <(grep '^case ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")
+    grep -Fxq 'enum entries [LIGHT, DARK]' "$log"
     grep -Fxq 'Static reflection OK' "$log"
     javap -p -c "$folder/app/build/classes/kotlin/main/demo/LookupKt.class" > "$folder/no-$pass.txt"
     case "$pass" in

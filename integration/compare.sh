@@ -14,11 +14,21 @@ for module in oracle probe; do
 done
 test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
 test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
+grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
+if [[ $version == 2.4.21 ]]; then
+    grep -Fxq 'enum entries ArrayIndexOutOfBoundsException' "$folder/oracle.log"
+else
+    grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/oracle.log"
+fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
 grep -q '^case evaluation ' "$folder/oracle.txt"
 javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
+    exit 1
+fi
+if grep -aFl 'access$clone' "$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class; then
+    echo "The JDK cannot host generated accessors for Enum.clone" >&2
     exit 1
 fi
 echo "Differential tests passed on $version"

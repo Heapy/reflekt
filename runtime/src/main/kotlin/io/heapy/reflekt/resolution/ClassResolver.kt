@@ -1,6 +1,8 @@
 package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.ClassModifiers
+import io.heapy.reflekt.MemberKind
 import io.heapy.reflekt.TypeEntry
 import io.heapy.reflekt.lookup
 import kotlin.reflect.KVisibility
@@ -12,7 +14,11 @@ internal fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
     operation.selection?.let { return members.select(operation, it) ?: Unavailable }
     return when (operation) {
-        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> emptyList<Nothing>()
+        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> {
+            if (!has(ClassModifiers.ENUM)) return emptyList<Nothing>()
+            val kind = if (operation == ClassOperation.STATIC_FUNCTIONS) MemberKind.FUNCTIONS else MemberKind.PROPERTIES
+            members.select(operation, kind) ?: Unavailable
+        }
         ClassOperation.VISIBILITY -> KVisibility.PUBLIC
         ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
         ClassOperation.COMPANION_OBJECT_INSTANCE -> {
