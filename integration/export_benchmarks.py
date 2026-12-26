@@ -1,6 +1,8 @@
 """Refresh the public performance page from verified standard GitHub Actions runs."""
 import argparse
 import json
+from math import sqrt
+from statistics import mean, stdev
 from pathlib import Path
 import re
 import subprocess
@@ -73,25 +75,21 @@ def snapshot(folder, suite, metadata):
                     or benchmark["measurementTime"] != "1 s" or benchmark["mode"] != "avgt"
                     or benchmark["jvmArgs"] != JAVA[1:] or benchmark["jmhVersion"] != "1.37"):
                 raise ValueError(f"Unexpected JMH settings or score for {key}")
+            # A fork is the independent unit. The six iterations share one JVM and JIT profile.
+            fork_means = [mean(fork) for fork in samples]
+            measurements[key]["forkCI95"] = 4.302652729911275 * stdev(fork_means) / sqrt(3)
             measurements[key]["samples"] = samples
-    return {**info, "warm": raw["warm"], "cold": raw["cold"]}
+    return {**info, "warm": raw["warm"], "cold": raw["cold"], "artifacts": raw["artifacts"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", type=int, help="Single comparison run for every workload")
-    for name in ("api", "dispatch", "scale"):
-        parser.add_argument("--" + name, type=int, help="GitHub Actions run ID")
+    parser.add_argument("--run", type=int, required=True, help="Single comparison run for every workload")
     args = parser.parse_args()
-    runs = {"api": args.api, "dispatch": args.dispatch, "scale": args.scale}
-    if args.run and not any(runs.values()):
-        runs = dict.fromkeys(runs, args.run)
-    elif args.run or not all(runs.values()):
-        parser.error("Pass either --run or all three of --api, --dispatch and --scale")
     with tempfile.TemporaryDirectory() as directory:
-        data = {key: download(run, "all" if key == "api" else key, Path(directory) / key)
-                for key, run in runs.items()}
-    if args.run and len({(d["cpu"], d["platform"], d["java"], d["revision"]) for d in data.values()}) != 1:
+        data = {key: download(args.run, "all" if key == "api" else key, Path(directory) / key)
+                for key in ("api", "dispatch", "scale")}
+    if len({(d["cpu"], d["platform"], d["java"], d["revision"]) for d in data.values()}) != 1:
         raise ValueError("Comparison artifacts must use the same host configuration and revision")
     values = json.dumps(data, separators=(",", ":"), allow_nan=False)
     TARGET.write_text("const measurements = " + values + "\n")

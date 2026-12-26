@@ -72,7 +72,7 @@ function warmView(data) {
   const max = Math.max(...engines.map(([id]) => warm[id][key][metric]), 0.01)
   const num = n => time ? format(n) : n < 0.01 ? '≈ 0' : format(n, 1)
   const unit = time ? 'ns/op' : 'B/op'
-  $('units').textContent = time ? 'Mean ± 99.9% CI, ns/op · Lower is faster' : 'Bytes allocated per operation · Lower is better'
+  $('units').textContent = time ? 'Mean ± 95% fork CI, ns/op · Lower is faster' : 'Bytes allocated per operation · Lower is better'
   $('machine').textContent = cpu
   $('operation-note').textContent = operations[key][1]
   $('chart').setAttribute('aria-label', operations[key][0] + ', ' + unit)
@@ -86,8 +86,8 @@ function warmView(data) {
     fill.style.width = (score < 0.01 ? 0 : score / max * 100) + '%'
     track.append(fill)
     const value = el('span', num(score), 'number')
-    if (time && result.error != null) {
-      const error = format(result.error, result.error < 0.01 ? 3 : 2)
+    if (time && result.forkCI95 != null) {
+      const error = format(result.forkCI95, result.forkCI95 < 0.01 ? 3 : 2)
       value.append(el('span', ' ± ' + error, 'error'))
     }
     value.append(el('span', time ? ' ns' : ' B', 'error'))
@@ -105,7 +105,7 @@ function warmView(data) {
       const b = warm[denominator][key]
       const text = el('span', label + ' ')
       text.append(el('strong', format(a.ns / b.ns) + '×'))
-      if (Math.abs(a.ns - b.ns) <= a.error + b.error) text.append(' (intervals overlap)')
+      if (Math.abs(a.ns - b.ns) <= a.forkCI95 + b.forkCI95) text.append(' (intervals overlap)')
       $('ratios').append(text)
     }
   }
@@ -199,10 +199,10 @@ function render(data) {
     direct: 'Direct constructor', typed: 'Reflekt typed factory', adapter: 'Reflekt KFunction',
     indexedLite: 'Reflekt + Lite', javaReflection: 'Java reflection', kotlinReflection: 'Full', reflectLite: 'Lite',
   }
-  table('handles-table', 'Resolved constructor handles', ['Call site', 'Mean ns/op', '99.9% CI', 'B/op'],
+  table('handles-table', 'Resolved constructor handles', ['Call site', 'Mean ns/op', '95% fork CI', 'B/op'],
     Object.entries(handles).map(([id, name]) => {
       const m = data.api.warm.handles[id]
-      return [name, [format(m.ns), '± ' + format(m.error), format(m.bytes, 1)]]
+      return [name, [format(m.ns), '± ' + format(m.forkCI95), format(m.bytes, 1)]]
     }))
   method(data)
   if (location.protocol === 'file:') {

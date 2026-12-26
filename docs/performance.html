@@ -40,7 +40,7 @@
 </div>
 <p id="operation-note"></p>
 <div id="matrix"></div>
-<p class="note">Time is the JMH mean. The chart shows its 99.9% confidence interval. Ratios divide the means and can be inconclusive when intervals overlap. Allocation comes from the JMH GC profiler. Very small numbers can reflect JIT inlining and escape analysis.</p>
+<p class="note">Time is the JMH mean. The 95% Student’s t intervals use three independent JVM fork means. With just three forks the intervals are imprecise. Ratios divide the means. Overlap signals that the comparison needs more samples. Allocation comes from the JMH GC profiler. Very small numbers can reflect JIT inlining and escape analysis.</p>
 <details>
 <summary>What is on each classpath?</summary>
 <dl>
@@ -56,7 +56,7 @@
 <h2>Cold start</h2>
 <p>Each value is the median of 21 new JVMs per configuration. One class measures the first constructor lookup and call. The handler test registers 32 receivers, resolves their methods and properties, then invokes one handler.</p>
 <div id="cold-table"></div>
-<p class="note">First use starts inside <code>main</code>. Process time also includes JVM launch and shutdown. Tests alternate configurations in a seeded random order. The two workloads ran in separate jobs.</p>
+<p class="note">First use starts inside <code>main</code>. Process time also includes JVM launch and shutdown. Tests alternate configurations in a seeded random order. All workloads ran sequentially on the same host.</p>
 </section>
 <section id="scale">
 <div class="heading">

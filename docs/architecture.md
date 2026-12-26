@@ -30,3 +30,13 @@ The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew chec
 ## Performance gates
 
 Use the [comparison workflow](contributing.md#updating-the-jvm-comparison). Keep all inputs, the Kotlin and JVM versions and hardware constant. Compare independent forks and fresh processes. Treat noisy differences as inconclusive. The targets are at most 5% regression for warm calls and cold start, no extra allocation, at most 200 KiB of minimal runtime, 50% smaller compressed full indexes and 30% less clean Kotlin overhead. Measure overhead against the matching build without the plugin. Track the application JAR and third-party libraries separately.
+
+The [pre-migration run](https://github.com/Heapy/reflekt/actions/runs/51991604938) used JDK 17.0.21.1 on an AMD EPYC 9V74. A cached one-class call took 5.98 ns/op and allocated 16 B/op. With 32 classes the mean was 34.00 ns/op, within the fork-level uncertainty of Lite’s 35.47 ns/op. First use took 73.06 ms across 21 fresh JVMs (median). The runtime JAR was 198,642 bytes.
+
+| 500 classes, one file each | Full | Reflekt | Reflekt, one indexed class |
+|---|---:|---:|---:|
+| Clean Kotlin compilation, median ms | 749 | 2,882 | 915 |
+| One edited file, median ms | 130 | 190 | 176 |
+| Compressed index, bytes | 0 | 2,332,016 | 5,137 |
+
+Use the same full workload when measuring the index reduction. Narrowing the index changes the workload. For the build target compare the change in clean Kotlin time minus the control on each revision.
