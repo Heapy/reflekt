@@ -14,13 +14,19 @@ import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.FunctionModifiers
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.*
+import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
+import org.jetbrains.kotlin.ir.builders.declarations.buildFun
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+
+private const val ROWS_PER_METHOD = 48
 
 /** Keep reflective operations in a separate lazy initializer for each indexed class. */
 internal class MetadataGenerator(
@@ -80,9 +86,8 @@ internal class MetadataGenerator(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
     ) {
         if (owner.primaryConstructor == null) markComplete(sink, Completeness.PRIMARY)
-        var complete = true
-        for (ctor in owner.constructors) {
-            if (!canGenerateInvoker(ctor) || !emit(initializer, sink, ctor, generic = generic)) complete = false
+        val complete = emitRows(initializer, sink, generic, "constructors", owner.constructors.toList()) { fn, input, tokens, ctor ->
+            canGenerateInvoker(ctor) && emit(fn, input, ctor, generic = tokens)
         }
         if (complete) markComplete(sink, Completeness.CONSTRUCTORS)
     }
@@ -112,35 +117,66 @@ internal class MetadataGenerator(
                 markComplete(sink, Completeness.PRIMARY or Completeness.CONSTRUCTORS)
             }
             if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
-            var functionsComplete = true
-            var propertiesComplete = true
-            for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
-                if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (!canGenerateInvoker(fn) && !fn.isInheritedEnumMethod() || fn.typeParameters.any { it.isReified } ||
-                    fn.parameters.any { it.kind == IrParameterKind.Context }) {
-                    functionsComplete = false
-                    continue
+            val functionsComplete = emitRows(initializer, sink, generic, "methods",
+                owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
+                when {
+                    fn.correspondingPropertySymbol != null || fn.dispatchReceiverParameter == null -> true
+                    !canGenerateInvoker(fn) && !fn.isInheritedEnumMethod() -> false
+                    fn.typeParameters.any { it.isReified } || fn.parameters.any { it.kind == IrParameterKind.Context } -> false
+                    else -> emit(enclosing, input, fn, generic = tokens)
                 }
-                if (!emit(initializer, sink, fn, generic = generic)) functionsComplete = false
             }
-            for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
-                val getter = prop.getter
-                if (getter != null && getter.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (getter == null || !canGenerateInvoker(getter) ||
-                    (prop.isDelegated && (prop.backingField == null || getter.parameters.size != 1)) ||
-                    (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) ||
-                    getter.parameters.any { it.kind == IrParameterKind.Context } ||
-                    prop.isVar && (prop.setter?.let(::canGenerateInvoker) != true || getter.parameters.size != 1 && prop.setter?.visibility != DescriptorVisibilities.PUBLIC)) {
-                    propertiesComplete = false
-                    continue
-                }
-                if (!emit(initializer, sink, getter, prop, generic)) propertiesComplete = false
-                prop.setter?.let { if (!emit(initializer, sink, it, prop, generic)) propertiesComplete = false }
+            val propertiesComplete = emitRows(initializer, sink, generic, "properties",
+                owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
+                emitProperty(enclosing, input, tokens, property)
             }
             val functions = if (functionsComplete) Completeness.FUNCTIONS else 0
             val properties = if (propertiesComplete) Completeness.PROPERTIES else 0
             markComplete(sink, functions or properties)
         }
+
+    private fun IrBlockBodyBuilder.emitProperty(
+        enclosing: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, property: IrProperty,
+    ): Boolean {
+        val getter = property.getter ?: return false
+        if (getter.dispatchReceiverParameter == null) return true
+        if (!canGenerateInvoker(getter) || getter.parameters.any { it.kind == IrParameterKind.Context }) return false
+        if (property.isDelegated && (property.backingField == null || getter.parameters.size != 1)) return false
+        if (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) return false
+        val setter = property.setter
+        if (property.isVar && (setter == null || !canGenerateInvoker(setter) ||
+                getter.parameters.size != 1 && setter.visibility != DescriptorVisibilities.PUBLIC)) return false
+        val read = emit(enclosing, sink, getter, property, generic)
+        return if (setter == null) read else emit(enclosing, sink, setter, property, generic) && read
+    }
+
+    /** Keep each registration method well below 64 KiB. Only a large table needs helper methods. */
+    private fun <T> IrBlockBodyBuilder.emitRows(
+        initializer: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, name: String, rows: List<T>,
+        emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, GenericTokens?, T) -> Boolean,
+    ): Boolean {
+        var complete = true
+        if (rows.size <= ROWS_PER_METHOD) {
+            for (row in rows) if (!emit(initializer, sink, generic, row)) complete = false
+            return complete
+        }
+        for ((index, group) in rows.chunked(ROWS_PER_METHOD).withIndex()) {
+            val part = plugin.irFactory.buildFun {
+                this.name = Name.identifier("$name$index")
+                returnType = builtins.unitType
+                visibility = DescriptorVisibilities.LOCAL
+                origin = IrDeclarationOrigin.LOCAL_FUNCTION
+            }.apply { parent = initializer }
+            val input = part.addValueParameter("input", sink.type)
+            part.body = DeclarationIrBuilder(plugin, part.symbol).irBlockBody {
+                val tokens = generic?.inScope(this, input)
+                for (row in group) if (!emit(part, input, tokens, row)) complete = false
+            }
+            +part
+            +irCall(part).apply { arguments[0] = irGet(sink) }
+        }
+        return complete
+    }
 
     private fun IrBlockBodyBuilder.emitEnumStatics(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
         val functions = owner.declarations.filterIsInstance<IrSimpleFunction>().filter {
@@ -159,6 +195,8 @@ internal class MetadataGenerator(
         private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass?,
         private val method: IrSimpleFunction? = null,
     ) {
+        fun inScope(body: IrBlockBodyBuilder, input: IrValueParameter) = GenericTokens(body, input, owner, method)
+
         private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
             builtins.kClassClass.starProjectedType, type.symbol, type.symbol.starProjectedType)
 

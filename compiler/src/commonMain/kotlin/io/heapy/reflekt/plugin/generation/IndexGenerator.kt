@@ -35,11 +35,20 @@ internal class IndexGenerator(
     private val addFunction = symbols.method(sink, "addFunction")
 
     fun generate(plan: FileIndex, moduleName: String) {
-        val (file, classes, functions, properties, completeFacade) = plan
+        val (file, classes, functions, properties) = plan
         // Keep ownership with the original file so Kotlin IC removes stale providers on deletion.
         val id = listOf(moduleName, file.packageFqName, file.fileEntry.name.substringAfterLast('/'),
             classes.firstOrNull()?.name ?: functions.firstOrNull()?.name ?: properties.first().name).joinToString("/")
         val suffix = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+        plan.forEachPart { part, names, number ->
+            // The linker sorts by provider name. Keep the order of declarations within a file.
+            val key = if (number == null) suffix else suffix.take(20) + number.toString(16).padStart(4, '0')
+            generatePart(part, names, key)
+        }
+    }
+
+    private fun generatePart(plan: FileIndex, classNames: String, suffix: String) {
+        val (file, classes, functions, properties, completeFacade) = plan
         val index = context.irFactory.buildClass { name = Name.identifier("ReflektIndex_$suffix") }.apply {
             parent = file
             superTypes = listOf(provider.defaultType)
@@ -48,7 +57,7 @@ internal class IndexGenerator(
         with(DeclarationIrBuilder(context, index.symbol)) {
             index.annotations += irAnnotation(names.symbol).apply {
                 arguments[0] = irInt(IndexFormat.VERSION)
-                arguments[1] = irString(classes.joinToString("\n") { requireNotNull(it.fqNameWhenAvailable).asString() })
+                arguments[1] = irString(classNames)
             }
         }
         index.addConstructor { isPrimary = true }.apply {
