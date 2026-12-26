@@ -26,15 +26,15 @@ internal fun Details.inherited(name: String, signature: KType, flags: String) {
     when (name) {
         "equals" -> {
             val fn = Equals(owner)
-            add(fn, signature, flags, emptyList()) { fn(it.value(0)!!, it.value(1)) }
+            add(fn, signature, flags, emptyList()) { fn(it[0]!!, it[1]) }
         }
         "hashCode" -> {
             val fn = HashCode(owner)
-            add(fn, signature, flags, emptyList()) { fn(it.value(0)!!) }
+            add(fn, signature, flags, emptyList()) { fn(it[0]!!) }
         }
         "toString" -> {
             val fn = ToString(owner)
-            add(fn, signature, flags, emptyList()) { fn(it.value(0)!!) }
+            add(fn, signature, flags, emptyList()) { fn(it[0]!!) }
         }
         else -> error("Unknown Any method $name")
     }

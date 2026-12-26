@@ -41,7 +41,7 @@ private open class CheckedProperty(
     override fun getDelegate(receiver: Any?): Any? {
         val read = target.delegate ?: return null
         if (!grant.enabled) throw IllegalAccessException("Enable isAccessible to read the delegate")
-        return read(Arguments(arrayOf(receiver)))
+        return read(arrayOf(receiver))
     }
 }
 

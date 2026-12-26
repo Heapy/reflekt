@@ -205,7 +205,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 </section>
 <section id="build"><h2>Compilation</h2>
 <p>Keep Kotlin incremental compilation enabled. The K2 plugin emits one provider per source file. Gradle links these into directories listed under <code>META-INF/services</code>. A lookup by qualified name or <code>KClass</code> opens the matching file. Discovery across classes loads the full catalog in service order. Merge service files when building a fat JAR.</p>
-<p>When upgrading from a snapshot that emitted the old per-file service list, rebuild every indexed library and the application with the same plugin and runtime. The generated registration signature changed. Normal source edits remain incremental.</p>
+<p>After upgrading an older snapshot, rebuild every indexed library and the application with the same plugin and runtime. Generated providers now register separate constructor metadata and pass argument arrays directly to invokers. Normal source edits remain incremental.</p>
 <h3>Control index size</h3>
 <p>By default the JVM index covers every eligible public declaration in the module. To limit generated metadata, select exact Kotlin qualified names or a package and its subpackages. Apply the selection separately in each producer module. A missing declaration cannot be discovered by a consumer.</p>
 <pre><code>reflekt {

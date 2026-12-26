@@ -76,12 +76,13 @@ class Details internal constructor() {
         last = function
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun addSuspend(
         reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,
         invoke: suspend (Arguments) -> Any?,
     ) {
         add(reference, signature, "$flags suspend", annotations) { args ->
-            invoke.startCoroutineUninterceptedOrReturn(args, requireNotNull(args.continuation))
+            invoke.startCoroutineUninterceptedOrReturn(args, args.last() as Continuation<Any?>)
         }
     }
 
@@ -96,14 +97,11 @@ class Details internal constructor() {
     }
 }
 
-class Arguments internal constructor(
-    private val values: Array<out Any?>, internal val continuation: Continuation<Any?>? = null,
-) {
-    fun value(index: Int): Any? = values[index]
-    fun omitted(index: Int) = values[index] === Missing
-}
+// Match KCallable.call directly, including the trailing continuation of a suspend call.
+internal typealias Arguments = Array<out Any?>
 
 private object Missing
+fun isArgumentOmitted(args: Arguments, index: Int) = args[index] === Missing
 
 private class Parameter(
     override val index: Int, override val name: String?, override val type: KType,
@@ -146,9 +144,7 @@ internal class GeneratedFunction(
     override fun call(vararg args: Any?): Any? {
         val count = inputs.size + if (isSuspend) 1 else 0
         require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
-        @Suppress("UNCHECKED_CAST")
-        val continuation = if (isSuspend) args.last() as Continuation<Any?> else null
-        return invoke(Arguments(args, continuation))
+        return invoke(args)
     }
 
     override fun callBy(args: Map<KParameter, Any?>): Any? = dispatch(args, null)
@@ -158,16 +154,18 @@ internal class GeneratedFunction(
 
     // Both Kotlin and Lite supply keys in declaration order. Read the caller's map in place.
     fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? {
-        val values = Array<Any?>(inputs.size) { index ->
+        val values = arrayOfNulls<Any?>(inputs.size + if (isSuspend) 1 else 0)
+        for (index in inputs.indices) {
             val parameter = inputs[index]
             val key = keys[index]
-            when {
+            values[index] = when {
                 key in args -> args[key]
                 parameter.isOptional || parameter.isVararg -> Missing
                 else -> throw IllegalArgumentException("Missing argument $parameter for $name")
             }
         }
-        return invoke(Arguments(values, continuation))
+        if (isSuspend) values[inputs.size] = requireNotNull(continuation) { "Use callSuspendBy for $name" }
+        return invoke(values)
     }
 }
 
@@ -308,7 +306,7 @@ fun indexedFindParameterByName(reference: KCallable<*>, name: String) =
 
 private fun KFunction<*>.provided(args: Arguments) = buildMap {
     parameters.forEachIndexed { index, parameter ->
-        if (!args.omitted(index)) put(parameter, args.value(index))
+        if (!isArgumentOmitted(args, index)) put(parameter, args[index])
     }
 }
 

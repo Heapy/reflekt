@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
+import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
@@ -21,7 +22,6 @@ import org.jetbrains.kotlin.name.Name
 internal class DetailGenerator(
     private val plugin: IrPluginContext,
     private val details: IrClass,
-    private val inputs: IrClass,
 ) {
     private val builtins = plugin.irBuiltIns
     private val members = Members(plugin)
@@ -29,8 +29,9 @@ internal class DetailGenerator(
     private val put = details.method("put")
     private val add = details.method("add")
     private val parameter = details.method("parameter")
-    private val value = inputs.method("value")
-    private val omitted = inputs.method("omitted")
+    private val inputs = (add.parameters.last().type as IrSimpleType).arguments.first().typeOrNull!!
+    private val value = builtins.arrayClass.owner.method("get")
+    private val omitted = runtimeFunction("isArgumentOmitted")
     private val typeOf = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
 
@@ -38,18 +39,18 @@ internal class DetailGenerator(
         members.property(builder, parent, target)
 
     fun topLevelProperty(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
-        builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+        builder.lambda(parent, details.defaultType, builtins.unitType) { initializer, sink ->
             emit(initializer, sink, requireNotNull(target.getter), target)
             target.setter?.let { emit(initializer, sink, it, target) }
         }
 
     fun topLevel(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrSimpleFunction) =
-        builder.lambda(parent, details, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
+        builder.lambda(parent, details.defaultType, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
 
     fun constructors(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass): IrExpression? {
         if (owner.kind != ClassKind.CLASS || owner.modality !in setOf(Modality.OPEN, Modality.FINAL) ||
             owner.isInner || owner.typeParameters.isNotEmpty()) return null
-        return builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+        return builder.lambda(parent, details.defaultType, builtins.unitType) { initializer, sink ->
             emitConstructors(initializer, sink, owner, null)
         }
     }
@@ -74,7 +75,7 @@ internal class DetailGenerator(
     }
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass, separateConstructors: Boolean) =
-        builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+        builder.lambda(parent, details.defaultType, builtins.unitType) { initializer, sink ->
             fun fact(name: String, result: IrExpression) = store(sink, name, result)
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
@@ -269,7 +270,7 @@ internal class DetailGenerator(
         if (property?.isDelegated == true && property.getter == target) {
             val field = requireNotNull(property.backingField)
             val read = lambda(parent, inputs, builtins.anyNType) { _, args ->
-                val receiver = irCall(value).apply {
+                val receiver = irCall(value.symbol, builtins.anyNType).apply {
                     arguments[0] = irGet(args)
                     arguments[1] = irInt(0)
                 }
@@ -284,13 +285,13 @@ internal class DetailGenerator(
         return true
     }
 
-    private fun inherited(name: String) =
+    private fun runtimeFunction(name: String) =
         plugin.finderForBuiltins().findFunctions(
             CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))
         ).single()
 
-    private val inherited by lazy { inherited("callInherited") }
-    private val inheritedSuspend by lazy { inherited("callInheritedSuspend") }
+    private val inherited by lazy { runtimeFunction("callInherited") }
+    private val inheritedSuspend by lazy { runtimeFunction("callInheritedSuspend") }
 
     private fun defaultOwner(target: IrSimpleFunction): IrSimpleFunction? {
         if (target.parameters.any { it.defaultValue != null } && !target.isFakeOverride) return target
@@ -312,12 +313,12 @@ internal class DetailGenerator(
             }
             val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
             for ((i, p) in target.parameters.withIndex()) {
-                fun read(fn: IrSimpleFunction) = irCall(fn).apply {
+                fun read(fn: IrSimpleFunctionSymbol, type: IrType) = irCall(fn, type).apply {
                     arguments[0] = irGet(args)
                     arguments[1] = irInt(i)
                 }
                 val erased = p.type.eraseTypeParameters()
-                val supplied = irAs(read(value), erased)
+                val supplied = irAs(read(value.symbol, builtins.anyNType), erased)
                 // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
                 val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
                     object : IrElementTransformerVoid() {
@@ -330,7 +331,8 @@ internal class DetailGenerator(
                         override fun remapTypeOrNull(type: IrType) = type.eraseTypeParameters()
                     })
                 }
-                val argument = if (default == null) supplied else irIfThenElse(erased, read(omitted), default, supplied)
+                val argument = if (default == null) supplied
+                    else irIfThenElse(erased, read(omitted, builtins.booleanType), default, supplied)
                 locals[p] = irTemporary(argument)
             }
             +irReturn(adapterCall(target).apply {
@@ -339,7 +341,7 @@ internal class DetailGenerator(
         }
 
     private fun IrBuilderWithScope.lambda(
-        parent: IrSimpleFunction, input: IrClass, output: IrType, suspending: Boolean = false,
+        parent: IrSimpleFunction, input: IrType, output: IrType, suspending: Boolean = false,
         generate: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter) -> Unit,
     ): IrExpression {
         val fn = plugin.irFactory.buildFun {
@@ -350,10 +352,10 @@ internal class DetailGenerator(
             origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
         }.apply {
             this.parent = parent
-            val parameter = addValueParameter("input", input.defaultType)
+            val parameter = addValueParameter("input", input)
             body = DeclarationIrBuilder(plugin, symbol).irBlockBody { generate(this@apply, parameter) }
         }
-        return IrFunctionExpressionImpl(startOffset, endOffset, (if (suspending) builtins.suspendFunctionN(1) else builtins.functionN(1)).typeWith(input.defaultType, output),
+        return IrFunctionExpressionImpl(startOffset, endOffset, (if (suspending) builtins.suspendFunctionN(1) else builtins.functionN(1)).typeWith(input, output),
             fn, IrStatementOrigin.LAMBDA)
     }
 }

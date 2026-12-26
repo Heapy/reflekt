@@ -45,7 +45,7 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
         context.finderForBuiltins().findClass(ClassId.topLevel(FqName("io.heapy.reflekt.$name")))
     ) { "Reflekt runtime missing: $name" }.owner
 
-    private val details = DetailGenerator(context, runtime("Details"), runtime("Arguments"))
+    private val details = DetailGenerator(context, runtime("Details"))
     private val provider = runtime("ReflektIndex")
     private val names = runtime("ReflektNames").constructors.single()
     private val sink = runtime("IndexSink")
