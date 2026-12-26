@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.Optimization
+import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.liteLiteral
 import io.heapy.reflekt.plugin.diagnostics.CoverageReport
@@ -17,7 +18,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(
-    private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols,
+    private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, index: IndexScope,
 ) : IrElementTransformerVoidWithContext() {
     private val rewriteStandard = configuration.get(rewriteReflection, true)
     private val disabled = configuration.get(disabledOptimizations, emptySet())
@@ -26,7 +27,7 @@ internal class ReflectionLowering(
     private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
         MemberLookupFusion(context, recognizer) else null
     private val specialize = QuerySpecialization(
-        context, configuration, symbols, disabled, IncrementalLookups(context, configuration),
+        context, configuration, symbols, disabled, index, IncrementalLookups(context, configuration),
     )
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)

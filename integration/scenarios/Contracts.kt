@@ -70,9 +70,9 @@ class Contract(val id: Int) {
     fun overload(arg: String) = arg
 }
 
-/** Reflective selection must finish before call arguments are evaluated. */
 interface Names : List<String>
 
+/** Reflective selection must finish before call arguments are evaluated. */
 fun compareContracts(source: KClass<Contract>) {
     val names: KClass<*> = Names::class
     println("case mappedClasses " + listOf(Names::class.isSubclassOf(MutableList::class),

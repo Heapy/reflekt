@@ -1,6 +1,5 @@
 package io.heapy.reflekt.plugin.analysis
 
-import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
@@ -11,43 +10,36 @@ internal data class FileIndex(
 )
 
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
-internal class FileAnalyzer(private val includes: Set<String>) {
-    private val prefixes = includes.filter { it.endsWith(".*") }.map { it.dropLast(1) }
-
-    private fun included(declaration: IrDeclarationWithName): Boolean {
-        if (includes.isEmpty()) return true
-        val name = declaration.fqNameWhenAvailable?.asString() ?: return false
-        return name in includes || prefixes.any(name::startsWith)
-    }
-
+internal class FileAnalyzer(private val scope: IndexScope) {
     fun analyze(file: IrFile): FileIndex? {
         val classes = mutableListOf<IrClass>()
         fun collect(container: IrDeclarationContainer) {
             for (type in container.declarations.filterIsInstance<IrClass>()) {
-                if (type.visibility != DescriptorVisibilities.PUBLIC || type.kind == ClassKind.ENUM_ENTRY) continue
-                if (included(type)) classes += type
+                if (!scope.visible(type)) continue
+                if (scope.included(type)) classes += type
                 collect(type)
             }
         }
         collect(file)
-        val functions = file.declarations.filterIsInstance<IrSimpleFunction>().filter(::indexFunction)
+        val declared = file.declarations.filterIsInstance<IrSimpleFunction>()
+        val functions = declared.filter(::indexFunction)
         val properties = file.declarations.filterIsInstance<IrProperty>().filter(::indexProperty)
         if (classes.isEmpty() && functions.isEmpty() && properties.isEmpty()) return null
 
         // A Lite file facade must never expose a partial list as its entire member set.
-        val completeFacade = file.declarations.none { it is IrProperty || it is IrSimpleFunction && it !in functions } &&
+        val completeFacade = declared.size == functions.size && file.declarations.none { it is IrProperty } &&
             file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
 
         return FileIndex(file, classes, functions, properties, completeFacade)
     }
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =
-        included(fn) && fn.visibility == DescriptorVisibilities.PUBLIC && fn.typeParameters.none { it.isReified } &&
+        scope.included(fn) && fn.visibility == DescriptorVisibilities.PUBLIC && fn.typeParameters.none { it.isReified } &&
             fn.origin == IrDeclarationOrigin.DEFINED && fn.hasIndexedParameters()
 
     private fun indexProperty(property: IrProperty): Boolean {
         val getter = property.getter ?: return false
-        return included(property) && getter.visibility == DescriptorVisibilities.PUBLIC && !property.isDelegated &&
+        return scope.included(property) && getter.visibility == DescriptorVisibilities.PUBLIC && !property.isDelegated &&
             getter.typeParameters.isEmpty() && getter.hasPropertyShape() &&
             (!property.isVar || property.setter?.visibility == DescriptorVisibilities.PUBLIC)
     }

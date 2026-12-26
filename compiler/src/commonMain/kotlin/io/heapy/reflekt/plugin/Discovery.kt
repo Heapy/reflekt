@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.plugin.analysis.FileAnalyzer
+import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.generation.IndexGenerator
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -11,9 +12,10 @@ internal class Discovery(private val configuration: CompilerConfiguration) : IrG
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         val symbols = CompilerSymbols(pluginContext)
         if (!symbols.compatible(configuration)) return
-        val files = FileAnalyzer(configuration.get(includesKey, emptySet()))
+        val scope = IndexScope(configuration.get(includesKey, emptySet()), configuration)
+        val files = FileAnalyzer(scope)
         val plans = moduleFragment.files.mapNotNull(files::analyze)
-        val lowering = ReflectionLowering(pluginContext, configuration, symbols)
+        val lowering = ReflectionLowering(pluginContext, configuration, symbols, scope)
         moduleFragment.transformChildren(lowering, null)
         lowering.coverage.finish()
 

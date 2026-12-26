@@ -28,7 +28,8 @@ internal data class Replacement(val expression: IrExpression, val decision: Reso
 /** Specializations construct a replacement without modifying the source call. Null preserves its resolved path. */
 internal class QuerySpecialization(
     private val context: IrPluginContext, private val configuration: CompilerConfiguration,
-    symbols: CompilerSymbols, private val disabled: Set<Optimization>, private val lookups: IncrementalLookups,
+    symbols: CompilerSymbols, private val disabled: Set<Optimization>, private val index: IndexScope,
+    private val lookups: IncrementalLookups,
 ) {
     private val members = MemberGenerator(context, symbols)
 
@@ -40,9 +41,12 @@ internal class QuerySpecialization(
         val rule = operation.rule
         val query = (rule as? Rule.ClassQuery)?.operation
         val action = (rule as? Rule.Helper)?.literal
-        if (!type.canSpecialize(rule, query, action)) return null
+        val origin = index.origin(type, file)
+        if (!type.canSpecialize(rule, query, action, origin)) return null
+        // Without a provider, these lowerings are required for a reflection-free application.
+        val skip = if (origin == IndexOrigin.UNINDEXED) emptySet() else disabled
         val builder = DeclarationIrBuilder(context, scope, call.startOffset, call.endOffset)
-        if (Optimization.CONSTANT_FOLDING !in disabled) {
+        if (Optimization.CONSTANT_FOLDING !in skip) {
             builder.foldConstant(call, type, rule)?.let { constant ->
                 lookups.record(type, file)
                 return Replacement(constant, ResolvedCall(operation, Resolution.Constant))
@@ -53,13 +57,11 @@ internal class QuerySpecialization(
         val ctor = if (create) constructor(type, call, file, operation.surface == Surface.DSL) else null
         val result = with(builder) {
             when {
-                query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in disabled ->
+                query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip ->
                     members.lower(this, parent, type, call, query, singleName = singleName)
-                // A Java declaration has no Kotlin source provider. Its zero-argument constructor
-                // is a required lowering even when shortening indexed invocations is disabled.
-                ctor != null && (type.isFromJava() || Optimization.DIRECT_INVOCATION !in disabled) ->
+                ctor != null && (type.isFromJava() || Optimization.DIRECT_INVOCATION !in skip) ->
                     irCallConstructor(ctor.symbol, emptyList())
-                Optimization.DIRECT_INVOCATION in disabled -> null
+                Optimization.DIRECT_INVOCATION in skip -> null
                 else -> direct(call, type, parent, rule, action, query)
             }
         } ?: return null
@@ -67,10 +69,15 @@ internal class QuerySpecialization(
         return Replacement(result, ResolvedCall(operation, Resolution.Direct))
     }
 
-    private fun IrClass.canSpecialize(rule: Rule, query: ClassOperation?, action: LiteralOperation?): Boolean {
+    private fun IrClass.canSpecialize(
+        rule: Rule, query: ClassOperation?, action: LiteralOperation?, origin: IndexOrigin,
+    ): Boolean {
+        // Private members and nested visibility changes are invisible to Kotlin ABI tracking.
+        // Only a same-file query or the declaring file's provider will see those edits.
+        if (origin == IndexOrigin.MODULE && query?.emittedByMembers == true) return false
         // A replaced dependency can change its flags, members and singleton status without
         // invalidating a compiled consumer. Read these facts from the installed provider.
-        if (fileOrNull == null && query != null && query != ClassOperation.CREATE_INSTANCE) return false
+        if (origin == IndexOrigin.DEPENDENCY && query != null && query != ClassOperation.CREATE_INSTANCE) return false
         if (isFromJava() && action == null && query != ClassOperation.CREATE_INSTANCE &&
             rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return false
         return true

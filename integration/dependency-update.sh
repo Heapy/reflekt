@@ -4,8 +4,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/abi-$version
-mkdir -p "$folder"
-tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
+python3 integration/sync_consumer.py "$folder"
 lib=$folder/lib/src/main/kotlin/Dependency.kt
 app=$folder/app/src/main/kotlin/Frozen.kt
 cat > "$app" <<'KOTLIN'
