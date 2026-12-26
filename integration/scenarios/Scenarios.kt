@@ -7,6 +7,27 @@ import kotlin.reflect.jvm.isAccessible
 open class Root
 annotation class Label(val number: Int)
 
+class Derived : Root() {
+    override fun toString() = "derived"
+}
+
+@Suppress("UNCHECKED_CAST")
+fun compareInherited(type: KClass<Root>, value: Root) {
+    val functions = type.memberFunctions.sortedBy { it.name }
+    for (fn in functions) {
+        val result = when (fn.name) {
+            "equals" -> fn.call(value, value) == true && fn.call(value, null) == false
+            "hashCode" -> fn.call(value) == value.hashCode()
+            "toString" -> fn.call(value) == value.toString() && (fn as (Root) -> String)(value) == value.toString()
+            else -> error(fn.name)
+        }
+        val receiver = fn.instanceParameter!!
+        println("case inherited " + listOf(fn.name, receiver.type.classifier == type, receiver.type.isMarkedNullable,
+            fn.parameters.map { it.name }, fn.returnType.classifier?.let { (it as KClass<*>).simpleName },
+            fn.isFinal, fn.isOpen, fn.isOperator, fn.visibility, result))
+    }
+}
+
 fun exercise(type: KClass<*>, value: Any?) {
     val ctor = type.primaryConstructor!!
     val arg = ctor.parameters.single()
@@ -76,6 +97,7 @@ suspend fun main() {
         java.util.Date::class.isSubclassOf(java.io.Serializable::class),
         java.util.Date::class.safeCast(date) === date))
     accessibility()
+    compareInherited(Root::class, Derived())
     matrix()
     compareTypeShapes(TypeShapes::class)
     val endpoint = Endpoint()

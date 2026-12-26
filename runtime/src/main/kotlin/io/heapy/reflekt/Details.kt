@@ -70,6 +70,8 @@ class Details internal constructor() {
         }
     }
 
+    fun addAnyMethod(name: String, signature: KType, flags: String) = inherited(name, signature, flags)
+
     fun delegate(read: (Arguments) -> Any?) { last.delegate = read }
 
     private lateinit var last: GeneratedFunction

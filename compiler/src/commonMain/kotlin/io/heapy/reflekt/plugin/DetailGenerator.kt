@@ -212,24 +212,43 @@ internal class DetailGenerator(
             if (property?.setter == target) add("setter")
             if (target.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) add("extension")
         }
-        val reference = if (property == null) callable(plugin, parent, target)
-            else members.property(this, parent, property) ?: return false
+        val inheritedAny = target is IrSimpleFunction && target.isFakeOverride &&
+            target.overriddenSymbols.singleOrNull()?.owner?.parentClassOrNull?.symbol == builtins.anyClass &&
+            target.name.asString() in setOf("equals", "hashCode", "toString") && target.annotations.isEmpty()
+        val reference = when {
+            inheritedAny -> null
+            property == null -> callable(plugin, parent, target)
+            else -> members.property(this, parent, property) ?: return false
+        }
         val functionType = builtins.functionN(target.parameters.size)
-            .typeWith(target.parameters.map { it.type } + target.returnType)
-        val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty()) irTemporary(reference) else null
+            .typeWith(target.parameters.map { parameter ->
+                if (parameter.kind == IrParameterKind.DispatchReceiver && target.isFakeOverride)
+                    target.parentAsClass.defaultType else parameter.type
+            } + target.returnType)
+        val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty())
+            irTemporary(requireNotNull(reference)) else null
         val tokens = if (function == null) generic else GenericTokens(this, sink, target.parentClassOrNull, target as IrSimpleFunction)
         val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
             else tokens.token(functionType) ?: return false
         if (function != null && tokens?.declare(function) != true) return false
-        val annotations = members.annotations(this, parent, property ?: target)
-        val invoke = invoker(parent, target)
-        +irCall(if (target.isSuspend) details.method("addSuspend") else add).apply {
-            arguments[0] = irGet(sink)
-            arguments[1] = if (function == null) reference else irGet(function)
-            arguments[2] = signature
-            arguments[3] = irString(flags.joinToString(" "))
-            arguments[4] = annotations ?: irNull()
-            arguments[5] = invoke
+        if (inheritedAny) {
+            +irCall(details.method("addAnyMethod")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = irString(target.name.asString())
+                arguments[2] = signature
+                arguments[3] = irString(flags.joinToString(" "))
+            }
+        } else {
+            val annotations = members.annotations(this, parent, property ?: target)
+            val invoke = invoker(parent, target)
+            +irCall(if (target.isSuspend) details.method("addSuspend") else add).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = if (function == null) requireNotNull(reference) else irGet(function)
+                arguments[2] = signature
+                arguments[3] = irString(flags.joinToString(" "))
+                arguments[4] = annotations ?: irNull()
+                arguments[5] = invoke
+            }
         }
         for (p in target.parameters) {
             val kind = when (p.kind) {
