@@ -7,6 +7,7 @@ on:
       - 'docs/**'
       - 'compiler/**'
       - 'runtime/**'
+      - 'core/**'
       - 'shared/**'
       - 'gradle.properties'
       - 'build.gradle.kts'

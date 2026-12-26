@@ -6,13 +6,13 @@ import io.heapy.reflekt.metadata.immutableCopy
 import kotlin.reflect.*
 
 /** Only snapshots escape registration, even if an external provider retains its sink. */
-internal class Catalog(register: CatalogBuilder.() -> Unit) {
+public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     val types: Map<KClass<*>, TypeEntry>
-    val names: Map<String, KClass<*>>
+    internal val names: Map<String, KClass<*>>
     val functions: List<FunctionEntry>
     val facades: Map<KDeclarationContainer, List<KFunction<*>>>
     val declarations: List<KFunction<*>>
-    val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
+    internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 
     init {
         val source = CatalogBuilder().apply(register)

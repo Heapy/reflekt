@@ -3,4 +3,5 @@ plugins {
 }
 dependencyResolutionManagement { repositories { mavenCentral() } }
 rootProject.name = "reflekt"
-include(":runtime", ":compiler", ":gradle-plugin")
+include(":runtime", ":compiler", ":gradle-plugin", ":reflekt-core")
+project(":reflekt-core").projectDir = file("core")

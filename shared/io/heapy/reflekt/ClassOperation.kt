@@ -61,7 +61,7 @@ public enum class ClassOperation(
 
 /** Empty collections and null values are valid results. Missing groups must fall back as a whole. */
 @JvmInline
-internal value class Completeness(val bits: Int = 0) {
+public value class Completeness internal constructor(internal val bits: Int = 0) {
     val constructors get() = has(CONSTRUCTORS)
     val primary get() = has(PRIMARY)
     val companion get() = has(COMPANION)
@@ -69,7 +69,7 @@ internal value class Completeness(val bits: Int = 0) {
     val properties get() = has(PROPERTIES)
     val statics get() = has(STATICS)
     val members get() = functions && properties
-    fun covers(selection: MemberKind) = when (selection) {
+    internal fun covers(selection: MemberKind) = when (selection) {
         MemberKind.MEMBERS -> members
         MemberKind.FUNCTIONS -> functions
         MemberKind.PROPERTIES -> properties
@@ -77,7 +77,7 @@ internal value class Completeness(val bits: Int = 0) {
 
     private fun has(mask: Int) = bits and mask != 0
 
-    companion object {
+    internal companion object {
         const val CONSTRUCTORS = 1
         const val PRIMARY = 1 shl 1
         const val COMPANION = 1 shl 2

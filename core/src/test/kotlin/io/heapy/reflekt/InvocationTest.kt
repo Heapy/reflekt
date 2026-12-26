@@ -57,8 +57,8 @@ class InvocationTest {
         val bound = BoundFunction(declaration, Target())
         val answers = mutableListOf<Any?>()
         val task: suspend () -> Any? = {
-            val first = indexedCallSuspendBy(bound, emptyMap())
-            first to indexedCallSuspend(bound, "next")
+            val first = bound.invokeSuspendingBy(emptyMap())
+            first to bound.invokeSuspending(arrayOf("next"))
         }
         task.startCoroutine(Continuation(EmptyCoroutineContext) { answers += it.getOrThrow() })
         assertTrue(answers.isEmpty())

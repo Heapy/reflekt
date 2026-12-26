@@ -2,6 +2,7 @@ package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.*
 import kotlin.jvm.internal.CallableReference
+import kotlin.coroutines.Continuation
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
@@ -27,8 +28,12 @@ internal class GeneratedFunction(
     override val isExternal get() = flags.isExternal
     override val isSuspend = flags.isSuspend
 
-    override val declaration get() = this
-    override val receiver: Any? get() = CallableReference.NO_RECEIVER
+    override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
+        invoke(positional(args, CallableReference.NO_RECEIVER, continuation))
+
+    override fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? =
+        invoke(named(args, keys, CallableReference.NO_RECEIVER, continuation))
+
     override fun call(vararg args: Any?): Any? = dispatch(args)
     override fun callBy(args: Map<KParameter, Any?>): Any? = dispatchBy(args, parameters)
 }

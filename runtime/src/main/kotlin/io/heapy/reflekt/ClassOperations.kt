@@ -2,6 +2,8 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.resolution.Unavailable
 import io.heapy.reflekt.resolution.resolve
+import io.heapy.reflekt.resolution.uniqueMember
+import io.heapy.reflekt.resolution.uniqueConstructor
 import kotlin.reflect.*
 import io.heapy.reflekt.platform.fallback
 import io.heapy.reflekt.types.projectType
@@ -11,18 +13,18 @@ private fun selectMember(type: KClass<*>, name: String) =
     (indexedClassValue(type, ClassOperation.MEMBERS) as Collection<KCallable<*>>).single { it.name == name }
 
 fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> =
-    lookup.entry(type)?.members?.byName?.get(name)?.reference ?: selectMember(type, name)
+    lookup.entry(type)?.uniqueMember(name, invoke = false) ?: selectMember(type, name)
 
 fun indexedSingleConstructor(type: KClass<*>): KFunction<*> =
-    lookup.entry(type)?.constructors?.single?.reference as? KFunction<*>
+    lookup.entry(type)?.uniqueConstructor(invoke = false)
         ?: indexedConstructors(type).single()
 
 // Only an immediately invoked result can skip projecting the original reference back to the caller.
 fun indexedMemberTarget(type: KClass<*>, name: String): KCallable<*> =
-    lookup.entry(type)?.members?.byName?.get(name) ?: indexedCallable(selectMember(type, name))
+    lookup.entry(type)?.uniqueMember(name, invoke = true) ?: indexedCallable(selectMember(type, name))
 
 fun indexedConstructorTarget(type: KClass<*>): KCallable<*> =
-    lookup.entry(type)?.constructors?.single ?: indexedCallable(indexedConstructors(type).single())
+    lookup.entry(type)?.uniqueConstructor(invoke = true) ?: indexedCallable(indexedConstructors(type).single())
 
 fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = lookup.entry(type)?.has(flag) ?: when (flag) {
     ClassModifiers.FINAL -> type.isFinal

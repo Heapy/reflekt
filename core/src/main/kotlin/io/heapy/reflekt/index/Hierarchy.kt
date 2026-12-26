@@ -1,13 +1,13 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.indexedIsSubclassOf
 import kotlin.reflect.KClass
 
 /** Complete ancestry against the loaded providers. A dependency may have changed since the child was compiled. */
-internal class Hierarchy(entries: Collection<TypeEntry>) {
-    private val byAncestor = mutableMapOf<String, MutableList<TypeEntry>>()
+public class Hierarchy internal constructor(entries: Collection<TypeEntry>) {
+    private val byAncestor: Map<String, List<TypeEntry>>
 
     init {
+        val result = mutableMapOf<String, MutableList<TypeEntry>>()
         val declarations = entries.associateBy { it.type.qualifiedName }
         val visited = mutableSetOf<String>()
         for (entry in entries) {
@@ -16,13 +16,14 @@ internal class Hierarchy(entries: Collection<TypeEntry>) {
                 for (name in type.ancestors) {
                     if (!visited.add(name)) continue
                     val parent = declarations[name]
-                    if (parent != null && !indexedIsSubclassOf(entry.type, parent.type)) continue
-                    byAncestor.getOrPut(name, ::mutableListOf).add(entry)
+                    if (parent != null && !parent.type.javaObjectType.isAssignableFrom(entry.type.javaObjectType)) continue
+                    result.getOrPut(name, ::mutableListOf).add(entry)
                     if (parent != null && parent !== type) visit(parent)
                 }
             }
             visit(entry)
         }
+        byAncestor = result.mapValues { java.util.Collections.unmodifiableList(it.value) }
     }
 
     operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()

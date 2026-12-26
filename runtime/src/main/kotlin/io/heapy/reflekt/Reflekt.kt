@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.resolution.matchingConstructors
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
@@ -202,13 +203,7 @@ internal fun matchingConstructors(types: List<ReflektClass<*>>, signature: KType
     types.flatMap { matchingConstructors(it.kClass, it.entry, signature) }
 
 private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: KType): List<KFunction<*>> {
-    val details = entry?.constructorDetails
-    if (details != null && details.completeness.constructors) {
-        return details.functions.values.mapNotNull { fn ->
-            if (fn.flags.isConstructor && fn.visibility == KVisibility.PUBLIC && fn.signature.matchesSignature(signature))
-                fn.reference as KFunction<*> else null
-        }
-    }
+    entry?.matchingConstructors { it.matchesSignature(signature) }?.let { return it }
     return indexedConstructors(type).filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
 }
 

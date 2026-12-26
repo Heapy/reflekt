@@ -34,7 +34,7 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     return BoundFunction(function, ref.boundReceiver)
 }
 
-internal fun KCallable<*>.invoker(): IndexedInvoker? {
+public fun KCallable<*>.invoker(): IndexedInvoker? {
     if (this is IndexedInvoker) return this
     checkedInvocation(this)?.let { return it }
     val resolved = lookup() ?: return null

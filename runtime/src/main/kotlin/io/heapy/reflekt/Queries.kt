@@ -1,7 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.access.*
+import io.heapy.reflekt.resolution.declaredCallables
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 
@@ -37,6 +37,5 @@ fun CallableQuery<KProperty<*>>.mutable() = filter { it is KMutableProperty<*> }
 fun CallableQuery<KFunction<*>>.suspending() = filter { indexedFunction(it).isSuspend }
 
 internal inline fun <reified C : KCallable<*>> declarations() = CallableQuery<C>(declarations = { details ->
-    details.functions.asSequence().filter { (_, fn) -> fn.flags.isDeclared && !fn.flags.isStatic }
-        .map { details.expose(it.key) }.filterIsInstance<C>()
+    details.declaredCallables().filterIsInstance<C>()
 })

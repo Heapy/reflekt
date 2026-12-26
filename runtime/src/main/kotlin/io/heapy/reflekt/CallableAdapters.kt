@@ -1,19 +1,10 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.resolution.lookup
 import io.heapy.reflekt.resolution.invoker
 import io.heapy.reflekt.invocation.invokeSuspending
 import io.heapy.reflekt.invocation.invokeSuspendingBy
 import kotlin.reflect.*
 import io.heapy.reflekt.platform.fallback
-
-@Suppress("UNCHECKED_CAST")
-fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =
-    reference.lookup() as? KFunction<T> ?: reference
-
-@Suppress("UNCHECKED_CAST")
-fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
-    reference.lookup() as? KCallable<T> ?: reference
 
 fun indexedInstanceParameter(reference: KCallable<*>) =
     indexedCallable(reference).parameters.singleOrNull { it.kind == KParameter.Kind.INSTANCE }

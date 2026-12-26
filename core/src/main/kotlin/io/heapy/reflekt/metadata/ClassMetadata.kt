@@ -9,7 +9,7 @@ internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
 }
 
 /** No references to the mutable registration state escape publication. */
-internal class ClassMetadata(source: MetadataBuilder) {
+public class ClassMetadata internal constructor(source: MetadataBuilder) {
     val annotations = source.annotations?.immutableCopy()
     val superclasses = source.superclasses?.immutableCopy()
     val allSuperclasses = source.allSuperclasses?.immutableCopy()
@@ -22,8 +22,8 @@ internal class ClassMetadata(source: MetadataBuilder) {
     val companionObject = source.companionObject
     val primaryConstructor = source.primaryConstructor
     val completeness = source.completeness
-    val functions = source.functions.snapshot()
-    val setters = source.setters.snapshot()
+    internal val functions = source.functions.snapshot()
+    internal val setters = source.setters.snapshot()
 }
 
 private fun <K, V> Map<K, V>.snapshot(): Map<K, V> =

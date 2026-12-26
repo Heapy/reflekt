@@ -66,7 +66,7 @@ internal class MemberResolver(val metadata: ClassMetadata) {
 }
 
 // Null also marks an overloaded name. Only a single unambiguous public handle can skip single().
-internal inline fun <T, R : Any> uniqueNames(
+public inline fun <T, R : Any> uniqueNames(
     items: Collection<T>, name: (T) -> String, share: (T) -> R?,
 ): Map<String, R?> {
     val result = HashMap<String, R?>(items.size)

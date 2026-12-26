@@ -49,8 +49,8 @@ fun installReflektIndex(vararg providers: ReflektIndex) {
     }
 }
 
-internal val lookup get() = Registry.current.value
-internal val catalog get() = lookup.all
+public val lookup get() = Registry.current.value
+public val catalog get() = lookup.all
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

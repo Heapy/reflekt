@@ -5,7 +5,7 @@ import io.heapy.reflekt.resolution.ConstructorResolver
 import io.heapy.reflekt.resolution.MemberResolver
 import kotlin.reflect.*
 
-internal class TypeEntry(
+public class TypeEntry internal constructor(
     val type: KClass<*>,
     val annotations: List<String>,
     val ancestors: List<String>,
@@ -15,11 +15,11 @@ internal class TypeEntry(
     initialize: (MetadataBuilder) -> Unit,
 ) {
     // Generic constructors share their owner's type parameters with the other declarations.
-    val members by lazy { MemberResolver(buildMetadata(initialize)) }
-    val constructors by lazy { ConstructorResolver(if (constructors == null) details else buildMetadata(constructors)) }
+    internal val members by lazy { MemberResolver(buildMetadata(initialize)) }
+    internal val constructors by lazy { ConstructorResolver(if (constructors == null) details else buildMetadata(constructors)) }
     val constructorDetails get() = constructors.metadata
     val details get() = members.metadata
     fun has(flag: Int) = modifiers.has(flag)
 }
 
-internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType)
+public class FunctionEntry internal constructor(val function: KFunction<*>, val annotations: List<String>, val signature: KType)

@@ -8,9 +8,9 @@ import io.heapy.reflekt.lookup
 import kotlin.reflect.KVisibility
 
 /** Never use null as the absence marker. A known missing primary constructor resolves to null. */
-internal object Unavailable
+public object Unavailable
 
-internal fun TypeEntry.resolve(operation: ClassOperation): Any? {
+public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
     operation.selection?.let { return members.select(operation, it) ?: Unavailable }
     return when (operation) {

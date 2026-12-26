@@ -6,9 +6,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.KClass
 
-internal class Lookup(sources: List<ReflektIndex>) {
+public class Lookup internal constructor(sources: List<ReflektIndex>) {
     private val providers = sources.toList()
-    val calls = CallableCache()
+    internal val calls = CallableCache()
     init { providers.forEach(ReflektIndex::validateFormat) }
     private val files = IdentityHashMap<ReflektDirectory, MutableMap<Int, Catalog>>()
     private val names = ConcurrentHashMap<String, TypeEntry>()

@@ -1,7 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.index.Catalog
-import io.heapy.reflekt.index.FunctionEntry
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.test.*
@@ -11,24 +9,6 @@ class ReflectionTest {
     class Ambiguous {
         constructor(number: Int)
         constructor(name: String)
-    }
-
-    @Test fun constructorAndMemberMetadataLoadIndependentlyOnce() {
-        val loaded = mutableListOf<String>()
-        val index = Catalog {
-            addType(User::class, "", "", null, ClassModifiers.CONCRETE,
-                constructors = { loaded += "constructors" }, details = { loaded += "members" })
-            addType(Ambiguous::class, "", "", null, ClassModifiers.CONCRETE, constructors = null, details = {})
-        }
-        val user = index.types.getValue(User::class)
-        assertTrue(loaded.isEmpty())
-        assertSame(user.constructorDetails, user.constructorDetails)
-        assertEquals(listOf("constructors"), loaded)
-        assertSame(user.details, user.details)
-        assertEquals(listOf("constructors", "members"), loaded)
-
-        val shared = index.types.getValue(Ambiguous::class)
-        assertSame(shared.details, shared.constructorDetails)
     }
 
     @Test fun namesPreserveNullAndDefaults() {
@@ -60,11 +40,10 @@ class ReflectionTest {
     }
 
     @Test fun typeMatchingIsContravariantInInputsAndCovariantInOutput() {
-        fun stringify(value: Number): String = value.toString()
-        val entry = FunctionEntry(::stringify, emptyList(), typeOf<(Number) -> String>())
-        assertTrue(entry.matches(typeOf<(Int) -> CharSequence?>()))
-        assertFalse(entry.matches(typeOf<(Int?) -> String>()))
-        assertFalse(entry.matches(typeOf<(Any) -> String>()))
-        assertFalse(entry.matches(typeOf<() -> String>()))
+        val signature = typeOf<(Number) -> String>()
+        assertTrue(signature.matchesSignature(typeOf<(Int) -> CharSequence?>()))
+        assertFalse(signature.matchesSignature(typeOf<(Int?) -> String>()))
+        assertFalse(signature.matchesSignature(typeOf<(Any) -> String>()))
+        assertFalse(signature.matchesSignature(typeOf<() -> String>()))
     }
 }

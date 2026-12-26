@@ -5,6 +5,7 @@ plugins {
     `maven-publish`
 }
 dependencies {
+    api(project(":reflekt-core"))
     api(kotlin("reflect"))
     compileOnly("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
     testImplementation(kotlin("test"))
@@ -17,7 +18,6 @@ kotlin {
     jvmToolchain(17)
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
     abiValidation()
-    sourceSets.main { kotlin.srcDir("../shared") }
 }
 
 java { withSourcesJar() }

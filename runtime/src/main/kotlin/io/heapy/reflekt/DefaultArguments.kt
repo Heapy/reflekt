@@ -2,12 +2,6 @@ package io.heapy.reflekt
 
 import kotlin.reflect.KFunction
 
-// Match KCallable.call directly, including the trailing continuation of a suspend call.
-internal typealias Arguments = Array<out Any?>
-
-internal object Missing
-fun isArgumentOmitted(args: Arguments, index: Int) = args[index] === Missing
-
 private fun KFunction<*>.provided(args: Arguments) = buildMap {
     parameters.forEachIndexed { index, parameter ->
         if (!isArgumentOmitted(args, index)) put(parameter, args[index])
