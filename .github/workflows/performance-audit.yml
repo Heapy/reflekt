@@ -60,6 +60,11 @@ jobs:
               )
             done
           done
+      - name: Cross-check allocations on the invoking thread
+        if: inputs.scope == 'all'
+        run: |
+          python3 -u after/integration/benchmark_allocations.py --baseline before --output results --profile "$PROFILE"
+          cat results/allocations/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Interleave clean and incremental builds in dedicated daemons
         run: python3 -u after/integration/benchmark_pair.py --baseline before --output results --profile "$PROFILE"
       - name: Assess time, allocation and size budgets

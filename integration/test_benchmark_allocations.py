@@ -1,0 +1,44 @@
+import unittest
+
+from benchmark_allocations import check_inputs, parse_batches, compare
+
+
+class AllocationTest(unittest.TestCase):
+    def test_jmh_must_match_the_rebuilt_consumer(self):
+        baseline = dict(revision="first", dirty=False)
+        candidate = dict(revision="second", dirty=False, published={"runtime": "sha"})
+        # Older JMH reports lack a dirty flag and a published manifest.
+        original = dict(revision="first", java="jdk", suite="api", profile="smoke", platform="host")
+        updated = dict(original, **candidate)
+        check_inputs(original, baseline, "api", "smoke", "jdk", "host")
+        check_inputs(updated, candidate, "api", "smoke", "jdk", "host")
+        for field in ("revision", "published", "dirty", "java", "platform", "suite", "profile"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "JMH"):
+                check_inputs({**updated, field: "changed"}, candidate, "api", "smoke", "jdk", "host")
+        with self.assertRaisesRegex(ValueError, "dirty"):
+            check_inputs(dict(updated, profile="standard", dirty=True), dict(candidate, dirty=True),
+                         "api", "standard", "jdk", "host")
+
+    def test_exact_controls_and_complete_batches(self):
+        trial = parse_batches("4096 0 327680 128 256 384", 2)
+        self.assertEqual(0, trial["zeroBytes"])
+        self.assertEqual([256, 384], trial["bytes"])
+        with self.assertRaisesRegex(ValueError, "zero"):
+            parse_batches("4096 1 327680 128 256 384", 2)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            parse_batches("4096 0 128 128 256 384", 2)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            parse_batches("4096 0 327680 128 256", 2)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            parse_batches("4096 0 327680 128 256 -1", 2)
+
+    def test_forks_are_independent_and_fractional_changes_remain_visible(self):
+        def trials(extra):
+            return [parse_batches(f"4096 0 327680 65536 0 {extra}", 2) for _ in range(3)]
+        row = compare(trials(0), trials(1), "standard")
+        self.assertEqual(1 / (65536 * 2), row["after"])
+        self.assertEqual("missed", row["verdict"])
+        self.assertEqual("met", compare(trials(0), trials(0), "standard")["verdict"])
+        self.assertEqual("preview", compare(trials(0)[:1], trials(1)[:1], "smoke")["verdict"])
+        with self.assertRaisesRegex(ValueError, "fork"):
+            compare(trials(0), trials(1)[:1], "standard")
