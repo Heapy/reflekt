@@ -12,7 +12,10 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
+enum class ReflectionMode { HYBRID, STRICT, REPORT }
+
 abstract class ReflektExtension {
+    abstract val mode: Property<ReflectionMode>
     abstract val rewriteReflection: Property<Boolean>
 }
 
@@ -22,12 +25,17 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             kotlinCompilation.target.project.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm")
 
     override fun Project.applyToCompilation(kotlinCompilation: KotlinCompilation<*>) =
-        extensions.getByType(ReflektExtension::class.java).rewriteReflection.map {
-            listOf(SubpluginOption("rewriteReflection", it.toString()))
+        extensions.getByType(ReflektExtension::class.java).run {
+            rewriteReflection.zip(mode) { enabled, strategy ->
+                listOf(SubpluginOption("rewriteReflection", enabled.toString()), SubpluginOption("mode", strategy.name))
+            }
         }
 
     override fun apply(target: Project) {
-        target.extensions.create("reflekt", ReflektExtension::class.java).rewriteReflection.convention(true)
+        target.extensions.create("reflekt", ReflektExtension::class.java).apply {
+            rewriteReflection.convention(true)
+            mode.convention(ReflectionMode.HYBRID)
+        }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
             sets.configureEach { source ->

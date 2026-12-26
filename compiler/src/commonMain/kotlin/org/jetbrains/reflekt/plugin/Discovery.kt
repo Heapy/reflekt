@@ -23,7 +23,9 @@ import org.jetbrains.reflekt.Modifiers
 
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
-        moduleFragment.transformChildren(ReflectionLowering(pluginContext, configuration), null)
+        val lowering = ReflectionLowering(pluginContext, configuration)
+        moduleFragment.transformChildren(lowering, null)
+        lowering.coverage.finish()
         val generator = IndexGenerator(pluginContext)
         for (file in moduleFragment.files) generator.generate(file, moduleFragment.name.asString())
     }

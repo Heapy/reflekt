@@ -33,12 +33,15 @@ internal class ReflectionLowering(
     private val rewriteStandard = configuration.get(rewriteReflection, true)
 
     private val dynamic = DynamicLowering(context)
+    val coverage = Coverage(configuration)
 
     override fun visitCall(expression: IrCall): IrExpression {
         super.visitCall(expression)
         val folded = fold(expression)
-        if (folded !== expression || !rewriteStandard) return folded
-        return dynamic.lower(expression, currentScope?.scope?.scopeOwnerSymbol ?: return expression)
+        val result = if (folded !== expression || !rewriteStandard || currentScope == null) folded
+            else dynamic.lower(expression, currentScope!!.scope.scopeOwnerSymbol)
+        coverage.record(currentFile, expression, folded, result)
+        return result
     }
 
     private fun fold(expression: IrCall): IrExpression {
