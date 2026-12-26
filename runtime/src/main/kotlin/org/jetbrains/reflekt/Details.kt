@@ -3,6 +3,11 @@ package org.jetbrains.reflekt
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
+import kotlin.reflect.full.callSuspend
+import kotlin.reflect.full.callSuspendBy
 
 /** Populated once, on first reflective use of a class. Discovery needs only the smaller type index. */
 class Details internal constructor() {
@@ -53,6 +58,15 @@ class Details internal constructor() {
         last = function
     }
 
+    fun addSuspend(
+        reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,
+        invoke: suspend (Arguments) -> Any?,
+    ) {
+        add(reference, signature, "$flags suspend", annotations) { args ->
+            invoke.startCoroutineUninterceptedOrReturn(args, requireNotNull(args.continuation))
+        }
+    }
+
     private lateinit var last: GeneratedFunction
 
     fun parameter(name: String?, kind: String, optional: Boolean, vararg: Boolean, annotations: List<Annotation>?) {
@@ -60,7 +74,9 @@ class Details internal constructor() {
     }
 }
 
-class Arguments internal constructor(private val values: Array<out Any?>) {
+class Arguments internal constructor(
+    private val values: Array<out Any?>, internal val continuation: Continuation<Any?>? = null,
+) {
     fun value(index: Int): Any? = values[index]
     fun omitted(index: Int) = values[index] === Missing
 }
@@ -102,14 +118,19 @@ internal class GeneratedFunction(
     override val isOperator get() = "operator" in flags
     override val isInfix get() = "infix" in flags
     override val isExternal get() = "external" in flags
-    override val isSuspend get() = false
+    override val isSuspend get() = "suspend" in flags
 
     override fun call(vararg args: Any?): Any? {
-        require(args.size == inputs.size) { "$name expects ${inputs.size} arguments, got ${args.size}" }
-        return invoke(Arguments(args))
+        val count = inputs.size + if (isSuspend) 1 else 0
+        require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
+        @Suppress("UNCHECKED_CAST")
+        val continuation = if (isSuspend) args.last() as Continuation<Any?> else null
+        return invoke(Arguments(args, continuation))
     }
 
-    override fun callBy(args: Map<KParameter, Any?>): Any? {
+    override fun callBy(args: Map<KParameter, Any?>): Any? = dispatch(args, null)
+
+    fun dispatch(args: Map<KParameter, Any?>, continuation: Continuation<Any?>?): Any? {
         val values = Array<Any?>(inputs.size) { index ->
             val parameter = inputs[index]
             when {
@@ -118,7 +139,7 @@ internal class GeneratedFunction(
                 else -> throw IllegalArgumentException("Missing argument $parameter for $name")
             }
         }
-        return invoke(Arguments(values))
+        return invoke(Arguments(values, continuation))
     }
 }
 
@@ -133,10 +154,12 @@ private class BoundFunction(
 
     override fun call(vararg args: Any?) = function.call(receiver, *args)
 
-    override fun callBy(args: Map<KParameter, Any?>) = function.callBy(buildMap {
+    override fun callBy(args: Map<KParameter, Any?>) = dispatch(args, null)
+
+    fun dispatch(args: Map<KParameter, Any?>, continuation: Continuation<Any?>?) = function.dispatch(buildMap {
         put(function.parameters.first(), receiver)
         for (parameter in parameters) if (parameter in args) put(parameter.original, args[parameter])
-    })
+    }, continuation)
 }
 
 private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
@@ -247,4 +270,26 @@ fun callInherited(reference: KFunction<*>, args: Arguments): Any? {
             if (!args.omitted(index)) put(parameter, args.value(index))
         }
     })
+}
+
+@Suppress("UNCHECKED_CAST")
+suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
+    val function = reference.lookup() ?: return reference.callSuspend(*args)
+    if (!function.isSuspend) return function.call(*args) as R
+    return suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+        function.call(*args, continuation)
+    } as R
+}
+
+@Suppress("UNCHECKED_CAST")
+suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
+    val function = reference.lookup() ?: return reference.callSuspendBy(args)
+    if (!function.isSuspend) return function.callBy(args) as R
+    return suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+        when (function) {
+            is GeneratedFunction -> function.dispatch(args, continuation)
+            is BoundFunction -> function.dispatch(args, continuation)
+            else -> error("Expected an indexed function")
+        }
+    } as R
 }

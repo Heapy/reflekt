@@ -1,0 +1,35 @@
+package demo
+
+import kotlin.reflect.*
+import kotlin.reflect.full.*
+import org.jetbrains.reflekt.*
+import shared.Registered
+
+annotation class Route
+@Route annotation class Get
+annotation class Inject
+
+@Registered
+class Endpoint {
+    @Inject var user: User = User("initial")
+    @Get fun greet(name: String): String = "Hi $name"
+    suspend fun handle() = "ok"
+}
+
+fun <T : CharSequence> identity(value: T) = value
+suspend fun request(path: String = "/") = path
+
+fun discovery() {
+    val endpoints = Reflekt.classes().withSuperType<Any>().withAnnotations(Registered::class)
+        .inPackage("demo").filter { !it.isAbstract }.toList()
+    check(endpoints.single().kClass == Endpoint::class)
+    val greet = Reflekt.methods().withAnnotation<Get>().returning<String>().withParameters(typeOf<String>()).toList().single()
+    check(greet.call(Endpoint(), "Ada") == "Hi Ada")
+    check(Reflekt.methods().withMetaAnnotation<Route>().inPackage("demo").toList().single() == greet)
+    check(Reflekt.methods().declaredIn(Endpoint::class).suspending().toList().single().name == "handle")
+    check(Reflekt.properties().withAnnotation<Inject>().ofType<User>().mutable().toList().single().name == "user")
+    val identity = Reflekt.topLevelFunctions().single { it.name == "identity" }
+    check(identity.typeParameters.single().upperBounds.single().classifier == CharSequence::class)
+    check(identity.call("ok") == "ok")
+    check(Reflekt.topLevelFunctions().single { it.name == "request" }.isSuspend)
+}

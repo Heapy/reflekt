@@ -26,10 +26,16 @@ object Reflekt {
     fun objects() = Objects
     fun classes() = Classes
     fun functions() = Functions()
+    fun topLevelFunctions(): List<KFunction<*>> = catalog.declarations.toList()
 
     inline fun <reified T : Any> classOf(): KClass<T> = T::class
     inline fun <reified T : Any> constructors() = indexedClassValue(T::class, "constructors") as Collection<KFunction<T>>
+    fun properties() = declarations<KProperty<*>>()
+    fun methods() = declarations<KFunction<*>>()
+
+    @JvmName("propertiesOf")
     inline fun <reified T : Any> properties() = indexedClassValue(T::class, "memberProperties") as Collection<KProperty1<T, *>>
+    @JvmName("methodsOf")
     inline fun <reified T : Any> methods() = indexedClassValue(T::class, "memberFunctions") as Collection<KFunction<*>>
     inline fun <reified T : Any> createInstance(): T = indexedClassValue(T::class, "createInstance") as T
 
@@ -151,14 +157,24 @@ class ClassQuery<T : Any> @PublishedApi internal constructor(
     @PublishedApi internal val types: List<KClass<*>>,
     @PublishedApi internal val annotations: List<KClass<out Annotation>>,
     @PublishedApi internal val constraints: List<List<KClass<*>>> = emptyList(),
+    @PublishedApi internal val selection: (ReflektClass<T>) -> Boolean = { true },
 ) {
+    fun inPackage(name: String) = filter { it.kClass.java.packageName == name }
+
+    fun filter(predicate: (ReflektClass<T>) -> Boolean) =
+        ClassQuery<T>(types, annotations, constraints) { selection(it) && predicate(it) }
+
+    fun withAnnotations(vararg names: KClass<out Annotation>) =
+        ClassQuery(types, annotations + names, constraints, selection)
+
     inline fun <reified Q : T> withSuperType() =
-        ClassQuery<Q>(listOf(Q::class), annotations, constraints + listOf(types))
+        ClassQuery<Q>(listOf(Q::class), annotations, constraints + listOf(types)) { @Suppress("UNCHECKED_CAST") selection(it as ReflektClass<T>) }
 
+    @JvmName("withAnnotationsOf")
     inline fun <reified Q : T> withAnnotations(vararg names: KClass<out Annotation>) =
-        ClassQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types))
+        ClassQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types)) { @Suppress("UNCHECKED_CAST") selection(it as ReflektClass<T>) }
 
-    fun toList() = matching<T>(types, constraints, annotations, "CLASS").map(::ReflektClass)
+    fun toList() = matching<T>(types, constraints, annotations, "CLASS").map(::ReflektClass).filter(selection)
     fun toSet() = toList().toSet()
 
     inline fun <reified F : Function<*>> constructors(): List<F> =

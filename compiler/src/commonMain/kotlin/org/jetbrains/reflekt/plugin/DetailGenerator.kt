@@ -86,7 +86,7 @@ internal class DetailGenerator(
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
                 if (fn.visibility != DescriptorVisibilities.PUBLIC || fn.typeParameters.any { it.isReified } ||
-                    fn.isSuspend || fn.parameters.any { it.kind == IrParameterKind.Context }) {
+                    fn.parameters.any { it.kind == IrParameterKind.Context }) {
                     functionsComplete = false
                     continue
                 }
@@ -110,7 +110,7 @@ internal class DetailGenerator(
 
     /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
     private inner class GenericTokens(
-        private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass,
+        private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass?,
         private val method: IrSimpleFunction? = null,
     ) {
         private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
@@ -128,11 +128,11 @@ internal class DetailGenerator(
             body.irString(value.name.removeSuffix("_VARIANCE"))
 
         fun declare(function: IrVariable? = null): Boolean = with(body) {
-            val parameters = method?.typeParameters ?: owner.typeParameters
-            val offset = if (method == null) 0 else owner.typeParameters.size
+            val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
+            val offset = if (method == null) 0 else owner?.typeParameters?.size ?: 0
             val bounds = parameters.map { p -> p.superTypes.map { token(it) ?: return false } }
             for (p in parameters) {
-                val container = if (function == null) reference(owner) else irGet(function)
+                val container = if (function == null) reference(requireNotNull(owner)) else irGet(function)
                 +invoke("declare", container, irString(p.name.asString()), variance(p.variance))
             }
             bounds.forEachIndexed { i, types -> +invoke("bounds", irInt(offset + i), array("bounds", types)) }
@@ -146,7 +146,7 @@ internal class DetailGenerator(
                 is IrTypeParameter -> {
                     val index = when (classifier.parent) {
                         owner -> classifier.index
-                        method -> owner.typeParameters.size + classifier.index
+                        method -> (owner?.typeParameters?.size ?: 0) + classifier.index
                         else -> return null
                     }
                     invoke("parameterType", irInt(index), nullable)
@@ -195,13 +195,13 @@ internal class DetailGenerator(
         val functionType = builtins.functionN(target.parameters.size)
             .typeWith(target.parameters.map { it.type } + target.returnType)
         val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty()) irTemporary(reference) else null
-        val tokens = if (function == null) generic else GenericTokens(this, sink, target.parentAsClass, target as IrSimpleFunction)
+        val tokens = if (function == null) generic else GenericTokens(this, sink, target.parentClassOrNull, target as IrSimpleFunction)
         val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
             else tokens.token(functionType) ?: return false
         if (function != null && tokens?.declare(function) != true) return false
         val annotations = members.annotations(this, parent, property ?: target)
         val invoke = invoker(parent, target)
-        +irCall(add).apply {
+        +irCall(if (target.isSuspend) details.method("addSuspend") else add).apply {
             arguments[0] = irGet(sink)
             arguments[1] = if (function == null) reference else irGet(function)
             arguments[2] = signature
@@ -240,7 +240,7 @@ internal class DetailGenerator(
     }
 
     private fun IrBuilderWithScope.invoker(parent: IrSimpleFunction, target: IrFunction) =
-        lambda(parent, inputs, builtins.anyNType) { wrapper, args ->
+        lambda(parent, inputs, builtins.anyNType, target.isSuspend) { wrapper, args ->
             if (target is IrSimpleFunction && target.parameters.any { it.hasDefaultValue() }) {
                 val base = defaultOwner(target)
                 if (base != null && base != target) {
@@ -281,11 +281,12 @@ internal class DetailGenerator(
         }
 
     private fun IrBuilderWithScope.lambda(
-        parent: IrSimpleFunction, input: IrClass, output: IrType,
+        parent: IrSimpleFunction, input: IrClass, output: IrType, suspending: Boolean = false,
         generate: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter) -> Unit,
     ): IrExpression {
         val fn = plugin.irFactory.buildFun {
             name = Name.special("<anonymous>")
+            isSuspend = suspending
             returnType = output
             visibility = DescriptorVisibilities.LOCAL
             origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
@@ -294,7 +295,7 @@ internal class DetailGenerator(
             val parameter = addValueParameter("input", input.defaultType)
             body = DeclarationIrBuilder(plugin, symbol).irBlockBody { generate(this@apply, parameter) }
         }
-        return IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(1).typeWith(input.defaultType, output),
+        return IrFunctionExpressionImpl(startOffset, endOffset, (if (suspending) builtins.suspendFunctionN(1) else builtins.functionN(1)).typeWith(input.defaultType, output),
             fn, IrStatementOrigin.LAMBDA)
     }
 }

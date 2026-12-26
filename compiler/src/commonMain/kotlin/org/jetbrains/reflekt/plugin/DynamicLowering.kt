@@ -48,6 +48,12 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                 }
             }
             if (fqName.startsWith("kotlin.reflect.full.")) {
+                if (op == "callSuspend" || op == "callSuspendBy") {
+                    return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
+                        typeArguments[0] = call.type
+                        call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+                    }
+                }
                 if (op == "findAnnotations" && call.typeArguments.size == 1) {
                     return irCall(helper(if (call.arguments.size == 1) "indexedFindAnnotations" else "indexedAnnotationsOf"), call.type).apply {
                         typeArguments[0] = call.typeArguments[0]

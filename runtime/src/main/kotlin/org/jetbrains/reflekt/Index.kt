@@ -13,7 +13,7 @@ interface IndexSink {
     fun addConstructor(function: KFunction<*>, signature: KType)
     fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
     fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
-    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit)
+    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean)
 }
 
 internal class Catalog(loader: ClassLoader) : IndexSink {
@@ -24,6 +24,7 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
     val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
     val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
     val functions = mutableListOf<FunctionEntry>()
+    val declarations = mutableListOf<KFunction<*>>()
     val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<Details>>>()
 
     init {
@@ -44,9 +45,10 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
         constructors.getOrPut(owner, ::mutableListOf).add(FunctionEntry(function, emptyList(), signature))
     }
 
-    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit) {
+    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean) {
         registerTopLevel(function, details)
-        functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
+        declarations += function
+        if (typed) functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
     }
 
     override fun addProperty(property: KProperty<*>, details: (Details) -> Unit) = registerTopLevel(property, details)

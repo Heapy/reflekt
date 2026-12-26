@@ -18,6 +18,7 @@ fun main() {
     check(staticReflection())
     staticMembers()
     indexedReflection()
+    discovery()
     hierarchy()
     moreMembers()
     attributes()

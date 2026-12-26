@@ -93,7 +93,7 @@ fun lookupChecks() {
     check(Reflekt.inPackage("demo").containsAll(listOf(User::class, Change.Insert::class)))
     check(Reflekt.inPackage("demo.Change").isEmpty())
     check(Reflekt.subtypesOf(shared.Handler::class).toSet() == setOf(Echo::class, Local::class, shared.Remote::class))
-    check(Reflekt.annotatedWith(Registered::class).toSet() == setOf(Local::class, shared.Remote::class))
+    check(Reflekt.annotatedWith(Registered::class).toSet() == setOf(Local::class, shared.Remote::class, Endpoint::class))
     check(Reflekt.annotatedWith(Marker::class).single() == Marked::class)
     val type: KClass<*> = User::class
     check(type.staticFunctions.isEmpty() && type.staticProperties.isEmpty())

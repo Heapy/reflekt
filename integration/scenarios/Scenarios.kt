@@ -23,8 +23,21 @@ fun exercise(type: KClass<*>, value: Any?) {
 interface Source<out T>
 class TextSource : Source<String>
 
-fun main() {
+class Endpoint {
+    suspend fun handle(text: String = "default"): String = kotlin.coroutines.suspendCoroutine { continuation ->
+        Thread { continuation.resumeWith(Result.success("reply $text")) }.start()
+    }
+}
+suspend fun fetch(id: Int = 7) = id + 1
+fun <T : CharSequence> echo(value: T): T = value
+
+suspend fun main() {
     matrix()
+    val endpoint = Endpoint()
+    val handler = Endpoint::class.memberFunctions.single { it.name == "handle" }
+    println("case suspend " + listOf(handler.isSuspend, handler.callSuspend(endpoint, "now"),
+        handler.callSuspendBy(mapOf(handler.instanceParameter!! to endpoint)),
+        endpoint::handle.callSuspendBy(emptyMap()), ::fetch.callSuspendBy(emptyMap())))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
     println("case types " + listOf(
         typeOf<TextSource>().isSubtypeOf(typeOf<Source<CharSequence>>()),

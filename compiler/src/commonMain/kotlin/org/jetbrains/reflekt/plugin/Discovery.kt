@@ -59,8 +59,8 @@ private class IndexGenerator(private val context: IrPluginContext) {
         }
         collect(file)
         val functions = file.declarations.filterIsInstance<IrSimpleFunction>().filter {
-            it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.isEmpty() &&
-                it.origin == IrDeclarationOrigin.DEFINED && !it.isSuspend
+            it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.none { p -> p.isReified } &&
+                it.origin == IrDeclarationOrigin.DEFINED && it.parameters.none { p -> p.kind == IrParameterKind.Context }
         }
         val properties = file.declarations.filterIsInstance<IrProperty>().filter { prop ->
             val getter = prop.getter
@@ -91,7 +91,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
         method.body = DeclarationIrBuilder(context, method.symbol).irBlockBody {
             fun signature(function: IrFunction) = irCall(typeOf).apply {
                 typeArguments[0] = builtins.functionN(function.parameters.size)
-                    .typeWith(function.parameters.map { it.type } + function.returnType)
+                    .typeWith(function.parameters.map { it.type.eraseTypeParameters() } + function.returnType.eraseTypeParameters())
             }
             for (type in classes) {
                 val reference = IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
@@ -139,6 +139,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
                     arguments[1] = reference
                     arguments[2] = irString(function.annotationNames())
                     arguments[3] = signature(function)
+                    arguments[5] = irBoolean(function.typeParameters.isEmpty() && !function.isSuspend)
                     arguments[4] = details.topLevel(this@irBlockBody, method, function)
                 }
             }
@@ -209,6 +210,7 @@ internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
 internal fun wrapper(plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
+        isSuspend = target.isSuspend
         returnType = target.returnType.eraseTypeParameters()
         visibility = DescriptorVisibilities.LOCAL
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
@@ -228,9 +230,9 @@ internal fun IrBuilderWithScope.callable(plugin: IrPluginContext, parentFunction
     val arity = target.parameters.size
     return irRichFunctionReference(
         invokeFunction = wrapper,
-        superType = builtins.kFunctionN(arity).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
+        superType = (if (target.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
         reflectionTargetSymbol = target.symbol,
-        overriddenFunctionSymbol = builtins.functionN(arity).selectSAMOverriddenFunction().symbol,
+        overriddenFunctionSymbol = (if (target.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,
         captures = emptyList(),
         origin = null,
     )
