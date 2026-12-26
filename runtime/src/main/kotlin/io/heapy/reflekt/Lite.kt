@@ -102,20 +102,19 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     private val details get() = entry.details
     @Volatile private var publicConstructors: List<LiteFunction<T>>? = null
     @Volatile private var publicMembers: List<LiteCallable<*>>? = null
-    private fun flag(name: String) = indexedClassValue(source, name) as Boolean
     private val native get() = source.java.originalClass
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName
     override val visibility get() = LiteVisibility.PUBLIC
-    override val isFinal get() = flag("isFinal")
-    override val isOpen get() = flag("isOpen")
-    override val isAbstract get() = flag("isAbstract")
-    override val isSealed get() = flag("isSealed")
-    override val isData get() = flag("isData")
-    override val isInner get() = flag("isInner")
-    override val isCompanion get() = flag("isCompanion")
-    override val isFun get() = flag("isFun")
-    override val isValue get() = flag("isValue")
+    override val isFinal get() = entry.has(Modifiers.FINAL)
+    override val isOpen get() = entry.has(Modifiers.OPEN)
+    override val isAbstract get() = entry.has(Modifiers.ABSTRACT)
+    override val isSealed get() = entry.has(Modifiers.SEALED)
+    override val isData get() = entry.has(Modifiers.DATA)
+    override val isInner get() = entry.has(Modifiers.INNER)
+    override val isCompanion get() = entry.has(Modifiers.COMPANION)
+    override val isFun get() = entry.has(Modifiers.FUN)
+    override val isValue get() = entry.has(Modifiers.VALUE)
     override val typeParameters get() = (details.values["typeParameters"] as? List<KTypeParameter>)
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
     override val supertypes get() = (details.values["supertypes"] as? List<KType>)?.map(::TypeAdapter) ?: native.supertypes
@@ -183,7 +182,7 @@ private data class ParameterAdapter(val source: KParameter) : LiteParameter {
 }
 
 private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
-    private val target = indexedCallable(original)
+    protected val target = indexedCallable(original)
     // Public adapters need no grant to invoke, but Lite exposes a mutable flag on each handle.
     @Volatile var accessible = false
         get() = if (hasAccessGrant(original)) indexedAccessible(original) else field
@@ -192,7 +191,9 @@ private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCall
         }
     override val name get() = original.name
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
-    override val parameters get() = target.parameters.map(::ParameterAdapter)
+    override val parameters: List<LiteParameter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildList { for (parameter in target.parameters) add(ParameterAdapter(parameter)) }
+    }
     override val typeParameters get() = target.typeParameters.map(::TypeParameterAdapter)
     override val returnType get() = TypeAdapter(target.returnType)
     override val isFinal get() = target.isFinal
@@ -200,14 +201,16 @@ private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCall
     override val isAbstract get() = target.isAbstract
     override val isSuspend get() = target.isSuspend
     override fun call(vararg args: Any?): R = target.call(*args)
-    override fun callBy(args: Map<LiteParameter, Any?>): R =
-        target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
+    override fun callBy(args: Map<LiteParameter, Any?>): R {
+        if (target is GeneratedFunction) return target.dispatchBy(args, parameters, null) as R
+        return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
+    }
     override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original
     override fun hashCode() = original.hashCode()
 }
 
 private open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*>? = null) : CallableAdapter<R>(source), LiteFunction<R> {
-    private val fn = indexedFunction(source)
+    private val fn = target as KFunction<R>
     override val isInline get() = fn.isInline
     override val isInfix get() = fn.isInfix
     override val isOperator get() = fn.isOperator

@@ -28,6 +28,7 @@ data class Item(val name: String, var count: Int = 3) {
 
 class PublicApi(val number: Int) {
     fun plus(delta: Int = 7) = number + delta
+    fun greet(who: String? = "guest") = who ?: "explicit null"
 }
 
 fun literal() = Item::class.java.asLite.isData
@@ -37,11 +38,21 @@ fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 suspend fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val expected = System.getProperty("expectIndexed").toBoolean()
+    val public = PublicApi::class.java.asLite
+    val instance = PublicApi(2)
+    val greet = public.members.single { it.name == "greet" }
+    val (receiver, who) = greet.parameters
+    val args = mapOf(who to null, receiver to instance)
+    check(greet.callBy(mapOf(receiver to instance)) == "guest")
+    check(greet.callBy(args) == "explicit null" && greet.callBy(args) == "explicit null")
+    check(greet.callBy(mapOf(who to "Ada", receiver to instance)) == "Ada")
+    check(runCatching { greet.callBy(emptyMap()) }.isFailure)
     if (expected) {
-        val public = PublicApi::class.java.asLite
         check(public.constructors === public.constructors)
         check(public.members === public.members)
         check(runCatching { (public.members as MutableCollection<*>).clear() }.isFailure)
+        check(greet.parameters === greet.parameters)
+        check(runCatching { (greet.parameters as MutableList<*>).clear() }.isFailure)
         val add = public.members.single { it.name == "plus" }
         check(add.callBy(mapOf(add.parameters.first() to PublicApi(2))) == 9)
     }
@@ -58,14 +69,18 @@ suspend fun main() {
     val delayed = type.members.single { it.name == "delayed" }
     val hidden = type.members.single { it.name == "hidden" }
     check(runCatching { hidden.call(item) }.isFailure)
+    val hiddenArgs = mapOf(hidden.parameters.single() to item)
+    check(runCatching { hidden.callBy(hiddenArgs) }.isFailure)
     hidden.isAccessible = true
     check(hidden.isAccessible && hidden.call(item) == "A")
+    check(hidden.callBy(hiddenArgs) == "A")
     if (expected) {
         val other = type.members.single { it.name == "hidden" }
         check(!other.isAccessible && runCatching { other.call(item) }.exceptionOrNull() is IllegalAccessException)
     }
     hidden.isAccessible = false
     check(runCatching { hidden.call(item) }.isFailure)
+    check(runCatching { hidden.callBy(hiddenArgs) }.isFailure)
     method.isAccessible = true
     check(method.isAccessible)
     method.isAccessible = false

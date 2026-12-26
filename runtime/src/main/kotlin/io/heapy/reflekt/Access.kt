@@ -8,7 +8,7 @@ private class Grant {
     @Volatile var enabled = false
 
     fun check(function: GeneratedFunction) {
-        if (!enabled && function.visibility in setOf(KVisibility.PRIVATE, KVisibility.PROTECTED)) {
+        if (!enabled && (function.visibility == KVisibility.PRIVATE || function.visibility == KVisibility.PROTECTED)) {
             throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
         }
     }

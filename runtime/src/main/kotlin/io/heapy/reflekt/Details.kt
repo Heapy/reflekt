@@ -123,7 +123,7 @@ internal class GeneratedFunction(
     override val isOperator get() = "operator" in flags
     override val isInfix get() = "infix" in flags
     override val isExternal get() = "external" in flags
-    override val isSuspend get() = "suspend" in flags
+    override val isSuspend = "suspend" in flags
 
     override fun call(vararg args: Any?): Any? {
         val count = inputs.size + if (isSuspend) 1 else 0
@@ -135,11 +135,16 @@ internal class GeneratedFunction(
 
     override fun callBy(args: Map<KParameter, Any?>): Any? = dispatch(args, null)
 
-    fun dispatch(args: Map<KParameter, Any?>, continuation: Continuation<Any?>?): Any? {
+    fun dispatch(args: Map<KParameter, Any?>, continuation: Continuation<Any?>?) =
+        dispatchBy(args, inputs, continuation)
+
+    // Both Kotlin and Lite supply keys in declaration order. Read the caller's map in place.
+    fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? {
         val values = Array<Any?>(inputs.size) { index ->
             val parameter = inputs[index]
+            val key = keys[index]
             when {
-                parameter in args -> args[parameter]
+                key in args -> args[key]
                 parameter.isOptional || parameter.isVararg -> Missing
                 else -> throw IllegalArgumentException("Missing argument $parameter for $name")
             }
