@@ -20,6 +20,12 @@ fun main() {
     callableChecks()
     compareReflection()
     checkIncrementalMembers()
+    val payload = Reflekt.findClass("shared.Payload")
+    val label = payload?.let { type ->
+        val instance = type.constructors.single().callBy(emptyMap())
+        type.members.single { it.name == "label" }.call(instance)
+    }
+    println("payload=$label")
     check(indexedObjects().containsAll(listOf("local", "remote")))
     check(shared.Handler::class in Reflekt.types())
     check(SmartReflekt.functions<(String) -> String>().filter { it.name == "shout" }.resolve().single()("ok") == "OK")

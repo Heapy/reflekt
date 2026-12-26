@@ -133,7 +133,7 @@ Reflekt.createInstance&lt;User&gt; { parameter -&gt;
 factories.forEach { println(it(<em>"hello"</em>).handle()) }</code></pre>
 </section>
 <section id="members"><h2>Members</h2>
-<p>Read a property through the standard Kotlin reflection interface.</p>
+<p>Read a property through the standard Kotlin reflection interface. Indexed getters and setters support top-level properties, bound references, ordinary properties and member extensions.</p>
 <pre><code><b>val</b> age = Reflekt.properties&lt;User&gt;().single { it.name == <em>"age"</em> }
 println(age.get(ana))</code></pre>
 <p>Find methods with <code>Reflekt.methods&lt;User&gt;()</code>. The returned <code>KFunction</code> uses standard receiver and parameter rules. For a bound method reference or constructor, <code>callByName</code> accepts a map keyed by Kotlin parameter name.</p>
@@ -177,7 +177,7 @@ check(type.isInstance(instance))</code></pre>
 </section>
 <section id="build"><h2>Compilation</h2>
 <p>Keep Kotlin incremental compilation enabled. The K2 plugin emits an index provider per source file with type relationships, annotation names and direct references. Gradle packages provider names under <code>META-INF/services</code>. A JVM service loader reads the providers once when discovery starts. Queries filter this catalog without scanning class files. When building a fat JAR, merge service files from all modules.</p>
-<p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics.</p>
+<p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics. One test changes only a constructor default in the library and checks the value obtained by a name lookup in the app.</p>
 <pre><code>./gradlew build publishAllPublicationsToFixtureRepository
 integration/check.sh 2.4.21
 integration/check.sh 2.5.0</code></pre>

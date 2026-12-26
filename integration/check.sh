@@ -12,7 +12,9 @@ trap 'rm -f "$file" "$library"' EXIT
 run() {
     ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --console=plain "$@" :app:run > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
     grep -Fx "handlers=$expected" "$folder/output.log"
+    grep -Fxq "payload=$payload" "$folder/output.log" || { cat "$folder/output.log"; exit 1; }
 }
+payload=null
 expected=local,remote
 ./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :app:withoutReflect > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -Fx "Static reflection OK" "$folder/output.log"
@@ -36,10 +38,18 @@ run
 rm "$file"
 expected=local,remote
 run
-echo 'package shared; object Extra : Handler { override fun handle() = "extra" }' > "$library"
 expected=extra,local,remote
-run
+for payload in created changed; do
+    cat > "$library" <<EOF
+package shared
+object Extra : Handler { override fun handle() = "extra" }
+class Payload(val label: String = "$payload")
+EOF
+    run
+    echo "Indexed constructor default from dependency: $payload"
+done
 rm "$library"
+payload=null
 expected=local,remote
 run
 changing=$folder/app/src/main/kotlin/Changing.kt
