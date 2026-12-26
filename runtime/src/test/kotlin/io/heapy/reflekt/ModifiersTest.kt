@@ -6,7 +6,7 @@ import kotlin.test.*
 
 class ModifiersTest {
     @Test fun anEmptyTableIsDifferentFromUnavailableMetadata() {
-        val metadata = Details()
+        val metadata = MetadataBuilder()
         assertNull(metadata.annotations)
         assertFalse(metadata.completeness.members)
         metadata.annotations(emptyList())

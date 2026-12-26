@@ -97,30 +97,6 @@ public final class io/heapy/reflekt/Classes {
 	public final fun withSuperTypes ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ClassQuery;
 }
 
-public final class io/heapy/reflekt/Details {
-	public final fun add (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function1;)V
-	public final fun addAnyMethod (Ljava/lang/String;Lkotlin/reflect/KType;I)V
-	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function2;)V
-	public final fun allSuperclasses (Ljava/util/List;)V
-	public final fun allSupertypes (Ljava/util/List;)V
-	public final fun annotations (Ljava/util/List;)V
-	public final fun bounds (I[Lkotlin/reflect/KType;)V
-	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
-	public final fun companionObject (Lkotlin/reflect/KClass;)V
-	public final fun complete (I)V
-	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
-	public final fun nestedClasses (Ljava/util/List;)V
-	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
-	public final fun parameterType (IZ)Lkotlin/reflect/KType;
-	public final fun projection (Ljava/lang/String;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
-	public final fun sealedSubclasses (Ljava/util/List;)V
-	public final fun starProjectedType (Lkotlin/reflect/KType;)V
-	public final fun superclasses (Ljava/util/List;)V
-	public final fun supertypes (Ljava/util/List;)V
-	public final fun typeParameters (Ljava/util/List;)V
-}
-
 public final class io/heapy/reflekt/DetailsKt {
 	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun callInheritedSuspend (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -190,6 +166,30 @@ public final class io/heapy/reflekt/LiteKt {
 	public static final fun litePropertyFromField (Ljava/lang/reflect/Field;)Lkotlinx/reflect/lite/KProperty;
 	public static final fun liteSingleMember (Lkotlinx/reflect/lite/KClass;Ljava/lang/String;)Lkotlinx/reflect/lite/KCallable;
 	public static final fun setLiteAccessible (Lkotlinx/reflect/lite/KCallable;Z)V
+}
+
+public final class io/heapy/reflekt/MetadataBuilder {
+	public final fun add (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public final fun addAnyMethod (Ljava/lang/String;Lkotlin/reflect/KType;I)V
+	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function2;)V
+	public final fun allSuperclasses (Ljava/util/List;)V
+	public final fun allSupertypes (Ljava/util/List;)V
+	public final fun annotations (Ljava/util/List;)V
+	public final fun bounds (I[Lkotlin/reflect/KType;)V
+	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
+	public final fun companionObject (Lkotlin/reflect/KClass;)V
+	public final fun complete (I)V
+	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
+	public final fun nestedClasses (Ljava/util/List;)V
+	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
+	public final fun parameterType (IZ)Lkotlin/reflect/KType;
+	public final fun projection (Ljava/lang/String;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
+	public final fun sealedSubclasses (Ljava/util/List;)V
+	public final fun starProjectedType (Lkotlin/reflect/KType;)V
+	public final fun superclasses (Ljava/util/List;)V
+	public final fun supertypes (Ljava/util/List;)V
+	public final fun typeParameters (Ljava/util/List;)V
 }
 
 public final class io/heapy/reflekt/ObjectQuery {

@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 import kotlin.reflect.jvm.isAccessible
 
@@ -52,7 +54,7 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
     override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
 }
 
-internal fun Details.expose(reference: KCallable<*>): KCallable<*> {
+internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
     val setter = setters[reference]
     if (fn.visibility == KVisibility.PUBLIC && fn.delegate == null &&

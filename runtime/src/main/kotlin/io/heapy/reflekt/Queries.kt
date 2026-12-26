@@ -1,10 +1,11 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 
 /** Scopes are applied before opening a class's lazy metadata. Only indexed declarations are searched. */
 class CallableQuery<C : KCallable<*>> internal constructor(
-    private val declarations: (Details) -> Sequence<C>,
+    private val declarations: (ClassMetadata) -> Sequence<C>,
     private val owners: (TypeEntry) -> Boolean = { true },
     private val predicate: (C) -> Boolean = { true },
 ) {

@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.ClassMetadata
 import java.util.ServiceLoader
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -12,10 +13,10 @@ interface ReflektIndex {
 interface IndexSink {
     fun addType(
         type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
-        modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
+        modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
     )
-    fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
-    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean)
+    fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit)
+    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
 internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
@@ -27,7 +28,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val functions = mutableListOf<FunctionEntry>()
     val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
     val declarations = mutableListOf<KFunction<*>>()
-    val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<Details>>>()
+    val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
 
     init {
         providers.forEach { it.register(this) }
@@ -35,7 +36,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
 
     override fun addType(
         type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
-        modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
+        modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
     ) {
         add(TypeEntry(type, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
             instance, ClassModifiers(modifiers), constructors, details))
@@ -58,7 +59,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         for ((key, members) in file.topLevel) topLevel.getOrPut(key, ::mutableMapOf).putAll(members)
     }
 
-    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean) {
+    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean) {
         registerTopLevel(function, details)
         if (completeFacade && function is kotlin.jvm.internal.CallableReference) {
             facades.getOrPut(function.owner, ::mutableListOf).add(function)
@@ -67,11 +68,11 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         if (typed) functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
     }
 
-    override fun addProperty(property: KProperty<*>, details: (Details) -> Unit) = registerTopLevel(property, details)
+    override fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit) = registerTopLevel(property, details)
 
-    private fun registerTopLevel(reference: KCallable<*>, details: (Details) -> Unit) {
+    private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
         if (reference is kotlin.jvm.internal.CallableReference) {
-            topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { Details().also(details) }
+            topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { buildMetadata(details) }
         }
     }
 }
@@ -82,13 +83,13 @@ internal class TypeEntry(
     val ancestors: List<String>,
     val instance: (() -> Any)?,
     val modifiers: ClassModifiers,
-    constructors: ((Details) -> Unit)?,
-    initialize: (Details) -> Unit,
+    constructors: ((MetadataBuilder) -> Unit)?,
+    initialize: (MetadataBuilder) -> Unit,
 ) {
     // Generic constructors share their owner's type parameters with the other declarations.
-    private val separateConstructors = constructors?.let { load -> lazy { Details().also(load) } }
+    private val separateConstructors = constructors?.let { load -> lazy { buildMetadata(load) } }
     val constructorDetails get() = separateConstructors?.value ?: details
-    val details by lazy { Details().also(initialize) }
+    val details by lazy { buildMetadata(initialize) }
     fun has(flag: Int) = modifiers.has(flag)
 }
 

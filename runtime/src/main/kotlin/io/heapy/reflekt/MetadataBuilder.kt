@@ -1,0 +1,151 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.metadata.*
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlin.jvm.internal.Reflection
+import kotlin.reflect.*
+
+internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
+    MetadataBuilder().apply(initialize).build()
+
+/** The generated provider owns this builder only while registering one metadata table. */
+class MetadataBuilder internal constructor() {
+    private var finished = false
+    private var pending: Pending? = null
+    internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    internal var annotations: List<Annotation>? = null
+        private set
+    internal var superclasses: List<KClass<*>>? = null
+        private set
+    internal var allSuperclasses: List<KClass<*>>? = null
+        private set
+    internal var supertypes: List<KType>? = null
+        private set
+    internal var allSupertypes: List<KType>? = null
+        private set
+    internal var starProjectedType: KType? = null
+        private set
+    internal var typeParameters: List<KTypeParameter>? = null
+        private set
+    internal var nestedClasses: List<KClass<*>>? = null
+        private set
+    internal var sealedSubclasses: List<KClass<*>>? = null
+        private set
+    internal var companionObject: KClass<*>? = null
+        private set
+    internal var primaryConstructor: KFunction<*>? = null
+        private set
+    internal var completeness = Completeness()
+        private set
+
+    fun annotations(value: List<Annotation>) { annotations = value }
+    fun superclasses(value: List<KClass<*>>) { superclasses = value }
+    fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
+    fun supertypes(value: List<KType>) { supertypes = value }
+    fun allSupertypes(value: List<KType>) { allSupertypes = value }
+    fun starProjectedType(value: KType) { starProjectedType = value }
+    fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
+    fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
+    fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
+    fun companionObject(value: KClass<*>?) {
+        companionObject = value
+        complete(Completeness.COMPANION)
+    }
+
+    fun complete(mask: Int) {
+        completeness = Completeness(completeness.bits or mask)
+    }
+
+    private val declaredTypes = mutableListOf<KTypeParameter>()
+    private val methodParameters = mutableListOf<KTypeParameter>()
+
+    fun declare(owner: Any, name: String, variance: String) {
+        val parameter = Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
+        if (owner is KClass<*>) {
+            declaredTypes += parameter
+            typeParameters = declaredTypes
+        } else methodParameters += parameter
+    }
+
+    private fun typeParameter(index: Int) = if (index < declaredTypes.size) declaredTypes[index]
+        else methodParameters[index - declaredTypes.size]
+
+    fun bounds(index: Int, vararg bounds: KType) {
+        check(!finished)
+        Reflection.setUpperBounds(typeParameter(index), *bounds)
+    }
+
+    fun parameterType(index: Int, nullable: Boolean): KType {
+        val parameter = typeParameter(index)
+        return if (nullable) Reflection.nullableTypeOf(parameter) else Reflection.typeOf(parameter)
+    }
+
+    fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection) =
+        if (nullable) Reflection.nullableTypeOf(type.java, *args) else Reflection.typeOf(type.java, *args)
+
+    fun projection(variance: String, type: KType?) =
+        if (type == null) KTypeProjection.STAR else KTypeProjection(KVariance.valueOf(variance), type)
+
+    fun add(
+        reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
+        invoke: (Arguments) -> Any?,
+    ) {
+        finishCallable()
+        pending = Pending(reference, signature, FunctionModifiers(flags), annotations, methodParameters.immutableCopy(), invoke)
+        methodParameters.clear()
+    }
+
+    private fun finishCallable() {
+        check(!finished) { "A metadata builder may only be published once" }
+        val builder = pending ?: return
+        val function = builder.build()
+        val table = if (function.flags.isSetter) setters else functions
+        table[function.reference] = function
+        if (function.flags.isPrimary) {
+            primaryConstructor = function.reference as KFunction<*>
+            complete(Completeness.PRIMARY)
+        }
+        pending = null
+    }
+
+    internal fun build(): ClassMetadata {
+        finishCallable()
+        finished = true
+        return ClassMetadata(this)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun addSuspend(
+        reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
+        invoke: suspend (Arguments) -> Any?,
+    ) {
+        add(reference, signature, flags, annotations) { args ->
+            invoke.startCoroutineUninterceptedOrReturn(args, args.last() as Continuation<Any?>)
+        }
+    }
+
+    fun addAnyMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)
+
+    fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
+
+    fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
+        val fn = requireNotNull(pending)
+        val index = fn.inputs.size
+        fn.inputs += ParameterMetadata(index, name, requireNotNull(fn.signature.arguments[index].type),
+            ParameterModifiers(flags), annotations?.immutableCopy(), fn.reference)
+    }
+
+    private class Pending(
+        val reference: KCallable<*>, val signature: KType, val flags: FunctionModifiers,
+        val annotations: List<Annotation>?, val typeParameters: List<KTypeParameter>, val invoke: (Arguments) -> Any?,
+    ) {
+        val inputs = ArrayList<KParameter>(signature.arguments.size - 1)
+        var delegate: ((Arguments) -> Any?)? = null
+
+        fun build() = GeneratedFunction(reference, signature, flags, annotations?.immutableCopy(), typeParameters,
+            invoke, inputs.immutableCopy(), delegate)
+    }
+}

@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
@@ -110,7 +112,7 @@ fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
 }
 
 // Only share read-only lists of public references. A restricted handle carries its own access grant.
-private inline fun Details.select(
+private inline fun ClassMetadata.select(
     operation: ClassOperation, matches: (KCallable<*>, GeneratedFunction) -> Boolean,
 ): List<KCallable<*>> {
     publicLists[operation]?.let { return it }

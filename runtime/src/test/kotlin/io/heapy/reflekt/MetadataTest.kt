@@ -1,0 +1,35 @@
+package io.heapy.reflekt
+
+import kotlin.reflect.*
+import kotlin.test.*
+
+class MetadataTest {
+    class Model(val value: Int) {
+        fun add(number: Int = 2) = value + number
+    }
+
+    @Test fun anInvokerCanBeRegisteredWithoutACompilerPlugin() {
+        val source = mutableListOf<Annotation>(Deprecated("fixture"))
+        val data = buildMetadata {
+            annotations(source)
+            add(Model::add, typeOf<(Model, Int) -> Int>(), FunctionModifiers.FINAL, source) { args ->
+                val value = args[0] as Model
+                if (isArgumentOmitted(args, 1)) value.add() else value.add(args[1] as Int)
+            }
+            parameter(null, ParameterModifiers.INSTANCE, emptyList())
+            parameter("number", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+            complete(Completeness.FUNCTIONS)
+        }
+        source.clear()
+        val fn = data.functions.getValue(Model::add)
+        assertEquals(1, data.annotations!!.size)
+        assertEquals(1, fn.annotations.size)
+        assertEquals(7, fn.call(Model(3), 4))
+        assertEquals(5, fn.callBy(mapOf(fn.parameters.first() to Model(3))))
+        assertFailsWith<IllegalArgumentException> { fn.call(Model(1)) }
+        assertFailsWith<IllegalArgumentException> { fn.callBy(emptyMap()) }
+        assertFails { (fn.parameters as MutableList<*>).clear() }
+        assertFails { (data.functions as MutableMap<*, *>).clear() }
+        assertEquals(2, fn.parameters.size)
+    }
+}
