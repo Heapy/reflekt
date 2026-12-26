@@ -218,7 +218,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
     closedWorldMain.set(<em>"demo.MainKt"</em>)
 }</code></pre>
 <p>Use <code>closedWorldMain</code> only when the application classpath is complete at build time. Run <code>compileReflektBootstrap</code> and launch <code>ReflektBootstrap</code> with its output and the main runtime classpath. The generated entry point registers the providers before calling the chosen JVM main. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/build.gradle.kts">closedRun task</a>.</p>
-<p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. R8 from Build Tools 36 warns about Kotlin 2.5 metadata. The DEX check does not exercise an Android device.</p>
+<p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. Use a shrinker that understands the consumer’s Kotlin metadata. The <a href="https://github.com/Heapy/reflekt/actions/workflows/closed.yml">closed application workflow</a> runs the shrunk DEX on an API 26 emulator.</p>
 <h3>Multiplatform catalogs</h3>
 <p>Apply <code>io.heapy.reflekt.portable</code> to the module declaring the roots. Depend on the common <a href="https://github.com/Heapy/reflekt/tree/master/portable">catalog library</a> as in the sample. Pass class literals directly.</p>
 <pre><code><b>import</b> io.heapy.reflekt.portable.catalogOf

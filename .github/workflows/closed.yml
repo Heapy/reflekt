@@ -27,5 +27,12 @@ jobs:
           distribution: graalvm
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - if: matrix.target == 'android'
-        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'build-tools;36.0.0' 'platforms;android-36'"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
       - run: integration/closed.sh ${{ matrix.target }}
+      - name: Run the shrunk DEX on Android API 26
+        if: matrix.target == 'android'
+        timeout-minutes: 12
+        run: |
+          if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; fi
+          bash integration/android-art.sh

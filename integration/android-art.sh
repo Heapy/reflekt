@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run only on a fresh Linux CI host with a dedicated emulator and no physical devices.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${ANDROID_HOME:?}
+work=${RUNNER_TEMP:?}
+image='system-images;android-26;default;x86_64'
+export ANDROID_SERIAL=emulator-5554
+adb="$sdk/platform-tools/adb"
+"$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
+echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --name reflekt --package "$image"
+"$adb" start-server
+"$sdk/emulator/emulator" -avd reflekt -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
+    -gpu swiftshader_indirect -cores 2 -memory 2048 >"$work/reflekt-emulator.log" 2>&1 &
+emulator=$!
+trap 'kill "$emulator" 2>/dev/null || true' EXIT
+trap 'tail -80 "$work/reflekt-emulator.log" >&2' ERR
+timeout 240 "$adb" wait-for-device
+# shellcheck disable=SC2016 # Run getprop in the emulator.
+timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+"$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx 26
+"$adb" push build/closed/app.zip /data/local/tmp/reflekt.jar
+"$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap | tr -d '\r' | tee "$work/runtime.log"
+grep -Fx "Linked registry OK" "$work/runtime.log"
