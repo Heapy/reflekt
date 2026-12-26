@@ -139,6 +139,7 @@ public final class io/heapy/reflekt/Functions {
 public final class io/heapy/reflekt/IndexKt {
 	public static final fun checkedCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/ReflektIndex;)V
+	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
 }
 
 public abstract interface class io/heapy/reflekt/IndexSink {

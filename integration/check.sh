@@ -19,7 +19,10 @@ expected=local,remote
 ./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
-run :regression:run :regression-consumer:run
+run :regression:run :regression-consumer:run :optional:run
+grep -Fx "Optional dependency isolation OK" "$folder/output.log"
+grep -F 'Reflekt skipped optional.Unavailable' "$folder/output.log"
+grep -F 'Reflekt skipped optional.requiresForeign' "$folder/output.log"
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
 expected=added,local,remote
 run

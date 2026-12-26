@@ -18,6 +18,14 @@ internal fun ReflektIndex.validateFormat() {
     require(actual == IndexFormat.VERSION) { IndexFormat.mismatch(javaClass.name, actual) }
 }
 
+/** Optional dependencies can be absent at run time. Initialization and ABI failures must still propagate. */
+fun unavailableDeclaration(error: NoClassDefFoundError, declaration: String) {
+    if (error.cause !is ClassNotFoundException) throw error
+    java.util.logging.Logger.getLogger("io.heapy.reflekt").warning(
+        "Reflekt skipped $declaration because ${error.message} is missing from the runtime classpath",
+    )
+}
+
 interface IndexSink {
     fun addType(
         type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,

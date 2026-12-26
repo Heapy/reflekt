@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "reflekt-consumer"
-include("app", "lib", "regression", "foreign")
+include("app", "lib", "regression", "foreign", "optional")
 include("oracle", "probe")
 if (providers.gradleProperty("badFormat").isPresent) include("incompatible-runtime")
 include("benchmarks")

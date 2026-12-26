@@ -24,6 +24,12 @@ class MetadataTest {
         assertFailsWith<IllegalArgumentException> { builder.projection(null, typeOf<Int>()) }
     }
 
+    @Test fun aFailedInitializerIsNeverReportedAsAnOptionalDependency() {
+        val failure = NoClassDefFoundError("Could not initialize class sample.Owner")
+        failure.initCause(ExceptionInInitializerError("failed"))
+        assertSame(failure, assertFailsWith<NoClassDefFoundError> { unavailableDeclaration(failure, "sample.Owner") })
+    }
+
     @Test fun anInvokerCanBeRegisteredWithoutACompilerPlugin() {
         val source = mutableListOf<Annotation>(Deprecated("fixture"))
         val data = buildMetadata {
