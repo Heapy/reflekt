@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
@@ -24,8 +25,23 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
         "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
     private val flags = setOf("isInline", "isOperator", "isInfix", "isExternal")
 
-    private fun helper(name: String) = plugin.finderForBuiltins()
-        .findFunctions(CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))).single()
+    private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
+
+    private fun helper(name: String) = helpers.getOrPut(name) {
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))).single()
+    }
+
+    private fun IrBuilderWithScope.invocationTarget(receiver: IrExpression): IrCall? {
+        if (receiver !is IrCall) return null
+        val target = when (receiver.symbol) {
+            helper("indexedSingleMember") -> helper("indexedMemberTarget")
+            helper("indexedSingleConstructor") -> helper("indexedConstructorTarget")
+            else -> return null
+        }
+        return irCall(target).apply {
+            receiver.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+        }
+    }
 
     fun singleMember(call: IrCall, type: IrExpression, name: String?, lite: Boolean, scope: IrSymbol): IrExpression {
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
@@ -147,7 +163,8 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
             val base = lookup.owner.returnType.classOrNull ?: return call
             val method = base.owner.functions.singleOrNull { it.name == target.name }
                 ?: base.owner.properties.singleOrNull { it.name.asString() == op }?.getter ?: return call
-            val resolved = irCall(lookup, base.starProjectedType).apply {
+            val immediate = if (op == "call" || op == "callBy") invocationTarget(receiver) else null
+            val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
                 typeArguments[0] = builtins.anyNType
                 arguments[0] = receiver
             }

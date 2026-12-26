@@ -108,9 +108,9 @@ def prepare_api(engine, dispatch=False):
     elif engine == "reflektLite":
         valid = "LiteKt.liteClass:" in bytecode and "liteSingleMember:" in bytecode and "getLiteKClass:" not in bytecode
     else:
-        expected = ["indexedCallable:", "indexedSingleMember:"]
+        expected = ["indexedCallable:", "indexedSingleMember:", "indexedMemberTarget:"]
         if not dispatch:
-            expected += ["indexedClassFlag:", "indexedSingleConstructor:"]
+            expected += ["indexedClassFlag:", "indexedSingleConstructor:", "indexedConstructorTarget:"]
         valid = all(name in bytecode for name in expected)
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")

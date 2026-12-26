@@ -20,18 +20,18 @@ class Details internal constructor() {
     internal val byName by lazy {
         if ("completeFunctions" !in values || "completeProperties" !in values) emptyMap()
         else uniqueNames(functions.values, { it.name }) { fn ->
-            if ("constructor" in fn.flags) null else expose(fn.reference).takeUnless(::hasAccessGrant)
+            if ("constructor" in fn.flags || hasAccessGrant(expose(fn.reference))) null else fn
         }
     }
 
-    internal var singleConstructor: KFunction<*>? = null
+    internal var singleConstructor: GeneratedFunction? = null
         private set
 
     fun put(name: String, value: Any?) {
         values[name] = value
         if (name == "completeConstructors") {
             val only = functions.values.singleOrNull { "constructor" in it.flags }
-            if (only?.visibility == KVisibility.PUBLIC) singleConstructor = only.reference as KFunction<*>
+            if (only?.visibility == KVisibility.PUBLIC) singleConstructor = only
         }
     }
 

@@ -8,7 +8,7 @@ import kotlin.reflect.full.*
 import kotlin.reflect.jvm.isAccessible
 
 class PublicApi(var number: Int) {
-    fun plus(delta: Int) = number + delta
+    fun plus(delta: Int = 7) = number + delta
 }
 
 class SecretApi private constructor(val value: String) {
@@ -48,6 +48,13 @@ private fun checkNames(type: KClass<*>) {
     fun next(): KClass<*> { calls++; return type }
     check(next().members.single { it.name == "plus" } == literalMember() && calls == 1)
     check(next().constructors.single().call(1) is PublicApi && calls == 2)
+    check(next().members.single { it.name == "plus" }.call(value, 3) == 12 && calls == 3)
+    val receiver = dynamicMember(type).instanceParameter!!
+    check(next().members.single { it.name == "plus" }.callBy(mapOf(receiver to value)) == 16 && calls == 4)
+    check(next().members.single { it.name == "number" }.call(value) == 9 && calls == 5)
+    check(runCatching { overloaded.members.single { it.name == "echo" }.call() }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { next().members.single { it.name == "missing" }.call(++calls) }
+        .exceptionOrNull() is NoSuchElementException && calls == 6)
     var tested = 0
     type.members.single { tested++; it.name == "plus" }
     check(tested == type.members.size)
