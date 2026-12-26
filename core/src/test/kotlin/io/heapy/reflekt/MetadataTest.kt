@@ -72,6 +72,18 @@ class MetadataTest {
         assertSame(failure, assertFailsWith<NoClassDefFoundError> { unavailableDeclaration(failure, "sample.Owner") })
     }
 
+    @Test fun snapshotsWithSeveralDeclarationsPreserveOrderAndRejectBackdoorWrites() {
+        val owner = MetadataBuilder()
+        owner.add(::Model, typeOf<(Int) -> Model>(), 0, emptyList()) { Model(it[0] as Int) }
+        owner.add(Model::add, typeOf<(Model, Int) -> Int>(), 0, emptyList()) { 42 }
+        val table = owner.build().functions
+        owner.functions.clear()
+        assertEquals(listOf("<init>", "add"), table.keys.map { it.name })
+        assertFails { (table.values as MutableCollection<*>).clear() }
+        assertFails { (table.keys as MutableSet<*>).clear() }
+        assertEquals(2, table.size)
+    }
+
     @Test fun anInvokerCanBeRegisteredWithoutACompilerPlugin() {
         val source = mutableListOf<Annotation>(Deprecated("fixture"))
         val data = buildMetadata {

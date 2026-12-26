@@ -2,12 +2,13 @@ package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.MetadataBuilder
+import java.util.Collections
 import kotlin.reflect.*
 
 internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     0 -> emptyList()
     1 -> listOf(first())
-    else -> buildList(size) { addAll(this@immutableCopy) }
+    else -> Collections.unmodifiableList(ArrayList(this))
 }
 
 /** No references to the mutable registration state escape publication. */
@@ -28,5 +29,14 @@ public class ClassMetadata internal constructor(source: MetadataBuilder) {
     internal val setters = source.setters.snapshot()
 }
 
-private fun <K, V> Map<K, V>.snapshot(): Map<K, V> =
-    if (isEmpty()) emptyMap() else buildMap(size) { putAll(this@snapshot) }
+internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
+    0 -> emptyMap()
+    1 -> entries.first().let { Collections.singletonMap(it.key, it.value) }
+    else -> Collections.unmodifiableMap(LinkedHashMap(this))
+}
+
+internal inline fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
+    0 -> emptyMap()
+    1 -> entries.first().let { Collections.singletonMap(it.key, transform(it.value)) }
+    else -> Collections.unmodifiableMap(mapValues { transform(it.value) })
+}

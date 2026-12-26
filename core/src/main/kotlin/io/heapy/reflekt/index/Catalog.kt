@@ -3,6 +3,7 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.*
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.immutableCopy
+import io.heapy.reflekt.metadata.snapshot
 import kotlin.reflect.*
 
 /** Only snapshots escape registration, even if an external provider retains its sink. */
@@ -39,12 +40,10 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     public val subtypes: Hierarchy by lazy { Hierarchy(types.values) }
 }
 
-private fun <K, V> Map<K, V>.snapshot(): Map<K, V> = snapshot { it }
-
-private inline fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
-    0 -> emptyMap()
-    1 -> entries.first().let { mapOf(it.key to transform(it.value)) }
-    else -> buildMap(size) { for ((key, value) in this@snapshot) put(key, transform(value)) }
+private fun String.names(): List<String> = when {
+    isEmpty() -> emptyList()
+    '\n' !in this && '\r' !in this -> listOf(this)
+    else -> lines().filter(String::isNotEmpty).immutableCopy()
 }
 
 internal class CatalogBuilder : IndexSink {
@@ -59,7 +58,7 @@ internal class CatalogBuilder : IndexSink {
         type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
         modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
     ) {
-        add(TypeEntry(type, annotations.lines().filter(String::isNotEmpty).immutableCopy(), ancestors.lines().filter(String::isNotEmpty).immutableCopy(),
+        add(TypeEntry(type, annotations.names(), ancestors.names(),
             instance, ClassModifiers(modifiers), constructors, details))
     }
 
@@ -83,7 +82,7 @@ internal class CatalogBuilder : IndexSink {
             facades.getOrPut(function.owner, ::mutableListOf).add(function)
         }
         declarations += function
-        if (typed) functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty).immutableCopy(), signature)
+        if (typed) functions += FunctionEntry(function, annotations.names(), signature)
     }
 
     override fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit) = registerTopLevel(property, details)

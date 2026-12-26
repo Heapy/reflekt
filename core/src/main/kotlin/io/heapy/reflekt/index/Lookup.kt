@@ -8,7 +8,8 @@ import kotlin.reflect.KClass
 
 public class Lookup internal constructor(sources: List<ReflektIndex>) {
     private val providers = sources.toList()
-    internal val calls = CallableCache()
+    // Direct construction and class queries never look up a callable by reference.
+    internal val calls by lazy { CallableCache() }
     init { providers.forEach(ReflektIndex::validateFormat) }
     private val files = IdentityHashMap<ReflektDirectory, MutableMap<Int, Catalog>>()
     private val names = ConcurrentHashMap<String, TypeEntry>()
