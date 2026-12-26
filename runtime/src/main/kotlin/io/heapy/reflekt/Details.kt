@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.*
 import io.heapy.reflekt.invocation.GeneratedFunction
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.CallableReference
@@ -37,6 +38,9 @@ private class BoundFunction(
 // A hot call can reuse the catalog's own unbound reference without constructing its owner again.
 // Collisions only evict a hint. Never retain caller-owned references, receivers or access grants.
 private val recentFunctions = AtomicReferenceArray<GeneratedFunction>(256)
+
+internal fun KCallable<*>.isIndexedHandle() =
+    this is GeneratedFunction || this is BoundFunction || lookup() != null
 
 private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     val ref = this as? CallableReference ?: return checkedAccessor(this, setter)

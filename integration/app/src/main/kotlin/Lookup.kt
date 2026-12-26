@@ -106,6 +106,12 @@ fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
         threads.shutdownNow()
     }
 
+    for (property in public.declaredMemberProperties) {
+        property.isAccessible = true
+        check(property.isAccessible)
+        property.isAccessible = false
+        check(!property.isAccessible)
+    }
     val ctor = restricted.constructors.single()
     ctor.isAccessible = true
     val item = ctor.call("ok")

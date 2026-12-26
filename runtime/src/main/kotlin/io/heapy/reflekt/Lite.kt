@@ -2,6 +2,7 @@
 
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.*
 import io.heapy.reflekt.invocation.GeneratedFunction
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*

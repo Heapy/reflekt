@@ -2,8 +2,15 @@ package cases
 
 import kotlin.reflect.KClass
 import kotlin.reflect.full.instanceParameter
+import kotlin.reflect.full.memberProperties
+import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.jvm.isAccessible
 
 class Contract(val id: Int) {
+    var count = id
+        private set
+    private fun hidden() = count
+
     fun apply(first: Int, second: Int = id + first) = first to second
     fun overload(arg: Int) = arg
     fun overload(arg: String) = arg
@@ -11,6 +18,21 @@ class Contract(val id: Int) {
 
 /** Reflective selection must finish before call arguments are evaluated. */
 fun compareContracts(source: KClass<Contract>) {
+    val first = source.memberProperties.single { it.name == "count" }
+    val second = source.memberProperties.single { it.name == "count" }
+    val hidden = source.declaredMemberFunctions.single { it.name == "hidden" }
+    val hiddenAgain = source.declaredMemberFunctions.single { it.name == "hidden" }
+    val directReference = Contract::count
+    println("case identity " + listOf(first == second, directReference == first, first == directReference,
+        directReference in source.memberProperties, first.hashCode() == directReference.hashCode(),
+        hidden == hiddenAgain, setOf(hidden, hiddenAgain).size, mapOf(first to 1)[second]))
+    val id = source.memberProperties.single { it.name == "id" }
+    val before = id.isAccessible
+    id.isAccessible = true
+    val enabled = id.isAccessible
+    id.isAccessible = false
+    println("case publicAccess " + listOf(before, enabled, id.isAccessible, id.call(Contract(8))))
+
     val trace = mutableListOf<String>()
     fun type() = source.also { trace += "type" }
     fun input() = 3.also { trace += "argument" }
