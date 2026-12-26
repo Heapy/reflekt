@@ -1,5 +1,6 @@
 """Compare baseline and candidate measurements collected sequentially on one JVM runner."""
 import argparse
+from fractions import Fraction
 import json
 from math import sqrt
 from pathlib import Path
@@ -82,13 +83,23 @@ def margin(a, b, factor):
     return estimate - radius, estimate + radius
 
 
-def median_margin(a, b, factor, statistic=median):
-    """Bootstrap whole trials so indexed builds and their unindexed controls stay paired."""
-    if len(a) < 2:
+def median_margin(a, b, factor, statistic=median, *, paired=False):
+    """Resample all conditions in an interleaved round with the same draw."""
+    if paired and len(a) != len(b):
+        raise ValueError("Incomplete paired measurements")
+    if min(len(a), len(b)) < 2:
         return None
     rng = random.Random(42)
-    samples = sorted(statistic(rng.choices(b, k=len(b))) - factor * statistic(rng.choices(a, k=len(a)))
-                     for _ in range(10000))
+    if paired:
+        rounds = list(zip(a, b))
+        draws = (zip(*rng.choices(rounds, k=len(rounds))) for _ in range(10000))
+        # Cross-multiply so an exact 30% reduction in integer milliseconds stays on the boundary.
+        ratio = Fraction(str(factor))
+        samples = sorted((statistic(y) * ratio.denominator - statistic(x) * ratio.numerator) / ratio.denominator
+                         for x, y in draws)
+    else:
+        samples = sorted(statistic(rng.choices(b, k=len(b))) - factor * statistic(rng.choices(a, k=len(a)))
+                         for _ in range(10000))
     return samples[249], samples[9750]
 
 
@@ -107,11 +118,11 @@ def overhead(pairs):
     return median(x for x, _ in pairs) - median(y for _, y in pairs)
 
 
-def build_comparison(a, b):
+def build_comparison(a, b, *, paired=False):
     controls = [median(full for _, full in samples) for samples in (a, b)]
-    interval = median_margin(a, b, 0.7, overhead)
     if min(controls) <= 0 or max(controls) > 1.25 * min(controls):
         return dict(verdict="incomparable", interval=None)
+    interval = median_margin(a, b, 0.7, overhead, paired=paired)
     return dict(verdict=status(interval), interval=interval)
 
 
@@ -126,7 +137,11 @@ def runtime(size):
 def report(before, after, profile, builds_only=False):
     if before["platform"] != after["platform"] or before["java"] != after["java"]:
         raise ValueError("Compare only runs collected on the same host and JVM")
-    if before.get("daemon") is not None and before["daemon"] == after.get("daemon"):
+    # Only the interleaved harness records a dedicated Gradle daemon per revision.
+    paired = before.get("daemon") is not None
+    if paired != (after.get("daemon") is not None):
+        raise ValueError("Cannot mix paired and independent builds")
+    if paired and before["daemon"] == after["daemon"]:
         raise ValueError("A daemon cannot be shared between revisions")
     rows = []
 
@@ -143,7 +158,7 @@ def report(before, after, profile, builds_only=False):
     if profile == "standard" and overhead(a) <= 0:
         raise ValueError("Baseline overhead must be positive to compare reductions")
     add("Full clean control", "ms", median(y for _, y in a), median(y for _, y in b), "monitor")
-    comparison = build_comparison(a, b)
+    comparison = build_comparison(a, b, paired=paired)
     add("Clean Kotlin overhead", "ms", overhead(a), overhead(b), "−30%", comparison["interval"])
     if profile == "standard":
         rows[-1]["verdict"] = comparison["verdict"]
@@ -170,8 +185,9 @@ def summary(rows, args):
         lines += ["Preview only. Use the standard profile to assess budgets.", ""]
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
-              "", "Warm intervals use independent fork means. Cold and build intervals resample complete "
-              "processes and trials. Clean overhead subtracts the matching Full build median. "
+              "", "Warm intervals use independent fork means. Bootstrapping resamples fresh JVM starts independently "
+              "and interleaved builds by complete four-condition rounds. Historical sequential runs use independent "
+              "draws per revision. Clean overhead subtracts the matching Full build median. "
               "A ratio above 1.25 between the larger and smaller control medians invalidates that comparison. "
               "Sizes are exact.",
               "", "| Metric | Unit | Before | After | Budget | Excess | Result |",

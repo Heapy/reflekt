@@ -1,10 +1,36 @@
 import unittest
 
-from compare_budgets import build_comparison, fork_means, margin, median_margin, overhead, runtime, status
+from compare_budgets import build_comparison, fork_means, margin, median_margin, overhead, report, runtime, status
 from benchmark_pair import check_daemons, trial_order
 
 
 class BudgetsTest(unittest.TestCase):
+    def test_interleaved_builds_resample_the_same_four_conditions_together(self):
+        # Every round has the same relative improvement, even while the machine slows down.
+        def revision(indexed, daemon):
+            def measurements(time):
+                samples = [{"kotlinMs": time * i} for i in range(1, 12)]
+                return {"clean": samples, "incremental": samples}
+            control = measurements(100)
+            candidate = measurements(indexed)
+            candidate["size"] = {"dependencies": {"reflekt-runtime-1.jar": 100}, "indexCompressedBytes": 100}
+            return dict(platform="linux", java="17", daemon=daemon, scale=dict(full=control, reflekt=candidate))
+
+        before, after = revision(300, 41), revision(240, 42)
+
+        def clean():
+            return next(row for row in report(before, after, "standard", builds_only=True)
+                        if row["metric"] == "Clean Kotlin overhead")
+
+        self.assertEqual((0, 0), clean()["interval"])
+        after["daemon"] = None
+        with self.assertRaisesRegex(ValueError, "paired"):
+            clean()
+        before["daemon"] = None
+        self.assertEqual("uncertain", clean()["verdict"])
+        # Separate JVM starts do not share the build trial order.
+        self.assertEqual("uncertain", status(median_margin(list(range(1, 12)), list(range(1, 12)), 1)))
+
     def test_control_drift_invalidates_the_build_comparison(self):
         baseline = [(2659, 880)] * 11
         drift = [(33596, 10495)] * 11
