@@ -6,9 +6,14 @@ sdk=${ANDROID_HOME:?}
 work=${RUNNER_TEMP:?}
 image='system-images;android-26;default;x86_64'
 export ANDROID_SERIAL=emulator-5554
+# The command line tools and emulator can choose different default user directories on CI.
+export ANDROID_USER_HOME="$work/reflekt-android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 adb="$sdk/platform-tools/adb"
 "$sdk/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
 echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --name reflekt --package "$image"
+"$sdk/emulator/emulator" -list-avds | grep -Fx reflekt
 "$adb" start-server
 "$sdk/emulator/emulator" -avd reflekt -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
     -gpu swiftshader_indirect -cores 2 -memory 2048 >"$work/reflekt-emulator.log" 2>&1 &
