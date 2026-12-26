@@ -63,7 +63,6 @@ internal class CallableMetadataGenerator(
         property: IrProperty?, generic: GenericTokens?,
     ): Boolean = with(body) {
         val defaults = target.analyzeDefaults()
-        if (defaults == DefaultArguments.Unavailable) return false
         val inheritedEnum = target.isInheritedEnumMethod()
         val flags = if (inheritedEnum) FunctionModifiers.PROTECTED or FunctionModifiers.FINAL else target.modifierBits(property)
         val inheritedAny = target.inheritsAny()

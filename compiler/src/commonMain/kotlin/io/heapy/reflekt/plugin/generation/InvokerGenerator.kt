@@ -20,6 +20,7 @@ internal class InvokerGenerator(
     private val builtins = plugin.irBuiltIns
     private val value = symbols.arrayGet
     private val omitted = symbols.helper("isArgumentOmitted")
+    private val receivers = OuterReceivers(plugin)
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments) =
         builder.lambda(plugin, parent, inputs, builtins.anyNType, target.isSuspend) { wrapper, args ->
@@ -37,7 +38,6 @@ internal class InvokerGenerator(
                     }
                     +irReturn(irIfThenElse(builtins.anyNType, missing, bridge, kotlinCall(target, args, emptyList())))
                 }
-                DefaultArguments.Unavailable -> error("Cannot emit an unavailable default")
             }
         }
 
@@ -85,7 +85,8 @@ internal class InvokerGenerator(
             val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
                 object : IrElementTransformerVoid() {
                     override fun visitGetValue(expression: IrGetValue): IrExpression =
-                        locals[expression.symbol.owner]?.let { irGet(it) } ?: expression
+                        locals[expression.symbol.owner]?.let { irGet(it) }
+                            ?: receivers.remap(this@localCall, target, locals, expression)
                 }, null
             ) ?: p.varargElementType?.let { IrVarargImpl(startOffset, endOffset, erased, it.eraseTypeParameters(), emptyList()) }
             if (target.typeParameters.isNotEmpty() || target.parentClassOrNull?.typeParameters?.isNotEmpty() == true) {

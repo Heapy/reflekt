@@ -192,6 +192,7 @@ class Converter<T>(val source: T) {
 }
 
 fun genericMethodChecks() {
+    outerDefaults()
     val type = Enclosing.Message::class
     val outer = Enclosing(">")
     val ctor = type.primaryConstructor!!
