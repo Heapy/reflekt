@@ -10,6 +10,10 @@ layout.buildDirectory.set(layout.projectDirectory.dir("build/$engine"))
 if (engine.startsWith("reflekt")) pluginManager.apply("io.heapy.reflekt")
 
 kotlin.sourceSets.main { kotlin.srcDir(if (lite) "src/lite/kotlin" else "src/full/kotlin") }
+if (providers.gradleProperty("dispatch").isPresent) {
+    kotlin.sourceSets.main { kotlin.srcDir("src/dispatch/kotlin") }
+    sourceSets.main { java.srcDir("src/dispatch/java") }
+}
 dependencies {
     implementation("org.openjdk.jmh:jmh-core:1.37")
     annotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")

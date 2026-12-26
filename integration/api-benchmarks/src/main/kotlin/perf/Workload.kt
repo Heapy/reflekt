@@ -14,7 +14,7 @@ internal class Workload(source: Class<Sample>, private val value: Sample) {
     private val defaults = mapOf(method.parameters.first() to value)
 
     @Suppress("UNCHECKED_CAST")
-    private val property = type.members.single { it.name == "number" } as Property
+    private val property = type.members.single { it.name == "number" } as Property<Sample>
 
     fun construct(input: Int) = ctor.call(input)
     fun findAndConstruct(input: Int) = type.constructors.single().call(input)

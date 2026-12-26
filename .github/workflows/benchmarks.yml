@@ -9,8 +9,8 @@ on:
         default: standard
       suite:
         type: choice
-        description: Workload
-        options: [all, api, handles, scale]
+        description: Workload (all includes api and handles)
+        options: [all, api, handles, dispatch, scale]
         default: all
 
 permissions:

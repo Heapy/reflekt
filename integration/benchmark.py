@@ -26,10 +26,12 @@ PROFILES = {
 }
 
 
-def gradle(module, *tasks, engine=None):
+def gradle(module, *tasks, engine=None, dispatch=False):
     command = [ROOT / "gradlew", "-p", FOLDER, "--console=plain", "-Pkotlin.incremental=true"]
     if engine:
         command.append(f"-Pengine={engine}")
+    if dispatch:
+        command.append("-Pdispatch=true")
     start = time.perf_counter()
     subprocess.run([*command, *[f":{module}:{task}" for task in tasks]], check=True)
     return time.perf_counter() - start
@@ -63,8 +65,23 @@ def index_entries(archive):
         ("perf/ReflektIndex_", "io/heapy/reflekt/generated/ReflektDirectory_", SERVICE))]
 
 
-def prepare_api(engine):
-    gradle("api-benchmarks", "clean", "benchmarkClasspath", engine=engine)
+def endpoints():
+    folder = FOLDER / "api-benchmarks/src/dispatch/kotlin/perf"
+    values = []
+    for i in range(32):
+        (folder / f"Handler{i}.kt").write_text(
+            f"package perf\n\nclass Handler{i}(val number: Int) : Endpoint {{\n"
+            "    fun plus(delta: Int = 7) = number + delta\n"
+            "    override fun handle(input: Int) = plus(input)\n}\n"
+        )
+        values.append(f"Handler{i}({1000 + i})")
+    (folder / "Handlers.kt").write_text(
+        "package perf\n\ninternal fun endpoints() = arrayOf<Endpoint>(" + ", ".join(values) + ")\n"
+    )
+
+
+def prepare_api(engine, dispatch=False):
+    gradle("api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch)
     folder = FOLDER / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
     files = [Path(p) for p in classpath.split(os.pathsep)]
@@ -80,8 +97,9 @@ def prepare_api(engine):
         index = index_entries(jar)
     if bool(index) != engine.startswith("reflekt"):
         raise RuntimeError(f"Unexpected index in {engine}")
+    workload = ["perf.Route"] if dispatch else ["perf.Workload", "perf.WorkloadKt"]
     bytecode = subprocess.check_output(
-        ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", "perf.Workload", "perf.WorkloadKt"],
+        ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", *workload],
         text=True,
     )
     (REPORT / f"{engine}.bytecode.txt").write_text(bytecode)
@@ -90,9 +108,10 @@ def prepare_api(engine):
     elif engine == "reflektLite":
         valid = "LiteKt.liteClass:" in bytecode and "liteSingleMember:" in bytecode and "getLiteKClass:" not in bytecode
     else:
-        valid = all(name in bytecode for name in (
-            "indexedClassFlag:", "indexedCallable:", "indexedSingleMember:", "indexedSingleConstructor:",
-        ))
+        expected = ["indexedCallable:", "indexedSingleMember:"]
+        if not dispatch:
+            expected += ["indexedClassFlag:", "indexedSingleConstructor:"]
+        valid = all(name in bytecode for name in expected)
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
@@ -118,15 +137,15 @@ def cold(cases, repeats):
     return times
 
 
-def jmh(engine, classpath, profile):
+def jmh(engine, classpath, profile, dispatch=False):
     forks, warmup, iterations, duration, _ = PROFILES[profile]
-    benchmark = "perf.Construct" if engine == "handles" else "perf.ApiCalls"
+    benchmark = "perf.DispatchCalls" if dispatch else "perf.Construct" if engine == "handles" else "perf.ApiCalls"
     target = REPORT / f"jmh-{engine}.json"
     subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", benchmark, "-foe", "true",
                     "-wi", str(warmup), "-i", str(iterations), "-f", str(forks), "-t", "1",
                     "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True)
     results = json.loads(target.read_text())
-    if len(results) != 7:
+    if len(results) != (5 if dispatch else 7):
         raise RuntimeError(f"Incomplete JMH results for {engine}")
     return {entry["benchmark"].split(".")[-1]: {
         "ns": entry["primaryMetric"]["score"],
@@ -159,7 +178,8 @@ def summary(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["all", "handles", "api"], default="all")
+    parser.add_argument("--suite", choices=["all", "handles", "api", "dispatch"], default="all",
+                        help="all covers API and handle baselines. dispatch measures 32 rotating receivers separately")
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     parser.add_argument("--smoke", action="store_const", const="smoke", dest="profile")
     args = parser.parse_args()
@@ -170,21 +190,24 @@ def main():
         "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
         "platform": f"{platform.system()} {platform.machine()}",
-        "profile": args.profile, "settings": PROFILES[args.profile], "artifacts": {}, "warm": {},
+        "suite": args.suite, "profile": args.profile, "settings": PROFILES[args.profile], "artifacts": {}, "warm": {},
     }
     classpaths, cases = {}, {}
     if args.suite in ("handles", "all"):
         classpaths["handles"], report["build"] = prepare_handles()
         for case in HANDLES:
             cases[f"handles.{case}"] = (classpaths["handles"], "perf.Cold", case)
-    if args.suite in ("api", "all"):
+    dispatch = args.suite == "dispatch"
+    if dispatch:
+        endpoints()
+    if args.suite in ("api", "all", "dispatch"):
         for engine in API:
-            classpaths[engine], report["artifacts"][engine] = prepare_api(engine)
-            cases[engine] = (classpaths[engine], "perf.FirstUse")
+            classpaths[engine], report["artifacts"][engine] = prepare_api(engine, dispatch)
+            cases[engine] = (classpaths[engine], "perf.DispatchCalls" if dispatch else "perf.FirstUse")
     report["cold"] = cold(cases, PROFILES[args.profile][-1])
     (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
     for engine, classpath in classpaths.items():
-        report["warm"][engine] = jmh(engine, classpath, args.profile)
+        report["warm"][engine] = jmh(engine, classpath, args.profile, dispatch)
         summary(report)
         (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
 
