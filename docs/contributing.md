@@ -15,6 +15,15 @@ Use the `Architecture performance budgets` workflow. It checks out the pre-migra
 
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
 
+## Extending the measurements
+
+Run `Extended JVM measurements` with `matrix` for all JMH workloads or `large` for 1,000 and 10,000 single-class files. The standard runs keep all engines of a workload on the same host. For a local correctness check after publishing the fixtures, run `python3 integration/benchmark_matrix.py --profile smoke`.
+
+* `calls` measures zero to ten explicit arguments, reading a generic type parameter and resuming a suspended method on the caller thread. Only Full and the standard Reflekt adapter expose annotation lookup.
+* `receivers` shares prevalidated handles across 1, 4 and 16 workers. Each worker rotates through 1, 32, 256 or 1,024 classes with its own cursor. The direct call is the control. Times are per worker.
+* `discovery` returns the 1,024 annotated classes and implementations from the Reflekt catalog. Full and Lite have no matching classpath search.
+* `large` compares Full, a full index and one indexed class. Every edit must recompile just the changed file and produce the new result. The in-process compiler heap is 8 GiB for each configuration.
+
 ## Updating the JVM comparison
 
 Run the `JVM performance` workflow with the `standard` profile and `comparison` suite. This measures all workloads sequentially on one host. The exporter checks the commit, JVM, CPU, fork count, iteration count and units before replacing the snapshot.

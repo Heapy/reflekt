@@ -26,9 +26,11 @@ def write_model(folder, name, edited=False):
     )
 
 
-def build(project, engine, clean):
+def build(project, engine, clean, heap_mib):
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
                "-Pkotlin.incremental=true", f"-PscaleEngine={engine}"]
+    if heap_mib is not None:
+        command.append(f"-Dorg.gradle.jvmargs=-Xmx{heap_mib}m -Dfile.encoding=UTF-8")
     if clean:
         command.append(":scale:clean")
     start = time.perf_counter()
@@ -82,7 +84,7 @@ def footprint(cp, engine, count):
             "indexCompressedBytes": sum(entry.compress_size for entry in index)}
 
 
-def measure(project, count, repeats, fresh, engines):
+def measure(project, count, repeats, fresh, engines, heap_mib):
     source = project / "scale/src/main/kotlin"
     for i in range(1, count):
         write_model(source, f"Extra{i}")
@@ -94,10 +96,10 @@ def measure(project, count, repeats, fresh, engines):
         shuffle.shuffle(order)
         for engine in order:
             write_model(source, "Sample")
-            baseline, clean = build(project, engine, True)
+            baseline, clean = build(project, engine, True, heap_mib)
             size = footprint(baseline[0], engine, count)
             write_model(source, "Sample", True)
-            cases[engine], delta = build(project, engine, False)
+            cases[engine], delta = build(project, engine, False, heap_mib)
             print(f"{count:>4} classes {engine:>13} trial {trial}: Kotlin {clean['kotlinMs']:.0f} ms clean, "
                   f"{delta['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
             if trial:
@@ -132,16 +134,19 @@ def main():
     parser.add_argument("--engines", nargs="+", choices=ENGINES, default=ENGINES)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--cold", type=int, default=11)
+    parser.add_argument("--heap-mib", type=int, help="Override the Gradle and in-process compiler heap")
     args = parser.parse_args()
+    if args.heap_mib is not None and args.heap_mib < 1:
+        parser.error("Heap size must be positive")
     if min(*args.classes, args.repeats, args.cold) < 1:
         parser.error("All counts must be positive")
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    data = {**inputs(),
+    data = {**inputs(), "heapMiB": args.heap_mib,
             "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
             "platform": f"{platform.system()} {platform.machine()}", "results": {}}
     for count in args.classes:
         with consumer("scale-") as project:
-            results = measure(project, count, args.repeats, args.cold, args.engines)
+            results = measure(project, count, args.repeats, args.cold, args.engines, args.heap_mib)
         verify_inputs(data)
         data["results"][str(count)] = results
         (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")

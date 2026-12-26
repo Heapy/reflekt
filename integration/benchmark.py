@@ -25,12 +25,14 @@ PROFILES = {
 }
 
 
-def gradle(project, module, *tasks, engine=None, dispatch=False):
+def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None):
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "-Pkotlin.incremental=true"]
     if engine:
         command.append(f"-Pengine={engine}")
     if dispatch:
         command.append("-Pdispatch=true")
+    if matrix:
+        command.append(f"-Pmatrix={matrix}")
     start = time.perf_counter()
     subprocess.run([*command, *[f":{module}:{task}" for task in tasks]], check=True)
     return time.perf_counter() - start
@@ -64,12 +66,13 @@ def index_entries(archive):
         ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE))]
 
 
-def endpoints(project):
+def endpoints(project, count=32, annotated=False):
     folder = project / "api-benchmarks/src/dispatch/kotlin/perf"
     values = []
-    for i in range(32):
+    for i in range(count):
         (folder / f"Handler{i}.kt").write_text(
-            f"package perf\n\nclass Handler{i}(val number: Int) : Endpoint {{\n"
+            "package perf\n\n" + ("@Service " if annotated else "") +
+            f"class Handler{i}(val number: Int) : Endpoint {{\n"
             "    fun plus(delta: Int = 7) = number + delta\n"
             "    override fun handle(input: Int) = plus(input)\n}\n"
         )
@@ -79,8 +82,8 @@ def endpoints(project):
     )
 
 
-def prepare_api(project, engine, dispatch=False):
-    gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch)
+def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
+    gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch, matrix=matrix)
     folder = project / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
     files = [Path(p) for p in classpath.split(os.pathsep)]
@@ -92,7 +95,7 @@ def prepare_api(project, engine, dispatch=False):
         "reflekt-core-": engine.startswith("reflekt"),
         "reflekt-lite-": engine == "reflektLite",
         "reflekt-fallback-": engine == "reflektFull",
-        "reflekt-dsl-": False,
+        "reflekt-dsl-": matrix == "discovery",
     }.items():
         if any(name.startswith(prefix) for name in jars) != expected:
             raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
@@ -101,11 +104,17 @@ def prepare_api(project, engine, dispatch=False):
     if bool(index) != engine.startswith("reflekt"):
         raise RuntimeError(f"Unexpected index in {engine}")
     workload = ["perf.Route"] if dispatch else ["perf.Workload", "perf.WorkloadKt"]
+    if matrix == "calls":
+        workload += ["perf.Arity", "perf.Features", "perf.CallerKt"]
+        if engine in ("full", "reflekt"):
+            workload.append("perf.AnnotationLookup")
+    if matrix == "discovery":
+        workload.append("perf.DiscoveryKt")
     bytecode = subprocess.check_output(
         ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", *workload],
         text=True,
     )
-    (REPORT / f"{engine}.bytecode.txt").write_text(bytecode)
+    (output / f"{engine}.bytecode.txt").write_text(bytecode)
     if engine in ("full", "lite"):
         valid = "io/heapy/reflekt/" not in bytecode
     elif engine == "reflektLite":
@@ -115,6 +124,12 @@ def prepare_api(project, engine, dispatch=False):
         if not dispatch:
             expected += ["indexedClassFlag:", "indexedSingleConstructor:", "indexedConstructorTarget:"]
         valid = all(name in bytecode for name in expected)
+    if matrix == "calls":
+        suspended = {"reflekt": "indexedCallSuspend:", "reflektLite": "liteCallSuspend:"}
+        valid &= suspended.get(engine, "KCallables.callSuspend:") in bytecode
+        valid &= "KCallable.getReturnType:" in bytecode
+        if engine == "reflekt":
+            valid &= "indexedAnnotations:" in bytecode
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
