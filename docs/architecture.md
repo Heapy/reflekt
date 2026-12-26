@@ -42,7 +42,7 @@ reflekt {
 | Compiler | Diagnostics, rewrites disabled, unsupported operations, clean versus incremental packaging | [Matrix](../integration/check.sh), [modes](../integration/modes.sh) |
 | Dependency changes | Add and remove a superclass interface and property without recompiling the installed application | [JAR substitution](../integration/dependency-update.sh) |
 | Optional dependencies | An absent superclass and a function argument from the same optional library cannot hide neighboring declarations | [Isolated application](../integration/optional) |
-| Portable | Explicit catalogs, type selection and literal specialization | [Consumer](../portable/consumer), [bytecode](../portable/bytecode.sh) |
+| Portable | Explicit catalogs, type selection and literal specialization | [JVM and portable plugins together](../integration/mixed.sh), [Consumer](../portable/consumer), [bytecode](../portable/bytecode.sh) |
 
 The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew checkKotlinAbi` to verify it. Review the diff produced by `./gradlew updateKotlinAbi` with each intentional change. Rebuild consumers of snapshot compiler contracts together.
 

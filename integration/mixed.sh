@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=${1:-2.5.0}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+folder=integration/mixed
+log=build/consumer-$version/joint-strict.log
+mkdir -p "$(dirname "$log")"
+build() {
+    ./gradlew -p "$folder" -Pcompiler="$version" --console=plain "$@"
+}
+build clean :plain:run :multi:jvmJar :multi:jvmTest
+jar=("$folder"/multi/build/libs/*.jar)
+service=META-INF/services/io.heapy.reflekt.ReflektIndex
+unzip -p "${jar[0]}" "$service" | grep -F 'ReflektDirectory_'
+code=$(javap -c -p -classpath "${jar[0]}" mixed.PlatformKt)
+grep -F 'indexedClassValue:' <<<"$code"
+if grep -F 'kotlin/reflect/full/' <<<"$code"; then exit 1; fi
+if build -Pstrict=true :plain:compileKotlin :multi:compileKotlinJvm --continue >"$log" 2>&1; then
+    echo "The portable plugin disabled JVM diagnostics" >&2
+    exit 1
+fi
+for file in Plain Platform; do
+    grep -E "$file.kt.*Reflekt STRICT: primaryConstructor" "$log"
+done

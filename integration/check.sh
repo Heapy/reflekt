@@ -111,6 +111,7 @@ rm "$file"
 run -Prewrite=false
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
+integration/mixed.sh "$version"
 integration/dependency-update.sh "$version"
 integration/compare.sh "$version"
 integration/modes.sh "$version"

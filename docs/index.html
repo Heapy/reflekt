@@ -228,7 +228,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <b>val</b> catalog = catalogOf(Service::<b>class</b>, Local::<b>class</b>)
 check(catalog.subtypesOf(Service::<b>class</b>).single().create() === Local)</code></pre>
 <p>Direct expressions such as <code>catalogOf(Local::class).subtypesOf(Service::class)</code> and <code>catalogOf(Local::class).annotatedWith(Registered::class)</code> are filtered during compilation. A query on a stored catalog filters its entries at runtime.</p>
-<p>The portable API supplies class names, ancestry, annotations, singleton instances and factories for types with an unambiguous default constructor. Member invocation and automatic JVM reflection rewriting are separate JVM features.</p>
+<p>The portable API supplies class names, ancestry, annotations, singleton instances and factories for types with an unambiguous default constructor. For JVM reflection, also apply <code>io.heapy.reflekt</code>. In a Multiplatform module it indexes the <code>jvm()</code> compilation, including shared sources, and adds dependencies only to JVM source sets. Both plugins can be applied in either order.</p>
 <h3>Verification</h3>
 <p>Run <code>./gradlew -p integration -Pfallback=false :app:examples</code> to test <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Examples.kt">dependency injection, suspend routing, event delivery and serialization</a> without kotlin-reflect.</p>
 <p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics. One test changes only a constructor default in the library and checks the value obtained by a name lookup in the app.</p>

@@ -12,12 +12,15 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 
 class Registrar : DevKitComponentRegistrar {
     override fun CompilerPluginRegistrar.ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
-        IrGenerationExtension.registerExtension(if (configuration.get(portableKey, false)) Portable(configuration) else Discovery(configuration))
+        val portable = configuration.get(portableKey, false)
+        if (portable) IrGenerationExtension.registerExtension(Portable(configuration))
+        if (configuration.get(indexKey, !portable)) IrGenerationExtension.registerExtension(Discovery(configuration))
     }
 }
 
 internal enum class Mode { HYBRID, STRICT, REPORT }
 internal val includesKey = CompilerConfigurationKey<Set<String>>("Index includes")
+internal val indexKey = CompilerConfigurationKey<Boolean>("Generate JVM indexes")
 internal val portableKey = CompilerConfigurationKey<Boolean>("Generate a portable catalog")
 internal val disabledOptimizations = CompilerConfigurationKey<Set<Optimization>>("Disabled Reflekt optimizations")
 internal val modeKey = CompilerConfigurationKey<Mode>("Reflekt compilation mode")
@@ -27,6 +30,7 @@ class Options : DevKitCLP {
     override val pluginOptions = listOf(
         CliOption("rewriteReflection", "true|false", "Lower kotlin.reflect calls", required = false),
         CliOption("indexIncludes", "names", "Pipe-separated declarations and package prefixes", required = false),
+        CliOption("jvmIndex", "true|false", "Generate JVM indexes", required = false),
         CliOption("portable", "true|false", "Lower common catalog declarations", required = false),
         CliOption("disabledOptimizations", "names", "Pipe-separated optimization passes to bypass", required = false),
         CliOption("mode", "HYBRID|STRICT|REPORT", "Reflection fallback policy", required = false),
@@ -35,6 +39,7 @@ class Options : DevKitCLP {
         when (option.optionName) {
             "rewriteReflection" -> configuration.put(rewriteReflection, value.toBooleanStrict())
             "indexIncludes" -> configuration.put(includesKey, value.split('|').toSet())
+            "jvmIndex" -> configuration.put(indexKey, value.toBooleanStrict())
             "portable" -> configuration.put(portableKey, value.toBooleanStrict())
             "disabledOptimizations" -> configuration.put(disabledOptimizations,
                 value.split('|').map(Optimization::valueOf).toSet())
