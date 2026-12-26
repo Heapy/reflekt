@@ -1,6 +1,6 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.access.declarationOf
 import io.heapy.reflekt.resolution.lookup
 import kotlin.reflect.*
 
@@ -38,10 +38,10 @@ public fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.G
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =
-    (property.lookup() as? GeneratedFunction)?.let { it.flags.isLateinit } ?: property.isLateinit
+    property.lookup()?.let(::declarationOf)?.flags?.isLateinit ?: property.isLateinit
 
 public fun indexedIsConst(property: KProperty<*>): Boolean =
-    (property.lookup() as? GeneratedFunction)?.let { it.flags.isConst } ?: property.isConst
+    property.lookup()?.let(::declarationOf)?.flags?.isConst ?: property.isConst
 
 @Suppress("UNCHECKED_CAST")
 public fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {

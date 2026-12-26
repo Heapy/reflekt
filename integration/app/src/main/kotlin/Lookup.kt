@@ -15,6 +15,7 @@ class SecretApi private constructor(val value: String) {
     var count: Int = 0
         private set
     private fun read() = value
+    val deferred by lazy { value.uppercase() }
 }
 
 interface FactoryTest
@@ -115,6 +116,15 @@ fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
     val ctor = restricted.constructors.single()
     ctor.isAccessible = true
     val item = ctor.call("ok")
+    val deferred = restricted.memberProperties.single { it.name == "deferred" }
+    check(runCatching { deferred.getDelegate(item) }.exceptionOrNull() is IllegalAccessException)
+    deferred.isAccessible = true
+    val delegate = deferred.getDelegate(item) as Lazy<*>
+    check(!delegate.isInitialized() && deferred.get(item) == "OK" && delegate.isInitialized())
+    val independent = restricted.memberProperties.single { it.name == "deferred" }
+    check(runCatching { independent.getDelegate(item) }.exceptionOrNull() is IllegalAccessException)
+    deferred.isAccessible = false
+    check(runCatching { deferred.getDelegate(item) }.exceptionOrNull() is IllegalAccessException)
     val read = restricted.members.single { it.name == "read" }
     read.isAccessible = true
     check(read.call(item) == "ok")

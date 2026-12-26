@@ -77,6 +77,9 @@ fun callableChecks() {
     check(sum.callBy(mapOf(sum.instanceParameter!! to optional)) == 0)
     val tag = Optional::class.memberProperties.single { it.name == "tag" } as KMutableProperty1<Optional, String>
     check(tag.isLateinit && !tag.isConst)
+    val bound = optional::tag
+    check(bound.isLateinit && !bound.isConst)
+    check(!optional::text.isLateinit && !optional::text.isConst)
     tag.setter.call(optional, "a")
     check(tag.getter.call(optional) == "a")
     val type: KClass<User> = User::class
