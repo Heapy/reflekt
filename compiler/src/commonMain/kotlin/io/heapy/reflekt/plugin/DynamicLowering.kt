@@ -92,13 +92,7 @@ internal class DynamicLowering(private val plugin: IrPluginContext, private val 
         val receiver = requireNotNull(call.arguments[0])
         val lookup = helper(if (rule.functionOnly) "indexedFunction" else "indexedCallable")
         val base = requireNotNull(lookup.owner.returnType.classOrNull)
-        val method = when (signature.form) {
-            Form.FUNCTION -> base.owner.functions.single {
-                it.name.asString() == signature.name && it.parameters.size == call.arguments.size
-            }
-            Form.GET -> requireNotNull(base.owner.properties.single { it.name.asString() == signature.name }.getter)
-            Form.SET -> error("Unregistered callable setter ${signature.name}")
-        }
+        val method = symbols.callable(base.owner, signature)
         val immediate = if (signature.form == Form.FUNCTION) invocationTarget(receiver) else null
         val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
             typeArguments[0] = plugin.irBuiltIns.anyNType

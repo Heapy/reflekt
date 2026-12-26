@@ -1,6 +1,11 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.plugin.recognition.Form
+import io.heapy.reflekt.plugin.recognition.Signature
+import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.util.functions
+import org.jetbrains.kotlin.ir.util.properties
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -23,7 +28,9 @@ import org.jetbrains.kotlin.name.Name
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
-    private val functions = mutableMapOf<String, IrSimpleFunctionSymbol>()
+    private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()
+    private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
+    private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val namespace = FqName("io.heapy.reflekt")
 
     private fun find(name: String) = plugin.finderForBuiltins()
@@ -42,8 +49,38 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 
     fun runtime(name: String): IrClass = requireNotNull(find(name)) { "Missing Reflekt class $name" }
 
-    fun helper(name: String) = functions.getOrPut(name) {
-        plugin.finderForBuiltins().findFunctions(CallableId(namespace, Name.identifier(name))).single()
+    val typeOf by lazy { function("kotlin.reflect", "typeOf") }
+    val emptyList by lazy { function("kotlin.collections", "emptyList") }
+    val listOf by lazy {
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier("listOf")))
+            .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
+    }
+    val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
+
+    fun helper(name: String) = function(namespace.asString(), name)
+    fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
+        val id = CallableId(FqName(pkg), Name.identifier(name))
+        return functions.getOrPut(id) {
+            requireNotNull(plugin.finderForBuiltins().findFunctions(id).singleOrNull()) {
+                "Missing or ambiguous compiler dependency $id. Align the Reflekt compiler and runtime artifacts."
+            }
+        }
+    }
+
+    fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {
+        requireNotNull(owner.functions.singleOrNull { it.name.asString() == name }) {
+            "Missing or ambiguous method ${owner.name}.$name in the compiler contract"
+        }
+    }
+
+    fun callable(owner: IrClass, signature: Signature): IrSimpleFunction = when (signature.form) {
+        Form.FUNCTION -> method(owner, signature.name).also {
+            check(it.parameters.size == signature.parameters.size + 1)
+        }
+        Form.GET -> getters.getOrPut(owner to signature.name) {
+            requireNotNull(owner.properties.single { it.name.asString() == signature.name }.getter)
+        }
+        Form.SET -> error("Unregistered callable setter ${signature.name}")
     }
 }
 

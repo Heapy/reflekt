@@ -1,12 +1,12 @@
-package io.heapy.reflekt.plugin
+package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.enumValue
 import kotlin.reflect.KVariance
 import org.jetbrains.kotlin.types.Variance
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.plugin.analysis.*
-import io.heapy.reflekt.plugin.generation.InvokerGenerator
-import io.heapy.reflekt.plugin.generation.lambda
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.*
 import org.jetbrains.kotlin.ir.builders.*
@@ -15,27 +15,23 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.name.CallableId
-import org.jetbrains.kotlin.name.FqName
-import org.jetbrains.kotlin.name.Name
 
 /** Keep reflective operations in a separate lazy initializer for each indexed class. */
-internal class DetailGenerator(
+internal class MetadataGenerator(
     private val plugin: IrPluginContext,
     private val details: IrClass,
     private val symbols: CompilerSymbols,
 ) {
     private val builtins = plugin.irBuiltIns
-    private val members = Members(plugin)
-    private fun IrClass.method(name: String) = functions.single { it.name.asString() == name }
+    private val members = MemberGenerator(plugin, symbols)
+    private fun IrClass.method(name: String) = symbols.method(this, name)
     private val complete = details.method("complete")
     private val add = details.method("add")
     private val parameter = details.method("parameter")
     private val inputs = (add.parameters.last().type as IrSimpleType).arguments.first().typeOrNull!!
-    private val value = builtins.arrayClass.owner.method("get")
+    private val value = symbols.arrayGet
     private val invokers = InvokerGenerator(plugin, symbols, inputs)
-    private val typeOf = plugin.finderForBuiltins()
-        .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
+    private val typeOf = symbols.typeOf
 
     fun property(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
         members.property(builder, parent, target)
@@ -77,7 +73,7 @@ internal class DetailGenerator(
         if (owner.primaryConstructor == null) markComplete(sink, Completeness.PRIMARY)
         var complete = true
         for (ctor in owner.constructors) {
-            if (!supported(ctor) || !emit(initializer, sink, ctor, generic = generic)) complete = false
+            if (!canGenerateInvoker(ctor) || !emit(initializer, sink, ctor, generic = generic)) complete = false
         }
         if (complete) markComplete(sink, Completeness.CONSTRUCTORS)
     }
@@ -105,7 +101,7 @@ internal class DetailGenerator(
             var propertiesComplete = true
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (!supported(fn) || fn.typeParameters.any { it.isReified } ||
+                if (!canGenerateInvoker(fn) || fn.typeParameters.any { it.isReified } ||
                     fn.parameters.any { it.kind == IrParameterKind.Context }) {
                     functionsComplete = false
                     continue
@@ -115,11 +111,11 @@ internal class DetailGenerator(
             for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
                 val getter = prop.getter
                 if (getter != null && getter.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (getter == null || !supported(getter) ||
+                if (getter == null || !canGenerateInvoker(getter) ||
                     (prop.isDelegated && (prop.backingField == null || getter.parameters.size != 1)) ||
                     (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) ||
                     getter.parameters.any { it.kind == IrParameterKind.Context } ||
-                    prop.isVar && (prop.setter?.let(::supported) != true || getter.parameters.size != 1 && prop.setter?.visibility != DescriptorVisibilities.PUBLIC)) {
+                    prop.isVar && (prop.setter?.let(::canGenerateInvoker) != true || getter.parameters.size != 1 && prop.setter?.visibility != DescriptorVisibilities.PUBLIC)) {
                     propertiesComplete = false
                     continue
                 }
@@ -190,15 +186,9 @@ internal class DetailGenerator(
         }
     }
 
-    private fun IrBuilderWithScope.emptyListExpression() = irCall(plugin.finderForBuiltins().findFunctions(
-        CallableId(FqName("kotlin.collections"), Name.identifier("emptyList"))).single(), builtins.listClass.typeWith(builtins.anyType)).apply {
+    private fun IrBuilderWithScope.emptyListExpression() = irCall(symbols.emptyList, builtins.listClass.typeWith(builtins.anyType)).apply {
         typeArguments[0] = builtins.anyType
     }
-
-    private fun supported(target: IrFunction) =
-        target.visibility in setOf(DescriptorVisibilities.PUBLIC, DescriptorVisibilities.INTERNAL,
-            DescriptorVisibilities.PROTECTED, DescriptorVisibilities.PRIVATE) &&
-            (target.visibility == DescriptorVisibilities.PUBLIC || !target.isFakeOverride)
 
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,

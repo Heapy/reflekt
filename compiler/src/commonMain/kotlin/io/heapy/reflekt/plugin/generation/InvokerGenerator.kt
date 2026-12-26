@@ -1,9 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.plugin.adapterCall
 import io.heapy.reflekt.plugin.analysis.DefaultArguments
-import io.heapy.reflekt.plugin.callable
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -20,7 +18,7 @@ internal class InvokerGenerator(
     private val inputs: IrType,
 ) {
     private val builtins = plugin.irBuiltIns
-    private val value = builtins.arrayClass.owner.functions.single { it.name.asString() == "get" }
+    private val value = symbols.arrayGet
     private val omitted = symbols.helper("isArgumentOmitted")
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments) =

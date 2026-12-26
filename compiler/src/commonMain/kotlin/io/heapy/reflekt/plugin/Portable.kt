@@ -21,8 +21,6 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.name.CallableId
-import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
 private const val PACKAGE = "io.heapy.reflekt.portable"
@@ -35,8 +33,8 @@ internal class Portable(private val configuration: CompilerConfiguration) : IrGe
 
 private class PortableLowering(private val plugin: IrPluginContext, private val configuration: CompilerConfiguration) : IrElementTransformerVoidWithContext() {
     private val builtins = plugin.irBuiltIns
-    private fun helper(name: String) = plugin.finderForBuiltins()
-        .findFunctions(CallableId(FqName(PACKAGE), Name.identifier(name))).single()
+    private val symbols = CompilerSymbols(plugin)
+    private fun helper(name: String) = symbols.function(PACKAGE, name)
     private val catalog by lazy { helper("generatedCatalog") }
     private val selection by lazy { helper("generatedSelection") }
     private val entry by lazy { helper("generatedEntry") }

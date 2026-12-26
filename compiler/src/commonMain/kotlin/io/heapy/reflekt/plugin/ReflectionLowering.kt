@@ -1,6 +1,8 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.plugin.generation.MemberGenerator
+import io.heapy.reflekt.plugin.generation.callable
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.resolution.*
 import io.heapy.reflekt.plugin.diagnostics.CoverageReport
@@ -33,7 +35,7 @@ internal class ReflectionLowering(
     symbols: CompilerSymbols,
 ) : IrElementTransformerVoidWithContext() {
     private val recognizer = ReflectionRecognizer()
-    private val members = Members(context)
+    private val members = MemberGenerator(context, symbols)
     private val rewriteStandard = configuration.get(rewriteReflection, true)
 
     private val dynamic = DynamicLowering(context, symbols)

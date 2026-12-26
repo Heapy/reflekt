@@ -1,0 +1,50 @@
+package io.heapy.reflekt.plugin.analysis
+
+import io.heapy.reflekt.ClassOperation
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
+import org.jetbrains.kotlin.descriptors.Modality
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.util.*
+
+internal class TypeAnalyzer(private val plugin: IrPluginContext) {
+    fun supertypes(owner: IrClass, operation: ClassOperation): Set<IrType>? {
+        val types = linkedSetOf<IrType>()
+        fun visit(type: IrClass, arguments: List<IrType>): Boolean {
+            val parents = type.superTypes.map { it.substitute(type.typeParameters, arguments) }
+            for (superType in parents) {
+                val parentClass = superType.classOrNull?.owner ?: return false
+                if (parentClass.visibility != PUBLIC || parentClass.isInner) return false
+                if (types.add(superType) && operation == ClassOperation.ALL_SUPERTYPES) {
+                    val args = (superType as IrSimpleType).arguments.map { it.typeOrNull ?: return false }
+                    if (!visit(parentClass, args)) return false
+                }
+            }
+            if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.classOrNull?.owner?.kind == ClassKind.CLASS }) {
+                types += plugin.irBuiltIns.anyType
+            }
+            return true
+        }
+        if (!visit(owner, owner.typeParameters.map { it.defaultType })) return null
+        return types
+    }
+
+    fun superclasses(owner: IrClass, operation: ClassOperation): Set<IrClass>? {
+        val classes = linkedSetOf<IrClass>()
+        fun visit(type: IrClass) {
+            val parents = type.superTypes.mapNotNull { it.classOrNull?.owner }
+            for (superclass in parents) {
+                if (classes.add(superclass) && operation == ClassOperation.ALL_SUPERCLASSES) visit(superclass)
+            }
+            // KClass includes Any as the implicit class parent when IR lists interfaces alone.
+            if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.kind == ClassKind.CLASS }) {
+                classes += plugin.irBuiltIns.anyClass.owner
+            }
+        }
+        visit(owner)
+        if (classes.any { it.visibility != PUBLIC }) return null
+        return classes
+    }
+}
