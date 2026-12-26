@@ -18,10 +18,13 @@ dependencies {
     implementation("org.openjdk.jmh:jmh-core:1.37")
     annotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
     if (engine == "full") implementation(kotlin("reflect"))
-    if (lite) {
+    if (engine == "lite") {
         implementation("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
         implementation(kotlin("metadata-jvm"))
     }
+}
+if (engine == "reflektLite") {
+    extensions.configure<io.heapy.reflekt.ReflektExtension> { this.lite.set(true) }
 }
 if (engine == "reflektFull") {
     extensions.configure<io.heapy.reflekt.ReflektExtension> { fallback.set(true) }

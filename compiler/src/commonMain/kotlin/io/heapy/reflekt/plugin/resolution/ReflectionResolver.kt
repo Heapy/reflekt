@@ -17,7 +17,9 @@ internal sealed class Resolution(val risk: String? = null) {
 
 internal data class ResolvedCall(val operation: ReflectionOperation, val resolution: Resolution)
 
-internal class ReflectionResolver(private val rewriteStandard: Boolean) {
+internal class ReflectionResolver(
+    private val rewriteStandard: Boolean, private val liteAvailable: () -> Boolean = { true },
+) {
     fun resolve(operation: ReflectionOperation, classReceiver: Boolean): ResolvedCall =
         ResolvedCall(operation, resolve(operation.rule, operation.surface, classReceiver))
 
@@ -27,6 +29,7 @@ internal class ReflectionResolver(private val rewriteStandard: Boolean) {
         rule == Rule.Catalog -> Indexed(mayFallback = false)
         rule is Rule.Intrinsic && surface == KOTLIN -> Standard
         surface != DSL && !rewriteStandard -> Fallback("reflection rewriting is disabled")
+        surface == LITE && !liteAvailable() -> Fallback("Lite adapter is absent. Enable reflekt { lite.set(true) }")
         rule is Rule.ClassQuery && surface == KOTLIN && !classReceiver ->
             Fallback("class index requires a KClass receiver")
         rule == Rule.Intrinsic.CLASS_OF -> Standard

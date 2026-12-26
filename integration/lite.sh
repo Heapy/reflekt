@@ -13,6 +13,16 @@ for rewrite in false true; do
     javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-$rewrite.bytecode"
 done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
+grep -F 'Lite classpath' "$folder/lite-true.log" | grep -q 'reflekt-lite-'
+native=$folder/lite-native.log
+./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
+    { cat "$native"; exit 1; }
+diff -u "$folder/lite-false.txt" <(grep '^lite ' "$native")
+javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-native.bytecode"
+grep -Fq 'Lite adapter is absent. Enable reflekt { lite.set(true) }' "$native"
+grep -q 'getLiteKClass' "$folder/lite-native.bytecode"
+if grep -q 'io/heapy/reflekt/Lite' "$folder/lite-native.bytecode"; then exit 1; fi
+if grep -F 'Lite classpath' "$native" | grep -q 'reflekt-lite-'; then exit 1; fi
 grep -q 'getLiteKClass' "$folder/lite-false.bytecode"
 grep -A3 'boolean literal()' "$folder/lite-true.bytecode" | grep -q 'iconst_1'
 for entry in liteClass liteSingleMember liteCallSuspend litePackage liteFunctionFromMethod liteFunctionFromConstructor litePropertyFromField; do

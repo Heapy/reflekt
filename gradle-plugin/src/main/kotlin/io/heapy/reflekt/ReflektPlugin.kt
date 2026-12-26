@@ -27,6 +27,8 @@ abstract class ReflektExtension {
     abstract val disabledOptimizations: SetProperty<Optimization>
     /** Add kotlin-reflect and its platform adapter to the application runtime. */
     abstract val fallback: Property<Boolean>
+    /** Add the Lite interfaces and adapter independently of the Full provider. */
+    abstract val lite: Property<Boolean>
     abstract val rewriteReflection: Property<Boolean>
 }
 
@@ -56,6 +58,7 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             indexIncludes.convention(emptySet())
             disabledOptimizations.convention(emptySet())
             fallback.convention(false)
+            lite.convention(false)
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }
@@ -102,6 +105,7 @@ private fun Project.reflektDependencies(options: ReflektExtension) {
     fun artifact(name: String) = "${compiler.groupId}:reflekt-$name:${compiler.version}"
     val full = "org.jetbrains.kotlin:kotlin-reflect:${getKotlinPluginVersion()}"
     dependencies.add("compileOnly", full)
+    optionalDependency("implementation", options.lite, artifact("lite"))
     optionalDependency("runtimeOnly", options.fallback, full)
     optionalDependency("runtimeOnly", options.fallback, artifact("fallback"))
 }

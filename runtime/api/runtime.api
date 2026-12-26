@@ -26,6 +26,7 @@ public final class io/heapy/reflekt/ClassOperationsKt {
 	public static final fun indexedClassFlag (Lkotlin/reflect/KClass;I)Z
 	public static final fun indexedClassValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
 	public static final fun indexedConstructorTarget (Lkotlin/reflect/KClass;)Lkotlin/reflect/KCallable;
+	public static final fun indexedConstructors (Lkotlin/reflect/KClass;)Ljava/util/Collection;
 	public static final fun indexedCreateType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
 	public static synthetic fun indexedCreateType$default (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;ILjava/lang/Object;)Lkotlin/reflect/KType;
 	public static final fun indexedIsSubclassOf (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
@@ -75,27 +76,6 @@ public final class io/heapy/reflekt/FunctionSelection {
 
 public final class io/heapy/reflekt/Functions {
 	public fun <init> ()V
-}
-
-public final class io/heapy/reflekt/LiteKt {
-	public static final fun liteAccessible (Lkotlinx/reflect/lite/KCallable;)Z
-	public static final fun liteCallSuspend (Lkotlinx/reflect/lite/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun liteClass (Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;
-	public static final fun liteCompanion (Lkotlinx/reflect/lite/KDeclarationContainer;)Lkotlinx/reflect/lite/KClass;
-	public static final fun liteFunctionFromConstructor (Ljava/lang/reflect/Constructor;)Lkotlinx/reflect/lite/KFunction;
-	public static final fun liteFunctionFromMethod (Ljava/lang/reflect/Method;)Lkotlinx/reflect/lite/KFunction;
-	public static final fun liteJava (Lkotlinx/reflect/lite/KClass;)Ljava/lang/Class;
-	public static final fun liteJavaConstructor (Lkotlinx/reflect/lite/KFunction;)Ljava/lang/reflect/Constructor;
-	public static final fun liteJavaField (Lkotlinx/reflect/lite/KProperty;)Ljava/lang/reflect/Field;
-	public static final fun liteJavaGetter (Lkotlinx/reflect/lite/KProperty;)Ljava/lang/reflect/Method;
-	public static final fun liteJavaMethod (Lkotlinx/reflect/lite/KFunction;)Ljava/lang/reflect/Method;
-	public static final fun liteJavaSetter (Lkotlinx/reflect/lite/KMutableProperty;)Ljava/lang/reflect/Method;
-	public static final fun liteJavaType (Lkotlinx/reflect/lite/KType;)Ljava/lang/reflect/Type;
-	public static final fun litePackage (Ljava/lang/Class;)Lkotlinx/reflect/lite/KPackage;
-	public static final fun litePrimary (Lkotlinx/reflect/lite/KClass;)Lkotlinx/reflect/lite/KFunction;
-	public static final fun litePropertyFromField (Ljava/lang/reflect/Field;)Lkotlinx/reflect/lite/KProperty;
-	public static final fun liteSingleMember (Lkotlinx/reflect/lite/KClass;Ljava/lang/String;)Lkotlinx/reflect/lite/KCallable;
-	public static final fun setLiteAccessible (Lkotlinx/reflect/lite/KCallable;Z)V
 }
 
 public final class io/heapy/reflekt/ObjectQuery {

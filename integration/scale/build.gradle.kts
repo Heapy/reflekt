@@ -18,10 +18,13 @@ if (engine.startsWith("reflekt")) {
 kotlin.sourceSets.main { kotlin.srcDir(if (lite) "src/lite/kotlin" else "src/full/kotlin") }
 dependencies {
     if (engine == "full") implementation(kotlin("reflect"))
-    if (lite) {
+    if (engine == "lite") {
         implementation("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
         implementation(kotlin("metadata-jvm"))
     }
+}
+if (engine == "reflektLite") {
+    extensions.configure<io.heapy.reflekt.ReflektExtension> { this.lite.set(true) }
 }
 if (engine == "reflektFull") {
     extensions.configure<io.heapy.reflekt.ReflektExtension> { fallback.set(true) }

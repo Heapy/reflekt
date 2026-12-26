@@ -8,7 +8,6 @@ dependencies {
     api(project(":reflekt-core"))
     testImplementation(kotlin("reflect"))
     testRuntimeOnly(project(":reflekt-fallback"))
-    compileOnly("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
     testImplementation(kotlin("test"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

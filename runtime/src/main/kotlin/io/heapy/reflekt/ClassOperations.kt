@@ -47,7 +47,7 @@ fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
 }
 
 @Suppress("UNCHECKED_CAST")
-internal fun <T : Any> indexedConstructors(type: KClass<T>) =
+public fun <T : Any> indexedConstructors(type: KClass<T>): Collection<KFunction<T>> =
     indexedClassValue(type, ClassOperation.CONSTRUCTORS) as Collection<KFunction<T>>
 
 fun indexedIsSubclassOf(type: KClass<*>, base: KClass<*>) =

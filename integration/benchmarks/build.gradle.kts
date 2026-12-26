@@ -4,13 +4,14 @@ plugins {
     application
 }
 
-reflekt { fallback.set(true) }
+reflekt {
+    fallback.set(true)
+    lite.set(true)
+}
 
 dependencies {
     implementation("org.openjdk.jmh:jmh-core:1.37")
     annotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
-    implementation("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
-    implementation(kotlin("metadata-jvm"))
 }
 
 application { mainClass = "org.openjdk.jmh.Main" }

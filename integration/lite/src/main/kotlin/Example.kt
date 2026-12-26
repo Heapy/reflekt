@@ -38,6 +38,9 @@ fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 
 @Suppress("UNCHECKED_CAST")
 suspend fun main() {
+    val jars = System.getProperty("java.class.path").split(java.io.File.pathSeparator).map { java.io.File(it).name }
+    check(jars.none { it.startsWith("kotlin-reflect-") || it.startsWith("reflekt-fallback-") })
+    println("Lite classpath $jars")
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val expected = System.getProperty("expectIndexed").toBoolean()
     val public = PublicApi::class.java.asLite

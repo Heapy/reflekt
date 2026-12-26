@@ -57,6 +57,11 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     }
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
+    val liteAvailable by lazy {
+        val id = CallableId(namespace, Name.identifier("liteClass"))
+        plugin.finderForBuiltins().findFunctions(id).singleOrNull() != null
+    }
+
     fun helper(name: String) = function(namespace.asString(), name)
     fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
         val id = CallableId(FqName(pkg), Name.identifier(name))

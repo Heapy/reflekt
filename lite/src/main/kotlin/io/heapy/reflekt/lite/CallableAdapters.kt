@@ -1,0 +1,74 @@
+@file:Suppress("NO_REFLECTION_IN_CLASS_PATH", "UNCHECKED_CAST")
+
+package io.heapy.reflekt.lite
+
+import io.heapy.reflekt.*
+import io.heapy.reflekt.access.hasAccessGrant
+import io.heapy.reflekt.invocation.IndexedInvoker
+import kotlin.reflect.*
+import kotlinx.reflect.lite.KCallable as LiteCallable
+import kotlinx.reflect.lite.KFunction as LiteFunction
+import kotlinx.reflect.lite.KMutableProperty1 as LiteMutable
+import kotlinx.reflect.lite.KParameter as LiteParameter
+import kotlinx.reflect.lite.KProperty1 as LiteProperty
+import kotlinx.reflect.lite.KVisibility as LiteVisibility
+
+internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
+    protected val target = indexedCallable(original)
+    // Public adapters need no grant to invoke, but Lite exposes a mutable flag on each handle.
+    @Volatile var accessible = false
+        get() = if (hasAccessGrant(original)) indexedAccessible(original) else field
+        set(value) {
+            if (hasAccessGrant(original)) setIndexedAccessible(original, value) else field = value
+        }
+    override val name get() = original.name
+    override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
+    override val parameters: List<LiteParameter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildList { for (parameter in target.parameters) add(ParameterAdapter(parameter)) }
+    }
+    override val typeParameters get() = target.typeParameters.map(::TypeParameterAdapter)
+    override val returnType get() = TypeAdapter(target.returnType)
+    override val isFinal get() = target.isFinal
+    override val isOpen get() = target.isOpen
+    override val isAbstract get() = target.isAbstract
+    override val isSuspend get() = target.isSuspend
+    override fun call(vararg args: Any?): R = target.call(*args)
+    override fun callBy(args: Map<LiteParameter, Any?>): R {
+        if (target is IndexedInvoker) return target.dispatchBy(args, parameters, null) as R
+        return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
+    }
+    override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original
+    override fun hashCode() = original.hashCode()
+}
+
+internal open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*>? = null) : CallableAdapter<R>(source), LiteFunction<R> {
+    private val fn = target as KFunction<R>
+    override val isInline get() = fn.isInline
+    override val isInfix get() = fn.isInfix
+    override val isOperator get() = fn.isOperator
+    override val isExternal get() = fn.isExternal
+    override val isSuspend get() = fn.isSuspend
+}
+
+internal open class PropertyAdapter(private val read: KProperty1<Any?, Any?>) :
+    CallableAdapter<Any?>(read), LiteProperty<Any?, Any?> {
+    override val isConst get() = indexedIsConst(read)
+    override val isLateInit get() = indexedIsLateinit(read)
+    override fun get(receiver: Any?) = read.get(receiver)
+    override fun invoke(receiver: Any?) = get(receiver)
+    override val getter: LiteProperty.Getter<Any?, Any?> get() =
+        object : FunctionAdapter<Any?>(indexedGetter1(read)), LiteProperty.Getter<Any?, Any?> {
+            override val property get() = this@PropertyAdapter
+            override fun invoke(receiver: Any?) = read.get(receiver)
+        }
+}
+
+internal class MutableAdapter(private val write: KMutableProperty1<Any?, Any?>) :
+    PropertyAdapter(write), LiteMutable<Any?, Any?> {
+    override fun set(receiver: Any?, value: Any?) = write.set(receiver, value)
+    override val setter: LiteMutable.Setter<Any?, Any?> get() =
+        object : FunctionAdapter<Unit>(indexedSetter1(write)), LiteMutable.Setter<Any?, Any?> {
+            override val property get() = this@MutableAdapter
+            override fun invoke(receiver: Any?, value: Any?) = write.set(receiver, value)
+        }
+}

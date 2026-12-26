@@ -7,6 +7,12 @@ import kotlin.test.*
 class ReflectionResolverTest {
     private val registry = OperationRegistry.entries
 
+    @Test fun aNativeLiteDependencyDoesNotRequireTheAdapter() {
+        val operation = registry.first { it.surface == Surface.LITE && it.rule is Rule.Helper }
+        val result = ReflectionResolver(true) { false }.resolve(operation, classReceiver = true)
+        assertContains(assertIs<Resolution.Fallback>(result.resolution).reason, "lite.set(true)")
+    }
+
     @Test fun strictAllowsStandardCallsAndCatalogQueries() {
         for (operation in registry) {
             val result = ReflectionResolver(true).resolve(operation, classReceiver = true)
