@@ -41,52 +41,107 @@
 </div>
 </section>
 <article id="examples" class="wrap showcase">
-<small>EXAMPLES</small>
+<small>BEFORE &amp; AFTER</small>
 <h2>What changes in your code?</h2>
-<div class="demos">
-<div class="choices" role="group" aria-label="Choose a Kotlin example">
-<button type="button" data-demo="standard" aria-pressed="true">Construct with Full</button>
-<button type="button" data-demo="lite" aria-pressed="false">Construct with Lite</button>
-<button type="button" data-demo="registry" aria-pressed="false">Discover handlers</button>
-<p id="demo-note">Pass the required name to the standard Kotlin constructor. The generated invoker supplies the default age.</p>
-<a id="demo-link" href="#constructors">Constructor guide →</a>
+<div class="choices" role="group" aria-label="Choose a migration example">
+<button type="button" data-demo="standard" aria-pressed="true">I use kotlin-reflect</button>
+<button type="button" data-demo="lite" aria-pressed="false">I use reflect-lite</button>
+<button type="button" data-demo="registry" aria-pressed="false">I register handlers by hand</button>
 </div>
+<div aria-live="polite">
+<div id="standard">
+<h3>Change your Gradle build. Keep your Kotlin calls.</h3>
+<p>Apply Reflekt to the module that defines <code>Counter</code> and the module that calls it. Keep Full available for code that still needs it.</p>
+<div class="changes">
+<div><small>Before · build.gradle.kts</small>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>)
+}
+
+dependencies {
+    implementation(kotlin(<em>"reflect"</em>))
+}</code></pre></div>
+<div><small>With Reflekt · build.gradle.kts</small>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>)
+    <mark>id("io.heapy.reflekt")</mark>
+}
+
+<mark>reflekt { fallback.set(true) }</mark></code></pre></div>
+</div>
+<p>The plugin supplies Full when fallback is enabled. For indexed classes, Reflekt can resolve <code>members</code> from generated metadata and route <code>call</code> to a generated invoker. The same method still receives the same arguments.</p>
+</div>
+<div id="lite" hidden>
+<h3>Let the plugin supply Lite and its adapter.</h3>
+<p>Enable the adapter in modules that use the Lite API. Keep the Lite import, the class conversion and the call exactly as they are.</p>
+<div class="changes">
+<div><small>Before · build.gradle.kts</small>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>)
+}
+
+dependencies {
+    implementation(
+        <em>"org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC"</em>
+    )
+}</code></pre></div>
+<div><small>With Reflekt · build.gradle.kts</small>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>)
+    <mark>id("io.heapy.reflekt")</mark>
+}
+
+<mark>reflekt { lite.set(true) }</mark></code></pre></div>
+</div>
+<p>For an indexed <code>Counter</code>, the adapter exposes generated metadata through Lite interfaces. Unindexed types can still use Lite. This setup keeps Lite on the runtime classpath.</p>
+</div>
+<div id="registry" hidden>
+<h3>Replace the list you maintain with a query.</h3>
+<p>Suppose you add a second handler, <code>Audit</code>. With a manual list you also have to register it. With Reflekt the next build picks it up from any indexed module.</p>
+<div class="changes">
+<div><small>Before · Main.kt</small>
+<pre><code><b>val</b> handlers = listOf(
+    Echo,
+    Audit
+)</code></pre></div>
+<div><small>With Reflekt · Main.kt</small>
+<pre><code><b>val</b> handlers = Reflekt.objects()
+    .withSuperType&lt;<i>Handler</i>&gt;()
+    .toList()
+    .map { it.objectInstance }</code></pre></div>
+</div>
+<p>Apply the plugin to each contributing module and enable <code>reflekt { dsl.set(true) }</code> in the consumer. This query finds public singleton implementations. Sort the results if order matters.</p>
+</div>
+</div>
+<p id="versions">Build snippets assume plugin versions are declared in the root project. <a href="#start">See the complete setup →</a></p>
 <div class="editor">
-<div class="file"><span>Main.kt</span><button type="button" id="copy" hidden>Copy code</button></div>
-<pre id="standard"><code><b>import</b> kotlin.reflect.full.primaryConstructor
+<div class="file"><span id="file-title">Main.kt · unchanged before and after</span><button type="button" id="copy" hidden>Copy code</button></div>
+<pre id="counter"><code><span id="lite-import" hidden><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite
 
-<b>data class</b> <i>User</i>(<b>val</b> name: String, <b>val</b> age: Int = 42)
-
-<b>fun</b> main() {
-    <b>val</b> ctor = User::<b>class</b>.primaryConstructor!!
-    <b>val</b> name = ctor.parameters.first()
-    println(ctor.callBy(mapOf(name to <em>"Ana"</em>)))
-}</code></pre>
-<pre id="lite" hidden><code><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite
-<b>import</b> kotlinx.reflect.lite.full.primaryConstructor
-
-<b>data class</b> <i>User</i>(<b>val</b> name: String, <b>val</b> age: Int = 42)
-
-<b>fun</b> main() {
-    <b>val</b> type = User::<b>class</b>.java.asLite
-    <b>val</b> ctor = type.primaryConstructor!!
-    <b>val</b> name = ctor.parameters.first()
-    println(ctor.callBy(mapOf(name to <em>"Ana"</em>)))
-}</code></pre>
-<pre id="registry" hidden><code><b>import</b> io.heapy.reflekt.Reflekt
-
-<b>interface</b> <i>Handler</i> { <b>fun</b> handle(): String }
-<b>object</b> <i>Echo</i> : Handler {
-    <b>override fun</b> handle() = <em>"Hello!"</em>
+</span><b>class</b> <i>Counter</i>(<b>val</b> value: Int) {
+    <b>fun</b> plus(delta: Int) = value + delta
 }
 
 <b>fun</b> main() {
-    Reflekt.objects().withSuperType&lt;<i>Handler</i>&gt;()
-        .toList()
-        .forEach { println(it.objectInstance.handle()) }
+    <b>val</b> counter = Counter(40)
+    <b>val</b> type = counter.javaClass.<span id="conversion">kotlin</span>
+    <b>val</b> add = type.members.single { it.name == <em>"plus"</em> }
+    println(add.call(counter, 2))
 }</code></pre>
-<div class="result"><span>OUTPUT</span><code id="output">User(name=Ana, age=42)</code></div>
-</div>
+<pre id="handlers" hidden><code><b>import</b> io.heapy.reflekt.Reflekt
+
+<b>interface</b> <i>Handler</i> { <b>fun</b> handle(): String }
+<b>object</b> <i>Echo</i> : Handler { <b>override fun</b> handle() = <em>"echo"</em> }
+<b>object</b> <i>Audit</i> : Handler { <b>override fun</b> handle() = <em>"audit"</em> }
+
+<b>fun</b> main() {
+    <b>val</b> handlers = Reflekt.objects()
+        .withSuperType&lt;<i>Handler</i>&gt;()
+        .toList()
+        .map { it.objectInstance }
+    println(handlers.map { it.handle() }.sorted())
+}</code></pre>
+<div class="result"><span>OUTPUT</span><code id="output">42</code></div>
 </div>
 </article>
 <div class="layout">
@@ -163,7 +218,7 @@ dependencyResolutionManagement {
     lite.set(<b>true</b>)      <span>// Use the Lite adapter</span>
     dsl.set(<b>true</b>)       <span>// Enable discovery queries</span>
 }</code></pre>
-<p>Each option defaults to <code>false</code>. For the <a href="#examples">examples</a>, use the defaults for Full, enable <code>lite</code> for Lite or enable <code>dsl</code> for discovery. Import <code>io.heapy.reflekt.*</code> for DSL helpers.</p>
+<p>Each option defaults to <code>false</code>. The <a href="#examples">migration examples</a> show which option to use for each project. Import <code>io.heapy.reflekt.*</code> for DSL helpers.</p>
 <h3>3. Check what the compiler rewrites</h3>
 <p>Add this block to your build, then run a clean compilation for a complete module report.</p>
 <pre><code>reflekt {

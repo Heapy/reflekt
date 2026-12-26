@@ -28,24 +28,22 @@ if (typeof measurements !== 'undefined') {
   }
 }
 
-const examples = {
-  standard: [byId('demo-note').textContent, '#constructors', 'Constructor guide', 'User(name=Ana, age=42)'],
-  lite: ['With lite.set(true), keep the Lite constructor API. Reflekt recognizes the aliased import and uses the indexed constructor.', '#coverage', 'Lite adapter guide', 'User(name=Ana, age=42)'],
-  registry: ['Enable dsl.set(true) to collect public singleton implementations from indexed modules. Each new handler joins the list on the next build.', '#objects', 'Discovery guide', 'Hello!'],
-}
 const copy = byId('copy')
 const choices = document.querySelectorAll('[data-demo]')
 for (const button of choices) {
   button.addEventListener('click', () => {
-    const [note, href, label, output] = examples[button.dataset.demo]
+    const registry = button.dataset.demo === 'registry'
+    const lite = button.dataset.demo === 'lite'
     for (const choice of choices) {
       choice.setAttribute('aria-pressed', choice === button)
       byId(choice.dataset.demo).hidden = choice !== button
     }
-    byId('demo-note').textContent = note
-    byId('demo-link').href = href
-    byId('demo-link').textContent = label + ' →'
-    byId('output').textContent = output
+    byId('versions').hidden = byId('counter').hidden = registry
+    byId('handlers').hidden = !registry
+    byId('lite-import').hidden = !lite
+    byId('conversion').textContent = lite ? 'asLite' : 'kotlin'
+    byId('file-title').textContent = registry ? 'Main.kt · with discovery' : 'Main.kt · unchanged before and after'
+    byId('output').textContent = registry ? '[audit, echo]' : '42'
     copy.textContent = 'Copy code'
   })
 }
@@ -55,7 +53,7 @@ if (navigator.clipboard) {
   copy.addEventListener('click', async () => {
     const code = document.querySelector('.editor pre:not([hidden])')
     try {
-      await navigator.clipboard.writeText(code.textContent)
+      await navigator.clipboard.writeText(code.innerText)
       copy.textContent = 'Copied'
     } catch {
       window.getSelection().selectAllChildren(code)
