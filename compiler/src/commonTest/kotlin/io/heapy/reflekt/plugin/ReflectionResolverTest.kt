@@ -29,6 +29,16 @@ class ReflectionResolverTest {
         assertEquals(Resolution.Unsupported, resolver.reference(property.copy(rule = Rule.Unsupported)).resolution)
     }
 
+    @Test fun hierarchyChecksUseTheInstalledClassesWithoutReflectionFallback() {
+        for (name in listOf("isSubclassOf", "isSuperclassOf")) {
+            val operation = registry.single { it.surface == Surface.KOTLIN && it.signature.name == name }
+            val enabled = ReflectionResolver(true).resolve(operation, classReceiver = true)
+            assertEquals(Resolution.Indexed(mayFallback = false), enabled.resolution)
+            assertNull(enabled.resolution.risk)
+            assertIs<Resolution.Fallback>(ReflectionResolver(false).resolve(operation, classReceiver = true).resolution)
+        }
+    }
+
     @Test fun diagnosticsDescribeTheSameDecisionAsTheRewrite() {
         val enabled = ReflectionResolver(true)
         val disabled = ReflectionResolver(false)

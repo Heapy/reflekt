@@ -12,8 +12,8 @@ internal fun Registration.kotlinExtensions() {
     access("jvm", "indexedAccessible", "setIndexedAccessible")
     extension("KClass", "cast", "*", Helper("checkedCast", TypeArguments.ERASED_CAST, LiteralOperation.CAST), FUNCTION, 1, listOf(ANY))
     extension("KClass", "safeCast", "*", Helper("indexedSafeCast", TypeArguments.NARROW_RESULT, LiteralOperation.SAFE_CAST), FUNCTION, 1, listOf(ANY))
-    extension("KClass", "isSubclassOf", BOOLEAN, Helper("indexedIsSubclassOf", literal = LiteralOperation.SUBCLASS), FUNCTION, parameters = listOf(CLASS))
-    extension("KClass", "isSuperclassOf", BOOLEAN, Helper("indexedIsSuperclassOf", literal = LiteralOperation.SUPERCLASS), FUNCTION, parameters = listOf(CLASS))
+    extension("KClass", "isSubclassOf", BOOLEAN, Helper("indexedIsSubclassOf", mayFallback = false), FUNCTION, parameters = listOf(CLASS))
+    extension("KClass", "isSuperclassOf", BOOLEAN, Helper("indexedIsSuperclassOf", mayFallback = false), FUNCTION, parameters = listOf(CLASS))
     extension("KType", "isSubtypeOf", BOOLEAN, Helper("indexedIsSubtypeOf"), FUNCTION, parameters = listOf("$api.KType"))
     extension("KType", "isSupertypeOf", BOOLEAN, Helper("indexedIsSupertypeOf"), FUNCTION, parameters = listOf("$api.KType"))
     extension("KClassifier", "createType", "$api.KType", Helper("indexedCreateType"), FUNCTION,

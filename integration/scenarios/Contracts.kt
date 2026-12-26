@@ -2,6 +2,8 @@ package cases
 
 import kotlin.reflect.KClass
 import kotlin.reflect.full.instanceParameter
+import kotlin.reflect.full.isSubclassOf
+import kotlin.reflect.full.isSuperclassOf
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.jvm.isAccessible
@@ -69,7 +71,12 @@ class Contract(val id: Int) {
 }
 
 /** Reflective selection must finish before call arguments are evaluated. */
+interface Names : List<String>
+
 fun compareContracts(source: KClass<Contract>) {
+    val names: KClass<*> = Names::class
+    println("case mappedClasses " + listOf(Names::class.isSubclassOf(MutableList::class),
+        names.isSubclassOf(MutableList::class), MutableList::class.isSuperclassOf(Names::class)))
     checkPlainClass(Basic::class)
     fun statics(owner: KClass<*>) =
         owner.staticFunctions.map { it.name }.sorted() to owner.staticProperties.map { it.name }.sorted()

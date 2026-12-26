@@ -19,11 +19,9 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
-import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 
 internal data class Replacement(val expression: IrExpression, val decision: ResolvedCall)
 
@@ -62,7 +60,7 @@ internal class QuerySpecialization(
                 ctor != null && (type.isFromJava() || Optimization.DIRECT_INVOCATION !in disabled) ->
                     irCallConstructor(ctor.symbol, emptyList())
                 Optimization.DIRECT_INVOCATION in disabled -> null
-                else -> direct(call, type, file, parent, rule, action, query)
+                else -> direct(call, type, parent, rule, action, query)
             }
         } ?: return null
         lookups.record(type, file, query?.emittedByMembers == true || create || rule == Rule.Intrinsic.CONSTRUCTOR)
@@ -70,16 +68,16 @@ internal class QuerySpecialization(
     }
 
     private fun IrClass.canSpecialize(rule: Rule, query: ClassOperation?, action: LiteralOperation?): Boolean {
-        // Dependencies can be replaced without recompiling the consumer. Resolve their member
-        // sets from their own generated provider instead of embedding an old collection here.
-        if (query?.emittedByMembers == true && fileOrNull == null) return false
+        // A replaced dependency can change its flags, members and singleton status without
+        // invalidating a compiled consumer. Read these facts from the installed provider.
+        if (fileOrNull == null && query != null && query != ClassOperation.CREATE_INSTANCE) return false
         if (isFromJava() && action == null && query != ClassOperation.CREATE_INSTANCE &&
             rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return false
         return true
     }
 
     private fun IrBuilderWithScope.direct(
-        call: IrCall, type: IrClass, file: IrFile, parent: IrDeclarationParent, rule: Rule,
+        call: IrCall, type: IrClass, parent: IrDeclarationParent, rule: Rule,
         action: LiteralOperation?, query: ClassOperation?,
     ): IrExpression? {
         val symbol = type.symbol
@@ -93,11 +91,6 @@ internal class QuerySpecialization(
             action == LiteralOperation.SAFE_CAST -> typeOperator(
                 call.type, call.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType,
             )
-            action == LiteralOperation.SUBCLASS || action == LiteralOperation.SUPERCLASS -> {
-                val other = (call.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return null
-                lookups.record(other.owner, file)
-                irBoolean(if (action == LiteralOperation.SUBCLASS) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
-            }
             query == ClassOperation.OBJECT_INSTANCE -> if (type.kind == ClassKind.OBJECT)
                 irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
             else -> null

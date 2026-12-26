@@ -41,7 +41,7 @@ private fun ReflectionOperation.path() = when (rule) {
     }
     is Rule.Helper -> when {
         surface == Surface.LITE -> "Adapter"
-        signature.receiver == CLASS -> "Literal or runtime"
+        rule.literal != null -> "Literal or runtime"
         else -> "Runtime"
     }
 }

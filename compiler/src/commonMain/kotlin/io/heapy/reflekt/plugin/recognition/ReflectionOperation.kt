@@ -32,7 +32,7 @@ internal sealed interface Rule {
     data class ClassQuery(val operation: ClassOperation) : Rule
     data class Helper(
         val function: String, val arguments: TypeArguments = TypeArguments.COPY,
-        val literal: LiteralOperation? = null,
+        val literal: LiteralOperation? = null, val mayFallback: Boolean = true,
     ) : Rule
     data class Callable(val functionOnly: Boolean = false) : Rule
     enum class Intrinsic : Rule { SIMPLE_NAME, QUALIFIED_NAME, IS_INSTANCE, CLASS_OF, CONSTRUCTOR }
@@ -42,7 +42,7 @@ internal sealed interface Rule {
     data object Unsupported : Rule
 }
 
-internal enum class LiteralOperation { CAST, SAFE_CAST, SUBCLASS, SUPERCLASS }
+internal enum class LiteralOperation { CAST, SAFE_CAST }
 
 internal enum class TypeArguments { COPY, RECEIVER, ERASED_CAST, NARROW_RESULT }
 

@@ -41,6 +41,7 @@ internal class ReflectionResolver(
         rule is Rule.ClassQuery && surface == KOTLIN && !classReceiver ->
             Fallback("class index requires a KClass receiver")
         rule == Rule.Intrinsic.CLASS_OF -> Standard
+        rule is Rule.Helper -> Indexed(rule.mayFallback)
         else -> Indexed()
     }
 }
