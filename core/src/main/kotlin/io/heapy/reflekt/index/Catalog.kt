@@ -4,6 +4,8 @@ import io.heapy.reflekt.*
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.immutableCopy
 import io.heapy.reflekt.metadata.snapshot
+import java.util.Collections
+import java.util.StringTokenizer
 import kotlin.reflect.*
 
 /** Only snapshots escape registration, even if an external provider retains its sink. */
@@ -40,10 +42,15 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     public val subtypes: Hierarchy by lazy { Hierarchy(types.values) }
 }
 
-private fun String.names(): List<String> = when {
-    isEmpty() -> emptyList()
-    '\n' !in this && '\r' !in this -> listOf(this)
-    else -> lines().filter(String::isNotEmpty).immutableCopy()
+// Skip empty segments without loading the Kotlin line parser for every JVM application.
+private fun String.names(): List<String> {
+    if (isEmpty()) return emptyList()
+    val tokens = StringTokenizer(this, "\r\n")
+    return when (val size = tokens.countTokens()) {
+        0 -> emptyList()
+        1 -> listOf(tokens.nextToken())
+        else -> Collections.unmodifiableList(List(size) { tokens.nextToken() })
+    }
 }
 
 internal class CatalogBuilder : IndexSink {

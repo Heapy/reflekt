@@ -7,6 +7,20 @@ class CatalogTest {
     class User
     class Ambiguous
 
+    @Test fun compactNamesKeepOrderAndSkipEmptySegments() {
+        val index = Catalog {
+            addType(User::class, "a.Info", "", null, 0, null) {}
+            addType(Ambiguous::class, "\r\na.Info\n\nb.Tag\r", "x.Parent\ny.Base", null, 0, null) {}
+        }
+        val single = index.types.getValue(User::class)
+        val many = index.types.getValue(Ambiguous::class)
+        assertEquals(listOf("a.Info"), single.annotations)
+        assertTrue(single.ancestors.isEmpty())
+        assertEquals(listOf("a.Info", "b.Tag"), many.annotations)
+        assertEquals(listOf("x.Parent", "y.Base"), many.ancestors)
+        assertFails { (many.annotations as MutableList<*>).clear() }
+    }
+
     @Test fun constructorAndMemberMetadataLoadIndependentlyOnce() {
         val loaded = mutableListOf<String>()
         val index = Catalog {
