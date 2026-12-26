@@ -177,6 +177,11 @@ public abstract interface annotation class io/heapy/reflekt/ReflektIndexMetadata
 	public abstract fun names ()Ljava/lang/String;
 }
 
+public final class io/heapy/reflekt/SharedReferencesKt {
+	public static final fun sharedFunction (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/Function;)Lkotlin/reflect/KFunction;
+	public static final fun sharedProperty (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KProperty1;
+}
+
 public final class io/heapy/reflekt/access/AccessPolicyKt {
 	public static final fun declarationOwner (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KClass;
 	public static final fun hasAccessGrant (Lkotlin/reflect/KCallable;)Z

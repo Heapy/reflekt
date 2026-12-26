@@ -15,7 +15,12 @@ class Basic(val number: Int) {
     fun plus(delta: Int = 7) = number + delta
     fun self() = this
     val isReady get() = number > 0
+    @get:JvmName("renamed") val alias get() = number
+    fun doubled(input: Int?) = input?.times(2)
+    fun text(prefix: String) = prefix + number
 }
+
+class Empty
 
 @Suppress("UNCHECKED_CAST")
 private fun checkPlainClass(type: KClass<Basic>) {
@@ -30,6 +35,16 @@ private fun checkPlainClass(type: KClass<Basic>) {
         property == Basic::number, Basic::number == property, ready == Basic::isReady,
         method.callBy(mapOf(method.parameters.first() to value)), typed(value, 6), property.get(value),
         ready.get(value), type.members.single { it.name == "self" }.call(value) === value,
+    ))
+    val boxed = type.members.single { it.name == "doubled" }
+    val text = type.members.single { it.name == "text" }
+    val renamed = type.memberProperties.single { it.name == "alias" }
+    val emptyType = Empty::class
+    val empty = emptyType.constructors.single()
+    println("case simpleSignatures " + listOf(
+        empty == ::Empty, (empty as () -> Empty)()::class == Empty::class,
+        boxed == Basic::doubled, boxed.call(value, null), boxed.call(value, 6),
+        renamed == Basic::alias, renamed.get(value), text == Basic::text, text.call(value, "#"),
     ))
     val inherited = type.members.filter { it.name in listOf("equals", "hashCode", "toString") }.sortedBy { it.name }
     println("case simpleFacts " + listOf(

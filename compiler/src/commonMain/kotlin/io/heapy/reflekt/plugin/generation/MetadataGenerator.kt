@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.Optimization
+import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
 import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters
 import io.heapy.reflekt.plugin.CompilerSymbols
@@ -27,6 +28,7 @@ internal class MetadataGenerator(
     private val symbols: CompilerSymbols,
     disabled: Set<Optimization>,
 ) {
+    private val shared = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferences(plugin, symbols)
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val builtins = plugin.irBuiltIns
     private val members = MemberGenerator(plugin, symbols)
@@ -238,10 +240,10 @@ internal class MetadataGenerator(
             }
             return true
         }
-        val reference = when {
-            inheritedAny || inheritedEnum -> null
-            property == null -> callable(plugin, parent, target)
-            else -> members.property(this, parent, property) ?: return false
+        val reference = if (inheritedAny || inheritedEnum) null else {
+            shared?.emit(this, parent, target, property)
+                ?: if (property == null) callable(plugin, parent, target)
+                else members.property(this, parent, property) ?: return false
         }
         val functionType = builtins.functionN(target.parameters.size)
             .typeWith(target.parameters.map { parameter ->

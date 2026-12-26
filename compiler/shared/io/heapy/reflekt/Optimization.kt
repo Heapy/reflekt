@@ -7,4 +7,5 @@ public enum class Optimization {
     DIRECT_INVOCATION,
     QUERY_SPECIALIZATION,
     COMPACT_METADATA,
+    SHARED_REFERENCES,
 }

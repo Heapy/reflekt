@@ -26,7 +26,7 @@ internal class Workload(source: Class<Sample>, private val value: Sample) {
 
     fun checkHandles(liteBridge: Boolean) {
         val handles = listOf(type, ctor, method, property)
-        check(handles.all { it.javaClass.name.startsWith("io.heapy.reflekt.") == liteBridge }) {
+        check(handles.all { it.javaClass.name.startsWith("io.heapy.reflekt.lite.") == liteBridge }) {
             handles.map { it.javaClass.name }
         }
     }

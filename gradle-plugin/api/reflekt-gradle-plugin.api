@@ -21,6 +21,7 @@ public final class io/heapy/reflekt/Optimization : java/lang/Enum {
 	public static final field DIRECT_INVOCATION Lio/heapy/reflekt/Optimization;
 	public static final field MEMBER_LOOKUP_FUSION Lio/heapy/reflekt/Optimization;
 	public static final field QUERY_SPECIALIZATION Lio/heapy/reflekt/Optimization;
+	public static final field SHARED_REFERENCES Lio/heapy/reflekt/Optimization;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/heapy/reflekt/Optimization;
 	public static fun values ()[Lio/heapy/reflekt/Optimization;
