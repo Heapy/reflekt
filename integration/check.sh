@@ -16,13 +16,21 @@ run() {
 }
 payload=null
 expected=local,remote
-./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :minimal:run :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :minimal:run :minimal:closedRun :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+grep -F "Kotlin main OK" "$folder/output.log"
 grep -F "Minimal runtime OK" "$folder/output.log"
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
-run -PfullRuntime=true :minimal:run :regression:run :regression-consumer:run :optional:run
+run -PfullRuntime=true -PentryPoint=minimal.suspended.SuspendedKt :minimal:run :minimal:closedRun :regression:run :regression-consumer:run :optional:run
+grep -F "Suspend main OK" "$folder/output.log"
 grep -F "Full fallback OK" "$folder/output.log" | grep -F "kotlin-reflect-$version.jar"
 grep -Fx "Optional dependency isolation OK" "$folder/output.log"
+if ./gradlew -p "$folder" -Pcompiler="$version" -PentryPoint=minimal.Item --console=plain \
+    :minimal:compileReflektBootstrap >"$folder/invalid-main.log" 2>&1; then
+    echo "Missing main passed launcher validation" >&2
+    exit 1
+fi
+grep -Fq 'minimal.Item needs a public static main' "$folder/invalid-main.log"
 grep -F 'Reflekt skipped optional.Unavailable' "$folder/output.log"
 grep -F 'Reflekt skipped optional.requiresForeign' "$folder/output.log"
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
