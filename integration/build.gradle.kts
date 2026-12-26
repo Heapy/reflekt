@@ -1,6 +1,17 @@
-plugins { kotlin("jvm") apply false }
+plugins {
+    kotlin("jvm") apply false
+    id("io.heapy.reflekt") apply false
+}
 
 subprojects {
+    plugins.withId("io.heapy.reflekt") {
+        extensions.configure<io.heapy.reflekt.ReflektExtension> {
+            disabledOptimizations.set(providers.gradleProperty("disabledOptimizations").map { setting ->
+                if (setting == "all") io.heapy.reflekt.Optimization.entries.toSet()
+                else setting.split(",").map { io.heapy.reflekt.Optimization.valueOf(it) }.toSet()
+            }.orElse(emptySet()))
+        }
+    }
     plugins.withId("org.jetbrains.kotlin.jvm") {
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
             if (project.name != "scale") compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")

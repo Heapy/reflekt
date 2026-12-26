@@ -11,6 +11,22 @@ New reflection features are frozen during the migration. Keep the two compiler b
 3. Exercise the operation against the original implementation, including invalid input. Check REPORT and STRICT with `integration/modes.sh`. Both consume the same resolution as code generation.
 4. Run `./gradlew build site`. The [capability table](https://heapy.github.io/reflekt/operations.html) is generated for the guide and the versioned snapshot. No separate list of supported symbols is maintained.
 
+## Compiler pipeline
+
+`FileAnalyzer` snapshots declarations before the first IR change. `ReflectionRecognizer` matches declaration signatures, including inherited callable members. `ReflectionResolver` selects the safe path. A specialization can replace that decision together with its emitted expression. `CoverageReport` consumes the resulting decision. `CompilerSymbols` owns the symbol cache for one invocation. Both supported K2 versions use the same source through Compiler Plugin DevKit.
+
+Disable any subset when isolating a change. Rewriting, argument validation and required lowerings such as calling an unindexed Java constructor remain active.
+
+```kotlin
+import io.heapy.reflekt.Optimization
+
+reflekt {
+    disabledOptimizations.set(setOf(Optimization.MEMBER_LOOKUP_FUSION, Optimization.DIRECT_INVOCATION))
+}
+```
+
+`integration/optimizations.sh 2.5.0 all` compares the unoptimized program with the original Full and Lite programs. The verification matrix also disables each pass separately. Lookup fusion requires an exact single-statement predicate comparing its parameter’s name with a string literal. Computed receivers must be evaluated once before any call arguments.
+
 ## Behavioral baseline
 
 | Surface | Scenario | Executable contract |

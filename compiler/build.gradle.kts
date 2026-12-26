@@ -13,7 +13,7 @@ pluginDevKit {
 kotlin {
     jvmToolchain(17)
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
-    sourceSets.commonMain { kotlin.srcDir("../shared") }
+    sourceSets.commonMain { kotlin.srcDirs("../shared", "shared") }
 }
 
 val operationTable by tasks.registering(JavaExec::class) {

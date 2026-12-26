@@ -1,4 +1,8 @@
-package io.heapy.reflekt.plugin
+package io.heapy.reflekt.plugin.generation
+
+import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.enumValue
+import io.heapy.reflekt.plugin.optimization.invocationTarget
 
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.plugin.recognition.*
@@ -11,20 +15,10 @@ import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
-internal class DynamicLowering(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
+internal class IndexedCallGenerator(
+    private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val directInvocation: Boolean,
+) {
     private fun helper(name: String) = symbols.helper(name)
-
-    private fun IrBuilderWithScope.invocationTarget(receiver: IrExpression): IrCall? {
-        if (receiver !is IrCall) return null
-        val target = when (receiver.symbol) {
-            helper("indexedSingleMember") -> helper("indexedMemberTarget")
-            helper("indexedSingleConstructor") -> helper("indexedConstructorTarget")
-            else -> return null
-        }
-        return irCall(target).apply {
-            receiver.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-        }
-    }
 
     fun singleMember(call: IrCall, type: IrExpression, name: String?, lite: Boolean, scope: IrSymbol): IrExpression {
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
@@ -93,7 +87,7 @@ internal class DynamicLowering(private val plugin: IrPluginContext, private val 
         val lookup = helper(if (rule.functionOnly) "indexedFunction" else "indexedCallable")
         val base = requireNotNull(lookup.owner.returnType.classOrNull)
         val method = symbols.callable(base.owner, signature)
-        val immediate = if (signature.form == Form.FUNCTION) invocationTarget(receiver) else null
+        val immediate = if (directInvocation && signature.form == Form.FUNCTION) invocationTarget(receiver, symbols) else null
         val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
             typeArguments[0] = plugin.irBuiltIns.anyNType
             arguments[0] = receiver

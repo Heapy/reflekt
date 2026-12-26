@@ -181,6 +181,7 @@ check(type.isInstance(instance))</code></pre>
 reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <p><code>STRICT</code> rejects recognized operations that may require runtime reflection, including dynamic index lookups that cannot be proven safe at compile time. It checks source calls seen by the plugin. Run your tests without the reflection JAR to check dependencies and generated calls.</p>
 <p>The experimental <a href="https://github.com/Heapy/reflekt/tree/master/ide">IntelliJ plugin</a> highlights locations in the compiler report. Rebuild the report after editing a file. Highlights are hidden while the source differs from the compiled version.</p>
+<p>To isolate compiler changes, <a href="https://github.com/Heapy/reflekt/blob/master/docs/architecture.md#compiler-pipeline">disable individual optimizations</a> while keeping indexed execution enabled.</p>
 <h3>kotlinx.reflect.lite</h3>
 <p>For projects using <a href="https://github.com/Kotlin/kotlinx.reflect.lite">Kotlin’s experimental Lite API</a>, keep the Lite dependency for its interfaces. Reflekt recognizes the original symbols even with aliased imports. Indexed classes use adapters for Lite class metadata, constructors, properties, parameters and function calls. Unindexed classes and requests for JVM reflection objects can still use Lite. Apply rewriting in code consuming the adapters as some original Lite extensions cast to their internal implementations.</p>
 <pre><code><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite

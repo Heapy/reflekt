@@ -104,3 +104,4 @@ if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin
 fi
 grep -F 'Reflekt index format mismatch' "$folder/format.log" | grep -F 'found -1'
 integration/lite.sh "$version"
+integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION

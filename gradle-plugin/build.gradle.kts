@@ -30,7 +30,7 @@ dependencies {
 
 kotlin {
     jvmToolchain(17)
-    sourceSets.main { kotlin.srcDir("../shared/io/heapy/reflekt/contract") }
+    sourceSets.main { kotlin.srcDirs("../shared/io/heapy/reflekt/contract", "../compiler/shared") }
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
     abiValidation()
 }

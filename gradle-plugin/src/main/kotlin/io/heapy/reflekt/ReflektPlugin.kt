@@ -23,6 +23,7 @@ abstract class ReflektExtension {
     abstract val indexIncludes: SetProperty<String>
     abstract val closedWorldMain: Property<String>
     abstract val mode: Property<ReflectionMode>
+    abstract val disabledOptimizations: SetProperty<Optimization>
     abstract val rewriteReflection: Property<Boolean>
 }
 
@@ -35,6 +36,10 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         extensions.getByType(ReflektExtension::class.java).run {
             rewriteReflection.zip(mode) { enabled, strategy ->
                 listOf(SubpluginOption("rewriteReflection", enabled.toString()), SubpluginOption("mode", strategy.name))
+            }.zip(disabledOptimizations) { options, disabled ->
+                if (disabled.isEmpty()) options else options + SubpluginOption(
+                    "disabledOptimizations", disabled.map { it.name }.sorted().joinToString("|"),
+                )
             }.zip(indexIncludes) { options, includes ->
                 if (includes.isEmpty()) options else {
                     require(includes.none { it.isBlank() || '|' in it || '*' in it.removeSuffix(".*") })
@@ -46,6 +51,7 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
     override fun apply(target: Project) {
         target.extensions.create("reflekt", ReflektExtension::class.java).apply {
             indexIncludes.convention(emptySet())
+            disabledOptimizations.convention(emptySet())
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }
