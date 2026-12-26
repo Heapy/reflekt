@@ -23,6 +23,14 @@ internal class ReflectionResolver(
     fun resolve(operation: ReflectionOperation, classReceiver: Boolean): ResolvedCall =
         ResolvedCall(operation, resolve(operation.rule, operation.surface, classReceiver))
 
+    // A reference without an IR body keeps the original accessor. A rich reference is visited as a call.
+    fun reference(operation: ReflectionOperation): ResolvedCall {
+        val decision = resolve(operation, classReceiver = true)
+        return if (decision.resolution is Indexed && operation.surface != DSL)
+            ResolvedCall(operation, Fallback("callable reference has no body to rewrite"))
+        else decision
+    }
+
     private fun resolve(rule: Rule, surface: Surface, classReceiver: Boolean): Resolution = when {
         rule == Rule.Unsupported -> Unsupported
         rule == Rule.Standard -> Standard

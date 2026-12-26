@@ -23,6 +23,7 @@ import kotlin.reflect.jvm.javaMethod
 fun forbidden() = Root::toString.javaMethod
 fun direct() = Root::class.isFinal
 fun escaped(types: List<kotlin.reflect.KClass<*>>) = types.filter(kotlin.reflect.KClass<*>::isData)
+fun escapedCall() = kotlin.reflect.KCallable<*>::call
 KOTLIN
 python3 integration/generate.py "$folder"
 compile() {
@@ -34,11 +35,23 @@ grep -E 'Unrelated.kt.*Reflekt REPORT: kotlinFunction .*unsupported operation' "
 javap -c -p "$folder/probe/build/classes/kotlin/main/kotlinx/reflect/lite/jvm/UnrelatedKt.class" |
     grep 'getKotlinFunction:'
 grep -E 'Unsupported.kt.*Reflekt REPORT: javaMethod' "$folder/REPORT.log"
-grep -E 'Unsupported.kt.*Reflekt REPORT: isData ' "$folder/REPORT.log"
+# K2.4 exposes a symbol-only reference. K2.5 gives the plugin an editable body.
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/UnsupportedKt.class" > "$folder/reference.txt"
+if grep -q 'kotlin/reflect/KClass.isData:' "$folder/reference.txt"; then
+    grep -E 'Unsupported.kt.*Reflekt REPORT: isData .*no body' "$folder/REPORT.log"
+else
+    grep -q 'indexedClassFlag:' "$folder/reference.txt"
+    grep -E 'Unsupported.kt.*Reflekt REPORT: isData .*indexed operation' "$folder/REPORT.log"
+fi
 if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
 grep -E 'Unrelated.kt.*Reflekt STRICT: kotlinFunction .*unsupported operation' "$folder/STRICT.log"
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"
-grep -E 'Unsupported.kt.*Reflekt STRICT: isData ' "$folder/STRICT.log"
+for policy in REPORT STRICT; do
+    for name in isData call; do
+        count=$(grep -Ec "Unsupported.kt.*Reflekt $policy: $name " "$folder/$policy.log" || true)
+        [[ $count == 1 ]] || { echo "Expected one $policy diagnostic for $name, got $count" >&2; exit 1; }
+    done
+done
 # A literal class flag folds directly. A dynamic function flag in the differential suite uses the index.
 if grep -Eq 'Unsupported\.kt.*Reflekt STRICT: isFinal' "$folder/STRICT.log"; then exit 1; fi
 grep -E 'Scenarios\.kt.*Reflekt STRICT: isFinal \(indexed operation' "$folder/STRICT.log"

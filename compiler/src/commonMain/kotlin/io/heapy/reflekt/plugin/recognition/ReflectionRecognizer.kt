@@ -13,8 +13,9 @@ import java.util.IdentityHashMap
 internal class ReflectionRecognizer {
     private val cache = IdentityHashMap<IrSimpleFunctionSymbol, ReflectionOperation?>()
 
-    fun recognize(call: IrCall): ReflectionOperation? {
-        val symbol = call.symbol
+    fun recognize(call: IrCall): ReflectionOperation? = recognize(call.symbol)
+
+    fun recognize(symbol: IrSimpleFunctionSymbol): ReflectionOperation? {
         if (cache.containsKey(symbol)) return cache[symbol]
         return recognize(symbol.owner).also { cache[symbol] = it }
     }

@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(
@@ -29,6 +30,21 @@ internal class ReflectionLowering(
     )
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)
+
+    override fun visitPropertyReference(expression: IrPropertyReference): IrExpression {
+        expression.getter?.let(recognizer::recognize)?.let {
+            coverage.record(currentFile, expression, resolver.reference(it))
+        }
+        return super.visitPropertyReference(expression)
+    }
+
+    override fun visitFunctionReference(expression: IrFunctionReference): IrExpression {
+        val target = expression.symbol as? IrSimpleFunctionSymbol
+        target?.let(recognizer::recognize)?.let {
+            coverage.record(currentFile, expression, resolver.reference(it))
+        }
+        return super.visitFunctionReference(expression)
+    }
 
     override fun visitCall(expression: IrCall): IrExpression {
         val scope = currentScope?.scope?.scopeOwnerSymbol ?: return super.visitCall(expression)

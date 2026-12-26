@@ -9,7 +9,7 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.MessageCollectorAccess
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrFile
-import org.jetbrains.kotlin.ir.expressions.IrCall
+import org.jetbrains.kotlin.ir.expressions.IrExpression
 import java.util.Locale
 
 /** Visits source operations from the current invocation, including a partial incremental build. */
@@ -23,7 +23,7 @@ internal class CoverageReport(private val configuration: CompilerConfiguration) 
     private var fallback = 0
     private var unsupported = 0
 
-    fun record(file: IrFile, call: IrCall, decision: ResolvedCall) {
+    fun record(file: IrFile, call: IrExpression, decision: ResolvedCall) {
         if (mode == Mode.HYBRID || call.startOffset < 0) return
         when (decision.resolution) {
             Resolution.Constant -> constants++

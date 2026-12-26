@@ -21,6 +21,14 @@ class ReflectionResolverTest {
         }
     }
 
+    @Test fun referencesWithoutBodiesDoNotClaimGeneratedCoverage() {
+        val property = registry.single { it.surface == Surface.KOTLIN && it.signature.name == "isData" }
+        val resolver = ReflectionResolver(true)
+        assertIs<Resolution.Indexed>(resolver.resolve(property, classReceiver = true).resolution)
+        assertIs<Resolution.Fallback>(resolver.reference(property).resolution)
+        assertEquals(Resolution.Unsupported, resolver.reference(property.copy(rule = Rule.Unsupported)).resolution)
+    }
+
     @Test fun diagnosticsDescribeTheSameDecisionAsTheRewrite() {
         val enabled = ReflectionResolver(true)
         val disabled = ReflectionResolver(false)
