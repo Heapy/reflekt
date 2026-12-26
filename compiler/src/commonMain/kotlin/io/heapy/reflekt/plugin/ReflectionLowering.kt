@@ -66,7 +66,7 @@ internal class ReflectionLowering(
         val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
         val decision = resolver.resolve(operation, classReceiver)
         if (decision.resolution is Resolution.Indexed && operation.surface == Surface.LITE) {
-            liteLiteral(expression)?.let { literal ->
+            recognizer.liteLiteral(expression)?.let { literal ->
                 specialize.optimize(expression, operation, currentFile, scope, parent, literal)?.let { return emit(expression, it) }
             }
         }

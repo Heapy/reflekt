@@ -34,14 +34,13 @@ internal fun IrClass.modifierBits(): Int {
 }
 
 // Only collapse the exact T::class.java.kotlin chain. A computed Class must still be evaluated.
-internal fun liteLiteral(call: IrCall): IrClassReference? {
+internal fun ReflectionRecognizer.liteLiteral(call: IrCall): IrClassReference? {
     val lite = call.arguments.firstOrNull() as? IrCall ?: return null
     val java = lite.arguments.singleOrNull() as? IrCall ?: return null
     val literal = java.arguments.singleOrNull() as? IrClassReference ?: return null
     val getter = call.symbol.owner
     if (getter.parentClassOrNull?.fqNameWhenAvailable?.asString() != "kotlinx.reflect.lite.KClass") return null
-    if (lite.symbol.owner.correspondingPropertySymbol?.owner?.fqNameWhenAvailable?.asString() !=
-        "kotlinx.reflect.lite.jvm.kotlin") return null
+    if (recognize(lite)?.signature?.name != "kotlin") return null
     if (java.symbol.owner.correspondingPropertySymbol?.owner?.fqNameWhenAvailable?.asString() !=
         "kotlin.jvm.java") return null
     return literal

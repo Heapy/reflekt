@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
+import org.jetbrains.kotlin.load.kotlin.JvmPackagePartSource
 import java.util.IdentityHashMap
 
 /** Recognition depends on the declaration, never on a transformed argument or a source alias. */
@@ -32,7 +33,11 @@ internal class ReflectionRecognizer {
             else -> return null
         }
         val signature = target.signature(fqName)
-        OperationRegistry.match(signature)?.let { return it }
+        OperationRegistry.match(signature)?.let { operation ->
+            // Erased signatures cannot distinguish a more specific user extension such as
+            // KFunction<String>.javaMethod. Verify the binary that owns the resolved symbol.
+            return operation.takeIf { target.belongsTo(surface) }
+        }
         if (surface == Surface.DSL) return null
         if (surface == Surface.KOTLIN || surface == Surface.LITE) {
             // KFunctionN and property accessors inherit call/callBy from KCallable. K2 can name
@@ -45,6 +50,17 @@ internal class ReflectionRecognizer {
                 signature.container.startsWith(surface.namespace + ".K")) return null
         }
         return ReflectionOperation(surface, signature, Rule.Unsupported)
+    }
+
+    private fun IrSimpleFunction.belongsTo(surface: Surface): Boolean {
+        if (parameters.firstOrNull()?.kind != IrParameterKind.ExtensionReceiver) return true
+        val owner = containerSource ?: correspondingPropertySymbol?.owner?.containerSource
+        val module = (owner as? JvmPackagePartSource)?.moduleName ?: return false
+        return when (surface) {
+            Surface.KOTLIN -> module == "kotlin-reflection"
+            Surface.LITE -> module == "kotlinx.reflect.lite"
+            else -> false
+        }
     }
 
     private fun IrSimpleFunction.signature(fqName: String): Signature {

@@ -59,6 +59,7 @@ suspend fun main() {
     public.members.single { visited++; it.name == "number" }
     check(visited == public.members.size)
     val greet = public.members.single { it.name == "greet" }
+    kotlinx.reflect.lite.jvm.userExtension(greet as KFunction<String>)
     val sameMethod = public.members.single { it.name == "greet" }
     greet.isAccessible = true
     println("lite publicAccess " + listOf(greet.isAccessible, sameMethod.isAccessible, greet == sameMethod))
