@@ -91,7 +91,7 @@ private fun KType.fits(expected: KType): Boolean {
     val source = classifier as? KClass<*> ?: return false
     val target = expected.classifier as? KClass<*> ?: return false
     if (!target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
-    return expected.arguments.isEmpty() || isSubtypeOf(expected)
+    return expected.arguments.isEmpty() || indexedIsSubtypeOf(this, expected)
 }
 
 internal val catalog by lazy { Catalog(Reflekt::class.java.classLoader) }

@@ -174,8 +174,7 @@ internal class Members(private val plugin: IrPluginContext) {
         val instances = source.annotations.mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (type.getJvmAnnotationRetention() != RetentionPolicy.RUNTIME) return@mapNotNull null
-            if (type.visibility != PUBLIC || type.isFromJava() ||
-                type.hasAnnotation(FqName("kotlin.annotation.Repeatable"))) return null
+            if (type.visibility != PUBLIC || type.isFromJava()) return null
             val ctor = type.primaryConstructor ?: return null
             irCallConstructor(ctor.symbol, emptyList()).apply {
                 ctor.parameters.forEachIndexed { index, parameter ->

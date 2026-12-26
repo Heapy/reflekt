@@ -41,13 +41,19 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                 return irAs(value, call.type)
             }
             if (fqName.startsWith("kotlin.reflect.full.") && op in setOf(
-                    "createType", "instanceParameter", "extensionReceiverParameter", "valueParameters", "findParameterByName",
+                    "isSubtypeOf", "isSupertypeOf", "createType", "instanceParameter", "extensionReceiverParameter", "valueParameters", "findParameterByName",
                 )) {
                 return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
                     call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
                 }
             }
             if (fqName.startsWith("kotlin.reflect.full.")) {
+                if (op == "findAnnotations" && call.typeArguments.size == 1) {
+                    return irCall(helper(if (call.arguments.size == 1) "indexedFindAnnotations" else "indexedAnnotationsOf"), call.type).apply {
+                        typeArguments[0] = call.typeArguments[0]
+                        call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+                    }
+                }
                 if (op == "findAnnotation" || op == "hasAnnotation") {
                     return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
                         typeArguments[0] = call.typeArguments[0]

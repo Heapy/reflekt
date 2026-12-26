@@ -146,3 +146,14 @@ fun indexedCreateType(
     return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(classifier)
         else kotlin.jvm.internal.Reflection.typeOf(classifier)
 }
+
+inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnnotatedElement): List<A> =
+    indexedAnnotationsOf(element, A::class)
+
+@Suppress("UNCHECKED_CAST")
+fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
+    if (element is KClass<*> && catalog.types[element]?.details?.values?.containsKey("annotations") != true) {
+        return element.findAnnotations(annotation)
+    }
+    return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>
+}
