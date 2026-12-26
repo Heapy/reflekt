@@ -1,0 +1,152 @@
+"""Compare each optional compiler transformation with that transformation disabled in isolation."""
+import argparse
+from contextlib import ExitStack
+import json
+import os
+import random
+from statistics import median
+from zipfile import ZipFile
+
+from benchmark import PROFILES, cold, prepare_api
+from benchmark_inputs import consumer, inputs, verify_inputs
+from benchmark_matrix import OUTPUT, jmh
+from benchmark_scale import build, footprint, write_model
+
+CONTROL = "ENABLED"
+LOOKUP = ("ApiCalls.findAndConstruct", "ApiCalls.findAndInvoke")
+GENERATED = ("ApiCalls.construct", "ApiCalls.invoke", "ApiCalls.read", "ApiCalls.invokeDefault")
+PASSES = {
+    "CONSTANT_FOLDING": ("Passes.literalFlag",),
+    "QUERY_SPECIALIZATION": ("Passes.literalProperty",),
+    "MEMBER_LOOKUP_FUSION": LOOKUP,
+    "DIRECT_INVOCATION": LOOKUP,
+    "SHARED_REFERENCES": GENERATED,
+    "COMPACT_METADATA": GENERATED,
+}
+BUILDS = (CONTROL, "SHARED_REFERENCES", "COMPACT_METADATA")
+SCALE = {"standard": (500, 7), "quick": (100, 3), "smoke": (3, 1)}
+
+
+def operations(disabled):
+    selected = set().union(*PASSES.values()) if disabled == CONTROL else PASSES[disabled]
+    return {(name, None) for name in selected}
+
+
+def verify_code(disabled, text, providers):
+    """Reject controls in which the compiled workload did not take the intended path."""
+    _, separator, literals = text.partition("class perf.LiteralsKt")
+    if not separator or not providers:
+        raise ValueError(f"{disabled} missing test inputs")
+    fused = disabled != "MEMBER_LOOKUP_FUSION"
+    direct = fused and disabled != "DIRECT_INVOCATION"
+    checks = [
+        ("indexedSingleMember:", text, fused),
+        ("indexedMemberTarget:", text, direct),
+        ("indexedSingleConstructor:", text, fused),
+        ("indexedConstructorTarget:", text, direct),
+        ("indexedClassFlag:", literals, disabled == "CONSTANT_FOLDING"),
+        ("indexedClassValue:", literals, disabled == "QUERY_SPECIALIZATION"),
+        (b"sharedFunction", providers, disabled != "SHARED_REFERENCES"),
+        (b"addPlain", providers, disabled != "COMPACT_METADATA"),
+        (b"addShared", providers, disabled not in {"SHARED_REFERENCES", "COMPACT_METADATA"}),
+    ]
+    for token, code, present in checks:
+        if (token in code) != present:
+            raise ValueError(f"{disabled} expected {token!r} presence={present}")
+
+
+def prepare(project, disabled):
+    directory = OUTPUT / disabled
+    directory.mkdir(parents=True, exist_ok=True)
+    if disabled != CONTROL:
+        with (project / "gradle.properties").open("a") as out:
+            out.write(f"\ndisabledOptimizations={disabled}\n")
+    cp, size = prepare_api(project, "reflekt", matrix="passes", output=directory)
+    text = (directory / "reflekt.bytecode.txt").read_text()
+    with ZipFile(cp.split(os.pathsep)[0]) as jar:
+        providers = b"".join(jar.read(n) for n in jar.namelist() if n.startswith("perf/ReflektIndex_"))
+    verify_code(disabled, text, providers)
+    return cp, size
+
+
+def compilation(projects, profile):
+    count, repeats = SCALE[profile]
+    results = {}
+    for key in BUILDS:
+        results[key] = {"clean": [], "incremental": []}
+        source = projects[key] / "scale/src/main/kotlin"
+        for i in range(1, count):
+            write_model(source, f"Extra{i}")
+    order = list(BUILDS)
+    shuffle = random.Random(42)
+    for trial in range(repeats + 1):
+        shuffle.shuffle(order)
+        for key in order:
+            project = projects[key]
+            source = project / "scale/src/main/kotlin"
+            write_model(source, "Sample")
+            baseline, clean = build(project, "reflekt", True, None)
+            size = footprint(baseline[0], "reflekt", count)
+            write_model(source, "Sample", True)
+            _, delta = build(project, "reflekt", False, None)
+            if results[key].setdefault("size", size) != size:
+                raise RuntimeError(f"Unstable build output for {key}")
+            print(f"{key} trial {trial}, Kotlin {clean['kotlinMs']:.0f} ms clean, {delta['kotlinMs']:.0f} ms incremental")
+            if trial:
+                results[key]["clean"].append(clean)
+                results[key]["incremental"].append(delta)
+    return results
+
+
+def summary(report):
+    count, repeats = SCALE[report["profile"]]
+    lines = ["# Isolated compiler optimizations", "",
+             f"Revision {report['revision']}, {report['profile']} run, dirty checkout {report['dirty']}.",
+             "Each row disables one transformation. The control enables all transformations. "
+             "Only standard runs on a clean checkout are suitable for comparisons.", "",
+             "| Disabled | Operation | Enabled ns/op | Disabled ns/op | Enabled B/op | Disabled B/op |",
+             "| --- | --- | ---: | ---: | ---: | ---: |"]
+    def time(row):
+        ci = row["forkCI95"]
+        return f"{row['ns']:.2f}" + ("" if ci is None else f" ± {ci:.2f}")
+    results = {(r["engine"], r["operation"]): r for r in report["results"]}
+    for key, names in PASSES.items():
+        for name in names:
+            on, off = results[CONTROL, name], results[key, name]
+            lines.append(f"| {key} | {name} | {time(on)} | {time(off)} | {on['bytes']:.1f} | {off['bytes']:.1f} |")
+    lines += ["", f"Median Kotlin compilation across {repeats} trials with {count} classes after one warm-up. "
+              "First use is the median for the single-class constructor in fresh JVMs.", "",
+              "| Disabled | Clean ms | Edit ms | Compressed index KiB | First use ms |",
+              "| --- | ---: | ---: | ---: | ---: |"]
+    for key, row in report["builds"].items():
+        clean, edit = [median(r["kotlinMs"] for r in row[m]) for m in ("clean", "incremental")]
+        first = median(s["firstUseMs"] for s in report["cold"][key])
+        lines.append(f"| {'None' if key == CONTROL else key} | {clean:.0f} | {edit:.0f} | "
+                     f"{row['size']['indexCompressedBytes']/1024:.1f} | {first:.1f} |")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", choices=PROFILES, default="standard")
+    profile = parser.parse_args().profile
+    report = dict(**inputs(), profile=profile, settings=PROFILES[profile], artifacts={}, results=[])
+    with ExitStack() as stack:
+        projects = {key: stack.enter_context(consumer("opt-")) for key in (CONTROL, *PASSES)}
+        paths = {}
+        for key, project in projects.items():
+            paths[key], report["artifacts"][key] = prepare(project, key)
+        report["cold"] = cold({key: (paths[key], "perf.FirstUse") for key in BUILDS}, PROFILES[profile][-1])
+        report["builds"] = compilation(projects, profile)
+        order = list(paths)
+        random.Random(42).shuffle(order)
+        for key in order:
+            verify_inputs(report)
+            report["results"].extend(jmh(paths[key], "passes", key, 1, profile, OUTPUT / key, operations(key)))
+    verify_inputs(report)
+    (OUTPUT / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False))
+    (OUTPUT / "summary.md").write_text(summary(report))
+
+
+if __name__ == "__main__":
+    main()

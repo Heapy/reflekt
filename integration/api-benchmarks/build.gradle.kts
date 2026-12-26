@@ -16,7 +16,7 @@ if (providers.gradleProperty("dispatch").isPresent) {
 }
 val matrix = providers.gradleProperty("matrix").orNull
 if (matrix != null) {
-    require(matrix in setOf("receivers", "calls", "discovery"))
+    require(matrix in setOf("receivers", "calls", "discovery", "passes"))
     val variants = if (matrix != "calls") listOf(matrix)
         else listOf("calls", if (lite) "callsLite" else "callsFull")
     for (variant in variants) {

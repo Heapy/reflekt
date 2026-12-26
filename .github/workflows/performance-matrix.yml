@@ -10,7 +10,7 @@ on:
       suite:
         type: choice
         description: Select the JMH matrix or large Kotlin builds
-        options: [matrix, receivers, calls, discovery, large]
+        options: [matrix, receivers, calls, discovery, large, passes]
         default: matrix
 
 permissions:
@@ -38,10 +38,13 @@ jobs:
           lscpu > "$RESULTS/cpu.txt"
           ./gradlew publishAllPublicationsToFixtureRepository
       - name: Measure all selected engines sequentially
-        if: inputs.suite != 'large'
+        if: inputs.suite != 'large' && inputs.suite != 'passes'
         run: |
           if [[ "$SUITE" == matrix ]]; then SUITE=all; fi
           python3 -u integration/benchmark_matrix.py --suite "$SUITE" --profile "$PROFILE"
+      - name: Compare compiler optimizations individually
+        if: inputs.suite == 'passes'
+        run: python3 -u integration/benchmark_passes.py --profile "$PROFILE"
       - name: Compare full, indexed and narrowly indexed builds
         if: inputs.suite == 'large'
         run: |

@@ -2,6 +2,7 @@
 import argparse
 import json
 from math import isfinite, sqrt
+import re
 from statistics import mean, stdev
 import subprocess
 
@@ -44,9 +45,9 @@ def expected(suite, engine):
     return cases
 
 
-def collect(raw, suite, engine, threads, profile):
+def collect(raw, suite, engine, threads, profile, cases=None):
     forks, warmups, iterations, _, _ = PROFILES[profile]
-    pending, rows = expected(suite, engine), []
+    pending, rows = set(cases) if cases is not None else expected(suite, engine), []
     for entry in raw:
         operation = entry["benchmark"].removeprefix("perf.")
         param = entry.get("params", {}).get("count")
@@ -71,15 +72,17 @@ def collect(raw, suite, engine, threads, profile):
     return rows
 
 
-def jmh(classpath, suite, engine, threads, profile, folder):
+def jmh(classpath, suite, engine, threads, profile, folder, cases=None):
     forks, warmups, iterations, duration, _ = PROFILES[profile]
     target = folder / f"{engine}-{threads}.json"
-    classes = sorted({case.split(".")[0] for case, _ in expected(suite, engine)})
-    expression = r"^perf\.(" + "|".join(classes) + r")\."
+    if cases is None:
+        cases = expected(suite, engine)
+    operations = sorted({re.escape(case) for case, _ in cases})
+    expression = r"^perf\.(" + "|".join(operations) + r")$"
     subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", expression, "-foe", "true",
                     "-wi", str(warmups), "-i", str(iterations), "-f", str(forks), "-t", str(threads),
                     "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True)
-    return collect(json.loads(target.read_text()), suite, engine, threads, profile)
+    return collect(json.loads(target.read_text()), suite, engine, threads, profile, cases)
 
 
 def summary(report):

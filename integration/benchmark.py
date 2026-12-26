@@ -110,6 +110,8 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
             workload.append("perf.AnnotationLookup")
     if matrix == "discovery":
         workload.append("perf.DiscoveryKt")
+    if matrix == "passes":
+        workload.append("perf.LiteralsKt")
     bytecode = subprocess.check_output(
         ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", *workload],
         text=True,
@@ -117,6 +119,9 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
     (output / f"{engine}.bytecode.txt").write_text(bytecode)
     if engine in ("full", "lite"):
         valid = "io/heapy/reflekt/" not in bytecode
+    elif matrix == "passes":
+        # benchmark_passes checks the exact combination for each disabled transformation.
+        valid = engine == "reflekt" and "indexedCallable:" in bytecode and "indexedClassFlag:" in bytecode
     elif engine == "reflektLite":
         valid = "LiteKt.liteClass:" in bytecode and "liteSingleMember:" in bytecode and "getLiteKClass:" not in bytecode
     else:
