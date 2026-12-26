@@ -9,6 +9,7 @@ import xml.etree.ElementTree as xml
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("core", "runtime", "lite", "dsl", "fallback", "compiler", "compiler-k250", "gradle-plugin")
+LEGACY = ("runtime", "compiler", "compiler-k250", "gradle-plugin")
 
 
 def published_inputs(root=ROOT):
@@ -16,8 +17,9 @@ def published_inputs(root=ROOT):
                    if line.startswith("version="))
     repository = root / "build/repo/io/heapy/reflekt"
     manifest = {}
-    for module in MODULES:
-        artifact = f"reflekt-{module}"
+    legacy = (repository / "runtime" / version).is_dir() and not (repository / "reflekt-runtime" / version).is_dir()
+    artifacts = LEGACY if legacy else (f"reflekt-{module}" for module in MODULES)
+    for artifact in artifacts:
         folder = repository / artifact / version
         published = version
         if version.endswith("-SNAPSHOT"):
@@ -29,15 +31,15 @@ def published_inputs(root=ROOT):
     return manifest
 
 
-def inputs():
+def inputs(root=ROOT):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
     return {"revision": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain")),
-            "published": published_inputs()}
+            "published": published_inputs(root)}
 
 
-def verify_inputs(before):
-    if inputs() != {name: before[name] for name in ("revision", "dirty", "published")}:
+def verify_inputs(before, root=ROOT):
+    if inputs(root) != {name: before[name] for name in ("revision", "dirty", "published")}:
         raise RuntimeError("The checkout or fixture binaries changed during the run. Discard these results.")
 
 

@@ -11,7 +11,6 @@ import subprocess
 
 from benchmark import JAVA, PROFILES, endpoints, gradle
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
-from benchmark_pair import baseline_identity
 from compare_budgets import ENGINES, margin, status
 from export_benchmarks import OPERATIONS
 
@@ -119,7 +118,7 @@ def main():
     output = args.output.resolve() / "allocations"
     output.mkdir(parents=True, exist_ok=True)
     roots = {"before": args.baseline.resolve(), "after": ROOT}
-    info = {"before": baseline_identity(roots["before"]), "after": inputs()}
+    info = {key: inputs(root) for key, root in roots.items()}
     java = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip()
     host = f"{platform.system()} {platform.machine()}"
     rows = []
@@ -146,9 +145,8 @@ def main():
                     gc = {key: report["warm"][engine][name]["bytes"] for key, report in reports.items()}
                     rows.append(dict(suite=suite, engine=engine, operation=name, gc=gc, forks=raw, **result))
                     print(suite, engine, name, result["verdict"])
-    verify_inputs(info["after"])
-    if baseline_identity(roots["before"]) != info["before"]:
-        raise ValueError("Baseline changed during measurement")
+    for key, root in roots.items():
+        verify_inputs(info[key], root)
     report = dict(revisions=info, java=java, platform=host, jvmArgs=JAVA[1:], profile=args.profile,
                   settings=BATCHES[args.profile], results=rows)
     (output / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

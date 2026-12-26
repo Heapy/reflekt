@@ -46,20 +46,9 @@ jobs:
           for revision in before after; do
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
-      - name: Alternate execution order between JMH workloads
+      - name: Interleave fresh JVMs and single JMH forks per operation
         if: inputs.scope == 'all'
-        run: |
-          for suite in api dispatch; do
-            order=(before after)
-            if [[ "$suite" == dispatch ]]; then order=(after before); fi
-            for revision in "${order[@]}"; do
-              (
-                cd "$revision"
-                python3 -u integration/benchmark.py --profile "$PROFILE" --suite "$suite"
-                mv build/benchmark/results "../results/$revision/$suite"
-              )
-            done
-          done
+        run: python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE"
       - name: Cross-check allocations on the invoking thread
         if: inputs.scope == 'all'
         run: |

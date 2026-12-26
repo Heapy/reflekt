@@ -8,6 +8,7 @@ import subprocess
 
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_scale import build, footprint, write_model
+from benchmark_workload import dependencies, require_same, workload
 
 # Classes, excluded warm-up rounds, measured rounds
 PROFILES = {"standard": (500, 5, 11), "quick": (500, 2, 3), "smoke": (3, 1, 1)}
@@ -35,6 +36,7 @@ def configure(project, output, count):
     with (project / "settings.gradle.kts").open("a") as out:
         out.write('\nfile("gradle.pid").writeText(ProcessHandle.current().pid().toString())\n')
     source = project / "scale/src/main/kotlin"
+    write_model(source, "Sample")
     for i in range(1, count):
         write_model(source, f"Extra{i}")
 
@@ -46,14 +48,19 @@ def measure(projects, folders, profile):
         folders[key].mkdir(parents=True, exist_ok=True)
         configure(project, folders[key], count)
         results[key] = {engine: {"clean": [], "incremental": []} for engine in ENGINES}
+    work = require_same({key: workload(project, "scale") for key, project in projects.items()})
     for trial in range(-warmups, repeats):
+        if trial == 0:
+            for engine in ENGINES:
+                require_same({key: dependencies(work, result[engine]["size"]["dependencies"])
+                              for key, result in results.items()})
         for key, engine in trial_order(trial):
             project, row = projects[key], results[key][engine]
             source = project / "scale/src/main/kotlin"
             write_model(source, "Sample")
             baseline, clean = build(project, engine, True, None)
             check_daemons(pids, key, int((project / "gradle.pid").read_text()))
-            size = footprint(baseline[0], engine, count, legacy_runtime=key == "before")
+            size = footprint(baseline[0], engine, count, allow_legacy=key == "before")
             if row.setdefault("size", size) != size:
                 raise RuntimeError(f"Unstable build output for {key} {engine}")
             write_model(source, "Sample", True)
@@ -64,13 +71,7 @@ def measure(projects, folders, profile):
             if trial >= 0:
                 row["clean"].append(clean)
                 row["incremental"].append(edit)
-    return results, pids
-
-
-def baseline_identity(folder):
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=folder, text=True).strip()
-    return dict(revision=git("rev-parse", "HEAD"), dirty=bool(git("status", "--porcelain")))
+    return results, pids, work
 
 
 def main():
@@ -81,18 +82,17 @@ def main():
     args = parser.parse_args()
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     folders = {key: args.output.resolve() / key / "scale" for key in roots}
-    info = {"before": baseline_identity(roots["before"]), "after": inputs()}
+    info = {key: inputs(root) for key, root in roots.items()}
     env = dict(java=subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
                platform=f"{platform.system()} {platform.machine()}")
     count, warmups, _ = PROFILES[args.profile]
     with ExitStack() as stack:
         projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}
-        results, pids = measure(projects, folders, args.profile)
-    verify_inputs(info["after"])
-    if info["before"] != baseline_identity(roots["before"]):
-        raise ValueError("Baseline changed during measurement")
+        results, pids, work = measure(projects, folders, args.profile)
+    for key, root in roots.items():
+        verify_inputs(info[key], root)
     for key, path in folders.items():
-        report = dict(**info[key], **env, daemon=pids[key], warmups=warmups, results={count: results[key]})
+        report = dict(**info[key], **env, workload=work, daemon=pids[key], warmups=warmups, results={count: results[key]})
         (path / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
 

@@ -11,8 +11,9 @@ import subprocess
 import time
 from zipfile import ZipFile
 
-from benchmark import API, JAVA, SERVICE, cold, index_entries
+from benchmark import API, JAVA, SERVICE, check_dependencies, cold, index_entries
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_workload import compiler
 
 ENGINES = [*API, "reflektNarrow"]
 OUTPUT = ROOT / "build" / "scale-results"
@@ -27,8 +28,9 @@ def write_model(folder, name, edited=False):
 
 
 def build(project, engine, clean, heap_mib):
+    version = compiler((project / "settings.gradle.kts").read_bytes())
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
-               "-Pkotlin.incremental=true", f"-PscaleEngine={engine}"]
+               "-Pkotlin.incremental=true", f"-Pcompiler={version}", f"-PscaleEngine={engine}"]
     if heap_mib is not None:
         command.append(f"-Dorg.gradle.jvmargs=-Xmx{heap_mib}m -Dfile.encoding=UTF-8")
     if clean:
@@ -56,7 +58,7 @@ def build(project, engine, clean, heap_mib):
     return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000}
 
 
-def footprint(cp, engine, count, *, legacy_runtime=False):
+def footprint(cp, engine, count, *, allow_legacy=False):
     jar, *dependencies = map(Path, cp.split(os.pathsep))
     with ZipFile(jar) as archive:
         directories = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
@@ -68,18 +70,7 @@ def footprint(cp, engine, count, *, legacy_runtime=False):
         for directory in directories:
             archive.getinfo(directory.replace(".", "/") + ".class")
     jars = {path.name: path.stat().st_size for path in dependencies}
-    for prefix, present in {
-        "kotlin-reflect-": engine in ("full", "reflektFull"),
-        "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
-        "runtime-": legacy_runtime and engine.startswith("reflekt"),
-        "reflekt-runtime-": not legacy_runtime and engine.startswith("reflekt"),
-        "reflekt-core-": not legacy_runtime and engine.startswith("reflekt"),
-        "reflekt-lite-": engine == "reflektLite",
-        "reflekt-fallback-": engine == "reflektFull",
-        "reflekt-dsl-": False,
-    }.items():
-        if any(name.startswith(prefix) for name in jars) != present:
-            raise RuntimeError(f"Unexpected dependencies in {engine}: {jars}")
+    check_dependencies(engine, jars, allow_legacy=allow_legacy)
     return {"jarBytes": jar.stat().st_size, "dependencies": jars, "providers": len(providers),
             "directories": len(directories),
             "indexCompressedBytes": sum(entry.compress_size for entry in index)}

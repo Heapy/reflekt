@@ -2,12 +2,14 @@
 import argparse
 from fractions import Fraction
 import json
-from math import sqrt
+from math import isfinite, sqrt
 from pathlib import Path
 import random
 from statistics import mean, median, variance
 
-from benchmark import JAVA, PROFILES
+from benchmark import API, PROFILES
+from benchmark_runtime_pair import CLASSES, aggregate, schedule, validate_entry
+from benchmark_workload import archived_workload, dependencies, require_same
 from export_benchmarks import OPERATIONS
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
@@ -27,18 +29,24 @@ def fork_means(metric, settings):
 
 
 def read_run(folder, revision, profile, builds_only=False):
-    result = {}
+    result = {"workloads": {}}
     environments = set()
+    jvms = set()
     settings = PROFILES[profile]
-    duration = {"smoke": "100 ms", "quick": "300 ms", "standard": "1 s"}[profile]
     for suite in (("scale",) if builds_only else ("api", "dispatch", "scale")):
         data = measured(folder / suite / "measurements.json")
         if data["revision"] != revision or data.get("dirty", False):
             raise ValueError(f"{folder} has dirty or mismatched {suite} measurements")
         environments.add((data["platform"], data["java"], json.dumps(data.get("published"), sort_keys=True)))
+        work = data["workload"] if "workload" in data else archived_workload(revision, suite)
+        if not work.get("sha256") or not work.get("kotlin"):
+            raise ValueError(f"Incomplete workload identity for {suite}")
+        result["workloads"][suite] = work
         if suite == "scale":
             count, trials = {"smoke": (3, 1), "quick": (500, 3), "standard": (500, 11)}[profile]
             scale = data["results"][str(count)]
+            work["jars"] = {name: dependencies(work, scale[name]["size"]["dependencies"])
+                            for name in ("full", "reflekt")}
             if scale["reflekt"]["size"]["providers"] != count:
                 raise ValueError("A narrow index cannot be used to meet full-index budgets")
             for engine in ("full", "reflekt"):
@@ -50,33 +58,54 @@ def read_run(folder, revision, profile, builds_only=False):
             continue
         if data["profile"] != profile or tuple(data["settings"]) != settings or data["suite"] != suite:
             raise ValueError(f"Different measurement profiles for {suite}")
+        pair = data.get("runtimePair")
+        if (result.setdefault("runtimePair", pair) != pair or (work["origin"] == "fixture" and not pair)
+                or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != schedule(suite, profile))):
+            raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
+        work["jars"] = {engine: dependencies(work, data["artifacts"][engine]["jars"]) for engine in API}
         result[suite] = {}
-        for engine in ENGINES:
+        for engine in API:
             cases = {}
             for entry in measured(folder / suite / f"jmh-{engine}.json"):
                 name = entry["benchmark"].split(".")[-1]
-                if (name in cases or entry["mode"] != "avgt" or entry["threads"] != 1
-                        or entry["jvmArgs"] != JAVA[1:] or entry["warmupIterations"] != settings[1]
-                        or entry["warmupTime"] != duration or entry["measurementTime"] != duration
-                        or entry["secondaryMetrics"]["gc.alloc.rate.norm"]["scoreUnit"] != "B/op"
-                        or entry["primaryMetric"]["scoreUnit"] != "ns/op" or entry["jmhVersion"] != "1.37"):
-                    raise ValueError(f"Unexpected JMH settings in {engine}.{name}")
+                if name in cases or name not in OPERATIONS[suite]:
+                    raise ValueError(f"Unexpected JMH operation in {engine}.{name}")
+                validate_entry(entry, f"{CLASSES[suite]}.{name}", settings)
+                jvms.add(tuple(entry.get(field) for field in ("jdkVersion", "vmName", "vmVersion")))
+                if pair:
+                    summary = data["warm"][engine][name]
+                    if (entry != aggregate(folder / suite, engine, suite, name, profile)
+                            or entry["primaryMetric"]["score"] != summary["ns"]
+                            or entry["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] != summary["bytes"]):
+                        raise ValueError(f"Aggregate differs from raw forks in {engine}.{name}")
                 cases[name] = (fork_means(entry["primaryMetric"], settings),
                                fork_means(entry["secondaryMetrics"]["gc.alloc.rate.norm"], settings))
             cold = [sample["firstUseMs"] for sample in data["cold"][engine]]
-            if set(cases) != OPERATIONS[suite] or len(cold) != settings[-1]:
+            if (set(cases) != OPERATIONS[suite] or len(cold) != settings[-1]
+                    or any(not isfinite(value) or value <= 0 for value in cold)):
                 raise ValueError(f"Incomplete {suite} results for {engine}")
             result[suite][engine] = (cases, cold)
+    if len(jvms) > 1:
+        raise ValueError("JMH fork JVM changed during measurements")
+    if len({work["kotlin"] for work in result["workloads"].values()}) != 1:
+        raise ValueError("Kotlin compiler changed between workloads")
+    result["jmhJvm"] = next(iter(jvms), None)
     if len(environments) != 1:
         raise ValueError("Host, JDK or artifacts changed during measurements")
     result["platform"], result["java"], _ = environments.pop()
     return result
 
 
-def margin(a, b, factor):
+def margin(a, b, factor, *, paired=False):
     """95% interval for how far the candidate exceeds its budget. The unit is a JVM fork."""
-    if len(a) < 2:
+    if paired and len(a) != len(b):
+        raise ValueError("Incomplete paired forks")
+    if min(len(a), len(b)) < 2:
         return None
+    if paired:
+        deltas = [y - factor * x for x, y in zip(a, b)]
+        radius = T95[len(deltas)] * sqrt(variance(deltas) / len(deltas))
+        return mean(deltas) - radius, mean(deltas) + radius
     estimate = mean(b) - factor * mean(a)
     # The smaller of the two degrees of freedom is conservative for independent unequal variances.
     radius = T95[min(len(a), len(b))] * sqrt(variance(b) / len(b) + factor**2 * variance(a) / len(a))
@@ -110,6 +139,57 @@ def status(interval):
     return "met" if high <= 0 else "missed" if low > 0 else "uncertain"
 
 
+def adjusted_margin(a, b, x, y, *, cold, paired):
+    """Sensitivity to a multiplicative host shift estimated from the unchanged control x -> y."""
+    groups = (a, b, x, y)
+    if len({len(group) for group in groups}) != 1 or min(map(min, groups)) <= 0:
+        raise ValueError("Incomplete or non-positive timing controls")
+    if len(a) < 2:
+        return None
+    if cold:
+        rng = random.Random(42)
+        if paired:
+            rounds = list(zip(*groups))
+            samples = (zip(*rng.choices(rounds, k=len(rounds))) for _ in range(10000))
+        else:
+            samples = ((rng.choices(group, k=len(group)) for group in groups) for _ in range(10000))
+        estimates = (map(median, sample) for sample in samples)
+        values = sorted(candidate * old / new - 1.05 * base for base, candidate, old, new in estimates)
+        return values[249], values[9750]
+    if paired:
+        adjusted = [candidate * old / new for candidate, old, new in zip(b, x, y)]
+        return margin(a, adjusted, 1.05, paired=True)
+    # Historical forks cannot be paired. Propagate sampling error of all four independent means.
+    base, candidate, old, new = map(mean, groups)
+    estimate = candidate * old / new - 1.05 * base
+    gradient = (-1.05, old / new, candidate / new, -candidate * old / new**2)
+    error = sum(g**2 * variance(group) / len(group) for g, group in zip(gradient, groups))
+    radius = T95[len(a)] * sqrt(error)
+    return estimate - radius, estimate + radius
+
+
+def assess_controls(row, a, b, controls, *, paired, cold=False):
+    statistic, interval = (median, median_margin) if cold else (mean, margin)
+    row["rawVerdict"] = row["verdict"]
+    row["paired"] = paired
+    row["controls"] = []
+    for metric, x, y in controls:
+        movement = interval(x, y, 1, paired=paired)
+        adjusted = adjusted_margin(a, b, x, y, cold=cold, paired=paired)
+        drift = movement is not None and (movement[0] > 0 or movement[1] < 0)
+        row["controls"].append(dict(metric=metric, before=statistic(x), after=statistic(y), interval=movement,
+                                    drift=drift, adjustedInterval=adjusted,
+                                    adjustedVerdict="preview" if row["rawVerdict"] == "preview" else status(adjusted)))
+        if row["rawVerdict"] == "preview":
+            continue
+        if drift and status(adjusted) != row["rawVerdict"]:
+            row["verdict"] = "incomparable"
+            row["reason"] = f"Control drift changes the conclusion: {metric}"
+        elif row["verdict"] == "met" and status(adjusted) != "met":
+            row["verdict"] = "uncertain"
+            row["reason"] = f"Pass depends on control noise: {metric}"
+
+
 def build_pairs(scale, phase):
     return [(x["kotlinMs"], y["kotlinMs"]) for x, y in zip(scale["reflekt"][phase], scale["full"][phase])]
 
@@ -137,6 +217,7 @@ def runtime(size):
 def report(before, after, profile, builds_only=False):
     if before["platform"] != after["platform"] or before["java"] != after["java"]:
         raise ValueError("Compare only runs collected on the same host and JVM")
+    require_same({"before": before.get("workloads"), "after": after.get("workloads")})
     # Only the interleaved harness records a dedicated Gradle daemon per revision.
     paired = before.get("daemon") is not None
     if paired != (after.get("daemon") is not None):
@@ -166,16 +247,35 @@ def report(before, after, profile, builds_only=False):
     add("One-file Kotlin edit", "ms", median(a), median(b), "monitor")
     if builds_only:
         return rows
+    interleaved = bool(before.get("runtimePair"))
+    if before.get("runtimePair") != after.get("runtimePair"):
+        raise ValueError("Different JMH and cold-start schedules")
+    if before.get("jmhJvm") != after.get("jmhJvm"):
+        raise ValueError("JMH used different JVMs")
     for suite in ("api", "dispatch"):
         for engine in ENGINES:
             (base, a), (head, b) = [item[suite][engine] for item in (before, after)]
+            reference = "lite" if engine == "reflektLite" else "full"
+            (ref_base, x), (ref_head, y) = [item[suite][reference] for item in (before, after)]
             label = f"{suite} · {engine}"
-            add(f"{label} first use", "ms", median(a), median(b), "≤ +5%", median_margin(a, b, 1.05))
+            add(f"{label} first use", "ms", median(a), median(b), "≤ +5%",
+                median_margin(a, b, 1.05, paired=interleaved))
+            assess_controls(rows[-1], a, b, [(f"{suite} · {reference} first use", x, y)],
+                            paired=interleaved, cold=True)
             for name in sorted(base.keys() - {"direct"}):
                 (a, a_alloc), (b, b_alloc) = base[name], head[name]
-                add(f"{label} {name}", "ns/op", mean(a), mean(b), "≤ +5%", margin(a, b, 1.05))
-                add(f"{label} {name}", "B/op", mean(a_alloc), mean(b_alloc), "+0", margin(a_alloc, b_alloc, 1))
+                add(f"{label} {name}", "ns/op", mean(a), mean(b), "≤ +5%", margin(a, b, 1.05, paired=interleaved))
+                controls = [(f"{suite} · {reference} {name}", ref_base[name][0], ref_head[name][0])]
+                if "direct" in base:
+                    controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
+                assess_controls(rows[-1], a, b, controls, paired=interleaved)
+                add(f"{label} {name}", "B/op", mean(a_alloc), mean(b_alloc), "+0",
+                    margin(a_alloc, b_alloc, 1, paired=interleaved))
     return rows
+
+
+def bounds(values):
+    return "–" if values is None else " … ".join(f"{n:+.4g}" for n in dict.fromkeys(values))
 
 
 def summary(rows, args):
@@ -185,18 +285,34 @@ def summary(rows, args):
         lines += ["Preview only. Use the standard profile to assess budgets.", ""]
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
-              "", "Warm intervals use independent fork means. Bootstrapping resamples fresh JVM starts independently "
-              "and interleaved builds by complete four-condition rounds. Historical sequential runs use independent "
-              "draws per revision. Clean overhead subtracts the matching Full build median. "
+              "", "Warm intervals use JVM fork means. Interleaved measurements use paired fork differences and "
+              "resample complete rounds of fresh JVM starts or four-condition builds. Historical sequential runs "
+              "use independent draws per revision. Clean overhead subtracts the matching Full build median. "
               "A ratio above 1.25 between the larger and smaller control medians invalidates that comparison. "
               "Sizes are exact.",
               "", "| Metric | Unit | Before | After | Budget | Excess | Result |",
               "|---|---|---:|---:|---:|---:|---|"]
     for row in rows:
-        interval = row["interval"]
-        excess = "–" if interval is None else " … ".join(f"{n:+.4g}" for n in dict.fromkeys(interval))
         lines.append(f"| {row['metric']} | {row['unit']} | {row['before']:.3f} | {row['after']:.3f} | "
-                     f"{row['budget']} | {excess} | {row['verdict']} |")
+                     f"{row['budget']} | {bounds(row['interval'])} | {row['verdict']} |")
+    if any("controls" in row for row in rows):
+        protocol = ("Interleaved forks and cold starts. Source checks include generated fixtures."
+                    if any(row.get("paired") for row in rows) else
+                    "Historical independent forks and cold starts. Only checked-in workload sources can be verified.")
+        lines += ["", "## Timing controls", "", protocol,
+                  "Controls compare unchanged Full or Lite code and direct dispatch. Drift means the 95% shift "
+                  "interval excludes zero. The adjusted excess scales candidate times by the before/after control "
+                  "ratio. It uses paired observations or, for historical warm calls, first-order error propagation. "
+                  "If significant drift changes the conclusion the result is incomparable. A raw pass sensitive "
+                  "to control noise is uncertain. Adjustment never promotes a result to a pass. CPU contention "
+                  "and JIT timing can still affect individual forks. Allocation and size budgets stay independent.",
+                  "", "| Metric | Control | Unit | Control shift | Drift | Raw | Adjusted excess | Adjusted |",
+                  "|---|---|---|---:|---|---|---:|---|"]
+        for row in rows:
+            for control in row.get("controls", []):
+                lines.append(f"| {row['metric']} | {control['metric']} | {row['unit']} | {bounds(control['interval'])} | "
+                             f"{'yes' if control['drift'] else 'no'} | {row['rawVerdict']} | "
+                             f"{bounds(control['adjustedInterval'])} | {control['adjustedVerdict']} |")
     return "\n".join(lines) + "\n"
 
 

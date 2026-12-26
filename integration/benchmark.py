@@ -5,12 +5,14 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import statistics
 import subprocess
 import time
 from zipfile import ZipFile
 
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_workload import compiler
 
 REPORT = ROOT / "build/benchmark/results"
 API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
@@ -26,7 +28,8 @@ PROFILES = {
 
 
 def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None):
-    command = [ROOT / "gradlew", "-p", project, "--console=plain", "-Pkotlin.incremental=true"]
+    version = compiler((project / "settings.gradle.kts").read_bytes())
+    command = [ROOT / "gradlew", "-p", project, "--console=plain", "-Pkotlin.incremental=true", f"-Pcompiler={version}"]
     if engine:
         command.append(f"-Pengine={engine}")
     if dispatch:
@@ -83,23 +86,29 @@ def endpoints(project, count=32, annotated=False, pair=False):
     )
 
 
-def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
+def check_dependencies(engine, jars, *, matrix=None, allow_legacy=False):
+    legacy = allow_legacy and any(name.startswith("runtime-") for name in jars)
+    for prefix, expected in {
+        "kotlin-reflect-": engine in ("full", "reflektFull"),
+        "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
+        "runtime-": legacy and engine.startswith("reflekt"),
+        "reflekt-runtime-": not legacy and engine.startswith("reflekt"),
+        "reflekt-core-": not legacy and engine.startswith("reflekt"),
+        "reflekt-lite-": not legacy and engine == "reflektLite",
+        "reflekt-fallback-": not legacy and engine == "reflektFull",
+        "reflekt-dsl-": matrix == "discovery",
+    }.items():
+        if any(name.startswith(prefix) for name in jars) != expected:
+            raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
+
+
+def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, allow_legacy=False):
     gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch, matrix=matrix)
     folder = project / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
     files = [Path(p) for p in classpath.split(os.pathsep)]
     jars = {p.name: p.stat().st_size for p in files}
-    for prefix, expected in {
-        "kotlin-reflect-": engine in ("full", "reflektFull"),
-        "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
-        "reflekt-runtime-": engine.startswith("reflekt"),
-        "reflekt-core-": engine.startswith("reflekt"),
-        "reflekt-lite-": engine == "reflektLite",
-        "reflekt-fallback-": engine == "reflektFull",
-        "reflekt-dsl-": matrix == "discovery",
-    }.items():
-        if any(name.startswith(prefix) for name in jars) != expected:
-            raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
+    check_dependencies(engine, jars, matrix=matrix, allow_legacy=allow_legacy)
     with ZipFile(folder / "libs/api-benchmarks.jar") as jar:
         index = index_entries(jar)
     if bool(index) != engine.startswith("reflekt"):
@@ -148,6 +157,13 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
     return classpath, {"jars": jars, "indexCompressedBytes": sum(item.compress_size for item in index)}
 
 
+def first_use(cp, *main):
+    start = time.perf_counter_ns()
+    result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
+    wall = time.perf_counter_ns() - start
+    return {"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6}
+
+
 def cold(cases, repeats):
     times = {key: [] for key in cases}
     order = list(cases)
@@ -155,11 +171,7 @@ def cold(cases, repeats):
     for _ in range(repeats):
         shuffle.shuffle(order)
         for key in order:
-            cp, *main = cases[key]
-            start = time.perf_counter_ns()
-            result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
-            wall = time.perf_counter_ns() - start
-            times[key].append({"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6})
+            times[key].append(first_use(*cases[key]))
     for key, samples in times.items():
         first = statistics.median(s["firstUseMs"] for s in samples)
         wall = statistics.median(s["wallMs"] for s in samples)
@@ -167,14 +179,18 @@ def cold(cases, repeats):
     return times
 
 
-def jmh(engine, classpath, profile, dispatch=False):
-    forks, warmup, iterations, duration, _ = PROFILES[profile]
-    benchmark = "perf.DispatchCalls" if dispatch else "perf.Construct" if engine == "handles" else "perf.ApiCalls"
-    target = REPORT / f"jmh-{engine}.json"
-    subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", benchmark, "-foe", "true",
+def run_jmh(classpath, benchmark, target, settings):
+    forks, warmup, iterations, duration, _ = settings
+    pattern = f"^{re.escape(benchmark)}$" if benchmark.count(".") == 2 else benchmark
+    subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", pattern, "-foe", "true",
                     "-wi", str(warmup), "-i", str(iterations), "-f", str(forks), "-t", "1",
                     "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True)
-    results = json.loads(target.read_text())
+    return json.loads(target.read_text())
+
+
+def jmh(engine, classpath, profile, dispatch=False):
+    benchmark = "perf.DispatchCalls" if dispatch else "perf.Construct" if engine == "handles" else "perf.ApiCalls"
+    results = run_jmh(classpath, benchmark, REPORT / f"jmh-{engine}.json", PROFILES[profile])
     if len(results) != (5 if dispatch else 7):
         raise RuntimeError(f"Incomplete JMH results for {engine}")
     return {entry["benchmark"].split(".")[-1]: {

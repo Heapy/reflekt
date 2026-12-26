@@ -5,6 +5,40 @@ from benchmark_pair import check_daemons, trial_order
 
 
 class BudgetsTest(unittest.TestCase):
+    def test_control_drift_cannot_manufacture_a_failure_or_hide_a_regression(self):
+        def revision(multiplier, drift):
+            def builds(time):
+                samples = [{"kotlinMs": time}] * 11
+                return {"clean": samples, "incremental": samples}
+            target = builds(200)
+            target["size"] = {"dependencies": {"reflekt-runtime-1.jar": 100}, "indexCompressedBytes": 100}
+            result = dict(platform="linux", java="17", scale=dict(full=builds(100), reflekt=target))
+            for suite in ("api", "dispatch"):
+                result[suite] = {}
+                for engine in ("full", "lite", "reflekt", "reflektFull", "reflektLite"):
+                    shift = multiplier if engine.startswith("reflekt") else drift
+                    cases = {"invoke": ([x * shift for x in (9.99, 10, 10.01)], [8] * 3)}
+                    if suite == "dispatch":
+                        cases["direct"] = ([drift] * 3, [0] * 3)
+                    result[suite][engine] = (cases, [10 * shift] * 21)
+            return result
+
+        before = revision(1, 1)
+        for observed, control, raw in ((1.06, 1.06, "missed"), (1.01, .94, "met")):
+            rows = report(before, revision(observed, control), "standard")
+            for row in rows:
+                if row["budget"] == "≤ +5%":
+                    with self.subTest(metric=row["metric"], control=control):
+                        self.assertEqual("incomparable", row["verdict"])
+                        self.assertEqual(raw, row["rawVerdict"])
+                        self.assertIsNotNone(row["controls"][0]["adjustedInterval"])
+                elif row["unit"] == "B/op":
+                    self.assertEqual("met", row["verdict"])
+        rows = report(before, revision(1.10, 1), "standard")
+        for row in rows:
+            if row["budget"] == "≤ +5%":
+                self.assertEqual("missed", row["verdict"])
+
     def test_interleaved_builds_resample_the_same_four_conditions_together(self):
         # Every round has the same relative improvement, even while the machine slows down.
         def revision(indexed, daemon):
