@@ -10,10 +10,16 @@ import kotlinx.reflect.lite.KFunction
 import kotlinx.reflect.lite.KClass
 import kotlinx.reflect.lite.KMutableProperty1
 import kotlinx.reflect.lite.full.primaryConstructor
+import kotlinx.reflect.lite.full.callSuspend
+import kotlinx.reflect.lite.full.isAccessible
 import kotlinx.reflect.lite.jvm.java as asJava
 import kotlinx.reflect.lite.jvm.kotlin as asLite
 
 data class Item(val name: String, var count: Int = 3) {
+    suspend fun delayed(prefix: String) = kotlin.coroutines.suspendCoroutine<String> { continuation ->
+        Thread { continuation.resumeWith(Result.success(format(prefix))) }.start()
+    }
+    private fun hidden() = name
     fun format(prefix: String = ">") = prefix + name + count
 }
 
@@ -21,7 +27,7 @@ fun literal() = Item::class.java.asLite.isData
 fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 
 @Suppress("UNCHECKED_CAST")
-fun main() {
+suspend fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val type = dynamic(Item::class.java)
     check(literal() && type.isData && type.isFinal)
@@ -33,6 +39,17 @@ fun main() {
     check(count.get(item) == 7)
     val method = type.members.single { it.name == "format" }
     check(method.call(item, "!") == "!A7")
+    val delayed = type.members.single { it.name == "delayed" }
+    val hidden = type.members.single { it.name == "hidden" }
+    check(runCatching { hidden.call(item) }.isFailure)
+    hidden.isAccessible = true
+    check(hidden.isAccessible && hidden.call(item) == "A")
+    hidden.isAccessible = false
+    check(runCatching { hidden.call(item) }.isFailure)
+    method.isAccessible = true
+    check(method.isAccessible)
+    method.isAccessible = false
+    println("lite suspend ${delayed.callSuspend(item, "~")} ${method.callSuspend(item, "*")}")
     println("lite ${type.qualifiedName} ${constructor.parameters.map { it.name }} ${method.callBy(mapOf(method.parameters.first() to item))}")
     check(constructor.javaConstructor?.declaringClass == Item::class.java)
     check(count.javaField?.name == "count")

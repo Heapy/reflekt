@@ -277,7 +277,7 @@ fun callInherited(reference: KFunction<*>, args: Arguments): Any? {
 
 @Suppress("UNCHECKED_CAST")
 suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
-    val function = reference.lookup() ?: return reference.callSuspend(*args)
+    val function = checkedInvocation(reference) ?: reference.lookup() ?: return reference.callSuspend(*args)
     if (!function.isSuspend) return function.call(*args) as R
     return suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
         function.call(*args, continuation)
@@ -286,7 +286,7 @@ suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): 
 
 @Suppress("UNCHECKED_CAST")
 suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
-    val function = reference.lookup() ?: return reference.callSuspendBy(args)
+    val function = checkedInvocation(reference) ?: reference.lookup() ?: return reference.callSuspendBy(args)
     if (!function.isSuspend) return function.callBy(args) as R
     return suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
         when (function) {

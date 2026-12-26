@@ -34,6 +34,7 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
         with(builder) {
             if (fqName.startsWith("kotlinx.reflect.lite.")) {
                 val name = when (op) {
+                    "callSuspend" -> "liteCallSuspend"
                     "kotlin" -> "liteClass"
                     "java" -> "liteJava"
                     "javaConstructor", "javaMethod", "javaGetter", "javaSetter", "javaField", "javaType" ->

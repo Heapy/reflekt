@@ -35,12 +35,13 @@ fun <T : CharSequence> echo(value: T): T = value
 open class Access private constructor(private var hidden: String) {
     companion object { fun create() = Access("ok") }
     protected fun read() = hidden
+    private suspend fun secret(prefix: String = ">") = prefix + hidden
     internal fun normalized() = hidden.uppercase()
     val deferred: String by lazy { "lazy" }
 }
 
 @Suppress("UNCHECKED_CAST")
-fun accessibility() {
+suspend fun accessibility() {
     val type = Access::class
     val instance = Access.create()
     val ctor = type.primaryConstructor!!
@@ -51,6 +52,11 @@ fun accessibility() {
     println("case visibility " + listOf(ctor.visibility, read.visibility, normalized.visibility, hidden.visibility))
     println("case denied " + listOf(runCatching { ctor.call("new") }.isFailure, runCatching { read.call(instance) }.isFailure,
         runCatching { hidden.get(instance) }.isFailure, runCatching { deferred.getDelegate(instance) }.isFailure))
+    val secret = type.declaredMemberFunctions.single { it.name == "secret" }
+    val args = mapOf(secret.instanceParameter!! to instance)
+    val denied = runCatching { secret.callSuspendBy(args) }.isFailure
+    secret.isAccessible = true
+    println("case privateSuspend " + listOf(denied, secret.callSuspendBy(args), secret.callSuspend(instance, "!")))
     read.isAccessible = true
     hidden.isAccessible = true
     ctor.isAccessible = true

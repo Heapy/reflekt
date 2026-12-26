@@ -13,6 +13,7 @@ import kotlinx.reflect.lite.KType as LiteType
 import kotlinx.reflect.lite.KTypeParameter as LiteTypeParameter
 import kotlinx.reflect.lite.KVariance as LiteVariance
 import kotlinx.reflect.lite.KVisibility as LiteVisibility
+import kotlinx.reflect.lite.full.callSuspend as originalSuspend
 import kotlinx.reflect.lite.full.primaryConstructor as originalPrimary
 import kotlinx.reflect.lite.full.isAccessible as originalAccessible
 import kotlinx.reflect.lite.jvm.kotlin as originalClass
@@ -38,11 +39,14 @@ fun <T : Any> litePrimary(type: LiteClass<T>): LiteFunction<T>? =
 fun liteCompanion(type: kotlinx.reflect.lite.KDeclarationContainer): LiteClass<*>? =
     if (type is IndexedClass<*>) type.nestedClasses.firstOrNull { it.isCompanion } else type.originalCompanion
 
+suspend fun <R> liteCallSuspend(value: LiteCallable<R>, vararg args: Any?): R =
+    if (value is CallableAdapter<R>) indexedCallSuspend(value.original, *args) else value.originalSuspend(*args)
+
 fun liteAccessible(value: LiteCallable<*>): Boolean =
-    if (value is CallableAdapter<*>) indexedAccessible(value.original) else value.originalAccessible
+    if (value is CallableAdapter<*>) value.accessible else value.originalAccessible
 
 fun setLiteAccessible(value: LiteCallable<*>, enabled: Boolean) {
-    if (value is CallableAdapter<*>) setIndexedAccessible(value.original, enabled) else value.originalAccessible = enabled
+    if (value is CallableAdapter<*>) value.accessible = enabled else value.originalAccessible = enabled
 }
 
 private data class IndexedClass<T : Any>(val source: KClass<T>) : LiteClass<T> {
@@ -120,6 +124,12 @@ private data class ParameterAdapter(val source: KParameter) : LiteParameter {
 
 private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
     private val target = indexedCallable(original)
+    // Public adapters need no grant to invoke, but Lite exposes a mutable flag on each handle.
+    @Volatile var accessible = false
+        get() = if (hasAccessGrant(original)) indexedAccessible(original) else field
+        set(value) {
+            if (hasAccessGrant(original)) setIndexedAccessible(original, value) else field = value
+        }
     override val name get() = original.name
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
     override val parameters get() = target.parameters.map(::ParameterAdapter)

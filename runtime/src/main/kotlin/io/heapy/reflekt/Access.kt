@@ -21,14 +21,9 @@ private interface AccessControlled {
 private class CheckedFunction(
     private val target: GeneratedFunction, override val grant: Grant = Grant(),
 ) : KFunction<Any?> by target, AccessControlled {
-    override fun call(vararg args: Any?): Any? {
-        grant.check(target)
-        return target.call(*args)
-    }
-    override fun callBy(args: Map<KParameter, Any?>): Any? {
-        grant.check(target)
-        return target.callBy(args)
-    }
+    fun permitted(): GeneratedFunction = target.also(grant::check)
+    override fun call(vararg args: Any?): Any? = permitted().call(*args)
+    override fun callBy(args: Map<KParameter, Any?>): Any? = permitted().callBy(args)
 }
 
 private open class CheckedProperty(
@@ -68,6 +63,9 @@ internal fun Details.expose(reference: KCallable<*>): KCallable<*> {
         else -> CheckedProperty(fn)
     }
 }
+
+internal fun checkedInvocation(reference: KCallable<*>) = (reference as? CheckedFunction)?.permitted()
+internal fun hasAccessGrant(reference: KCallable<*>) = reference is AccessControlled
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =
     if (setter) (reference as? CheckedMutableProperty)?.writer else (reference as? CheckedProperty)?.reader
