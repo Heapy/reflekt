@@ -17,11 +17,12 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 /** Emit complete collections only. Partial accessibility must preserve the original reflection call. */
-internal class MemberGenerator(private val plugin: IrPluginContext, symbols: CompilerSymbols) {
+internal class MemberGenerator(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
     private val hierarchy = TypeAnalyzer(plugin)
     private val listOf = symbols.listOf
     private val typeOf = symbols.typeOf
     private val checkedCast by lazy { symbols.helper("checkedCast") }
+    private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun cast(builder: IrBuilderWithScope, owner: IrClass, call: IrCall): IrExpression = with(builder) {
         irCall(checkedCast, call.type).apply {
@@ -123,7 +124,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, symbols: Com
         }
         return IrRichPropertyReferenceImpl(
             startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()), prop.symbol,
-            wrapper(plugin, parent, getter), setter?.let { wrapper(plugin, parent, it) },
+            wrapper(plugin, parent, getter, failure, symbols), setter?.let { wrapper(plugin, parent, it, failure, symbols) },
         )
     }
 

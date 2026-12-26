@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
@@ -7,6 +8,9 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
+import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.Name
@@ -21,7 +25,45 @@ internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
         }
     }
 
-internal fun wrapper(plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction) =
+private fun IrType.widening() = when {
+    !isPrimitiveType() -> null
+    isInt() -> "intArgument"
+    isLong() -> "longArgument"
+    isFloat() -> "floatArgument"
+    isDouble() -> "doubleArgument"
+    isShort() -> "shortArgument"
+    else -> null
+}
+
+// JVM reflection accepts null for all reference slots. A Kotlin null check belongs to the target,
+// after defaults are evaluated. Primitives require unboxing, with JVM widening where applicable.
+internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symbols: CompilerSymbols): IrExpression {
+    val conversion = type.widening()
+    if (conversion != null) return irCall(symbols.helper(conversion)).apply { arguments[0] = value }
+    return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
+}
+
+private fun IrBlockBodyBuilder.propertyArgument(
+    source: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
+): IrExpression {
+    val type = target.type.eraseTypeParameters()
+    val builtins = context.irBuiltIns
+    if (type.widening() == null) {
+        val accepted = if (type.isPrimitiveType()) type else type.makeNullable()
+        val reject = irCall(builtins.illegalArgumentExceptionSymbol).apply {
+            arguments[0] = irString("argument type mismatch")
+        }
+        +irIfThen(builtins.unitType, irNotIs(irGet(source), accepted), reject)
+    }
+    val cast = if (target.kind == IrParameterKind.DispatchReceiver) irAs(irGet(source), type)
+        else argument(irGet(source), type, symbols)
+    return irGet(irTemporary(cast))
+}
+
+internal fun wrapper(
+    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction,
+    failure: IrSimpleFunctionSymbol? = null, symbols: CompilerSymbols? = null,
+) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
         isSuspend = target.isSuspend
@@ -30,11 +72,30 @@ internal fun wrapper(plugin: IrPluginContext, parentFunction: IrDeclarationParen
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
     }.apply {
         parent = parentFunction
-        for ((index, parameter) in target.parameters.withIndex()) addValueParameter("arg$index", parameter.type.eraseTypeParameters())
+        for ((index, parameter) in target.parameters.withIndex()) {
+            val type = parameter.type.eraseTypeParameters()
+            val erased = failure != null || symbols != null && type.widening() != null
+            addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
+        }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-            +irReturn(adapterCall(target).apply {
-                for ((i, parameter) in parameters.withIndex()) arguments[i] = irGet(parameter)
-            })
+            val call = adapterCall(target).apply {
+                for ((i, parameter) in parameters.withIndex()) {
+                    val actual = irGet(parameter)
+                    val expected = target.parameters[i].type.eraseTypeParameters()
+                    arguments[i] = when {
+                        failure != null -> propertyArgument(parameter, target.parameters[i], requireNotNull(symbols))
+                        symbols != null && parameter.type != expected -> argument(actual, expected, symbols)
+                        else -> actual
+                    }
+                }
+            }
+            if (failure == null) +irReturn(call) else {
+                val error = buildVariable(this@apply, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
+                    Name.identifier("failure"), failure.owner.parameters.first().type)
+                val mapped = irCall(failure).apply { arguments[0] = irGet(error) }
+                val report = IrThrowImpl(startOffset, endOffset, plugin.irBuiltIns.nothingType, mapped)
+                +irReturn(irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null))
+            }
         }
     }
 

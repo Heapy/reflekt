@@ -73,7 +73,7 @@ internal class SharedReferences(private val plugin: IrPluginContext, private val
     ): IrExpression? = with(builder) {
         val owner = target.parent as? IrClass ?: return null
         val signature = signature(target, owner, property) ?: return null
-        val fn = wrapper(plugin, parent, target)
+        val fn = wrapper(plugin, parent, target, symbols = symbols)
         val type = types.functionN(fn.parameters.size).typeWith(fn.parameters.map { it.type } + fn.returnType)
         irCall(symbols.helper(if (property == null) "sharedFunction" else "sharedProperty")).apply {
             arguments[0] = IrClassReferenceImpl(startOffset, endOffset, types.kClassClass.starProjectedType,

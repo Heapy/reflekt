@@ -3,6 +3,7 @@
 package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.*
+import io.heapy.reflekt.invocation.hasOverrideDefault
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KParameter as LiteParameter
 import kotlinx.reflect.lite.KType as LiteType
@@ -32,7 +33,8 @@ internal data class ParameterAdapter(val source: KParameter) : LiteParameter {
     override val index get() = source.index
     override val name get() = source.name
     override val kind get() = LiteParameter.Kind.valueOf(source.kind.name)
-    override val isOptional get() = source.isOptional
+    val overrideDefault get() = source.hasOverrideDefault()
+    override val isOptional get() = source.isOptional && !overrideDefault
     override val isVararg get() = source.isVararg
     override val type get() = TypeAdapter(source.type)
 }

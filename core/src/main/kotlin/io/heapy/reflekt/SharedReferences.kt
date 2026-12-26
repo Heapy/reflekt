@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.GeneratedFunction
+import java.lang.reflect.InvocationTargetException
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
 import kotlin.reflect.KCallable
@@ -42,16 +43,27 @@ private class FunctionTwo(
 }
 
 private class ReadOnlyProperty(
-    override val declaringClass: Class<*>, name: String, signature: String, private val read: (Any?) -> Any?,
+    override val declaringClass: Class<*>, name: String, signature: String, val read: (Any?) -> Any?,
 ) : PropertyReference1Impl(declaringClass, name, signature, 0), DeclaredReference {
-    override fun get(receiver: Any?) = read(receiver)
+    override fun get(receiver: Any?) = try {
+        read(receiver)
+    } catch (failure: Throwable) {
+        if (receiver == null) throw NullPointerException()
+        require(declaringClass.isInstance(receiver))
+        throw invocationFailure(failure)
+    }
 }
+
+/** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
+public fun invocationFailure(failure: Throwable): Throwable =
+    if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) failure
+    else InvocationTargetException(failure)
 
 internal fun KCallable<*>.sharedBody(): (Arguments) -> Any? = when (this) {
     is FunctionZero -> { _ -> invoke() }
     is FunctionOne -> { a -> invoke(a[0]) }
     is FunctionTwo -> { a -> invoke(a[0], a[1]) }
-    is ReadOnlyProperty -> { a -> get(a[0]) }
+    is ReadOnlyProperty -> { a -> read(a[0]) }
     else -> throw IllegalArgumentException("Expected a shared reference for $name")
 }
 

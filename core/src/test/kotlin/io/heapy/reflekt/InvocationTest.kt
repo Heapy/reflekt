@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.*
+import java.lang.reflect.InvocationTargetException
 import kotlin.coroutines.*
 import kotlin.reflect.typeOf
 import kotlin.test.*
@@ -81,6 +82,9 @@ class InvocationTest {
         assertTrue(answers.isEmpty())
         resume.resume("two")
         assertEquals("value=one" to "next=two", answers.single())
-        assertFailsWith<IllegalArgumentException> { bound.callBy(emptyMap()) }
+        val previous = resume
+        val failure = assertFailsWith<InvocationTargetException> { bound.callBy(emptyMap()) }
+        assertIs<NullPointerException>(failure.cause)
+        assertSame(previous, resume)
     }
 }

@@ -6,6 +6,7 @@ public final class io/heapy/reflekt/platform/FullFallback : io/heapy/reflekt/pla
 	public fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun classValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
 	public fun createType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
+	public fun inheritedArguments (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/util/Map;
 	public fun isSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 	public fun setAccessible (Lkotlin/reflect/KCallable;Z)V
 }

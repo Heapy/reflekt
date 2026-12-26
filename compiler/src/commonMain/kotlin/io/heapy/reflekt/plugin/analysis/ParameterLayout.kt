@@ -29,7 +29,12 @@ internal val IrValueParameter.indexName: String?
 
 internal fun IrValueParameter.modifierBits(): Int {
     var bits = requireNotNull(kind.indexRole).bits
-    if (hasDefaultValue()) bits = bits or ParameterModifiers.OPTIONAL
+    if (hasDefaultValue()) {
+        bits = bits or ParameterModifiers.OPTIONAL
+        if (defaultValue == null && (parent as? IrSimpleFunction)?.isFakeOverride == false) {
+            bits = bits or ParameterModifiers.OVERRIDE_DEFAULT
+        }
+    }
     if (varargElementType != null) bits = bits or ParameterModifiers.VARARG
     return bits
 }

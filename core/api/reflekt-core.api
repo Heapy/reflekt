@@ -4,7 +4,12 @@ public final class io/heapy/reflekt/AccessKt {
 }
 
 public final class io/heapy/reflekt/ArgumentsKt {
+	public static final fun doubleArgument (Ljava/lang/Object;)D
+	public static final fun floatArgument (Ljava/lang/Object;)F
+	public static final fun intArgument (Ljava/lang/Object;)I
 	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
+	public static final fun longArgument (Ljava/lang/Object;)J
+	public static final fun shortArgument (Ljava/lang/Object;)S
 }
 
 public final class io/heapy/reflekt/CallableHandlesKt {
@@ -182,6 +187,7 @@ public abstract interface annotation class io/heapy/reflekt/ReflektIndexMetadata
 }
 
 public final class io/heapy/reflekt/SharedReferencesKt {
+	public static final fun invocationFailure (Ljava/lang/Throwable;)Ljava/lang/Throwable;
 	public static final fun sharedFunction (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/Function;)Lkotlin/reflect/KFunction;
 	public static final fun sharedProperty (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KProperty1;
 }
@@ -233,6 +239,10 @@ public final class io/heapy/reflekt/index/TypeEntry {
 	public final fun has (I)Z
 }
 
+public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
+	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
+}
+
 public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kotlin/reflect/KFunction {
 	public abstract fun dispatch ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun dispatch$default (Lio/heapy/reflekt/invocation/IndexedInvoker;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -272,6 +282,7 @@ public abstract interface class io/heapy/reflekt/platform/PlatformFallback {
 	public abstract fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun classValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
 	public abstract fun createType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
+	public abstract fun inheritedArguments (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/util/Map;
 	public abstract fun isSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 	public abstract fun setAccessible (Lkotlin/reflect/KCallable;Z)V
 }

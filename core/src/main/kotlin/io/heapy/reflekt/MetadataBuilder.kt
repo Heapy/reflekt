@@ -139,7 +139,10 @@ public class MetadataBuilder internal constructor() {
         invoke: suspend (Arguments) -> Any?,
     ) {
         add(reference, signature, flags, annotations) { args ->
-            invoke.startCoroutineUninterceptedOrReturn(args, args.last() as Continuation<Any?>)
+            val completion = args.last() as Continuation<Any?>?
+            // Full's callBy and a raw call(..., null) pass a null JVM continuation.
+            if (completion == null) (invoke as (Arguments, Continuation<Any?>?) -> Any?)(args, null)
+            else invoke.startCoroutineUninterceptedOrReturn(args, completion)
         }
     }
 

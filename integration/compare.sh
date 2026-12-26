@@ -22,12 +22,13 @@ fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
 grep -q '^case simpleFacts ' "$folder/oracle.txt"
 grep -q '^case simpleHandles ' "$folder/oracle.txt"
+test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 123
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 grep -q '^case evaluation ' "$folder/oracle.txt"
 grep -q '^case boundKeys ' "$folder/oracle.txt"
 grep -q '^case boundCalls ' "$folder/oracle.txt"
 grep -q '^case boundNull ' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1

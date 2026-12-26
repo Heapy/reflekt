@@ -28,7 +28,7 @@ internal class BoundFunction(
         declaration.invoke(declaration.positional(args, receiver, continuation))
 
     override fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? =
-        declaration.invoke(declaration.named(args, keys, receiver, continuation))
+        declaration.named(args, keys, receiver, continuation)
 
     override fun call(vararg args: Any?) = dispatch(args)
     override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters)

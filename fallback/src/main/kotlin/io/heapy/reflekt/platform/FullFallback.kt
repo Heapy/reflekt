@@ -1,6 +1,9 @@
 package io.heapy.reflekt.platform
 
 import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.Arguments
+import io.heapy.reflekt.access.declarationOwner
+import io.heapy.reflekt.isArgumentOmitted
 import kotlin.jvm.internal.ClassReference
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -18,6 +21,13 @@ public class FullFallback : PlatformFallback {
     override suspend fun <R> callSuspend(reference: KCallable<R>, args: Array<out Any?>): R = reference.callSuspend(*args)
     override suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R =
         reference.callSuspendBy(args)
+
+    override fun inheritedArguments(reference: KFunction<*>, args: Arguments): Map<KParameter, Any?> {
+        requireFull(declarationOwner(reference))
+        val supplied = HashMap<KParameter, Any?>()
+        for (p in reference.parameters) if (!isArgumentOmitted(args, p.index)) supplied[p] = args[p.index]
+        return supplied
+    }
 
     // A child provider cannot change the reflection backend selected by a parent-loaded stdlib.
     private fun <T> requireFull(value: T): T {

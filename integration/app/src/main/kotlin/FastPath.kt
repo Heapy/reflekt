@@ -15,6 +15,7 @@ fun indexedObjects() = Reflekt.objects().withSuperType<shared.Handler>().toList(
 
 fun main() {
     rejectedCalls(ReifiedProperty::class, full = false)
+    inheritedFailures(full = false)
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     check("demo.Aa".hashCode() == "demo.BB".hashCode())
     check(Reflekt.findClass("demo.BB") == BB::class)

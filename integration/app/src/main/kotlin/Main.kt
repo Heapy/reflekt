@@ -15,6 +15,7 @@ class Empty(val message: String = "ok")
 
 fun main() {
     rejectedCalls(ReifiedProperty::class, full = true)
+    inheritedFailures(full = true)
     check(staticReflection())
     dynamicChecks()
     genericMembers()

@@ -8,7 +8,7 @@ import kotlin.reflect.*
 internal class GeneratedFunction(
     val reference: KCallable<*>, val signature: KType,
     val flags: FunctionModifiers, private val metadata: List<Annotation>?,
-    override val typeParameters: List<KTypeParameter>, internal val invoke: (Arguments) -> Any?,
+    override val typeParameters: List<KTypeParameter>, internal val body: (Arguments) -> Any?,
     private val inputs: List<KParameter>, val delegate: ((Arguments) -> Any?)?,
 ) : IndexedInvoker {
     override val name get() = reference.name
@@ -28,11 +28,18 @@ internal class GeneratedFunction(
     override val isExternal get() = flags.isExternal
     override val isSuspend = flags.isSuspend
 
+    /** Binding and access checks happen outside the synchronous target boundary. */
+    internal fun invoke(args: Arguments): Any? = try {
+        body(args)
+    } catch (cause: Throwable) {
+        throw failure(args, cause)
+    }
+
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
         invoke(positional(args, CallableReference.NO_RECEIVER, continuation))
 
     override fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? =
-        invoke(named(args, keys, CallableReference.NO_RECEIVER, continuation))
+        named(args, keys, CallableReference.NO_RECEIVER, continuation)
 
     override fun call(vararg args: Any?): Any? = dispatch(args)
     override fun callBy(args: Map<KParameter, Any?>): Any? = dispatchBy(args, parameters)

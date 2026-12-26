@@ -39,6 +39,7 @@ internal value class FunctionModifiers(val bits: Int) {
     val isPrimary get() = has(PRIMARY)
     val isDeclared get() = has(DECLARED)
     val isStatic get() = has(STATIC)
+    val delegatesDefaults get() = has(DELEGATED_DEFAULTS)
     val isSetter get() = has(SETTER)
     val isExtension get() = has(EXTENSION)
     val isSuspend get() = has(SUSPEND)
@@ -72,6 +73,7 @@ internal value class FunctionModifiers(val bits: Int) {
         const val LATEINIT = 1 shl 15
         const val CONST = 1 shl 16
         const val STATIC = 1 shl 17
+        const val DELEGATED_DEFAULTS = 1 shl 18
         const val FIELD = 1 shl 19
         const val GETTER_METHOD = 1 shl 20
         const val SETTER_METHOD = 1 shl 21
@@ -88,6 +90,7 @@ internal value class ParameterModifiers(val bits: Int) {
         else -> error("Invalid parameter kind")
     }
     val isOptional get() = bits and OPTIONAL != 0
+    val overrideDefault get() = bits and OVERRIDE_DEFAULT != 0
     val isVararg get() = bits and VARARG != 0
 
     companion object {
@@ -97,5 +100,6 @@ internal value class ParameterModifiers(val bits: Int) {
         private const val KIND_MASK = 3
         const val OPTIONAL = 1 shl 2
         const val VARARG = 1 shl 3
+        const val OVERRIDE_DEFAULT = 1 shl 4
     }
 }

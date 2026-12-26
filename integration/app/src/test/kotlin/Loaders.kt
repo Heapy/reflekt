@@ -3,6 +3,7 @@ package containers
 import io.heapy.reflekt.IndexSink
 import io.heapy.reflekt.Reflekt
 import io.heapy.reflekt.ReflektIndex
+import io.heapy.reflekt.callInherited
 import io.heapy.reflekt.installReflektIndex
 import io.heapy.reflekt.indexedEntry
 import java.io.File
@@ -10,6 +11,7 @@ import java.lang.ref.WeakReference
 import java.net.URL
 import java.net.URLClassLoader
 import java.util.ServiceLoader
+import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.KClass
 import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotations
@@ -139,7 +141,9 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
     override fun run() {
         val type = target.kotlin
         check(indexedEntry(type) == null)
+        val method = FunctionReferenceImpl(1, target, "doubled", "doubled()I", 0)
         if (split) {
+            expectSplitDiagnostic { callInherited(method, arrayOf(null)) }
             expectSplitDiagnostic { type.members }
             expectSplitDiagnostic { type.findAnnotations<Deprecated>() }
             expectSplitDiagnostic { type.createType(annotations = listOf(Deprecated("test"))) }
@@ -148,6 +152,7 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
         check(type.findAnnotations<Deprecated>().isEmpty())
         check(type.createType(annotations = listOf(Deprecated("test"))).classifier == type)
         val item = type.primaryConstructor!!.call(21)
+        check(callInherited(method, arrayOf(item)) == 42)
         check(type.members.single { it.name == "doubled" }.call(item) == 42)
     }
 }

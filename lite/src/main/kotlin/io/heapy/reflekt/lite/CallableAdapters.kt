@@ -19,7 +19,7 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
         set(value) = setIndexedAccessible(original, value)
     override val name get() = original.name
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
-    override val parameters: List<LiteParameter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    override val parameters: List<ParameterAdapter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         buildList { for (parameter in target.parameters) add(ParameterAdapter(parameter)) }
     }
     override val typeParameters get() = target.typeParameters.map(::TypeParameterAdapter)
@@ -30,6 +30,12 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override val isSuspend get() = target.isSuspend
     override fun call(vararg args: Any?): R = target.call(*args)
     override fun callBy(args: Map<LiteParameter, Any?>): R {
+        require(!isSuspend) { "Use callSuspend for $name" }
+        // Lite reads defaults from the declaration itself, unlike Full on an explicit override.
+        for (i in parameters.indices) {
+            val parameter = parameters[i]
+            if (parameter.overrideDefault) require(parameter in args)
+        }
         if (target is IndexedInvoker) return target.dispatchBy(args, parameters, null) as R
         return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
     }

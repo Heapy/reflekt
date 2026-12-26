@@ -60,10 +60,10 @@ internal class InvokerGenerator(
                 val slot = slots.indexOf(i)
                 if (slot >= 0 && mask and (1 shl slot) != 0) continue
                 val type = parameter.type.eraseTypeParameters()
-                val supplied = irAs(irCall(value.symbol, builtins.anyNType).apply {
+                val supplied = argument(irCall(value.symbol, builtins.anyNType).apply {
                     arguments[0] = irGet(args)
                     arguments[1] = irInt(i)
-                }, type)
+                }, type, symbols)
                 val element = parameter.varargElementType
                 arguments[i] = if (element == null || slot >= 0) supplied else irIfThenElse(
                     type, missing(args, i), IrVarargImpl(startOffset, endOffset, type, element.eraseTypeParameters(), emptyList()), supplied,
@@ -80,7 +80,7 @@ internal class InvokerGenerator(
                 arguments[1] = irInt(i)
             }
             val erased = p.type.eraseTypeParameters()
-            val supplied = irAs(read(value.symbol, builtins.anyNType), erased)
+            val supplied = argument(read(value.symbol, builtins.anyNType), erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
             val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
                 object : IrElementTransformerVoid() {
