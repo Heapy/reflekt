@@ -98,7 +98,7 @@ private class Parameter(
 }
 
 internal class GeneratedFunction(
-    val reference: KCallable<*>, private val signature: KType,
+    val reference: KCallable<*>, val signature: KType,
     val flags: Set<String>, private val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
 ) : KFunction<Any?> {
@@ -186,8 +186,10 @@ private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         if (cached?.reference === this) return cached
     }
     val owner = ref.owner
-    val details = if (owner is KClass<*>) catalog.types[owner]?.details
-        else catalog.topLevel[owner]?.get(ref.signature)?.value
+    val details = if (owner is KClass<*>) {
+        val entry = catalog.types[owner] ?: return null
+        if (ref.name == "<init>") entry.constructorDetails else entry.details
+    } else catalog.topLevel[owner]?.get(ref.signature)?.value
     if (details == null) return null
     val functions = if (setter) details.setters else details.functions
     if (unbound) {

@@ -52,7 +52,6 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
     private val addType = sink.functions.single { it.name.asString() == "addType" }
     private val typeOf = context.finderForBuiltins()
         .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
-    private val addConstructor = sink.functions.single { it.name.asString() == "addConstructor" }
     private val addProperty = sink.functions.single { it.name.asString() == "addProperty" }
     private val addFunction = sink.functions.single { it.name.asString() == "addFunction" }
 
@@ -122,18 +121,9 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
                         objectSupplier(type, method)
                     } else irNull(addType.parameters[5].type)
                     arguments[6] = irInt(type.modifiers())
-                    arguments[7] = details.generate(this@irBlockBody, method, type)
-                }
-                if (type.kind == ClassKind.CLASS && type.modality in setOf(Modality.OPEN, Modality.FINAL) &&
-                    !type.isInner && !type.isValue && type.typeParameters.isEmpty()) {
-                    for (constructor in type.constructors) {
-                        if (constructor.visibility != DescriptorVisibilities.PUBLIC) continue
-                        +irCall(addConstructor).apply {
-                            arguments[0] = irGet(target)
-                            arguments[1] = callable(this@IndexGenerator.context, method, constructor)
-                            arguments[2] = signature(constructor)
-                        }
-                    }
+                    val constructors = details.constructors(this@irBlockBody, method, type)
+                    arguments[7] = constructors ?: irNull(addType.parameters[7].type)
+                    arguments[8] = details.generate(this@irBlockBody, method, type, constructors != null)
                 }
             }
             for (property in properties) {

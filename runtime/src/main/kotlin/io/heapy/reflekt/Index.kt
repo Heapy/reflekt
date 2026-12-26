@@ -10,8 +10,10 @@ interface ReflektIndex {
 }
 
 interface IndexSink {
-    fun addConstructor(function: KFunction<*>, signature: KType)
-    fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
+    fun addType(
+        type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?,
+        modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
+    )
     fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
@@ -22,7 +24,6 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val packages = mutableMapOf<String, MutableList<KClass<*>>>()
     val annotated = mutableMapOf<String, MutableList<KClass<*>>>()
     val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
-    val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
     val functions = mutableListOf<FunctionEntry>()
     val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
     val declarations = mutableListOf<KFunction<*>>()
@@ -32,18 +33,17 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         providers.forEach { it.register(this) }
     }
 
-    override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit) {
-        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(), instance, modifiers, details)
+    override fun addType(
+        type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?,
+        modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
+    ) {
+        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
+            instance, modifiers, constructors, details)
         types[type] = entry
         type.qualifiedName?.let { names[it] = type }
         packages.getOrPut(type.java.packageName, ::mutableListOf).add(type)
         for (annotation in entry.annotations.distinct()) annotated.getOrPut(annotation, ::mutableListOf).add(type)
         for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
-    }
-
-    override fun addConstructor(function: KFunction<*>, signature: KType) {
-        val owner = requireNotNull(signature.arguments.last().type?.classifier)
-        constructors.getOrPut(owner, ::mutableListOf).add(FunctionEntry(function, emptyList(), signature))
     }
 
     override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean) {
@@ -71,23 +71,29 @@ internal class TypeEntry(
     val ancestors: List<String>,
     val instance: (() -> Any)?,
     val modifiers: Int,
+    constructors: ((Details) -> Unit)?,
     initialize: (Details) -> Unit,
 ) {
+    // Generic constructors share their owner's type parameters with the other declarations.
+    private val separateConstructors = constructors?.let { load -> lazy { Details().also(load) } }
+    val constructorDetails get() = separateConstructors?.value ?: details
     val details by lazy { Details().also(initialize) }
     fun has(flag: Int) = modifiers and flag != 0
 }
 
 internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {
-    fun matches(expected: KType): Boolean {
-        if (signature == expected) return true
-        val actual = signature.arguments
-        val wanted = expected.arguments
-        if (wanted.size != actual.size || wanted.isEmpty()) return false
-        return actual.indices.all { i ->
-            val from = actual[i].type ?: return false
-            val to = wanted[i].type ?: return false
-            if (i == actual.lastIndex) from.fits(to) else to.fits(from)
-        }
+    fun matches(expected: KType) = signature.matchesSignature(expected)
+}
+
+internal fun KType.matchesSignature(expected: KType): Boolean {
+    if (this == expected) return true
+    val actual = arguments
+    val wanted = expected.arguments
+    if (wanted.size != actual.size || wanted.isEmpty()) return false
+    return actual.indices.all { i ->
+        val from = actual[i].type ?: return false
+        val to = wanted[i].type ?: return false
+        if (i == actual.lastIndex) from.fits(to) else to.fits(from)
     }
 }
 

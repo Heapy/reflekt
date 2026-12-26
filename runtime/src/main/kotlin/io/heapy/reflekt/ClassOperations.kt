@@ -31,7 +31,10 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
                 return ctor.callBy(emptyMap())
             }
         }
-        val details = entry.details
+        val details = when (operation) {
+            "constructors", "primaryConstructor" -> entry.constructorDetails
+            else -> entry.details
+        }
         details.publicLists[operation]?.let { return it }
         if (operation in details.values) {
             val value = details.values[operation]

@@ -46,15 +46,36 @@ internal class DetailGenerator(
     fun topLevel(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrSimpleFunction) =
         builder.lambda(parent, details, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
 
-    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass) =
+    fun constructors(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass): IrExpression? {
+        if (owner.kind != ClassKind.CLASS || owner.modality !in setOf(Modality.OPEN, Modality.FINAL) ||
+            owner.isInner || owner.typeParameters.isNotEmpty()) return null
+        return builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+            emitConstructors(initializer, sink, owner, null)
+        }
+    }
+
+    private fun IrBlockBodyBuilder.store(sink: IrValueParameter, name: String, result: IrExpression) {
+        +irCall(put).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = irString(name)
+            arguments[2] = result
+        }
+    }
+
+    private fun IrBlockBodyBuilder.emitConstructors(
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
+    ) {
+        if (owner.primaryConstructor == null) store(sink, "primaryConstructor", irNull())
+        var complete = true
+        for (ctor in owner.constructors) {
+            if (!supported(ctor) || !emit(initializer, sink, ctor, generic = generic)) complete = false
+        }
+        if (complete) store(sink, "completeConstructors", irBoolean(true))
+    }
+
+    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass, separateConstructors: Boolean) =
         builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
-            fun fact(name: String, result: IrExpression) {
-                +irCall(put).apply {
-                    arguments[0] = irGet(sink)
-                    arguments[1] = irString(name)
-                    arguments[2] = result
-                }
-            }
+            fun fact(name: String, result: IrExpression) = store(sink, name, result)
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
             for (operation in listOf(
@@ -69,14 +90,7 @@ internal class DetailGenerator(
             if ((tokens != null && generic == null) || genericInner ||
                 owner.kind !in setOf(ClassKind.CLASS, ClassKind.OBJECT, ClassKind.INTERFACE, ClassKind.ENUM_CLASS)) return@lambda
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
-                if (owner.primaryConstructor == null) fact("primaryConstructor", irNull())
-                var constructorsComplete = true
-                for (ctor in owner.constructors) {
-                    if (!supported(ctor) || !emit(initializer, sink, ctor, generic = generic)) {
-                        constructorsComplete = false
-                    }
-                }
-                if (constructorsComplete) fact("completeConstructors", irBoolean(true))
+                if (!separateConstructors) emitConstructors(initializer, sink, owner, generic)
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
                 fact("primaryConstructor", irNull())
                 fact("constructors", emptyListExpression())

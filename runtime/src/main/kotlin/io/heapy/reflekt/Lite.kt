@@ -123,13 +123,14 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     override val sealedSubclasses get() = (details.values["sealedSubclasses"] as? List<KClass<T>>)
         ?.map { liteClass(it.java) } ?: native.sealedSubclasses
     val primary: LiteFunction<T>? get() {
-        if ("primaryConstructor" !in details.values) return native.originalPrimary
+        if ("primaryConstructor" !in entry.constructorDetails.values) return native.originalPrimary
         val ctor = indexedClassValue(source, "primaryConstructor") as KFunction<T>? ?: return null
         return FunctionAdapter(ctor)
     }
     override val constructors: Collection<LiteFunction<T>> get() {
         publicConstructors?.let { return it }
-        if ("completeConstructors" !in details.values && "constructors" !in details.values) return native.constructors
+        val values = entry.constructorDetails.values
+        if ("completeConstructors" !in values && "constructors" !in values) return native.constructors
         val references = indexedConstructors(source)
         val result = buildList { for (ref in references) add(FunctionAdapter(ref)) }
         if (references.none(::hasAccessGrant)) publicConstructors = result

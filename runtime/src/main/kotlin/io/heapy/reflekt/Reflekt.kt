@@ -82,7 +82,7 @@ fun <T> KFunction<T>.callByName(arguments: Map<String, Any?>): T {
 
 @PublishedApi
 internal fun constructorFor(type: KClass<*>, signature: KType): KFunction<*> =
-    type.constructors.filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }.singleOrNull()
+    matchingConstructors(type, catalog.types[type], signature).singleOrNull()
         ?: throw IllegalArgumentException("Expected one public constructor of $type matching $signature")
 
 fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KClass<out Annotation>): List<C> =
@@ -197,10 +197,18 @@ private fun <T : Any> matching(
 
 @PublishedApi
 internal fun matchingConstructors(types: List<ReflektClass<*>>, signature: KType) =
-    types.flatMap { type ->
-        catalog.constructors[type.kClass]?.filter { it.matches(signature) }?.map { it.function }
-            ?: type.constructors.filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
+    types.flatMap { matchingConstructors(it.kClass, it.entry, signature) }
+
+private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: KType): List<KFunction<*>> {
+    val details = entry?.constructorDetails
+    if (details != null && "completeConstructors" in details.values) {
+        return details.functions.values.mapNotNull { fn ->
+            if ("constructor" in fn.flags && fn.visibility == KVisibility.PUBLIC && fn.signature.matchesSignature(signature))
+                fn.reference as KFunction<*> else null
+        }
     }
+    return indexedConstructors(type).filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
+}
 
 class Functions {
     inline fun <reified F : Function<*>> withAnnotations(vararg annotations: KClass<out Annotation>) =

@@ -1,5 +1,6 @@
 package demo
 
+import io.heapy.reflekt.Reflekt
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.reflect.*
@@ -16,8 +17,24 @@ class SecretApi private constructor(val value: String) {
     private fun read() = value
 }
 
+interface FactoryTest
+
+class Overloaded private constructor(val label: String, val size: Int) : FactoryTest {
+    constructor(label: String) : this(label, 0)
+    constructor(size: Number) : this("number", size.toInt())
+}
+
+private inline fun <reified T : Any, reified F : Function<T>> typedFactory(): F = Reflekt.constructor<T, F>()
+
 @Suppress("UNCHECKED_CAST")
 fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
+    val types = Reflekt.classes().withSuperType<FactoryTest>()
+    val number = types.constructors<(Int) -> FactoryTest>().single()
+    check((number(7) as Overloaded).size == 7)
+    val text = types.constructors<(String) -> FactoryTest>().single()
+    check((text("hello") as Overloaded).label == "hello")
+    check(types.constructors<(String, Int) -> FactoryTest>().isEmpty())
+    check(typedFactory<Overloaded, (String) -> Overloaded>()("hello").label == "hello")
     val threads = Executors.newFixedThreadPool(8)
     val start = CountDownLatch(1)
     try {

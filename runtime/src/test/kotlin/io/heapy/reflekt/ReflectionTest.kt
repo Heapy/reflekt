@@ -11,6 +11,23 @@ class ReflectionTest {
         constructor(name: String)
     }
 
+    @Test fun constructorAndMemberMetadataLoadIndependentlyOnce() {
+        val index = Catalog(emptyList())
+        val loaded = mutableListOf<String>()
+        index.addType(User::class, "CLASS", "", "", null, 0,
+            constructors = { loaded += "constructors" }, details = { loaded += "members" })
+        val user = index.types.getValue(User::class)
+        assertTrue(loaded.isEmpty())
+        assertSame(user.constructorDetails, user.constructorDetails)
+        assertEquals(listOf("constructors"), loaded)
+        assertSame(user.details, user.details)
+        assertEquals(listOf("constructors", "members"), loaded)
+
+        index.addType(Ambiguous::class, "CLASS", "", "", null, 0, constructors = null, details = {})
+        val shared = index.types.getValue(Ambiguous::class)
+        assertSame(shared.details, shared.constructorDetails)
+    }
+
     @Test fun namesPreserveNullAndDefaults() {
         val user = Reflekt.createInstance<User>(mapOf("name" to "Ada", "alias" to null))
         assertEquals(User("Ada", alias = null), user)
