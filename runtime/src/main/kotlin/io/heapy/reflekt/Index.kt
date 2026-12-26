@@ -3,6 +3,8 @@ package io.heapy.reflekt
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.index.Hierarchy
+import io.heapy.reflekt.resolution.ConstructorResolver
+import io.heapy.reflekt.resolution.MemberResolver
 import java.util.ServiceLoader
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -103,9 +105,10 @@ internal class TypeEntry(
     initialize: (MetadataBuilder) -> Unit,
 ) {
     // Generic constructors share their owner's type parameters with the other declarations.
-    private val separateConstructors = constructors?.let { load -> lazy { buildMetadata(load) } }
-    val constructorDetails get() = separateConstructors?.value ?: details
-    val details by lazy { buildMetadata(initialize) }
+    val members by lazy { MemberResolver(buildMetadata(initialize)) }
+    val constructors by lazy { ConstructorResolver(if (constructors == null) details else buildMetadata(constructors)) }
+    val constructorDetails get() = constructors.metadata
+    val details get() = members.metadata
     fun has(flag: Int) = modifiers.has(flag)
 }
 

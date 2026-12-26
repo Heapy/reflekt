@@ -1,10 +1,6 @@
 package io.heapy.reflekt.metadata
 
-import io.heapy.reflekt.access.*
-import io.heapy.reflekt.*
-import io.heapy.reflekt.invocation.GeneratedFunction
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.reflect.*
+import io.heapy.reflekt.MetadataBuilder
 
 internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     0 -> emptyList()
@@ -28,17 +24,6 @@ internal class ClassMetadata(source: MetadataBuilder) {
     val completeness = source.completeness
     val functions = source.functions.snapshot()
     val setters = source.setters.snapshot()
-    val singleConstructor = if (completeness.constructors)
-        functions.values.singleOrNull { it.flags.isConstructor }?.takeIf { it.visibility == KVisibility.PUBLIC }
-    else null
-
-    val publicLists = ConcurrentHashMap<ClassOperation, List<KCallable<*>>>(2)
-    val byName by lazy {
-        if (!completeness.members) emptyMap()
-        else uniqueNames(functions.values, { it.name }) { fn ->
-            if (fn.flags.isConstructor || hasAccessGrant(expose(fn.reference))) null else fn
-        }
-    }
 }
 
 private fun <K, V> Map<K, V>.snapshot(): Map<K, V> =

@@ -1,0 +1,39 @@
+package io.heapy.reflekt.resolution
+
+import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.TypeEntry
+import io.heapy.reflekt.lookup
+import kotlin.reflect.KVisibility
+
+/** Never use null as the absence marker. A known missing primary constructor resolves to null. */
+internal object Unavailable
+
+internal fun TypeEntry.resolve(operation: ClassOperation): Any? {
+    if (operation.modifier != 0) return has(operation.modifier)
+    operation.selection?.let { return members.select(operation, it) ?: Unavailable }
+    return when (operation) {
+        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> emptyList<Nothing>()
+        ClassOperation.VISIBILITY -> KVisibility.PUBLIC
+        ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
+        ClassOperation.COMPANION_OBJECT_INSTANCE -> {
+            if (!details.completeness.companion) return Unavailable
+            val companion = details.companionObject ?: return null
+            val entry = lookup.entry(companion) ?: return Unavailable
+            entry.instance?.invoke()
+        }
+        ClassOperation.CREATE_INSTANCE -> constructors.create(type)
+        ClassOperation.PRIMARY_CONSTRUCTOR -> constructors.primary()
+        ClassOperation.CONSTRUCTORS -> constructors.all()
+        ClassOperation.COMPANION_OBJECT -> if (details.completeness.companion) details.companionObject else Unavailable
+        ClassOperation.ANNOTATIONS -> details.annotations ?: Unavailable
+        ClassOperation.SUPERCLASSES -> details.superclasses ?: Unavailable
+        ClassOperation.ALL_SUPERCLASSES -> details.allSuperclasses ?: Unavailable
+        ClassOperation.SUPERTYPES -> details.supertypes ?: Unavailable
+        ClassOperation.ALL_SUPERTYPES -> details.allSupertypes ?: Unavailable
+        ClassOperation.STAR_PROJECTED_TYPE -> details.starProjectedType ?: Unavailable
+        ClassOperation.TYPE_PARAMETERS -> details.typeParameters ?: Unavailable
+        ClassOperation.NESTED_CLASSES -> details.nestedClasses ?: Unavailable
+        ClassOperation.SEALED_SUBCLASSES -> details.sealedSubclasses ?: Unavailable
+        else -> error("No resolver for $operation")
+    }
+}

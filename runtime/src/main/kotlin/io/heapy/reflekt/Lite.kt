@@ -3,6 +3,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.access.*
+import io.heapy.reflekt.resolution.uniqueNames
 import io.heapy.reflekt.invocation.GeneratedFunction
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
@@ -110,8 +111,9 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     @Volatile private var publicConstructors: List<LiteFunction<T>>? = null
     @Volatile private var publicMembers: List<LiteCallable<*>>? = null
     val byName by lazy {
-        val all = members
-        if (publicMembers == null) emptyMap() else uniqueNames(all, { it.name }) { it }
+        uniqueNames(members, { it.name }) { member ->
+            member.takeIf { it is CallableAdapter<*> && !hasAccessGrant(it.original) }
+        }
     }
     private val native get() = source.java.originalClass
     override val simpleName get() = source.simpleName

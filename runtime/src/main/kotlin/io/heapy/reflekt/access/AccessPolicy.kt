@@ -68,11 +68,14 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
     override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
 }
 
+internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean =
+    fn.visibility != KVisibility.PUBLIC || fn.delegate != null ||
+        setters[fn.reference]?.visibility?.let { it != KVisibility.PUBLIC } == true
+
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
+    if (!requiresGrant(fn)) return reference
     val setter = setters[reference]
-    if (fn.visibility == KVisibility.PUBLIC && fn.delegate == null &&
-        (setter == null || setter.visibility == KVisibility.PUBLIC)) return reference
     return when {
         reference is KFunction<*> -> CheckedFunction(fn)
         setter != null -> CheckedMutableProperty(fn, setter)
