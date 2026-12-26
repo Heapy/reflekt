@@ -29,11 +29,12 @@ private const val DSL = "io.heapy.reflekt.Reflekt"
 internal class ReflectionLowering(
     private val context: IrPluginContext,
     private val configuration: CompilerConfiguration,
+    symbols: CompilerSymbols,
 ) : IrElementTransformerVoidWithContext() {
     private val members = Members(context)
     private val rewriteStandard = configuration.get(rewriteReflection, true)
 
-    private val dynamic = DynamicLowering(context)
+    private val dynamic = DynamicLowering(context, symbols)
     val coverage = Coverage(configuration)
 
     override fun visitCall(expression: IrCall): IrExpression {

@@ -25,6 +25,7 @@ import org.jetbrains.kotlin.name.Name
 internal class DetailGenerator(
     private val plugin: IrPluginContext,
     private val details: IrClass,
+    private val symbols: CompilerSymbols,
 ) {
     private val builtins = plugin.irBuiltIns
     private val members = Members(plugin)
@@ -267,10 +268,7 @@ internal class DetailGenerator(
         return true
     }
 
-    private fun runtimeFunction(name: String) =
-        plugin.finderForBuiltins().findFunctions(
-            CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))
-        ).single()
+    private fun runtimeFunction(name: String) = symbols.helper(name)
 
     private val inherited by lazy { runtimeFunction("callInherited") }
     private val inheritedSuspend by lazy { runtimeFunction("callInheritedSuspend") }

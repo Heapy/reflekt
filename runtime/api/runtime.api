@@ -269,7 +269,13 @@ public abstract class io/heapy/reflekt/ReflektDirectory : io/heapy/reflekt/Refle
 }
 
 public abstract interface class io/heapy/reflekt/ReflektIndex {
+	public abstract fun formatVersion ()I
 	public abstract fun register (Lio/heapy/reflekt/IndexSink;)V
+}
+
+public abstract interface annotation class io/heapy/reflekt/ReflektIndexMetadata : java/lang/annotation/Annotation {
+	public abstract fun format ()I
+	public abstract fun names ()Ljava/lang/String;
 }
 
 public final class io/heapy/reflekt/ReflektKt {
@@ -278,10 +284,6 @@ public final class io/heapy/reflekt/ReflektKt {
 	public static final fun matchingConstructors (Ljava/util/List;Lkotlin/reflect/KType;)Ljava/util/List;
 	public static final fun preferredConstructor (Lkotlin/reflect/KClass;)Lkotlin/reflect/KFunction;
 	public static final fun withAnnotations (Ljava/lang/Iterable;[Lkotlin/reflect/KClass;)Ljava/util/List;
-}
-
-public abstract interface annotation class io/heapy/reflekt/ReflektNames : java/lang/annotation/Annotation {
-	public abstract fun names ()Ljava/lang/String;
 }
 
 public final class io/heapy/reflekt/ReflektObject : io/heapy/reflekt/ReflektClass {

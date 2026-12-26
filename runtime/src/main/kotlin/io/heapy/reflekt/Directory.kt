@@ -8,18 +8,19 @@ import kotlin.reflect.KClass
 /** Build-time input to the Gradle linker. The runtime never reads annotations to locate an index. */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
-annotation class ReflektNames(val names: String)
+annotation class ReflektIndexMetadata(val format: Int, val names: String = "")
 
 /** Gradle generates a name switch and direct constructor calls for each group of source files. */
 abstract class ReflektDirectory(val size: Int) : ReflektIndex {
     abstract fun file(name: String): Int
     abstract fun provider(index: Int): ReflektIndex
     final override fun register(sink: IndexSink) {
-        repeat(size) { provider(it).register(sink) }
+        repeat(size) { provider(it).apply { validateFormat() }.register(sink) }
     }
 }
 
 internal class Lookup(private val providers: List<ReflektIndex>) {
+    init { providers.forEach(ReflektIndex::validateFormat) }
     private val files = IdentityHashMap<ReflektDirectory, MutableMap<Int, Catalog>>()
     private val names = mutableMapOf<String, TypeEntry>()
     // The stdlib can create a fresh KClass wrapper on every conversion. Its JVM class is canonical.
@@ -35,7 +36,8 @@ internal class Lookup(private val providers: List<ReflektIndex>) {
             if (provider is ReflektDirectory && opened != null) {
                 repeat(provider.size) { position ->
                     val file = opened[position]
-                    if (file == null) provider.provider(position).register(result) else result.include(file)
+                    if (file == null) provider.provider(position).apply { validateFormat() }.register(result)
+                    else result.include(file)
                 }
             } else provider.register(result)
         }

@@ -98,4 +98,9 @@ javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$fo
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
 integration/compare.sh "$version"
 integration/modes.sh "$version"
+if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then
+    echo "The compiler accepted an incompatible index format" >&2
+    exit 1
+fi
+grep -F 'Reflekt index format mismatch' "$folder/format.log" | grep -F 'found -1'
 integration/lite.sh "$version"

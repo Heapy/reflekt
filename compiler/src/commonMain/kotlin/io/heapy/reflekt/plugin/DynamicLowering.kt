@@ -7,24 +7,16 @@ import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.expressions.*
-import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.name.CallableId
-import org.jetbrains.kotlin.name.FqName
-import org.jetbrains.kotlin.name.Name
 
-internal class DynamicLowering(private val plugin: IrPluginContext) {
+internal class DynamicLowering(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
     private val common = setOf("parameters", "annotations", "returnType", "typeParameters", "visibility",
         "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
     private val flags = setOf("isInline", "isOperator", "isInfix", "isExternal")
 
-    private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
-
-    private fun helper(name: String) = helpers.getOrPut(name) {
-        plugin.finderForBuiltins().findFunctions(CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))).single()
-    }
+    private fun helper(name: String) = symbols.helper(name)
 
     private fun IrBuilderWithScope.invocationTarget(receiver: IrExpression): IrCall? {
         if (receiver !is IrCall) return null

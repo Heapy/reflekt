@@ -5,6 +5,14 @@ plugins {
 }
 kotlin.sourceSets.main { kotlin.srcDir("../scenarios") }
 application { mainClass = "cases.ScenariosKt" }
+if (providers.gradleProperty("badFormat").isPresent) {
+    kotlin.sourceSets.main { kotlin.include("Contracts.kt") }
+    configurations.compileClasspath { exclude(group = "io.heapy.reflekt") }
+    dependencies {
+        implementation(project(":incompatible-runtime"))
+        implementation(kotlin("reflect"))
+    }
+}
 configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect") }
 
 reflekt {

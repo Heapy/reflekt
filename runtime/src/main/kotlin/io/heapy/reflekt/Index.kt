@@ -1,13 +1,21 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.metadata.ClassMetadata
 import java.util.ServiceLoader
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
 /** One contributor per compiled Kotlin file. The compiler emits direct references. */
+@ReflektIndexMetadata(IndexFormat.VERSION)
 interface ReflektIndex {
+    fun formatVersion(): Int
     fun register(sink: IndexSink)
+}
+
+internal fun ReflektIndex.validateFormat() {
+    val actual = try { formatVersion() } catch (_: AbstractMethodError) { null }
+    require(actual == IndexFormat.VERSION) { IndexFormat.mismatch(javaClass.name, actual) }
 }
 
 interface IndexSink {
@@ -31,7 +39,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
 
     init {
-        providers.forEach { it.register(this) }
+        providers.forEach { it.validateFormat(); it.register(this) }
     }
 
     override fun addType(

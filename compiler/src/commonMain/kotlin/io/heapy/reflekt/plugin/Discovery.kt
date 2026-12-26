@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.contract.IndexFormat
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -14,7 +15,6 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrInstanceInitializerCallImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
@@ -23,15 +23,19 @@ import io.heapy.reflekt.ClassModifiers
 
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
-        val lowering = ReflectionLowering(pluginContext, configuration)
+        val symbols = CompilerSymbols(pluginContext)
+        if (!symbols.compatible(configuration)) return
+        val lowering = ReflectionLowering(pluginContext, configuration, symbols)
         moduleFragment.transformChildren(lowering, null)
         lowering.coverage.finish()
-        val generator = IndexGenerator(pluginContext, configuration.get(includesKey, emptySet()))
+        val generator = IndexGenerator(pluginContext, configuration.get(includesKey, emptySet()), symbols)
         for (file in moduleFragment.files) generator.generate(file, moduleFragment.name.asString())
     }
 }
 
-private class IndexGenerator(private val context: IrPluginContext, private val includes: Set<String>) {
+private class IndexGenerator(
+    private val context: IrPluginContext, private val includes: Set<String>, private val symbols: CompilerSymbols,
+) {
     private val prefixes = includes.filter { it.endsWith(".*") }.map { it.dropLast(1) }
 
     private fun included(declaration: IrDeclarationWithName): Boolean {
@@ -41,14 +45,10 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
     }
 
     private val builtins = context.irBuiltIns
-    private fun runtime(name: String) = requireNotNull(
-        context.finderForBuiltins().findClass(ClassId.topLevel(FqName("io.heapy.reflekt.$name")))
-    ) { "Reflekt runtime missing: $name" }.owner
-
-    private val details = DetailGenerator(context, runtime("MetadataBuilder"))
-    private val provider = runtime("ReflektIndex")
-    private val names = runtime("ReflektNames").constructors.single()
-    private val sink = runtime("IndexSink")
+    private val details = DetailGenerator(context, symbols.runtime("MetadataBuilder"), symbols)
+    private val provider = symbols.runtime("ReflektIndex")
+    private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()
+    private val sink = symbols.runtime("IndexSink")
     private val register = provider.functions.single { it.name.asString() == "register" }
     private val addType = sink.functions.single { it.name.asString() == "addType" }
     private val typeOf = context.finderForBuiltins()
@@ -93,7 +93,8 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
         }
         with(DeclarationIrBuilder(context, index.symbol)) {
             index.annotations += irAnnotation(names.symbol).apply {
-                arguments[0] = irString(classes.joinToString("\n") { requireNotNull(it.fqNameWhenAvailable).asString() })
+                arguments[0] = irInt(IndexFormat.VERSION)
+                arguments[1] = irString(classes.joinToString("\n") { requireNotNull(it.fqNameWhenAvailable).asString() })
             }
         }
         index.addConstructor { isPrimary = true }.apply {
@@ -101,6 +102,10 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
                 +irDelegatingConstructorCall(builtins.anyClass.owner.constructors.single())
                 +IrInstanceInitializerCallImpl(startOffset, endOffset, index.symbol, builtins.unitType)
             }
+        }
+        index.addFunction(IndexFormat.METHOD, builtins.intType).apply {
+            overriddenSymbols = listOf(provider.functions.single { it.name.asString() == IndexFormat.METHOD }.symbol)
+            body = DeclarationIrBuilder(context, symbol).irBlockBody { +irReturn(irInt(IndexFormat.VERSION)) }
         }
         val method = index.addFunction("register", builtins.unitType)
         method.overriddenSymbols = listOf(register.symbol)

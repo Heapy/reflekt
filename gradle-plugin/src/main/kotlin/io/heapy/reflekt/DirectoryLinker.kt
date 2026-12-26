@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
 import java.io.File
 import java.security.MessageDigest
 import org.objectweb.asm.*
@@ -18,17 +19,20 @@ private class Source(file: File) {
         val reader = ClassReader(file.readBytes())
         provider = reader.className
         var metadata: String? = null
+        var format: Int? = null
         reader.accept(object : ClassVisitor(ASM9) {
             override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {
-                if (descriptor != "Lio/heapy/reflekt/ReflektNames;") return null
+                if (descriptor != "L${IndexFormat.METADATA.replace('.', '/')};") return null
                 return object : AnnotationVisitor(ASM9) {
                     override fun visit(name: String?, value: Any) {
                         if (name == "names") metadata = value as String
+                        if (name == "format") format = value as Int
                     }
                 }
             }
         }, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-        names = requireNotNull(metadata) { "Missing ReflektNames on $provider. Recompile the source set." }
+        require(format == IndexFormat.VERSION) { IndexFormat.mismatch(provider, format) }
+        names = requireNotNull(metadata) { "Missing names on $provider. Recompile the source set." }
             .lines().filter(String::isNotEmpty)
     }
 }
@@ -77,6 +81,10 @@ private fun directory(name: String, files: List<Source>): ByteArray {
         visitLdcInsn(files.size)
         visitMethodInsn(INVOKESPECIAL, DIRECTORY, "<init>", "(I)V", false)
         visitInsn(RETURN)
+    }
+    method(IndexFormat.METHOD, "()I") {
+        visitLdcInsn(IndexFormat.VERSION)
+        visitInsn(IRETURN)
     }
     method("file", "(Ljava/lang/String;)I") {
         val byHash = files.flatMapIndexed { i, file -> file.names.map { it to i } }
