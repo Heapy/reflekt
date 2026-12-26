@@ -30,6 +30,14 @@ class CallableCacheTest {
             }
         }
         val index = Lookup(listOf(provider))
+        val first = references.first()
+        val target = assertNotNull(index.resolveCallable(first))
+        assertSame<Any?>(target, index.calls[first], "A canonical handle must populate the identity cache")
+        val duplicate = reference(0)
+        assertSame(target, index.resolveCallable(duplicate))
+        assertNull(index.calls[duplicate])
+        assertSame<Any?>(target, index.calls[first], "An equal noncanonical handle cannot displace the cached handle")
+
         val workers = Executors.newFixedThreadPool(16)
         val ready = CountDownLatch(1)
         try {

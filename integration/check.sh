@@ -4,19 +4,18 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
-mkdir -p "$folder"
-tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
+python3 integration/sync_consumer.py "$folder"
 file=$folder/app/src/main/kotlin/Added.kt
 library=$folder/lib/src/main/kotlin/Extra.kt
 trap 'rm -f "$file" "$library"' EXIT
 run() {
-    ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --console=plain "$@" :app:run > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+    ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain "$@" :app:run > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
     grep -Fx "handlers=$expected" "$folder/output.log"
     grep -Fxq "payload=$payload" "$folder/output.log" || { cat "$folder/output.log"; exit 1; }
 }
 payload=null
 expected=local,remote
-./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Runtime without ClassValue OK" "$folder/output.log"
 grep -F "Loader isolation OK" "$folder/output.log"
 grep -F "Kotlin main OK" "$folder/output.log"
@@ -105,7 +104,9 @@ grep -q 'indexedSingleMember:' "$folder/lookup.txt"
 grep -q 'indexedSingleConstructor:' "$folder/lookup.txt"
 grep -q 'indexedMemberTarget:' "$folder/lookup.txt"
 grep -q 'indexedConstructorTarget:' "$folder/lookup.txt"
-if sed -n '/ literalMember();/,/ dynamicMember(/p' "$folder/lookup.txt" | grep -Eq 'listOf:|iterator:|indexedSingleMember:'; then
+sed -n '/ literalMember();/,/ dynamicMember(/p' "$folder/lookup.txt" > "$folder/literal.txt"
+grep -q ' literalMember();' "$folder/literal.txt"
+if grep -Eq 'listOf:|iterator:|indexedSingleMember:' "$folder/literal.txt"; then
     echo "Expected a unique literal member to lower to its reference" >&2
     exit 1
 fi
@@ -130,12 +131,15 @@ javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$fo
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
 integration/mixed.sh "$version"
 integration/dependency-update.sh "$version"
-integration/compare.sh "$version"
+integration/query-history.sh "$version"
 integration/modes.sh "$version"
 if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then
     echo "The compiler accepted an incompatible index format" >&2
     exit 1
 fi
 grep -F 'Reflekt index format mismatch' "$folder/format.log" | grep -F 'found -1'
-integration/lite.sh "$version"
+# Simulate a previous checkout. The standalone pass check must refresh both oracles and drop removed sources.
+echo 'stale Full results' > "$folder/oracle.txt"
+echo 'stale Lite results' > "$folder/lite-false.txt"
+echo 'package cases; val stale = removedFunction()' > "$folder/scenarios/Removed.kt"
 integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION COMPACT_METADATA SHARED_REFERENCES

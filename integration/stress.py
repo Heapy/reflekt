@@ -1,5 +1,6 @@
 """Verify JVM classfile limits and incremental replacement of large generated indexes."""
 import argparse
+import re
 import subprocess
 from zipfile import ZipFile
 
@@ -62,6 +63,14 @@ def check(case, count):
     check(grid.constructors.single().call() is Grid)"""
 
 
+def verify_incremental(report, cases):
+    # Table.kt is a large, unchanged control. Rebuilding every provider would also pass the JAR checks.
+    expected = {"Main.kt", *(f"{case.capitalize()}.kt" for case in cases if case != "table")}
+    files = set(re.findall(r"^    stress/src/main/kotlin/(\S+\.kt) <- ", report, re.MULTILINE))
+    if "Incremental compilation completed" not in report or files != expected:
+        raise RuntimeError(f"Expected incremental edit of {sorted(expected)}, got {sorted(files)}\n{report[-4096:]}")
+
+
 def run(version, cases):
     with consumer("limits-") as project:
         with (project / "settings.gradle.kts").open("a") as script:
@@ -83,15 +92,23 @@ application {
 """)
         command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
                    "-Pkotlin.incremental=true", f"-Pcompiler={version}"]
+        reports = project / "build/reports/kotlin-build"
         for small in (False, True):
-            checks = []
+            # Main.kt must change even for a standalone --cases table run.
+            stage = "replacement" if small else "original"
+            checks = [f'    println("Checking {stage} providers")']
             for case in cases:
                 count = 1 if small else {"nested": 2000, "generic": 100}.get(case, 600)
                 (folder / f"{case.capitalize()}.kt").write_text(PREFIX + source(case, count) + "\n")
                 checks.append(check(case, count))
             (folder / "Main.kt").write_text(PREFIX + "import io.heapy.reflekt.Reflekt\n\nfun main() {\n" +
                                             "\n".join(checks) + "\n}\n")
+            for old in reports.glob("*.txt"):
+                old.unlink()
             subprocess.run([*command, ":stress:jar", ":stress:run"], check=True)
+            if small:
+                report, = reports.glob("*.txt")
+                verify_incremental(report.read_text(), cases)
             with ZipFile(module / "build/libs/stress.jar") as jar:
                 providers = {name for name in jar.namelist() if name.startswith("stress/ReflektIndex_")
                              and "$" not in name}

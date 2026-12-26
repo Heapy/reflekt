@@ -4,8 +4,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
-mkdir -p "$folder"
-tar -C integration --exclude=build --exclude=.gradle --exclude=.kotlin -cf - . | tar -C "$folder" -xf -
+python3 integration/sync_consumer.py "$folder"
 python3 integration/generate.py "$folder"
 for module in oracle probe; do
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" > "$folder/$module.log" 2>&1 ||
@@ -32,7 +31,9 @@ if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$fold
     echo "Unexpected reflection in generated program" >&2
     exit 1
 fi
-if grep -aFl "access\$clone" "$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class; then
+providers=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
+test -f "${providers[0]}" || { echo 'Missing generated providers' >&2; exit 1; }
+if grep -aFl "access\$clone" "${providers[@]}"; then
     echo "The JDK cannot host generated accessors for Enum.clone" >&2
     exit 1
 fi

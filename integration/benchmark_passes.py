@@ -3,6 +3,7 @@ import argparse
 from contextlib import ExitStack
 import json
 import os
+from pathlib import Path
 import random
 from statistics import median
 from zipfile import ZipFile
@@ -34,21 +35,26 @@ def operations(disabled):
 
 def verify_code(disabled, text, providers):
     """Reject controls in which the compiled workload did not take the intended path."""
+    if disabled not in {CONTROL, "all", *PASSES}:
+        raise ValueError(f"Unknown optimization {disabled}")
     _, separator, literals = text.partition("class perf.LiteralsKt")
     if not separator or not providers:
         raise ValueError(f"{disabled} missing test inputs")
-    fused = disabled != "MEMBER_LOOKUP_FUSION"
-    direct = fused and disabled != "DIRECT_INVOCATION"
+    off = set(PASSES) if disabled == "all" else {disabled}
+    fused = "MEMBER_LOOKUP_FUSION" not in off
+    direct = fused and "DIRECT_INVOCATION" not in off
+    compact = "COMPACT_METADATA" not in off
+    shared = "SHARED_REFERENCES" not in off
     checks = [
         ("indexedSingleMember:", text, fused),
         ("indexedMemberTarget:", text, direct),
         ("indexedSingleConstructor:", text, fused),
         ("indexedConstructorTarget:", text, direct),
-        ("indexedClassFlag:", literals, disabled == "CONSTANT_FOLDING"),
-        ("indexedClassValue:", literals, disabled == "QUERY_SPECIALIZATION"),
-        (b"sharedFunction", providers, disabled != "SHARED_REFERENCES"),
-        (b"addPlain", providers, disabled != "COMPACT_METADATA"),
-        (b"addShared", providers, disabled not in {"SHARED_REFERENCES", "COMPACT_METADATA"}),
+        ("indexedClassFlag:", literals, "CONSTANT_FOLDING" in off),
+        ("indexedClassValue:", literals, "QUERY_SPECIALIZATION" in off),
+        (b"sharedFunction", providers, shared),
+        (b"addPlain", providers, compact),
+        (b"addShared", providers, compact and shared),
     ]
     for token, code, present in checks:
         if (token in code) != present:
@@ -128,8 +134,18 @@ def summary(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=PROFILES, default="standard")
-    profile = parser.parse_args().profile
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--profile", choices=PROFILES, default="standard")
+    mode.add_argument("--verify-consumer", nargs=2, metavar=("PROJECT", "DISABLED"),
+                      help="Check integration bytecode without running benchmarks")
+    args = parser.parse_args()
+    if args.verify_consumer:
+        project, disabled = args.verify_consumer
+        classes = Path(project) / "app/build/classes/kotlin/main/demo"
+        providers = b"".join(p.read_bytes() for p in classes.glob("ReflektIndex_*.class"))
+        verify_code(disabled, (Path(project) / f"no-{disabled}.txt").read_text(), providers)
+        return
+    profile = args.profile
     report = dict(**inputs(), profile=profile, settings=PROFILES[profile], artifacts={}, results=[])
     with ExitStack() as stack:
         projects = {key: stack.enter_context(consumer("opt-")) for key in (CONTROL, *PASSES)}
