@@ -31,8 +31,8 @@ private open class CheckedProperty(
 ) : KProperty1<Any?, Any?>, KCallable<Any?> by target, AccessControlled {
     override val grant = Grant()
     val reader = CheckedFunction(target, grant)
-    override val isConst get() = "const" in target.flags
-    override val isLateinit get() = "lateinit" in target.flags
+    override val isConst get() = target.flags.isConst
+    override val isLateinit get() = target.flags.isLateinit
     override fun invoke(receiver: Any?) = get(receiver)
     override fun get(receiver: Any?) = reader.call(receiver)
     override fun call(vararg args: Any?) = reader.call(*args)

@@ -19,7 +19,7 @@ import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import java.security.MessageDigest
-import io.heapy.reflekt.Modifiers
+import io.heapy.reflekt.ClassModifiers
 
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
@@ -116,20 +116,15 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
                 +irCall(addType).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
-                    arguments[2] = irString(when {
-                        type.kind == ClassKind.CLASS && type.modality == Modality.ABSTRACT -> "ABSTRACT"
-                        type.modality == Modality.SEALED && type.kind == ClassKind.CLASS -> "SEALED"
-                        else -> type.kind.name
-                    })
-                    arguments[3] = irString(type.annotationNames())
-                    arguments[4] = irString(ancestors(type, file))
-                    arguments[5] = if (type.kind == ClassKind.OBJECT) {
+                    arguments[2] = irString(type.annotationNames())
+                    arguments[3] = irString(ancestors(type, file))
+                    arguments[4] = if (type.kind == ClassKind.OBJECT) {
                         objectSupplier(type, method)
-                    } else irNull(addType.parameters[5].type)
-                    arguments[6] = irInt(type.modifiers())
+                    } else irNull(addType.parameters[4].type)
+                    arguments[5] = irInt(type.modifiers())
                     val constructors = details.constructors(this@irBlockBody, method, type)
-                    arguments[7] = constructors ?: irNull(addType.parameters[7].type)
-                    arguments[8] = details.generate(this@irBlockBody, method, type, constructors != null)
+                    arguments[6] = constructors ?: irNull(addType.parameters[6].type)
+                    arguments[7] = details.generate(this@irBlockBody, method, type, constructors != null)
                 }
             }
             for (property in properties) {
@@ -158,16 +153,22 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
 
     private fun IrClass.modifiers(): Int {
         var flags = when (modality) {
-            Modality.ABSTRACT -> Modifiers.ABSTRACT
-            Modality.SEALED -> Modifiers.SEALED
-            Modality.FINAL -> Modifiers.FINAL
-            Modality.OPEN -> Modifiers.OPEN
+            Modality.ABSTRACT -> ClassModifiers.ABSTRACT
+            Modality.SEALED -> ClassModifiers.SEALED
+            Modality.FINAL -> ClassModifiers.FINAL
+            Modality.OPEN -> ClassModifiers.OPEN
         }
-        if (isData) flags = flags or Modifiers.DATA
-        if (isCompanion) flags = flags or Modifiers.COMPANION
-        if (isFun) flags = flags or Modifiers.FUN
-        if (isInner) flags = flags or Modifiers.INNER
-        if (isValue) flags = flags or Modifiers.VALUE
+        flags = flags or when (kind) {
+            ClassKind.CLASS -> if (modality == Modality.ABSTRACT || modality == Modality.SEALED) 0 else ClassModifiers.CONCRETE
+            ClassKind.OBJECT -> ClassModifiers.OBJECT
+            ClassKind.ENUM_CLASS -> ClassModifiers.ENUM
+            else -> 0
+        }
+        if (isData) flags = flags or ClassModifiers.DATA
+        if (isCompanion) flags = flags or ClassModifiers.COMPANION
+        if (isFun) flags = flags or ClassModifiers.FUN
+        if (isInner) flags = flags or ClassModifiers.INNER
+        if (isValue) flags = flags or ClassModifiers.VALUE
         return flags
     }
 

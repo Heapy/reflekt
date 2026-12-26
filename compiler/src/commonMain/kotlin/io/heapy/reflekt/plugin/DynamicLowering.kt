@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin
 
-import io.heapy.reflekt.Modifiers
+import io.heapy.reflekt.ClassModifiers
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
@@ -15,9 +15,9 @@ import org.jetbrains.kotlin.name.Name
 
 internal class DynamicLowering(private val plugin: IrPluginContext) {
     private val modifiers = mapOf(
-        "isData" to Modifiers.DATA, "isInner" to Modifiers.INNER, "isValue" to Modifiers.VALUE,
-        "isCompanion" to Modifiers.COMPANION, "isOpen" to Modifiers.OPEN, "isFinal" to Modifiers.FINAL,
-        "isSealed" to Modifiers.SEALED, "isAbstract" to Modifiers.ABSTRACT, "isFun" to Modifiers.FUN,
+        "isData" to ClassModifiers.DATA, "isInner" to ClassModifiers.INNER, "isValue" to ClassModifiers.VALUE,
+        "isCompanion" to ClassModifiers.COMPANION, "isOpen" to ClassModifiers.OPEN, "isFinal" to ClassModifiers.FINAL,
+        "isSealed" to ClassModifiers.SEALED, "isAbstract" to ClassModifiers.ABSTRACT, "isFun" to ClassModifiers.FUN,
     )
     private val operations = Members.operations + modifiers.keys +
         setOf("visibility", "objectInstance", "createInstance", "staticFunctions", "staticProperties")

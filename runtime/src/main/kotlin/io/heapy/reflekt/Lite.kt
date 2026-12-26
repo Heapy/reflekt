@@ -115,15 +115,15 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName
     override val visibility get() = LiteVisibility.PUBLIC
-    override val isFinal get() = entry.has(Modifiers.FINAL)
-    override val isOpen get() = entry.has(Modifiers.OPEN)
-    override val isAbstract get() = entry.has(Modifiers.ABSTRACT)
-    override val isSealed get() = entry.has(Modifiers.SEALED)
-    override val isData get() = entry.has(Modifiers.DATA)
-    override val isInner get() = entry.has(Modifiers.INNER)
-    override val isCompanion get() = entry.has(Modifiers.COMPANION)
-    override val isFun get() = entry.has(Modifiers.FUN)
-    override val isValue get() = entry.has(Modifiers.VALUE)
+    override val isFinal get() = entry.has(ClassModifiers.FINAL)
+    override val isOpen get() = entry.has(ClassModifiers.OPEN)
+    override val isAbstract get() = entry.has(ClassModifiers.ABSTRACT)
+    override val isSealed get() = entry.has(ClassModifiers.SEALED)
+    override val isData get() = entry.has(ClassModifiers.DATA)
+    override val isInner get() = entry.has(ClassModifiers.INNER)
+    override val isCompanion get() = entry.has(ClassModifiers.COMPANION)
+    override val isFun get() = entry.has(ClassModifiers.FUN)
+    override val isValue get() = entry.has(ClassModifiers.VALUE)
     override val typeParameters get() = (details.values["typeParameters"] as? List<KTypeParameter>)
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
     override val supertypes get() = (details.values["supertypes"] as? List<KType>)?.map(::TypeAdapter) ?: native.supertypes

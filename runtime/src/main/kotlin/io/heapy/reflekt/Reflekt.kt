@@ -92,17 +92,17 @@ fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KCla
 @Suppress("UNCHECKED_CAST")
 open class ReflektClass<T : Any> internal constructor(val kClass: KClass<T>) : KAnnotatedElement {
     internal val entry = catalog.types.getValue(kClass)
-    private fun has(flag: Int) = entry.modifiers and flag != 0
+    private fun has(flag: Int) = entry.has(flag)
 
-    val isData get() = has(Modifiers.DATA)
-    val isInner get() = has(Modifiers.INNER)
-    val isValue get() = has(Modifiers.VALUE)
-    val isCompanion get() = has(Modifiers.COMPANION)
-    val isOpen get() = has(Modifiers.OPEN)
-    val isFinal get() = has(Modifiers.FINAL)
-    val isSealed get() = has(Modifiers.SEALED)
-    val isAbstract get() = has(Modifiers.ABSTRACT)
-    val isFun get() = has(Modifiers.FUN)
+    val isData get() = has(ClassModifiers.DATA)
+    val isInner get() = has(ClassModifiers.INNER)
+    val isValue get() = has(ClassModifiers.VALUE)
+    val isCompanion get() = has(ClassModifiers.COMPANION)
+    val isOpen get() = has(ClassModifiers.OPEN)
+    val isFinal get() = has(ClassModifiers.FINAL)
+    val isSealed get() = has(ClassModifiers.SEALED)
+    val isAbstract get() = has(ClassModifiers.ABSTRACT)
+    val isFun get() = has(ClassModifiers.FUN)
     val visibility get() = KVisibility.PUBLIC
     val simpleName get() = kClass.simpleName
     val qualifiedName get() = kClass.qualifiedName
@@ -149,7 +149,7 @@ class ObjectQuery<T : Any> @PublishedApi internal constructor(
     inline fun <reified Q : T> withAnnotations(vararg names: KClass<out Annotation>) =
         ObjectQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types))
 
-    fun toList() = matching<T>(types, constraints, annotations, "OBJECT").map(::ReflektObject)
+    fun toList() = matching<T>(types, constraints, annotations, ClassModifiers.OBJECT).map(::ReflektObject)
     fun toSet() = toList().toSet()
 }
 
@@ -174,7 +174,7 @@ class ClassQuery<T : Any> @PublishedApi internal constructor(
     inline fun <reified Q : T> withAnnotations(vararg names: KClass<out Annotation>) =
         ClassQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types)) { @Suppress("UNCHECKED_CAST") selection(it as ReflektClass<T>) }
 
-    fun toList() = matching<T>(types, constraints, annotations, "CLASS").map(::ReflektClass).filter(selection)
+    fun toList() = matching<T>(types, constraints, annotations, ClassModifiers.CONCRETE).map(::ReflektClass).filter(selection)
     fun toSet() = toList().toSet()
 
     inline fun <reified F : Function<*>> constructors(): List<F> =
@@ -186,11 +186,11 @@ private fun <T : Any> matching(
     types: List<KClass<*>>,
     constraints: List<List<KClass<*>>>,
     annotations: List<KClass<out Annotation>>,
-    kind: String,
+    kind: Int,
 ): List<KClass<T>> {
     val candidates = types.flatMap { catalog.subtypes[it.qualifiedName].orEmpty() }
     return candidates.asSequence().filter { entry ->
-        entry.kind == kind && entry.annotations.matches(annotations) &&
+        entry.has(kind) && entry.annotations.matches(annotations) &&
             constraints.all { group -> group.isEmpty() || group.any { it.qualifiedName in entry.ancestors } }
     }.map { it.type as KClass<T> }.distinct().toList()
 }
@@ -203,7 +203,7 @@ private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: 
     val details = entry?.constructorDetails
     if (details != null && "completeConstructors" in details.values) {
         return details.functions.values.mapNotNull { fn ->
-            if ("constructor" in fn.flags && fn.visibility == KVisibility.PUBLIC && fn.signature.matchesSignature(signature))
+            if (fn.flags.isConstructor && fn.visibility == KVisibility.PUBLIC && fn.signature.matchesSignature(signature))
                 fn.reference as KFunction<*> else null
         }
     }

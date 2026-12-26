@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.plugin.analysis.modifierBits
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.*
@@ -194,25 +195,7 @@ internal class DetailGenerator(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
         generic: GenericTokens? = null,
     ): Boolean {
-        val flags = buildList {
-            add(target.visibility.name.uppercase())
-            if (target is IrConstructor) {
-                add("constructor")
-                if (target.isPrimary) add("primary")
-            }
-            if (target is IrSimpleFunction) {
-                add(target.modality.name)
-                if (!target.isFakeOverride) add("declared")
-                if (target.isOperator) add("operator")
-                if (target.isInfix) add("infix")
-                if (target.isExternal) add("external")
-            } else add("FINAL")
-            if (target.isInline) add("inline")
-            if (property?.isLateinit == true) add("lateinit")
-            if (property?.isConst == true) add("const")
-            if (property?.setter == target) add("setter")
-            if (target.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) add("extension")
-        }
+        val flags = target.modifierBits(property)
         val inheritedAny = target is IrSimpleFunction && target.isFakeOverride &&
             target.overriddenSymbols.singleOrNull()?.owner?.parentClassOrNull?.symbol == builtins.anyClass &&
             target.name.asString() in setOf("equals", "hashCode", "toString") && target.annotations.isEmpty()
@@ -237,7 +220,7 @@ internal class DetailGenerator(
                 arguments[0] = irGet(sink)
                 arguments[1] = irString(target.name.asString())
                 arguments[2] = signature
-                arguments[3] = irString(flags.joinToString(" "))
+                arguments[3] = irInt(flags)
             }
         } else {
             val annotations = members.annotations(this, parent, property ?: target)
@@ -246,25 +229,18 @@ internal class DetailGenerator(
                 arguments[0] = irGet(sink)
                 arguments[1] = if (function == null) requireNotNull(reference) else irGet(function)
                 arguments[2] = signature
-                arguments[3] = irString(flags.joinToString(" "))
+                arguments[3] = irInt(flags)
                 arguments[4] = annotations ?: irNull()
                 arguments[5] = invoke
             }
         }
         for (p in target.parameters) {
-            val kind = when (p.kind) {
-                IrParameterKind.DispatchReceiver -> "INSTANCE"
-                IrParameterKind.ExtensionReceiver -> "EXTENSION_RECEIVER"
-                else -> "VALUE"
-            }
             val metadata = members.annotations(this, parent, p)
             +irCall(parameter).apply {
                 arguments[0] = irGet(sink)
-                arguments[1] = if (kind == "VALUE" && !p.name.isSpecial) irString(p.name.asString()) else irNull()
-                arguments[2] = irString(kind)
-                arguments[3] = irBoolean(p.hasDefaultValue())
-                arguments[4] = irBoolean(p.varargElementType != null)
-                arguments[5] = metadata ?: irNull()
+                arguments[1] = if (p.kind == IrParameterKind.Regular && !p.name.isSpecial) irString(p.name.asString()) else irNull()
+                arguments[2] = irInt(p.modifierBits())
+                arguments[3] = metadata ?: irNull()
             }
         }
         if (property?.isDelegated == true && property.getter == target) {

@@ -15,7 +15,7 @@ class DirectoryTest {
         override fun provider(index: Int) = object : ReflektIndex {
             override fun register(sink: IndexSink) {
                 reads += index
-                sink.addType(models[index], "CLASS", "", "", null, 0, null) {}
+                sink.addType(models[index], "", "", null, ClassModifiers.CONCRETE, null) {}
             }
         }
     }

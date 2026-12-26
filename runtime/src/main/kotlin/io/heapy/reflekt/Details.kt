@@ -20,7 +20,7 @@ class Details internal constructor() {
     internal val byName by lazy {
         if ("completeFunctions" !in values || "completeProperties" !in values) emptyMap()
         else uniqueNames(functions.values, { it.name }) { fn ->
-            if ("constructor" in fn.flags || hasAccessGrant(expose(fn.reference))) null else fn
+            if (fn.flags.isConstructor || hasAccessGrant(expose(fn.reference))) null else fn
         }
     }
 
@@ -30,7 +30,7 @@ class Details internal constructor() {
     fun put(name: String, value: Any?) {
         values[name] = value
         if (name == "completeConstructors") {
-            val only = functions.values.singleOrNull { "constructor" in it.flags }
+            val only = functions.values.singleOrNull { it.flags.isConstructor }
             if (only?.visibility == KVisibility.PUBLIC) singleConstructor = only
         }
     }
@@ -66,34 +66,35 @@ class Details internal constructor() {
         if (type == null) KTypeProjection.STAR else KTypeProjection(KVariance.valueOf(variance), type)
 
     fun add(
-        reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,
+        reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
         invoke: (Arguments) -> Any?,
     ) {
-        val function = GeneratedFunction(reference, signature, flags.split(' ').toSet(), annotations, methodParameters.toList(), invoke)
+        val function = GeneratedFunction(reference, signature, FunctionModifiers(flags), annotations, methodParameters.toList(), invoke)
         methodParameters.clear()
-        (if ("setter" in function.flags) setters else functions)[reference] = function
-        if ("primary" in function.flags) values["primaryConstructor"] = reference
+        (if (function.flags.isSetter) setters else functions)[reference] = function
+        if (function.flags.isPrimary) values["primaryConstructor"] = reference
         last = function
     }
 
     @Suppress("UNCHECKED_CAST")
     fun addSuspend(
-        reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,
+        reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
         invoke: suspend (Arguments) -> Any?,
     ) {
-        add(reference, signature, "$flags suspend", annotations) { args ->
+        add(reference, signature, flags, annotations) { args ->
             invoke.startCoroutineUninterceptedOrReturn(args, args.last() as Continuation<Any?>)
         }
     }
 
-    fun addAnyMethod(name: String, signature: KType, flags: String) = inherited(name, signature, flags)
+    fun addAnyMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)
 
     fun delegate(read: (Arguments) -> Any?) { last.delegate = read }
 
     private lateinit var last: GeneratedFunction
 
-    fun parameter(name: String?, kind: String, optional: Boolean, vararg: Boolean, annotations: List<Annotation>?) {
-        last.parameter(name, KParameter.Kind.valueOf(kind), optional, vararg, annotations)
+    fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
+        val data = ParameterModifiers(flags)
+        last.parameter(name, data.kind, data.isOptional, data.isVararg, annotations)
     }
 }
 
@@ -114,7 +115,7 @@ private class Parameter(
 
 internal class GeneratedFunction(
     val reference: KCallable<*>, val signature: KType,
-    val flags: Set<String>, private val metadata: List<Annotation>?,
+    val flags: FunctionModifiers, private val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
 ) : KFunction<Any?> {
     var delegate: ((Arguments) -> Any?)? = null
@@ -131,15 +132,15 @@ internal class GeneratedFunction(
     override val parameters: List<KParameter> get() = inputs
     override val annotations get() = metadata ?: reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
-    override val visibility = KVisibility.entries.first { it.name in flags }
-    override val isFinal get() = "FINAL" in flags
-    override val isOpen get() = "OPEN" in flags
-    override val isAbstract get() = "ABSTRACT" in flags
-    override val isInline get() = "inline" in flags
-    override val isOperator get() = "operator" in flags
-    override val isInfix get() = "infix" in flags
-    override val isExternal get() = "external" in flags
-    override val isSuspend = "suspend" in flags
+    override val visibility = flags.visibility
+    override val isFinal get() = flags.isFinal
+    override val isOpen get() = flags.isOpen
+    override val isAbstract get() = flags.isAbstract
+    override val isInline get() = flags.isInline
+    override val isOperator get() = flags.isOperator
+    override val isInfix get() = flags.isInfix
+    override val isExternal get() = flags.isExternal
+    override val isSuspend = flags.isSuspend
 
     override fun call(vararg args: Any?): Any? {
         val count = inputs.size + if (isSuspend) 1 else 0
@@ -257,10 +258,10 @@ fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T
 }
 
 fun indexedIsLateinit(property: KProperty<*>) =
-    (property.lookup() as? GeneratedFunction)?.let { "lateinit" in it.flags } ?: property.isLateinit
+    (property.lookup() as? GeneratedFunction)?.let { it.flags.isLateinit } ?: property.isLateinit
 
 fun indexedIsConst(property: KProperty<*>) =
-    (property.lookup() as? GeneratedFunction)?.let { "const" in it.flags } ?: property.isConst
+    (property.lookup() as? GeneratedFunction)?.let { it.flags.isConst } ?: property.isConst
 
 @Suppress("UNCHECKED_CAST")
 fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {

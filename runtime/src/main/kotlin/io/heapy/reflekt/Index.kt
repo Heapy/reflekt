@@ -11,7 +11,7 @@ interface ReflektIndex {
 
 interface IndexSink {
     fun addType(
-        type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?,
+        type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
         modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
     )
     fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
@@ -34,11 +34,11 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     }
 
     override fun addType(
-        type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?,
+        type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
         modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
     ) {
-        add(TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
-            instance, modifiers, constructors, details))
+        add(TypeEntry(type, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
+            instance, ClassModifiers(modifiers), constructors, details))
     }
 
     private fun add(entry: TypeEntry) {
@@ -78,11 +78,10 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
 
 internal class TypeEntry(
     val type: KClass<*>,
-    val kind: String,
     val annotations: List<String>,
     val ancestors: List<String>,
     val instance: (() -> Any)?,
-    val modifiers: Int,
+    val modifiers: ClassModifiers,
     constructors: ((Details) -> Unit)?,
     initialize: (Details) -> Unit,
 ) {
@@ -90,7 +89,7 @@ internal class TypeEntry(
     private val separateConstructors = constructors?.let { load -> lazy { Details().also(load) } }
     val constructorDetails get() = separateConstructors?.value ?: details
     val details by lazy { Details().also(initialize) }
-    fun has(flag: Int) = modifiers and flag != 0
+    fun has(flag: Int) = modifiers.has(flag)
 }
 
 internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {

@@ -21,7 +21,7 @@ private class ToString(private val owner: Class<*>) :
     override fun invoke(receiver: Any) = owner.cast(receiver).toString()
 }
 
-internal fun Details.inherited(name: String, signature: KType, flags: String) {
+internal fun Details.inherited(name: String, signature: KType, flags: Int) {
     val owner = (signature.arguments.first().type!!.classifier as KClass<*>).java
     when (name) {
         "equals" -> {

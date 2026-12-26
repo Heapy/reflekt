@@ -34,15 +34,15 @@ fun indexedConstructorTarget(type: KClass<*>): KCallable<*> =
     lookup.entry(type)?.constructorDetails?.singleConstructor ?: indexedCallable(indexedConstructors(type).single())
 
 fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = lookup.entry(type)?.has(flag) ?: when (flag) {
-    Modifiers.FINAL -> type.isFinal
-    Modifiers.OPEN -> type.isOpen
-    Modifiers.ABSTRACT -> type.isAbstract
-    Modifiers.SEALED -> type.isSealed
-    Modifiers.INNER -> type.isInner
-    Modifiers.COMPANION -> type.isCompanion
-    Modifiers.DATA -> type.isData
-    Modifiers.FUN -> type.isFun
-    Modifiers.VALUE -> type.isValue
+    ClassModifiers.FINAL -> type.isFinal
+    ClassModifiers.OPEN -> type.isOpen
+    ClassModifiers.ABSTRACT -> type.isAbstract
+    ClassModifiers.SEALED -> type.isSealed
+    ClassModifiers.INNER -> type.isInner
+    ClassModifiers.COMPANION -> type.isCompanion
+    ClassModifiers.DATA -> type.isData
+    ClassModifiers.FUN -> type.isFun
+    ClassModifiers.VALUE -> type.isValue
     else -> error("Unknown class flag $flag")
 }
 
@@ -52,15 +52,15 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
     if (entry != null) {
         when (operation) {
             "staticFunctions", "staticProperties" -> return emptyList<Nothing>()
-            "isData" -> return entry.has(Modifiers.DATA)
-            "isInner" -> return entry.has(Modifiers.INNER)
-            "isValue" -> return entry.has(Modifiers.VALUE)
-            "isCompanion" -> return entry.has(Modifiers.COMPANION)
-            "isOpen" -> return entry.has(Modifiers.OPEN)
-            "isFinal" -> return entry.has(Modifiers.FINAL)
-            "isSealed" -> return entry.has(Modifiers.SEALED)
-            "isAbstract" -> return entry.has(Modifiers.ABSTRACT)
-            "isFun" -> return entry.has(Modifiers.FUN)
+            "isData" -> return entry.has(ClassModifiers.DATA)
+            "isInner" -> return entry.has(ClassModifiers.INNER)
+            "isValue" -> return entry.has(ClassModifiers.VALUE)
+            "isCompanion" -> return entry.has(ClassModifiers.COMPANION)
+            "isOpen" -> return entry.has(ClassModifiers.OPEN)
+            "isFinal" -> return entry.has(ClassModifiers.FINAL)
+            "isSealed" -> return entry.has(ClassModifiers.SEALED)
+            "isAbstract" -> return entry.has(ClassModifiers.ABSTRACT)
+            "isFun" -> return entry.has(ClassModifiers.FUN)
             "visibility" -> return KVisibility.PUBLIC
             "objectInstance" -> return entry.instance?.invoke()
             "companionObjectInstance" -> {
@@ -84,7 +84,7 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
             return if (value is KCallable<*>) details.expose(value) else value
         }
         if (operation == "constructors" && "completeConstructors" in details.values) {
-            return details.select(operation) { _, fn -> "constructor" in fn.flags }
+            return details.select(operation) { _, fn -> fn.flags.isConstructor }
         }
         val complete = when {
             operation == "members" || operation == "declaredMembers" ->
@@ -97,10 +97,10 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
             val declared = operation.startsWith("declared")
             val extension = operation.contains("Extension")
             return details.select(operation) { ref, fn ->
-                "constructor" !in fn.flags && (!declared || "declared" in fn.flags) && when {
+                !fn.flags.isConstructor && (!declared || fn.flags.isDeclared) && when {
                     operation == "members" || operation == "declaredMembers" -> true
                     operation == "functions" || operation == "declaredFunctions" -> ref is KFunction<*>
-                    ("extension" in fn.flags) != extension -> false
+                    (fn.flags.isExtension) != extension -> false
                     operation.endsWith("Properties") -> ref is KProperty<*>
                     operation.endsWith("Functions") -> ref is KFunction<*>
                     else -> return platformClassValue(type, operation)
