@@ -28,7 +28,7 @@ for jar in (module / "build/libs").glob("*.jar"):
     print(jar.name, jar.stat().st_size, "bytes")
 classpath = (module / "build/classpath.txt").read_text()
 java = ["java", "-Xmx384m", "-cp", classpath]
-for case in ("direct", "java", "kotlin", "lite", "typed", "adapter"):
+for case in ("direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"):
     times = []
     for _ in range(1 if smoke else 9):
         start = time.perf_counter()

@@ -18,6 +18,7 @@ public class Construct {
     private KFunction<Target> kotlinReflect;
     private KFunction<Target> generated;
     private kotlinx.reflect.lite.KFunction<Target> lite;
+    private kotlinx.reflect.lite.KFunction<Target> liteAdapter;
     private Function1<Integer, Target> factory;
 
     @Setup
@@ -25,9 +26,10 @@ public class Construct {
         java = Target.class.getConstructor(int.class);
         kotlinReflect = kotlin.jvm.JvmClassMappingKt.getKotlinClass(Target.class).getConstructors().iterator().next();
         lite = kotlinx.reflect.lite.jvm.JvmClassMappingKt.getLiteKClass(Target.class).getConstructors().iterator().next();
+        liteAdapter = TargetKt.liteAdapter();
         generated = TargetKt.adapter();
         factory = TargetKt.factory();
-        for (var result : new Target[]{direct(), javaReflection(), kotlinReflection(), reflectLite(), adapter(), typed()}) {
+        for (var result : new Target[]{direct(), javaReflection(), kotlinReflection(), reflectLite(), indexedLite(), adapter(), typed()}) {
             if (result.getNumber() != input) throw new AssertionError();
         }
     }
@@ -36,6 +38,7 @@ public class Construct {
     @Benchmark public Target javaReflection() throws Exception { return java.newInstance(input); }
     @Benchmark public Target kotlinReflection() { return kotlinReflect.call(input); }
     @Benchmark public Target reflectLite() { return lite.call(input); }
+    @Benchmark public Target indexedLite() { return liteAdapter.call(input); }
     @Benchmark public Target adapter() { return generated.call(input); }
     @Benchmark public Target typed() { return factory.invoke(input); }
 }
