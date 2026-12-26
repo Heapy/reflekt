@@ -20,6 +20,12 @@ Apply `io.heapy.reflekt` to each indexed JVM module and rebuild all contributors
 
 Libraries implement the newest supported `KCallable` interface at compile time. Their published stdlib requirement is the oldest supported version. Test the actual consumer classpath on both DevKit targets. In particular, Kotlin 2.4 lacks `KCallable.container`, so Lite resolves owners from indexed references.
 
+## Enforcing boundaries
+
+Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural checks included in `build`. The [dependency rules](../gradle/architecture.gradle.kts) check production project edges, resolved library classpaths and references in packaged bytecode. The compiler shares source contracts. Only DevKit tests use published adapters. After reviewing an intentional public signature change, run `./gradlew updateKotlinAbi` separately and commit the API diff.
+
+[Detekt](../gradle/detekt.yml) limits branching in a handler (cyclomatic 15, cognitive 22) while allowing flat dispatch tables. Keep nested IR builders within five levels, methods within 75 lines and individual classes within 375 lines. Extract a decision or a stage when a limit is reached. Inspect `build/reports/detekt/results.sarif` for violations.
+
 ## Registry lifetime
 
 Typed operations follow the declaring class loader. Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A class owns its registry through `ClassValue`. Only weak registry references cross the loader boundary. A closed application installs one fixed registry before its first lookup. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) opens two copies of one JAR and checks discovery, calls and collection of both loaders.

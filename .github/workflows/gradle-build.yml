@@ -21,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Verify workload isolation and performance statistics
         run: python3 -m unittest discover -s integration
-      - name: Build and test both DevKit targets
+      - name: Check architecture, ABI, complexity and both DevKit targets
         id: build
         run: ./gradlew build publishAllPublicationsToFixtureRepository
       - name: Test Kotlin 2.4.21 consumer
@@ -40,5 +40,8 @@ jobs:
           name: reports
           path: |
             */build/reports/tests/
+            build/reports/detekt/
+            build/consumer-*/REPORT.log
+            build/consumer-*/STRICT.log
             build/consumer-*/output.log
             build/consumer-*/build/reports/kotlin-build/

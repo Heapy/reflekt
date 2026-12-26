@@ -45,7 +45,7 @@ if (providers.gradleProperty("minimal").isPresent) {
     reflekt { indexIncludes.set(setOf("demo.User", "demo.Local")) }
 }
 
-val loaderFixture by configurations.creating {
+val loaderFixture = configurations.create("loaderFixture") {
     isTransitive = false
     isCanBeConsumed = false
 }

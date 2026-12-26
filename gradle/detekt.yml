@@ -1,0 +1,21 @@
+# A flat operation table is declarative. Bound branching inside the handlers and nested builders.
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 15
+    ignoreSingleWhenExpression: true
+    ignoreSimpleWhenEntries: true
+    ignoreNestingFunctions: true
+  CognitiveComplexMethod:
+    active: true
+    allowedComplexity: 22
+  LongMethod:
+    active: true
+    allowedLines: 75
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 5
+  LargeClass:
+    active: true
+    allowedLines: 375

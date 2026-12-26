@@ -8,6 +8,9 @@ plugins {
     kotlin("multiplatform") version "2.5.0" apply false
 }
 
+apply(from = "gradle/quality.gradle.kts")
+apply(from = "gradle/architecture.gradle.kts")
+
 val publicLibraries = setOf("reflekt-core", "reflekt-runtime", "reflekt-fallback", "reflekt-lite", "reflekt-dsl")
 
 dependencies {
