@@ -47,6 +47,7 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
 
     private val details = DetailGenerator(context, runtime("Details"), runtime("Arguments"))
     private val provider = runtime("ReflektIndex")
+    private val names = runtime("ReflektNames").constructors.single()
     private val sink = runtime("IndexSink")
     private val register = provider.functions.single { it.name.asString() == "register" }
     private val addType = sink.functions.single { it.name.asString() == "addType" }
@@ -89,6 +90,11 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
             parent = file
             superTypes = listOf(provider.defaultType)
             createThisReceiverParameter()
+        }
+        with(DeclarationIrBuilder(context, index.symbol)) {
+            index.annotations += irAnnotation(names.symbol).apply {
+                arguments[0] = irString(classes.joinToString("\n") { requireNotNull(it.fqNameWhenAvailable).asString() })
+            }
         }
         index.addConstructor { isPrimary = true }.apply {
             body = DeclarationIrBuilder(context, symbol).irBlockBody {

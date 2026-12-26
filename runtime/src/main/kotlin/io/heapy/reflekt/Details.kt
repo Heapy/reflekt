@@ -195,7 +195,7 @@ private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     }
     val owner = ref.owner
     val details = if (owner is KClass<*>) {
-        val entry = catalog.types[owner] ?: return null
+        val entry = lookup.entry(owner) ?: return null
         if (ref.name == "<init>") entry.constructorDetails else entry.details
     } else catalog.topLevel[owner]?.get(ref.signature)?.value
     if (details == null) return null

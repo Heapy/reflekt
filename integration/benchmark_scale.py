@@ -13,11 +13,10 @@ import tempfile
 import time
 from zipfile import ZipFile
 
-from benchmark import API, JAVA, ROOT, cold
+from benchmark import API, JAVA, ROOT, SERVICE, cold, index_entries
 
 ENGINES = [*API, "reflektNarrow"]
 OUTPUT = ROOT / "build" / "scale-results"
-SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
 
 
 def write_model(folder, name, edited=False):
@@ -59,12 +58,14 @@ def build(project, engine, clean):
 def footprint(cp, engine, count):
     jar, *dependencies = map(Path, cp.split(os.pathsep))
     with ZipFile(jar) as archive:
-        providers = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
+        directories = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
+        index = index_entries(archive)
+        providers = [entry for entry in index if re.fullmatch(r"perf/ReflektIndex_[0-9a-f]{24}\.class", entry.filename)]
         expected = 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0
-        if len(providers) != expected:
+        if len(providers) != expected or bool(directories) != bool(expected):
             raise RuntimeError(f"{engine}: expected {expected} providers, got {len(providers)}")
-        index = [entry for entry in archive.infolist()
-                 if entry.filename.startswith("perf/ReflektIndex_") or entry.filename == SERVICE]
+        for directory in directories:
+            archive.getinfo(directory.replace(".", "/") + ".class")
     jars = {path.name: path.stat().st_size for path in dependencies}
     for prefix, present in {
         "kotlin-reflect-": engine in ("full", "reflektFull"),
@@ -74,6 +75,7 @@ def footprint(cp, engine, count):
         if any(name.startswith(prefix) for name in jars) != present:
             raise RuntimeError(f"Unexpected dependencies in {engine}: {jars}")
     return {"jarBytes": jar.stat().st_size, "dependencies": jars, "providers": len(providers),
+            "directories": len(directories),
             "indexCompressedBytes": sum(entry.compress_size for entry in index)}
 
 

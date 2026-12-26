@@ -39,7 +39,7 @@ private val classes = ConcurrentHashMap<Class<*>, IndexedClass<*>>()
 fun <T : Any> liteClass(type: Class<T>): LiteClass<T> {
     classes[type]?.let { return it as LiteClass<T> }
     val source = type.kotlin
-    val entry = catalog.types[source] ?: return type.originalClass
+    val entry = lookup.entry(source) ?: return type.originalClass
     val result = IndexedClass(source, entry)
     return classes.putIfAbsent(type, result) as? LiteClass<T> ?: result
 }
@@ -53,7 +53,7 @@ fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
 
 fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.KProperty<*>? {
     if (field.isSynthetic) return null
-    if (field.declaringClass.kotlin !in catalog.types) return field.originalProperty
+    if (lookup.entry(field.declaringClass.kotlin) == null) return field.originalProperty
     return liteClass(field.declaringClass).members.filterIsInstance<kotlinx.reflect.lite.KProperty<*>>()
         .firstOrNull { it.name == field.name } ?: field.originalProperty
 }
@@ -65,13 +65,13 @@ fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
         return litePackage(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
             ?: method.originalFunction
     }
-    if (owner.kotlin !in catalog.types) return method.originalFunction
+    if (lookup.entry(owner.kotlin) == null) return method.originalFunction
     return liteClass(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
         ?: method.originalFunction
 }
 
 fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
-    if (ctor.declaringClass.kotlin !in catalog.types) return ctor.originalFunction
+    if (lookup.entry(ctor.declaringClass.kotlin) == null) return ctor.originalFunction
     val signature = "<init>" + java.lang.invoke.MethodType.methodType(Void.TYPE, ctor.parameterTypes.toList())
         .toMethodDescriptorString()
     return liteClass(ctor.declaringClass).constructors.firstOrNull {

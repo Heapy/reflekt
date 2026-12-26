@@ -17,6 +17,7 @@ REPORT = FOLDER / "results"
 API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
 HANDLES = ["direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"]
 JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
+SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
 PROFILES = {
     # forks, warmups, measurements per fork, iteration time, new JVMs per cold case
     "smoke": (1, 1, 1, "100ms", 1),
@@ -57,6 +58,11 @@ def prepare_handles():
     }
 
 
+def index_entries(archive):
+    return [entry for entry in archive.infolist() if entry.filename.startswith(
+        ("perf/ReflektIndex_", "io/heapy/reflekt/generated/ReflektDirectory_", SERVICE))]
+
+
 def prepare_api(engine):
     gradle("api-benchmarks", "clean", "benchmarkClasspath", engine=engine)
     folder = FOLDER / "api-benchmarks/build" / engine
@@ -71,8 +77,7 @@ def prepare_api(engine):
         if any(name.startswith(prefix) for name in jars) != expected:
             raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
     with ZipFile(folder / "libs/api-benchmarks.jar") as jar:
-        index = [item for item in jar.infolist() if item.filename.startswith(
-            ("perf/ReflektIndex_", "META-INF/services/io.heapy.reflekt.ReflektIndex"))]
+        index = index_entries(jar)
     if bool(index) != engine.startswith("reflekt"):
         raise RuntimeError(f"Unexpected index in {engine}")
     bytecode = subprocess.check_output(
@@ -83,9 +88,9 @@ def prepare_api(engine):
     if engine in ("full", "lite"):
         valid = "io/heapy/reflekt/" not in bytecode
     elif engine == "reflektLite":
-        valid = "LiteKt.liteClass:" in bytecode and "getLiteKClass:" not in bytecode
+        valid = "LiteKt.liteClass:" in bytecode and "liteSingleMember:" in bytecode and "getLiteKClass:" not in bytecode
     else:
-        valid = "indexedClassValue:" in bytecode and "indexedCallable:" in bytecode
+        valid = all(name in bytecode for name in ("indexedClassValue:", "indexedCallable:", "indexedSingleMember:"))
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)

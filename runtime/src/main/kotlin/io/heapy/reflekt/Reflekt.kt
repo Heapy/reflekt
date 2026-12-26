@@ -9,7 +9,7 @@ object Reflekt {
     fun types(): List<KClass<*>> = catalog.types.keys.toList()
 
     /** Kotlin qualified name, including nested classes separated by dots. Never loads arbitrary classes. */
-    fun findClass(qualifiedName: String): KClass<*>? = catalog.names[qualifiedName]
+    fun findClass(qualifiedName: String): KClass<*>? = lookup.find(qualifiedName)
 
     fun inPackage(packageName: String): List<KClass<*>> = catalog.packages[packageName].orEmpty().toList()
 
@@ -82,7 +82,7 @@ fun <T> KFunction<T>.callByName(arguments: Map<String, Any?>): T {
 
 @PublishedApi
 internal fun constructorFor(type: KClass<*>, signature: KType): KFunction<*> =
-    matchingConstructors(type, catalog.types[type], signature).singleOrNull()
+    matchingConstructors(type, lookup.entry(type), signature).singleOrNull()
         ?: throw IllegalArgumentException("Expected one public constructor of $type matching $signature")
 
 fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KClass<out Annotation>): List<C> =

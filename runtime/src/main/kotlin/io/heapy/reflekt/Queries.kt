@@ -19,7 +19,7 @@ class CallableQuery<C : KCallable<*>> internal constructor(
     }
     inline fun <reified A : Annotation> withMetaAnnotation() = withMetaAnnotation(A::class)
     fun withMetaAnnotation(type: KClass<out Annotation>) = filter { c ->
-        indexedAnnotations(c).any { type.qualifiedName in catalog.types[it.annotationClass]?.annotations.orEmpty() }
+        indexedAnnotations(c).any { type.qualifiedName in lookup.entry(it.annotationClass)?.annotations.orEmpty() }
     }
     inline fun <reified R> returning() = returning(typeOf<R>())
     fun returning(type: KType) = filter { indexedCallable(it).returnType == type }

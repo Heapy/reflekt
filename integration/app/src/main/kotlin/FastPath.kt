@@ -15,6 +15,11 @@ fun indexedObjects() = Reflekt.objects().withSuperType<shared.Handler>().toList(
 
 fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    check("demo.Aa".hashCode() == "demo.BB".hashCode())
+    check(Reflekt.findClass("demo.BB") == BB::class)
+    check(Reflekt.findClass("demo.Aa") == Aa::class)
+    check(Reflekt.findClass("demo.Change.Insert") == Change.Insert::class)
+    check(Reflekt.findClass("demo.Unknown") == null)
     check(staticReflection())
     staticMembers()
     repeatedLookup(PublicApi::class, SecretApi::class)

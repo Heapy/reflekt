@@ -61,6 +61,7 @@ snapshot() {
     grep -E '^(handlers|payload|properties)=' "$folder/output.log"
     for module in app lib; do
         cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
+        shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*.class
     done
 }
 snapshot > "$folder/incremental.txt"

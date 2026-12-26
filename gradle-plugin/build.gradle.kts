@@ -23,6 +23,9 @@ gradlePlugin {
         implementationClass = "io.heapy.reflekt.ReflektPlugin"
     }
 }
-dependencies { compileOnly(kotlin("gradle-plugin")) }
+dependencies {
+    compileOnly(kotlin("gradle-plugin"))
+    implementation("org.ow2.asm:asm:9.9.1")
+}
 
 kotlin { jvmToolchain(17) }

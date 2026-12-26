@@ -17,13 +17,13 @@ internal inline fun <T, R : Any> uniqueNames(
 
 @Suppress("UNCHECKED_CAST")
 fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> {
-    catalog.types[type]?.details?.byName?.get(name)?.let { return it }
+    lookup.entry(type)?.details?.byName?.get(name)?.let { return it }
     return (indexedClassValue(type, "members") as Collection<KCallable<*>>).single { it.name == name }
 }
 
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 fun indexedClassValue(type: KClass<*>, operation: String): Any? {
-    val entry = catalog.types[type]
+    val entry = lookup.entry(type)
     if (entry != null) {
         when (operation) {
             "staticFunctions", "staticProperties" -> return emptyList<Nothing>()
@@ -170,7 +170,7 @@ fun indexedCreateType(
 ): KType {
     if (annotations.isNotEmpty()) return classifier.createType(arguments, nullable, annotations)
     if (classifier is KClass<*>) {
-        val parameters = catalog.types[classifier]?.details?.values?.get("typeParameters") as? List<*>
+        val parameters = lookup.entry(classifier)?.details?.values?.get("typeParameters") as? List<*>
         if (parameters != null) require(arguments.size == parameters.size) {
             "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
         }
@@ -188,7 +188,7 @@ inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnnotatedEl
 
 @Suppress("UNCHECKED_CAST")
 fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
-    if (element is KClass<*> && catalog.types[element]?.details?.values?.containsKey("annotations") != true) {
+    if (element is KClass<*> && lookup.entry(element)?.details?.values?.containsKey("annotations") != true) {
         return element.findAnnotations(annotation)
     }
     return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>

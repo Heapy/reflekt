@@ -37,13 +37,25 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?,
         modifiers: Int, constructors: ((Details) -> Unit)?, details: (Details) -> Unit,
     ) {
-        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
-            instance, modifiers, constructors, details)
+        add(TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
+            instance, modifiers, constructors, details))
+    }
+
+    private fun add(entry: TypeEntry) {
+        val type = entry.type
         types[type] = entry
         type.qualifiedName?.let { names[it] = type }
         packages.getOrPut(type.java.packageName, ::mutableListOf).add(type)
         for (annotation in entry.annotations.distinct()) annotated.getOrPut(annotation, ::mutableListOf).add(type)
         for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
+    }
+
+    fun include(file: Catalog) {
+        file.types.values.forEach(::add)
+        functions += file.functions
+        declarations += file.declarations
+        for ((key, members) in file.facades) facades.getOrPut(key, ::mutableListOf).addAll(members)
+        for ((key, members) in file.topLevel) topLevel.getOrPut(key, ::mutableMapOf).putAll(members)
     }
 
     override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean) {
@@ -109,7 +121,7 @@ private fun KType.fits(expected: KType): Boolean {
 private object Registry {
     var providers: List<ReflektIndex>? = null
     val current = lazy(this) {
-        Catalog(providers ?: ServiceLoader.load(ReflektIndex::class.java, Reflekt::class.java.classLoader))
+        Lookup(providers ?: ServiceLoader.load(ReflektIndex::class.java, Reflekt::class.java.classLoader).toList())
     }
 }
 
@@ -121,7 +133,8 @@ fun installReflektIndex(vararg providers: ReflektIndex) {
     }
 }
 
-internal val catalog get() = Registry.current.value
+internal val lookup get() = Registry.current.value
+internal val catalog get() = lookup.all
 
 internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
     requested.isEmpty() || requested.any { it.qualifiedName in this }
