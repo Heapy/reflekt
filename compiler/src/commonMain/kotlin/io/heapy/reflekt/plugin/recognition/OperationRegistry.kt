@@ -13,7 +13,10 @@ internal object OperationRegistry {
                 classes()
                 callables()
                 types()
-                if (api == KOTLIN) kotlinExtensions() else liteExtensions()
+                if (api == KOTLIN) {
+                    kotlinExtensions()
+                    platformOperations()
+                } else liteExtensions()
             }
         }
         Registration(DSL, this).dsl()
@@ -33,10 +36,10 @@ internal class Registration(val surface: Surface, private val output: MutableLis
 
     fun member(
         owner: String, name: String, result: String, rule: Rule,
-        form: Form = GET, parameters: List<String> = emptyList(),
+        form: Form = GET, parameters: List<String> = emptyList(), since: KotlinVersion? = null,
     ) {
         val receiver = "$api.$owner"
-        add(Signature(receiver, receiver, name, form, result, parameters = parameters), rule)
+        add(Signature(receiver, receiver, name, form, result, parameters = parameters), rule, since)
     }
 
     fun extension(
@@ -48,8 +51,8 @@ internal class Registration(val surface: Surface, private val output: MutableLis
         add(Signature("$api.$pkg", receiver, name, form, result, generics, parameters, suspending), rule)
     }
 
-    fun add(signature: Signature, rule: Rule) {
-        output += ReflectionOperation(surface, signature, rule)
+    fun add(signature: Signature, rule: Rule, since: KotlinVersion? = null) {
+        output += ReflectionOperation(surface, signature, rule, since)
     }
 }
 

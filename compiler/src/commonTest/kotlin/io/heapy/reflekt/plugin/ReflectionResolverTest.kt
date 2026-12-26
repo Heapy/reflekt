@@ -16,7 +16,7 @@ class ReflectionResolverTest {
     @Test fun strictAllowsStandardCallsAndCatalogQueries() {
         for (operation in registry) {
             val result = ReflectionResolver(true).resolve(operation, classReceiver = true)
-            assertNotEquals(Resolution.Unsupported, result.resolution)
+            assertEquals(operation.rule == Rule.Unsupported, result.resolution == Resolution.Unsupported)
             if (operation.rule == Rule.Catalog || operation.rule == Rule.Standard) assertNull(result.resolution.risk)
         }
     }

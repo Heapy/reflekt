@@ -1,20 +1,28 @@
 import org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
     kotlin("multiplatform")
     pluginDevKit("compiler-plugin")
 }
+
+val supportedKotlin = listOf("2.4.21", "2.5.0")
+
 pluginDevKit {
     // Box programs compile against the optional DSL. The consumer plugin adds it only on request.
     companionLibrary(project(":reflekt-dsl"))
-    cliVersions(min = "2.4.21", max = "2.5.0", betaAndRc = BetaAndRc.NONE)
+    cliVersions(min = supportedKotlin.first(), max = supportedKotlin.last(), betaAndRc = BetaAndRc.NONE)
     componentRegistrar = "io.heapy.reflekt.plugin.Registrar"
     commandLineProcessor = "io.heapy.reflekt.plugin.Options"
 }
 
 kotlin {
     jvmToolchain(17)
-    sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
+    sourceSets.commonTest.dependencies {
+        implementation(kotlin("test"))
+        implementation(kotlin("metadata-jvm", supportedKotlin.first()))
+        implementation("org.ow2.asm:asm-tree:9.9.1")
+    }
     sourceSets.commonMain { kotlin.srcDirs("../shared", "shared") }
 }
 
@@ -29,4 +37,33 @@ val operationTable = tasks.register<JavaExec>("operationTable") {
     args(template.asFile, page.get().asFile)
 }
 
-tasks.named("check") { dependsOn(operationTable) }
+// Inspect release artifacts independently of the compiler and test runner classpaths.
+val verifyOperations = tasks.register("checkOperationRegistry") { group = "verification" }
+for (target in supportedKotlin) {
+    val suffix = target.replace(".", "")
+    val libraries = configurations.create("apiSurface$suffix") {
+        isCanBeConsumed = false
+        attributes {
+            attribute(KotlinPlatformType.attribute, KotlinPlatformType.jvm)
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        }
+        resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:$target", "org.jetbrains.kotlin:kotlin-reflect:$target")
+    }
+    dependencies {
+        add(libraries.name, kotlin("reflect", target))
+        add(libraries.name, project(":reflekt-dsl"))
+        add(libraries.name, project(":reflekt-lite"))
+    }
+    val verify = tasks.register<JavaExec>("checkOperationRegistry$suffix") {
+        group = "verification"
+        classpath = tasks.named<Test>("k250Test").get().classpath
+        dependsOn("k250TestClasses", libraries)
+        inputs.files(libraries)
+        mainClass.set("io.heapy.reflekt.plugin.linkage.RegistryLinkageKt")
+        argumentProviders.add(CommandLineArgumentProvider { listOf(target) + libraries.files.map { it.absolutePath } })
+    }
+    verifyOperations.configure { dependsOn(verify) }
+}
+tasks.named("check") { dependsOn(operationTable, verifyOperations) }

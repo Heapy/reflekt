@@ -13,7 +13,7 @@ internal fun Registration.callables() {
     member("KCallable", "call", "*", callable, FUNCTION, listOf(VARARGS))
     member("KCallable", "callBy", "*", callable, FUNCTION, listOf(MAP))
     if (!lite) {
-        member("KCallable", "container", "$api.KDeclarationContainer", callable)
+        member("KCallable", "container", "$api.KDeclarationContainer", callable, since = KotlinVersion(2, 5))
         member("KCallable", "annotations", LIST, callable)
     }
     for (name in listOf("isFinal", "isOpen", "isAbstract", "isSuspend")) {
@@ -25,6 +25,11 @@ internal fun Registration.callables() {
     member("KProperty", "isConst", BOOLEAN, if (lite) Adapter else Helper("indexedIsConst"))
     if (lite) member("KProperty", "isLateInit", BOOLEAN, Adapter)
     else member("KProperty", "isLateinit", BOOLEAN, Helper("indexedIsLateinit"))
+    member("KProperty.Accessor", "property", "$api.KProperty", Adapter)
+    if (lite) {
+        member("KProperty", "getter", "$api.KProperty.Getter", Adapter)
+        member("KMutableProperty", "setter", "$api.KMutableProperty.Setter", Adapter)
+    }
     for (arity in 0..2) accessors(arity)
 }
 
@@ -54,6 +59,9 @@ internal fun Registration.types() {
     member("KTypeProjection", "variance", "$api.KVariance", standard)
     member("KTypeProjection", "type", "$api.KType", standard)
     member("KTypeProjection.Companion", "STAR", "$api.KTypeProjection", standard)
+    for (name in listOf("invariant", "contravariant", "covariant")) {
+        member("KTypeProjection.Companion", name, "$api.KTypeProjection", Standard, FUNCTION, listOf("$api.KType"))
+    }
     member("KType", "arguments", LIST, standard)
     member("KType", "classifier", "$api.KClassifier", standard)
     member("KType", "isMarkedNullable", BOOLEAN, standard)

@@ -7,7 +7,11 @@ import java.io.File
 private fun String.shortType(): String = when (this) {
     VARARGS -> "vararg Any?"
     "*" -> "T"
-    else -> substringAfterLast('.')
+    else -> when {
+        startsWith("kotlin.reflect.K") -> removePrefix("kotlin.reflect.")
+        startsWith("kotlinx.reflect.lite.K") -> removePrefix("kotlinx.reflect.lite.")
+        else -> substringAfterLast('.')
+    }
 }
 
 private fun Signature.display(): String = buildString {
@@ -51,7 +55,8 @@ fun main(args: Array<String>) {
             Surface.DSL -> "Reflekt"
             Surface.JAVA -> "Java"
         }
-        "<tr><td>$api</td><td><code>${entry.signature.display()}</code></td><td>${entry.path()}</td></tr>"
+        val since = entry.since?.let { " · Kotlin ${it.major}.${it.minor}+" }.orEmpty()
+        "<tr><td>$api</td><td><code>${entry.signature.display()}</code></td><td>${entry.path()}$since</td></tr>"
     }
     val template = File(args[0]).readText()
     val marker = "<!-- operations -->"

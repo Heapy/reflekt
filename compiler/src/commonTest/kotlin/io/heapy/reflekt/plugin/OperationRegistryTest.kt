@@ -15,7 +15,11 @@ class OperationRegistryTest {
     }
 
     @Test fun overloadsKeepTheirReceiverAndTypeParameters() {
-        val functions = entries.filter { it.signature.name == "kotlinFunction" }
+        val mappings = entries.filter { it.signature.name == "kotlinFunction" }
+        val functions = mappings.filter { it.surface == Surface.LITE }
+        val platform = mappings.filter { it.surface == Surface.KOTLIN }
+        assertEquals(2, platform.size)
+        assertTrue(platform.all { it.rule == Rule.Unsupported })
         assertEquals(setOf("java.lang.reflect.Method", "java.lang.reflect.Constructor"),
             functions.map { it.signature.receiver }.toSet())
         assertEquals(2, functions.map { it.rule }.distinct().size)

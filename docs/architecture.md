@@ -32,6 +32,8 @@ Typed operations follow the declaring class loader. Discovery by name or package
 
 ## Adding an operation
 
+`./gradlew :reflekt-compiler:checkOperationRegistry` reads Kotlin metadata from each supported stdlib and Full release, Lite, and the packaged Reflekt libraries. It checks declared reflection members, the full and JVM extensions, and the `Reflekt` object against the registry in both directions. It also checks helper parameters, results, type argument counts and suspend markers. Ordinary object methods and function invocation are outside this inventory. A `Platform` row records an unhandled operation. REPORT and STRICT use the resolution for that call site.
+
 1. Register the source signature and resolution rule in [recognition](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/recognition). Preserve the distinction between getters, setters, extension receivers, generic arity, varargs and suspend calls. Inherited methods use the overridden declaration.
 2. Select an existing emission strategy when possible. A helper accepts the receiver once, followed by value arguments in Kotlin order. Put shared semantics in the runtime. Only adapter conversions belong in Lite.
 3. Exercise the operation against the original implementation, including invalid input. Check REPORT and STRICT with `integration/modes.sh`. Both consume the same resolution as code generation.

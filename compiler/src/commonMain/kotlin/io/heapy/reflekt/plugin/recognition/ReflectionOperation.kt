@@ -23,7 +23,9 @@ internal data class Signature(
     val suspending: Boolean = false,
 )
 
-internal data class ReflectionOperation(val surface: Surface, val signature: Signature, val rule: Rule)
+internal data class ReflectionOperation(
+    val surface: Surface, val signature: Signature, val rule: Rule, val since: KotlinVersion? = null,
+)
 
 /** Static capabilities. The resolver chooses one concrete path for a particular call site. */
 internal sealed interface Rule {

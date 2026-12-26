@@ -1,0 +1,60 @@
+package io.heapy.reflekt.plugin.linkage
+
+import io.heapy.reflekt.plugin.recognition.*
+import java.io.File
+
+private val namespaces = listOf(Surface.KOTLIN.namespace, Surface.LITE.namespace)
+
+private fun Signature.inScope(): Boolean {
+    if (container == Surface.DSL.namespace) return true
+    if (name in setOf("equals", "hashCode", "toString", "invoke")) return false
+    return namespaces.any { pkg ->
+        container == "$pkg.full" || container == "$pkg.jvm" ||
+            container.startsWith("$pkg.K") && receiver == container
+    }
+}
+
+internal fun ApiSurface.validate(operation: ReflectionOperation): List<String> = buildList {
+    val source = operation.signature
+    if (source !in signatures && inherited(source).none { it in signatures }) add("Missing operation $source")
+    val rule = operation.rule as? Rule.Helper ?: return@buildList
+    val bridge = signatures.singleOrNull { it.container == "io.heapy.reflekt" && it.name == rule.function }
+    val generics = when (rule.arguments) {
+        TypeArguments.COPY -> source.typeParameters
+        TypeArguments.RECEIVER -> genericArity[source.receiver]
+        TypeArguments.ERASED_CAST -> 1
+        TypeArguments.NARROW_RESULT -> 0
+    }
+    val result = when (rule.arguments) {
+        TypeArguments.NARROW_RESULT -> ANY
+        else -> source.result
+    }
+    if (bridge == null || bridge.form != Form.FUNCTION || bridge.receiver.isNotEmpty() ||
+        bridge.parameters != listOf(source.receiver) + source.parameters ||
+        bridge.typeParameters != generics || bridge.suspending != source.suspending || bridge.result != result) {
+        add("Incompatible helper ${rule.function} for $source -> $bridge")
+    }
+}
+
+internal fun ApiSurface.unregistered(registered: Set<Signature>): List<Signature> =
+    signatures.filter { source ->
+        source.inScope() && source !in registered && inherited(source).none { it in registered }
+    }
+
+fun main(args: Array<String>) {
+    val version = args.first()
+    val jars = args.drop(1).map(::File)
+    for (name in listOf("kotlin-stdlib", "kotlin-reflect")) {
+        check(jars.any { it.name == "$name-$version.jar" }) { "Expected $name $version in $jars" }
+    }
+    val surface = ApiSurface()
+    for (jar in jars) surface.read(jar)
+    val (major, minor, patch) = version.split('.').map { it.toInt() }
+    val api = KotlinVersion(major, minor, patch)
+    val entries = OperationRegistry.entries.filter { it.since == null || it.since <= api }
+    val registered = entries.mapTo(mutableSetOf()) { it.signature }
+    val issues = entries.flatMap { surface.validate(it) }.toMutableList()
+    for (source in surface.unregistered(registered)) issues += "Unregistered $source"
+    check(issues.isEmpty()) { "Registry violations for Kotlin $version:\n" + issues.joinToString("\n") }
+    println("Verified ${entries.size} operation signatures and their helpers against Kotlin $version and Lite")
+}
