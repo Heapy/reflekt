@@ -23,7 +23,7 @@ class ModifiersTest {
     }
 
     @Test fun classOperationsSelectTheSameMembersInBothPaths() {
-        assertEquals(ClassOperation.entries.size, ClassOperation.byName.size)
+        assertEquals(ClassOperation.entries.size, ClassOperation.entries.distinctBy { it.kotlinName }.size)
         assertNull(ClassOperation.MEMBERS.extensions)
         assertNull(ClassOperation.FUNCTIONS.extensions)
         assertEquals(true, ClassOperation.MEMBER_EXTENSION_FUNCTIONS.extensions)

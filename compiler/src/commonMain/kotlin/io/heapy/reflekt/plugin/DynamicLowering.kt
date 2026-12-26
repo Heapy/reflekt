@@ -1,6 +1,8 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.plugin.recognition.*
+import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
@@ -10,10 +12,6 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 internal class DynamicLowering(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
-    private val common = setOf("parameters", "annotations", "returnType", "typeParameters", "visibility",
-        "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
-    private val flags = setOf("isInline", "isOperator", "isInfix", "isExternal")
-
     private fun helper(name: String) = symbols.helper(name)
 
     private fun IrBuilderWithScope.invocationTarget(receiver: IrExpression): IrCall? {
@@ -41,124 +39,74 @@ internal class DynamicLowering(private val plugin: IrPluginContext, private val 
         }
     }
 
-    fun lower(call: IrCall, scope: IrSymbol): IrExpression {
-        val target = call.symbol.owner
-        val fqName = target.fqNameWhenAvailable?.asString() ?: return call
-        if (!fqName.startsWith("kotlin.reflect.") && !fqName.startsWith("kotlinx.reflect.lite.")) return call
-        val receiver = call.arguments.firstOrNull() ?: return call
-        val op = target.correspondingPropertySymbol?.owner?.name?.asString() ?: target.name.asString()
-        val builtins = plugin.irBuiltIns
+    fun lower(call: IrCall, scope: IrSymbol, decision: ResolvedCall): IrExpression {
+        if (decision.resolution !is Resolution.Indexed || decision.operation.surface == Surface.DSL) return call
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
-        with(builder) {
-            if (fqName.startsWith("kotlinx.reflect.lite.")) {
-                val name = when (op) {
-                    "callSuspend" -> "liteCallSuspend"
-                    "kotlin" -> "liteClass"
-                    "kotlinPackage" -> "litePackage"
-                    "kotlinProperty" -> "litePropertyFromField"
-                    "kotlinFunction" -> if (target.typeParameters.isEmpty()) "liteFunctionFromMethod" else "liteFunctionFromConstructor"
-                    "java" -> "liteJava"
-                    "javaConstructor", "javaMethod", "javaGetter", "javaSetter", "javaField", "javaType" ->
-                        "lite" + op.replaceFirstChar(Char::uppercase)
-                    "primaryConstructor" -> "litePrimary"
-                    "companionObject" -> "liteCompanion"
-                    "isAccessible" -> if (call.arguments.size == 1) "liteAccessible" else "setLiteAccessible"
-                    else -> return call
-                }
-                return irCall(helper(name), call.type).apply {
-                    call.typeArguments.forEachIndexed { index, arg -> typeArguments[index] = arg }
-                    call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-                }
+        return with(builder) {
+            when (val rule = decision.operation.rule) {
+                is Rule.ClassQuery -> if (decision.operation.surface == Surface.LITE) call else query(call, rule.operation)
+                is Rule.Helper -> emitHelper(call, rule)
+                is Rule.Callable -> callable(call, decision.operation.signature, rule)
+                else -> call // The DSL and adapter methods already dispatch on a generated handle.
             }
-            if (op == "isAccessible" && fqName.startsWith("kotlin.reflect.jvm.")) {
-                return irCall(helper(if (call.arguments.size == 1) "indexedAccessible" else "setIndexedAccessible")).apply {
-                    call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-                }
+        }
+    }
+
+    private fun IrBuilderWithScope.query(call: IrCall, operation: ClassOperation): IrExpression {
+        if (operation.modifier != 0) {
+            return irCall(helper("indexedClassFlag")).apply {
+                arguments[0] = call.arguments[0]
+                arguments[1] = irInt(operation.modifier)
             }
-            val operation = ClassOperation.byName[op]
-            if (receiver.type.classOrNull == builtins.kClassClass && operation != null &&
-                (fqName.startsWith("kotlin.reflect.KClass.") || fqName.startsWith("kotlin.reflect.full."))) {
-                if (operation.modifier != 0) {
-                    return irCall(helper("indexedClassFlag")).apply {
-                        arguments[0] = receiver
-                        arguments[1] = irInt(operation.modifier)
-                    }
+        }
+        val value = irCall(helper("indexedClassValue")).apply {
+            arguments[0] = call.arguments[0]
+            arguments[1] = enumValue(symbol.owner.parameters.last().type, operation)
+        }
+        return irAs(value, call.type)
+    }
+
+    private fun IrBuilderWithScope.emitHelper(call: IrCall, rule: Rule.Helper): IrExpression {
+        val target = helper(rule.function)
+        val builtins = plugin.irBuiltIns
+        val narrow = rule.arguments == TypeArguments.NARROW_RESULT || rule.arguments == TypeArguments.ERASED_CAST
+        val value = irCall(target, if (narrow) target.owner.returnType else call.type).apply {
+            when (rule.arguments) {
+                TypeArguments.COPY -> call.typeArguments.forEachIndexed { index, arg -> typeArguments[index] = arg }
+                TypeArguments.RECEIVER -> {
+                    val receiver = call.arguments[0]!!.type as IrSimpleType
+                    receiver.arguments.forEachIndexed { i, arg -> typeArguments[i] = arg.typeOrNull ?: builtins.anyNType }
                 }
-                val value = irCall(helper("indexedClassValue")).apply {
-                    arguments[0] = receiver
-                    val contract = symbol.owner.parameters.last().type
-                    arguments[1] = enumValue(contract, operation)
+                TypeArguments.ERASED_CAST -> {
+                    typeArguments[0] = builtins.anyType
+                    type = builtins.anyType
                 }
-                return irAs(value, call.type)
+                TypeArguments.NARROW_RESULT -> Unit
             }
-            if (fqName.startsWith("kotlin.reflect.full.") && op in setOf(
-                    "isSubtypeOf", "isSupertypeOf", "createType", "instanceParameter", "extensionReceiverParameter", "valueParameters", "findParameterByName",
-                )) {
-                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
-                    call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-                }
+            call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+        }
+        return if (narrow) irAs(value, call.type) else value
+    }
+
+    private fun IrBuilderWithScope.callable(call: IrCall, signature: Signature, rule: Rule.Callable): IrExpression {
+        val receiver = requireNotNull(call.arguments[0])
+        val lookup = helper(if (rule.functionOnly) "indexedFunction" else "indexedCallable")
+        val base = requireNotNull(lookup.owner.returnType.classOrNull)
+        val method = when (signature.form) {
+            Form.FUNCTION -> base.owner.functions.single {
+                it.name.asString() == signature.name && it.parameters.size == call.arguments.size
             }
-            if (fqName.startsWith("kotlin.reflect.full.")) {
-                if (op == "callSuspend" || op == "callSuspendBy") {
-                    return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
-                        typeArguments[0] = call.type
-                        call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-                    }
-                }
-                if (op == "findAnnotations" && call.typeArguments.size == 1) {
-                    return irCall(helper(if (call.arguments.size == 1) "indexedFindAnnotations" else "indexedAnnotationsOf"), call.type).apply {
-                        typeArguments[0] = call.typeArguments[0]
-                        call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
-                    }
-                }
-                if (op == "findAnnotation" || op == "hasAnnotation") {
-                    return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
-                        typeArguments[0] = call.typeArguments[0]
-                        arguments[0] = receiver
-                    }
-                }
-                if (op in setOf("cast", "safeCast", "isSubclassOf", "isSuperclassOf")) {
-                    val name = if (op == "cast") "checkedCast" else "indexed" + op.replaceFirstChar(Char::uppercase)
-                    val value = irCall(helper(name)).apply {
-                        if (op == "cast") {
-                            typeArguments[0] = builtins.anyType
-                            type = builtins.anyType
-                        }
-                        arguments[0] = receiver
-                        arguments[1] = call.arguments[1]
-                    }
-                    return irAs(value, call.type)
-                }
-            }
-            if (op == "isLateinit" || op == "isConst") {
-                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase))).apply { arguments[0] = receiver }
-            }
-            val owner = target.parentClassOrNull?.name?.asString() ?: return call
-            val property = owner.removePrefix("KMutable").removePrefix("K")
-            if (op in setOf("getter", "setter") && property in setOf("Property0", "Property1", "Property2")) {
-                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase) + owner.last()), call.type).apply {
-                    for ((i, arg) in (receiver.type as IrSimpleType).arguments.withIndex()) {
-                        typeArguments[i] = arg.typeOrNull ?: builtins.anyNType
-                    }
-                    arguments[0] = receiver
-                }
-            }
-            if (owner != "KCallable" && !owner.startsWith("KFunction") &&
-                !owner.startsWith("KSuspendFunction") && !property.startsWith("Property")) return call
-            if (op !in common && op !in flags) return call
-            val lookup = helper(if (op in flags) "indexedFunction" else "indexedCallable")
-            val base = lookup.owner.returnType.classOrNull ?: return call
-            val method = base.owner.functions.singleOrNull { it.name == target.name }
-                ?: base.owner.properties.singleOrNull { it.name.asString() == op }?.getter ?: return call
-            val immediate = if (op == "call" || op == "callBy") invocationTarget(receiver) else null
-            val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
-                typeArguments[0] = builtins.anyNType
-                arguments[0] = receiver
-            }
-            return irCall(method.symbol, call.type).apply {
-                arguments[0] = resolved
-                for (i in 1 until call.arguments.size) arguments[i] = call.arguments[i]
-            }
+            Form.GET -> requireNotNull(base.owner.properties.single { it.name.asString() == signature.name }.getter)
+            Form.SET -> error("Unregistered callable setter ${signature.name}")
+        }
+        val immediate = if (signature.form == Form.FUNCTION) invocationTarget(receiver) else null
+        val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
+            typeArguments[0] = plugin.irBuiltIns.anyNType
+            arguments[0] = receiver
+        }
+        return irCall(method.symbol, call.type).apply {
+            arguments[0] = resolved
+            for (i in 1 until call.arguments.size) arguments[i] = call.arguments[i]
         }
     }
 }

@@ -1,0 +1,35 @@
+package io.heapy.reflekt.plugin.resolution
+
+import io.heapy.reflekt.plugin.recognition.*
+import io.heapy.reflekt.plugin.recognition.Surface.*
+import io.heapy.reflekt.plugin.resolution.Resolution.*
+
+/** A single decision is used for lowering, reporting and STRICT. */
+internal sealed class Resolution(val risk: String? = null) {
+    data object Constant : Resolution()
+    data object Direct : Resolution()
+    data object Standard : Resolution()
+    data class Indexed(val mayFallback: Boolean = true) :
+        Resolution(if (mayFallback) "indexed operation may require JVM fallback" else null)
+    data class Fallback(val reason: String) : Resolution(reason)
+    data object Unsupported : Resolution("unsupported operation requires JVM reflection")
+}
+
+internal data class ResolvedCall(val operation: ReflectionOperation, val resolution: Resolution)
+
+internal class ReflectionResolver(private val rewriteStandard: Boolean) {
+    fun resolve(operation: ReflectionOperation, classReceiver: Boolean): ResolvedCall =
+        ResolvedCall(operation, resolve(operation.rule, operation.surface, classReceiver))
+
+    private fun resolve(rule: Rule, surface: Surface, classReceiver: Boolean): Resolution = when {
+        rule == Rule.Unsupported -> Unsupported
+        rule == Rule.Standard -> Standard
+        rule == Rule.Catalog -> Indexed(mayFallback = false)
+        rule is Rule.Intrinsic && surface == KOTLIN -> Standard
+        surface != DSL && !rewriteStandard -> Fallback("reflection rewriting is disabled")
+        rule is Rule.ClassQuery && surface == KOTLIN && !classReceiver ->
+            Fallback("class index requires a KClass receiver")
+        rule == Rule.Intrinsic.CLASS_OF -> Standard
+        else -> Indexed()
+    }
+}

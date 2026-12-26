@@ -1,0 +1,35 @@
+package io.heapy.reflekt.plugin
+
+import io.heapy.reflekt.plugin.recognition.*
+import io.heapy.reflekt.plugin.resolution.*
+import kotlin.test.*
+
+class ReflectionResolverTest {
+    private val registry = OperationRegistry.entries
+
+    @Test fun strictAllowsStandardCallsAndCatalogQueries() {
+        for (operation in registry) {
+            val result = ReflectionResolver(true).resolve(operation, classReceiver = true)
+            assertNotEquals(Resolution.Unsupported, result.resolution)
+            if (operation.rule == Rule.Catalog || operation.rule == Rule.Standard) assertNull(result.resolution.risk)
+        }
+    }
+
+    @Test fun diagnosticsDescribeTheSameDecisionAsTheRewrite() {
+        val enabled = ReflectionResolver(true)
+        val disabled = ReflectionResolver(false)
+        val operation = registry.single { it.surface == Surface.KOTLIN && it.signature.name == "starProjectedType" }
+        val classQuery = enabled.resolve(operation, classReceiver = true).resolution
+        assertIs<Resolution.Indexed>(classQuery)
+        assertNotNull(classQuery.risk)
+        val classifier = enabled.resolve(operation, classReceiver = false).resolution
+        assertIs<Resolution.Fallback>(classifier)
+        assertContains(classifier.reason, "KClass")
+        val off = disabled.resolve(operation, classReceiver = true).resolution
+        assertIs<Resolution.Fallback>(off)
+        assertContains(off.reason, "disabled")
+        val unknown = enabled.resolve(operation.copy(rule = Rule.Unsupported), classReceiver = true)
+        assertEquals(Resolution.Unsupported, unknown.resolution)
+        assertNotNull(unknown.resolution.risk)
+    }
+}

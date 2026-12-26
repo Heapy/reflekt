@@ -175,7 +175,7 @@ check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
 check(type.isInstance(instance))</code></pre>
 <p>Import <code>io.heapy.reflekt.*</code> for <code>callByName</code>. For standard <code>callBy</code>, use parameter keys obtained in the same compilation mode. The compiler generates direct calls and evaluates omitted default expressions in declaration order. A bound reference such as <code>ana::copy</code> supplies its receiver automatically. For an inner constructor, pass the enclosing instance as the first argument. With <code>callBy</code>, use the parameter whose kind is <code>INSTANCE</code>.</p>
 <h3>Compiler modes</h3>
-<p>Choose a mode in <code>build.gradle.kts</code>. The default <code>HYBRID</code> uses the index when available. <code>REPORT</code> prints counts for direct, indexed and platform calls, with locations for the latter two. Run Gradle with <code>--info</code>. Incremental reports cover only the files being compiled. Use a clean build for module totals.</p>
+<p>Choose a mode in <code>build.gradle.kts</code>. The default <code>HYBRID</code> uses the index when available. <code>REPORT</code> counts constants, direct calls, standard APIs, indexed operations, fallback and unsupported signatures. It reports source locations for each potential fallback. Coverage counts constants, direct and indexed paths as supported, excluding standard calls. An indexed call may still fall back at runtime. Run Gradle with <code>--info</code>. Incremental reports cover only the files being compiled. Use a clean build for module totals.</p>
 <pre><code><b>import</b> io.heapy.reflekt.ReflectionMode
 
 reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>

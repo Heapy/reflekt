@@ -1,6 +1,9 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.plugin.recognition.*
+import io.heapy.reflekt.plugin.resolution.*
+import io.heapy.reflekt.plugin.diagnostics.CoverageReport
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -23,36 +26,44 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 
-private const val DSL = "io.heapy.reflekt.Reflekt"
-
 /** Fold literals first. Route remaining supported operations through the per-class index. */
 internal class ReflectionLowering(
     private val context: IrPluginContext,
     private val configuration: CompilerConfiguration,
     symbols: CompilerSymbols,
 ) : IrElementTransformerVoidWithContext() {
+    private val recognizer = ReflectionRecognizer()
     private val members = Members(context)
     private val rewriteStandard = configuration.get(rewriteReflection, true)
 
     private val dynamic = DynamicLowering(context, symbols)
-    val coverage = Coverage(configuration)
+    private val resolver = ReflectionResolver(rewriteStandard)
+    val coverage = CoverageReport(configuration)
 
     override fun visitCall(expression: IrCall): IrExpression {
         if (rewriteStandard && expression.symbol.owner.name.asString() == "single") {
             singleMember(expression)?.let { return it }
         }
-        if (rewriteStandard) liteLiteral(expression)?.let { literal ->
-            val direct = fold(expression, literal)
-            if (direct !== expression) {
-                coverage.record(currentFile, expression, direct, direct)
-                return direct
+        val operation = recognizer.recognize(expression) ?: return super.visitCall(expression)
+        val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
+        val decision = resolver.resolve(operation, classReceiver)
+        if (rewriteStandard && operation.surface == Surface.LITE) {
+            liteLiteral(expression)?.let { literal ->
+                fold(expression, operation, literal)?.let { return recordDirect(expression, operation, it) }
             }
         }
         super.visitCall(expression)
-        val folded = fold(expression)
-        val result = if (folded !== expression || !rewriteStandard || currentScope == null) folded
-            else dynamic.lower(expression, currentScope!!.scope.scopeOwnerSymbol)
-        coverage.record(currentFile, expression, folded, result)
+        val scope = currentScope?.scope?.scopeOwnerSymbol ?: return expression
+        if (operation.surface == Surface.DSL || rewriteStandard && operation.surface == Surface.KOTLIN) {
+            fold(expression, operation)?.let { return recordDirect(expression, operation, it) }
+        }
+        coverage.record(currentFile, expression, decision)
+        return dynamic.lower(expression, scope, decision)
+    }
+
+    private fun recordDirect(call: IrCall, operation: ReflectionOperation, result: IrExpression): IrExpression {
+        val path = if (result is IrConst || result is IrGetEnumValue) Resolution.Constant else Resolution.Direct
+        coverage.record(currentFile, call, ResolvedCall(operation, path))
         return result
     }
 
@@ -74,7 +85,8 @@ internal class ReflectionLowering(
         if (call.symbol.owner.fqNameWhenAvailable?.asString() != "kotlin.collections.single" ||
             call.arguments.size !in 1..2) return null
         val access = call.arguments[0] as? IrCall ?: return null
-        val property = access.symbol.owner.correspondingPropertySymbol?.owner ?: return null
+        val operation = recognizer.recognize(access) ?: return null
+        val query = (operation.rule as? Rule.ClassQuery)?.operation ?: return null
         val type = access.arguments.singleOrNull() ?: return null
         val lite = when (type.type.classOrNull?.owner?.fqNameWhenAvailable?.asString()) {
             "kotlin.reflect.KClass" -> false
@@ -82,21 +94,19 @@ internal class ReflectionLowering(
             else -> return null
         }
         val api = if (lite) "kotlinx.reflect.lite." else "kotlin.reflect."
-        if (property.fqNameWhenAvailable?.asString()?.startsWith(api) != true) return null
+        if (operation.surface.namespace + "." != api) return null
         val constant = when {
-            property.name.asString() == "constructors" && call.arguments.size == 1 && !lite -> null
-            property.name.asString() == "members" && call.arguments.size == 2 -> memberName(call, api) ?: return null
+            query == ClassOperation.CONSTRUCTORS && call.arguments.size == 1 && !lite -> null
+            query == ClassOperation.MEMBERS && call.arguments.size == 2 -> memberName(call, api) ?: return null
             else -> return null
         }
         val scope = currentScope?.scope?.scopeOwnerSymbol ?: return null
         if (type is IrClassReference && !lite) {
-            val direct = fold(access, singleName = constant ?: "<init>")
-            if (direct === access) return null
-            coverage.record(currentFile, access, direct, direct)
-            return direct
+            val direct = fold(access, operation, singleName = constant ?: "<init>") ?: return null
+            return recordDirect(access, operation, direct)
         }
         val rewritten = dynamic.singleMember(call, type.transform(this, null), constant, lite, scope)
-        coverage.record(currentFile, access, access, rewritten)
+        coverage.record(currentFile, access, resolver.resolve(operation, classReceiver = true))
         return rewritten
     }
 
@@ -116,87 +126,71 @@ internal class ReflectionLowering(
         return constant
     }
 
-    private fun fold(expression: IrCall, lite: IrClassReference? = null, singleName: String? = null): IrExpression {
+    private fun fold(
+        expression: IrCall, recognized: ReflectionOperation, lite: IrClassReference? = null, singleName: String? = null,
+    ): IrExpression? {
         val receiver = lite ?: expression.arguments.firstOrNull()
-        if (receiver !is IrClassReference && receiver !is IrGetObjectValue) return expression
-        val callee = expression.symbol.owner
-        val name = callee.fqNameWhenAvailable?.asString() ?: return expression
-        val literal = receiver as? IrClassReference
-        val dsl = name.startsWith("$DSL.") && expression.arguments.firstOrNull() is IrGetObjectValue
-        if (!dsl && (literal == null || !rewriteStandard)) return expression
+        val dsl = recognized.surface == Surface.DSL && receiver is IrGetObjectValue
+        if (!dsl && receiver !is IrClassReference) return null
         val symbol = if (dsl) expression.typeArguments.firstOrNull()?.classOrNull
-            else literal?.symbol as? IrClassSymbol
-        val type = symbol?.owner ?: return expression
+            else (receiver as IrClassReference).symbol as? IrClassSymbol
+        val type = symbol?.owner ?: return null
         if (type.fqNameWhenAvailable == null || type.isLocal ||
-            type.fqNameWhenAvailable!!.asString().startsWith("kotlin.")) return expression
-        // Java member lists, platform signatures and modality still require the platform implementation.
-        if (type.isFromJava() && name !in setOf("$DSL.classOf", "$DSL.createInstance",
-                "kotlin.reflect.full.createInstance", "kotlin.reflect.KClass.isInstance", "kotlin.reflect.full.cast",
-                "kotlin.reflect.full.safeCast", "kotlin.reflect.full.isSubclassOf", "kotlin.reflect.full.isSuperclassOf")) return expression
-        val builder = DeclarationIrBuilder(context, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
-        val property = callee.correspondingPropertySymbol?.owner
-        val operation = when {
-            name == "$DSL.constructors" -> ClassOperation.CONSTRUCTORS
-            name == "$DSL.properties" -> ClassOperation.MEMBER_PROPERTIES
-            name == "$DSL.methods" -> ClassOperation.MEMBER_FUNCTIONS
-            name.startsWith("kotlin.reflect.full.") || name.startsWith("kotlin.reflect.KClass.") ->
-                property?.name?.asString()?.let(ClassOperation.byName::get)
-            else -> null
-        }
+            type.fqNameWhenAvailable!!.asString().startsWith("kotlin.")) return null
+        val rule = recognized.rule
+        val operation = (rule as? Rule.ClassQuery)?.operation
+        val action = (rule as? Rule.Helper)?.literal
+        if (type.isFromJava() && action == null && operation != ClassOperation.CREATE_INSTANCE &&
+            rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return null
+        val scope = currentScope?.scope?.scopeOwnerSymbol ?: return null
+        val builder = DeclarationIrBuilder(context, scope, expression.startOffset, expression.endOffset)
         val result = with(builder) {
             when {
-                name == "$DSL.classOf" -> IrClassReferenceImpl(startOffset, endOffset, expression.type, symbol, type.symbol.starProjectedType)
-                name == "$DSL.createInstance" && expression.arguments.size == 1 ->
-                    instantiate(type, expression, strict = true)
-                name == "kotlin.reflect.full.createInstance" && literal != null ->
-                    instantiate(type, expression, strict = false)
-                name == "$DSL.constructor" && type.typeParameters.isEmpty() ->
-                    factory(type, expression)
-                name == "kotlin.reflect.KClass.isInstance" -> irIs(expression.arguments[1]!!, symbol.starProjectedType)
-                name == "kotlin.reflect.full.cast" -> members.cast(this, type, expression)
-                name == "kotlin.reflect.full.safeCast" -> typeOperator(
+                rule == Rule.Intrinsic.CLASS_OF ->
+                    IrClassReferenceImpl(startOffset, endOffset, expression.type, symbol, type.symbol.starProjectedType)
+                operation == ClassOperation.CREATE_INSTANCE -> instantiate(type, expression, strict = dsl)
+                rule == Rule.Intrinsic.CONSTRUCTOR && type.typeParameters.isEmpty() -> factory(type, expression)
+                rule == Rule.Intrinsic.IS_INSTANCE -> irIs(expression.arguments[1]!!, symbol.starProjectedType)
+                rule == Rule.Intrinsic.SIMPLE_NAME -> irString(type.name.asString())
+                rule == Rule.Intrinsic.QUALIFIED_NAME -> irString(type.fqNameWhenAvailable!!.asString())
+                action == LiteralOperation.CAST -> members.cast(this, type, expression)
+                action == LiteralOperation.SAFE_CAST -> typeOperator(
                     expression.type, expression.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType
                 )
-                name == "kotlin.reflect.full.isSubclassOf" || name == "kotlin.reflect.full.isSuperclassOf" -> {
-                    val other = (expression.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return expression
+                action == LiteralOperation.SUBCLASS || action == LiteralOperation.SUPERCLASS -> {
+                    val other = (expression.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return null
                     this@ReflectionLowering.context.recordLookup(other.owner, currentFile)
-                    irBoolean(if (name.endsWith("isSubclassOf")) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
+                    irBoolean(if (action == LiteralOperation.SUBCLASS) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
                 }
-                operation?.emittedByMembers == true -> {
-                    val parent = currentDeclarationParent ?: return expression
+                operation?.emittedByMembers == true && lite == null -> {
+                    val parent = currentDeclarationParent ?: return null
                     members.lower(this, parent, type, expression, operation, singleName = singleName)
                 }
-                literal != null && (lite != null || callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass") ->
-                    when (callee.correspondingPropertySymbol?.owner?.name?.asString()) {
-                        "visibility" -> {
-                            val visibility = type.visibility.name.uppercase()
-                            val entry = expression.type.classOrNull?.owner?.declarations
-                                ?.filterIsInstance<IrEnumEntry>()?.singleOrNull { it.name.asString() == visibility }
-                                ?: return expression
-                            IrGetEnumValueImpl(startOffset, endOffset, expression.type.makeNotNull(), entry.symbol)
-                        }
-                        "simpleName" -> irString(type.name.asString())
-                        "qualifiedName" -> irString(type.fqNameWhenAvailable!!.asString())
-                        "isData" -> irBoolean(type.isData)
-                        "isCompanion" -> irBoolean(type.isCompanion)
-                        "isFun" -> irBoolean(type.isFun)
-                        "isInner" -> irBoolean(type.isInner)
-                        "isValue" -> irBoolean(type.isValue)
-                        "isFinal" -> irBoolean(type.modality == Modality.FINAL)
-                        "isOpen" -> irBoolean(type.modality == Modality.OPEN)
-                        "isSealed" -> irBoolean(type.modality == Modality.SEALED)
-                        "isAbstract" -> irBoolean(type.modality == Modality.ABSTRACT)
-                        "objectInstance" -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol)
-                            else irNull(expression.type)
-                        else -> null
-                    }
+                operation == ClassOperation.VISIBILITY -> {
+                    val visibility = type.visibility.name.uppercase()
+                    val entry = expression.type.classOrNull?.owner?.declarations
+                        ?.filterIsInstance<IrEnumEntry>()?.singleOrNull { it.name.asString() == visibility }
+                        ?: return null
+                    IrGetEnumValueImpl(startOffset, endOffset, expression.type.makeNotNull(), entry.symbol)
+                }
+                operation == ClassOperation.IS_DATA -> irBoolean(type.isData)
+                operation == ClassOperation.IS_COMPANION -> irBoolean(type.isCompanion)
+                operation == ClassOperation.IS_FUN -> irBoolean(type.isFun)
+                operation == ClassOperation.IS_INNER -> irBoolean(type.isInner)
+                operation == ClassOperation.IS_VALUE -> irBoolean(type.isValue)
+                operation == ClassOperation.IS_FINAL -> irBoolean(type.modality == Modality.FINAL)
+                operation == ClassOperation.IS_OPEN -> irBoolean(type.modality == Modality.OPEN)
+                operation == ClassOperation.IS_SEALED -> irBoolean(type.modality == Modality.SEALED)
+                operation == ClassOperation.IS_ABSTRACT -> irBoolean(type.modality == Modality.ABSTRACT)
+                operation == ClassOperation.OBJECT_INSTANCE -> if (type.kind == ClassKind.OBJECT)
+                    irGetObjectValue(type.defaultType, symbol) else irNull(expression.type)
                 else -> null
             }
-        } ?: return expression
+        } ?: return null
         context.recordLookup(type, currentFile)
         // Kotlin IC invalidates this lookup for any member-set change, including newly added names.
         // Recording only the members that exist today misses additions in a different source file.
-        if (operation?.emittedByMembers == true || name.endsWith(".createInstance") || name == "$DSL.constructor") {
+        if (operation?.emittedByMembers == true || operation == ClassOperation.CREATE_INSTANCE || rule == Rule.Intrinsic.CONSTRUCTOR) {
             configuration.lookupTracker?.record(
                 currentFile.fileEntry.name, Position.NO_POSITION, type.fqNameWhenAvailable!!.asString(),
                 ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString(),

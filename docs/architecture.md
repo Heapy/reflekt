@@ -4,6 +4,13 @@
 
 New reflection features are frozen during the migration. Keep the two compiler builds, the generated index and the runtime usable at each commit. The final acceptance test adds one operation through the same analysis path used for diagnostics, documentation and code generation.
 
+## Adding an operation
+
+1. Register the source signature and resolution rule in [recognition](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/recognition). Preserve the distinction between getters, setters, extension receivers, generic arity, varargs and suspend calls. Inherited methods use the overridden declaration.
+2. Select an existing emission strategy when possible. A helper accepts the receiver once, followed by value arguments in Kotlin order. Put shared semantics in the runtime. Only adapter conversions belong in Lite.
+3. Exercise the operation against the original implementation, including invalid input. Check REPORT and STRICT with `integration/modes.sh`. Both consume the same resolution as code generation.
+4. Run `./gradlew build site`. The [capability table](https://heapy.github.io/reflekt/operations.html) is generated for the guide and the versioned snapshot. No separate list of supported symbols is maintained.
+
 ## Behavioral baseline
 
 | Surface | Scenario | Executable contract |

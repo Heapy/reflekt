@@ -55,7 +55,6 @@ public enum class ClassOperation(
     internal val emittedByMembers get() = stored || selection != null || directCollection
 
     internal companion object {
-        val byName = entries.associateBy { it.kotlinName }
         val fields = entries.filter { it.stored }
     }
 }

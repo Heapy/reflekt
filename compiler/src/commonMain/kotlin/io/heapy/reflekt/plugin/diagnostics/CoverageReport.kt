@@ -1,0 +1,56 @@
+package io.heapy.reflekt.plugin.diagnostics
+
+import io.heapy.reflekt.plugin.Mode
+import io.heapy.reflekt.plugin.modeKey
+import io.heapy.reflekt.plugin.resolution.*
+import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
+import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
+import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.MessageCollectorAccess
+import org.jetbrains.kotlin.config.messageCollector
+import org.jetbrains.kotlin.ir.declarations.IrFile
+import org.jetbrains.kotlin.ir.expressions.IrCall
+import java.util.Locale
+
+/** Visits source operations from the current invocation, including a partial incremental build. */
+@OptIn(MessageCollectorAccess::class)
+internal class CoverageReport(private val configuration: CompilerConfiguration) {
+    private val mode = configuration.get(modeKey, Mode.HYBRID)
+    private var constants = 0
+    private var direct = 0
+    private var standard = 0
+    private var indexed = 0
+    private var fallback = 0
+    private var unsupported = 0
+
+    fun record(file: IrFile, call: IrCall, decision: ResolvedCall) {
+        if (mode == Mode.HYBRID || call.startOffset < 0) return
+        when (decision.resolution) {
+            Resolution.Constant -> constants++
+            Resolution.Direct -> direct++
+            Resolution.Standard -> standard++
+            is Resolution.Indexed -> indexed++
+            is Resolution.Fallback -> fallback++
+            Resolution.Unsupported -> unsupported++
+        }
+        val reason = decision.resolution.risk ?: return
+        val entry = file.fileEntry
+        val location = CompilerMessageLocation.create(entry.name, entry.getLineNumber(call.startOffset) + 1,
+            entry.getColumnNumber(call.startOffset) + 1, null)
+        configuration.messageCollector.report(
+            if (mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO,
+            "Reflekt $mode: ${decision.operation.signature.name} ($reason)", location,
+        )
+    }
+
+    fun finish() {
+        if (mode != Mode.REPORT) return
+        val total = constants + direct + standard + indexed + fallback + unsupported
+        val selected = constants + direct + indexed
+        val coverage = if (total == standard) "n/a"
+            else String.format(Locale.ROOT, "%.1f%%", 100.0 * selected / (total - standard))
+        configuration.messageCollector.report(CompilerMessageSeverity.INFO,
+            "Reflekt compilation report: calls=$total constants=$constants direct=$direct standard=$standard " +
+                "indexed=$indexed fallback=$fallback unsupported=$unsupported supportedCoverage=$coverage")
+    }
+}

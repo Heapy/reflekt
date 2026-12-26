@@ -28,7 +28,10 @@ internal data class ReflectionOperation(val surface: Surface, val signature: Sig
 /** Static capabilities. The resolver chooses one concrete path for a particular call site. */
 internal sealed interface Rule {
     data class ClassQuery(val operation: ClassOperation) : Rule
-    data class Helper(val function: String, val arguments: TypeArguments = TypeArguments.COPY) : Rule
+    data class Helper(
+        val function: String, val arguments: TypeArguments = TypeArguments.COPY,
+        val literal: LiteralOperation? = null,
+    ) : Rule
     data class Callable(val functionOnly: Boolean = false) : Rule
     enum class Intrinsic : Rule { SIMPLE_NAME, QUALIFIED_NAME, IS_INSTANCE, CLASS_OF, CONSTRUCTOR }
     data object Adapter : Rule
@@ -36,6 +39,8 @@ internal sealed interface Rule {
     data object Standard : Rule
     data object Unsupported : Rule
 }
+
+internal enum class LiteralOperation { CAST, SAFE_CAST, SUBCLASS, SUPERCLASS }
 
 internal enum class TypeArguments { COPY, RECEIVER, ERASED_CAST, NARROW_RESULT }
 
