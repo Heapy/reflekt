@@ -75,7 +75,7 @@ snapshot() {
     grep -E '^(handlers|payload|properties)=' "$folder/output.log"
     for module in app lib; do
         cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
-        shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*.class
+        shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*/*.class
         find "$folder/$module/build/classes/kotlin/main" -name 'ReflektIndex_*.class' -type f \
             -exec shasum -a 256 '{}' + | LC_ALL=C sort
     done
@@ -83,6 +83,13 @@ snapshot() {
 snapshot > "$folder/incremental.txt"
 run clean
 snapshot > "$folder/clean.txt"
+packages() {
+    sed 's/\.[^.]*$//' "$folder/$1/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex" | sort -u
+}
+if [[ -n $(comm -12 <(packages lib) <(packages app)) ]]; then
+    echo "Generated directories introduce a split package" >&2
+    exit 1
+fi
 diff -u "$folder/clean.txt" "$folder/incremental.txt"
 lookup=$folder/app/build/classes/kotlin/main/demo/LookupKt.class
 javap -p -c "$lookup" > "$folder/lookup.txt"

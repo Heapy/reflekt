@@ -8,7 +8,7 @@ import org.objectweb.asm.Opcodes.*
 
 private const val DIRECTORY = "io/heapy/reflekt/ReflektDirectory"
 private const val PRODUCER = "io/heapy/reflekt/ReflektIndex"
-private const val PREFIX = "io/heapy/reflekt/generated/ReflektDirectory_"
+private const val PREFIX = "io/heapy/reflekt/generated"
 
 /** Read the compiler's binary annotation without loading application classes in Gradle. */
 private class Source(file: File) {
@@ -47,7 +47,8 @@ internal fun linkDirectories(files: List<File>, output: File): List<String> {
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(group.joinToString("\n") { it.provider }.toByteArray())
             .take(12).joinToString("") { "%02x".format(it) }
-        val name = PREFIX + hash
+        // Do not introduce the same package into unrelated applications on the module path.
+        val name = "$PREFIX/d${hash.take(16)}/ReflektDirectory_${hash.drop(16)}"
         val target = output.resolve("$name.class")
         target.parentFile.mkdirs()
         target.writeBytes(directory(name, group))

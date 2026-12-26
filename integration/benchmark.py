@@ -62,7 +62,7 @@ def prepare_handles():
 
 def index_entries(archive):
     return [entry for entry in archive.infolist() if entry.filename.startswith(
-        ("perf/ReflektIndex_", "io/heapy/reflekt/generated/ReflektDirectory_", SERVICE))]
+        ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE))]
 
 
 def endpoints():
