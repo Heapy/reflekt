@@ -49,11 +49,20 @@ val loaderFixture = configurations.create("loaderFixture") {
     isTransitive = false
     isCanBeConsumed = false
 }
-dependencies { loaderFixture(project(":minimal")) }
+val pluginFallback = configurations.create("pluginFallback") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    loaderFixture(project(":minimal"))
+    pluginFallback("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT")
+    pluginFallback(kotlin("reflect"))
+}
 tasks.register<JavaExec>("loaderIsolation") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "containers.LoadersKt"
-    jvmArgs("-XX:+ClassUnloading", "-XX:-DisableExplicitGC")
-    inputs.files(loaderFixture)
-    argumentProviders.add(CommandLineArgumentProvider { listOf(loaderFixture.singleFile.absolutePath) })
+    // Full caches KClass via SoftReference. Reclaim soft values at GC to test for strong loader roots.
+    jvmArgs("-XX:+ClassUnloading", "-XX:-DisableExplicitGC", "-XX:SoftRefLRUPolicyMSPerMB=0")
+    inputs.files(loaderFixture, pluginFallback)
+    argumentProviders.add(CommandLineArgumentProvider { listOf(loaderFixture.singleFile.absolutePath, pluginFallback.asPath) })
 }

@@ -6,6 +6,7 @@ import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.Registry
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
 internal fun KCallable<*>.isIndexedHandle() =
@@ -19,7 +20,13 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         return value
     }
     if (this !is CallableReference) return checkedAccessor(this, setter)
-    val source = if (this is DeclaredReference) declaringClass else javaClass
+    val source = when {
+        this is DeclaredReference -> declaringClass
+        // A plugin can emit a reference to a class or file facade belonging to its host.
+        javaClass.classLoader !== ReflektIndex::class.java.classLoader ->
+            (owner as? ClassBasedDeclarationContainer)?.jClass ?: javaClass
+        else -> javaClass
+    }
     return Registry.of(source).lookup.resolveCallable(this, setter)
 }
 

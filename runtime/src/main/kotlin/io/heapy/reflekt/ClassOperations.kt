@@ -41,9 +41,9 @@ public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = indexedEntry(
 
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 public fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
-    val entry = indexedEntry(type) ?: return fallback.classValue(type, operation)
+    val entry = indexedEntry(type) ?: return fallback(type).classValue(type, operation)
     val result = entry.resolve(operation)
-    return if (result === Unavailable) fallback.classValue(type, operation) else result
+    return if (result === Unavailable) fallback(type).classValue(type, operation) else result
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -74,7 +74,7 @@ public fun indexedCreateType(
     classifier: KClassifier, arguments: List<KTypeProjection> = emptyList(),
     nullable: Boolean = false, annotations: List<Annotation> = emptyList(),
 ): KType {
-    if (annotations.isNotEmpty()) return fallback.createType(classifier, arguments, nullable, annotations)
+    if (annotations.isNotEmpty()) return fallback(classifier).createType(classifier, arguments, nullable, annotations)
     return projectType(classifier, arguments, nullable)
 }
 
@@ -84,7 +84,7 @@ public inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnno
 @Suppress("UNCHECKED_CAST")
 public fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
     if (element is KClass<*> && indexedEntry(element)?.details?.annotations == null) {
-        return fallback.annotations(element, annotation)
+        return fallback(element).annotations(element, annotation)
     }
     return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>
 }

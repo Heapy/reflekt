@@ -28,7 +28,11 @@ Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural check
 
 ## Registry lifetime
 
-Typed operations follow the declaring class loader. Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A class owns its registry and typed cache through `ClassValue`. Systems without [that API](https://developer.android.com/reference/java/lang/ClassValue) use weak keys and weak values. Recomputation is safe because providers publish complete entries. Only weak registry references cross the loader boundary. A closed application installs one fixed registry before its first lookup. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) opens two copies of one JAR and checks discovery, calls and collection of both loaders.
+Typed class operations and callable references use the declaring class loader. If its registry has no fallback provider, lookup continues in the context registry. A plugin can supply `reflekt-fallback` locally. The loader defining `kotlin-stdlib` must also see `kotlin-reflect` because the stdlib selects its reflection implementation once. In parent-first containers, put both Kotlin libraries in the shared parent.
+
+Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A closed application installs one fixed registry before its first lookup.
+
+[`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue) stores metadata on classes defined by the cache's loader or its descendants. On other classes and systems without this API, weak keys and weak values prevent a longer-lived class from retaining an unloaded application. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) verifies discovery, access to host declarations, fallback selection and collection of isolated loaders.
 
 ## Adding an operation
 

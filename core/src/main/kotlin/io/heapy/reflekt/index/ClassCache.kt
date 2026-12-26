@@ -13,16 +13,25 @@ public abstract class ClassCache<T> {
     }
 
     private val values = try { Values(this) } catch (_: NoClassDefFoundError) { null }
-    private val weak = if (values == null) WeakHashMap<Class<*>, WeakReference<T>>() else null
+    private val loader = javaClass.classLoader
+    private var weak: WeakHashMap<Class<*>, WeakReference<T>>? = null
 
-    public operator fun get(type: Class<*>): T = if (values != null) values.get(type) else loadWeak(type)
+    public operator fun get(type: Class<*>): T {
+        val local = values ?: return loadWeak(type)
+        // A ClassValue on an ancestor or sibling can outlive this cache and pin its loader.
+        var owner = type.classLoader
+        while (owner !== loader) owner = owner?.parent ?: return loadWeak(type)
+        return local.get(type)
+    }
 
     private fun loadWeak(type: Class<*>): T {
-        val table = requireNotNull(weak)
-        synchronized(table) { table[type]?.get()?.let { return it } }
+        val table = synchronized(this) {
+            weak?.get(type)?.get()?.let { return it }
+            weak ?: WeakHashMap<Class<*>, WeakReference<T>>().also { weak = it }
+        }
         // Providers may load other classes. Never run their constructors under the map lock.
         val result = compute(type)
-        return synchronized(table) {
+        return synchronized(this) {
             table[type]?.get() ?: result.also { if (it != null) table[type] = WeakReference(it) }
         }
     }

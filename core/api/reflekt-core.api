@@ -277,6 +277,7 @@ public abstract interface class io/heapy/reflekt/platform/PlatformFallback {
 }
 
 public final class io/heapy/reflekt/platform/PlatformFallbackKt {
+	public static final fun fallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
 }
 

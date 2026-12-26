@@ -1,6 +1,7 @@
 package io.heapy.reflekt.platform
 
 import io.heapy.reflekt.ClassOperation
+import kotlin.jvm.internal.ClassReference
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.reflect.jvm.isAccessible
@@ -9,16 +10,26 @@ public class FullFallback : PlatformFallback {
     override fun isSubtype(type: KType, other: KType): Boolean = type.isSubtypeOf(other)
     override fun createType(
         classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,
-    ): KType = classifier.createType(arguments, nullable, annotations)
+    ): KType = requireFull(classifier).createType(arguments, nullable, annotations)
     override fun <A : Annotation> annotations(element: KAnnotatedElement, annotation: KClass<A>): List<A> =
-        element.findAnnotations(annotation)
+        requireFull(element).findAnnotations(annotation)
     override fun accessible(reference: KCallable<*>): Boolean = reference.isAccessible
     override fun setAccessible(reference: KCallable<*>, value: Boolean) { reference.isAccessible = value }
     override suspend fun <R> callSuspend(reference: KCallable<R>, args: Array<out Any?>): R = reference.callSuspend(*args)
     override suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R =
         reference.callSuspendBy(args)
 
-    override fun classValue(type: KClass<*>, operation: ClassOperation): Any? = when (operation) {
+    // A child provider cannot change the reflection backend selected by a parent-loaded stdlib.
+    private fun <T> requireFull(value: T): T {
+        if (value is ClassReference) throw KotlinReflectionNotSupportedError(
+            "The class loader defining kotlin-stdlib must also see kotlin-reflect. Load both in the shared parent.",
+        )
+        return value
+    }
+
+    override fun classValue(type: KClass<*>, operation: ClassOperation): Any? = resolve(requireFull(type), operation)
+
+    private fun resolve(type: KClass<*>, operation: ClassOperation): Any? = when (operation) {
         ClassOperation.STATIC_FUNCTIONS -> type.staticFunctions
         ClassOperation.STATIC_PROPERTIES -> type.staticProperties
         ClassOperation.IS_DATA -> type.isData

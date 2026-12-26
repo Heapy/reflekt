@@ -1,11 +1,18 @@
 package containers
 
+import io.heapy.reflekt.IndexSink
 import io.heapy.reflekt.Reflekt
+import io.heapy.reflekt.ReflektIndex
+import io.heapy.reflekt.installReflektIndex
+import io.heapy.reflekt.indexedEntry
 import java.io.File
 import java.lang.ref.WeakReference
 import java.net.URL
 import java.net.URLClassLoader
+import java.util.ServiceLoader
 import kotlin.reflect.KClass
+import kotlin.reflect.full.createType
+import kotlin.reflect.full.findAnnotations
 import kotlin.reflect.full.primaryConstructor
 import kotlinx.reflect.lite.jvm.kotlin as asLite
 import kotlinx.reflect.lite.jvm.kotlinPackage
@@ -68,9 +75,11 @@ class WithoutClassValues : Runnable {
     }
 }
 
+private fun urls(path: String = System.getProperty("java.class.path")) =
+    path.split(File.pathSeparator).map { File(it).toURI().toURL() }
+
 private fun withoutClassValues() {
-    val files = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }
-    val isolated = object : URLClassLoader(files.toTypedArray(), ClassLoader.getPlatformClassLoader()) {
+    val isolated = object : URLClassLoader(urls().toTypedArray(), ClassLoader.getPlatformClassLoader()) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
             if (name == "java.lang.ClassValue") throw ClassNotFoundException(name)
             return super.loadClass(name, resolve)
@@ -83,9 +92,121 @@ private fun withoutClassValues() {
     println("Runtime without ClassValue OK")
 }
 
+class HostOptions(val size: Int = 1)
+
+// A reference emitted in a plugin must bind parameters of a declaration in its host.
+class PluginReference : Runnable {
+    private fun parameter(type: KClass<*>) = type.primaryConstructor!!.parameters.single()
+
+    override fun run() {
+        val parameter = parameter(HostOptions::class)
+        val constructor = ::HostOptions
+        check(constructor.javaClass.classLoader === javaClass.classLoader)
+        check(HostOptions::class.java.classLoader !== javaClass.classLoader)
+        val actual = constructor.callBy(mapOf(parameter to 5))
+        check(actual.size == 5) { "Foreign registry lost the host parameter, received ${actual.size}" }
+    }
+}
+
+private fun pluginReference(): WeakReference<ClassLoader> {
+    val probe = PluginReference::class.java
+    val plugin = object : URLClassLoader(arrayOf(probe.protectionDomain.codeSource.location), probe.classLoader) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (name != probe.name && !name.startsWith(probe.name + "$")) return super.loadClass(name, resolve)
+            val type = findLoadedClass(name) ?: findClass(name)
+            if (resolve) resolveClass(type)
+            return type
+        }
+    }
+    plugin.use {
+        val target = it.loadClass(probe.name).getDeclaredConstructor().newInstance()
+        (target as Runnable).run()
+        return WeakReference(it)
+    }
+}
+
+class FallbackProbe(private val target: Class<*>, private val split: Boolean) : Runnable {
+    private fun expectSplitDiagnostic(operation: () -> Any?) {
+        val failure = runCatching(operation).exceptionOrNull()
+        check(failure is KotlinReflectionNotSupportedError && "kotlin-stdlib" in failure.message.orEmpty()) {
+            "Expected a diagnostic about the shared stdlib, got $failure"
+        }
+    }
+
+    override fun run() {
+        val type = target.kotlin
+        check(indexedEntry(type) == null)
+        if (split) {
+            expectSplitDiagnostic { type.members }
+            expectSplitDiagnostic { type.findAnnotations<Deprecated>() }
+            expectSplitDiagnostic { type.createType(annotations = listOf(Deprecated("test"))) }
+            return
+        }
+        check(type.findAnnotations<Deprecated>().isEmpty())
+        check(type.createType(annotations = listOf(Deprecated("test"))).classifier == type)
+        val item = type.primaryConstructor!!.call(21)
+        check(type.members.single { it.name == "doubled" }.call(item) == 42)
+    }
+}
+
+private fun minimalHost() = urls().filterNot {
+    it.path.contains("/kotlin-reflect-") || it.path.contains("/reflekt-fallback-")
+}
+
+private fun childFallback(jar: URL, classpath: String): List<WeakReference<ClassLoader>> {
+    val dependencies = urls(classpath)
+    val full = dependencies.single { it.path.contains("/kotlin-reflect-") }
+    val base = minimalHost()
+    val thread = Thread.currentThread()
+    val original = thread.contextClassLoader
+    // Put the provider in the child, then in the host, then isolate Full from the shared stdlib.
+    return listOf(listOf(full), dependencies, emptyList()).flatMap { shared ->
+        URLClassLoader((base + shared).toTypedArray(), ClassLoader.getPlatformClassLoader()).use { host ->
+            URLClassLoader((dependencies - shared.toSet() + jar).toTypedArray(), host).use { plugin ->
+                thread.contextClassLoader = host
+                try {
+                    val probe = host.loadClass(FallbackProbe::class.java.name)
+                        .getDeclaredConstructor(Class::class.java, Boolean::class.java)
+                        .newInstance(plugin.loadClass("minimal.Unindexed"), shared.isEmpty())
+                    (probe as Runnable).run()
+                    listOf(WeakReference<ClassLoader>(plugin), WeakReference<ClassLoader>(host))
+                } finally {
+                    thread.contextClassLoader = original
+                }
+            }
+        }
+    }
+}
+
+class ParentTypeLookup : Runnable {
+    override fun run() {
+        val generated = ServiceLoader.load(ReflektIndex::class.java, javaClass.classLoader).first()
+        installReflektIndex(object : ReflektIndex by generated {
+            override fun register(sink: IndexSink) {
+                sink.addType(java.sql.Date::class, "", "", null, 0, null) {}
+            }
+        })
+        check(java.sql.Timestamp::class.java.classLoader === ClassLoader.getPlatformClassLoader())
+        check(indexedEntry(java.sql.Timestamp::class) == null)
+        check(indexedEntry(java.sql.Date::class)?.type == java.sql.Date::class)
+        val lite = java.sql.Date::class.java.asLite
+        check(lite.javaClass.name.startsWith("io.heapy.reflekt."))
+        check(java.sql.Date::class.java.asLite === lite)
+    }
+}
+
+private fun isolatedRuntime(): WeakReference<ClassLoader> {
+    URLClassLoader(minimalHost().toTypedArray(), ClassLoader.getPlatformClassLoader()).use { loader ->
+        val target = loader.loadClass(ParentTypeLookup::class.java.name).getDeclaredConstructor().newInstance()
+        (target as Runnable).run()
+        return WeakReference(loader)
+    }
+}
+
 fun main(args: Array<String>) {
     withoutClassValues()
-    val loaders = exercise(java.io.File(args.single()).toURI().toURL())
+    val jar = File(args[0]).toURI().toURL()
+    val loaders = exercise(jar) + pluginReference() + isolatedRuntime() + childFallback(jar, args[1])
     repeat(40) {
         System.gc()
         if (loaders.all { it.get() == null }) {
@@ -94,5 +215,5 @@ fun main(args: Array<String>) {
         }
         Thread.sleep(25)
     }
-    error("Unloaded application retained after closing both class loaders")
+    error("Unloaded applications retained at loader positions " + loaders.indices.filter { loaders[it].get() != null })
 }
