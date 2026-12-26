@@ -175,9 +175,16 @@ fun accessorChecks() {
 }
 
 class Enclosing(val prefix: String) {
-    inner class Message(val text: String = "default") {
+    var reads = 0
+    fun label() = prefix.also { reads++ }
+    inner class Message(val text: String = label()) {
         fun show() = prefix + text
+        fun render(left: String = label(), right: String = left + text) = left + right
     }
+}
+
+class Override : foreign.Base() {
+    override fun format(value: String) = "child:$value"
 }
 
 class Converter<T>(val source: T) {
@@ -190,8 +197,19 @@ fun genericMethodChecks() {
     val ctor = type.primaryConstructor!!
     check(ctor.parameters.first().kind == KParameter.Kind.INSTANCE)
     val message = ctor.callBy(mapOf(ctor.parameters.first() to outer))
-    check(message.show() == ">default")
-    check(ctor.call(outer, "ok").show() == ">ok")
+    check(message.show() == ">>" && outer.reads == 1)
+    check(ctor.call(outer, "ok").show() == ">ok" && outer.reads == 1)
+    val render = type.members.single { it.name == "render" }
+    check(render.callBy(mapOf(render.parameters[0] to message)) == ">>>" && outer.reads == 2)
+    check(render.callBy(mapOf(render.parameters[0] to message, render.parameters[1] to "a")) == "aa>")
+    check(render.callBy(mapOf(render.parameters[0] to message, render.parameters[2] to "b")) == ">b")
+    check(render.call(message, "a", "b") == "ab" && outer.reads == 3)
+    val child = Override()
+    val format = Override::class.members.single { it.name == "format" }
+    check(format.call(child, "ok") == "child:ok")
+    check(format.callBy(mapOf(format.parameters[0] to child)) == "child:default")
+    val route = Override::class.members.single { it.name == "route" }
+    check(route.callBy(mapOf(route.parameters[0] to child)) == "base:route")
     val converter = Converter(7)
     val method = Converter::class.memberFunctions.single { it.name == "pair" }
     val parameter = method.typeParameters.single()

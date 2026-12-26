@@ -3,7 +3,10 @@ plugins {
     id("io.heapy.reflekt")
     application
 }
-dependencies { implementation(project(":lib")) }
+dependencies {
+    implementation(project(":lib"))
+    implementation(project(":foreign"))
+}
 application { mainClass = "demo.MainKt" }
 
 tasks.register<JavaExec>("withoutReflect") {
