@@ -22,6 +22,7 @@ package cases
 import kotlin.reflect.jvm.javaMethod
 fun forbidden() = Root::toString.javaMethod
 fun direct() = Root::class.isFinal
+fun escaped(types: List<kotlin.reflect.KClass<*>>) = types.filter(kotlin.reflect.KClass<*>::isData)
 KOTLIN
 python3 integration/generate.py "$folder"
 compile() {
@@ -33,9 +34,11 @@ grep -E 'Unrelated.kt.*Reflekt REPORT: kotlinFunction .*unsupported operation' "
 javap -c -p "$folder/probe/build/classes/kotlin/main/kotlinx/reflect/lite/jvm/UnrelatedKt.class" |
     grep 'getKotlinFunction:'
 grep -E 'Unsupported.kt.*Reflekt REPORT: javaMethod' "$folder/REPORT.log"
+grep -E 'Unsupported.kt.*Reflekt REPORT: isData ' "$folder/REPORT.log"
 if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
 grep -E 'Unrelated.kt.*Reflekt STRICT: kotlinFunction .*unsupported operation' "$folder/STRICT.log"
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"
+grep -E 'Unsupported.kt.*Reflekt STRICT: isData ' "$folder/STRICT.log"
 # A literal class flag folds directly. A dynamic function flag in the differential suite uses the index.
 if grep -Eq 'Unsupported\.kt.*Reflekt STRICT: isFinal' "$folder/STRICT.log"; then exit 1; fi
 grep -E 'Scenarios\.kt.*Reflekt STRICT: isFinal \(indexed operation' "$folder/STRICT.log"

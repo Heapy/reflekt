@@ -68,11 +68,18 @@ payload=null
 expected=local,remote
 run
 changing=$folder/app/src/main/kotlin/Changing.kt
+grep -Fx "annotation=initial" "$folder/output.log"
+# The class ABI stays the same when only the argument of an annotation changes.
+sed 's/@Info("initial")/@Info("changed")/' integration/app/src/main/kotlin/Changing.kt > "$changing"
+run
+grep -Fx "annotation=changed" "$folder/output.log"
+# Remove the annotation and its synthetic implementation before comparing every remaining provider.
 echo 'package demo; class Changing(val initial: Int) { val extra: Int = 0 }' > "$changing"
 run
+grep -Fx "annotation=null" "$folder/output.log"
 # Compare observable results and the packaged providers, independent of bytecode timestamps.
 snapshot() {
-    grep -E '^(handlers|payload|properties)=' "$folder/output.log"
+    grep -E '^(handlers|payload|properties|annotation)=' "$folder/output.log"
     for module in app lib; do
         cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
         shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*/*.class
@@ -103,6 +110,7 @@ if sed -n '/ literalMember();/,/ dynamicMember(/p' "$folder/lookup.txt" | grep -
 fi
 cp integration/app/src/main/kotlin/Changing.kt "$changing"
 run
+grep -Fx "annotation=initial" "$folder/output.log"
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/static.txt"
 if grep -E 'kotlin/reflect/(full/|KClass\.)|io/heapy/reflekt/Reflekt\.(createInstance|constructor)' "$folder/static.txt"; then
     echo "Expected literal reflection calls to be lowered" >&2

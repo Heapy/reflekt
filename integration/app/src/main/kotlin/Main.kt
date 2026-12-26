@@ -69,6 +69,9 @@ fun dynamicChecks() {
 
 fun checkIncrementalMembers() {
     val type: KClass<*> = Changing::class
+    val literal = Changing::class.annotations.filterIsInstance<Info>().singleOrNull()?.value
+    check(literal == type.annotations.filterIsInstance<Info>().singleOrNull()?.value) { "Stale class annotation: $literal" }
+    println("annotation=$literal")
     val expected = type.declaredMemberProperties.map { it.name }.toSet()
     val actual = Changing::class.declaredMemberProperties.map { it.name }.toSet()
     println("properties=" + actual.sorted().joinToString(","))
