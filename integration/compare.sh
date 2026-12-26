@@ -15,7 +15,8 @@ done
 test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
 test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt}.class > "$folder/probe-bytecode.txt"
+grep -q '^case evaluation ' "$folder/oracle.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1

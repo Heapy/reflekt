@@ -13,6 +13,8 @@
 *.csv      text
 *.tab      text
 *.tsv      text
+# Kotlin ABI dumps keep a separator after the last declaration.
+*.api      text whitespace=-blank-at-eof
 *.txt      text
 *.sql      text
 

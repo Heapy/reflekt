@@ -15,6 +15,8 @@ publishing { publications.create<MavenPublication>("runtime") { from(components[
 
 kotlin {
     jvmToolchain(17)
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation()
     sourceSets.main { kotlin.srcDir("../shared") }
 }
 

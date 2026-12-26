@@ -42,6 +42,14 @@ suspend fun main() {
     val expected = System.getProperty("expectIndexed").toBoolean()
     val public = PublicApi::class.java.asLite
     val instance = PublicApi(2)
+    var calls = 0
+    fun source(): KClass<PublicApi> = public.also { calls++ }
+    fun argument() = 5.also { calls += 10 }
+    fun failure(block: () -> Any?) = runCatching(block).exceptionOrNull()?.let { it::class.simpleName }
+    val missing = failure { source().members.single { it.name == "missing" }.call(argument()) }
+    val ambiguous = failure { source().members.single { it.name == "echo" }.call(argument()) }
+    val sum = source().members.single { it.name == "plus" }.call(instance, argument())
+    println("lite evaluation " + listOf(missing, ambiguous, sum, calls))
     check(runCatching { public.members.single { it.name == "missing" } }.exceptionOrNull() is NoSuchElementException)
     check(runCatching { public.members.single { it.name == "echo" } }.exceptionOrNull() is IllegalArgumentException)
     var visited = 0

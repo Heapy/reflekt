@@ -28,4 +28,8 @@ dependencies {
     implementation("org.ow2.asm:asm:9.9.1")
 }
 
-kotlin { jvmToolchain(17) }
+kotlin {
+    jvmToolchain(17)
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation()
+}

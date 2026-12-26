@@ -1,0 +1,249 @@
+public final class io/heapy/reflekt/AccessKt {
+	public static final fun indexedAccessible (Lkotlin/reflect/KCallable;)Z
+	public static final fun setIndexedAccessible (Lkotlin/reflect/KCallable;Z)V
+}
+
+public final class io/heapy/reflekt/CallableQuery {
+	public final fun declaredIn (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/CallableQuery;
+	public final fun filter (Lkotlin/jvm/functions/Function1;)Lio/heapy/reflekt/CallableQuery;
+	public final fun inPackage (Ljava/lang/String;)Lio/heapy/reflekt/CallableQuery;
+	public final fun named (Ljava/lang/String;)Lio/heapy/reflekt/CallableQuery;
+	public final fun returning (Lkotlin/reflect/KType;)Lio/heapy/reflekt/CallableQuery;
+	public final fun toList ()Ljava/util/List;
+	public final fun toSet ()Ljava/util/Set;
+	public final fun withAnnotation (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/CallableQuery;
+	public final fun withMetaAnnotation (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/CallableQuery;
+	public final fun withParameters ([Lkotlin/reflect/KType;)Lio/heapy/reflekt/CallableQuery;
+}
+
+public final class io/heapy/reflekt/ClassOperationsKt {
+	public static final fun indexedAnnotations (Lkotlin/reflect/KAnnotatedElement;)Ljava/util/List;
+	public static final fun indexedAnnotationsOf (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
+	public static final fun indexedClassFlag (Lkotlin/reflect/KClass;I)Z
+	public static final fun indexedClassValue (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
+	public static final fun indexedConstructorTarget (Lkotlin/reflect/KClass;)Lkotlin/reflect/KCallable;
+	public static final fun indexedCreateType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
+	public static synthetic fun indexedCreateType$default (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;ILjava/lang/Object;)Lkotlin/reflect/KType;
+	public static final fun indexedIsSubclassOf (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
+	public static final fun indexedIsSuperclassOf (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
+	public static final fun indexedMemberTarget (Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;
+	public static final fun indexedSafeCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun indexedSingleConstructor (Lkotlin/reflect/KClass;)Lkotlin/reflect/KFunction;
+	public static final fun indexedSingleMember (Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;
+}
+
+public final class io/heapy/reflekt/ClassQuery {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun filter (Lkotlin/jvm/functions/Function1;)Lio/heapy/reflekt/ClassQuery;
+	public final fun getAnnotations ()Ljava/util/List;
+	public final fun getConstraints ()Ljava/util/List;
+	public final fun getSelection ()Lkotlin/jvm/functions/Function1;
+	public final fun getTypes ()Ljava/util/List;
+	public final fun inPackage (Ljava/lang/String;)Lio/heapy/reflekt/ClassQuery;
+	public final fun toList ()Ljava/util/List;
+	public final fun toSet ()Ljava/util/Set;
+	public final fun withAnnotations ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ClassQuery;
+}
+
+public final class io/heapy/reflekt/Classes {
+	public static final field INSTANCE Lio/heapy/reflekt/Classes;
+	public final fun withSuperTypes ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ClassQuery;
+}
+
+public final class io/heapy/reflekt/Details {
+	public final fun add (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public final fun addAnyMethod (Ljava/lang/String;Lkotlin/reflect/KType;Ljava/lang/String;)V
+	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
+	public final fun bounds (I[Lkotlin/reflect/KType;)V
+	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
+	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
+	public final fun parameter (Ljava/lang/String;Ljava/lang/String;ZZLjava/util/List;)V
+	public final fun parameterType (IZ)Lkotlin/reflect/KType;
+	public final fun projection (Ljava/lang/String;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
+	public final fun put (Ljava/lang/String;Ljava/lang/Object;)V
+}
+
+public final class io/heapy/reflekt/DetailsKt {
+	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun callInheritedSuspend (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun indexedCallSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun indexedCallSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
+	public static final fun indexedExtensionReceiverParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
+	public static final fun indexedFindParameterByName (Lkotlin/reflect/KCallable;Ljava/lang/String;)Lkotlin/reflect/KParameter;
+	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
+	public static final fun indexedGetter0 (Lkotlin/reflect/KProperty0;)Lkotlin/reflect/KProperty0$Getter;
+	public static final fun indexedGetter1 (Lkotlin/reflect/KProperty1;)Lkotlin/reflect/KProperty1$Getter;
+	public static final fun indexedGetter2 (Lkotlin/reflect/KProperty2;)Lkotlin/reflect/KProperty2$Getter;
+	public static final fun indexedInstanceParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
+	public static final fun indexedIsConst (Lkotlin/reflect/KProperty;)Z
+	public static final fun indexedIsLateinit (Lkotlin/reflect/KProperty;)Z
+	public static final fun indexedSetter0 (Lkotlin/reflect/KMutableProperty0;)Lkotlin/reflect/KMutableProperty0$Setter;
+	public static final fun indexedSetter1 (Lkotlin/reflect/KMutableProperty1;)Lkotlin/reflect/KMutableProperty1$Setter;
+	public static final fun indexedSetter2 (Lkotlin/reflect/KMutableProperty2;)Lkotlin/reflect/KMutableProperty2$Setter;
+	public static final fun indexedValueParameters (Lkotlin/reflect/KCallable;)Ljava/util/List;
+	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
+}
+
+public final class io/heapy/reflekt/FunctionQuery {
+	public fun <init> (Lkotlin/reflect/KType;Ljava/util/List;)V
+	public final fun toList ()Ljava/util/List;
+	public final fun toSet ()Ljava/util/Set;
+}
+
+public final class io/heapy/reflekt/FunctionSelection {
+	public fun <init> (Lkotlin/reflect/KType;Ljava/util/List;)V
+	public synthetic fun <init> (Lkotlin/reflect/KType;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun filter (Lkotlin/jvm/functions/Function1;)Lio/heapy/reflekt/FunctionSelection;
+	public final fun resolve ()Ljava/util/List;
+}
+
+public final class io/heapy/reflekt/Functions {
+	public fun <init> ()V
+}
+
+public final class io/heapy/reflekt/IndexKt {
+	public static final fun checkedCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
+	public static final fun installReflektIndex ([Lio/heapy/reflekt/ReflektIndex;)V
+}
+
+public abstract interface class io/heapy/reflekt/IndexSink {
+	public abstract fun addFunction (Lkotlin/reflect/KFunction;Ljava/lang/String;Lkotlin/reflect/KType;Lkotlin/jvm/functions/Function1;ZZ)V
+	public abstract fun addProperty (Lkotlin/reflect/KProperty;Lkotlin/jvm/functions/Function1;)V
+	public abstract fun addType (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class io/heapy/reflekt/LiteKt {
+	public static final fun liteAccessible (Lkotlinx/reflect/lite/KCallable;)Z
+	public static final fun liteCallSuspend (Lkotlinx/reflect/lite/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun liteClass (Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;
+	public static final fun liteCompanion (Lkotlinx/reflect/lite/KDeclarationContainer;)Lkotlinx/reflect/lite/KClass;
+	public static final fun liteFunctionFromConstructor (Ljava/lang/reflect/Constructor;)Lkotlinx/reflect/lite/KFunction;
+	public static final fun liteFunctionFromMethod (Ljava/lang/reflect/Method;)Lkotlinx/reflect/lite/KFunction;
+	public static final fun liteJava (Lkotlinx/reflect/lite/KClass;)Ljava/lang/Class;
+	public static final fun liteJavaConstructor (Lkotlinx/reflect/lite/KFunction;)Ljava/lang/reflect/Constructor;
+	public static final fun liteJavaField (Lkotlinx/reflect/lite/KProperty;)Ljava/lang/reflect/Field;
+	public static final fun liteJavaGetter (Lkotlinx/reflect/lite/KProperty;)Ljava/lang/reflect/Method;
+	public static final fun liteJavaMethod (Lkotlinx/reflect/lite/KFunction;)Ljava/lang/reflect/Method;
+	public static final fun liteJavaSetter (Lkotlinx/reflect/lite/KMutableProperty;)Ljava/lang/reflect/Method;
+	public static final fun liteJavaType (Lkotlinx/reflect/lite/KType;)Ljava/lang/reflect/Type;
+	public static final fun litePackage (Ljava/lang/Class;)Lkotlinx/reflect/lite/KPackage;
+	public static final fun litePrimary (Lkotlinx/reflect/lite/KClass;)Lkotlinx/reflect/lite/KFunction;
+	public static final fun litePropertyFromField (Ljava/lang/reflect/Field;)Lkotlinx/reflect/lite/KProperty;
+	public static final fun liteSingleMember (Lkotlinx/reflect/lite/KClass;Ljava/lang/String;)Lkotlinx/reflect/lite/KCallable;
+	public static final fun setLiteAccessible (Lkotlinx/reflect/lite/KCallable;Z)V
+}
+
+public final class io/heapy/reflekt/ObjectQuery {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnnotations ()Ljava/util/List;
+	public final fun getConstraints ()Ljava/util/List;
+	public final fun getTypes ()Ljava/util/List;
+	public final fun toList ()Ljava/util/List;
+	public final fun toSet ()Ljava/util/Set;
+}
+
+public final class io/heapy/reflekt/Objects {
+	public static final field INSTANCE Lio/heapy/reflekt/Objects;
+	public final fun withSuperTypes ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ObjectQuery;
+}
+
+public final class io/heapy/reflekt/QueriesKt {
+	public static final fun mutable (Lio/heapy/reflekt/CallableQuery;)Lio/heapy/reflekt/CallableQuery;
+	public static final fun suspending (Lio/heapy/reflekt/CallableQuery;)Lio/heapy/reflekt/CallableQuery;
+}
+
+public final class io/heapy/reflekt/Reflekt {
+	public static final field INSTANCE Lio/heapy/reflekt/Reflekt;
+	public final fun annotatedWith (Lkotlin/reflect/KClass;)Ljava/util/List;
+	public final fun classes ()Lio/heapy/reflekt/Classes;
+	public final fun findClass (Ljava/lang/String;)Lkotlin/reflect/KClass;
+	public final fun functions ()Lio/heapy/reflekt/Functions;
+	public final fun inPackage (Ljava/lang/String;)Ljava/util/List;
+	public final fun methods ()Lio/heapy/reflekt/CallableQuery;
+	public final fun objects ()Lio/heapy/reflekt/Objects;
+	public final fun properties ()Lio/heapy/reflekt/CallableQuery;
+	public final fun subtypesOf (Lkotlin/reflect/KClass;)Ljava/util/List;
+	public final fun topLevelFunctions ()Ljava/util/List;
+	public final fun types ()Ljava/util/List;
+}
+
+public final class io/heapy/reflekt/Reflekt$UseDefault {
+	public static final field INSTANCE Lio/heapy/reflekt/Reflekt$UseDefault;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public class io/heapy/reflekt/ReflektClass : kotlin/reflect/KAnnotatedElement {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnotationNames ()Ljava/util/List;
+	public fun getAnnotations ()Ljava/util/List;
+	public final fun getConstructors ()Ljava/util/Collection;
+	public final fun getKClass ()Lkotlin/reflect/KClass;
+	public final fun getMembers ()Ljava/util/Collection;
+	public fun getObjectInstance ()Ljava/lang/Object;
+	public final fun getQualifiedName ()Ljava/lang/String;
+	public final fun getSealedSubclasses ()Ljava/util/List;
+	public final fun getSimpleName ()Ljava/lang/String;
+	public final fun getSuperclasses ()Ljava/util/List;
+	public final fun getVisibility ()Lkotlin/reflect/KVisibility;
+	public fun hashCode ()I
+	public final fun isAbstract ()Z
+	public final fun isCompanion ()Z
+	public final fun isData ()Z
+	public final fun isFinal ()Z
+	public final fun isFun ()Z
+	public final fun isInner ()Z
+	public final fun isOpen ()Z
+	public final fun isSealed ()Z
+	public final fun isValue ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class io/heapy/reflekt/ReflektDirectory : io/heapy/reflekt/ReflektIndex {
+	public fun <init> (I)V
+	public abstract fun file (Ljava/lang/String;)I
+	public final fun getSize ()I
+	public abstract fun provider (I)Lio/heapy/reflekt/ReflektIndex;
+	public final fun register (Lio/heapy/reflekt/IndexSink;)V
+}
+
+public abstract interface class io/heapy/reflekt/ReflektIndex {
+	public abstract fun register (Lio/heapy/reflekt/IndexSink;)V
+}
+
+public final class io/heapy/reflekt/ReflektKt {
+	public static final fun callByName (Lkotlin/reflect/KFunction;Ljava/util/Map;)Ljava/lang/Object;
+	public static final fun constructorFor (Lkotlin/reflect/KClass;Lkotlin/reflect/KType;)Lkotlin/reflect/KFunction;
+	public static final fun matchingConstructors (Ljava/util/List;Lkotlin/reflect/KType;)Ljava/util/List;
+	public static final fun preferredConstructor (Lkotlin/reflect/KClass;)Lkotlin/reflect/KFunction;
+	public static final fun withAnnotations (Ljava/lang/Iterable;[Lkotlin/reflect/KClass;)Ljava/util/List;
+}
+
+public abstract interface annotation class io/heapy/reflekt/ReflektNames : java/lang/annotation/Annotation {
+	public abstract fun names ()Ljava/lang/String;
+}
+
+public final class io/heapy/reflekt/ReflektObject : io/heapy/reflekt/ReflektClass {
+	public fun getObjectInstance ()Ljava/lang/Object;
+}
+
+public final class io/heapy/reflekt/Selection {
+	public fun <init> (Lkotlin/jvm/functions/Function0;)V
+	public final fun filter (Lkotlin/jvm/functions/Function1;)Lio/heapy/reflekt/Selection;
+	public final fun resolve ()Ljava/util/List;
+}
+
+public final class io/heapy/reflekt/SmartReflekt {
+	public static final field INSTANCE Lio/heapy/reflekt/SmartReflekt;
+}
+
+public final class io/heapy/reflekt/TypeRelationsKt {
+	public static final fun indexedIsSubtypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
+	public static final fun indexedIsSupertypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
+}
+

@@ -1,0 +1,25 @@
+# Reflekt Architecture 2.0
+
+[Milestone](https://github.com/Heapy/reflekt/milestone/1) · [Baseline source](https://github.com/Heapy/reflekt/tree/b3aed5f) · [Single-host measurements](https://github.com/Heapy/reflekt/actions/runs/51991604938)
+
+New reflection features are frozen during the migration. Keep the two compiler builds, the generated index and the runtime usable at each commit. The final acceptance test adds one operation through the same analysis path used for diagnostics, documentation and code generation.
+
+## Behavioral baseline
+
+| Surface | Scenario | Executable contract |
+|---|---|---|
+| Kotlin classes | Literal folding, dynamic flags, visibility, objects, companions, constructors, members, nested classes, sealed subclasses, type parameters and supertypes | [Static paths](../integration/app/src/main/kotlin/FastPath.kt), [dynamic paths](../integration/app/src/main/kotlin/Dynamic.kt) |
+| Class relations | Casts, subclass checks, generic substitution, projections, nullability and star bounds | [Differential cases](../integration/scenarios/Scenarios.kt), [generated cases](../integration/generate.py) |
+| Callables | Arguments, defaults, varargs, property accessors, delegates, bound and inherited references, parameter metadata and suspend dispatch | [Dynamic paths](../integration/app/src/main/kotlin/Dynamic.kt), [Full reference](../integration/compare.sh) |
+| Member lookup | Missing and overloaded names, inaccessible results, left-to-right evaluation, argument count and repeated lookup | [Contracts](../integration/scenarios/Contracts.kt), [access isolation](../integration/app/src/main/kotlin/Lookup.kt) |
+| Annotations | Runtime retention, values, repeatable annotations and parameter annotations | [Scenarios](../integration/scenarios/Scenarios.kt) |
+| Lite | Class and package conversion, JVM member mappings, primary constructors, access, suspend calls and exceptions | [Original and transformed Lite](../integration/lite.sh) |
+| Discovery | Class, object, property, method and top-level function queries across modules | [Consumer](../integration/app/src/main/kotlin/Main.kt), [closed application](../integration/closed.sh) |
+| Compiler | Diagnostics, rewrites disabled, unsupported operations, clean versus incremental packaging | [Matrix](../integration/check.sh), [modes](../integration/modes.sh) |
+| Portable | Explicit catalogs, type selection and literal specialization | [Consumer](../portable/consumer), [bytecode](../portable/bytecode.sh) |
+
+The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew checkKotlinAbi` to verify it. Review the diff produced by `./gradlew updateKotlinAbi` with each intentional change. Rebuild consumers of snapshot compiler contracts together.
+
+## Performance gates
+
+Use the [comparison workflow](contributing.md#updating-the-jvm-comparison). Keep all inputs, the Kotlin and JVM versions and hardware constant. Compare independent forks and fresh processes. Treat noisy differences as inconclusive. The targets are at most 5% regression for warm calls and cold start, no extra allocation, at most 200 KiB of minimal runtime, 50% smaller compressed full indexes and 30% less clean Kotlin overhead. Measure overhead against the matching build without the plugin. Track the application JAR and third-party libraries separately.
