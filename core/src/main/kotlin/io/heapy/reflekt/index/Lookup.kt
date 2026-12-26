@@ -36,16 +36,16 @@ public class Lookup internal constructor(sources: List<ReflektIndex>) {
         loaded.clear()
         result
     }
-    val all get() = complete.value
+    public val all: Catalog get() = complete.value
 
-    fun entry(type: KClass<*>): TypeEntry? {
+    public fun entry(type: KClass<*>): TypeEntry? {
         if (!linked || complete.isInitialized()) return all.types[type]
         if (type is ClassBasedDeclarationContainer) loaded[type.jClass]?.let { return it }
         val name = type.qualifiedName ?: return null
         return resolve(name)?.takeIf { it.type == type }
     }
 
-    fun find(name: String): KClass<*>? =
+    public fun find(name: String): KClass<*>? =
         if (!linked || complete.isInitialized()) all.names[name] else resolve(name)?.type
 
     // The string switch is pure. A miss must never acquire the global publication lock

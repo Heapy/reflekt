@@ -5,9 +5,6 @@ plugins {
 }
 
 kotlin {
-    jvmToolchain(17)
-    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
-    abiValidation()
     sourceSets.main { kotlin.srcDir("../shared") }
 }
 

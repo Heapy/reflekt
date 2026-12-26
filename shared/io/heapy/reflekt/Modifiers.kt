@@ -6,21 +6,21 @@ import kotlin.reflect.KVisibility
 /** Wire values are explicit. Reordering source declarations must never change generated indexes. */
 @JvmInline
 public value class ClassModifiers internal constructor(internal val bits: Int) {
-    fun has(mask: Int) = bits and mask != 0
+    public fun has(mask: Int): Boolean = bits and mask != 0
 
-    companion object {
-        const val DATA = 1
-        const val INNER = 1 shl 1
-        const val VALUE = 1 shl 2
-        const val COMPANION = 1 shl 3
-        const val OPEN = 1 shl 4
-        const val FINAL = 1 shl 5
-        const val SEALED = 1 shl 6
-        const val ABSTRACT = 1 shl 7
-        const val FUN = 1 shl 8
-        const val CONCRETE = 1 shl 9
-        const val OBJECT = 1 shl 10
-        const val ENUM = 1 shl 11
+    public companion object {
+        public const val DATA: Int = 1
+        public const val INNER: Int = 1 shl 1
+        public const val VALUE: Int = 1 shl 2
+        public const val COMPANION: Int = 1 shl 3
+        public const val OPEN: Int = 1 shl 4
+        public const val FINAL: Int = 1 shl 5
+        public const val SEALED: Int = 1 shl 6
+        public const val ABSTRACT: Int = 1 shl 7
+        public const val FUN: Int = 1 shl 8
+        public const val CONCRETE: Int = 1 shl 9
+        public const val OBJECT: Int = 1 shl 10
+        public const val ENUM: Int = 1 shl 11
     }
 }
 

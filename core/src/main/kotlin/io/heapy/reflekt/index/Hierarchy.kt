@@ -26,5 +26,5 @@ public class Hierarchy internal constructor(entries: Collection<TypeEntry>) {
         byAncestor = result.mapValues { java.util.Collections.unmodifiableList(it.value) }
     }
 
-    operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()
+    public operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()
 }

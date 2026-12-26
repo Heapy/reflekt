@@ -11,10 +11,4 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 publishing { publications.create<MavenPublication>("runtime") { from(components["java"]) } }
 
-kotlin {
-    jvmToolchain(17)
-    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
-    abiValidation()
-}
-
 java { withSourcesJar() }

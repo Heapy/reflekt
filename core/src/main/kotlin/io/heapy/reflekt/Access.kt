@@ -10,7 +10,7 @@ private val publicAccess by lazy { PublicAccess() }
 
 private fun KCallable<*>.accessTarget(): KCallable<*> = if (this is KProperty.Accessor<*>) property else this
 
-fun indexedAccessible(reference: KCallable<*>): Boolean {
+public fun indexedAccessible(reference: KCallable<*>): Boolean {
     val target = reference.accessTarget()
     target.grant()?.let { return it.enabled }
     return when {
@@ -19,7 +19,7 @@ fun indexedAccessible(reference: KCallable<*>): Boolean {
     }
 }
 
-fun setIndexedAccessible(reference: KCallable<*>, value: Boolean) {
+public fun setIndexedAccessible(reference: KCallable<*>, value: Boolean) {
     val target = reference.accessTarget()
     val grant = target.grant()
     when {

@@ -1,6 +1,8 @@
 package io.heapy.reflekt.metadata
 
+import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.MetadataBuilder
+import kotlin.reflect.*
 
 internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     0 -> emptyList()
@@ -10,18 +12,18 @@ internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
 
 /** No references to the mutable registration state escape publication. */
 public class ClassMetadata internal constructor(source: MetadataBuilder) {
-    val annotations = source.annotations?.immutableCopy()
-    val superclasses = source.superclasses?.immutableCopy()
-    val allSuperclasses = source.allSuperclasses?.immutableCopy()
-    val supertypes = source.supertypes?.immutableCopy()
-    val allSupertypes = source.allSupertypes?.immutableCopy()
-    val starProjectedType = source.starProjectedType
-    val typeParameters = source.typeParameters?.immutableCopy()
-    val nestedClasses = source.nestedClasses?.immutableCopy()
-    val sealedSubclasses = source.sealedSubclasses?.immutableCopy()
-    val companionObject = source.companionObject
-    val primaryConstructor = source.primaryConstructor
-    val completeness = source.completeness
+    public val annotations: List<Annotation>? = source.annotations?.immutableCopy()
+    public val superclasses: List<KClass<*>>? = source.superclasses?.immutableCopy()
+    public val allSuperclasses: List<KClass<*>>? = source.allSuperclasses?.immutableCopy()
+    public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
+    public val allSupertypes: List<KType>? = source.allSupertypes?.immutableCopy()
+    public val starProjectedType: KType? = source.starProjectedType
+    public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()
+    public val nestedClasses: List<KClass<*>>? = source.nestedClasses?.immutableCopy()
+    public val sealedSubclasses: List<KClass<*>>? = source.sealedSubclasses?.immutableCopy()
+    public val companionObject: KClass<*>? = source.companionObject
+    public val primaryConstructor: KFunction<*>? = source.primaryConstructor
+    public val completeness: Completeness = source.completeness
     internal val functions = source.functions.snapshot()
     internal val setters = source.setters.snapshot()
 }

@@ -23,33 +23,33 @@ private object Adapters : ClassValue<IndexedClass<*>?>() {
     }
 }
 
-fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
+public fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
     Adapters.get(type) as? LiteClass<T> ?: type.originalClass
 
-fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
+public fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
     val functions = indexedFacade(type) ?: return type.originalPackage
     return object : LitePackage<T> {
         override val members get() = functions.map { FunctionAdapter(it, type) }
     }
 }
 
-fun <T : Any> litePrimary(type: LiteClass<T>): LiteFunction<T>? =
+public fun <T : Any> litePrimary(type: LiteClass<T>): LiteFunction<T>? =
     if (type is IndexedClass<T>) type.primary else type.originalPrimary
 
-fun liteCompanion(type: kotlinx.reflect.lite.KDeclarationContainer): LiteClass<*>? =
+public fun liteCompanion(type: kotlinx.reflect.lite.KDeclarationContainer): LiteClass<*>? =
     if (type is IndexedClass<*>) type.nestedClasses.firstOrNull { it.isCompanion } else type.originalCompanion
 
-fun liteSingleMember(type: LiteClass<*>, name: String): LiteCallable<*> {
+public fun liteSingleMember(type: LiteClass<*>, name: String): LiteCallable<*> {
     if (type is IndexedClass<*>) type.byName[name]?.let { return it }
     return type.members.single { it.name == name }
 }
 
-suspend fun <R> liteCallSuspend(value: LiteCallable<R>, vararg args: Any?): R =
+public suspend fun <R> liteCallSuspend(value: LiteCallable<R>, vararg args: Any?): R =
     if (value is CallableAdapter<R>) indexedCallSuspend(value.original, *args) else value.originalSuspend(*args)
 
-fun liteAccessible(value: LiteCallable<*>): Boolean =
+public fun liteAccessible(value: LiteCallable<*>): Boolean =
     if (value is CallableAdapter<*>) value.accessible else value.originalAccessible
 
-fun setLiteAccessible(value: LiteCallable<*>, enabled: Boolean) {
+public fun setLiteAccessible(value: LiteCallable<*>, enabled: Boolean) {
     if (value is CallableAdapter<*>) value.accessible = enabled else value.originalAccessible = enabled
 }

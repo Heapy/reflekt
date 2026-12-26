@@ -5,7 +5,7 @@ import io.heapy.reflekt.resolution.lookup
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
-fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
+public fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
     return object : KProperty0.Getter<V>, KFunction<V> by function {
         override val property get() = property
@@ -15,7 +15,7 @@ fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
 }
 
 @Suppress("UNCHECKED_CAST")
-fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
+public fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
     return object : KProperty1.Getter<T, V>, KFunction<V> by function {
         override val property get() = property
@@ -25,7 +25,7 @@ fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
 }
 
 @Suppress("UNCHECKED_CAST")
-fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T, E, V> {
+public fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T, E, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
     return object : KProperty2.Getter<T, E, V>, KFunction<V> by function {
         override val property get() = property
@@ -34,14 +34,14 @@ fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T
     }
 }
 
-fun indexedIsLateinit(property: KProperty<*>) =
+public fun indexedIsLateinit(property: KProperty<*>): Boolean =
     (property.lookup() as? GeneratedFunction)?.let { it.flags.isLateinit } ?: property.isLateinit
 
-fun indexedIsConst(property: KProperty<*>) =
+public fun indexedIsConst(property: KProperty<*>): Boolean =
     (property.lookup() as? GeneratedFunction)?.let { it.flags.isConst } ?: property.isConst
 
 @Suppress("UNCHECKED_CAST")
-fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
+public fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
     val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
     return object : KMutableProperty0.Setter<V>, KFunction<Unit> by function {
         override val property get() = property
@@ -51,7 +51,7 @@ fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter
 }
 
 @Suppress("UNCHECKED_CAST")
-fun <T, V> indexedSetter1(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
+public fun <T, V> indexedSetter1(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
     val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
     return object : KMutableProperty1.Setter<T, V>, KFunction<Unit> by function {
         override val property get() = property
@@ -61,7 +61,7 @@ fun <T, V> indexedSetter1(property: KMutableProperty1<T, V>): KMutableProperty1.
 }
 
 @Suppress("UNCHECKED_CAST")
-fun <T, E, V> indexedSetter2(property: KMutableProperty2<T, E, V>): KMutableProperty2.Setter<T, E, V> {
+public fun <T, E, V> indexedSetter2(property: KMutableProperty2<T, E, V>): KMutableProperty2.Setter<T, E, V> {
     val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
     return object : KMutableProperty2.Setter<T, E, V>, KFunction<Unit> by function {
         override val property get() = property

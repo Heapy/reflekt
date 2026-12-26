@@ -1,6 +1,8 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.Catalog
+import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.TypeEntry
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -9,9 +11,9 @@ import kotlin.reflect.*
 
 /** Contributors are owned by their compiled Kotlin file. The compiler emits direct references. */
 @ReflektIndexMetadata(IndexFormat.VERSION)
-interface ReflektIndex {
-    fun formatVersion(): Int
-    fun register(sink: IndexSink)
+public interface ReflektIndex {
+    public fun formatVersion(): Int
+    public fun register(sink: IndexSink)
 }
 
 internal fun ReflektIndex.validateFormat() {
@@ -20,29 +22,29 @@ internal fun ReflektIndex.validateFormat() {
 }
 
 /** Optional dependencies can be absent at run time. Initialization and ABI failures must still propagate. */
-fun unavailableDeclaration(error: NoClassDefFoundError, declaration: String) {
+public fun unavailableDeclaration(error: NoClassDefFoundError, declaration: String) {
     if (error.cause !is ClassNotFoundException) throw error
     java.util.logging.Logger.getLogger("io.heapy.reflekt").warning(
         "Reflekt skipped $declaration because ${error.message} is missing from the runtime classpath",
     )
 }
 
-interface IndexSink {
-    fun addType(
+public interface IndexSink {
+    public fun addType(
         type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
         modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
     )
-    fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit)
-    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
+    public fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit)
+    public fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
 /** Install generated contributors before the first lookup. Cannot replace a live index. */
-fun installReflektIndex(vararg providers: ReflektIndex) {
+public fun installReflektIndex(vararg providers: ReflektIndex) {
     Registry.install(providers.toList())
 }
 
-public val lookup get() = Registry.context().lookup
-public val catalog get() = lookup.all
+public val lookup: Lookup get() = Registry.context().lookup
+public val catalog: Catalog get() = lookup.all
 
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
@@ -56,7 +58,7 @@ public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")
-fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
+public fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
     if (!type.isInstance(value)) throw TypeCastException("Value cannot be cast to ${type.qualifiedName}")
     return value as T
 }

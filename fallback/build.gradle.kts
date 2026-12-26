@@ -4,12 +4,6 @@ plugins {
     `maven-publish`
 }
 
-kotlin {
-    jvmToolchain(17)
-    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
-    abiValidation()
-}
-
 dependencies {
     implementation(project(":reflekt-core"))
     compileOnly(kotlin("reflect"))

@@ -1,25 +1,28 @@
 package io.heapy.reflekt.index
 
 import io.heapy.reflekt.*
+import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.resolution.ConstructorResolver
 import io.heapy.reflekt.resolution.MemberResolver
 import kotlin.reflect.*
 
 public class TypeEntry internal constructor(
-    val type: KClass<*>,
-    val annotations: List<String>,
-    val ancestors: List<String>,
-    val instance: (() -> Any)?,
-    val modifiers: ClassModifiers,
+    public val type: KClass<*>,
+    public val annotations: List<String>,
+    public val ancestors: List<String>,
+    public val instance: (() -> Any)?,
+    public val modifiers: ClassModifiers,
     constructors: ((MetadataBuilder) -> Unit)?,
     initialize: (MetadataBuilder) -> Unit,
 ) {
     // Generic constructors share their owner's type parameters with the other declarations.
     internal val members by lazy { MemberResolver(buildMetadata(initialize)) }
     internal val constructors by lazy { ConstructorResolver(if (constructors == null) details else buildMetadata(constructors)) }
-    val constructorDetails get() = constructors.metadata
-    val details get() = members.metadata
-    fun has(flag: Int) = modifiers.has(flag)
+    public val constructorDetails: ClassMetadata get() = constructors.metadata
+    public val details: ClassMetadata get() = members.metadata
+    public fun has(flag: Int): Boolean = modifiers.has(flag)
 }
 
-public class FunctionEntry internal constructor(val function: KFunction<*>, val annotations: List<String>, val signature: KType)
+public class FunctionEntry internal constructor(
+    public val function: KFunction<*>, public val annotations: List<String>, public val signature: KType,
+)

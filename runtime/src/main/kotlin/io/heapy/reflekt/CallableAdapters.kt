@@ -6,26 +6,26 @@ import io.heapy.reflekt.invocation.invokeSuspendingBy
 import kotlin.reflect.*
 import io.heapy.reflekt.platform.fallback
 
-fun indexedInstanceParameter(reference: KCallable<*>) =
+public fun indexedInstanceParameter(reference: KCallable<*>): KParameter? =
     indexedCallable(reference).parameters.singleOrNull { it.kind == KParameter.Kind.INSTANCE }
 
-fun indexedExtensionReceiverParameter(reference: KCallable<*>) =
+public fun indexedExtensionReceiverParameter(reference: KCallable<*>): KParameter? =
     indexedCallable(reference).parameters.singleOrNull { it.kind == KParameter.Kind.EXTENSION_RECEIVER }
 
-fun indexedValueParameters(reference: KCallable<*>) =
+public fun indexedValueParameters(reference: KCallable<*>): List<KParameter> =
     indexedCallable(reference).parameters.filter { it.kind == KParameter.Kind.VALUE }
 
-fun indexedFindParameterByName(reference: KCallable<*>, name: String) =
+public fun indexedFindParameterByName(reference: KCallable<*>, name: String): KParameter? =
     indexedCallable(reference).parameters.singleOrNull { it.name == name }
 
 @Suppress("UNCHECKED_CAST")
-suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
+public suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
     val function = reference.invoker() ?: return fallback.callSuspend(reference, args)
     return function.invokeSuspending(args) as R
 }
 
 @Suppress("UNCHECKED_CAST")
-suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
+public suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
     val function = reference.invoker() ?: return fallback.callSuspendBy(reference, args)
     return function.invokeSuspendingBy(args) as R
 }

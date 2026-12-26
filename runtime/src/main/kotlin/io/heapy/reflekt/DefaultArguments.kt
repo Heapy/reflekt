@@ -9,8 +9,8 @@ private fun KFunction<*>.provided(args: Arguments) = buildMap {
 }
 
 /** Inherited defaults belong to the declaration that introduced them. Dispatch on the original instance. */
-fun callInherited(reference: KFunction<*>, args: Arguments): Any? =
+public fun callInherited(reference: KFunction<*>, args: Arguments): Any? =
     indexedFunction(reference).run { callBy(provided(args)) }
 
-suspend fun callInheritedSuspend(reference: KFunction<*>, args: Arguments): Any? =
+public suspend fun callInheritedSuspend(reference: KFunction<*>, args: Arguments): Any? =
     indexedCallSuspendBy(reference, indexedFunction(reference).provided(args))

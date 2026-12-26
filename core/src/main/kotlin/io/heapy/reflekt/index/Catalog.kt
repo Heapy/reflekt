@@ -7,11 +7,11 @@ import kotlin.reflect.*
 
 /** Only snapshots escape registration, even if an external provider retains its sink. */
 public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
-    val types: Map<KClass<*>, TypeEntry>
+    public val types: Map<KClass<*>, TypeEntry>
     internal val names: Map<String, KClass<*>>
-    val functions: List<FunctionEntry>
+    public val functions: List<FunctionEntry>
     internal val facades: Map<KDeclarationContainer, List<KFunction<*>>>
-    val declarations: List<KFunction<*>>
+    public val declarations: List<KFunction<*>>
     internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 
     init {
@@ -24,11 +24,11 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
         topLevel = source.topLevel.snapshot { it.snapshot() }
     }
 
-    val packages by lazy {
+    public val packages: Map<String, List<KClass<*>>> by lazy {
         types.keys.groupBy { it.java.packageName }.snapshot { it.immutableCopy() }
     }
 
-    val annotated by lazy {
+    public val annotated: Map<String, List<KClass<*>>> by lazy {
         val groups = mutableMapOf<String, MutableList<KClass<*>>>()
         for (entry in types.values) {
             for (name in entry.annotations.distinct()) groups.getOrPut(name, ::mutableListOf).add(entry.type)
@@ -36,7 +36,7 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
         groups.snapshot { it.immutableCopy() }
     }
 
-    val subtypes by lazy { Hierarchy(types.values) }
+    public val subtypes: Hierarchy by lazy { Hierarchy(types.values) }
 }
 
 private fun <K, V> Map<K, V>.snapshot(): Map<K, V> = snapshot { it }

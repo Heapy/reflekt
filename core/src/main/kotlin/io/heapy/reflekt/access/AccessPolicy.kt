@@ -96,7 +96,7 @@ internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
 }
 
 internal fun checkedInvocation(reference: KCallable<*>) = (reference as? CheckedFunction)?.permitted()
-public fun hasAccessGrant(reference: KCallable<*>) = reference is AccessControlled
+public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference is AccessControlled
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =
     if (setter) (reference as? CheckedMutableProperty)?.writer else (reference as? CheckedProperty)?.reader

@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
+
 plugins {
     base
     id("org.jetbrains.dokka") version "2.3.1"
@@ -12,6 +15,14 @@ dependencies {
 }
 
 subprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        extensions.configure<KotlinJvmProjectExtension> {
+            jvmToolchain(17)
+            explicitApi()
+            @OptIn(ExperimentalAbiValidation::class)
+            abiValidation()
+        }
+    }
     if (name in publicLibraries) {
         apply(plugin = "org.jetbrains.dokka")
         pluginManager.withPlugin("java-library") {

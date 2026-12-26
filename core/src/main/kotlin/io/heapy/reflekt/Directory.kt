@@ -3,12 +3,12 @@ package io.heapy.reflekt
 /** Build-time input to the Gradle linker. The runtime never reads annotations to locate an index. */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
-annotation class ReflektIndexMetadata(val format: Int, val names: String = "")
+public annotation class ReflektIndexMetadata(val format: Int, val names: String = "")
 
 /** Gradle generates a name switch and direct constructor calls for each group of source files. */
-abstract class ReflektDirectory(val size: Int) : ReflektIndex {
-    abstract fun file(name: String): Int
-    abstract fun provider(index: Int): ReflektIndex
+public abstract class ReflektDirectory(public val size: Int) : ReflektIndex {
+    public abstract fun file(name: String): Int
+    public abstract fun provider(index: Int): ReflektIndex
     final override fun register(sink: IndexSink) {
         repeat(size) { provider(it).apply { validateFormat() }.register(sink) }
     }

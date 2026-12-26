@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
+import org.gradle.api.provider.Provider
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileTree
 import org.gradle.api.file.FileSystemOperations
@@ -17,28 +18,28 @@ import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
-enum class ReflectionMode { HYBRID, STRICT, REPORT }
+public enum class ReflectionMode { HYBRID, STRICT, REPORT }
 
-abstract class ReflektExtension {
+public abstract class ReflektExtension {
     /** Exact qualified declarations or package prefixes ending in .*. Empty includes everything. */
-    abstract val indexIncludes: SetProperty<String>
-    abstract val closedWorldMain: Property<String>
-    abstract val mode: Property<ReflectionMode>
-    abstract val disabledOptimizations: SetProperty<Optimization>
+    public abstract val indexIncludes: SetProperty<String>
+    public abstract val closedWorldMain: Property<String>
+    public abstract val mode: Property<ReflectionMode>
+    public abstract val disabledOptimizations: SetProperty<Optimization>
     /** Add kotlin-reflect and its platform adapter to the application runtime. */
-    abstract val fallback: Property<Boolean>
+    public abstract val fallback: Property<Boolean>
     /** Add the Lite interfaces and adapter independently of the Full provider. */
-    abstract val lite: Property<Boolean>
+    public abstract val lite: Property<Boolean>
     /** Enable discovery queries and named constructor helpers. */
-    abstract val dsl: Property<Boolean>
-    abstract val rewriteReflection: Property<Boolean>
+    public abstract val dsl: Property<Boolean>
+    public abstract val rewriteReflection: Property<Boolean>
 }
 
-class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
-    override fun isApplicable(kotlinCompilation: KotlinCompilation<*>) =
+public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
+    override fun isApplicable(kotlinCompilation: KotlinCompilation<*>): Boolean =
         kotlinCompilation.platformType == KotlinPlatformType.jvm
 
-    override fun Project.applyToCompilation(kotlinCompilation: KotlinCompilation<*>) =
+    override fun Project.applyToCompilation(kotlinCompilation: KotlinCompilation<*>): Provider<List<SubpluginOption>> =
         extensions.getByType(ReflektExtension::class.java).run {
             rewriteReflection.zip(mode) { enabled, strategy ->
                 listOf(
@@ -134,18 +135,18 @@ private fun Project.reflektDependencies(
 
 /** Package providers with their own source set. Never write into src or a Kotlin task's output. */
 @CacheableTask
-abstract class IndexTask : DefaultTask() {
-    @get:Inject abstract val files: FileSystemOperations
-    @get:Internal abstract val classes: DirectoryProperty
-    @get:OutputDirectory abstract val output: DirectoryProperty
+public abstract class IndexTask : DefaultTask() {
+    @get:Inject public abstract val files: FileSystemOperations
+    @get:Internal public abstract val classes: DirectoryProperty
+    @get:OutputDirectory public abstract val output: DirectoryProperty
 
     @get:InputFiles
     @get:SkipWhenEmpty
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    val providers: FileTree
+    public val providers: FileTree
         get() = classes.asFileTree.matching { it.include("**/ReflektIndex_????????????????????????.class") }
 
-    @TaskAction fun write() {
+    @TaskAction public fun write() {
         val root = classes.get().asFile
         val pattern = Regex("ReflektIndex_[0-9a-f]{24}\\.class")
         val sources = providers.files.filter { it.name.matches(pattern) }

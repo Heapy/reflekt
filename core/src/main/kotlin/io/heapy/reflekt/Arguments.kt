@@ -4,4 +4,4 @@ package io.heapy.reflekt
 public typealias Arguments = Array<out Any?>
 
 internal object Missing
-fun isArgumentOmitted(args: Arguments, index: Int) = args[index] === Missing
+public fun isArgumentOmitted(args: Arguments, index: Int): Boolean = args[index] === Missing

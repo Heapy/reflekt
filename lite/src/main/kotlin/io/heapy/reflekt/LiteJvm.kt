@@ -22,14 +22,14 @@ import kotlinx.reflect.lite.jvm.kotlinFunction as originalFunction
 import kotlinx.reflect.lite.jvm.kotlinPackage as originalPackage
 import kotlinx.reflect.lite.jvm.kotlinProperty as originalProperty
 
-fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.KProperty<*>? {
+public fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.KProperty<*>? {
     if (field.isSynthetic) return null
     if (indexedEntry(field.declaringClass.kotlin) == null) return field.originalProperty
     return liteClass(field.declaringClass).members.filterIsInstance<kotlinx.reflect.lite.KProperty<*>>()
         .firstOrNull { it.name == field.name } ?: field.originalProperty
 }
 
-fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
+public fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
     val owner = method.declaringClass
     if (java.lang.reflect.Modifier.isStatic(method.modifiers)) {
         if (indexedFacade(owner) == null) return method.originalFunction
@@ -41,7 +41,7 @@ fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
         ?: method.originalFunction
 }
 
-fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
+public fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
     if (indexedEntry(ctor.declaringClass.kotlin) == null) return ctor.originalFunction
     val signature = "<init>" + java.lang.invoke.MethodType.methodType(Void.TYPE, ctor.parameterTypes.toList())
         .toMethodDescriptorString()
@@ -50,7 +50,7 @@ fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>
     } ?: ctor.originalFunction
 }
 
-fun <T> liteJava(type: LiteClass<T>): Class<T> =
+public fun <T> liteJava(type: LiteClass<T>): Class<T> =
     if (type is IndexedClass<*>) type.source.java as Class<T> else type.originalJava
 
 // Lite's JVM extensions cast to its private implementations. Resolve their native counterpart only on demand.
@@ -69,23 +69,24 @@ private fun LiteCallable<*>.nativeCallable(): LiteCallable<*>? {
     }
 }
 
-fun <T> liteJavaConstructor(value: LiteFunction<T>) =
+public fun <T> liteJavaConstructor(value: LiteFunction<T>): java.lang.reflect.Constructor<T>? =
     (value.nativeCallable() as? LiteFunction<T>)?.originalConstructor
 
-fun liteJavaMethod(value: LiteFunction<*>) = when (value) {
+public fun liteJavaMethod(value: LiteFunction<*>): java.lang.reflect.Method? = when (value) {
     is kotlinx.reflect.lite.KProperty.Getter<*> -> liteJavaGetter(value.property)
     is kotlinx.reflect.lite.KMutableProperty.Setter<*> -> liteJavaSetter(value.property as kotlinx.reflect.lite.KMutableProperty<*>)
     else -> (value.nativeCallable() as? LiteFunction<*>)?.originalMethod
 }
 
-fun liteJavaField(value: kotlinx.reflect.lite.KProperty<*>) =
+public fun liteJavaField(value: kotlinx.reflect.lite.KProperty<*>): java.lang.reflect.Field? =
     (value.nativeCallable() as? kotlinx.reflect.lite.KProperty<*>)?.originalField
 
-fun liteJavaGetter(value: kotlinx.reflect.lite.KProperty<*>) =
+public fun liteJavaGetter(value: kotlinx.reflect.lite.KProperty<*>): java.lang.reflect.Method? =
     (value.nativeCallable() as? kotlinx.reflect.lite.KProperty<*>)?.originalGetter
 
-fun liteJavaSetter(value: kotlinx.reflect.lite.KMutableProperty<*>) =
+public fun liteJavaSetter(value: kotlinx.reflect.lite.KMutableProperty<*>): java.lang.reflect.Method? =
     (value.nativeCallable() as? kotlinx.reflect.lite.KMutableProperty<*>)?.originalSetter
 
 @OptIn(ExperimentalStdlibApi::class)
-fun liteJavaType(value: LiteType) = if (value is TypeAdapter) value.source.javaType else value.originalType
+public fun liteJavaType(value: LiteType): java.lang.reflect.Type =
+    if (value is TypeAdapter) value.source.javaType else value.originalType

@@ -11,7 +11,7 @@ internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadat
     MetadataBuilder().apply(initialize).build()
 
 /** The generated provider owns this builder only while registering one metadata table. */
-class MetadataBuilder internal constructor() {
+public class MetadataBuilder internal constructor() {
     private var finished = false
     private var pending: Pending? = null
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
@@ -57,28 +57,28 @@ class MetadataBuilder internal constructor() {
         companionObject(null)
     }
 
-    fun annotations(value: List<Annotation>) { annotations = value }
-    fun superclasses(value: List<KClass<*>>) { superclasses = value }
-    fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
-    fun supertypes(value: List<KType>) { supertypes = value }
-    fun allSupertypes(value: List<KType>) { allSupertypes = value }
-    fun starProjectedType(value: KType) { starProjectedType = value }
-    fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
-    fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
-    fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
-    fun companionObject(value: KClass<*>?) {
+    public fun annotations(value: List<Annotation>) { annotations = value }
+    public fun superclasses(value: List<KClass<*>>) { superclasses = value }
+    public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
+    public fun supertypes(value: List<KType>) { supertypes = value }
+    public fun allSupertypes(value: List<KType>) { allSupertypes = value }
+    public fun starProjectedType(value: KType) { starProjectedType = value }
+    public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
+    public fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
+    public fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
+    public fun companionObject(value: KClass<*>?) {
         companionObject = value
         complete(Completeness.COMPANION)
     }
 
-    fun complete(mask: Int) {
+    public fun complete(mask: Int) {
         completeness = Completeness(completeness.bits or mask)
     }
 
     private val declaredTypes = mutableListOf<KTypeParameter>()
     private val methodParameters = mutableListOf<KTypeParameter>()
 
-    fun declare(owner: Any, name: String, variance: KVariance) {
+    public fun declare(owner: Any, name: String, variance: KVariance) {
         val parameter = Reflection.typeParameter(owner, name, variance, false)
         if (owner is KClass<*>) {
             declaredTypes += parameter
@@ -89,23 +89,23 @@ class MetadataBuilder internal constructor() {
     private fun typeParameter(index: Int) = if (index < declaredTypes.size) declaredTypes[index]
         else methodParameters[index - declaredTypes.size]
 
-    fun bounds(index: Int, vararg bounds: KType) {
+    public fun bounds(index: Int, vararg bounds: KType) {
         check(!finished)
         Reflection.setUpperBounds(typeParameter(index), *bounds)
     }
 
-    fun parameterType(index: Int, nullable: Boolean): KType {
+    public fun parameterType(index: Int, nullable: Boolean): KType {
         val parameter = typeParameter(index)
         return if (nullable) Reflection.nullableTypeOf(parameter) else Reflection.typeOf(parameter)
     }
 
-    fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection) =
+    public fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection): KType =
         if (nullable) Reflection.nullableTypeOf(type.java, *args) else Reflection.typeOf(type.java, *args)
 
-    fun projection(variance: KVariance?, type: KType?) =
+    public fun projection(variance: KVariance?, type: KType?): KTypeProjection =
         if (variance == null && type == null) KTypeProjection.STAR else KTypeProjection(variance, type)
 
-    fun add(
+    public fun add(
         reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
         invoke: (Arguments) -> Any?,
     ) {
@@ -134,7 +134,7 @@ class MetadataBuilder internal constructor() {
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun addSuspend(
+    public fun addSuspend(
         reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
         invoke: suspend (Arguments) -> Any?,
     ) {
@@ -172,11 +172,11 @@ class MetadataBuilder internal constructor() {
         if (name == "equals") plainParameter("other", ParameterModifiers.VALUE)
     }
 
-    fun addInheritedMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)
+    public fun addInheritedMethod(name: String, signature: KType, flags: Int): Unit = inherited(name, signature, flags)
 
-    fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
+    public fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
 
-    fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
+    public fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
         val fn = requireNotNull(pending)
         val index = fn.inputs.size
         fn.inputs += ParameterMetadata(index, name, requireNotNull(fn.signature.arguments[index].type),

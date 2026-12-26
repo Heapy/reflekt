@@ -40,12 +40,12 @@ private class MainMethod(bytes: ByteArray) : ClassVisitor(ASM9) {
 
 /** Link the providers of a final application without loading user code. */
 @CacheableTask
-abstract class GenerateBootstrap : DefaultTask() {
-    @get:Input abstract val entryPoint: Property<String>
-    @get:Classpath abstract val runtime: ConfigurableFileCollection
-    @get:OutputDirectory abstract val destination: DirectoryProperty
+public abstract class GenerateBootstrap : DefaultTask() {
+    @get:Input public abstract val entryPoint: Property<String>
+    @get:Classpath public abstract val runtime: ConfigurableFileCollection
+    @get:OutputDirectory public abstract val destination: DirectoryProperty
 
-    @TaskAction fun generate() {
+    @TaskAction public fun generate() {
         val service = "META-INF/services/" + INDEX.replace('/', '.')
         val providers = linkedSetOf<String>()
         val entry = entryPoint.get()
