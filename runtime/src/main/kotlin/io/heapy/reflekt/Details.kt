@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
@@ -12,6 +13,7 @@ import kotlin.reflect.full.callSuspendBy
 /** Populated once, on first reflective use of a class. Discovery needs only the smaller type index. */
 class Details internal constructor() {
     internal val values = mutableMapOf<String, Any?>()
+    internal val publicLists = ConcurrentHashMap<String, List<KCallable<*>>>(2)
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
 

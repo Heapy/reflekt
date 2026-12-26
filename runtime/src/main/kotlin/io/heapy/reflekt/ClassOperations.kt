@@ -32,12 +32,13 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
             }
         }
         val details = entry.details
+        details.publicLists[operation]?.let { return it }
         if (operation in details.values) {
             val value = details.values[operation]
             return if (value is KCallable<*>) details.expose(value) else value
         }
         if (operation == "constructors" && "completeConstructors" in details.values) {
-            return details.functions.filterValues { "constructor" in it.flags }.keys.map(details::expose)
+            return details.select(operation) { _, fn -> "constructor" in fn.flags }
         }
         val complete = when {
             operation == "members" || operation == "declaredMembers" ->
@@ -49,7 +50,7 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
         if (complete) {
             val declared = operation.startsWith("declared")
             val extension = operation.contains("Extension")
-            return details.functions.filter { (ref, fn) ->
+            return details.select(operation) { ref, fn ->
                 "constructor" !in fn.flags && (!declared || "declared" in fn.flags) && when {
                     operation == "members" || operation == "declaredMembers" -> true
                     operation == "functions" || operation == "declaredFunctions" -> ref is KFunction<*>
@@ -58,10 +59,21 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
                     operation.endsWith("Functions") -> ref is KFunction<*>
                     else -> return platformClassValue(type, operation)
                 }
-            }.keys.map(details::expose)
+            }
         }
     }
     return platformClassValue(type, operation)
+}
+
+// Only share read-only lists of public references. A restricted handle carries its own access grant.
+private inline fun Details.select(
+    operation: String, matches: (KCallable<*>, GeneratedFunction) -> Boolean,
+): List<KCallable<*>> {
+    val result = buildList {
+        for ((reference, fn) in functions) if (matches(reference, fn)) add(expose(reference))
+    }
+    if (result.any(::hasAccessGrant)) return result
+    return publicLists.putIfAbsent(operation, result) ?: result
 }
 
 private fun platformClassValue(type: KClass<*>, operation: String): Any? = when (operation) {

@@ -17,6 +17,7 @@ fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     check(staticReflection())
     staticMembers()
+    repeatedLookup(PublicApi::class, SecretApi::class)
     indexedReflection()
     discovery()
     hierarchy()

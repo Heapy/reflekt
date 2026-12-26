@@ -26,12 +26,25 @@ data class Item(val name: String, var count: Int = 3) {
     fun format(prefix: String = ">") = prefix + name + count
 }
 
+class PublicApi(val number: Int) {
+    fun plus(delta: Int = 7) = number + delta
+}
+
 fun literal() = Item::class.java.asLite.isData
 fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 
 @Suppress("UNCHECKED_CAST")
 suspend fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    val expected = System.getProperty("expectIndexed").toBoolean()
+    if (expected) {
+        val public = PublicApi::class.java.asLite
+        check(public.constructors === public.constructors)
+        check(public.members === public.members)
+        check(runCatching { (public.members as MutableCollection<*>).clear() }.isFailure)
+        val add = public.members.single { it.name == "plus" }
+        check(add.callBy(mapOf(add.parameters.first() to PublicApi(2))) == 9)
+    }
     val type = dynamic(Item::class.java)
     check(literal() && type.isData && type.isFinal)
     check(type.asJava == Item::class.java)
@@ -47,6 +60,10 @@ suspend fun main() {
     check(runCatching { hidden.call(item) }.isFailure)
     hidden.isAccessible = true
     check(hidden.isAccessible && hidden.call(item) == "A")
+    if (expected) {
+        val other = type.members.single { it.name == "hidden" }
+        check(!other.isAccessible && runCatching { other.call(item) }.exceptionOrNull() is IllegalAccessException)
+    }
     hidden.isAccessible = false
     check(runCatching { hidden.call(item) }.isFailure)
     method.isAccessible = true
@@ -65,7 +82,6 @@ suspend fun main() {
     val facade = Class.forName("lite.ToolsKt").kotlinPackage
     val prefix = facade.members.single { it.name == "prefix" } as KFunction<*>
     check(prefix.javaMethod?.name == "prefix")
-    val expected = System.getProperty("expectIndexed").toBoolean()
     for (handle in listOf(type, constructor, count, method, delayed, hidden, facade, prefix,
         constructor.javaConstructor!!.kotlinFunction!!, count.javaField!!.kotlinProperty!!,
         method.javaMethod!!.kotlinFunction!!, prefix.javaMethod!!.kotlinFunction!!)) {

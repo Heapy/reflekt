@@ -2,6 +2,7 @@
 
 package io.heapy.reflekt
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.Reflection
@@ -33,8 +34,15 @@ import kotlinx.reflect.lite.jvm.javaType as originalType
 import kotlinx.reflect.lite.jvm.companionObject as originalCompanion
 
 // The optional dependency stays in this file. Ordinary Reflekt consumers never load its types.
-fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
-    if (type.kotlin in catalog.types) IndexedClass(type.kotlin) else type.originalClass
+private val classes = ConcurrentHashMap<Class<*>, IndexedClass<*>>()
+
+fun <T : Any> liteClass(type: Class<T>): LiteClass<T> {
+    classes[type]?.let { return it as LiteClass<T> }
+    val source = type.kotlin
+    val entry = catalog.types[source] ?: return type.originalClass
+    val result = IndexedClass(source, entry)
+    return classes.putIfAbsent(type, result) as? LiteClass<T> ?: result
+}
 
 fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
     val functions = catalog.facades[Reflection.getOrCreateKotlinPackage(type)] ?: return type.originalPackage
@@ -90,8 +98,10 @@ fun setLiteAccessible(value: LiteCallable<*>, enabled: Boolean) {
     if (value is CallableAdapter<*>) value.accessible = enabled else value.originalAccessible = enabled
 }
 
-private data class IndexedClass<T : Any>(val source: KClass<T>) : LiteClass<T> {
-    private val details get() = catalog.types.getValue(source).details
+private data class IndexedClass<T : Any>(val source: KClass<T>, private val entry: TypeEntry) : LiteClass<T> {
+    private val details get() = entry.details
+    @Volatile private var publicConstructors: List<LiteFunction<T>>? = null
+    @Volatile private var publicMembers: List<LiteCallable<*>>? = null
     private fun flag(name: String) = indexedClassValue(source, name) as Boolean
     private val native get() = source.java.originalClass
     override val simpleName get() = source.simpleName
@@ -118,20 +128,29 @@ private data class IndexedClass<T : Any>(val source: KClass<T>) : LiteClass<T> {
         val ctor = indexedClassValue(source, "primaryConstructor") as KFunction<T>? ?: return null
         return FunctionAdapter(ctor)
     }
-    override val constructors: Collection<LiteFunction<T>> get() =
-        if ("completeConstructors" in details.values || "constructors" in details.values)
-            indexedConstructors(source).map(::FunctionAdapter) else native.constructors
+    override val constructors: Collection<LiteFunction<T>> get() {
+        publicConstructors?.let { return it }
+        if ("completeConstructors" !in details.values && "constructors" !in details.values) return native.constructors
+        val references = indexedConstructors(source)
+        val result = buildList { for (ref in references) add(FunctionAdapter(ref)) }
+        if (references.none(::hasAccessGrant)) publicConstructors = result
+        return result
+    }
 
     override val members: Collection<LiteCallable<*>> get() {
+        publicMembers?.let { return it }
         if ("completeFunctions" !in details.values || "completeProperties" !in details.values) return native.members
-        return (indexedClassValue(source, "members") as Collection<KCallable<*>>).map {
-            when (it) {
-                is KFunction<*> -> FunctionAdapter(it)
-                is KMutableProperty1<*, *> -> MutableAdapter(it as KMutableProperty1<Any?, Any?>)
-                is KProperty1<*, *> -> PropertyAdapter(it as KProperty1<Any?, Any?>)
+        val references = indexedClassValue(source, "members") as Collection<KCallable<*>>
+        val result = buildList<LiteCallable<*>> {
+            for (ref in references) add(when (ref) {
+                is KFunction<*> -> FunctionAdapter(ref)
+                is KMutableProperty1<*, *> -> MutableAdapter(ref as KMutableProperty1<Any?, Any?>)
+                is KProperty1<*, *> -> PropertyAdapter(ref as KProperty1<Any?, Any?>)
                 else -> return native.members
-            }
+            })
         }
+        if (references.none(::hasAccessGrant)) publicMembers = result
+        return result
     }
 }
 
