@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Reflekt documentation. Discover Kotlin classes, objects and functions and work with typed callables.">
+<title>Reflekt · Kotlin reflection</title>
+<link rel="stylesheet" href="style.css">
+<header><div><a class="brand" href="#intro"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><span>Documentation</span><a href="https://github.com/Heapy/reflekt">GitHub ↗</a></div></header>
+<div class="layout">
+<nav aria-label="Contents">
+<strong>Overview</strong>
+<a href="#intro">Introduction</a>
+<a href="#start">Get started</a>
+<strong>Discovery</strong>
+<a href="#objects">Objects</a>
+<a href="#classes">Classes</a>
+<a href="#functions">Functions</a>
+<a href="#filters">Custom filters</a>
+<strong>Reflection</strong>
+<a href="#constructors">Constructors</a>
+<a href="#members">Members</a>
+<a href="#build">Compilation</a>
+</nav>
+<main>
+<section id="intro">
+<small>KOTLIN / JVM</small>
+<h1>Reflekt</h1>
+<p class="lead">Discover implementations, annotated classes and top-level functions in Kotlin code.</p>
+<p>Use a query where you would otherwise maintain a list of handlers by hand. The compiler plugin collects declarations while building the application.</p>
+<pre><code><b>val</b> handlers = Reflekt.objects()
+    .withSuperType&lt;<i>Handler</i>&gt;()
+    .toList()
+    .map { it.objectInstance }</code></pre>
+</section>
+<section id="start"><h2>Get started</h2>
+<p>This guide follows the K2 development branch. The examples below describe the target API. See the <a href="https://github.com/Heapy/reflekt/tree/master/integration">consumer tests</a> for migration progress.</p>
+<p>Import the DSL in a Kotlin source file.</p>
+<pre><code><b>import</b> org.jetbrains.reflekt.*</code></pre>
+</section>
+<section id="objects"><h2>Objects</h2>
+<p>Declare a shared interface and one singleton per implementation. The query at the top of the page returns both instances.</p>
+<pre><code><b>interface</b> <i>Handler</i> { <b>fun</b> handle(): String }
+<b>object</b> <i>Local</i> : Handler {
+    <b>override fun</b> handle() = <em>"local"</em>
+}
+<b>object</b> <i>Remote</i> : Handler {
+    <b>override fun</b> handle() = <em>"remote"</em>
+}</code></pre>
+</section>
+<section id="classes"><h2>Classes</h2>
+<p>Filter implementations by annotation. Each result describes a type, so discovery does not require constructor arguments.</p>
+<pre><code><b>annotation class</b> <i>Registered</i>
+@Registered
+<b>class</b> <i>Echo</i>(<b>val</b> text: String) : Handler {
+    <b>override fun</b> handle() = text
+}
+
+<b>val</b> types = Reflekt.classes()
+    .withAnnotations&lt;<i>Handler</i>&gt;(Registered::<b>class</b>)
+    .toList()</code></pre>
+</section>
+<section id="functions"><h2>Functions</h2>
+<p>Specify a function type and the annotations to match. Invoke the returned functions directly.</p>
+<pre><code>@Registered
+<b>fun</b> shout(value: String) = value.uppercase()
+
+<b>val</b> transforms = Reflekt.functions()
+    .withAnnotations&lt;(String) -&gt; String&gt;(Registered::<b>class</b>)
+    .toList()
+transforms.forEach { println(it(<em>"hello"</em>)) }</code></pre>
+</section>
+<section id="filters"><h2>Custom filters</h2>
+<p>Use SmartReflekt to refine a query with a predicate.</p>
+<pre><code>SmartReflekt.classes&lt;Any&gt;()
+    .filter { it.isData }
+    .resolve()</code></pre>
+</section>
+<section id="constructors"><h2>Constructors</h2>
+<p>For a required parameter, request a factory with the constructor signature. Pass all arguments when calling it.</p>
+<pre><code><b>data class</b> <i>User</i>(<b>val</b> name: String, <b>var</b> age: Int = 42)
+
+<b>val</b> create = Reflekt.constructor&lt;User, (String, Int) -&gt; User&gt;()
+<b>val</b> user = create(<em>"Ana"</em>, 31)</code></pre>
+<p>Use <code>callBy</code> to omit optional parameters. Keys are the constructor’s own <code>KParameter</code> objects.</p>
+<pre><code><b>import</b> kotlin.reflect.full.primaryConstructor
+
+<b>val</b> ctor = Reflekt.classOf&lt;User&gt;().primaryConstructor!!
+<b>val</b> ana = ctor.callBy(mapOf(ctor.parameters.first() to <em>"Ana"</em>))</code></pre>
+</section>
+<section id="members"><h2>Members</h2>
+<p>Read a property through the standard Kotlin reflection interface.</p>
+<pre><code><b>val</b> age = Reflekt.properties&lt;User&gt;().single { it.name == <em>"age"</em> }
+println(age.get(ana))</code></pre>
+</section>
+<section id="build"><h2>Compilation</h2>
+<p>Discovery depends on the set of declarations available at build time. Test changes to both the query and its inputs. Adding or removing a handler must produce the same results as a clean build.</p>
+</section>
+<footer>Reflekt · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
+</main></div>
+</html>
