@@ -34,6 +34,15 @@ internal class DetailGenerator(
     private val typeOf = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
 
+    fun property(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
+        members.property(builder, parent, target)
+
+    fun topLevelProperty(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
+        builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+            emit(initializer, sink, requireNotNull(target.getter), target)
+            target.setter?.let { emit(initializer, sink, it, target) }
+        }
+
     fun topLevel(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrSimpleFunction) =
         builder.lambda(parent, details, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
 

@@ -13,6 +13,7 @@ fun indexedReflection() {
     lookupChecks()
     genericMembers()
     furtherChecks()
+    accessorChecks()
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
@@ -145,4 +146,29 @@ fun furtherChecks() {
     check(Code::class.primaryConstructor!!.call("a") == Code("a"))
     check(Code::class.memberProperties.single().get(Code("a")) == "a")
     check(Color::class.memberProperties.single { it.name == "name" }.get(Color.RED) == "RED")
+}
+
+var message = "initial"
+val String.twice get() = this + this
+class MutableExtension {
+    var String.saved: String
+        get() = this + message
+        set(value) { message = value }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun accessorChecks() {
+    val property = ::message
+    property.setter.call("changed")
+    check(property.getter.call() == "changed")
+    check(String::twice.call("a") == "aa")
+    val user = User("Ana")
+    val age = user::age
+    age.setter.call(7)
+    check(age.getter.call() == 7 && age.call() == 7)
+    val extension = MutableExtension::class.memberExtensionProperties.single()
+        as KMutableProperty2<MutableExtension, String, String>
+    val host = MutableExtension()
+    extension.setter.call(host, "a", "z")
+    check(extension.getter.call(host, "a") == "az")
 }

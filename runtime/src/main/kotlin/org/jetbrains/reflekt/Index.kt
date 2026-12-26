@@ -12,6 +12,7 @@ interface ReflektIndex {
 interface IndexSink {
     fun addConstructor(function: KFunction<*>, signature: KType)
     fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
+    fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit)
 }
 
@@ -44,10 +45,16 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
     }
 
     override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit) {
-        if (function is kotlin.jvm.internal.CallableReference) {
-            topLevel.getOrPut(function.owner, ::mutableMapOf)[function.signature] = lazy { Details().also(details) }
-        }
+        registerTopLevel(function, details)
         functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
+    }
+
+    override fun addProperty(property: KProperty<*>, details: (Details) -> Unit) = registerTopLevel(property, details)
+
+    private fun registerTopLevel(reference: KCallable<*>, details: (Details) -> Unit) {
+        if (reference is kotlin.jvm.internal.CallableReference) {
+            topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { Details().also(details) }
+        }
     }
 }
 

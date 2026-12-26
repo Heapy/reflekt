@@ -43,6 +43,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
     private val typeOf = context.finderForBuiltins()
         .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
     private val addConstructor = sink.functions.single { it.name.asString() == "addConstructor" }
+    private val addProperty = sink.functions.single { it.name.asString() == "addProperty" }
     private val addFunction = sink.functions.single { it.name.asString() == "addFunction" }
 
     fun generate(file: IrFile, moduleName: String) {
@@ -59,11 +60,17 @@ private class IndexGenerator(private val context: IrPluginContext) {
             it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.isEmpty() &&
                 it.origin == IrDeclarationOrigin.DEFINED && !it.isSuspend
         }
-        if (classes.isEmpty() && functions.isEmpty()) return
+        val properties = file.declarations.filterIsInstance<IrProperty>().filter { prop ->
+            val getter = prop.getter
+            getter != null && getter.visibility == DescriptorVisibilities.PUBLIC && !prop.isDelegated &&
+                getter.typeParameters.isEmpty() && getter.parameters.none { it.kind == IrParameterKind.Context } &&
+                (!prop.isVar || prop.setter?.visibility == DescriptorVisibilities.PUBLIC)
+        }
+        if (classes.isEmpty() && functions.isEmpty() && properties.isEmpty()) return
 
         // Keep ownership with the original file so Kotlin IC removes stale providers on deletion.
         val id = listOf(moduleName, file.packageFqName, file.fileEntry.name.substringAfterLast('/'),
-            classes.firstOrNull()?.name ?: functions.first().name).joinToString("/")
+            classes.firstOrNull()?.name ?: functions.firstOrNull()?.name ?: properties.first().name).joinToString("/")
         val suffix = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
         val index = context.irFactory.buildClass { name = Name.identifier("ReflektIndex_$suffix") }.apply {
             parent = file
@@ -113,6 +120,14 @@ private class IndexGenerator(private val context: IrPluginContext) {
                             arguments[2] = signature(constructor)
                         }
                     }
+                }
+            }
+            for (property in properties) {
+                val reference = details.property(this, method, property) ?: continue
+                +irCall(addProperty).apply {
+                    arguments[0] = irGet(target)
+                    arguments[1] = reference
+                    arguments[2] = details.topLevelProperty(this@irBlockBody, method, property)
                 }
             }
             for (function in functions) {

@@ -195,6 +195,7 @@ internal class Members(private val plugin: IrPluginContext) {
         if (prop.isVar && setter?.visibility != PUBLIC) return null
         val ref = with(plugin.irBuiltIns) {
             when (getter.parameters.size) {
+                0 -> if (setter == null) kProperty0Class else kMutableProperty0Class
                 1 -> if (setter == null) kProperty1Class else kMutableProperty1Class
                 2 -> if (setter == null) kProperty2Class else kMutableProperty2Class
                 else -> return null

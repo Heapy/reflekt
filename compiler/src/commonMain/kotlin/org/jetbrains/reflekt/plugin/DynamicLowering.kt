@@ -70,18 +70,17 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
             if (op == "isLateinit" || op == "isConst") {
                 return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase))).apply { arguments[0] = receiver }
             }
-            if (op in setOf("getter", "setter") &&
-                target.parentClassOrNull?.name?.asString() in setOf("KProperty1", "KMutableProperty1")) {
-                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
+            val owner = target.parentClassOrNull?.name?.asString() ?: return call
+            val property = owner.removePrefix("KMutable").removePrefix("K")
+            if (op in setOf("getter", "setter") && property in setOf("Property0", "Property1", "Property2")) {
+                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase) + owner.last()), call.type).apply {
                     for ((i, arg) in (receiver.type as IrSimpleType).arguments.withIndex()) {
                         typeArguments[i] = arg.typeOrNull ?: builtins.anyNType
                     }
                     arguments[0] = receiver
                 }
             }
-            val owner = target.parentClassOrNull?.name?.asString() ?: return call
-            if (owner !in setOf("KCallable", "KFunction", "KProperty", "KProperty1", "KProperty2",
-                    "KMutableProperty", "KMutableProperty1", "KMutableProperty2") && !owner.startsWith("KFunction")) return call
+            if (owner != "KCallable" && !owner.startsWith("KFunction") && !property.startsWith("Property")) return call
             if (op !in common && op !in flags) return call
             val lookup = helper(if (op in flags) "indexedFunction" else "indexedCallable")
             val base = lookup.owner.returnType.classOrNull ?: return call

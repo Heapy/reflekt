@@ -154,12 +154,32 @@ fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
     reference.lookup() as? KCallable<T> ?: reference
 
 @Suppress("UNCHECKED_CAST")
-fun <T, V> indexedGetter(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
+fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
+    val function = property.lookup() as? KFunction<V> ?: return property.getter
+    return object : KProperty0.Getter<V>, KFunction<V> by function {
+        override val property get() = property
+        override val name get() = "<get-${property.name}>"
+        override fun invoke() = property.get()
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
     return object : KProperty1.Getter<T, V>, KFunction<V> by function {
         override val property get() = property
         override val name get() = "<get-${property.name}>"
         override fun invoke(receiver: T) = property.get(receiver)
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T, E, V> {
+    val function = property.lookup() as? KFunction<V> ?: return property.getter
+    return object : KProperty2.Getter<T, E, V>, KFunction<V> by function {
+        override val property get() = property
+        override val name get() = "<get-${property.name}>"
+        override fun invoke(receiver: T, extension: E) = property.get(receiver, extension)
     }
 }
 
@@ -170,12 +190,32 @@ fun indexedIsConst(property: KProperty<*>) =
     (property.lookup() as? GeneratedFunction)?.let { "const" in it.flags } ?: property.isConst
 
 @Suppress("UNCHECKED_CAST")
-fun <T, V> indexedSetter(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
+fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
+    val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
+    return object : KMutableProperty0.Setter<V>, KFunction<Unit> by function {
+        override val property get() = property
+        override val name get() = "<set-${property.name}>"
+        override fun invoke(value: V) = property.set(value)
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun <T, V> indexedSetter1(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
     val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
     return object : KMutableProperty1.Setter<T, V>, KFunction<Unit> by function {
         override val property get() = property
         override val name get() = "<set-${property.name}>"
         override fun invoke(receiver: T, value: V) = property.set(receiver, value)
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun <T, E, V> indexedSetter2(property: KMutableProperty2<T, E, V>): KMutableProperty2.Setter<T, E, V> {
+    val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
+    return object : KMutableProperty2.Setter<T, E, V>, KFunction<Unit> by function {
+        override val property get() = property
+        override val name get() = "<set-${property.name}>"
+        override fun invoke(receiver: T, extension: E, value: V) = property.set(receiver, extension, value)
     }
 }
 
