@@ -12,6 +12,12 @@ internal fun KCallable<*>.isIndexedHandle() =
     this is IndexedInvoker || lookup() != null
 
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
+    if (this is SharedFunction && !setter) {
+        canonical?.let { return it }
+        val value = Registry.of(declaringClass).lookup.resolveCallable(this)
+        if (value is GeneratedFunction) link(value)
+        return value
+    }
     if (this !is CallableReference) return checkedAccessor(this, setter)
     val source = if (this is DeclaredReference) declaringClass else javaClass
     return Registry.of(source).lookup.resolveCallable(this, setter)
@@ -19,7 +25,8 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
 
 internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
     val unbound = ref.boundReceiver === CallableReference.NO_RECEIVER
-    if (unbound && !setter) calls[ref]?.let { return it }
+    val cacheable = unbound && !setter && ref !is SharedFunction
+    if (cacheable) calls[ref]?.let { return it }
     val owner = ref.owner
     val details = if (owner is KClass<*>) {
         val entry = entry(owner) ?: return null
@@ -29,7 +36,7 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     val functions = if (setter) details.setters else details.functions
     if (unbound) {
         val result = functions[ref] ?: return null
-        if (!setter) calls.remember(ref, result)
+        if (cacheable) calls.remember(ref, result)
         return result
     }
     val function = functions.entries.firstOrNull { (key, _) ->

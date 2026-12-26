@@ -1,11 +1,44 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.resolution.resolveCallable
+import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class SharedReferencesTest {
     class Empty
     class Item(val number: Int) {
         fun plus(delta: Int) = number + delta
+    }
+
+    @Test fun anEqualHandleAndAnIndependentLookupDoNotAcquireTheCanonicalTarget() {
+        fun reference() = sharedFunction(Item::class, "plus", "plus(I)I", Item::plus) as SharedFunction
+        val indexHandle = reference()
+        val equivalent = reference()
+        fun index(result: Int) = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                sink.addType(Item::class, "", "", null, 0, null) { builder ->
+                    builder.add(indexHandle, typeOf<(Item, Int) -> Int>(), 0, emptyList()) { result }
+                }
+            }
+        }))
+        assertEquals(indexHandle, equivalent)
+        val first = index(1)
+        val second = index(2)
+        assertSame(first.resolveCallable(indexHandle), first.resolveCallable(equivalent))
+        assertNotSame(first.resolveCallable(indexHandle), second.resolveCallable(indexHandle))
+        assertNull(indexHandle.canonical)
+        assertNull(equivalent.canonical)
+        val target = buildMetadata {
+            add(indexHandle, typeOf<(Item, Int) -> Int>(), 0, emptyList()) { 42 }
+        }.functions.getValue(indexHandle)
+        equivalent.link(target)
+        assertNull(equivalent.canonical)
+        indexHandle.link(target)
+        assertSame(target, indexHandle.canonical)
+        assertSame(target, indexedCallable(indexHandle))
     }
 
     @Suppress("UNCHECKED_CAST")

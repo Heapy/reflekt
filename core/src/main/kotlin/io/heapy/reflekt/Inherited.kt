@@ -12,18 +12,18 @@ internal interface DeclaredReference {
 
 // Keep the owner and JVM signature of a compiler reference. The three virtual calls are shared
 // across classes, including classes whose subclasses provide a more specific implementation.
-private class Equals(override val declaringClass: Class<*>) :
-    FunctionReferenceImpl(2, declaringClass, "equals", "equals(Ljava/lang/Object;)Z", 0), DeclaredReference, (Any, Any?) -> Any? {
+private class Equals(declaringClass: Class<*>) :
+    SharedFunction(2, declaringClass, "equals", "equals(Ljava/lang/Object;)Z"), (Any, Any?) -> Any? {
     override fun invoke(receiver: Any, other: Any?) = declaringClass.cast(receiver).equals(other)
 }
 
-private class HashCode(override val declaringClass: Class<*>) :
-    FunctionReferenceImpl(1, declaringClass, "hashCode", "hashCode()I", 0), DeclaredReference, (Any) -> Any? {
+private class HashCode(declaringClass: Class<*>) :
+    SharedFunction(1, declaringClass, "hashCode", "hashCode()I"), (Any) -> Any? {
     override fun invoke(receiver: Any) = declaringClass.cast(receiver).hashCode()
 }
 
-private class ToString(override val declaringClass: Class<*>) :
-    FunctionReferenceImpl(1, declaringClass, "toString", "toString()Ljava/lang/String;", 0), DeclaredReference, (Any) -> Any? {
+private class ToString(declaringClass: Class<*>) :
+    SharedFunction(1, declaringClass, "toString", "toString()Ljava/lang/String;"), (Any) -> Any? {
     override fun invoke(receiver: Any) = declaringClass.cast(receiver).toString()
 }
 

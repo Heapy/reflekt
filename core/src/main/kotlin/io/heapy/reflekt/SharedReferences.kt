@@ -1,28 +1,42 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.GeneratedFunction
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty1
 
+/** A public unbound handle can remember its own declaration in the immutable installed registry. */
+internal sealed class SharedFunction(
+    arity: Int, override val declaringClass: Class<*>, name: String, signature: String,
+) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0), DeclaredReference {
+    @Transient @Volatile
+    var canonical: GeneratedFunction? = null
+        private set
+
+    fun link(target: GeneratedFunction) {
+        if (target.reference === this) canonical = target
+    }
+}
+
 // One implementation per arity. The generated lambda has the same typed arguments as a Kotlin
 // reference, so direct invocation does not have to allocate an array for the argument binder.
 private class FunctionZero(
-    override val declaringClass: Class<*>, name: String, signature: String, private val body: () -> Any?,
-) : FunctionReferenceImpl(0, declaringClass, name, signature, 0), DeclaredReference, () -> Any? {
+    declaringClass: Class<*>, name: String, signature: String, private val body: () -> Any?,
+) : SharedFunction(0, declaringClass, name, signature), () -> Any? {
     override fun invoke() = body()
 }
 
 private class FunctionOne(
-    override val declaringClass: Class<*>, name: String, signature: String, private val body: (Any?) -> Any?,
-) : FunctionReferenceImpl(1, declaringClass, name, signature, 0), DeclaredReference, (Any?) -> Any? {
+    declaringClass: Class<*>, name: String, signature: String, private val body: (Any?) -> Any?,
+) : SharedFunction(1, declaringClass, name, signature), (Any?) -> Any? {
     override fun invoke(first: Any?) = body(first)
 }
 
 private class FunctionTwo(
-    override val declaringClass: Class<*>, name: String, signature: String, private val body: (Any?, Any?) -> Any?,
-) : FunctionReferenceImpl(2, declaringClass, name, signature, 0), DeclaredReference, (Any?, Any?) -> Any? {
+    declaringClass: Class<*>, name: String, signature: String, private val body: (Any?, Any?) -> Any?,
+) : SharedFunction(2, declaringClass, name, signature), (Any?, Any?) -> Any? {
     override fun invoke(first: Any?, second: Any?) = body(first, second)
 }
 
