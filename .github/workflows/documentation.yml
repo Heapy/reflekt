@@ -14,6 +14,7 @@ on:
       - 'shared/**'
       - 'gradle.properties'
       - 'build.gradle.kts'
+      - 'settings.gradle.kts'
       - '.github/workflows/documentation.yml'
 permissions:
   contents: read
@@ -36,6 +37,9 @@ jobs:
         run: |
           test -s build/site/index.html
           test -s build/site/*/api/index.html
+          for name in core runtime lite fallback dsl; do
+            test -s build/site/*/api/reflekt-$name/index.html
+          done
           cmp build/site/operations.html build/site/*/operations.html
           grep -q 'KCallable.callSuspendBy' build/site/operations.html
           cmp build/site/performance.html build/site/*/performance.html

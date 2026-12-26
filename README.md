@@ -28,6 +28,6 @@ integration/check.sh 2.4.21
 integration/check.sh 2.5.0
 ```
 
-[Setup for a separate project](https://heapy.github.io/reflekt/#start) · [Contributing](docs/contributing.md)
+[Setup for a separate project](https://heapy.github.io/reflekt/#start) · [Architecture and migration](docs/architecture.md) · [Contributing](docs/contributing.md)
 
 This fork builds on the work of JetBrains Research and Kotless. The [Kotlin 1.8 build](legacy/) is preserved separately for historical tests and migration reference.

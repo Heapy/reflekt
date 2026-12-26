@@ -11,10 +11,10 @@ kotlin {
 }
 
 dependencies {
-    api(project(":runtime"))
+    api(project(":reflekt-runtime"))
     api("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
     // Lite requests metadata 2.0.20, which cannot read classes emitted by either supported compiler.
-    runtimeOnly(kotlin("metadata-jvm"))
+    runtimeOnly("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21")
 }
 
 java { withSourcesJar() }

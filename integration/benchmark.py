@@ -89,7 +89,11 @@ def prepare_api(engine, dispatch=False):
     for prefix, expected in {
         "kotlin-reflect-": engine in ("full", "reflektFull"),
         "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
-        "runtime-": engine.startswith("reflekt"),
+        "reflekt-runtime-": engine.startswith("reflekt"),
+        "reflekt-core-": engine.startswith("reflekt"),
+        "reflekt-lite-": engine == "reflektLite",
+        "reflekt-fallback-": engine == "reflektFull",
+        "reflekt-dsl-": False,
     }.items():
         if any(name.startswith(prefix) for name in jars) != expected:
             raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")

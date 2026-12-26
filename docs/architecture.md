@@ -4,6 +4,22 @@
 
 New reflection features are frozen during the migration. Keep the two compiler builds, the generated index and the runtime usable at each commit. The final acceptance test adds one operation through the same analysis path used for diagnostics, documentation and code generation.
 
+## Module boundaries
+
+| Artifact | Responsibility | Reflekt dependencies |
+|---|---|---|
+| `reflekt-core` | Immutable metadata, indexes, resolution, access, invocation and type relations | None |
+| `reflekt-runtime` | Entry points for lowered `kotlin.reflect` calls | Core |
+| `reflekt-fallback` | Optional JVM implementation for missing facts | Core |
+| `reflekt-lite` | Lite interfaces and JVM mappings | Runtime |
+| `reflekt-dsl` | Discovery and named construction | Runtime |
+| `reflekt-compiler` | K2 analysis and generation, compiled through DevKit | Shared source contracts only |
+| `reflekt-gradle-plugin` | Compiler selection, dependencies, directory linker and launcher | Shared build contracts only |
+
+Apply `io.heapy.reflekt` to each indexed JVM module and rebuild all contributors together after a format change. The plugin supplies the standard adapter and makes Full extensions available at compile time. Enable `dsl.set(true)`, `lite.set(true)` or `fallback.set(true)` independently inside `reflekt { }` at the point of use. Remove manual exclusions and direct dependencies on the former `runtime` artifact. The Gradle plugin IDs and Kotlin imports stay the same.
+
+Libraries implement the newest supported `KCallable` interface at compile time. Their published stdlib requirement is the oldest supported version. Test the actual consumer classpath on both DevKit targets. In particular, Kotlin 2.4 lacks `KCallable.container`, so Lite resolves owners from indexed references.
+
 ## Adding an operation
 
 1. Register the source signature and resolution rule in [recognition](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/recognition). Preserve the distinction between getters, setters, extension receivers, generic arity, varargs and suspend calls. Inherited methods use the overridden declaration.

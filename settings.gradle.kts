@@ -3,11 +3,8 @@ plugins {
 }
 dependencyResolutionManagement { repositories { mavenCentral() } }
 rootProject.name = "reflekt"
-include(":runtime", ":compiler", ":gradle-plugin", ":reflekt-core")
-project(":reflekt-core").projectDir = file("core")
-include(":reflekt-fallback")
-project(":reflekt-fallback").projectDir = file("fallback")
-include(":reflekt-lite")
-project(":reflekt-lite").projectDir = file("lite")
-include(":reflekt-dsl")
-project(":reflekt-dsl").projectDir = file("dsl")
+
+for (module in listOf("core", "runtime", "lite", "fallback", "dsl", "compiler", "gradle-plugin")) {
+    include(":reflekt-$module")
+    project(":reflekt-$module").projectDir = file(module)
+}

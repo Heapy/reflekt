@@ -13,7 +13,8 @@ for rewrite in false true; do
     javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-$rewrite.bytecode"
 done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
-grep -F 'Lite classpath' "$folder/lite-true.log" | grep -q 'reflekt-lite-'
+grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |
+    grep -F "kotlin-stdlib-$version.jar" | grep -F "kotlin-metadata-jvm-$version.jar"
 native=$folder/lite-native.log
 ./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
     { cat "$native"; exit 1; }

@@ -10,7 +10,6 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.*
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
-import org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
@@ -70,7 +69,6 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             mode.convention(ReflectionMode.HYBRID)
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
-            target.reflektDependencies(options)
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
             val entry = target.extensions.getByType(ReflektExtension::class.java).closedWorldMain
             val main = sets.named("main")
@@ -80,6 +78,8 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
                 it.destination.set(target.layout.buildDirectory.dir("classes/reflekt/bootstrap"))
             }
             sets.configureEach { source ->
+                target.reflektDependencies(options, source.compileOnlyConfigurationName,
+                    source.implementationConfigurationName, source.runtimeOnlyConfigurationName)
                 val compilation = target.tasks.named(source.getCompileTaskName("kotlin"), KotlinCompile::class.java)
                 source.output.dir(target.indexTask(source.getTaskName("index", "Reflekt"), source.name, compilation))
             }
@@ -90,7 +90,8 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
                 if (platform.platformType != KotlinPlatformType.jvm) return@configureEach
                 platform.compilations.configureEach { compilation ->
                     val source = compilation.defaultSourceSet
-                    target.reflektDependencies(options, source)
+                    target.reflektDependencies(options, source.compileOnlyConfigurationName,
+                        source.implementationConfigurationName, source.runtimeOnlyConfigurationName)
                     val name = "index" + source.name.replaceFirstChar { it.uppercase() } + "Reflekt"
                     val compile = target.tasks.named(compilation.compileKotlinTaskName, KotlinCompile::class.java)
                     compilation.output.classesDirs.from(target.indexTask(name, source.name, compile))
@@ -117,14 +118,15 @@ private fun Project.optionalDependency(
     }
 }
 
-private fun Project.reflektDependencies(options: ReflektExtension, source: KotlinSourceSet? = null) {
+private fun Project.reflektDependencies(
+    options: ReflektExtension, compileOnly: String, implementation: String, runtime: String,
+) {
     val compiler = PluginInfo.PLUGIN_ARTIFACT
     fun artifact(name: String) = "${compiler.groupId}:reflekt-$name:${compiler.version}"
     val full = "org.jetbrains.kotlin:kotlin-reflect:${getKotlinPluginVersion()}"
-    val implementation = source?.implementationConfigurationName ?: "implementation"
-    val runtime = source?.runtimeOnlyConfigurationName ?: "runtimeOnly"
-    dependencies.add(source?.compileOnlyConfigurationName ?: "compileOnly", full)
+    dependencies.add(compileOnly, full)
     optionalDependency(implementation, options.lite, artifact("lite"))
+    optionalDependency(runtime, options.lite, "org.jetbrains.kotlin:kotlin-metadata-jvm:${getKotlinPluginVersion()}")
     optionalDependency(implementation, options.dsl, artifact("dsl"))
     optionalDependency(runtime, options.fallback, full)
     optionalDependency(runtime, options.fallback, artifact("fallback"))

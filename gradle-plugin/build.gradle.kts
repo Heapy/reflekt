@@ -3,7 +3,7 @@ plugins {
     id("com.gradle.plugin-publish") version "2.2.1"
     pluginDevKit("gradle-plugin")
 }
-pluginDevKit { compilerPlugin(project(":compiler")) }
+pluginDevKit { compilerPlugin(project(":reflekt-compiler")) }
 gradlePlugin {
     website.set("https://heapy.github.io/reflekt/")
     vcsUrl.set("https://github.com/Heapy/reflekt.git")

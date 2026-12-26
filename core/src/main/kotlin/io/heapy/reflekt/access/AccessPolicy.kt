@@ -6,6 +6,7 @@ import io.heapy.reflekt.indexedSetter1
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
+import kotlin.jvm.internal.CallableReference
 
 /** Access grants belong to one result, never to the shared catalog. */
 internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null) {
@@ -71,6 +72,12 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
     val writer = CheckedFunction(write, grant)
     override val setter get() = indexedSetter1(this)
     override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
+}
+
+/** Read the owner without calling KCallable.container, which was added to stdlib in Kotlin 2.5. */
+public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
+    val reference = (callable as? AccessControlled)?.identity ?: callable
+    return (reference as? CallableReference)?.owner as? KClass<*>
 }
 
 internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean =

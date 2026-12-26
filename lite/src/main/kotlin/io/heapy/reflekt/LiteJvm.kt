@@ -2,6 +2,7 @@
 
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.lite.*
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.Reflection
@@ -57,7 +58,7 @@ fun <T> liteJava(type: LiteClass<T>): Class<T> =
 private fun LiteCallable<*>.nativeCallable(): LiteCallable<*>? {
     if (this !is CallableAdapter<*>) return this
     val facade = (this as? FunctionAdapter<*>)?.facade
-    val type = (indexedCallable(original).container as? KClass<*>)?.java?.originalClass
+    val type = declarationOwner(original)?.java?.originalClass
     val container = type ?: facade?.originalPackage ?: return null
     val candidates = if (name == "<init>") type?.constructors ?: return null else container.members.filter {
         it.name == name && (it is LiteFunction<*>) == (this is LiteFunction<*>)

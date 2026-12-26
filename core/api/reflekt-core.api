@@ -175,6 +175,7 @@ public abstract interface annotation class io/heapy/reflekt/ReflektIndexMetadata
 }
 
 public final class io/heapy/reflekt/access/AccessPolicyKt {
+	public static final fun declarationOwner (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KClass;
 	public static final fun hasAccessGrant (Lkotlin/reflect/KCallable;)Z
 }
 

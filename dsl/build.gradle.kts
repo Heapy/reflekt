@@ -11,7 +11,7 @@ kotlin {
 }
 
 dependencies {
-    api(project(":runtime"))
+    api(project(":reflekt-runtime"))
     testImplementation(kotlin("reflect"))
     testRuntimeOnly(project(":reflekt-fallback"))
     testImplementation(kotlin("test"))

@@ -18,7 +18,7 @@ payload=null
 expected=local,remote
 ./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :minimal:run :minimal:closedRun :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Kotlin main OK" "$folder/output.log"
-grep -F "Minimal runtime OK" "$folder/output.log"
+grep -F "Minimal runtime OK" "$folder/output.log" | grep -F "kotlin-stdlib-$version.jar"
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
 run -PfullRuntime=true -PentryPoint=minimal.suspended.SuspendedKt :minimal:run :minimal:closedRun :regression:run :regression-consumer:run :optional:run

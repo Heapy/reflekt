@@ -5,14 +5,21 @@ plugins {
     kotlin("multiplatform") version "2.5.0" apply false
 }
 
-val publicLibraries = setOf("reflekt-core", "runtime", "reflekt-fallback", "reflekt-lite", "reflekt-dsl")
+val publicLibraries = setOf("reflekt-core", "reflekt-runtime", "reflekt-fallback", "reflekt-lite", "reflekt-dsl")
 
 dependencies {
     for (module in publicLibraries) dokka(project(":$module"))
 }
 
 subprojects {
-    if (name in publicLibraries) apply(plugin = "org.jetbrains.dokka")
+    if (name in publicLibraries) {
+        apply(plugin = "org.jetbrains.dokka")
+        pluginManager.withPlugin("java-library") {
+            // Libraries implement the latest KCallable ABI without forcing its stdlib onto older consumers.
+            dependencies.add("api", "org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+            dependencies { add("compileOnly", kotlin("stdlib")) }
+        }
+    }
     apply(plugin = "maven-publish")
     extensions.configure<PublishingExtension> {
         repositories.maven {
@@ -57,7 +64,7 @@ subprojects {
                     url.set("https://github.com/Heapy/reflekt")
                 }
             }
-            if (providers.gradleProperty("stageRelease").isPresent && project.name != "gradle-plugin") artifact(apiJar)
+            if (providers.gradleProperty("stageRelease").isPresent && project.name != "reflekt-gradle-plugin") artifact(apiJar)
         }
     }
     if (providers.gradleProperty("stageRelease").isPresent) {
@@ -73,7 +80,7 @@ subprojects {
 
 val docsVersion = version.toString()
 tasks.register<Sync>("site") {
-    dependsOn(":dokkaGeneratePublicationHtml", ":compiler:operationTable")
+    dependsOn(":dokkaGeneratePublicationHtml", ":reflekt-compiler:operationTable")
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
     fun CopySpec.guide(api: String, versionLink: String) {
