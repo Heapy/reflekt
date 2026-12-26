@@ -284,11 +284,13 @@ internal class DetailGenerator(
         return true
     }
 
-    private val inherited by lazy {
+    private fun inherited(name: String) =
         plugin.finderForBuiltins().findFunctions(
-            CallableId(FqName("io.heapy.reflekt"), Name.identifier("callInherited"))
+            CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))
         ).single()
-    }
+
+    private val inherited by lazy { inherited("callInherited") }
+    private val inheritedSuspend by lazy { inherited("callInheritedSuspend") }
 
     private fun defaultOwner(target: IrSimpleFunction): IrSimpleFunction? {
         if (target.parameters.any { it.defaultValue != null } && !target.isFakeOverride) return target
@@ -301,7 +303,7 @@ internal class DetailGenerator(
                 val base = defaultOwner(target)
                 if (base != null && base != target) {
                     val reference = callable(plugin, wrapper, base)
-                    +irReturn(irCall(inherited).apply {
+                    +irReturn(irCall(if (target.isSuspend) inheritedSuspend else inherited).apply {
                         arguments[0] = reference
                         arguments[1] = irGet(args)
                     })

@@ -51,11 +51,12 @@ interface Bound<out T : CharSequence>
 interface Source<out T>
 class TextSource : Source<String>
 
-class Endpoint {
+open class Endpoint {
     suspend fun handle(text: String = "default"): String = kotlin.coroutines.suspendCoroutine { continuation ->
         Thread { continuation.resumeWith(Result.success("reply $text")) }.start()
     }
 }
+class ChildEndpoint : Endpoint()
 suspend fun fetch(id: Int = 7) = id + 1
 fun <T : CharSequence> echo(value: T): T = value
 
@@ -111,6 +112,10 @@ suspend fun main() {
     println("case suspend " + listOf(handler.isSuspend, handler.callSuspend(endpoint, "now"),
         handler.callSuspendBy(mapOf(handler.instanceParameter!! to endpoint)),
         endpoint::handle.callSuspendBy(emptyMap()), ::fetch.callSuspendBy(emptyMap())))
+    val child = ChildEndpoint()
+    val inherited = ChildEndpoint::class.memberFunctions.single { it.name == "handle" }
+    println("case inheritedSuspend " + listOf(inherited.callSuspend(child, "passed"),
+        inherited.callSuspendBy(mapOf(inherited.instanceParameter!! to child))))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
     println("case types " + listOf(
         typeOf<TextSource>().isSubtypeOf(typeOf<Source<CharSequence>>()),

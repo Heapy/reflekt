@@ -306,15 +306,18 @@ fun indexedValueParameters(reference: KCallable<*>) =
 fun indexedFindParameterByName(reference: KCallable<*>, name: String) =
     indexedCallable(reference).parameters.singleOrNull { it.name == name }
 
-/** Inherited defaults belong to the declaration that introduced them. Dispatch on the original instance. */
-fun callInherited(reference: KFunction<*>, args: Arguments): Any? {
-    val function = indexedFunction(reference)
-    return function.callBy(buildMap {
-        function.parameters.forEachIndexed { index, parameter ->
-            if (!args.omitted(index)) put(parameter, args.value(index))
-        }
-    })
+private fun KFunction<*>.provided(args: Arguments) = buildMap {
+    parameters.forEachIndexed { index, parameter ->
+        if (!args.omitted(index)) put(parameter, args.value(index))
+    }
 }
+
+/** Inherited defaults belong to the declaration that introduced them. Dispatch on the original instance. */
+fun callInherited(reference: KFunction<*>, args: Arguments): Any? =
+    indexedFunction(reference).run { callBy(provided(args)) }
+
+suspend fun callInheritedSuspend(reference: KFunction<*>, args: Arguments): Any? =
+    indexedCallSuspendBy(reference, indexedFunction(reference).provided(args))
 
 @Suppress("UNCHECKED_CAST")
 suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
