@@ -122,6 +122,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
                     arguments[1] = reference
                     arguments[2] = irString(function.annotationNames())
                     arguments[3] = signature(function)
+                    arguments[4] = details.topLevel(this@irBlockBody, method, function)
                 }
             }
         }

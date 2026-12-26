@@ -12,7 +12,7 @@ interface ReflektIndex {
 interface IndexSink {
     fun addConstructor(function: KFunction<*>, signature: KType)
     fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
-    fun addFunction(function: KFunction<*>, annotations: String, signature: KType)
+    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit)
 }
 
 internal class Catalog(loader: ClassLoader) : IndexSink {
@@ -20,6 +20,7 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
     val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
     val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
     val functions = mutableListOf<FunctionEntry>()
+    val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<Details>>>()
 
     init {
         ServiceLoader.load(ReflektIndex::class.java, loader).forEach { it.register(this) }
@@ -36,7 +37,10 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
         constructors.getOrPut(owner, ::mutableListOf).add(FunctionEntry(function, emptyList(), signature))
     }
 
-    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType) {
+    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit) {
+        if (function is kotlin.jvm.internal.CallableReference) {
+            topLevel.getOrPut(function.owner, ::mutableMapOf)[function.signature] = lazy { Details().also(details) }
+        }
         functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
     }
 }

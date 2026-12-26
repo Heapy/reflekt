@@ -64,7 +64,7 @@ internal fun constructorFor(type: KClass<*>, signature: KType): KFunction<*> =
         ?: throw IllegalArgumentException("Expected one public constructor of $type matching $signature")
 
 fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KClass<out Annotation>): List<C> =
-    filter { item -> annotations.isEmpty() || (if (item is KCallable<*>) indexedCallable(item) else item).annotations.any { it.annotationClass in annotations } }
+    filter { item -> annotations.isEmpty() || indexedAnnotations(item).any { it.annotationClass in annotations } }
 
 /** Indexed facts and the original KClass for APIs that require a platform reflection implementation. */
 @Suppress("UNCHECKED_CAST")

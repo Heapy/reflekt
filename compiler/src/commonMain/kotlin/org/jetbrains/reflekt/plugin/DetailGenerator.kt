@@ -8,6 +8,7 @@ import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
@@ -31,6 +32,9 @@ internal class DetailGenerator(
     private val omitted = inputs.method("omitted")
     private val typeOf = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
+
+    fun topLevel(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrSimpleFunction) =
+        builder.lambda(parent, details, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass) =
         builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
@@ -101,6 +105,8 @@ internal class DetailGenerator(
                 if (target.isExternal) add("external")
             } else add("FINAL")
             if (target.isInline) add("inline")
+            if (property?.isLateinit == true) add("lateinit")
+            if (property?.isConst == true) add("const")
             if (property?.setter == target) add("setter")
             if (target.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) add("extension")
         }
@@ -153,7 +159,7 @@ internal class DetailGenerator(
                         override fun visitGetValue(expression: IrGetValue): IrExpression =
                             locals[expression.symbol.owner]?.let { irGet(it) } ?: expression
                     }, null
-                ) ?: p.varargElementType?.let { irVararg(it, emptyList()) }
+                ) ?: p.varargElementType?.let { IrVarargImpl(startOffset, endOffset, p.type, it, emptyList()) }
                 val argument = if (default == null) supplied else irIfThenElse(p.type, read(omitted), default, supplied)
                 locals[p] = irTemporary(argument)
             }

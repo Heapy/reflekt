@@ -47,8 +47,32 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                     call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
                 }
             }
-            if (op == "setter" && fqName.startsWith("kotlin.reflect.KMutableProperty1.")) {
-                return irCall(helper("indexedSetter"), call.type).apply {
+            if (fqName.startsWith("kotlin.reflect.full.")) {
+                if (op == "findAnnotation" || op == "hasAnnotation") {
+                    return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
+                        typeArguments[0] = call.typeArguments[0]
+                        arguments[0] = receiver
+                    }
+                }
+                if (op in setOf("cast", "safeCast", "isSubclassOf", "isSuperclassOf")) {
+                    val name = if (op == "cast") "checkedCast" else "indexed" + op.replaceFirstChar(Char::uppercase)
+                    val value = irCall(helper(name)).apply {
+                        if (op == "cast") {
+                            typeArguments[0] = builtins.anyType
+                            type = builtins.anyType
+                        }
+                        arguments[0] = receiver
+                        arguments[1] = call.arguments[1]
+                    }
+                    return irAs(value, call.type)
+                }
+            }
+            if (op == "isLateinit" || op == "isConst") {
+                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase))).apply { arguments[0] = receiver }
+            }
+            if (op in setOf("getter", "setter") &&
+                target.parentClassOrNull?.name?.asString() in setOf("KProperty1", "KMutableProperty1")) {
+                return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
                     for ((i, arg) in (receiver.type as IrSimpleType).arguments.withIndex()) {
                         typeArguments[i] = arg.typeOrNull ?: builtins.anyNType
                     }

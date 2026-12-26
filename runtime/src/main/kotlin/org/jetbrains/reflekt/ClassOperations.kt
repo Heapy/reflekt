@@ -94,3 +94,23 @@ private fun platformClassValue(type: KClass<*>, operation: String): Any? = when 
 @Suppress("UNCHECKED_CAST")
 internal fun <T : Any> indexedConstructors(type: KClass<T>) =
     indexedClassValue(type, "constructors") as Collection<KFunction<T>>
+
+fun indexedIsSubclassOf(type: KClass<*>, base: KClass<*>) =
+    base.javaObjectType.isAssignableFrom(type.javaObjectType)
+
+fun indexedIsSuperclassOf(type: KClass<*>, child: KClass<*>) = indexedIsSubclassOf(child, type)
+
+fun indexedSafeCast(type: KClass<*>, value: Any?) = value.takeIf(type::isInstance)
+
+@Suppress("UNCHECKED_CAST")
+fun indexedAnnotations(element: KAnnotatedElement): List<Annotation> = when (element) {
+    is KClass<*> -> indexedClassValue(element, "annotations") as List<Annotation>
+    is KCallable<*> -> indexedCallable(element).annotations
+    else -> element.annotations
+}
+
+inline fun <reified A : Annotation> indexedFindAnnotation(element: KAnnotatedElement) =
+    indexedAnnotations(element).firstOrNull { it is A } as A?
+
+inline fun <reified A : Annotation> indexedHasAnnotation(element: KAnnotatedElement) =
+    indexedFindAnnotation<A>(element) != null

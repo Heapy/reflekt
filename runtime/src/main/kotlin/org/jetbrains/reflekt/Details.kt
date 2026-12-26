@@ -2,7 +2,6 @@ package org.jetbrains.reflekt
 
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
-import kotlin.reflect.full.*
 
 /** Populated once, on first reflective use of a class. Discovery needs only the smaller type index. */
 class Details internal constructor() {
@@ -91,24 +90,67 @@ internal class GeneratedFunction(
     }
 }
 
-private fun KCallable<*>.details(): Details? {
-    val owner = (this as? CallableReference)?.owner as? KClass<*> ?: return null
-    return catalog.types[owner]?.details
+private data class BoundParameter(val original: KParameter) : KParameter by original {
+    override val index get() = original.index - 1
+}
+
+private class BoundFunction(
+    private val function: GeneratedFunction, private val receiver: Any?,
+) : KFunction<Any?> by function {
+    override val parameters = function.parameters.drop(1).map(::BoundParameter)
+
+    override fun call(vararg args: Any?) = function.call(receiver, *args)
+
+    override fun callBy(args: Map<KParameter, Any?>) = function.callBy(buildMap {
+        put(function.parameters.first(), receiver)
+        for (parameter in parameters) if (parameter in args) put(parameter.original, args[parameter])
+    })
+}
+
+private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
+    val ref = this as? CallableReference ?: return null
+    val owner = ref.owner
+    val details = if (owner is KClass<*>) catalog.types[owner]?.details
+        else catalog.topLevel[owner]?.get(ref.signature)?.value
+    if (details == null) return null
+    val functions = if (setter) details.setters else details.functions
+    if (ref.boundReceiver === CallableReference.NO_RECEIVER) return functions[this]
+    val function = functions.entries.firstOrNull { (key, _) ->
+        key is CallableReference && key.signature == ref.signature
+    }?.value ?: return null
+    return BoundFunction(function, ref.boundReceiver)
 }
 
 @Suppress("UNCHECKED_CAST")
 fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =
-    reference.details()?.functions?.get(reference) as? KFunction<T> ?: reference
+    reference.lookup() as? KFunction<T> ?: reference
 
 @Suppress("UNCHECKED_CAST")
 fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
-    reference.details()?.functions?.get(reference) as? KCallable<T> ?: reference
+    reference.lookup() as? KCallable<T> ?: reference
+
+@Suppress("UNCHECKED_CAST")
+fun <T, V> indexedGetter(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
+    val function = property.lookup() as? KFunction<V> ?: return property.getter
+    return object : KProperty1.Getter<T, V>, KFunction<V> by function {
+        override val property get() = property
+        override val name get() = "<get-${property.name}>"
+        override fun invoke(receiver: T) = property.get(receiver)
+    }
+}
+
+fun indexedIsLateinit(property: KProperty<*>) =
+    (property.lookup() as? GeneratedFunction)?.let { "lateinit" in it.flags } ?: property.isLateinit
+
+fun indexedIsConst(property: KProperty<*>) =
+    (property.lookup() as? GeneratedFunction)?.let { "const" in it.flags } ?: property.isConst
 
 @Suppress("UNCHECKED_CAST")
 fun <T, V> indexedSetter(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
-    val function = property.details()?.setters?.get(property) as? KFunction<Unit> ?: return property.setter
+    val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
     return object : KMutableProperty1.Setter<T, V>, KFunction<Unit> by function {
         override val property get() = property
+        override val name get() = "<set-${property.name}>"
         override fun invoke(receiver: T, value: V) = property.set(receiver, value)
     }
 }

@@ -9,6 +9,7 @@ class Defaults(val id: String, val label: String = id.uppercase(), val count: In
 
 @Suppress("UNCHECKED_CAST")
 fun indexedReflection() {
+    callableChecks()
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
@@ -44,4 +45,39 @@ fun indexedReflection() {
     val change: KClass<*> = Change::class
     check(change.companionObjectInstance === Change.Companion)
     check(change.sealedSubclasses.toSet() == setOf(Change.Insert::class, Change.Delete::class))
+}
+
+class Optional(val text: String? = "ok") {
+    fun join(prefix: String = text ?: "-", vararg values: String) = prefix + values.joinToString()
+    fun sum(vararg values: Int): Int = values.sum()
+    lateinit var tag: String
+}
+
+fun format(text: String, prefix: String = "> ") = prefix + text
+
+@Suppress("UNCHECKED_CAST")
+fun callableChecks() {
+    val user = User("Ana")
+    val copy = user::copy
+    check(copy.parameters.map { it.name } == listOf("name", "age"))
+    check(copy.callByName(mapOf("age" to 13)) == User("Ana", 13))
+    check(copy.callBy(mapOf(copy.parameters.last() to 20)) == User("Ana", 20))
+    check(::format.callByName(mapOf("text" to "Ada")) == "> Ada")
+    check(shared.Remote::handle.call() == "remote")
+    val optional = Reflekt.createInstance<Optional>(mapOf("text" to null))
+    check(optional.text == null)
+    val join = Optional::class.memberFunctions.single { it.name == "join" }
+    check(join.callBy(mapOf(join.instanceParameter!! to optional)) == "-")
+    val sum = Optional::class.memberFunctions.single { it.name == "sum" }
+    check(sum.callBy(mapOf(sum.instanceParameter!! to optional)) == 0)
+    val tag = Optional::class.memberProperties.single { it.name == "tag" } as KMutableProperty1<Optional, String>
+    check(tag.isLateinit && !tag.isConst)
+    tag.setter.call(optional, "a")
+    check(tag.getter.call(optional) == "a")
+    val type: KClass<User> = User::class
+    check(type.cast(user) === user && type.safeCast(0) == null)
+    check(type.isSubclassOf(Any::class) && Any::class.isSuperclassOf(type))
+    val marked: KClass<*> = Marked::class
+    check(marked.findAnnotation<Info>()?.value == "test")
+    check(marked.hasAnnotation<Info>())
 }
