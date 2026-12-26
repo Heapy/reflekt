@@ -17,3 +17,8 @@ internal fun IrFunction.hasStandardAnyParameters(): Boolean {
     return if (name.asString() == "equals") parameters.size == 2 && parameters.last().name.asString() == "other"
     else parameters.size == 1
 }
+
+internal fun IrFunction.hasPlainSignature(property: IrProperty?): Boolean =
+    typeParameters.isEmpty() && parameters.size <= 2 && annotations.isEmpty() &&
+        parameters.all { it.annotations.isEmpty() } && property?.isDelegated != true &&
+        property?.annotations.isNullOrEmpty() && (this !is IrSimpleFunction || (!isSuspend && !isFakeOverride))

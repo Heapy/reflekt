@@ -27,6 +27,29 @@ class MetadataTest {
         assertEquals(listOf(KParameter.Kind.INSTANCE, KParameter.Kind.VALUE), parameters.map { it.kind })
     }
 
+    private class Plain {
+        fun echo(values: List<String?>?) = values
+    }
+
+    @Test fun plainSignaturesRetainArityNullabilityAndNestedTypes() {
+        val token = typeOf<List<String?>?>()
+        val data = buildMetadata {
+            addPlain(::Plain, 0, typeOf<Plain>(), null, null) { Plain() }
+            addPlain(::Model, 0, typeOf<Model>(), typeOf<Int>(), null) { Model(it[0] as Int) }
+            plainParameter("value", ParameterModifiers.VALUE)
+            addPlain(Plain::echo, 0, token, typeOf<Plain>(), token) { it[1] }
+            plainParameter(null, ParameterModifiers.INSTANCE)
+            plainParameter("values", ParameterModifiers.VALUE)
+        }
+        assertEquals(typeOf<() -> Plain>(), data.functions.getValue(::Plain).signature)
+        assertEquals(typeOf<(Int) -> Model>(), data.functions.getValue(::Model).signature)
+        val echo = data.functions.getValue(Plain::echo)
+        assertEquals(typeOf<(Plain, List<String?>?) -> List<String?>?>(), echo.signature)
+        assertEquals(token, echo.parameters.last().type)
+        assertEquals(token, echo.returnType)
+        assertNull(echo.call(Plain(), null))
+    }
+
     @Test fun everyStoredFieldHasASingleRegistrationMethod() {
         val register = MetadataBuilder::class.java.declaredMethods.groupBy { it.name }
         for (operation in ClassOperation.fields) {

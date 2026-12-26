@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
+import io.heapy.reflekt.plugin.optimization.hasPlainSignature
 import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.enumValue
@@ -220,6 +221,33 @@ internal class MetadataGenerator(
         typeArguments[0] = builtins.anyType
     }
 
+    private fun IrBlockBodyBuilder.emitPlain(
+        parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, reference: IrExpression,
+        flags: Int, defaults: DefaultArguments,
+    ) {
+        fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
+        val invoke = invokers.generate(this, parent, target, defaults)
+        +irCall(details.method("addPlain")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = reference
+            arguments[2] = irInt(flags)
+            arguments[3] = token(target.returnType)
+            arguments[4] = token(target.parameters.getOrNull(0)?.type)
+            arguments[5] = token(target.parameters.getOrNull(1)?.type)
+            arguments[6] = invoke
+        }
+        for (p in target.parameters) {
+            +irCall(details.method("plainParameter")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = parameterName(p)
+                arguments[2] = irInt(p.modifierBits())
+            }
+        }
+    }
+
+    private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
+        if (p.kind == IrParameterKind.Regular && !p.name.isSpecial) irString(p.name.asString()) else irNull()
+
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
         generic: GenericTokens? = null,
@@ -244,6 +272,10 @@ internal class MetadataGenerator(
             shared?.emit(this, parent, target, property)
                 ?: if (property == null) callable(plugin, parent, target)
                 else members.property(this, parent, property) ?: return false
+        }
+        if (compact && generic == null && reference != null && target.hasPlainSignature(property)) {
+            emitPlain(parent, sink, target, reference, flags, defaults)
+            return true
         }
         val functionType = builtins.functionN(target.parameters.size)
             .typeWith(target.parameters.map { parameter ->
@@ -279,7 +311,7 @@ internal class MetadataGenerator(
             val metadata = members.annotations(this, parent, p)
             +irCall(parameter).apply {
                 arguments[0] = irGet(sink)
-                arguments[1] = if (p.kind == IrParameterKind.Regular && !p.name.isSpecial) irString(p.name.asString()) else irNull()
+                arguments[1] = parameterName(p)
                 arguments[2] = irInt(p.modifierBits())
                 arguments[3] = metadata ?: irNull()
             }

@@ -143,18 +143,33 @@ class MetadataBuilder internal constructor() {
         }
     }
 
+    private fun signature(result: KType, first: KType?, second: KType?): KType {
+        val output = KTypeProjection.invariant(result)
+        if (first == null) return Reflection.typeOf(Function0::class.java, output)
+        val input = KTypeProjection.invariant(first)
+        if (second == null) return Reflection.typeOf(Function1::class.java, input, output)
+        return Reflection.typeOf(Function2::class.java, input, KTypeProjection.invariant(second), output)
+    }
+
+    /** Preserve each type token while sharing projection and empty annotation construction. */
+    public fun addPlain(
+        reference: KCallable<*>, flags: Int, result: KType, first: KType?, second: KType?,
+        invoke: (Arguments) -> Any?,
+    ): Unit = add(reference, signature(result, first, second), flags, emptyList(), invoke)
+
+    public fun plainParameter(name: String?, flags: Int): Unit = parameter(name, flags, emptyList())
+
     public fun addAnyMethod(owner: KClass<*>, name: String, flags: Int): Unit {
-        val receiver = KTypeProjection.invariant(Reflection.typeOf(owner.java))
-        val signature = when (name) {
-            "equals" -> Reflection.typeOf(Function2::class.java, receiver,
-                KTypeProjection.invariant(typeOf<Any?>()), KTypeProjection.invariant(typeOf<Boolean>()))
-            "hashCode" -> Reflection.typeOf(Function1::class.java, receiver, KTypeProjection.invariant(typeOf<Int>()))
-            "toString" -> Reflection.typeOf(Function1::class.java, receiver, KTypeProjection.invariant(typeOf<String>()))
+        val receiver = Reflection.typeOf(owner.java)
+        val type = when (name) {
+            "equals" -> signature(typeOf<Boolean>(), receiver, typeOf<Any?>())
+            "hashCode" -> signature(typeOf<Int>(), receiver, null)
+            "toString" -> signature(typeOf<String>(), receiver, null)
             else -> error("Unknown Any method $name")
         }
-        inherited(name, signature, flags)
-        parameter(null, ParameterModifiers.INSTANCE, emptyList())
-        if (name == "equals") parameter("other", ParameterModifiers.VALUE, emptyList())
+        inherited(name, type, flags)
+        plainParameter(null, ParameterModifiers.INSTANCE)
+        if (name == "equals") plainParameter("other", ParameterModifiers.VALUE)
     }
 
     fun addInheritedMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)

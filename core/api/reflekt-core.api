@@ -126,6 +126,7 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun add (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function1;)V
 	public final fun addAnyMethod (Lkotlin/reflect/KClass;Ljava/lang/String;I)V
 	public final fun addInheritedMethod (Ljava/lang/String;Lkotlin/reflect/KType;I)V
+	public final fun addPlain (Lkotlin/reflect/KCallable;ILkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/jvm/functions/Function1;)V
 	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function2;)V
 	public final fun allSuperclasses (Ljava/util/List;)V
 	public final fun allSupertypes (Ljava/util/List;)V
@@ -140,6 +141,7 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
 	public final fun parameterType (IZ)Lkotlin/reflect/KType;
 	public final fun plainClass (Lkotlin/reflect/KClass;)V
+	public final fun plainParameter (Ljava/lang/String;I)V
 	public final fun projection (Lkotlin/reflect/KVariance;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
 	public final fun sealedSubclasses (Ljava/util/List;)V
 	public final fun starProjectedType (Lkotlin/reflect/KType;)V
