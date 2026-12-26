@@ -2,7 +2,7 @@ package demo
 
 import kotlin.reflect.*
 import kotlin.reflect.full.*
-import org.jetbrains.reflekt.*
+import io.heapy.reflekt.*
 import shared.Registered
 
 annotation class Route

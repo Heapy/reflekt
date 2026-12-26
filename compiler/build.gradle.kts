@@ -6,8 +6,8 @@ plugins {
 }
 pluginDevKit {
     cliVersions(min = "2.4.21", max = "2.5.0", betaAndRc = BetaAndRc.NONE)
-    componentRegistrar = "org.jetbrains.reflekt.plugin.Registrar"
-    commandLineProcessor = "org.jetbrains.reflekt.plugin.Options"
+    componentRegistrar = "io.heapy.reflekt.plugin.Registrar"
+    commandLineProcessor = "io.heapy.reflekt.plugin.Options"
 }
 
 kotlin {

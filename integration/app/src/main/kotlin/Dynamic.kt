@@ -2,7 +2,7 @@ package demo
 
 import kotlin.reflect.*
 import kotlin.reflect.full.*
-import org.jetbrains.reflekt.*
+import io.heapy.reflekt.*
 import shared.Registered
 
 class Defaults(val id: String, val label: String = id.uppercase(), val count: Int = label.length)

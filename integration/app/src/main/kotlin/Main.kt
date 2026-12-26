@@ -1,6 +1,6 @@
 package demo
 
-import org.jetbrains.reflekt.*
+import io.heapy.reflekt.*
 import shared.*
 import kotlin.reflect.*
 import kotlin.reflect.full.*

@@ -1,6 +1,6 @@
-package org.jetbrains.reflekt.test.common.nested
+package io.heapy.reflekt.test.common.nested
 
-import org.jetbrains.reflekt.test.common.FirstAnnotation
+import io.heapy.reflekt.test.common.FirstAnnotation
 
 @FirstAnnotation
 fun foo1() {

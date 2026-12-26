@@ -15,6 +15,6 @@ done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
 grep -q 'getLiteKClass' "$folder/lite-false.bytecode"
 grep -A3 'boolean literal()' "$folder/lite-true.bytecode" | grep -q 'iconst_1'
-grep -q 'org/jetbrains/reflekt/.*liteClass' "$folder/lite-true.bytecode"
+grep -q 'io/heapy/reflekt/.*liteClass' "$folder/lite-true.bytecode"
 if grep -E 'kotlinx/reflect/lite/(jvm/JvmClassMappingKt|full/KClasses)' "$folder/lite-true.bytecode"; then exit 1; fi
 echo "Lite bridge OK on $version"

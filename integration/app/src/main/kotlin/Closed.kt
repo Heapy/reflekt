@@ -1,6 +1,6 @@
 package demo
 
-import org.jetbrains.reflekt.*
+import io.heapy.reflekt.*
 
 object Closed {
     @JvmStatic fun main(args: Array<String>) {

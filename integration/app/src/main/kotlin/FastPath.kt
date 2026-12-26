@@ -1,7 +1,7 @@
 package demo
 
 import kotlin.reflect.full.*
-import org.jetbrains.reflekt.Reflekt
+import io.heapy.reflekt.Reflekt
 
 fun staticReflection(): Boolean {
     val factory = Reflekt.constructor<User, (String, Int) -> User>()
@@ -23,7 +23,7 @@ fun main() {
     moreMembers()
     attributes()
     typeInformation()
-    check(org.jetbrains.reflekt.SmartReflekt.classes<Any>().filter { it.isData }.resolve().any { it.kClass == User::class })
+    check(io.heapy.reflekt.SmartReflekt.classes<Any>().filter { it.isData }.resolve().any { it.kClass == User::class })
     check(indexedObjects() == listOf("local", "remote"))
     check(Reflekt.classes().withSuperType<shared.Handler>().toList().single().kClass == Echo::class)
     val handlers = Reflekt.classes().withSuperType<shared.Handler>().constructors<(String) -> shared.Handler>()

@@ -1,6 +1,6 @@
 plugins {
     kotlin("jvm")
-    id("org.jetbrains.reflekt")
+    id("io.heapy.reflekt")
     application
 }
 kotlin.sourceSets.main { kotlin.srcDir("../scenarios") }
@@ -8,6 +8,6 @@ application { mainClass = "cases.ScenariosKt" }
 configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect") }
 
 reflekt {
-    mode.set(providers.gradleProperty("policy").map { org.jetbrains.reflekt.ReflectionMode.valueOf(it) }
-        .orElse(org.jetbrains.reflekt.ReflectionMode.HYBRID))
+    mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
+        .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
 }

@@ -1,7 +1,7 @@
 // JVM_TARGET: 17
 // IGNORE_DEXING
 
-import org.jetbrains.reflekt.Reflekt
+import io.heapy.reflekt.Reflekt
 
 class WithDefault(val value: String = "OK")
 class Required(val value: String)

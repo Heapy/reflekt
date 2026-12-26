@@ -5,7 +5,7 @@
 Reflekt indexes public Kotlin declarations during K2 compilation. Discover implementations across JVM modules and call them through typed references.
 
 ```kotlin
-import org.jetbrains.reflekt.Reflekt
+import io.heapy.reflekt.Reflekt
 
 interface Plugin { fun install() }
 object Logging : Plugin { override fun install() = println("ready") }

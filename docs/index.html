@@ -57,10 +57,10 @@ dependencyResolutionManagement {
 <p>Apply the plugin to every module you want to index. In each <code>build.gradle.kts</code> use the same Kotlin version. Reflekt adds its runtime automatically.</p>
 <pre><code>plugins {
     kotlin(<em>"jvm"</em>) version <em>"2.5.0"</em>
-    id(<em>"org.jetbrains.reflekt"</em>) version <em>"2.0.0-SNAPSHOT"</em>
+    id(<em>"io.heapy.reflekt"</em>) version <em>"2.0.0-SNAPSHOT"</em>
 }</code></pre>
 <p>Import the DSL in a Kotlin source file.</p>
-<pre><code><b>import</b> org.jetbrains.reflekt.*</code></pre>
+<pre><code><b>import</b> io.heapy.reflekt.*</code></pre>
 </section>
 <section id="objects"><h2>Objects</h2>
 <p>Declare a shared interface and one singleton per implementation. The query at the top of the page returns both instances.</p>
@@ -169,10 +169,10 @@ check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
 <b>val</b> ctor = type.constructors.single()
 <b>val</b> instance = ctor.callByName(mapOf(<em>"name"</em> to <em>"Ana"</em>))
 check(type.isInstance(instance))</code></pre>
-<p>Import <code>org.jetbrains.reflekt.*</code> for <code>callByName</code>. For standard <code>callBy</code>, use parameter keys obtained in the same compilation mode. The compiler generates direct calls and evaluates omitted default expressions in declaration order. A bound reference such as <code>ana::copy</code> supplies its receiver automatically. For an inner constructor, pass the enclosing instance as the first argument. With <code>callBy</code>, use the parameter whose kind is <code>INSTANCE</code>.</p>
+<p>Import <code>io.heapy.reflekt.*</code> for <code>callByName</code>. For standard <code>callBy</code>, use parameter keys obtained in the same compilation mode. The compiler generates direct calls and evaluates omitted default expressions in declaration order. A bound reference such as <code>ana::copy</code> supplies its receiver automatically. For an inner constructor, pass the enclosing instance as the first argument. With <code>callBy</code>, use the parameter whose kind is <code>INSTANCE</code>.</p>
 <h3>Compiler modes</h3>
 <p>Choose a mode in <code>build.gradle.kts</code>. The default <code>HYBRID</code> uses the index when available. <code>REPORT</code> prints counts for direct, indexed and platform calls, with locations for the latter two. Run Gradle with <code>--info</code>. Incremental reports cover only the files being compiled. Use a clean build for module totals.</p>
-<pre><code><b>import</b> org.jetbrains.reflekt.ReflectionMode
+<pre><code><b>import</b> io.heapy.reflekt.ReflectionMode
 
 reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <p><code>STRICT</code> rejects recognized operations that may require runtime reflection, including dynamic index lookups that cannot be proven safe at compile time. It checks source calls seen by the plugin. Run your tests without the reflection JAR to check dependencies and generated calls.</p>

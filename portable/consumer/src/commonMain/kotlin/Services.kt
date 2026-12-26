@@ -1,6 +1,6 @@
 package sample
 
-import org.jetbrains.reflekt.portable.catalogOf
+import io.heapy.reflekt.portable.catalogOf
 
 annotation class Registered
 interface Service

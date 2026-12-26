@@ -6,7 +6,7 @@ pluginManagement {
     }
     plugins {
         kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")
-        id("org.jetbrains.reflekt") version "2.0.0-SNAPSHOT"
+        id("io.heapy.reflekt") version "2.0.0-SNAPSHOT"
     }
 }
 dependencyResolutionManagement {

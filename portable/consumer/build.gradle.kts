@@ -1,6 +1,6 @@
 plugins {
     kotlin("multiplatform")
-    id("org.jetbrains.reflekt.portable")
+    id("io.heapy.reflekt.portable")
 }
 kotlin {
     sourceSets {

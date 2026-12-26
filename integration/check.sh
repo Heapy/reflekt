@@ -60,7 +60,7 @@ run
 snapshot() {
     grep -E '^(handlers|payload|properties)=' "$folder/output.log"
     for module in app lib; do
-        cat "$folder/$module/build/reflekt/main/META-INF/services/org.jetbrains.reflekt.ReflektIndex"
+        cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
     done
 }
 snapshot > "$folder/incremental.txt"
@@ -70,11 +70,11 @@ diff -u "$folder/clean.txt" "$folder/incremental.txt"
 cp integration/app/src/main/kotlin/Changing.kt "$changing"
 run
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/static.txt"
-if grep -E 'kotlin/reflect/(full/|KClass\.)|org/jetbrains/reflekt/Reflekt\.(createInstance|constructor)' "$folder/static.txt"; then
+if grep -E 'kotlin/reflect/(full/|KClass\.)|io/heapy/reflekt/Reflekt\.(createInstance|constructor)' "$folder/static.txt"; then
     echo "Expected literal reflection calls to be lowered" >&2
     exit 1
 fi
-echo 'package demo; fun invalid() = org.jetbrains.reflekt.Reflekt.createInstance<User>()' > "$file"
+echo 'package demo; fun invalid() = io.heapy.reflekt.Reflekt.createInstance<User>()' > "$file"
 if run_compile=$(./gradlew -p "$folder" -Pcompiler="$version" :app:compileKotlin --console=plain 2>&1); then
     echo "A constructor with mandatory parameters compiled unexpectedly" >&2
     exit 1

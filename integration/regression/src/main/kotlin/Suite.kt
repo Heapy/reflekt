@@ -1,7 +1,7 @@
 package regression
 
-import org.jetbrains.reflekt.*
-import org.jetbrains.reflekt.test.common.*
+import io.heapy.reflekt.*
+import io.heapy.reflekt.test.common.*
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 

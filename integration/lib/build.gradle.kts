@@ -1,4 +1,4 @@
 plugins {
     kotlin("jvm")
-    id("org.jetbrains.reflekt")
+    id("io.heapy.reflekt")
 }

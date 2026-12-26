@@ -5,12 +5,12 @@ plugins {
 pluginDevKit { compilerPlugin(project(":compiler")) }
 gradlePlugin {
     plugins.create("portable") {
-        id = "org.jetbrains.reflekt.portable"
-        implementationClass = "org.jetbrains.reflekt.PortablePlugin"
+        id = "io.heapy.reflekt.portable"
+        implementationClass = "io.heapy.reflekt.PortablePlugin"
     }
     plugins.create("reflekt") {
-        id = "org.jetbrains.reflekt"
-        implementationClass = "org.jetbrains.reflekt.ReflektPlugin"
+        id = "io.heapy.reflekt"
+        implementationClass = "io.heapy.reflekt.ReflektPlugin"
     }
 }
 dependencies { compileOnly(kotlin("gradle-plugin")) }

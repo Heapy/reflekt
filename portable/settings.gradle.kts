@@ -6,7 +6,7 @@ pluginManagement {
     }
     plugins {
         kotlin("multiplatform") version "2.5.0"
-        id("org.jetbrains.reflekt.portable") version "2.0.0-SNAPSHOT"
+        id("io.heapy.reflekt.portable") version "2.0.0-SNAPSHOT"
     }
 }
 dependencyResolutionManagement {

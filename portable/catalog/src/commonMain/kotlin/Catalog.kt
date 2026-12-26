@@ -1,10 +1,10 @@
-package org.jetbrains.reflekt.portable
+package io.heapy.reflekt.portable
 
 import kotlin.reflect.KClass
 
 /** Explicit roots keep the graph statically known on targets without JVM service discovery. */
 fun catalogOf(vararg roots: KClass<*>): Catalog =
-    error("Apply org.jetbrains.reflekt.portable to the module declaring the catalog")
+    error("Apply io.heapy.reflekt.portable to the module declaring the catalog")
 
 class Catalog internal constructor(entries: List<Entry>) {
     private val byName = entries.associateBy(Entry::qualifiedName)
