@@ -13,3 +13,52 @@ subprojects {
         }
     }
 }
+
+subprojects {
+    val apiJar = tasks.register<Jar>("apiJar") {
+        archiveClassifier.set("javadoc")
+        destinationDirectory.set(layout.buildDirectory.dir("docs"))
+        archiveBaseName.set(project.name)
+        if (project.name == "runtime") {
+            dependsOn("dokkaGeneratePublicationHtml")
+            from(layout.buildDirectory.dir("dokka/html"))
+        } else {
+            from(rootProject.file("docs"))
+        }
+    }
+    extensions.configure<PublishingExtension> {
+        repositories.maven {
+            name = "staging"
+            url = rootProject.layout.buildDirectory.dir("staging").get().asFile.toURI()
+        }
+        publications.withType<MavenPublication>().configureEach {
+            pom {
+                name.set("Reflekt ${project.name}")
+                description.set("Compile-time Kotlin discovery and reflection using K2")
+                url.set("https://heapy.github.io/reflekt/")
+                licenses {
+                    license {
+                        name.set("Apache License, Version 2.0")
+                        url.set("https://www.apache.org/licenses/LICENSE-2.0")
+                    }
+                }
+                developers { developer { id.set("Heapy"); name.set("Heapy") } }
+                scm {
+                    connection.set("scm:git:https://github.com/Heapy/reflekt.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/Heapy/reflekt.git")
+                    url.set("https://github.com/Heapy/reflekt")
+                }
+            }
+            if (providers.gradleProperty("stageRelease").isPresent && project.name != "gradle-plugin") artifact(apiJar)
+        }
+    }
+    if (providers.gradleProperty("stageRelease").isPresent) {
+        apply(plugin = "signing")
+        val publications = extensions.getByType<PublishingExtension>().publications
+        extensions.configure<SigningExtension> {
+            useInMemoryPgpKeys(providers.environmentVariable("SIGNING_KEY").orNull,
+                providers.environmentVariable("SIGNING_PASSWORD").orNull)
+            sign(publications)
+        }
+    }
+}

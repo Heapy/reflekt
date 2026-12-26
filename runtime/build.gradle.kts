@@ -1,6 +1,7 @@
 plugins {
     kotlin("jvm")
     `java-library`
+    id("org.jetbrains.dokka") version "2.3.1"
     `maven-publish`
 }
 dependencies {
@@ -16,3 +17,5 @@ kotlin {
     jvmToolchain(17)
     sourceSets.main { kotlin.srcDir("../shared") }
 }
+
+java { withSourcesJar() }
