@@ -79,12 +79,20 @@ def snapshot(folder, suite, metadata):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", type=int, help="Single comparison run for every workload")
     for name in ("api", "dispatch", "scale"):
-        parser.add_argument("--" + name, type=int, required=True, help="GitHub Actions run ID")
+        parser.add_argument("--" + name, type=int, help="GitHub Actions run ID")
     args = parser.parse_args()
+    runs = {"api": args.api, "dispatch": args.dispatch, "scale": args.scale}
+    if args.run and not any(runs.values()):
+        runs = dict.fromkeys(runs, args.run)
+    elif args.run or not all(runs.values()):
+        parser.error("Pass either --run or all three of --api, --dispatch and --scale")
     with tempfile.TemporaryDirectory() as directory:
         data = {key: download(run, "all" if key == "api" else key, Path(directory) / key)
-                for key, run in vars(args).items()}
+                for key, run in runs.items()}
+    if args.run and len({(d["cpu"], d["platform"], d["java"], d["revision"]) for d in data.values()}) != 1:
+        raise ValueError("Comparison artifacts must use the same host configuration and revision")
     values = json.dumps(data, separators=(",", ":"), allow_nan=False)
     TARGET.write_text("const measurements = " + values + "\n")
 

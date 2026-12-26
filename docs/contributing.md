@@ -11,10 +11,10 @@ For compiler API differences, split the DevKit version hierarchy and keep the sh
 
 ## Updating the JVM comparison
 
-Run the `JVM performance` workflow with the `standard` profile for `all`, `dispatch` and `scale`. Use the IDs of successful runs that tested the same compiler and runtime. The exporter checks the commit, fork count, iteration count and units before replacing the snapshot.
+Run the `JVM performance` workflow with the `standard` profile and `comparison` suite. This measures all workloads sequentially on one host. The exporter checks the commit, JVM, CPU, fork count, iteration count and units before replacing the snapshot.
 
 ```sh
-python3 integration/export_benchmarks.py --api "$ALL_RUN" --dispatch "$DISPATCH_RUN" --scale "$SCALE_RUN"
+python3 integration/export_benchmarks.py --run "$RUN_ID"
 ./gradlew site
 ```
 

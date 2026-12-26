@@ -9,8 +9,8 @@ on:
         default: standard
       suite:
         type: choice
-        description: Workload (all includes api and handles)
-        options: [all, api, handles, dispatch, scale]
+        description: Workload (comparison runs every suite sequentially on the same host)
+        options: [all, api, handles, dispatch, scale, comparison]
         default: all
 
 permissions:
@@ -19,7 +19,9 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
+    env:
+      FIRST_SUITE: ${{ inputs.suite == 'comparison' && 'all' || inputs.suite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
@@ -34,12 +36,27 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           SUITE: ${{ inputs.suite }}
         run: |
-          mkdir -p build/benchmark/results
-          lscpu > build/benchmark/results/cpu.txt
-          python3 -u integration/benchmark.py --profile "$PROFILE" --suite "$SUITE"
-          cat build/benchmark/results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          workloads=("$FIRST_SUITE")
+          if [[ "$SUITE" == comparison ]]; then workloads+=(dispatch); fi
+          for workload in "${workloads[@]}"; do
+            mkdir -p build/benchmark/results
+            lscpu > build/benchmark/results/cpu.txt
+            python3 -u integration/benchmark.py --profile "$PROFILE" --suite "$workload"
+            cat build/benchmark/results/summary.md >> "$GITHUB_STEP_SUMMARY"
+            mv build/benchmark/results "build/jmh-$workload"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && inputs.suite != 'scale'
+        with:
+          name: jmh-${{ env.FIRST_SUITE }}-${{ inputs.profile }}
+          path: build/jmh-${{ env.FIRST_SUITE }}/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && inputs.suite == 'comparison'
+        with:
+          name: jmh-dispatch-${{ inputs.profile }}
+          path: build/jmh-dispatch/
       - name: Measure clean builds, one-file edits and cold starts
-        if: inputs.suite == 'scale'
+        if: inputs.suite == 'scale' || inputs.suite == 'comparison'
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
@@ -52,12 +69,7 @@ jobs:
           esac
           cat build/scale-results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && inputs.suite != 'scale'
-        with:
-          name: jmh-${{ inputs.suite }}-${{ inputs.profile }}
-          path: build/benchmark/results/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && inputs.suite == 'scale'
+        if: always() && (inputs.suite == 'scale' || inputs.suite == 'comparison')
         with:
           name: scale-${{ inputs.profile }}
           path: build/scale-results/
