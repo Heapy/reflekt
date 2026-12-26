@@ -4,7 +4,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.access.*
 import io.heapy.reflekt.resolution.uniqueNames
-import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.invocation.IndexedInvoker
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 import kotlin.jvm.internal.CallableReference
@@ -215,7 +215,7 @@ private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCall
     override val isSuspend get() = target.isSuspend
     override fun call(vararg args: Any?): R = target.call(*args)
     override fun callBy(args: Map<LiteParameter, Any?>): R {
-        if (target is GeneratedFunction) return target.dispatchBy(args, parameters, null) as R
+        if (target is IndexedInvoker) return target.dispatchBy(args, parameters, null) as R
         return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
     }
     override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original

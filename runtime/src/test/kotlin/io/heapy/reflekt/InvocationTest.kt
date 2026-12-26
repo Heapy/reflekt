@@ -1,0 +1,71 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.invocation.*
+import kotlin.coroutines.*
+import kotlin.reflect.typeOf
+import kotlin.test.*
+
+class InvocationTest {
+    private class Target {
+        fun combine(value: Int = 9, vararg extras: Int) = value + extras.sum()
+        suspend fun fetch(name: String = "value") = name
+    }
+
+    private val method = buildMetadata {
+        add(Target::combine, typeOf<(Target?, Int?, IntArray) -> Any?>(), FunctionModifiers.FINAL, emptyList()) { args ->
+            val owner = args[0] as Target?
+            val value = if (isArgumentOmitted(args, 1)) 9 else args[1] as Int?
+            val extras = if (isArgumentOmitted(args, 2)) intArrayOf() else args[2] as IntArray
+            if (value == null) null else owner?.combine(value, *extras)
+        }
+        parameter(null, ParameterModifiers.INSTANCE, emptyList())
+        parameter("value", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+        parameter("extras", ParameterModifiers.VALUE or ParameterModifiers.VARARG, emptyList())
+    }.functions.getValue(Target::combine)
+
+    @Test fun bindingRespectsNullOmissionVarargAndCallerKeys() {
+        val target = Target()
+        val bound = BoundFunction(method, target)
+        val (value, extras) = bound.parameters
+        assertEquals(0, value.index)
+        assertEquals(1, extras.index)
+        assertEquals(9, bound.callBy(emptyMap()))
+        assertEquals(12, bound.callBy(mapOf(extras to intArrayOf(1, 2))))
+        assertNull(bound.callBy(mapOf(value to null)))
+        assertNull(BoundFunction(method, null).callBy(emptyMap()))
+        assertEquals(5, bound.call(3, intArrayOf(2)))
+        assertEquals(5, method.call(target, 3, intArrayOf(2)))
+        assertEquals(5, bound.dispatchBy(mapOf("value" to 3, "extras" to intArrayOf(2)), listOf("value", "extras")))
+        assertFailsWith<IllegalArgumentException> { bound.call(3) }
+        assertFailsWith<IllegalArgumentException> { bound.call(target, 3, intArrayOf(2)) }
+        assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
+        assertFails { (bound.parameters as MutableList<*>).clear() }
+    }
+
+    @Test fun aSuspendedBoundCallResumesOnceAndKeepsItsDefault() {
+        lateinit var resume: Continuation<String>
+        val declaration = buildMetadata {
+            addSuspend(Target::fetch, typeOf<(Target, String) -> String>(), FunctionModifiers.SUSPEND, emptyList()) { args ->
+                val owner = args[0] as Target
+                val name = if (isArgumentOmitted(args, 1)) owner.fetch() else owner.fetch(args[1] as String)
+                val response = suspendCoroutine<String> { resume = it }
+                "$name=$response"
+            }
+            parameter(null, ParameterModifiers.INSTANCE, emptyList())
+            parameter("name", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+        }.functions.getValue(Target::fetch)
+        val bound = BoundFunction(declaration, Target())
+        val answers = mutableListOf<Any?>()
+        val task: suspend () -> Any? = {
+            val first = indexedCallSuspendBy(bound, emptyMap())
+            first to indexedCallSuspend(bound, "next")
+        }
+        task.startCoroutine(Continuation(EmptyCoroutineContext) { answers += it.getOrThrow() })
+        assertTrue(answers.isEmpty())
+        resume.resume("one")
+        assertTrue(answers.isEmpty())
+        resume.resume("two")
+        assertEquals("value=one" to "next=two", answers.single())
+        assertFailsWith<IllegalArgumentException> { bound.callBy(emptyMap()) }
+    }
+}

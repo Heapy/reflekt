@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.access.PublicAccess
 import io.heapy.reflekt.access.grant
+import io.heapy.reflekt.resolution.isIndexedHandle
 import kotlin.reflect.*
 import kotlin.reflect.jvm.isAccessible
 

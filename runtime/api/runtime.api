@@ -3,6 +3,17 @@ public final class io/heapy/reflekt/AccessKt {
 	public static final fun setIndexedAccessible (Lkotlin/reflect/KCallable;Z)V
 }
 
+public final class io/heapy/reflekt/CallableAdaptersKt {
+	public static final fun indexedCallSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun indexedCallSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
+	public static final fun indexedExtensionReceiverParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
+	public static final fun indexedFindParameterByName (Lkotlin/reflect/KCallable;Ljava/lang/String;)Lkotlin/reflect/KParameter;
+	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
+	public static final fun indexedInstanceParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
+	public static final fun indexedValueParameters (Lkotlin/reflect/KCallable;)Ljava/util/List;
+}
+
 public final class io/heapy/reflekt/CallableQuery {
 	public final fun declaredIn (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/CallableQuery;
 	public final fun filter (Lkotlin/jvm/functions/Function1;)Lio/heapy/reflekt/CallableQuery;
@@ -97,25 +108,9 @@ public final class io/heapy/reflekt/Classes {
 	public final fun withSuperTypes ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ClassQuery;
 }
 
-public final class io/heapy/reflekt/DetailsKt {
+public final class io/heapy/reflekt/DefaultArgumentsKt {
 	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun callInheritedSuspend (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun indexedCallSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun indexedCallSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
-	public static final fun indexedExtensionReceiverParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
-	public static final fun indexedFindParameterByName (Lkotlin/reflect/KCallable;Ljava/lang/String;)Lkotlin/reflect/KParameter;
-	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
-	public static final fun indexedGetter0 (Lkotlin/reflect/KProperty0;)Lkotlin/reflect/KProperty0$Getter;
-	public static final fun indexedGetter1 (Lkotlin/reflect/KProperty1;)Lkotlin/reflect/KProperty1$Getter;
-	public static final fun indexedGetter2 (Lkotlin/reflect/KProperty2;)Lkotlin/reflect/KProperty2$Getter;
-	public static final fun indexedInstanceParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
-	public static final fun indexedIsConst (Lkotlin/reflect/KProperty;)Z
-	public static final fun indexedIsLateinit (Lkotlin/reflect/KProperty;)Z
-	public static final fun indexedSetter0 (Lkotlin/reflect/KMutableProperty0;)Lkotlin/reflect/KMutableProperty0$Setter;
-	public static final fun indexedSetter1 (Lkotlin/reflect/KMutableProperty1;)Lkotlin/reflect/KMutableProperty1$Setter;
-	public static final fun indexedSetter2 (Lkotlin/reflect/KMutableProperty2;)Lkotlin/reflect/KMutableProperty2$Setter;
-	public static final fun indexedValueParameters (Lkotlin/reflect/KCallable;)Ljava/util/List;
 	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
 }
 
@@ -206,6 +201,17 @@ public final class io/heapy/reflekt/ObjectQuery {
 public final class io/heapy/reflekt/Objects {
 	public static final field INSTANCE Lio/heapy/reflekt/Objects;
 	public final fun withSuperTypes ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/ObjectQuery;
+}
+
+public final class io/heapy/reflekt/PropertyAdaptersKt {
+	public static final fun indexedGetter0 (Lkotlin/reflect/KProperty0;)Lkotlin/reflect/KProperty0$Getter;
+	public static final fun indexedGetter1 (Lkotlin/reflect/KProperty1;)Lkotlin/reflect/KProperty1$Getter;
+	public static final fun indexedGetter2 (Lkotlin/reflect/KProperty2;)Lkotlin/reflect/KProperty2$Getter;
+	public static final fun indexedIsConst (Lkotlin/reflect/KProperty;)Z
+	public static final fun indexedIsLateinit (Lkotlin/reflect/KProperty;)Z
+	public static final fun indexedSetter0 (Lkotlin/reflect/KMutableProperty0;)Lkotlin/reflect/KMutableProperty0$Setter;
+	public static final fun indexedSetter1 (Lkotlin/reflect/KMutableProperty1;)Lkotlin/reflect/KMutableProperty1$Setter;
+	public static final fun indexedSetter2 (Lkotlin/reflect/KMutableProperty2;)Lkotlin/reflect/KMutableProperty2$Setter;
 }
 
 public final class io/heapy/reflekt/QueriesKt {

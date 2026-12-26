@@ -1,16 +1,15 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.*
-import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
     val reference: KCallable<*>, val signature: KType,
     val flags: FunctionModifiers, private val metadata: List<Annotation>?,
-    override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
+    override val typeParameters: List<KTypeParameter>, internal val invoke: (Arguments) -> Any?,
     private val inputs: List<KParameter>, val delegate: ((Arguments) -> Any?)?,
-) : KFunction<Any?> {
+) : IndexedInvoker {
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
     override val companionExtensionClass: KClass<*>? get() = null
@@ -28,30 +27,8 @@ internal class GeneratedFunction(
     override val isExternal get() = flags.isExternal
     override val isSuspend = flags.isSuspend
 
-    override fun call(vararg args: Any?): Any? {
-        val count = inputs.size + if (isSuspend) 1 else 0
-        require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
-        return invoke(args)
-    }
-
-    override fun callBy(args: Map<KParameter, Any?>): Any? = dispatch(args, null)
-
-    fun dispatch(args: Map<KParameter, Any?>, continuation: Continuation<Any?>?) =
-        dispatchBy(args, inputs, continuation)
-
-    // Both Kotlin and Lite supply keys in declaration order. Read the caller's map in place.
-    fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? {
-        val values = arrayOfNulls<Any?>(inputs.size + if (isSuspend) 1 else 0)
-        for (index in inputs.indices) {
-            val parameter = inputs[index]
-            val key = keys[index]
-            values[index] = when {
-                key in args -> args[key]
-                parameter.isOptional || parameter.isVararg -> Missing
-                else -> throw IllegalArgumentException("Missing argument $parameter for $name")
-            }
-        }
-        if (isSuspend) values[inputs.size] = requireNotNull(continuation) { "Use callSuspendBy for $name" }
-        return invoke(values)
-    }
+    override val declaration get() = this
+    override val receiver: Any? get() = CallableReference.NO_RECEIVER
+    override fun call(vararg args: Any?): Any? = dispatch(args)
+    override fun callBy(args: Map<KParameter, Any?>): Any? = dispatchBy(args, parameters)
 }
