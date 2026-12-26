@@ -4,7 +4,7 @@ import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.ClassModifiers
 import io.heapy.reflekt.MemberKind
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.lookup
+import io.heapy.reflekt.indexedEntry
 import kotlin.reflect.KVisibility
 
 /** Never use null as the absence marker. A known missing primary constructor resolves to null. */
@@ -24,7 +24,7 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
         ClassOperation.COMPANION_OBJECT_INSTANCE -> {
             if (!details.completeness.companion) return Unavailable
             val companion = details.companionObject ?: return null
-            val entry = lookup.entry(companion) ?: return Unavailable
+            val entry = indexedEntry(companion) ?: return Unavailable
             entry.instance?.invoke()
         }
         ClassOperation.CREATE_INSTANCE -> constructors.create(type)

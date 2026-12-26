@@ -1,8 +1,9 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
-import io.heapy.reflekt.index.Lookup
-import java.util.ServiceLoader
+import io.heapy.reflekt.index.Registry
+import io.heapy.reflekt.index.TypeEntry
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
 /** One contributor per compiled Kotlin file. The compiler emits direct references. */
@@ -34,23 +35,19 @@ interface IndexSink {
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
-private object Registry {
-    var providers: List<ReflektIndex>? = null
-    val current = lazy(this) {
-        Lookup(providers ?: ServiceLoader.load(ReflektIndex::class.java, ReflektIndex::class.java.classLoader).toList())
-    }
-}
-
 /** Install generated contributors before the first lookup. Cannot replace a live index. */
 fun installReflektIndex(vararg providers: ReflektIndex) {
-    synchronized(Registry) {
-        check(!Registry.current.isInitialized() && Registry.providers == null) { "Reflekt already initialized" }
-        Registry.providers = providers.toList()
-    }
+    Registry.install(providers.toList())
 }
 
-public val lookup get() = Registry.current.value
+public val lookup get() = Registry.context().lookup
 public val catalog get() = lookup.all
+
+/** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
+public fun indexedEntry(type: KClass<*>): TypeEntry? {
+    val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
+    return Registry.of(source).lookup.entry(type)
+}
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

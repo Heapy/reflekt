@@ -1,11 +1,11 @@
 package io.heapy.reflekt.types
 
-import io.heapy.reflekt.lookup
+import io.heapy.reflekt.indexedEntry
 import kotlin.reflect.*
 
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
     if (classifier is KClass<*>) {
-        val parameters = lookup.entry(classifier)?.details?.typeParameters
+        val parameters = indexedEntry(classifier)?.details?.typeParameters
         if (parameters != null) require(arguments.size == parameters.size) {
             "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
         }

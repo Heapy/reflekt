@@ -4,6 +4,7 @@ import io.heapy.reflekt.*
 import io.heapy.reflekt.access.*
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.Registry
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
@@ -11,7 +12,7 @@ internal fun KCallable<*>.isIndexedHandle() =
     this is IndexedInvoker || lookup() != null
 
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? =
-    if (this is CallableReference) lookup.resolveCallable(this, setter) else checkedAccessor(this, setter)
+    if (this is CallableReference) Registry.of(javaClass).lookup.resolveCallable(this, setter) else checkedAccessor(this, setter)
 
 internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
     val unbound = ref.boundReceiver === CallableReference.NO_RECEIVER

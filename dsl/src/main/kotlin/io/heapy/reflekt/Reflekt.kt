@@ -83,7 +83,7 @@ fun <T> KFunction<T>.callByName(arguments: Map<String, Any?>): T {
 
 @PublishedApi
 internal fun constructorFor(type: KClass<*>, signature: KType): KFunction<*> =
-    matchingConstructors(type, lookup.entry(type), signature).singleOrNull()
+    matchingConstructors(type, indexedEntry(type), signature).singleOrNull()
         ?: throw IllegalArgumentException("Expected one public constructor of $type matching $signature")
 
 fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KClass<out Annotation>): List<C> =

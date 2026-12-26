@@ -20,6 +20,10 @@ Apply `io.heapy.reflekt` to each indexed JVM module and rebuild all contributors
 
 Libraries implement the newest supported `KCallable` interface at compile time. Their published stdlib requirement is the oldest supported version. Test the actual consumer classpath on both DevKit targets. In particular, Kotlin 2.4 lacks `KCallable.container`, so Lite resolves owners from indexed references.
 
+## Registry lifetime
+
+Typed operations follow the declaring class loader. Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A class owns its registry through `ClassValue`. Only weak registry references cross the loader boundary. A closed application installs one fixed registry before its first lookup. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) opens two copies of one JAR and checks discovery, calls and collection of both loaders.
+
 ## Adding an operation
 
 1. Register the source signature and resolution rule in [recognition](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/recognition). Preserve the distinction between getters, setters, extension receivers, generic arity, varargs and suspend calls. Inherited methods use the overridden declaration.

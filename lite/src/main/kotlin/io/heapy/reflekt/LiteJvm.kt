@@ -25,7 +25,7 @@ import kotlinx.reflect.lite.jvm.kotlinProperty as originalProperty
 
 fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.KProperty<*>? {
     if (field.isSynthetic) return null
-    if (lookup.entry(field.declaringClass.kotlin) == null) return field.originalProperty
+    if (indexedEntry(field.declaringClass.kotlin) == null) return field.originalProperty
     return liteClass(field.declaringClass).members.filterIsInstance<kotlinx.reflect.lite.KProperty<*>>()
         .firstOrNull { it.name == field.name } ?: field.originalProperty
 }
@@ -37,13 +37,13 @@ fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
         return litePackage(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
             ?: method.originalFunction
     }
-    if (lookup.entry(owner.kotlin) == null) return method.originalFunction
+    if (indexedEntry(owner.kotlin) == null) return method.originalFunction
     return liteClass(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
         ?: method.originalFunction
 }
 
 fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
-    if (lookup.entry(ctor.declaringClass.kotlin) == null) return ctor.originalFunction
+    if (indexedEntry(ctor.declaringClass.kotlin) == null) return ctor.originalFunction
     val signature = "<init>" + java.lang.invoke.MethodType.methodType(Void.TYPE, ctor.parameterTypes.toList())
         .toMethodDescriptorString()
     return liteClass(ctor.declaringClass).constructors.firstOrNull {

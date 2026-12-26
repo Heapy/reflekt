@@ -22,7 +22,7 @@ private val classes = ConcurrentHashMap<Class<*>, IndexedClass<*>>()
 fun <T : Any> liteClass(type: Class<T>): LiteClass<T> {
     classes[type]?.let { return it as LiteClass<T> }
     val source = type.kotlin
-    val entry = lookup.entry(source) ?: return type.originalClass
+    val entry = indexedEntry(source) ?: return type.originalClass
     val result = IndexedClass(source, entry)
     return classes.putIfAbsent(type, result) as? LiteClass<T> ?: result
 }

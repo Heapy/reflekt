@@ -111,6 +111,7 @@ public final class io/heapy/reflekt/IndexKt {
 	public static final fun checkedCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
 	public static final fun getLookup ()Lio/heapy/reflekt/index/Lookup;
+	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/ReflektIndex;)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
 }

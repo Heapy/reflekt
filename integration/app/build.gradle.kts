@@ -42,3 +42,16 @@ tasks.register<Sync>("closedClasspath") {
 if (providers.gradleProperty("minimal").isPresent) {
     reflekt { indexIncludes.set(setOf("demo.User", "demo.Local")) }
 }
+
+val loaderFixture by configurations.creating {
+    isTransitive = false
+    isCanBeConsumed = false
+}
+dependencies { loaderFixture(project(":minimal")) }
+tasks.register<JavaExec>("loaderIsolation") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "containers.LoadersKt"
+    jvmArgs("-XX:+ClassUnloading", "-XX:-DisableExplicitGC")
+    inputs.files(loaderFixture)
+    argumentProviders.add(CommandLineArgumentProvider { listOf(loaderFixture.singleFile.absolutePath) })
+}

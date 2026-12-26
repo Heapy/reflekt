@@ -1,7 +1,7 @@
 package io.heapy.reflekt.platform
 
 import io.heapy.reflekt.ClassOperation
-import java.util.ServiceLoader
+import io.heapy.reflekt.index.Registry
 import kotlin.reflect.*
 
 /** Optional provider for class and type facts the generated index cannot prove. */
@@ -18,12 +18,7 @@ public interface PlatformFallback {
     public suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R
 }
 
-private val installed: PlatformFallback? by lazy {
-    val type = PlatformFallback::class.java
-    ServiceLoader.load(type, type.classLoader).firstOrNull()
-}
-
 public val fallback: PlatformFallback
-    get() = installed ?: throw UnsupportedOperationException(
+    get() = Registry.context().fallback ?: throw UnsupportedOperationException(
         "No Reflekt metadata for this operation. Index the declaration or enable reflekt { fallback.set(true) }.",
     )
