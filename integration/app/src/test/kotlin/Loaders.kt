@@ -1,6 +1,7 @@
 package containers
 
 import io.heapy.reflekt.Reflekt
+import java.io.File
 import java.lang.ref.WeakReference
 import java.net.URL
 import java.net.URLClassLoader
@@ -55,7 +56,35 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
     }
 }
 
+// Android before API 34 lacks ClassValue. Exercise the packaged libraries under that constraint.
+class WithoutClassValues : Runnable {
+    override fun run() {
+        val type = requireNotNull(Reflekt.findClass("demo.Changing"))
+        val instance = type.constructors.single().call(42)
+        check(type.members.single { it.name == "initial" }.call(instance) == 42)
+        val lite = type.java.asLite
+        check(lite.javaClass.name.startsWith("io.heapy.reflekt."))
+        check(lite.members.single { it.name == "initial" }.call(instance) == 42)
+    }
+}
+
+private fun withoutClassValues() {
+    val files = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }
+    val isolated = object : URLClassLoader(files.toTypedArray(), ClassLoader.getPlatformClassLoader()) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if (name == "java.lang.ClassValue") throw ClassNotFoundException(name)
+            return super.loadClass(name, resolve)
+        }
+    }
+    isolated.use {
+        val target = it.loadClass(WithoutClassValues::class.java.name).getDeclaredConstructor().newInstance()
+        (target as Runnable).run()
+    }
+    println("Runtime without ClassValue OK")
+}
+
 fun main(args: Array<String>) {
+    withoutClassValues()
     val loaders = exercise(java.io.File(args.single()).toURI().toURL())
     repeat(40) {
         System.gc()

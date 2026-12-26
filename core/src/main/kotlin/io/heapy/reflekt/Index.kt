@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.Catalog
+import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.TypeEntry
@@ -46,10 +47,14 @@ public fun installReflektIndex(vararg providers: ReflektIndex) {
 public val lookup: Lookup get() = Registry.context().lookup
 public val catalog: Catalog get() = lookup.all
 
+private object InstalledClasses : ClassCache<TypeEntry?>() {
+    override fun compute(type: Class<*>): TypeEntry? = Registry.of(type).lookup.entry(type.kotlin)
+}
+
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
-    return Registry.of(source).lookup.entry(type)
+    return InstalledClasses.get(source)
 }
 
 /** File facades belong to their defining loader even when the thread has a different context loader. */

@@ -33,8 +33,8 @@ internal class Registry private constructor(val loader: ClassLoader) {
 
         // A child owns its registry through its classes. The parent must not root the registry
         // through a value that in turn refers to its loader, as a WeakHashMap would.
-        private object Owners : ClassValue<Registry>() {
-            override fun computeValue(type: Class<*>): Registry = child(type.classLoader)
+        private object Owners : ClassCache<Registry>() {
+            override fun compute(type: Class<*>): Registry = child(type.classLoader)
         }
 
         fun of(type: Class<*>): Registry {

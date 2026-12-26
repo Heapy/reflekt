@@ -3,7 +3,6 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.*
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.KClass
 
 public class Lookup internal constructor(sources: List<ReflektIndex>) {
@@ -13,8 +12,6 @@ public class Lookup internal constructor(sources: List<ReflektIndex>) {
     init { providers.forEach(ReflektIndex::validateFormat) }
     private val files = IdentityHashMap<ReflektDirectory, MutableMap<Int, Catalog>>()
     private val names = ConcurrentHashMap<String, TypeEntry>()
-    // The stdlib can create a fresh KClass wrapper on every conversion. Its JVM class is canonical.
-    private val loaded = ConcurrentHashMap<Class<*>, TypeEntry>()
     private val linked = providers.all { it is ReflektDirectory }
 
     // Load in service order even when individual files were requested in a different order.
@@ -34,14 +31,12 @@ public class Lookup internal constructor(sources: List<ReflektIndex>) {
         }
         files.clear()
         names.clear()
-        loaded.clear()
         result
     }
     public val all: Catalog get() = complete.value
 
     public fun entry(type: KClass<*>): TypeEntry? {
         if (!linked || complete.isInitialized()) return all.types[type]
-        if (type is ClassBasedDeclarationContainer) loaded[type.jClass]?.let { return it }
         val name = type.qualifiedName ?: return null
         return resolve(name)?.takeIf { it.type == type }
     }
@@ -73,7 +68,6 @@ public class Lookup internal constructor(sources: List<ReflektIndex>) {
         val type = file.names[name] ?: return null
         val entry = file.types.getValue(type)
         names[name] = entry
-        loaded[type.java] = entry
         return entry
     }
 }

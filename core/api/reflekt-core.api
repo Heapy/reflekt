@@ -199,6 +199,12 @@ public final class io/heapy/reflekt/index/Catalog {
 	public final fun getTypes ()Ljava/util/Map;
 }
 
+public abstract class io/heapy/reflekt/index/ClassCache {
+	public fun <init> ()V
+	protected abstract fun compute (Ljava/lang/Class;)Ljava/lang/Object;
+	public final fun get (Ljava/lang/Class;)Ljava/lang/Object;
+}
+
 public final class io/heapy/reflekt/index/FunctionEntry {
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getFunction ()Lkotlin/reflect/KFunction;

@@ -2,6 +2,7 @@
 
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.lite.*
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
@@ -16,8 +17,8 @@ import kotlinx.reflect.lite.jvm.kotlin as originalClass
 import kotlinx.reflect.lite.jvm.kotlinPackage as originalPackage
 
 // The adapter points back to the class. Store it on that class so unloading a plugin frees both.
-private object Adapters : ClassValue<IndexedClass<*>?>() {
-    override fun computeValue(type: Class<*>): IndexedClass<*>? {
+private object Adapters : ClassCache<IndexedClass<*>?>() {
+    override fun compute(type: Class<*>): IndexedClass<*>? {
         val source = type.kotlin
         return indexedEntry(source)?.let { IndexedClass(source, it) }
     }

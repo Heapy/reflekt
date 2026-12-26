@@ -28,7 +28,7 @@ Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural check
 
 ## Registry lifetime
 
-Typed operations follow the declaring class loader. Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A class owns its registry through `ClassValue`. Only weak registry references cross the loader boundary. A closed application installs one fixed registry before its first lookup. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) opens two copies of one JAR and checks discovery, calls and collection of both loaders.
+Typed operations follow the declaring class loader. Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A class owns its registry and typed cache through `ClassValue`. Systems without [that API](https://developer.android.com/reference/java/lang/ClassValue) use weak keys and weak values. Recomputation is safe because providers publish complete entries. Only weak registry references cross the loader boundary. A closed application installs one fixed registry before its first lookup. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) opens two copies of one JAR and checks discovery, calls and collection of both loaders.
 
 ## Adding an operation
 
