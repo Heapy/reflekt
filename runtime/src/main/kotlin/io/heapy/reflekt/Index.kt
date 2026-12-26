@@ -4,7 +4,6 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.Lookup
 import java.util.ServiceLoader
 import kotlin.reflect.*
-import kotlin.reflect.full.*
 
 /** One contributor per compiled Kotlin file. The compiler emits direct references. */
 @ReflektIndexMetadata(IndexFormat.VERSION)
@@ -35,27 +34,6 @@ interface IndexSink {
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
-internal fun KType.matchesSignature(expected: KType): Boolean {
-    if (this == expected) return true
-    val actual = arguments
-    val wanted = expected.arguments
-    if (wanted.size != actual.size || wanted.isEmpty()) return false
-    return actual.indices.all { i ->
-        val from = actual[i].type ?: return false
-        val to = wanted[i].type ?: return false
-        if (i == actual.lastIndex) from.fits(to) else to.fits(from)
-    }
-}
-
-private fun KType.fits(expected: KType): Boolean {
-    if (this == expected) return true
-    if (isMarkedNullable && !expected.isMarkedNullable) return false
-    val source = classifier as? KClass<*> ?: return false
-    val target = expected.classifier as? KClass<*> ?: return false
-    if (!target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
-    return expected.arguments.isEmpty() || indexedIsSubtypeOf(this, expected)
-}
-
 private object Registry {
     var providers: List<ReflektIndex>? = null
     val current = lazy(this) {
@@ -73,18 +51,6 @@ fun installReflektIndex(vararg providers: ReflektIndex) {
 
 internal val lookup get() = Registry.current.value
 internal val catalog get() = lookup.all
-
-internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
-    requested.isEmpty() || requested.any { it.qualifiedName in this }
-
-internal fun KFunction<*>.matches(signature: KType): Boolean {
-    val arguments = signature.arguments
-    if (parameters.size + 1 != arguments.size) return false
-    val expected = arguments.last().type ?: return false
-    return returnType.isSubtypeOf(expected) && parameters.indices.all { i ->
-        arguments[i].type?.isSubtypeOf(parameters[i].type) == true
-    }
-}
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

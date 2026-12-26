@@ -5,8 +5,7 @@ import io.heapy.reflekt.resolution.invoker
 import io.heapy.reflekt.invocation.invokeSuspending
 import io.heapy.reflekt.invocation.invokeSuspendingBy
 import kotlin.reflect.*
-import kotlin.reflect.full.callSuspend
-import kotlin.reflect.full.callSuspendBy
+import io.heapy.reflekt.platform.fallback
 
 @Suppress("UNCHECKED_CAST")
 fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =
@@ -30,12 +29,12 @@ fun indexedFindParameterByName(reference: KCallable<*>, name: String) =
 
 @Suppress("UNCHECKED_CAST")
 suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
-    val function = reference.invoker() ?: return reference.callSuspend(*args)
+    val function = reference.invoker() ?: return fallback.callSuspend(reference, args)
     return function.invokeSuspending(args) as R
 }
 
 @Suppress("UNCHECKED_CAST")
 suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
-    val function = reference.invoker() ?: return reference.callSuspendBy(args)
+    val function = reference.invoker() ?: return fallback.callSuspendBy(reference, args)
     return function.invokeSuspendingBy(args) as R
 }

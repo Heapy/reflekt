@@ -3,7 +3,7 @@ package io.heapy.reflekt
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
-import kotlin.reflect.jvm.isAccessible
+import io.heapy.reflekt.platform.fallback
 
 // Keep the owner and JVM signature of a compiler reference. The three virtual calls are shared
 // across classes, including classes whose subclasses provide a more specific implementation.
@@ -35,7 +35,7 @@ internal class ProtectedEnumMethod(private val owner: Class<*>, name: String) :
     // Only an explicitly opened JVM with Full can execute these non-public JDK methods.
     fun invokeOpened(receiver: Any): Any? {
         val handle = FunctionReferenceImpl(1, owner, name, signature, 0)
-        handle.isAccessible = true
+        fallback.setAccessible(handle, true)
         return handle.call(receiver)
     }
 }

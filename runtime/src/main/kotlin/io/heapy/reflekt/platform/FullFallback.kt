@@ -1,0 +1,62 @@
+package io.heapy.reflekt.platform
+
+import io.heapy.reflekt.ClassOperation
+import kotlin.reflect.*
+import kotlin.reflect.full.*
+import kotlin.reflect.jvm.isAccessible
+
+public class FullFallback : PlatformFallback {
+    override fun isSubtype(type: KType, other: KType): Boolean = type.isSubtypeOf(other)
+    override fun createType(
+        classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,
+    ): KType = classifier.createType(arguments, nullable, annotations)
+    override fun <A : Annotation> annotations(element: KAnnotatedElement, annotation: KClass<A>): List<A> =
+        element.findAnnotations(annotation)
+    override fun accessible(reference: KCallable<*>): Boolean = reference.isAccessible
+    override fun setAccessible(reference: KCallable<*>, value: Boolean) { reference.isAccessible = value }
+    override suspend fun <R> callSuspend(reference: KCallable<R>, args: Array<out Any?>): R = reference.callSuspend(*args)
+    override suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R =
+        reference.callSuspendBy(args)
+
+    override fun classValue(type: KClass<*>, operation: ClassOperation): Any? = when (operation) {
+        ClassOperation.STATIC_FUNCTIONS -> type.staticFunctions
+        ClassOperation.STATIC_PROPERTIES -> type.staticProperties
+        ClassOperation.IS_DATA -> type.isData
+        ClassOperation.IS_INNER -> type.isInner
+        ClassOperation.IS_VALUE -> type.isValue
+        ClassOperation.IS_COMPANION -> type.isCompanion
+        ClassOperation.IS_OPEN -> type.isOpen
+        ClassOperation.IS_FINAL -> type.isFinal
+        ClassOperation.IS_SEALED -> type.isSealed
+        ClassOperation.IS_ABSTRACT -> type.isAbstract
+        ClassOperation.IS_FUN -> type.isFun
+        ClassOperation.VISIBILITY -> type.visibility
+        ClassOperation.OBJECT_INSTANCE -> type.objectInstance
+        ClassOperation.ANNOTATIONS -> type.annotations
+        ClassOperation.PRIMARY_CONSTRUCTOR -> type.primaryConstructor
+        ClassOperation.CONSTRUCTORS -> type.constructors
+        ClassOperation.CREATE_INSTANCE -> type.createInstance()
+        ClassOperation.MEMBERS -> type.members
+        ClassOperation.DECLARED_MEMBERS -> type.declaredMembers
+        ClassOperation.FUNCTIONS -> type.functions
+        ClassOperation.DECLARED_FUNCTIONS -> type.declaredFunctions
+        ClassOperation.MEMBER_PROPERTIES -> type.memberProperties
+        ClassOperation.DECLARED_MEMBER_PROPERTIES -> type.declaredMemberProperties
+        ClassOperation.MEMBER_FUNCTIONS -> type.memberFunctions
+        ClassOperation.DECLARED_MEMBER_FUNCTIONS -> type.declaredMemberFunctions
+        ClassOperation.MEMBER_EXTENSION_PROPERTIES -> type.memberExtensionProperties
+        ClassOperation.DECLARED_MEMBER_EXTENSION_PROPERTIES -> type.declaredMemberExtensionProperties
+        ClassOperation.MEMBER_EXTENSION_FUNCTIONS -> type.memberExtensionFunctions
+        ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS -> type.declaredMemberExtensionFunctions
+        ClassOperation.TYPE_PARAMETERS -> type.typeParameters
+        ClassOperation.STAR_PROJECTED_TYPE -> type.starProjectedType
+        ClassOperation.SUPERTYPES -> type.supertypes
+        ClassOperation.ALL_SUPERTYPES -> type.allSupertypes
+        ClassOperation.SUPERCLASSES -> type.superclasses
+        ClassOperation.ALL_SUPERCLASSES -> type.allSuperclasses
+        ClassOperation.NESTED_CLASSES -> type.nestedClasses
+        ClassOperation.SEALED_SUBCLASSES -> type.sealedSubclasses
+        ClassOperation.COMPANION_OBJECT -> type.companionObject
+        ClassOperation.COMPANION_OBJECT_INSTANCE -> type.companionObjectInstance
+    }
+}

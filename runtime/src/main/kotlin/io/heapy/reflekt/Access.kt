@@ -4,7 +4,7 @@ import io.heapy.reflekt.access.PublicAccess
 import io.heapy.reflekt.access.grant
 import io.heapy.reflekt.resolution.isIndexedHandle
 import kotlin.reflect.*
-import kotlin.reflect.jvm.isAccessible
+import io.heapy.reflekt.platform.fallback
 
 private val publicAccess by lazy { PublicAccess() }
 
@@ -15,7 +15,7 @@ fun indexedAccessible(reference: KCallable<*>): Boolean {
     target.grant()?.let { return it.enabled }
     return when {
         target.isIndexedHandle() -> publicAccess[reference]
-        else -> reference.isAccessible
+        else -> fallback.accessible(reference)
     }
 }
 
@@ -25,6 +25,6 @@ fun setIndexedAccessible(reference: KCallable<*>, value: Boolean) {
     when {
         grant != null -> grant.enabled = value
         target.isIndexedHandle() -> publicAccess[reference] = value
-        else -> reference.isAccessible = value
+        else -> fallback.setAccessible(reference, value)
     }
 }

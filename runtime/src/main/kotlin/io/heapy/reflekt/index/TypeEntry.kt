@@ -22,6 +22,4 @@ internal class TypeEntry(
     fun has(flag: Int) = modifiers.has(flag)
 }
 
-internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {
-    fun matches(expected: KType) = signature.matchesSignature(expected)
-}
+internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType)

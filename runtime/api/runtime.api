@@ -312,3 +312,38 @@ public final class io/heapy/reflekt/TypeRelationsKt {
 	public static final fun indexedIsSupertypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 }
 
+public final class io/heapy/reflekt/platform/FullFallback : io/heapy/reflekt/platform/PlatformFallback {
+	public fun <init> ()V
+	public fun accessible (Lkotlin/reflect/KCallable;)Z
+	public fun annotations (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
+	public fun callSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun classValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
+	public fun createType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
+	public fun isSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
+	public fun setAccessible (Lkotlin/reflect/KCallable;Z)V
+}
+
+public abstract interface class io/heapy/reflekt/platform/PlatformFallback {
+	public abstract fun accessible (Lkotlin/reflect/KCallable;)Z
+	public abstract fun annotations (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
+	public abstract fun callSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun classValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
+	public abstract fun createType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
+	public abstract fun isSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
+	public abstract fun setAccessible (Lkotlin/reflect/KCallable;Z)V
+}
+
+public final class io/heapy/reflekt/platform/PlatformFallbackKt {
+	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
+}
+
+public final class io/heapy/reflekt/types/TypeRelationsKt {
+	public static final fun resolveSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Ljava/lang/Boolean;
+}
+
+public final class io/heapy/reflekt/types/TypeSubstitutionKt {
+	public static final fun projectType (Lkotlin/reflect/KClassifier;Ljava/util/List;Z)Lkotlin/reflect/KType;
+}
+
