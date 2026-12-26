@@ -22,6 +22,7 @@
 <a href="#members">Members</a>
 <a href="#hierarchy">Type relationships</a>
 <a href="#coverage">Coverage</a>
+<a href="operations.html">Operation registry ↗</a>
 <a href="#build">Compilation</a>
 <a href="performance.html">JVM performance ↗</a>
 </nav>
@@ -166,6 +167,7 @@ check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
     Specific::<b>class</b>.allSupertypes)</code></pre>
 </section>
 <section id="coverage"><h2>Reflection coverage</h2>
+<p>Search the <a href="operations.html">operation registry</a> for the recognition rules used by this compiler version.</p>
 <p>Write standard <code>kotlin.reflect</code> and <code>kotlin.reflect.full</code> calls. The compiler folds literal receivers such as <code>User::class</code> and routes supported dynamic receivers through the index. It evaluates a receiver expression once. The result of a class lookup is the original JVM <code>KClass</code>.</p>
 <pre><code><b>val</b> type = requireNotNull(Reflekt.findClass(<em>"demo.User"</em>))
 <b>val</b> ctor = type.constructors.single()

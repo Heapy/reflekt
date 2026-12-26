@@ -1,0 +1,41 @@
+package io.heapy.reflekt.plugin
+
+import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.plugin.recognition.*
+import kotlin.test.*
+
+class OperationRegistryTest {
+    private val entries = OperationRegistry.entries
+
+    @Test fun everyClassQueryHasAKotlinSignature() {
+        val kotlin = entries.filter { it.surface == Surface.KOTLIN }
+        val registered = kotlin.mapNotNull { (it.rule as? Rule.ClassQuery)?.operation }
+        assertEquals(ClassOperation.entries.toSet(), registered.toSet())
+        assertEquals(ClassOperation.entries.size, registered.size)
+    }
+
+    @Test fun overloadsKeepTheirReceiverAndTypeParameters() {
+        val functions = entries.filter { it.signature.name == "kotlinFunction" }
+        assertEquals(setOf("java.lang.reflect.Method", "java.lang.reflect.Constructor"),
+            functions.map { it.signature.receiver }.toSet())
+        assertEquals(2, functions.map { it.rule }.distinct().size)
+        for (name in listOf("properties", "methods")) {
+            val methods = entries.filter { it.signature.name == name && it.surface == Surface.DSL }
+            assertIs<Rule.Catalog>(methods.single { it.signature.typeParameters == 0 }.rule)
+            assertIs<Rule.ClassQuery>(methods.single { it.signature.typeParameters == 1 }.rule)
+        }
+    }
+
+    @Test fun unrelatedSameNameAndWrongSignaturesDoNotMatch() {
+        for (entry in entries) {
+            val sig = entry.signature
+            assertEquals(entry, OperationRegistry.match(sig))
+            assertNull(OperationRegistry.match(sig.copy(container = "sample.Test")))
+            assertNull(OperationRegistry.match(sig.copy(receiver = "sample.Test")))
+            assertNull(OperationRegistry.match(sig.copy(parameters = sig.parameters + BOOLEAN)))
+            assertNull(OperationRegistry.match(sig.copy(form = if (sig.form == Form.GET) Form.FUNCTION else Form.GET)))
+            assertNull(OperationRegistry.match(sig.copy(suspending = !sig.suspending)))
+            assertNull(OperationRegistry.match(sig.copy(result = "sample.Test")))
+        }
+    }
+}

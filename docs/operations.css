@@ -1,0 +1,17 @@
+main { max-width: 980px; margin: auto; padding: 48px 32px }
+form:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 32px 0 16px }
+label { font-size: 15px; font-weight: 600 }
+label:first-child { flex: 1 1 40%; min-width: 180px }
+input,select { color: inherit; margin-top: 6px; border: 1px solid #aba5c1; background: white; font: 16px system-ui; display: block; width: 100%; padding: 10px 12px; border-radius: 6px; height: 44px }
+output { line-height: 44px; font-size: 15px; color: var(--link); min-width: 110px }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px }
+td,th { padding: 10px; border-bottom: 1px solid var(--rule) }
+th { position: sticky; top: 72px; background: #f3f0ff }
+td:first-child { font-weight: 600 }
+td:nth-child(2) { overflow-wrap: anywhere; color: var(--link) }
+tr:hover { background: #faf9ff }
+@media(max-width: 600px) {
+  main { padding: 24px 16px }
+  td,th { padding: 8px 4px; font-size: 13px }
+  td:last-child, th:last-child { width: 27% }
+}

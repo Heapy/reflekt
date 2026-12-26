@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation registry · Reflekt</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="operations.css">
+<script src="operations.js" defer></script>
+<header><div><a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><span>Compiler</span><a href="./">Documentation</a></div></header>
+<main>
+<small>COMPILER / JVM</small>
+<h1>Operation registry</h1>
+<p class="lead">Find a signature to see how Reflekt handles it. This table comes from the compiler’s recognition rules.</p>
+<p>Literal paths require a statically known class and a supported declaration. The index supplies generated data. Adapters route interface calls through a Reflekt handle. Standard API calls stay in place. Runtime helpers handle arguments and type relations. Catalog queries search indexed declarations.</p>
+<p>Availability depends on the receiver, metadata and dependencies. Use <a href="./#coverage">REPORT</a> for decisions at individual call sites. Type parameters are abbreviated. An absent signature has no guaranteed rewrite.</p>
+<form role="search" hidden>
+<label>Signature<input id="query" type="search" placeholder="e.g. callSuspend" autocomplete="off"></label>
+<label>API<select id="api"><option value="">All APIs</option><option>Kotlin</option><option>Lite</option><option>Reflekt</option></select></label>
+<output aria-live="polite"></output>
+</form>
+<table>
+<thead><tr><th scope="col">API</th><th scope="col">Signature</th><th scope="col">Execution path</th></tr></thead>
+<tbody>
+<!-- operations -->
+</tbody>
+</table>
+</main>
+</html>

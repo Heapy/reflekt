@@ -65,7 +65,7 @@ subprojects {
 
 val docsVersion = version.toString()
 tasks.register<Sync>("site") {
-    dependsOn(":runtime:dokkaGeneratePublicationHtml")
+    dependsOn(":runtime:dokkaGeneratePublicationHtml", ":compiler:operationTable")
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
     fun CopySpec.guide(api: String, versionLink: String) {
@@ -73,7 +73,9 @@ tasks.register<Sync>("site") {
             rename { "measurements.json" }
             filter { line -> line.removePrefix("const measurements = ") }
         }
+        from("compiler/build/capabilities")
         from("docs") {
+            exclude("operations.html")
             filesMatching("index.html") {
                 filter { line -> line.replace("<!-- published-api -->",
                     """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>""") }

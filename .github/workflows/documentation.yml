@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - 'docs/**'
+      - 'compiler/**'
       - 'runtime/**'
       - 'shared/**'
       - 'gradle.properties'
@@ -31,6 +32,8 @@ jobs:
         run: |
           test -s build/site/index.html
           test -s build/site/*/api/index.html
+          cmp build/site/operations.html build/site/*/operations.html
+          grep -q 'KCallable.callSuspendBy' build/site/operations.html
           cmp build/site/performance.html build/site/*/performance.html
           cmp build/site/measurements.json build/site/*/measurements.json
           python3 -m json.tool build/site/measurements.json >/dev/null
