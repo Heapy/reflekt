@@ -11,6 +11,8 @@ class Defaults(val id: String, val label: String = id.uppercase(), val count: In
 fun indexedReflection() {
     callableChecks()
     lookupChecks()
+    genericMembers()
+    furtherChecks()
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
@@ -103,3 +105,44 @@ fun lookupChecks() {
 }
 
 class Ordered<T : Comparable<T>>
+
+data class Parcel<T>(val item: T, var previous: T? = null) {
+    fun unpack(): T = item
+}
+
+@Suppress("UNCHECKED_CAST")
+fun genericMembers() {
+    val type = Parcel::class
+    val constructor = type.primaryConstructor!!
+    check(constructor.parameters.first().type.classifier == type.typeParameters.single())
+    val parcel = constructor.callByName(mapOf("item" to "ok"))
+    check(parcel.item == "ok" && parcel.previous == null)
+    val unpack = type.memberFunctions.single { it.name == "unpack" }
+    check(unpack.call(parcel) == "ok" && unpack.returnType.classifier == type.typeParameters.single())
+    val previous = type.memberProperties.single { it.name == "previous" } as KMutableProperty1<Parcel<*>, String?>
+    previous.set(parcel, "earlier")
+    check(previous.get(parcel) == "earlier")
+    check((parcel as Parcel<String>)::copy.callByName(mapOf("item" to "next")).previous == "earlier")
+    check(Reflekt.createInstance<Parcel<Int>>(mapOf("item" to 4)).item == 4)
+}
+
+open class Parent(open val value: String) {
+    fun greeting(prefix: String = "Hello") = "$prefix $value"
+}
+class Child : Parent("child")
+
+@JvmInline value class Code(val value: String)
+enum class Color { RED, BLUE }
+
+fun furtherChecks() {
+    check(Reflekt.properties<Parcel<Int>>().any { it.name == "item" })
+    check(Reflekt.methods<Parcel<Int>>().any { it.name == "unpack" })
+    check(Reflekt.constructors<Parcel<Int>>().single().call(1, null).item == 1)
+    val child = Child()
+    val method = Child::class.memberFunctions.single { it.name == "greeting" }
+    check(method.callBy(mapOf(method.instanceParameter!! to child)) == "Hello child")
+    check(Child::class.memberProperties.single().get(child) == "child")
+    check(Code::class.primaryConstructor!!.call("a") == Code("a"))
+    check(Code::class.memberProperties.single().get(Code("a")) == "a")
+    check(Color::class.memberProperties.single { it.name == "name" }.get(Color.RED) == "RED")
+}

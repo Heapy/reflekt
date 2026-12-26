@@ -179,17 +179,28 @@ private class IndexGenerator(private val context: IrPluginContext) {
 
 }
 
+// The adapter lives outside the declaring class. Only its JVM invocation uses erased types.
+// Metadata in DetailGenerator retains the original type parameters and projections.
+internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
+    irCall(target.symbol, target.returnType.eraseTypeParameters()).apply {
+        if (target is IrConstructor) {
+            target.parentAsClass.typeParameters.forEachIndexed { index, parameter ->
+                typeArguments[index] = parameter.defaultType.eraseTypeParameters()
+            }
+        }
+    }
+
 internal fun wrapper(plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
-        returnType = target.returnType
+        returnType = target.returnType.eraseTypeParameters()
         visibility = DescriptorVisibilities.LOCAL
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
     }.apply {
         parent = parentFunction
-        for ((index, parameter) in target.parameters.withIndex()) addValueParameter("arg$index", parameter.type)
+        for ((index, parameter) in target.parameters.withIndex()) addValueParameter("arg$index", parameter.type.eraseTypeParameters())
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-            +irReturn(irCall(target.symbol).apply {
+            +irReturn(adapterCall(target).apply {
                 for ((i, parameter) in parameters.withIndex()) arguments[i] = irGet(parameter)
             })
         }
@@ -201,7 +212,7 @@ internal fun IrBuilderWithScope.callable(plugin: IrPluginContext, parentFunction
     val arity = target.parameters.size
     return irRichFunctionReference(
         invokeFunction = wrapper,
-        superType = builtins.kFunctionN(arity).typeWith(target.parameters.map { it.type } + target.returnType),
+        superType = builtins.kFunctionN(arity).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
         reflectionTargetSymbol = target.symbol,
         overriddenFunctionSymbol = builtins.functionN(arity).selectSAMOverriddenFunction().symbol,
         captures = emptyList(),

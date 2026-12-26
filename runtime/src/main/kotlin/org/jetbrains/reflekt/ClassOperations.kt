@@ -33,8 +33,17 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
         }
         val details = entry.details
         if (operation in details.values) return details.values[operation]
-        if ("complete" in details.values && (operation.endsWith("Functions") || operation.endsWith("Properties") ||
-                operation == "functions" || operation == "members" || operation == "declaredMembers")) {
+        if (operation == "constructors" && "completeConstructors" in details.values) {
+            return details.functions.filterValues { "constructor" in it.flags }.keys.toList()
+        }
+        val complete = when {
+            operation == "members" || operation == "declaredMembers" ->
+                "completeProperties" in details.values && "completeFunctions" in details.values
+            operation.endsWith("Properties") -> "completeProperties" in details.values
+            operation.endsWith("Functions") || operation == "functions" -> "completeFunctions" in details.values
+            else -> false
+        }
+        if (complete) {
             val declared = operation.startsWith("declared")
             val extension = operation.contains("Extension")
             return details.functions.filter { (ref, fn) ->

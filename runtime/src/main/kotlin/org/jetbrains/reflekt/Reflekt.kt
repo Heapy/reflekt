@@ -3,6 +3,7 @@ package org.jetbrains.reflekt
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
+@Suppress("UNCHECKED_CAST")
 object Reflekt {
     /** All indexed public types, including interfaces, abstract classes, enums and annotations. */
     fun types(): List<KClass<*>> = catalog.types.keys.toList()
@@ -27,10 +28,10 @@ object Reflekt {
     fun functions() = Functions()
 
     inline fun <reified T : Any> classOf(): KClass<T> = T::class
-    inline fun <reified T : Any> constructors() = T::class.constructors
-    inline fun <reified T : Any> properties() = T::class.memberProperties
-    inline fun <reified T : Any> methods() = T::class.memberFunctions
-    inline fun <reified T : Any> createInstance(): T = T::class.createInstance()
+    inline fun <reified T : Any> constructors() = indexedClassValue(T::class, "constructors") as Collection<KFunction<T>>
+    inline fun <reified T : Any> properties() = indexedClassValue(T::class, "memberProperties") as Collection<KProperty1<T, *>>
+    inline fun <reified T : Any> methods() = indexedClassValue(T::class, "memberFunctions") as Collection<KFunction<*>>
+    inline fun <reified T : Any> createInstance(): T = indexedClassValue(T::class, "createInstance") as T
 
     inline fun <reified T : Any> createInstance(arguments: Map<String, Any?>): T =
         preferredConstructor(T::class).callByName(arguments)

@@ -40,6 +40,7 @@ class Details internal constructor() {
     ) {
         val function = GeneratedFunction(reference, signature, flags.split(' ').toSet(), annotations, invoke)
         (if ("setter" in function.flags) setters else functions)[reference] = function
+        if ("primary" in function.flags) values["primaryConstructor"] = reference
         last = function
     }
 
@@ -189,3 +190,13 @@ fun indexedValueParameters(reference: KCallable<*>) =
 
 fun indexedFindParameterByName(reference: KCallable<*>, name: String) =
     indexedCallable(reference).parameters.singleOrNull { it.name == name }
+
+/** Inherited defaults belong to the declaration that introduced them. Dispatch on the original instance. */
+fun callInherited(reference: KFunction<*>, args: Arguments): Any? {
+    val function = indexedFunction(reference)
+    return function.callBy(buildMap {
+        function.parameters.forEachIndexed { index, parameter ->
+            if (!args.omitted(index)) put(parameter, args.value(index))
+        }
+    })
+}

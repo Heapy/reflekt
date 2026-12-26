@@ -16,6 +16,8 @@ class Empty(val message: String = "ok")
 fun main() {
     check(staticReflection())
     dynamicChecks()
+    genericMembers()
+    callableChecks()
     compareReflection()
     checkIncrementalMembers()
     check(indexedObjects().containsAll(listOf("local", "remote")))

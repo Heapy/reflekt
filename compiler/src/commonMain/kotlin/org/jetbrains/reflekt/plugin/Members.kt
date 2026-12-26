@@ -151,7 +151,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 val getter = prop.getter ?: return null
                 val hasReceiver = getter.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }
                 if (!combined && hasReceiver != extension) continue
-                if (getter.visibility != PUBLIC || prop.isFakeOverride || prop.isDelegated ||
+                if (getter.visibility != PUBLIC || prop.isDelegated ||
                     getter.parameters.any { it.kind == IrParameterKind.Context }) return null
                 values += property(builder, parent, prop) ?: return null
             }
@@ -201,7 +201,7 @@ internal class Members(private val plugin: IrPluginContext) {
             }
         }
         return IrRichPropertyReferenceImpl(
-            startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type } + getter.returnType), prop.symbol,
+            startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()), prop.symbol,
             wrapper(plugin, parent, getter), setter?.let { wrapper(plugin, parent, it) },
         )
     }
