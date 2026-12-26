@@ -47,7 +47,7 @@
 <dt>Reflekt</dt><dd>The plugin rewrites the standard Kotlin API. The application runs without kotlin-reflect or Lite.</dd>
 <dt>Full</dt><dd>Original kotlin-reflect 2.5.0 with the compiler plugin disabled.</dd>
 <dt>Lite</dt><dd>Original kotlinx.reflect.lite 1.2.0-RC with Kotlin metadata 2.5.0 and the compiler plugin disabled.</dd>
-<dt>Reflekt + Full</dt><dd>The default JVM configuration. The plugin rewrites Kotlin calls and kotlin-reflect remains available for fallback.</dd>
+<dt>Reflekt + Full</dt><dd>The plugin rewrites supported Kotlin calls. Enable <code>fallback.set(true)</code> to keep kotlin-reflect available at runtime.</dd>
 <dt>Reflekt + Lite</dt><dd>The plugin rewrites Lite entry points to adapters. The application keeps Lite and excludes kotlin-reflect.</dd>
 </dl>
 </details>

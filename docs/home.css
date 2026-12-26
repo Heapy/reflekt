@@ -1,0 +1,96 @@
+/* The landing page shares the guide's type, code palette and anchor offsets. */
+main.home { max-width:none; padding:0 }
+.wrap,header div,.layout { max-width:1192px; margin:auto; padding-inline:36px }
+header div { gap:28px; font-size:15px; font-weight:550 }
+header .brand { margin-right:auto }
+header a:last-child { margin-left:0 }
+header a:hover,.choices button:hover { color:var(--link) }
+#intro { background:linear-gradient(120deg,#fff 28%,#f3f0ff); padding:0; margin:0 }
+.hero { display:grid; grid-template-columns:1.13fr 1fr; gap:6%; align-items:center; padding-block:80px 68px }
+.pitch h1 { font-size:clamp(44px,5vw,68px); line-height:1.065; letter-spacing:-.059em; margin:22px 0 }
+.pitch h1 span { color:var(--link) }
+.pitch p { max-width:48ch; font-size:19px; line-height:1.58; color:#514968 }
+.actions,.bench-head,.reading,.cost,.file,.result { display:flex; align-items:center; gap:16px }
+.actions { margin-top:30px; gap:24px; font-weight:600; font-size:16px }
+.actions .primary { color:white; background:var(--link); display:inline-flex; gap:18px; padding:12px 21px; border-radius:9px; text-decoration:none }
+.actions .primary:hover { background:#4723ab }
+.bench,.editor { background:#1b192b; color:#fff; border-radius:18px; min-width:0 }
+.bench { padding:30px 34px; background:radial-gradient(ellipse at 98% 0%,#3f3165,transparent 58%),#1b192b; box-shadow:0 20px 46px -26px #3a21698a }
+.bench-head,.reading,.cost,.file { justify-content:space-between }
+.bench small { color:#c8bbff; letter-spacing:1.45px; font-size:12px }
+button { font:inherit; border:0; background:none; color:inherit; cursor:pointer }
+button:focus-visible,summary:focus-visible,a:focus-visible { outline:3px solid #188cbe; outline-offset:4px }
+.switch { padding:3px; border:1px solid #716790; border-radius:9px; white-space:nowrap }
+.switch button { font-size:14px; padding:3px 15px; border-radius:6px; font-weight:600 }
+.switch button[aria-pressed=true] { background:#ede9ff; color:#362763 }
+.bench h2 { font-size:28px; margin:26px 0 2px }
+.bench p { font-size:14px; color:#c9c4da; margin:0 0 24px }
+.bench code { color:inherit }
+.reading,.cost { font-size:15px; margin:16px 0 7px; font-variant-numeric:tabular-nums }
+.reading strong,.cost strong { white-space:nowrap }
+.track { border-radius:3px; height:12px; background:#ffffff0f; overflow:hidden }
+.track div { height:100%; background:#a994f8; border-radius:3px }
+#bar-after { background:#70e1c0 }
+.cost { border-top:1px solid #ffffff30; padding-top:16px; margin:25px 0 10px }
+.cost strong,.bench a { color:#83eace }
+.bench #source { font-size:13px; margin-bottom:5px }
+.bench a { font-size:14px }
+.paths { display:grid; grid-template-columns:repeat(3,1fr); gap:5%; padding-bottom:40px }
+.paths div { border-top:1px solid #d5cdeb; padding-top:21px }
+.paths h3 { margin:0; letter-spacing:-.025em }
+.paths p,.choices p { color:#564f69; font-size:16px; margin:9px 0 }
+.showcase { padding-block:64px; border-bottom:1px solid var(--rule) }
+.showcase h2 { font-size:clamp(32px,4vw,46px); margin-bottom:30px }
+.demos { display:grid; grid-template-columns:31% 1fr; gap:7% }
+.choices button { width:100%; padding:11px 15px; font-weight:600; text-align:left; border-radius:9px }
+.choices button[aria-pressed=true] { color:var(--link); background:#f0ecff }
+.choices p { margin:22px 0 12px }
+.choices a { font-size:15px }
+.file,.result { padding:13px 24px; font-size:14px; color:#c8c0de }
+.file { border-bottom:1px solid #ffffff29 }
+.file button { color:#fff; padding:3px 10px; border:1px solid #72668a; border-radius:6px }
+.editor pre { margin:0; border-radius:0; padding:18px 24px; font-size:16px }
+.result { border-top:1px solid #ffffff29; letter-spacing:.08em; font-size:12px }
+.result code { color:#83eace; font-size:14px; letter-spacing:0 }
+.manual { min-width:0; padding:54px 0; max-width:760px }
+.preview,details { padding:16px 20px; font-size:16px; border:1px solid #d9cffb; border-radius:10px }
+.preview { background:#f7f5ff }
+summary { color:var(--link); font-weight:600; cursor:pointer }
+.manual pre span { color:#bbb5d4 }
+.manual h3 { margin:32px 0 0 }
+@media(max-width:980px) {
+  .hero { grid-template-columns:1fr 1fr; gap:4%; padding-block:48px }
+  .bench { padding:24px }
+  .pitch p { font-size:17px }
+  .wrap,header div,.layout { padding-inline:24px }
+  .demos { gap:4% }
+}
+@media(max-width:800px) {
+  .hero,.paths,.demos { grid-template-columns:100%; gap:24px }
+  .pitch h1 { font-size:clamp(34px,9vw,54px) }
+  .wrap,header div,.layout { padding-inline:20px }
+  .paths { gap:14px }
+  .paths div { padding-top:14px }
+  .paths p { margin:4px 0 }
+  .hero,.showcase { padding-block:36px }
+  header div { gap:16px; height:62px }
+  header a:nth-child(2),header a:nth-child(5) { display:none }
+  .choices button { width:auto; padding:8px 10px; font-size:15px }
+  .choices p { margin-top:12px }
+  .editor pre { font-size:14px; padding:16px }
+  .manual { padding-top:28px }
+}
+@media(max-width:480px) {
+  header a:nth-child(4) { display:none }
+  header div { font-size:14px }
+  .bench { padding:20px }
+  .bench h2 { font-size:23px }
+  .bench small { font-size:10px }
+  .reading,.cost { font-size:13px; gap:5px }
+  .switch button { padding:4px 10px }
+  .actions { gap:16px; font-size:14px }
+  .actions .primary { padding:11px 13px; gap:10px }
+  .pitch small { letter-spacing:1px; font-size:11px }
+  .file,.result { padding:12px 16px }
+  .result { flex-wrap:wrap; gap:4px 12px }
+}
