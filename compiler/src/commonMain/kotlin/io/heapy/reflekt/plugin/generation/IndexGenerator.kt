@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
-import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrInstanceInitializerCallImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
@@ -76,9 +75,10 @@ internal class IndexGenerator(
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = irString(type.annotationNames())
-                    arguments[3] = irString(ancestors(type, file))
+                    arguments[3] = irString(this@IndexGenerator.context.ancestry(type, file)
+                        .mapNotNull { it.fqNameWhenAvailable?.asString() }.joinToString("\n"))
                     arguments[4] = if (type.kind == ClassKind.OBJECT) {
-                        objectSupplier(type, method)
+                        supplier(this@IndexGenerator.context, method) { irGetObjectValue(type.defaultType, type.symbol) }
                     } else irNull(addType.parameters[4].type)
                     arguments[5] = irInt(type.modifierBits())
                     val constructors = details.constructors(this@irBlockBody, method, type)
@@ -122,36 +122,6 @@ internal class IndexGenerator(
         }
         return irTry(builtins.unitType, registration,
             listOf(IrCatchImpl(startOffset, endOffset, missing, report)), null)
-    }
-
-    private fun IrBuilderWithScope.objectSupplier(type: IrClass, method: IrSimpleFunction): IrExpression {
-        val plugin = this@IndexGenerator.context
-        val getter = plugin.irFactory.buildFun {
-            name = Name.special("<anonymous>")
-            returnType = builtins.anyType
-            visibility = DescriptorVisibilities.LOCAL
-            origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
-        }.apply {
-            parent = method
-            body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-                +irReturn(irGetObjectValue(type.defaultType, type.symbol))
-            }
-        }
-        return IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(0).typeWith(builtins.anyType),
-            getter, IrStatementOrigin.LAMBDA)
-    }
-
-    private fun ancestors(type: IrClass, file: IrFile): String {
-        val names = linkedSetOf<String>()
-        fun visit(current: IrClass) {
-            val name = current.fqNameWhenAvailable?.asString() ?: return
-            if (!names.add(name)) return
-            if (current != type) context.recordLookup(current, file)
-            current.superTypes.forEach { it.classOrNull?.owner?.let(::visit) }
-        }
-        visit(type)
-        names += "kotlin.Any"
-        return names.joinToString("\n")
     }
 
     private fun IrAnnotationContainer.annotationNames() =

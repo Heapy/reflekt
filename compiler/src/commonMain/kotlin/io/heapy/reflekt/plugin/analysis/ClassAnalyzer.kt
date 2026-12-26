@@ -1,6 +1,8 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.ClassModifiers
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
@@ -56,4 +58,17 @@ internal fun literalClass(
     val type = symbol?.owner ?: return null
     if (type.isLocal || type.fqNameWhenAvailable?.asString()?.startsWith("kotlin.") != false) return null
     return type
+}
+
+/** Ordered closure for both index generation and portable catalogs. */
+internal fun IrPluginContext.ancestry(root: IrClass, file: IrFile): Set<IrClass> {
+    val result = linkedSetOf<IrClass>()
+    fun visit(type: IrClass) {
+        if (!result.add(type)) return
+        if (type !== root || type.fileOrNull !== file) recordLookup(type, file)
+        type.superTypes.forEach { it.classOrNull?.owner?.let(::visit) }
+    }
+    visit(root)
+    result += irBuiltIns.anyClass.owner
+    return result
 }

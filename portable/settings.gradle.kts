@@ -5,7 +5,7 @@ pluginManagement {
         mavenCentral()
     }
     plugins {
-        kotlin("multiplatform") version "2.5.0"
+        kotlin("multiplatform") version providers.gradleProperty("compiler").getOrElse("2.5.0")
         id("io.heapy.reflekt.portable") version "2.0.0-SNAPSHOT"
     }
 }
