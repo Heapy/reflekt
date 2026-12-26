@@ -69,6 +69,10 @@ tasks.register<Sync>("site") {
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
     fun CopySpec.guide(api: String, versionLink: String) {
+        from("docs/measurements.js") {
+            rename { "measurements.json" }
+            filter { line -> line.removePrefix("const measurements = ") }
+        }
         from("docs") {
             filesMatching("index.html") {
                 filter { line -> line.replace("<!-- published-api -->",

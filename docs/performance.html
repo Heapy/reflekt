@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compare Reflekt, kotlin-reflect and kotlinx.reflect.lite on the JVM. Explore latency, allocation, startup, compilation and JAR size.">
+<title>JVM performance · Reflekt</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="performance.css">
+<script src="measurements.js" defer></script>
+<script src="performance.js" defer></script>
+<header><div><a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><span>Benchmarks</span><a href="./">Documentation</a></div></header>
+<main class="bench">
+<div class="intro">
+<small>KOTLIN 2.5.0 / JDK 17 / JMH 1.37</small>
+<h1>JVM performance</h1>
+<p class="lead">Compare the same Kotlin calls with Reflekt, kotlin-reflect and kotlinx.reflect.lite. Switch between one receiver and 32 different handler classes.</p>
+<div class="jump"><a href="#warm">Warm calls</a><a href="#cold">Cold start</a><a href="#scale">Build cost</a><a href="#handles">Constructor handles</a><a href="#method">Methodology</a></div>
+</div>
+<noscript>Interactive results need JavaScript. <a href="measurements.js">View the raw measurements</a> or <a href="#method">run the benchmarks locally</a>.</noscript>
+<p id="status" role="status">Loading measurements…</p>
+<section id="warm">
+<div class="heading">
+<h2>Warm calls</h2>
+<fieldset id="workload"><legend>Workload</legend>
+<label><input type="radio" name="workload" value="api" checked><span>One class</span></label>
+<label><input type="radio" name="workload" value="dispatch"><span>32 handlers</span></label>
+</fieldset>
+</div>
+<div class="panel">
+<div class="controls">
+<label class="picker">Operation <select id="operation" aria-label="Operation"></select></label>
+<fieldset id="metric"><legend>Measure</legend>
+<label><input type="radio" name="metric" value="ns" checked><span>Time</span></label>
+<label><input type="radio" name="metric" value="bytes"><span>Allocation</span></label>
+</fieldset>
+</div>
+<div id="chart" aria-live="polite" aria-atomic="true"></div>
+<div id="ratios" aria-live="polite"></div>
+<div class="chart-foot"><span id="units"></span><span id="machine"></span></div>
+</div>
+<p id="operation-note"></p>
+<div id="matrix"></div>
+<p class="note">Time is the JMH mean. The chart shows its 99.9% confidence interval. Ratios divide the means and can be inconclusive when intervals overlap. Allocation comes from the JMH GC profiler. Very small numbers can reflect JIT inlining and escape analysis.</p>
+<details>
+<summary>What is on each classpath?</summary>
+<dl>
+<dt>Reflekt</dt><dd>The plugin rewrites the standard Kotlin API. The application runs without kotlin-reflect or Lite.</dd>
+<dt>Full</dt><dd>Original kotlin-reflect 2.5.0 with the compiler plugin disabled.</dd>
+<dt>Lite</dt><dd>Original kotlinx.reflect.lite 1.2.0-RC with Kotlin metadata 2.5.0 and the compiler plugin disabled.</dd>
+<dt>Reflekt + Full</dt><dd>The default JVM configuration. The plugin rewrites Kotlin calls and kotlin-reflect remains available for fallback.</dd>
+<dt>Reflekt + Lite</dt><dd>The plugin rewrites Lite entry points to adapters. The application keeps Lite and excludes kotlin-reflect.</dd>
+</dl>
+</details>
+</section>
+<section id="cold">
+<h2>Cold start</h2>
+<p>Each value is the median of 21 new JVMs per configuration. One class measures the first constructor lookup and call. The handler test registers 32 receivers, resolves their methods and properties, then invokes one handler.</p>
+<div id="cold-table"></div>
+<p class="note">First use starts inside <code>main</code>. Process time also includes JVM launch and shutdown. Tests alternate configurations in a seeded random order. The two workloads ran in separate jobs.</p>
+</section>
+<section id="scale">
+<div class="heading">
+<h2>Build cost</h2>
+<fieldset id="count"><legend>Number of classes</legend>
+<label><input type="radio" name="count" value="1"><span>1 class</span></label>
+<label><input type="radio" name="count" value="100"><span>100</span></label>
+<label><input type="radio" name="count" value="500" checked><span>500</span></label>
+</fieldset>
+</div>
+<p>Each public class lives in its own Kotlin file and has one property and one method with a default argument. The application looks up just one class by name. Compare indexing every class with selecting only <code>perf.Sample</code>.</p>
+<label class="toggle"><input id="wall" type="checkbox"> Include Gradle startup, configuration, linking and packaging in build times</label>
+<div id="scale-table" aria-live="polite"></div>
+<p id="scale-note"></p>
+<p class="note">Five clean builds and five one-file edits after one warm-up pair per configuration, with the Gradle build cache disabled. Each edit changes a method body. The harness verifies the rebuilt file and runs the result. First use is a separate median of 11 fresh JVMs. JAR sizes include compressed entries and ZIP overhead. The last column adds dependencies outside the shared stdlib and annotations.</p>
+<details><summary>Limit the index to the classes you use</summary>
+<pre><code>reflekt {
+    indexIncludes.set(setOf(<em>"perf.Sample"</em>))
+}</code></pre>
+<p>Apply this to each producer module. Classes outside the selection cannot appear in Reflekt discovery queries. Retain the appropriate reflection library if you need runtime fallback.</p>
+</details>
+</section>
+<section id="handles">
+<h2>Constructor handles</h2>
+<p>Java code invokes an already resolved constructor for a single <code>Int</code> argument. The typed factory uses <code>Function1.invoke</code>. The reflection variants use <code>call</code> or Java <code>newInstance</code>. All libraries are present for this test.</p>
+<div id="handles-table"></div>
+<p class="note">The direct constructor provides a lower bound. This experiment excludes lookup and uses a different call site from the Kotlin tests above.</p>
+</section>
+<section id="method">
+<h2>Reproduce the results</h2>
+<p>JMH uses three forks with one thread each, four one-second warm-up iterations and six one-second measurement iterations. Each JVM uses G1 and a fixed 256 MiB heap. The harness checks the classpath, bytecode and results before measuring. Compare implementations within one run. Absolute times vary by host, JIT profile and input.</p>
+<div id="runs"></div>
+<p><a id="download" href="measurements.json" download="measurements.json">Download the measurements (JSON)</a> · <a href="https://github.com/Heapy/reflekt/actions/workflows/benchmarks.yml">Run on GitHub Actions</a></p>
+<p>Use JDK 17 and Python 3 from a checkout of the commit linked to each run.</p>
+<pre><code>./gradlew publishAllPublicationsToFixtureRepository
+python3 integration/benchmark.py --profile standard
+python3 integration/benchmark.py --suite dispatch --profile standard
+python3 integration/benchmark_scale.py</code></pre>
+<p>Use <code>--smoke</code> with the JMH script to verify the harness. Smoke timings are unsuitable for comparisons.</p>
+</section>
+<footer><a href="./">Reflekt guide</a> · <a href="https://github.com/Heapy/reflekt">Source on GitHub</a></footer>
+</main>
+</html>

@@ -8,3 +8,14 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 * Keep the documentation under `docs/` runnable as static files. Run `./gradlew site` to assemble the versioned guide and Dokka API under `build/site`. The Documentation workflow deploys this directory to GitHub Pages.
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
+
+## Updating the JVM comparison
+
+Run the `JVM performance` workflow with the `standard` profile for `all`, `dispatch` and `scale`. Use the IDs of successful runs that tested the same compiler and runtime. The exporter checks the commit, fork count, iteration count and units before replacing the snapshot.
+
+```sh
+python3 integration/export_benchmarks.py --api "$ALL_RUN" --dispatch "$DISPATCH_RUN" --scale "$SCALE_RUN"
+./gradlew site
+```
+
+Check `build/site/performance.html` and `build/site/measurements.json` before committing the snapshot.

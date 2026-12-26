@@ -1,4 +1,4 @@
-const links = [...document.querySelectorAll('nav a')]
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
 const sections = links.map(link => document.querySelector(link.hash))
 function highlightSection() {
   const end = window.innerHeight + scrollY >= document.documentElement.scrollHeight - 2

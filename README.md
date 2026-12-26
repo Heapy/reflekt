@@ -1,6 +1,6 @@
 # Reflekt
 
-[Documentation](https://heapy.github.io/reflekt/) · [Consumer app](integration/app/src/main/kotlin/Main.kt) · [Examples without kotlin-reflect](integration/app/src/main/kotlin/FastPath.kt)
+[Documentation](https://heapy.github.io/reflekt/) · [JVM benchmarks](https://heapy.github.io/reflekt/performance.html) · [Consumer app](integration/app/src/main/kotlin/Main.kt) · [Examples without kotlin-reflect](integration/app/src/main/kotlin/FastPath.kt)
 
 Reflekt indexes public Kotlin declarations during K2 compilation. Discover implementations across JVM modules and call them through typed references.
 

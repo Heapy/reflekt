@@ -27,7 +27,13 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew site
-      - run: test -s build/site/index.html && test -s build/site/*/api/index.html
+      - name: Check both guides and benchmark snapshots
+        run: |
+          test -s build/site/index.html
+          test -s build/site/*/api/index.html
+          cmp build/site/performance.html build/site/*/performance.html
+          cmp build/site/measurements.json build/site/*/measurements.json
+          python3 -m json.tool build/site/measurements.json >/dev/null
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: build/site

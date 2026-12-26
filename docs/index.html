@@ -23,6 +23,7 @@
 <a href="#hierarchy">Type relationships</a>
 <a href="#coverage">Coverage</a>
 <a href="#build">Compilation</a>
+<a href="performance.html">JVM performance ↗</a>
 </nav>
 <main>
 <section id="intro">
@@ -203,7 +204,8 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 }</code></pre>
 </section>
 <section id="build"><h2>Compilation</h2>
-<p>Keep Kotlin incremental compilation enabled. The K2 plugin emits an index provider per source file with type relationships, annotation names and direct references. Gradle packages provider names under <code>META-INF/services</code>. A JVM service loader reads the providers once when discovery starts. Queries filter this catalog without scanning class files. When building a fat JAR, merge service files from all modules.</p>
+<p>Keep Kotlin incremental compilation enabled. The K2 plugin emits one provider per source file. Gradle links these into directories listed under <code>META-INF/services</code>. A lookup by qualified name or <code>KClass</code> opens the matching file. Discovery across classes loads the full catalog in service order. Merge service files when building a fat JAR.</p>
+<p>When upgrading from a snapshot that emitted the old per-file service list, rebuild every indexed library and the application with the same plugin and runtime. The generated registration signature changed. Normal source edits remain incremental.</p>
 <h3>Control index size</h3>
 <p>By default the JVM index covers every eligible public declaration in the module. To limit generated metadata, select exact Kotlin qualified names or a package and its subpackages. Apply the selection separately in each producer module. A missing declaration cannot be discovered by a consumer.</p>
 <pre><code>reflekt {
@@ -228,7 +230,7 @@ check(catalog.subtypesOf(Service::<b>class</b>).single().create() === Local)</co
 <pre><code>./gradlew build publishAllPublicationsToFixtureRepository
 integration/check.sh 2.4.21
 integration/check.sh 2.5.0</code></pre>
-<p>Run <code>python3 integration/benchmark.py</code> for separate JMH forks, cold-process timing, JAR size and Gradle wall time. Use <code>--smoke</code> only to check the harness. The Java benchmarks call the original Kotlin and Lite APIs directly to keep those baselines outside the compiler transformation.</p>
+<p><a href="performance.html">Compare Reflekt with kotlin-reflect and kotlinx.reflect.lite</a> on the same Kotlin code. Explore warm calls, allocations, startup, clean and incremental builds, and JAR size.</p>
 </section>
 <footer>Reflekt · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
 </main></div>
