@@ -60,20 +60,22 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         val builder = DeclarationIrBuilder(plugin, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
         return with(builder) {
             if (filter != null) plugin.recordLookup(filter, currentFile)
-            val entries = roots.distinct().mapNotNull { root ->
-                val parents = plugin.ancestry(root, currentFile) - root
-                val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
-                val keep = when (operation) {
-                    "$PACKAGE.Catalog.subtypesOf" -> filter in parents && root != filter
-                    "$PACKAGE.Catalog.annotatedWith" -> filter in annotations
-                    else -> true
-                }
-                if (keep) describe(root, parents, annotations) else null
-            }
+            val entries = roots.distinct().mapNotNull { root -> describeIfSelected(root, operation, filter) }
             irCall(if (literalQuery) selection else catalog).apply {
                 arguments[0] = irVararg(entry.owner.returnType, entries)
             }
         }
+    }
+
+    private fun IrBuilderWithScope.describeIfSelected(root: IrClass, operation: String?, filter: IrClass?): IrExpression? {
+        val parents = plugin.ancestry(root, currentFile) - root
+        val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
+        val keep = when (operation) {
+            "$PACKAGE.Catalog.subtypesOf" -> filter in parents && root != filter
+            "$PACKAGE.Catalog.annotatedWith" -> filter in annotations
+            else -> true
+        }
+        return if (keep) describe(root, parents, annotations) else null
     }
 
     private fun IrBuilderWithScope.describe(root: IrClass, parents: Set<IrClass>, annotations: List<IrClass>): IrExpression {

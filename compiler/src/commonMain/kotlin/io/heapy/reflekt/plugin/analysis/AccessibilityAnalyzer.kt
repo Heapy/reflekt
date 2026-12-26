@@ -2,7 +2,7 @@ package io.heapy.reflekt.plugin.analysis
 
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
-import org.jetbrains.kotlin.ir.declarations.IrFunction
+import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
 
 internal fun canGenerateInvoker(target: IrFunction) =
@@ -14,3 +14,19 @@ internal fun canGenerateInvoker(target: IrFunction) =
 internal fun IrFunction.isInheritedEnumMethod(): Boolean =
     isFakeOverride && parentClassOrNull?.kind == ClassKind.ENUM_CLASS && parameters.size == 1 &&
         (name.asString() == "clone" || name.asString() == "finalize")
+
+internal fun IrClass.supportsCallableIndex(): Boolean {
+    if (kind !in setOf(ClassKind.CLASS, ClassKind.OBJECT, ClassKind.INTERFACE, ClassKind.ENUM_CLASS)) return false
+    if (!isInner) return true
+    val owner = parentClassOrNull ?: return false
+    return typeParameters.isEmpty() && owner.typeParameters.isEmpty() && !owner.isInner
+}
+
+internal fun IrProperty.supportsAccessors(getter: IrSimpleFunction): Boolean {
+    if (!canGenerateInvoker(getter) || getter.hasContextParameters()) return false
+    if (isDelegated && (backingField == null || getter.parameters.size != 1)) return false
+    if (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) return false
+    if (!isVar) return true
+    val setter = setter ?: return false
+    return canGenerateInvoker(setter) && (getter.parameters.size == 1 || setter.visibility == DescriptorVisibilities.PUBLIC)
+}

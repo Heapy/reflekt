@@ -30,16 +30,8 @@ internal class FileAnalyzer(private val includes: Set<String>) {
             }
         }
         collect(file)
-        val functions = file.declarations.filterIsInstance<IrSimpleFunction>().filter {
-            included(it) && it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.none { p -> p.isReified } &&
-                it.origin == IrDeclarationOrigin.DEFINED && it.parameters.none { p -> p.kind == IrParameterKind.Context }
-        }
-        val properties = file.declarations.filterIsInstance<IrProperty>().filter { prop ->
-            val getter = prop.getter
-            included(prop) && getter != null && getter.visibility == DescriptorVisibilities.PUBLIC && !prop.isDelegated &&
-                getter.typeParameters.isEmpty() && getter.parameters.none { it.kind == IrParameterKind.Context } &&
-                (!prop.isVar || prop.setter?.visibility == DescriptorVisibilities.PUBLIC)
-        }
+        val functions = file.declarations.filterIsInstance<IrSimpleFunction>().filter(::indexFunction)
+        val properties = file.declarations.filterIsInstance<IrProperty>().filter(::indexProperty)
         if (classes.isEmpty() && functions.isEmpty() && properties.isEmpty()) return null
 
         // A Lite file facade must never expose a partial list as its entire member set.
@@ -47,5 +39,16 @@ internal class FileAnalyzer(private val includes: Set<String>) {
             file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
 
         return FileIndex(file, classes, functions, properties, completeFacade)
+    }
+
+    private fun indexFunction(fn: IrSimpleFunction): Boolean =
+        included(fn) && fn.visibility == DescriptorVisibilities.PUBLIC && fn.typeParameters.none { it.isReified } &&
+            fn.origin == IrDeclarationOrigin.DEFINED && !fn.hasContextParameters()
+
+    private fun indexProperty(property: IrProperty): Boolean {
+        val getter = property.getter ?: return false
+        return included(property) && getter.visibility == DescriptorVisibilities.PUBLIC && !property.isDelegated &&
+            getter.typeParameters.isEmpty() && !getter.hasContextParameters() &&
+            (!property.isVar || property.setter?.visibility == DescriptorVisibilities.PUBLIC)
     }
 }

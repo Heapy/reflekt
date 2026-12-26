@@ -8,7 +8,6 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
-import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
@@ -41,55 +40,55 @@ internal class MemberGenerator(private val plugin: IrPluginContext, symbols: Com
         genericToken: ((IrType) -> IrExpression?)? = null,
         singleName: String? = null,
     ): IrExpression? = with(builder) {
-        fun reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
-            plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
-
-        fun token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
-        if (operation == ClassOperation.STAR_PROJECTED_TYPE) return token(owner.symbol.starProjectedType)
-        if (operation == ClassOperation.TYPE_PARAMETERS) {
-            if (owner.typeParameters.isNotEmpty()) return null
-            return collection(call, emptyList())
-        }
-        if (operation == ClassOperation.SUPERTYPES || operation == ClassOperation.ALL_SUPERTYPES) {
-            if ((owner.typeParameters.isNotEmpty() && genericToken == null) || owner.isInner) return null
-            val types = hierarchy.supertypes(owner, operation) ?: return null
-            return collection(call, types.map { if (genericToken == null) token(it) else genericToken(it) ?: return null })
-        }
-        if (operation == ClassOperation.ANNOTATIONS) {
-            if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) return null
-            return annotations(builder, parent, owner)
-        }
-        if (operation == ClassOperation.SUPERCLASSES || operation == ClassOperation.ALL_SUPERCLASSES) {
-            val classes = hierarchy.superclasses(owner, operation) ?: return null
-            return collection(call, classes.map(::reference))
-        }
-        if (operation == ClassOperation.NESTED_CLASSES || operation == ClassOperation.SEALED_SUBCLASSES) {
-            val classes = if (operation == ClassOperation.NESTED_CLASSES) {
-                owner.declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
-            } else {
-                if (owner.modality != Modality.SEALED) return null
-                owner.sealedSubclasses.map { it.owner }
+        when (operation) {
+            ClassOperation.STAR_PROJECTED_TYPE -> token(owner.symbol.starProjectedType)
+            ClassOperation.TYPE_PARAMETERS -> if (owner.typeParameters.isEmpty()) collection(call, emptyList()) else null
+            ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES -> superTypes(owner, call, operation, genericToken)
+            ClassOperation.ANNOTATIONS -> if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) null
+                else annotations(this, parent, owner)
+            ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES,
+            ClassOperation.NESTED_CLASSES, ClassOperation.SEALED_SUBCLASSES -> {
+                val classes = hierarchy.relatedClasses(owner, operation) ?: return null
+                collection(call, classes.map { reference(it) })
             }
-            if (classes.any { it.visibility != PUBLIC }) return null
-            return collection(call, classes.map(::reference))
+            ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE -> companion(owner, call, operation)
+            else -> callables(owner, parent, operation, call, singleName)
         }
-        if (operation == ClassOperation.COMPANION_OBJECT || operation == ClassOperation.COMPANION_OBJECT_INSTANCE) {
-            val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }
-                ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
-            if (companion.visibility != PUBLIC) return null
-            return if (operation == ClassOperation.COMPANION_OBJECT) reference(companion)
-                else irGetObjectValue(companion.defaultType, companion.symbol)
-        }
+    }
 
+    private fun IrBuilderWithScope.reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
+        plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
+
+    private fun IrBuilderWithScope.token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
+
+    private fun IrBuilderWithScope.superTypes(
+        owner: IrClass, call: IrCall?, operation: ClassOperation, generic: ((IrType) -> IrExpression?)?,
+    ): IrExpression? {
+        if (owner.isInner || (owner.typeParameters.isNotEmpty() && generic == null)) return null
+        val types = hierarchy.supertypes(owner, operation) ?: return null
+        return collection(call, types.map { if (generic == null) token(it) else generic(it) ?: return null })
+    }
+
+    private fun IrBuilderWithScope.companion(owner: IrClass, call: IrCall?, operation: ClassOperation): IrExpression? {
+        val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }
+            ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
+        if (companion.visibility != PUBLIC) return null
+        return if (operation == ClassOperation.COMPANION_OBJECT) reference(companion)
+            else irGetObjectValue(companion.defaultType, companion.symbol)
+    }
+
+    private fun IrBuilderWithScope.callables(
+        owner: IrClass, parent: IrDeclarationParent, operation: ClassOperation, call: IrCall?, singleName: String?,
+    ): IrExpression? {
         val selection = analyzeCallables(owner, operation, singleName) ?: return null
         val values = selection.declarations.map { declaration ->
             when (declaration) {
-                is IrProperty -> property(builder, parent, declaration) ?: return null
+                is IrProperty -> property(this, parent, declaration) ?: return null
                 is IrFunction -> callable(plugin, parent, declaration)
                 else -> error("Unsupported declaration in callable selection")
             }
         }
-        if (selection.single) values.single() else collection(call, values)
+        return if (selection.single) values.single() else collection(call, values)
     }
 
     fun annotations(builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer): IrExpression? = with(builder) {

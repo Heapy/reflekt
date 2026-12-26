@@ -14,46 +14,58 @@ internal data class CallableSelection(val declarations: List<IrDeclaration>, val
 internal fun analyzeCallables(owner: IrClass, operation: ClassOperation, singleName: String?): CallableSelection? {
     if (owner.typeParameters.isNotEmpty() || owner.isInner || owner.isValue ||
         owner.kind != ClassKind.CLASS || owner.visibility != PUBLIC) return null
-    val declared = operation.declaredOnly
-    val extension = operation.extensions
-    val combined = operation.selection == MemberKind.MEMBERS
+    if (operation == ClassOperation.PRIMARY_CONSTRUCTOR || operation == ClassOperation.CONSTRUCTORS)
+        return owner.constructorsFor(operation, singleName != null)
+    val kind = operation.selection ?: return null
     val values = mutableListOf<IrDeclaration>()
-    if (operation == ClassOperation.PRIMARY_CONSTRUCTOR || operation == ClassOperation.CONSTRUCTORS) {
-        if (owner.modality == Modality.ABSTRACT || owner.modality == Modality.SEALED) return null
-        if (operation == ClassOperation.PRIMARY_CONSTRUCTOR) {
-            val constructor = owner.primaryConstructor ?: return null
-            if (constructor.visibility != PUBLIC) return null
-            return CallableSelection(listOf(constructor), single = true)
-        }
-        for (ctor in owner.constructors) {
-            if (ctor.visibility != PUBLIC) return null
-            values += ctor
-        }
-    }
-    if (combined || operation.selection == MemberKind.PROPERTIES) {
-        for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
-            if (declared && prop.isFakeOverride) continue
-            if (singleName != null && prop.name.asString() != singleName) continue
-            val getter = prop.getter ?: return null
-            val hasReceiver = getter.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }
-            if (!combined && hasReceiver != extension) continue
-            if (getter.visibility != PUBLIC || prop.isDelegated || (prop.isVar && prop.setter?.visibility != PUBLIC) ||
-                getter.parameters.any { it.kind == IrParameterKind.Context }) return null
-            values += prop
-        }
-    }
-    if (combined || operation.selection == MemberKind.FUNCTIONS) {
-        val includeAll = extension == null
-        for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
-            if (fn.correspondingPropertySymbol != null || (declared && fn.isFakeOverride)) continue
-            if (singleName != null && fn.name.asString() != singleName) continue
-            if (fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-            if (!includeAll && fn.parameters.any { it.kind == IrParameterKind.ExtensionReceiver } != extension) continue
-            if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend ||
-                fn.parameters.any { it.kind == IrParameterKind.Context }) return null
-            values += fn
-        }
-    }
+    if (kind != MemberKind.FUNCTIONS && !values.addProperties(owner, operation, singleName)) return null
+    if (kind != MemberKind.PROPERTIES && !values.addFunctions(owner, operation, singleName)) return null
     if (singleName != null && values.size != 1) return null
     return CallableSelection(values, singleName != null)
 }
+
+private fun IrClass.constructorsFor(operation: ClassOperation, single: Boolean): CallableSelection? {
+    if (modality == Modality.ABSTRACT || modality == Modality.SEALED) return null
+    if (operation == ClassOperation.PRIMARY_CONSTRUCTOR) {
+        val primary = primaryConstructor ?: return null
+        return if (primary.visibility == PUBLIC) CallableSelection(listOf(primary), single = true) else null
+    }
+    val all = constructors.toList()
+    if (all.any { it.visibility != PUBLIC } || (single && all.size != 1)) return null
+    return CallableSelection(all, single)
+}
+
+private fun ClassOperation.accepts(fn: IrSimpleFunction): Boolean =
+    extensions == null || extensions == fn.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }
+
+private fun ClassOperation.excludes(declaration: IrOverridableDeclaration<*>, name: String?): Boolean =
+    (declaredOnly && declaration.isFakeOverride) || (name != null && declaration.name.asString() != name)
+
+private fun MutableList<IrDeclaration>.addProperties(
+    owner: IrClass, operation: ClassOperation, name: String?,
+): Boolean {
+    for (property in owner.declarations.filterIsInstance<IrProperty>()) {
+        if (operation.excludes(property, name)) continue
+        val getter = property.getter ?: return false
+        if (!operation.accepts(getter)) continue
+        if (getter.visibility != PUBLIC || property.isDelegated || property.isVar && property.setter?.visibility != PUBLIC)
+            return false
+        if (getter.hasContextParameters()) return false
+        add(property)
+    }
+    return true
+}
+
+private fun MutableList<IrDeclaration>.addFunctions(
+    owner: IrClass, operation: ClassOperation, name: String?,
+): Boolean {
+    for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
+        if (fn.correspondingPropertySymbol != null || operation.excludes(fn, name)) continue
+        if (fn.dispatchReceiverParameter == null || !operation.accepts(fn)) continue
+        if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend || fn.hasContextParameters()) return false
+        add(fn)
+    }
+    return true
+}
+
+internal fun IrFunction.hasContextParameters(): Boolean = parameters.any { it.kind == IrParameterKind.Context }

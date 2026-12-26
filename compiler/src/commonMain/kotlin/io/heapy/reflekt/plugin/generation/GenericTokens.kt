@@ -1,0 +1,75 @@
+package io.heapy.reflekt.plugin.generation
+
+import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.enumValue
+import kotlin.reflect.KVariance
+import org.jetbrains.kotlin.types.Variance
+import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.expressions.IrExpression
+import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.types.*
+
+/** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
+internal class GenericTokens(
+    private val symbols: CompilerSymbols,
+    private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass?,
+    private val method: IrSimpleFunction? = null,
+) {
+    private val builtins = body.context.irBuiltIns
+
+    fun inScope(body: IrBlockBodyBuilder, input: IrValueParameter) = GenericTokens(symbols, body, input, owner, method)
+
+    private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
+        builtins.kClassClass.starProjectedType, type.symbol, type.symbol.starProjectedType)
+
+    private fun invoke(name: String, vararg args: IrExpression) = body.irCall(symbols.metadataMethod(name)).apply {
+        arguments[0] = body.irGet(sink)
+        args.forEachIndexed { index, arg -> arguments[index + 1] = arg }
+    }
+
+    private fun array(name: String, elements: List<IrExpression>) =
+        body.irVararg(requireNotNull(symbols.metadataMethod(name).parameters.last().varargElementType), elements)
+
+    private fun variance(value: Variance) = body.enumValue(symbols.metadataMethod("declare").parameters.last().type,
+        when (value) {
+            Variance.IN_VARIANCE -> KVariance.IN
+            Variance.OUT_VARIANCE -> KVariance.OUT
+            Variance.INVARIANT -> KVariance.INVARIANT
+        })
+
+    fun declare(function: IrVariable? = null): Boolean = with(body) {
+        val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
+        val offset = if (method == null) 0 else owner?.typeParameters?.size ?: 0
+        val bounds = parameters.map { p -> p.superTypes.map { token(it) ?: return false } }
+        for (p in parameters) {
+            val container = if (function == null) reference(requireNotNull(owner)) else irGet(function)
+            +invoke("declare", container, irString(p.name.asString()), variance(p.variance))
+        }
+        bounds.forEachIndexed { i, types -> +invoke("bounds", irInt(offset + i), array("bounds", types)) }
+        true
+    }
+
+    fun token(type: IrType): IrExpression? = with(body) {
+        val simple = type as? IrSimpleType ?: return null
+        val nullable = irBoolean(simple.isMarkedNullable())
+        when (val classifier = simple.classifier.owner) {
+            is IrTypeParameter -> {
+                val index = when (classifier.parent) {
+                    owner -> classifier.index
+                    method -> (owner?.typeParameters?.size ?: 0) + classifier.index
+                    else -> return null
+                }
+                invoke("parameterType", irInt(index), nullable)
+            }
+            is IrClass -> {
+                val projections = simple.arguments.map { arg ->
+                    if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
+                    else invoke("projection", irNull(), irNull())
+                }
+                invoke("classType", reference(classifier), nullable, array("classType", projections))
+            }
+            else -> null
+        }
+    }
+}

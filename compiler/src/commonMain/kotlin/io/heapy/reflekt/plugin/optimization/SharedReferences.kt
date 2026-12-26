@@ -11,7 +11,7 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.types.*
-import org.jetbrains.kotlin.ir.types.isNullable
+import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.load.java.JvmAbi
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
@@ -39,16 +39,21 @@ internal class SharedReferences(private val plugin: IrPluginContext, private val
         }
     }
 
-    private fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
+    private fun supported(target: IrFunction, owner: IrClass): Boolean {
         if (owner.kind != ClassKind.CLASS || owner.visibility != PUBLIC || owner.isValue || owner.isInner ||
-            owner.typeParameters.isNotEmpty() || target.parameters.size > 2 || target.visibility != PUBLIC ||
-            target.isSuspend || target.isInline || target.typeParameters.isNotEmpty() || target.annotations.isNotEmpty())
-            return null
-        if (target is IrSimpleFunction && (target.dispatchReceiverParameter == null ||
-                target.isFakeOverride || target.overriddenSymbols.isNotEmpty())) return null
-        if (property != null && (property.isVar || property.isDelegated || property.annotations.isNotEmpty() ||
-                property.backingField?.annotations?.isNotEmpty() == true ||
-                property.getter !== target || target.parameters.size != 1)) return null
+            owner.typeParameters.isNotEmpty()) return false
+        if (target.parameters.size > 2 || target.visibility != PUBLIC || target.isSuspend || target.isInline ||
+            target.typeParameters.isNotEmpty() || target.annotations.isNotEmpty()) return false
+        return target !is IrSimpleFunction ||
+            (target.dispatchReceiverParameter != null && !target.isFakeOverride && target.overriddenSymbols.isEmpty())
+    }
+
+    private fun IrProperty.isSimpleGetter(target: IrFunction) =
+        !isVar && !isDelegated && annotations.isEmpty() && backingField?.annotations.isNullOrEmpty() &&
+            getter === target && target.parameters.size == 1
+
+    private fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
+        if (!supported(target, owner) || property != null && !property.isSimpleGetter(target)) return null
         val name = property?.let { JvmAbi.getterName(it.name.asString()) } ?: target.name.asString()
         val result = when {
             target is IrConstructor || (property == null && target.returnType.isUnit()) -> "V"

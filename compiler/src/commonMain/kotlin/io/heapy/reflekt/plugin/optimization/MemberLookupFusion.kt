@@ -15,14 +15,19 @@ internal data class MemberLookup(
 
 /** Analyze the predicate without transforming either the collection or its receiver. */
 internal class MemberLookupFusion(private val context: IrPluginContext, private val recognizer: ReflectionRecognizer) {
-    fun analyze(call: IrCall): MemberLookup? {
+    private fun isSingle(call: IrCall): Boolean {
         val target = call.symbol.owner
         if (target.name.asString() != "single" || target.fqNameWhenAvailable?.asString() != "kotlin.collections.single" ||
-            target.typeParameters.size != 1 || target.parameters.size !in 1..2) return null
+            target.typeParameters.size != 1 || target.parameters.size !in 1..2) return false
         val owner = target.parameters.first().type.classOrNull?.owner?.fqNameWhenAvailable?.asString()
-        if (owner != "kotlin.collections.Iterable" && owner != LIST) return null
+        if (owner != "kotlin.collections.Iterable" && owner != LIST) return false
         if (target.parameters.size == 2 && target.parameters.last().type.classOrNull != context.irBuiltIns.functionN(1).symbol)
-            return null
+            return false
+        return true
+    }
+
+    fun analyze(call: IrCall): MemberLookup? {
+        if (!isSingle(call)) return null
         val access = call.arguments[0] as? IrCall ?: return null
         val operation = recognizer.recognize(access) ?: return null
         val query = (operation.rule as? Rule.ClassQuery)?.operation ?: return null

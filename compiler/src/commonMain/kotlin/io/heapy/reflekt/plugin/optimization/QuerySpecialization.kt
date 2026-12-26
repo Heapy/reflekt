@@ -42,11 +42,7 @@ internal class QuerySpecialization(
         val rule = operation.rule
         val query = (rule as? Rule.ClassQuery)?.operation
         val action = (rule as? Rule.Helper)?.literal
-        // Dependencies can be replaced without recompiling the consumer. Resolve their member
-        // sets from their own generated provider instead of embedding an old collection here.
-        if (query?.emittedByMembers == true && type.fileOrNull == null) return null
-        if (type.isFromJava() && action == null && query != ClassOperation.CREATE_INSTANCE &&
-            rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return null
+        if (!type.canSpecialize(rule, query, action)) return null
         val builder = DeclarationIrBuilder(context, scope, call.startOffset, call.endOffset)
         if (Optimization.CONSTANT_FOLDING !in disabled) {
             builder.foldConstant(call, type, rule)?.let { constant ->
@@ -57,7 +53,6 @@ internal class QuerySpecialization(
         if (lite != null) return null
         val create = query == ClassOperation.CREATE_INSTANCE
         val ctor = if (create) constructor(type, call, file, operation.surface == Surface.DSL) else null
-        val symbol = type.symbol
         val result = with(builder) {
             when {
                 query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in disabled ->
@@ -67,27 +62,46 @@ internal class QuerySpecialization(
                 ctor != null && (type.isFromJava() || Optimization.DIRECT_INVOCATION !in disabled) ->
                     irCallConstructor(ctor.symbol, emptyList())
                 Optimization.DIRECT_INVOCATION in disabled -> null
-                rule == Rule.Intrinsic.CLASS_OF ->
-                    IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
-                rule == Rule.Intrinsic.CONSTRUCTOR && type.typeParameters.isEmpty() ->
-                    factory(type, call)?.let { callable(this@QuerySpecialization.context, parent, it) }
-                rule == Rule.Intrinsic.IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
-                action == LiteralOperation.CAST -> members.cast(this, type, call)
-                action == LiteralOperation.SAFE_CAST -> typeOperator(
-                    call.type, call.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType,
-                )
-                action == LiteralOperation.SUBCLASS || action == LiteralOperation.SUPERCLASS -> {
-                    val other = (call.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return null
-                    lookups.record(other.owner, file)
-                    irBoolean(if (action == LiteralOperation.SUBCLASS) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
-                }
-                query == ClassOperation.OBJECT_INSTANCE -> if (type.kind == ClassKind.OBJECT)
-                    irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
-                else -> null
+                else -> direct(call, type, file, parent, rule, action, query)
             }
         } ?: return null
         lookups.record(type, file, query?.emittedByMembers == true || create || rule == Rule.Intrinsic.CONSTRUCTOR)
         return Replacement(result, ResolvedCall(operation, Resolution.Direct))
+    }
+
+    private fun IrClass.canSpecialize(rule: Rule, query: ClassOperation?, action: LiteralOperation?): Boolean {
+        // Dependencies can be replaced without recompiling the consumer. Resolve their member
+        // sets from their own generated provider instead of embedding an old collection here.
+        if (query?.emittedByMembers == true && fileOrNull == null) return false
+        if (isFromJava() && action == null && query != ClassOperation.CREATE_INSTANCE &&
+            rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return false
+        return true
+    }
+
+    private fun IrBuilderWithScope.direct(
+        call: IrCall, type: IrClass, file: IrFile, parent: IrDeclarationParent, rule: Rule,
+        action: LiteralOperation?, query: ClassOperation?,
+    ): IrExpression? {
+        val symbol = type.symbol
+        return when {
+            rule == Rule.Intrinsic.CLASS_OF ->
+                IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
+            rule == Rule.Intrinsic.CONSTRUCTOR && type.typeParameters.isEmpty() ->
+                factory(type, call)?.let { callable(this@QuerySpecialization.context, parent, it) }
+            rule == Rule.Intrinsic.IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
+            action == LiteralOperation.CAST -> members.cast(this, type, call)
+            action == LiteralOperation.SAFE_CAST -> typeOperator(
+                call.type, call.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType,
+            )
+            action == LiteralOperation.SUBCLASS || action == LiteralOperation.SUPERCLASS -> {
+                val other = (call.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return null
+                lookups.record(other.owner, file)
+                irBoolean(if (action == LiteralOperation.SUBCLASS) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
+            }
+            query == ClassOperation.OBJECT_INSTANCE -> if (type.kind == ClassKind.OBJECT)
+                irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
+            else -> null
+        }
     }
 
     @OptIn(org.jetbrains.kotlin.config.MessageCollectorAccess::class)

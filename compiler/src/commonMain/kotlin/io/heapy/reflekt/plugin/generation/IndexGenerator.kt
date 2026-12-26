@@ -23,7 +23,7 @@ internal class IndexGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols, disabled: Set<Optimization>,
 ) {
     private val builtins = context.irBuiltIns
-    private val details = MetadataGenerator(context, symbols.runtime("MetadataBuilder"), symbols, disabled)
+    private val details = MetadataGenerator(context, symbols, disabled)
     private val provider = symbols.runtime("ReflektIndex")
     private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()
     private val sink = symbols.runtime("IndexSink")

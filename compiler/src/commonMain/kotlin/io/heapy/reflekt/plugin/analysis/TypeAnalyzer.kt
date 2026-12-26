@@ -31,7 +31,21 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
         return types
     }
 
-    fun superclasses(owner: IrClass, operation: ClassOperation): Set<IrClass>? {
+    fun relatedClasses(owner: IrClass, operation: ClassOperation): Collection<IrClass>? {
+        val types = when (operation) {
+            ClassOperation.NESTED_CLASSES ->
+                owner.declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
+            ClassOperation.SEALED_SUBCLASSES -> {
+                if (owner.modality != Modality.SEALED) return null
+                owner.sealedSubclasses.map { it.owner }
+            }
+            ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES -> superclasses(owner, operation)
+            else -> error("Unexpected class query $operation")
+        }
+        return types.takeIf { it.all { type -> type.visibility == PUBLIC } }
+    }
+
+    private fun superclasses(owner: IrClass, operation: ClassOperation): Set<IrClass> {
         val classes = linkedSetOf<IrClass>()
         fun visit(type: IrClass) {
             val parents = type.superTypes.mapNotNull { it.classOrNull?.owner }
@@ -44,7 +58,6 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
             }
         }
         visit(owner)
-        if (classes.any { it.visibility != PUBLIC }) return null
         return classes
     }
 }

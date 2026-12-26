@@ -55,6 +55,9 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier("listOf")))
             .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
     }
+    val metadataBuilder by lazy { runtime("MetadataBuilder") }
+    fun metadataMethod(name: String) = method(metadataBuilder, name)
+
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
     val liteAvailable by lazy {

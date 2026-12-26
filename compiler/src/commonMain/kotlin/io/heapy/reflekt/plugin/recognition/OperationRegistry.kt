@@ -57,39 +57,44 @@ private fun Registration.classes() {
     member("KClass", "simpleName", STRING, Intrinsic.SIMPLE_NAME)
     member("KClass", "qualifiedName", STRING, Intrinsic.QUALIFIED_NAME)
     if (!lite) member("KClass", "isInstance", BOOLEAN, Intrinsic.IS_INSTANCE, FUNCTION, listOf(ANY))
-    for (operation in ClassOperation.entries) {
-        val name = operation.kotlinName
-        val rule = ClassQuery(operation)
-        fun property(result: String) = member("KClass", name, result, rule)
-        when (operation) {
-            ClassOperation.IS_DATA, ClassOperation.IS_INNER, ClassOperation.IS_VALUE, ClassOperation.IS_COMPANION,
-            ClassOperation.IS_OPEN, ClassOperation.IS_FINAL, ClassOperation.IS_SEALED, ClassOperation.IS_ABSTRACT,
-            ClassOperation.IS_FUN -> property(BOOLEAN)
-            ClassOperation.VISIBILITY -> property("$api.KVisibility")
-            ClassOperation.CONSTRUCTORS, ClassOperation.MEMBERS, ClassOperation.NESTED_CLASSES -> property(COLLECTION)
-            ClassOperation.TYPE_PARAMETERS, ClassOperation.SUPERTYPES, ClassOperation.SEALED_SUBCLASSES -> property(LIST)
-            ClassOperation.OBJECT_INSTANCE -> if (!lite) property("*")
-            ClassOperation.ANNOTATIONS -> if (!lite) property(LIST)
-            ClassOperation.PRIMARY_CONSTRUCTOR -> extension("KClass", name, "$api.KFunction",
-                if (lite) Helper("litePrimary") else rule, generics = 1)
-            ClassOperation.CREATE_INSTANCE -> if (!lite) extension("KClass", name, "*", rule, FUNCTION, 1)
-            ClassOperation.STAR_PROJECTED_TYPE -> if (!lite) extension("KClassifier", name, "$api.KType", rule)
-            ClassOperation.COMPANION_OBJECT -> if (!lite) extension("KClass", name, CLASS, rule)
-            ClassOperation.COMPANION_OBJECT_INSTANCE -> if (!lite) extension("KClass", name, ANY, rule)
-            ClassOperation.SUPERCLASSES -> if (!lite) extension("KClass", name, LIST, rule)
-            ClassOperation.MEMBER_PROPERTIES, ClassOperation.DECLARED_MEMBER_PROPERTIES,
-            ClassOperation.MEMBER_EXTENSION_PROPERTIES, ClassOperation.DECLARED_MEMBER_EXTENSION_PROPERTIES ->
-                if (!lite) extension("KClass", name, COLLECTION, rule, generics = 1)
-            ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES, ClassOperation.DECLARED_MEMBERS,
-            ClassOperation.FUNCTIONS, ClassOperation.DECLARED_FUNCTIONS, ClassOperation.MEMBER_FUNCTIONS,
-            ClassOperation.DECLARED_MEMBER_FUNCTIONS, ClassOperation.MEMBER_EXTENSION_FUNCTIONS,
-            ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS, ClassOperation.ALL_SUPERCLASSES, ClassOperation.ALL_SUPERTYPES ->
-                if (!lite) extension("KClass", name, COLLECTION, rule)
-        }
-    }
+    for (operation in ClassOperation.entries) classQuery(operation)
     if (lite) {
         member("KDeclarationContainer", "members", COLLECTION, Adapter)
         member("KPackage", "members", COLLECTION, Adapter)
+    }
+}
+
+private fun Registration.classQuery(operation: ClassOperation) {
+    val name = operation.kotlinName
+    val rule = ClassQuery(operation)
+    fun property(result: String) = member("KClass", name, result, rule)
+    fun full(result: String, generics: Int = 0, form: Form = GET, owner: String = "KClass") {
+        if (!lite) extension(owner, name, result, rule, form, generics)
+    }
+    when (operation) {
+        ClassOperation.IS_DATA, ClassOperation.IS_INNER, ClassOperation.IS_VALUE, ClassOperation.IS_COMPANION,
+        ClassOperation.IS_OPEN, ClassOperation.IS_FINAL, ClassOperation.IS_SEALED, ClassOperation.IS_ABSTRACT,
+        ClassOperation.IS_FUN -> property(BOOLEAN)
+        ClassOperation.VISIBILITY -> property("$api.KVisibility")
+        ClassOperation.CONSTRUCTORS, ClassOperation.MEMBERS, ClassOperation.NESTED_CLASSES -> property(COLLECTION)
+        ClassOperation.TYPE_PARAMETERS, ClassOperation.SUPERTYPES, ClassOperation.SEALED_SUBCLASSES -> property(LIST)
+        ClassOperation.OBJECT_INSTANCE -> if (!lite) property("*")
+        ClassOperation.ANNOTATIONS -> if (!lite) property(LIST)
+        ClassOperation.PRIMARY_CONSTRUCTOR -> extension("KClass", name, "$api.KFunction",
+            if (lite) Helper("litePrimary") else rule, generics = 1)
+        ClassOperation.CREATE_INSTANCE -> full("*", 1, FUNCTION)
+        ClassOperation.STAR_PROJECTED_TYPE -> full("$api.KType", owner = "KClassifier")
+        ClassOperation.COMPANION_OBJECT -> full(CLASS)
+        ClassOperation.COMPANION_OBJECT_INSTANCE -> full(ANY)
+        ClassOperation.SUPERCLASSES -> full(LIST)
+        ClassOperation.MEMBER_PROPERTIES, ClassOperation.DECLARED_MEMBER_PROPERTIES,
+        ClassOperation.MEMBER_EXTENSION_PROPERTIES, ClassOperation.DECLARED_MEMBER_EXTENSION_PROPERTIES ->
+            full(COLLECTION, generics = 1)
+        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES, ClassOperation.DECLARED_MEMBERS,
+        ClassOperation.FUNCTIONS, ClassOperation.DECLARED_FUNCTIONS, ClassOperation.MEMBER_FUNCTIONS,
+        ClassOperation.DECLARED_MEMBER_FUNCTIONS, ClassOperation.MEMBER_EXTENSION_FUNCTIONS,
+        ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS, ClassOperation.ALL_SUPERCLASSES, ClassOperation.ALL_SUPERTYPES ->
+            full(COLLECTION)
     }
 }
 
