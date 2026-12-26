@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.optimization
 
+import io.heapy.reflekt.ClassModifiers
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.CompilerSymbols
@@ -128,6 +129,8 @@ internal class QuerySpecialization(
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {
         val signature = call.type as? IrSimpleType ?: return null
+        if (type.modifierBits() and ClassModifiers.CONCRETE == 0) return null
+        if (signature.arguments.lastOrNull()?.typeOrNull != type.defaultType) return null
         val parameters = signature.arguments.dropLast(1).map { it.typeOrNull ?: return null }
         if (signature.classOrNull != context.irBuiltIns.functionN(parameters.size).symbol) return null
         val target = type.constructors.singleOrNull {

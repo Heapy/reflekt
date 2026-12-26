@@ -210,6 +210,9 @@ internal fun matchingConstructors(types: List<ReflektClass<*>>, signature: KType
     types.flatMap { matchingConstructors(it.kClass, it.entry, signature) }
 
 private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: KType): List<KFunction<*>> {
+    val concrete = entry?.has(ClassModifiers.CONCRETE)
+        ?: (type.java.modifiers and java.lang.reflect.Modifier.ABSTRACT == 0)
+    if (!concrete) return emptyList()
     entry?.matchingConstructors { it.matchesSignature(signature) }?.let { return it }
     return indexedConstructors(type).filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
 }

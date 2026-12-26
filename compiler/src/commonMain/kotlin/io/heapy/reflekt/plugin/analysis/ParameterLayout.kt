@@ -21,7 +21,8 @@ internal val IrParameterKind.indexRole: ParameterRole?
 
 internal fun IrFunction.hasIndexedParameters(): Boolean = parameters.all { it.kind.indexRole != null }
 
-internal fun IrSimpleFunction.hasPropertyShape(): Boolean = parameters.size <= 2 && hasIndexedParameters()
+internal fun IrSimpleFunction.hasPropertyShape(): Boolean =
+    parameters.size <= 2 && hasIndexedParameters() && typeParameters.none { it.isReified }
 
 internal val IrValueParameter.indexName: String?
     get() = if (requireNotNull(kind.indexRole).named && !name.isSpecial) name.asString() else null

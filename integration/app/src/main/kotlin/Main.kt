@@ -14,6 +14,7 @@ class Empty(val message: String = "ok")
 @Registered fun shout(value: String) = value.uppercase()
 
 fun main() {
+    rejectedCalls(ReifiedProperty::class, full = true)
     check(staticReflection())
     dynamicChecks()
     genericMembers()
