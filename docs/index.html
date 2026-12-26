@@ -36,6 +36,7 @@
     .map { it.objectInstance }</code></pre>
 </section>
 <section id="start"><h2>Get started</h2>
+<!-- published-api -->
 <p>Use JDK 17 and Kotlin 2.4.21 or 2.5.0. Build the development snapshot locally from the <a href="https://github.com/Heapy/reflekt">Heapy fork</a>.</p>
 <pre><code>git clone https://github.com/Heapy/reflekt.git
 cd reflekt
@@ -176,6 +177,7 @@ check(type.isInstance(instance))</code></pre>
 
 reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <p><code>STRICT</code> rejects recognized operations that may require runtime reflection, including dynamic index lookups that cannot be proven safe at compile time. It checks source calls seen by the plugin. Run your tests without the reflection JAR to check dependencies and generated calls.</p>
+<p>The experimental <a href="https://github.com/Heapy/reflekt/tree/master/ide">IntelliJ plugin</a> highlights locations in the compiler report. Rebuild the report after editing a file. Highlights are hidden while the source differs from the compiled version.</p>
 <h3>kotlinx.reflect.lite</h3>
 <p>For projects using <a href="https://github.com/Kotlin/kotlinx.reflect.lite">Kotlin’s experimental Lite API</a>, keep the Lite dependency for its interfaces. Reflekt recognizes the original symbols even with aliased imports. Indexed classes use adapters for Lite class metadata, constructors, properties, parameters and function calls. Unindexed classes and requests for JVM reflection objects can still use Lite. Apply rewriting in code consuming the adapters as some original Lite extensions cast to their internal implementations.</p>
 <pre><code><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite
@@ -202,6 +204,25 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 </section>
 <section id="build"><h2>Compilation</h2>
 <p>Keep Kotlin incremental compilation enabled. The K2 plugin emits an index provider per source file with type relationships, annotation names and direct references. Gradle packages provider names under <code>META-INF/services</code>. A JVM service loader reads the providers once when discovery starts. Queries filter this catalog without scanning class files. When building a fat JAR, merge service files from all modules.</p>
+<h3>Control index size</h3>
+<p>By default the JVM index covers every eligible public declaration in the module. To limit generated metadata, select exact Kotlin qualified names or a package and its subpackages. Apply the selection separately in each producer module. A missing declaration cannot be discovered by a consumer.</p>
+<pre><code>reflekt {
+    indexIncludes.set(setOf(<em>"demo.User"</em>, <em>"demo.handlers.*"</em>))
+    closedWorldMain.set(<em>"demo.MainKt"</em>)
+}</code></pre>
+<p>Use <code>closedWorldMain</code> only when the application classpath is complete at build time. Run <code>compileReflektBootstrap</code> and launch <code>ReflektBootstrap</code> with its output and the main runtime classpath. The generated entry point registers the providers before calling the chosen JVM main. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/build.gradle.kts">closedRun task</a>.</p>
+<p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. R8 from Build Tools 36 warns about Kotlin 2.5 metadata. The DEX check does not exercise an Android device.</p>
+<h3>Multiplatform catalogs</h3>
+<p>Apply <code>io.heapy.reflekt.portable</code> to the module declaring the roots. Depend on the common <a href="https://github.com/Heapy/reflekt/tree/master/portable">catalog library</a> as in the sample. Pass class literals directly.</p>
+<pre><code><b>import</b> io.heapy.reflekt.portable.catalogOf
+
+<b>interface</b> Service
+<b>object</b> Local : Service
+<b>val</b> catalog = catalogOf(Service::<b>class</b>, Local::<b>class</b>)
+check(catalog.subtypesOf(Service::<b>class</b>).single().create() === Local)</code></pre>
+<p>The portable API supplies class names, ancestry, annotations, singleton instances and factories for types with an unambiguous default constructor. Member invocation and automatic JVM reflection rewriting are separate JVM features.</p>
+<h3>Verification</h3>
+<p>Run <code>./gradlew -p integration -Pfallback=false :app:examples</code> to test <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Examples.kt">dependency injection, suspend routing, event delivery and serialization</a> without kotlin-reflect.</p>
 <p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics. One test changes only a constructor default in the library and checks the value obtained by a name lookup in the app.</p>
 <pre><code>./gradlew build publishAllPublicationsToFixtureRepository
 integration/check.sh 2.4.21

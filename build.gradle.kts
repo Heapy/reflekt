@@ -62,3 +62,23 @@ subprojects {
         }
     }
 }
+
+val docsVersion = version.toString()
+tasks.register<Sync>("site") {
+    dependsOn(":runtime:dokkaGeneratePublicationHtml")
+    into(layout.buildDirectory.dir("site"))
+    inputs.property("docsVersion", docsVersion)
+    fun CopySpec.guide(api: String, versionLink: String) {
+        from("docs") {
+            filesMatching("index.html") {
+                filter { line -> line.replace("<!-- published-api -->",
+                    """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>""") }
+            }
+        }
+    }
+    guide("$docsVersion/api/", "$docsVersion/")
+    into(docsVersion) {
+        guide("api/", "./")
+        from("runtime/build/dokka/html") { into("api") }
+    }
+}
