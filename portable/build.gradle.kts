@@ -9,7 +9,11 @@ plugins { kotlin("multiplatform") apply false }
 
 val locks = layout.projectDirectory.dir("kotlin-js-store/${getKotlinPluginVersion()}")
 plugins.withType<YarnPlugin> {
-    rootProject.extensions.configure<YarnRootExtension> { lockFileDirectoryProperty.set(locks) }
+    rootProject.extensions.configure<YarnRootExtension> {
+        lockFileDirectoryProperty.set(locks)
+        // The test runner's generated package.json cannot be updated in the lock directory.
+        resolution("minimatch", "11.0.27")
+    }
 }
 plugins.withType<WasmYarnPlugin> {
     rootProject.extensions.configure<WasmYarnRootExtension> { lockFileDirectoryProperty.set(locks.dir("wasm")) }
