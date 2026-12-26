@@ -56,7 +56,7 @@ internal class CallableMetadataGenerator(
     }
 
     private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
-        if (p.kind == IrParameterKind.Regular && !p.name.isSpecial) irString(p.name.asString()) else irNull()
+        p.indexName?.let { irString(it) } ?: irNull()
 
     fun generate(
         body: IrBlockBodyBuilder, parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction,

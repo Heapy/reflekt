@@ -121,7 +121,7 @@ internal class MetadataGenerator(
             when {
                 fn.correspondingPropertySymbol != null || fn.dispatchReceiverParameter == null -> true
                 !canGenerateInvoker(fn) && !fn.isInheritedEnumMethod() -> false
-                fn.typeParameters.any { it.isReified } || fn.hasContextParameters() -> false
+                fn.typeParameters.any { it.isReified } || !fn.hasIndexedParameters() -> false
                 else -> emit(enclosing, input, fn, generic = tokens)
             }
         }

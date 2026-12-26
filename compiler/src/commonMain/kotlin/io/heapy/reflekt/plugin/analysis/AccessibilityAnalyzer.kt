@@ -23,7 +23,7 @@ internal fun IrClass.supportsCallableIndex(): Boolean {
 }
 
 internal fun IrProperty.supportsAccessors(getter: IrSimpleFunction): Boolean {
-    if (!canGenerateInvoker(getter) || getter.hasContextParameters()) return false
+    if (!canGenerateInvoker(getter) || !getter.hasPropertyShape()) return false
     if (isDelegated && (backingField == null || getter.parameters.size != 1)) return false
     if (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) return false
     if (!isVar) return true

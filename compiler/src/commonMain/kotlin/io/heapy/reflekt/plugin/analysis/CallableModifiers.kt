@@ -1,7 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.FunctionModifiers as Flag
-import io.heapy.reflekt.ParameterModifiers as Parameter
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
@@ -41,17 +40,5 @@ private fun IrSimpleFunction.methodBits(): Int {
     if (isInfix) bits = bits or Flag.INFIX
     if (isExternal) bits = bits or Flag.EXTERNAL
     if (isSuspend) bits = bits or Flag.SUSPEND
-    return bits
-}
-
-internal fun IrValueParameter.modifierBits(): Int {
-    var bits = when (kind) {
-        IrParameterKind.DispatchReceiver -> Parameter.INSTANCE
-        IrParameterKind.ExtensionReceiver -> Parameter.EXTENSION
-        IrParameterKind.Regular -> Parameter.VALUE
-        IrParameterKind.Context -> error("Context parameters require a separate index capability")
-    }
-    if (hasDefaultValue()) bits = bits or Parameter.OPTIONAL
-    if (varargElementType != null) bits = bits or Parameter.VARARG
     return bits
 }

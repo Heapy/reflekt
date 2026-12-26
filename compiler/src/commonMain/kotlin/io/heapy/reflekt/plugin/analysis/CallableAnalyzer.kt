@@ -50,7 +50,7 @@ private fun MutableList<IrDeclaration>.addProperties(
         if (!operation.accepts(getter)) continue
         if (getter.visibility != PUBLIC || property.isDelegated || property.isVar && property.setter?.visibility != PUBLIC)
             return false
-        if (getter.hasContextParameters()) return false
+        if (!getter.hasPropertyShape()) return false
         add(property)
     }
     return true
@@ -62,10 +62,8 @@ private fun MutableList<IrDeclaration>.addFunctions(
     for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
         if (fn.correspondingPropertySymbol != null || operation.excludes(fn, name)) continue
         if (fn.dispatchReceiverParameter == null || !operation.accepts(fn)) continue
-        if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend || fn.hasContextParameters()) return false
+        if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend || !fn.hasIndexedParameters()) return false
         add(fn)
     }
     return true
 }
-
-internal fun IrFunction.hasContextParameters(): Boolean = parameters.any { it.kind == IrParameterKind.Context }

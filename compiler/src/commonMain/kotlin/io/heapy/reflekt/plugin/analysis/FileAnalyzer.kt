@@ -43,12 +43,12 @@ internal class FileAnalyzer(private val includes: Set<String>) {
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =
         included(fn) && fn.visibility == DescriptorVisibilities.PUBLIC && fn.typeParameters.none { it.isReified } &&
-            fn.origin == IrDeclarationOrigin.DEFINED && !fn.hasContextParameters()
+            fn.origin == IrDeclarationOrigin.DEFINED && fn.hasIndexedParameters()
 
     private fun indexProperty(property: IrProperty): Boolean {
         val getter = property.getter ?: return false
         return included(property) && getter.visibility == DescriptorVisibilities.PUBLIC && !property.isDelegated &&
-            getter.typeParameters.isEmpty() && !getter.hasContextParameters() &&
+            getter.typeParameters.isEmpty() && getter.hasPropertyShape() &&
             (!property.isVar || property.setter?.visibility == DescriptorVisibilities.PUBLIC)
     }
 }
