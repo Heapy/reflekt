@@ -24,12 +24,15 @@ diff -u "$folder/oracle.txt" "$folder/probe.txt"
 grep -q '^case simpleFacts ' "$folder/oracle.txt"
 grep -q '^case simpleHandles ' "$folder/oracle.txt"
 grep -q '^case evaluation ' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt}.class > "$folder/probe-bytecode.txt"
+grep -q '^case boundKeys ' "$folder/oracle.txt"
+grep -q '^case boundCalls ' "$folder/oracle.txt"
+grep -q '^case boundNull ' "$folder/oracle.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1
 fi
-if grep -aFl 'access$clone' "$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class; then
+if grep -aFl "access\$clone" "$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class; then
     echo "The JDK cannot host generated accessors for Enum.clone" >&2
     exit 1
 fi

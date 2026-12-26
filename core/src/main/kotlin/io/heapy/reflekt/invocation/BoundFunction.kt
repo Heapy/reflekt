@@ -5,8 +5,15 @@ import io.heapy.reflekt.Arguments
 import kotlin.coroutines.Continuation
 import kotlin.reflect.KParameter
 
-private data class BoundParameter(val original: KParameter) : KParameter by original {
+private class BoundParameter(private val original: KParameter, private val receiver: Any?) : KParameter by original {
     override val index get() = original.index - 1
+
+    override fun equals(other: Any?) = this === other ||
+        (other is BoundParameter && original == other.original && receiver == other.receiver)
+
+    // Kotlin's named-argument keys never execute a user receiver's hashCode.
+    override fun hashCode() = original.hashCode()
+    override fun toString() = original.toString()
 }
 
 /** A receiver belongs to this view only. It never becomes part of a declaration or cache key. */
@@ -14,7 +21,7 @@ internal class BoundFunction(
     private val declaration: GeneratedFunction, private val receiver: Any?,
 ) : IndexedInvoker, KFunction<Any?> by declaration {
     override val parameters: List<KParameter> = buildList {
-        for (i in 1 until declaration.parameters.size) add(BoundParameter(declaration.parameters[i]))
+        for (i in 1 until declaration.parameters.size) add(BoundParameter(declaration.parameters[i], receiver))
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

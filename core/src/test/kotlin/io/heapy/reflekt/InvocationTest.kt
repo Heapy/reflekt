@@ -42,6 +42,21 @@ class InvocationTest {
         assertFails { (bound.parameters as MutableList<*>).clear() }
     }
 
+    @Test fun namedKeysIncludeTheBindingAndForeignKeysLeaveDefaultsIntact() {
+        val target = Target()
+        val first = BoundFunction(method, target)
+        val repeated = BoundFunction(method, target)
+        val other = BoundFunction(method, Target())
+        val value = first.parameters[0]
+        assertEquals(value, repeated.parameters[0])
+        assertEquals(value.hashCode(), repeated.parameters[0].hashCode())
+        assertNotEquals(value, other.parameters[0])
+        assertNotEquals(value, method.parameters[1])
+        assertEquals(11, repeated.callBy(mapOf(value to 11)))
+        assertEquals(9, other.callBy(mapOf(value to 11)))
+        assertEquals(9, other.callBy(mapOf(first.parameters[1] to intArrayOf(2))))
+    }
+
     @Test fun aSuspendedBoundCallResumesOnceAndKeepsItsDefault() {
         lateinit var resume: Continuation<String>
         val declaration = buildMetadata {
