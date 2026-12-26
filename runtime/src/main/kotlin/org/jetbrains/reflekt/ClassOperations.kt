@@ -1,0 +1,96 @@
+package org.jetbrains.reflekt
+
+import kotlin.reflect.*
+import kotlin.reflect.full.*
+
+/** The compiler supplies a constant operation and preserves the result type of the original call. */
+fun indexedClassValue(type: KClass<*>, operation: String): Any? {
+    val entry = catalog.types[type]
+    if (entry != null) {
+        when (operation) {
+            "isData" -> return entry.has(Modifiers.DATA)
+            "isInner" -> return entry.has(Modifiers.INNER)
+            "isValue" -> return entry.has(Modifiers.VALUE)
+            "isCompanion" -> return entry.has(Modifiers.COMPANION)
+            "isOpen" -> return entry.has(Modifiers.OPEN)
+            "isFinal" -> return entry.has(Modifiers.FINAL)
+            "isSealed" -> return entry.has(Modifiers.SEALED)
+            "isAbstract" -> return entry.has(Modifiers.ABSTRACT)
+            "isFun" -> return entry.has(Modifiers.FUN)
+            "visibility" -> return KVisibility.PUBLIC
+            "objectInstance" -> return entry.instance?.invoke()
+            "companionObjectInstance" -> {
+                val companion = indexedClassValue(type, "companionObject") as KClass<*>? ?: return null
+                return indexedClassValue(companion, "objectInstance")
+            }
+            "createInstance" -> {
+                val constructors = indexedConstructors(type).map(::indexedFunction)
+                val ctor = constructors.singleOrNull { it.parameters.all(KParameter::isOptional) }
+                    ?: throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
+                return ctor.callBy(emptyMap())
+            }
+        }
+        val details = entry.details
+        if (operation in details.values) return details.values[operation]
+        if ("complete" in details.values) {
+            val declared = operation.startsWith("declared")
+            val extension = operation.contains("Extension")
+            return details.functions.filter { (ref, fn) ->
+                "constructor" !in fn.flags && (!declared || "declared" in fn.flags) && when {
+                    operation == "members" || operation == "declaredMembers" -> true
+                    operation == "functions" || operation == "declaredFunctions" -> ref is KFunction<*>
+                    ("extension" in fn.flags) != extension -> false
+                    operation.endsWith("Properties") -> ref is KProperty<*>
+                    operation.endsWith("Functions") -> ref is KFunction<*>
+                    else -> return platformClassValue(type, operation)
+                }
+            }.keys.toList()
+        }
+    }
+    return platformClassValue(type, operation)
+}
+
+private fun platformClassValue(type: KClass<*>, operation: String): Any? = when (operation) {
+    "isData" -> type.isData
+    "isInner" -> type.isInner
+    "isValue" -> type.isValue
+    "isCompanion" -> type.isCompanion
+    "isOpen" -> type.isOpen
+    "isFinal" -> type.isFinal
+    "isSealed" -> type.isSealed
+    "isAbstract" -> type.isAbstract
+    "isFun" -> type.isFun
+    "visibility" -> type.visibility
+    "objectInstance" -> type.objectInstance
+    "annotations" -> type.annotations
+    "primaryConstructor" -> type.primaryConstructor
+    "constructors" -> type.constructors
+    "createInstance" -> type.createInstance()
+    "members" -> type.members
+    "declaredMembers" -> type.declaredMembers
+    "functions" -> type.functions
+    "declaredFunctions" -> type.declaredFunctions
+    "memberProperties" -> type.memberProperties
+    "declaredMemberProperties" -> type.declaredMemberProperties
+    "memberFunctions" -> type.memberFunctions
+    "declaredMemberFunctions" -> type.declaredMemberFunctions
+    "memberExtensionProperties" -> type.memberExtensionProperties
+    "declaredMemberExtensionProperties" -> type.declaredMemberExtensionProperties
+    "memberExtensionFunctions" -> type.memberExtensionFunctions
+    "declaredMemberExtensionFunctions" -> type.declaredMemberExtensionFunctions
+    "typeParameters" -> type.typeParameters
+    "starProjectedType" -> type.starProjectedType
+    "supertypes" -> type.supertypes
+    "allSupertypes" -> type.allSupertypes
+    "superclasses" -> type.superclasses
+    "allSuperclasses" -> type.allSuperclasses
+    "nestedClasses" -> type.nestedClasses
+    "sealedSubclasses" -> type.sealedSubclasses
+    "companionObject" -> type.companionObject
+    "companionObjectInstance" -> type.companionObjectInstance
+    else -> error("Unknown KClass operation $operation")
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> indexedConstructors(type: KClass<T>) =
+    indexedClassValue(type, "constructors") as Collection<KFunction<T>>

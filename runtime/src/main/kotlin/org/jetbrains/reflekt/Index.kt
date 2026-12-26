@@ -11,7 +11,7 @@ interface ReflektIndex {
 
 interface IndexSink {
     fun addConstructor(function: KFunction<*>, signature: KType)
-    fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int)
+    fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType)
 }
 
@@ -25,8 +25,8 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
         ServiceLoader.load(ReflektIndex::class.java, loader).forEach { it.register(this) }
     }
 
-    override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int) {
-        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(), instance, modifiers)
+    override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit) {
+        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(), instance, modifiers, details)
         types[type] = entry
         for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
     }
@@ -48,7 +48,11 @@ internal class TypeEntry(
     val ancestors: List<String>,
     val instance: (() -> Any)?,
     val modifiers: Int,
-)
+    initialize: (Details) -> Unit,
+) {
+    val details by lazy { Details().also(initialize) }
+    fun has(flag: Int) = modifiers and flag != 0
+}
 
 internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {
     fun matches(expected: KType): Boolean {

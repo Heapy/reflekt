@@ -39,16 +39,21 @@ object Reflekt {
 }
 
 @PublishedApi
-internal fun <T : Any> preferredConstructor(type: KClass<T>): KFunction<T> =
-    type.primaryConstructor ?: type.constructors.singleOrNull()
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> preferredConstructor(type: KClass<T>): KFunction<T> {
+    val constructor = indexedClassValue(type, "primaryConstructor") as KFunction<T>?
+        ?: indexedConstructors(type).singleOrNull()
         ?: throw IllegalArgumentException("No unambiguous constructor for $type")
+    return indexedFunction(constructor)
+}
 
 /** Bind parameters of a constructor, top-level function or bound reference by Kotlin name. */
 fun <T> KFunction<T>.callByName(arguments: Map<String, Any?>): T {
-    val byName = parameters.associateBy {
+    val fn = indexedFunction(this)
+    val byName = fn.parameters.associateBy {
         requireNotNull(it.name) { "Bind the receiver first or use callBy with KParameter keys" }
     }
-    return callBy(arguments.mapKeys { (name, _) ->
+    return fn.callBy(arguments.mapKeys { (name, _) ->
         requireNotNull(byName[name]) { "Unknown argument '$name' for ${this.name}" }
     })
 }
@@ -59,9 +64,10 @@ internal fun constructorFor(type: KClass<*>, signature: KType): KFunction<*> =
         ?: throw IllegalArgumentException("Expected one public constructor of $type matching $signature")
 
 fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotations: KClass<out Annotation>): List<C> =
-    filter { item -> annotations.isEmpty() || item.annotations.any { it.annotationClass in annotations } }
+    filter { item -> annotations.isEmpty() || (if (item is KCallable<*>) indexedCallable(item) else item).annotations.any { it.annotationClass in annotations } }
 
 /** Indexed facts and the original KClass for APIs that require a platform reflection implementation. */
+@Suppress("UNCHECKED_CAST")
 open class ReflektClass<T : Any> internal constructor(val kClass: KClass<T>) : KAnnotatedElement {
     internal val entry = catalog.types.getValue(kClass)
     private fun has(flag: Int) = entry.modifiers and flag != 0
@@ -79,11 +85,11 @@ open class ReflektClass<T : Any> internal constructor(val kClass: KClass<T>) : K
     val simpleName get() = kClass.simpleName
     val qualifiedName get() = kClass.qualifiedName
     val annotationNames get() = entry.annotations
-    override val annotations get() = kClass.annotations
-    val superclasses get() = kClass.superclasses
-    val sealedSubclasses get() = kClass.sealedSubclasses
-    val constructors get() = kClass.constructors
-    val members get() = kClass.members
+    override val annotations get() = indexedClassValue(kClass, "annotations") as List<Annotation>
+    val superclasses get() = indexedClassValue(kClass, "superclasses") as List<KClass<*>>
+    val sealedSubclasses get() = indexedClassValue(kClass, "sealedSubclasses") as List<KClass<out T>>
+    val constructors get() = indexedConstructors(kClass)
+    val members get() = indexedClassValue(kClass, "members") as Collection<KCallable<*>>
     open val objectInstance: T? get() = null
 
     override fun equals(other: Any?) = other is ReflektClass<*> && kClass == other.kClass

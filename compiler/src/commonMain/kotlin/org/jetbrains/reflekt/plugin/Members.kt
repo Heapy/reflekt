@@ -55,7 +55,7 @@ internal class Members(private val plugin: IrPluginContext) {
         builder: IrBuilderWithScope,
         parent: IrDeclarationParent,
         owner: IrClass,
-        call: IrCall,
+        call: IrCall?,
         operation: String,
     ): IrExpression? = with(builder) {
         fun reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
@@ -90,19 +90,7 @@ internal class Members(private val plugin: IrPluginContext) {
         }
         if (operation == "annotations") {
             if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) return null
-            val instances = owner.annotations.mapNotNull { annotation ->
-                val type = annotation.classSymbol.owner
-                if (type.getJvmAnnotationRetention() != RetentionPolicy.RUNTIME) return@mapNotNull null
-                if (type.visibility != PUBLIC || type.isFromJava() ||
-                    type.hasAnnotation(FqName("kotlin.annotation.Repeatable"))) return null
-                val ctor = type.primaryConstructor ?: return null
-                irCallConstructor(ctor.symbol, emptyList()).apply {
-                    ctor.parameters.forEachIndexed { index, parameter ->
-                        arguments[index] = annotation.argumentMapping[parameter.name]?.deepCopyWithSymbols(parent)
-                    }
-                }
-            }
-            return collection(call, instances)
+            return annotations(builder, parent, owner)
         }
         if (operation == "superclasses" || operation == "allSuperclasses") {
             val classes = linkedSetOf<IrClass>()
@@ -132,7 +120,7 @@ internal class Members(private val plugin: IrPluginContext) {
         }
         if (operation == "companionObject" || operation == "companionObjectInstance") {
             val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }
-                ?: return irNull(call.type)
+                ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
             if (companion.visibility != PUBLIC) return null
             return if (operation == "companionObject") reference(companion)
                 else irGetObjectValue(companion.defaultType, companion.symbol)
@@ -164,19 +152,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 if (!combined && hasReceiver != extension) continue
                 if (getter.visibility != PUBLIC || prop.isFakeOverride || prop.isDelegated ||
                     getter.parameters.any { it.kind == IrParameterKind.Context }) return null
-                val setter = prop.setter
-                if (prop.isVar && setter?.visibility != PUBLIC) return null
-                val ref = with(plugin.irBuiltIns) {
-                    when (getter.parameters.size) {
-                        1 -> if (setter == null) kProperty1Class else kMutableProperty1Class
-                        2 -> if (setter == null) kProperty2Class else kMutableProperty2Class
-                        else -> return null
-                    }
-                }
-                values += IrRichPropertyReferenceImpl(
-                    startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type } + getter.returnType), prop.symbol,
-                    wrapper(plugin, parent, getter), setter?.let { wrapper(plugin, parent, it) },
-                )
+                values += property(builder, parent, prop) ?: return null
             }
         }
         if (combined || operation.endsWith("Functions") || operation == "functions") {
@@ -193,8 +169,44 @@ internal class Members(private val plugin: IrPluginContext) {
         collection(call, values)
     }
 
-    private fun IrBuilderWithScope.collection(call: IrCall, values: List<IrExpression>): IrExpression? {
-        val element = (call.type as? IrSimpleType)?.arguments?.singleOrNull()?.typeOrNull ?: return null
+    fun annotations(builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer): IrExpression? = with(builder) {
+        val instances = source.annotations.mapNotNull { annotation ->
+            val type = annotation.classSymbol.owner
+            if (type.getJvmAnnotationRetention() != RetentionPolicy.RUNTIME) return@mapNotNull null
+            if (type.visibility != PUBLIC || type.isFromJava() ||
+                type.hasAnnotation(FqName("kotlin.annotation.Repeatable"))) return null
+            val ctor = type.primaryConstructor ?: return null
+            irCallConstructor(ctor.symbol, emptyList()).apply {
+                ctor.parameters.forEachIndexed { index, parameter ->
+                    arguments[index] = annotation.argumentMapping[parameter.name]?.deepCopyWithSymbols(parent)
+                }
+            }
+        }
+        return irCall(listOf, plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)).apply {
+            typeArguments[0] = plugin.irBuiltIns.annotationType
+            arguments[0] = irVararg(plugin.irBuiltIns.annotationType, instances)
+        }
+    }
+
+    fun property(builder: IrBuilderWithScope, parent: IrDeclarationParent, prop: IrProperty): IrExpression? = with(builder) {
+        val getter = prop.getter ?: return null
+        val setter = prop.setter
+        if (prop.isVar && setter?.visibility != PUBLIC) return null
+        val ref = with(plugin.irBuiltIns) {
+            when (getter.parameters.size) {
+                1 -> if (setter == null) kProperty1Class else kMutableProperty1Class
+                2 -> if (setter == null) kProperty2Class else kMutableProperty2Class
+                else -> return null
+            }
+        }
+        return IrRichPropertyReferenceImpl(
+            startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type } + getter.returnType), prop.symbol,
+            wrapper(plugin, parent, getter), setter?.let { wrapper(plugin, parent, it) },
+        )
+    }
+
+    private fun IrBuilderWithScope.collection(call: IrCall?, values: List<IrExpression>): IrExpression? {
+        val element = if (call == null) plugin.irBuiltIns.anyNType else (call.type as? IrSimpleType)?.arguments?.singleOrNull()?.typeOrNull ?: return null
         return irCall(listOf, plugin.irBuiltIns.listClass.typeWith(element)).apply {
             typeArguments[0] = element
             arguments[0] = irVararg(element, values)

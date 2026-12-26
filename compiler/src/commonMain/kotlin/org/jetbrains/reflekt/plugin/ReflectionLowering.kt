@@ -24,7 +24,7 @@ import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 
 private const val DSL = "org.jetbrains.reflekt.Reflekt"
 
-/** Restrict folding to literal receivers. Never drop a computation that produced a KClass. */
+/** Fold literals first. Route remaining supported operations through the per-class index. */
 internal class ReflectionLowering(
     private val context: IrPluginContext,
     private val configuration: CompilerConfiguration,
@@ -32,8 +32,16 @@ internal class ReflectionLowering(
     private val members = Members(context)
     private val rewriteStandard = configuration.get(rewriteReflection, true)
 
+    private val dynamic = DynamicLowering(context)
+
     override fun visitCall(expression: IrCall): IrExpression {
         super.visitCall(expression)
+        val folded = fold(expression)
+        if (folded !== expression || !rewriteStandard) return folded
+        return dynamic.lower(expression, currentScope?.scope?.scopeOwnerSymbol ?: return expression)
+    }
+
+    private fun fold(expression: IrCall): IrExpression {
         val receiver = expression.arguments.firstOrNull()
         if (receiver !is IrClassReference && receiver !is IrGetObjectValue) return expression
         val callee = expression.symbol.owner

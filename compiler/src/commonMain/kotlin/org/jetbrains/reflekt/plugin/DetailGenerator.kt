@@ -1,0 +1,182 @@
+package org.jetbrains.reflekt.plugin
+
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.descriptors.*
+import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.builders.declarations.*
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
+import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
+import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
+
+/** Keep reflective operations in a separate lazy initializer for each indexed class. */
+internal class DetailGenerator(
+    private val plugin: IrPluginContext,
+    private val details: IrClass,
+    private val inputs: IrClass,
+) {
+    private val builtins = plugin.irBuiltIns
+    private val members = Members(plugin)
+    private fun IrClass.method(name: String) = functions.single { it.name.asString() == name }
+    private val put = details.method("put")
+    private val add = details.method("add")
+    private val parameter = details.method("parameter")
+    private val value = inputs.method("value")
+    private val omitted = inputs.method("omitted")
+    private val typeOf = plugin.finderForBuiltins()
+        .findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
+
+    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass) =
+        builder.lambda(parent, details, builtins.unitType) { initializer, sink ->
+            fun fact(name: String, result: IrExpression) {
+                +irCall(put).apply {
+                    arguments[0] = irGet(sink)
+                    arguments[1] = irString(name)
+                    arguments[2] = result
+                }
+            }
+            for (operation in listOf(
+                "annotations", "superclasses", "allSuperclasses", "supertypes", "allSupertypes", "starProjectedType",
+                "typeParameters", "nestedClasses", "sealedSubclasses", "companionObject", "primaryConstructor", "constructors",
+            )) {
+                members.lower(this, initializer, owner, null, operation)?.let { fact(operation, it) }
+            }
+            if (owner.modality != Modality.SEALED) fact("sealedSubclasses", emptyListExpression())
+            if (owner.typeParameters.isNotEmpty() || owner.isInner || owner.isValue ||
+                owner.kind !in setOf(ClassKind.CLASS, ClassKind.OBJECT, ClassKind.INTERFACE)) return@lambda
+            if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
+                if (owner.primaryConstructor == null) fact("primaryConstructor", irNull())
+                for (ctor in owner.constructors) {
+                    if (ctor.visibility == DescriptorVisibilities.PUBLIC) emit(initializer, sink, ctor)
+                }
+            } else if (owner.kind != ClassKind.CLASS) {
+                fact("primaryConstructor", irNull())
+                fact("constructors", emptyListExpression())
+            }
+            var complete = true
+            for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
+                if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
+                if (fn.visibility != DescriptorVisibilities.PUBLIC || fn.typeParameters.isNotEmpty() ||
+                    fn.isSuspend || fn.parameters.any { it.kind == IrParameterKind.Context }) {
+                    complete = false
+                    continue
+                }
+                emit(initializer, sink, fn)
+            }
+            for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
+                val getter = prop.getter
+                if (getter == null || getter.visibility != DescriptorVisibilities.PUBLIC || prop.isDelegated ||
+                    prop.isFakeOverride || getter.parameters.any { it.kind == IrParameterKind.Context } ||
+                    prop.isVar && prop.setter?.visibility != DescriptorVisibilities.PUBLIC) {
+                    complete = false
+                    continue
+                }
+                emit(initializer, sink, getter, prop)
+                prop.setter?.let { emit(initializer, sink, it, prop) }
+            }
+            if (complete) fact("complete", irBoolean(true))
+        }
+
+    private fun IrBuilderWithScope.emptyListExpression() = irCall(plugin.finderForBuiltins().findFunctions(
+        CallableId(FqName("kotlin.collections"), Name.identifier("emptyList"))).single(), builtins.listClass.typeWith(builtins.anyType)).apply {
+        typeArguments[0] = builtins.anyType
+    }
+
+    private fun IrBlockBodyBuilder.emit(
+        parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
+    ) {
+        val flags = buildList {
+            if (target is IrConstructor) add("constructor")
+            if (target is IrSimpleFunction) {
+                add(target.modality.name)
+                if (!target.isFakeOverride) add("declared")
+                if (target.isOperator) add("operator")
+                if (target.isInfix) add("infix")
+                if (target.isExternal) add("external")
+            } else add("FINAL")
+            if (target.isInline) add("inline")
+            if (property?.setter == target) add("setter")
+            if (target.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) add("extension")
+        }
+        val reference = if (property == null) callable(plugin, parent, target)
+            else members.property(this, parent, property) ?: return
+        val signature = irCall(typeOf).apply {
+            typeArguments[0] = builtins.functionN(target.parameters.size)
+                .typeWith(target.parameters.map { it.type } + target.returnType)
+        }
+        val annotations = members.annotations(this, parent, property ?: target)
+        val invoke = invoker(parent, target)
+        +irCall(add).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = reference
+            arguments[2] = signature
+            arguments[3] = irString(flags.joinToString(" "))
+            arguments[4] = annotations ?: irNull()
+            arguments[5] = invoke
+        }
+        for (p in target.parameters) {
+            val kind = when (p.kind) {
+                IrParameterKind.DispatchReceiver -> "INSTANCE"
+                IrParameterKind.ExtensionReceiver -> "EXTENSION_RECEIVER"
+                else -> "VALUE"
+            }
+            val metadata = members.annotations(this, parent, p)
+            +irCall(parameter).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = if (kind == "VALUE" && !p.name.isSpecial) irString(p.name.asString()) else irNull()
+                arguments[2] = irString(kind)
+                arguments[3] = irBoolean(p.defaultValue != null)
+                arguments[4] = irBoolean(p.varargElementType != null)
+                arguments[5] = metadata ?: irNull()
+            }
+        }
+    }
+
+    private fun IrBuilderWithScope.invoker(parent: IrSimpleFunction, target: IrFunction) =
+        lambda(parent, inputs, builtins.anyNType) { wrapper, args ->
+            val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
+            for ((i, p) in target.parameters.withIndex()) {
+                fun read(fn: IrSimpleFunction) = irCall(fn).apply {
+                    arguments[0] = irGet(args)
+                    arguments[1] = irInt(i)
+                }
+                val supplied = irAs(read(value), p.type)
+                // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
+                val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
+                    object : IrElementTransformerVoid() {
+                        override fun visitGetValue(expression: IrGetValue): IrExpression =
+                            locals[expression.symbol.owner]?.let { irGet(it) } ?: expression
+                    }, null
+                ) ?: p.varargElementType?.let { irVararg(it, emptyList()) }
+                val argument = if (default == null) supplied else irIfThenElse(p.type, read(omitted), default, supplied)
+                locals[p] = irTemporary(argument)
+            }
+            +irReturn(irCall(target.symbol).apply {
+                target.parameters.forEachIndexed { index, p -> arguments[index] = irGet(locals.getValue(p)) }
+            })
+        }
+
+    private fun IrBuilderWithScope.lambda(
+        parent: IrSimpleFunction, input: IrClass, output: IrType,
+        generate: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter) -> Unit,
+    ): IrExpression {
+        val fn = plugin.irFactory.buildFun {
+            name = Name.special("<anonymous>")
+            returnType = output
+            visibility = DescriptorVisibilities.LOCAL
+            origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
+        }.apply {
+            this.parent = parent
+            val parameter = addValueParameter("input", input.defaultType)
+            body = DeclarationIrBuilder(plugin, symbol).irBlockBody { generate(this@apply, parameter) }
+        }
+        return IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(1).typeWith(input.defaultType, output),
+            fn, IrStatementOrigin.LAMBDA)
+    }
+}

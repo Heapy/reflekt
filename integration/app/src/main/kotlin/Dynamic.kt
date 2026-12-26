@@ -29,6 +29,8 @@ fun indexedReflection() {
     check(greet.annotations.single() is Registered)
     check(greet.call(user, "hello") == "hello Ana")
     check(greet.callBy(mapOf(greet.parameters.first() to user)) == "hi Ana")
+    check(greet.instanceParameter == greet.parameters.first())
+    check(greet.findParameterByName("prefix") == greet.valueParameters.single())
     check(type.declaredMemberFunctions.any { it.name == "hello" })
     val age = type.memberProperties.single { it.name == "age" } as KMutableProperty1<User, Int>
     age.setter.call(user, 8)

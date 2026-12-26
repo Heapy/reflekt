@@ -35,6 +35,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
         context.finderForBuiltins().findClass(ClassId.topLevel(FqName("org.jetbrains.reflekt.$name")))
     ) { "Reflekt runtime missing: $name" }.owner
 
+    private val details = DetailGenerator(context, runtime("Details"), runtime("Arguments"))
     private val provider = runtime("ReflektIndex")
     private val sink = runtime("IndexSink")
     private val register = provider.functions.single { it.name.asString() == "register" }
@@ -100,6 +101,7 @@ private class IndexGenerator(private val context: IrPluginContext) {
                         objectSupplier(type, method)
                     } else irNull(addType.parameters[5].type)
                     arguments[6] = irInt(type.modifiers())
+                    arguments[7] = details.generate(this@irBlockBody, method, type)
                 }
                 if (type.kind == ClassKind.CLASS && type.modality in setOf(Modality.OPEN, Modality.FINAL) &&
                     !type.isInner && !type.isValue && type.typeParameters.isEmpty()) {
