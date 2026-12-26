@@ -1,0 +1,184 @@
+# Reflekt Quality & Reliability
+
+[Milestone](https://github.com/Heapy/reflekt/milestone/2) following [Architecture 2.0](architecture.md). For every supported program, preserve observable Kotlin behavior across optimization settings, compilation histories and valid class-loading orders.
+
+The [verification guide](contributing.md) describes the current checks. The items below describe additional work. Thresholds and CI schedules are proposed targets. Check off an item once its failure mode has been demonstrated, the check runs in CI and a contributor can reproduce a failure locally.
+
+## First five investments
+
+1. [Differential fuzzing](#1-differential-fuzzing) to find semantic differences and reduce them to small programs.
+2. [Stateful incremental testing](#4-stateful-incremental-testing) to expose stale results after edits.
+3. [Operation coverage](#15-operation-coverage) to make missing tests visible on every change.
+4. [Mutation testing](#3-mutation-testing) to verify that the tests detect realistic defects.
+5. [Gradle TestKit](#5-gradle-testkit) to verify build caching, relocation and invalidation.
+
+Build the first three around a shared replay format. Save the source fixture, seed, generator revision, ordered edits, toolchain versions, enabled passes, classpath, expected and actual output, and a single replay command. Keep minimized failures as permanent regression tests.
+
+## P0 · Compiler correctness
+
+### 1. Differential fuzzing
+
+- [ ] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
+- [ ] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
+- [ ] Compare return values, exception types and causes, side effects, evaluation order and invocation counts. Preserve meaningful collection ordering. Normalize only unspecified differences.
+- [ ] Minimize failures by removing declarations, arguments and type complexity while preserving compilation and the same mismatch. Replay the reduced fixture on both supported compiler targets.
+
+| Generated cases | Defects to expose |
+|---|---|
+| Inheritance depth 1–10, interfaces, overrides and overloads | Missing members, wrong declaration or JVM signature |
+| Generic bounds, variance, projections, nullable types and stars | Incorrect substitution or subtype relations |
+| Nested, inner and value classes | Wrong outer receiver, boxing or mangling |
+| Defaults, varargs and explicit nulls | Confusing omission with null, wrong default masks at 31/32/33 and 63/64/65 parameters |
+| Suspend calls, bound references and throwing expressions | Double evaluation, misplaced continuation or lost exception |
+| Visibility, delegated properties and annotations | Access leakage, wrong delegate, retention or use-site target |
+
+Record reference-library discrepancies by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
+
+### 2. Metamorphic testing
+
+Check invariants independently of the reference implementations.
+
+- [ ] For pure functions, positional calls agree with equivalent named calls using all required arguments.
+- [ ] Bound calls agree with unbound calls supplied the same receiver.
+- [ ] Subtyping is reflexive and transitive for supported types. Subtype and supertype checks agree in opposite directions.
+- [ ] Declared members appear in the corresponding complete member collection. Equal callable references have equal hash codes.
+- [ ] Disabling any optional transformation preserves results and evaluation traces. Include throwing receivers and arguments that make ordering observable.
+
+### 3. Mutation testing
+
+- [ ] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
+- [ ] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
+- [ ] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
+
+| Area | Proposed minimum mutation score |
+|---|---:|
+| Core overall | 90% |
+| Type system and argument binding, each | 95% |
+| Resolution | 90% |
+| Compiler transformations | 85% |
+
+Calibrate against a baseline before enforcing these targets. Count uncovered applicable mutants in the denominator.
+
+## P0 · Build correctness
+
+### 4. Stateful incremental testing
+
+- [ ] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
+- [ ] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
+- [ ] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
+- [ ] Compare execution, diagnostics, provider inventory, invokers and normalized bytecode. Retain raw diffs. Ignore only documented, nonsemantic debug attributes. Verify that deleted providers disappear.
+- [ ] Check the incremental compiler report against the expected invalidation set. Reduce a failing edit sequence to the shortest reproducible prefix and remove unrelated edits.
+
+### 5. Gradle TestKit
+
+Use the published fixture artifacts and an isolated Gradle user home. Assert task outcomes and execute the resulting application.
+
+| Scenario | Acceptance check |
+|---|---|
+| Identical build | Eligible tasks are `UP-TO-DATE` |
+| Clean outputs with a warm build cache | Cacheable tasks restore `FROM-CACHE` |
+| Configuration cache | Second run reuses configuration without reported problems |
+| Relocated checkout | Cache hits survive a directory change and generated outputs contain no original checkout path |
+| Parallel, composite and multi-module builds | Same index and discovery results, no duplicate providers or unnecessary consumer recompilation |
+| Offline build after dependency resolution | Successful build without network access |
+| Changed Reflekt settings | Affected tasks rerun and the new mode, selection or pass settings take effect |
+
+- [ ] Exercise every row with a negative control that changes a real task input. Verify the consumer sees the change.
+
+## P0 · Runtime reliability
+
+### 6. Concurrency
+
+- [ ] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
+- [ ] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.
+- [ ] Race access changes on equal but distinct handles. Verify isolation of permissions and document the semantics for a shared handle.
+- [ ] Exercise cyclic initialization, failed lazy initialization, coroutine cancellation and concurrent resumption. Assert bounded completion, documented retry behavior and exactly one terminal outcome. Capture thread dumps on timeout.
+
+### 7. Memory retention
+
+- [ ] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
+- [ ] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
+- [ ] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.
+
+### 8. Failure injection
+
+- [ ] Cover missing and duplicate providers, incompatible formats, partially updated JARs, missing optional types, failed registration, throwing static initializers and recursive resolution.
+- [ ] For each fixture specify which failures are knowable at compile time. Assert the corresponding HYBRID, STRICT and REPORT decisions separately from runtime behavior.
+- [ ] Verify unrelated declarations remain usable where isolation is promised. Preserve the original failure cause and prevent publication of partial entries.
+
+## P1 · Generated code
+
+### 9. Structural bytecode verification
+
+- [ ] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
+- [ ] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
+- [ ] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
+- [ ] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
+
+### 10. IR and bytecode golden tests
+
+- [ ] For representative transformations keep the source, normalized IR fragment, bytecode assertions and expected coverage decision together.
+- [ ] Assert semantic properties such as one receiver evaluation, direct invocation and absence of runtime filtering. Normalize compiler-generated names and offsets. Keep version-specific expectations small and reviewed.
+
+## P1 · Real consumers and compatibility
+
+### 11. Ecosystem fixtures
+
+- [ ] Exercise Ktor routing, a DI container, a JSON serializer, an event bus and RPC handlers. Assert externally visible behavior including errors, defaults and suspension.
+- [ ] Include mixed Java/Kotlin projects, plugin-based applications with isolated loaders and precompiled third-party libraries. Distinguish code compiled with Reflekt from calls inside unchanged dependencies.
+- [ ] Extend the [closed application checks](../.github/workflows/closed.yml) with representative application paths after Android shrinking and GraalVM native compilation.
+
+### 12. Compatibility matrix
+
+- [ ] Keep both supported DevKit targets on every PR. Add a non-blocking Kotlin EAP lane for early warnings.
+- [ ] Cover supported combinations of JDK 17, 21 and 25, HotSpot, OpenJ9 and GraalVM, Linux, macOS and Windows, x86-64 and ARM64.
+- [ ] Exercise minimum and current supported Gradle and Android versions. Include clean, incremental and cached builds.
+- [ ] Use pairwise coverage for routine runs. Pin and record exact versions. Identify untested combinations explicitly.
+
+## P1 · Performance and architecture
+
+### 13. Performance regressions
+
+- [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
+- [ ] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
+- [ ] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
+- [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change.
+
+### 14. Architecture checks
+
+- [ ] Extend [module boundaries](../gradle/architecture.gradle.kts) with package cycle detection and negative fixtures that prove forbidden dependencies fail.
+- [ ] Verify recognition cannot emit IR, analysis does not mutate source IR, diagnostics consume resolution decisions and optimizations preserve eligibility.
+- [ ] Keep argument binding in core. Check that Full and Lite use the same invocation semantics.
+- [ ] Require each optional pass to have a disabled control. Require an explicit index format compatibility decision for every generated ABI change.
+
+### 15. Operation coverage
+
+- [ ] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
+- [ ] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
+- [ ] Fail a PR when a newly supported operation lacks required cases, a linked test disappears or an unsupported operation loses its diagnostic checks.
+- [ ] Use `KCallable.contextParameters` as the first end-to-end example. Verify that recognition, lowering, diagnostics and the generated capability table agree.
+
+## P2 · Release verification
+
+### 16. Published artifacts
+
+- [ ] Build twice from independent checkout paths with fixed toolchains. Compare artifact hashes and report differing ZIP entries.
+- [ ] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
+- [ ] Compile documentation examples and validate site links. Exercise index format upgrades and mismatched versions, including the documented rebuild procedure.
+
+## Proposed CI lanes
+
+Run independent PR lanes in parallel. Keep expensive exploratory work outside the PR critical path. Promote minimized regressions into the fast suite.
+
+| Lane | Trigger | Target duration |
+|---|---|---:|
+| Fast verification | PR | ≤ 5 min |
+| Full and Lite differential | PR | ≤ 15 min |
+| Architecture and operation coverage | PR | ≤ 5 min |
+| Incremental matrix | PR | ≤ 15 min |
+| Mutation testing | Nightly | ≤ 60 min |
+| Differential fuzzing and random edits | Nightly | 1–3 h |
+| Memory and concurrency | Nightly | ≤ 60 min |
+| Platform compatibility | Nightly | ≤ 90 min |
+| Performance budgets | On demand and before release | 1–3 h |
+| Release verification | Before release | ≤ 30 min |
