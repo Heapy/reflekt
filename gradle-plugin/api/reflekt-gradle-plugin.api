@@ -16,6 +16,7 @@ public abstract class io/heapy/reflekt/IndexTask : org/gradle/api/DefaultTask {
 }
 
 public final class io/heapy/reflekt/Optimization : java/lang/Enum {
+	public static final field COMPACT_METADATA Lio/heapy/reflekt/Optimization;
 	public static final field CONSTANT_FOLDING Lio/heapy/reflekt/Optimization;
 	public static final field DIRECT_INVOCATION Lio/heapy/reflekt/Optimization;
 	public static final field MEMBER_LOOKUP_FUSION Lio/heapy/reflekt/Optimization;

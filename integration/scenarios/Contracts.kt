@@ -11,6 +11,36 @@ import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.staticFunctions
 import kotlin.reflect.full.staticProperties
 
+class Basic(val number: Int) {
+    fun plus(delta: Int = 7) = number + delta
+    fun self() = this
+    val isReady get() = number > 0
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun checkPlainClass(type: KClass<Basic>) {
+    val constructor = type.constructors.single()
+    val value = constructor.call(10)
+    val method = type.members.single { it.name == "plus" }
+    val property = type.memberProperties.single { it.name == "number" }
+    val ready = type.memberProperties.single { it.name == "isReady" }
+    val typed = method as (Basic, Int) -> Int
+    println("case simpleHandles " + listOf(
+        constructor == ::Basic, ::Basic == constructor, method == Basic::plus, Basic::plus == method,
+        property == Basic::number, Basic::number == property, ready == Basic::isReady,
+        method.callBy(mapOf(method.parameters.first() to value)), typed(value, 6), property.get(value),
+        ready.get(value), type.members.single { it.name == "self" }.call(value) === value,
+    ))
+    val inherited = type.members.filter { it.name in listOf("equals", "hashCode", "toString") }.sortedBy { it.name }
+    println("case simpleFacts " + listOf(
+        type.annotations.size, type.nestedClasses.size, type.typeParameters.size, type.sealedSubclasses.size,
+        type.supertypes.map { (it.classifier as KClass<*>).qualifiedName },
+        inherited.map { fn -> listOf(fn.name, fn.isOpen, fn.parameters.map { listOf(it.kind, it.name,
+            (it.type.classifier as KClass<*>).qualifiedName, it.type.isMarkedNullable) }) },
+        inherited.first { it.name == "equals" }.call(value, null),
+    ))
+}
+
 enum class Shade { LIGHT, DARK }
 
 class Contract(val id: Int) {
@@ -25,6 +55,7 @@ class Contract(val id: Int) {
 
 /** Reflective selection must finish before call arguments are evaluated. */
 fun compareContracts(source: KClass<Contract>) {
+    checkPlainClass(Basic::class)
     fun statics(owner: KClass<*>) =
         owner.staticFunctions.map { it.name }.sorted() to owner.staticProperties.map { it.name }.sorted()
     println("case statics " + listOf(statics(source), statics(Shade::class)))

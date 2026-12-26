@@ -6,4 +6,5 @@ public enum class Optimization {
     MEMBER_LOOKUP_FUSION,
     DIRECT_INVOCATION,
     QUERY_SPECIALIZATION,
+    COMPACT_METADATA,
 }

@@ -21,6 +21,8 @@ else
     grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/oracle.log"
 fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
+grep -q '^case simpleFacts ' "$folder/oracle.txt"
+grep -q '^case simpleHandles ' "$folder/oracle.txt"
 grep -q '^case evaluation ' "$folder/oracle.txt"
 javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then

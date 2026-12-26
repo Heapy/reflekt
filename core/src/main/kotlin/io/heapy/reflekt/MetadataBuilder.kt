@@ -41,6 +41,22 @@ class MetadataBuilder internal constructor() {
     internal var completeness = Completeness()
         private set
 
+    /** Equivalent to the individual stores for a non-generic class extending only Any. */
+    public fun plainClass(type: KClass<*>): Unit {
+        annotations(emptyList())
+        typeParameters(emptyList())
+        starProjectedType(Reflection.typeOf(type.java))
+        val root = listOf(typeOf<Any>())
+        supertypes(root)
+        allSupertypes(root)
+        val classes = listOf(Any::class)
+        superclasses(classes)
+        allSuperclasses(classes)
+        nestedClasses(emptyList())
+        sealedSubclasses(emptyList())
+        companionObject(null)
+    }
+
     fun annotations(value: List<Annotation>) { annotations = value }
     fun superclasses(value: List<KClass<*>>) { superclasses = value }
     fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
@@ -125,6 +141,20 @@ class MetadataBuilder internal constructor() {
         add(reference, signature, flags, annotations) { args ->
             invoke.startCoroutineUninterceptedOrReturn(args, args.last() as Continuation<Any?>)
         }
+    }
+
+    public fun addAnyMethod(owner: KClass<*>, name: String, flags: Int): Unit {
+        val receiver = KTypeProjection.invariant(Reflection.typeOf(owner.java))
+        val signature = when (name) {
+            "equals" -> Reflection.typeOf(Function2::class.java, receiver,
+                KTypeProjection.invariant(typeOf<Any?>()), KTypeProjection.invariant(typeOf<Boolean>()))
+            "hashCode" -> Reflection.typeOf(Function1::class.java, receiver, KTypeProjection.invariant(typeOf<Int>()))
+            "toString" -> Reflection.typeOf(Function1::class.java, receiver, KTypeProjection.invariant(typeOf<String>()))
+            else -> error("Unknown Any method $name")
+        }
+        inherited(name, signature, flags)
+        parameter(null, ParameterModifiers.INSTANCE, emptyList())
+        if (name == "equals") parameter("other", ParameterModifiers.VALUE, emptyList())
     }
 
     fun addInheritedMethod(name: String, signature: KType, flags: Int) = inherited(name, signature, flags)

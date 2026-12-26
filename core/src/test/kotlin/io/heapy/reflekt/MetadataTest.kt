@@ -8,6 +8,25 @@ class MetadataTest {
         fun add(number: Int = 2) = value + number
     }
 
+    @Test fun compactMetadataHasTheSameTypesAndParametersAsTheExpandedForm() {
+        val data = buildMetadata {
+            plainClass(Model::class)
+            addAnyMethod(Model::class, "equals", FunctionModifiers.OPEN or FunctionModifiers.OPERATOR)
+            addAnyMethod(Model::class, "hashCode", FunctionModifiers.OPEN)
+            addAnyMethod(Model::class, "toString", FunctionModifiers.OPEN)
+        }
+        assertEquals(typeOf<Model>(), data.starProjectedType)
+        assertEquals(listOf(typeOf<Any>()), data.allSupertypes)
+        assertEquals(listOf(Any::class), data.superclasses)
+        val methods = data.functions.values.associateBy { it.name }
+        assertEquals(typeOf<(Model, Any?) -> Boolean>(), methods.getValue("equals").signature)
+        assertEquals(typeOf<(Model) -> Int>(), methods.getValue("hashCode").signature)
+        assertEquals(typeOf<(Model) -> String>(), methods.getValue("toString").signature)
+        val parameters = methods.getValue("equals").parameters
+        assertEquals(listOf(null, "other"), parameters.map { it.name })
+        assertEquals(listOf(KParameter.Kind.INSTANCE, KParameter.Kind.VALUE), parameters.map { it.kind })
+    }
+
     @Test fun everyStoredFieldHasASingleRegistrationMethod() {
         val register = MetadataBuilder::class.java.declaredMethods.groupBy { it.name }
         for (operation in ClassOperation.fields) {

@@ -1,5 +1,8 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.Optimization
+import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
+import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.enumValue
 import kotlin.reflect.KVariance
@@ -22,7 +25,9 @@ internal class MetadataGenerator(
     private val plugin: IrPluginContext,
     private val details: IrClass,
     private val symbols: CompilerSymbols,
+    disabled: Set<Optimization>,
 ) {
+    private val compact = Optimization.COMPACT_METADATA !in disabled
     private val builtins = plugin.irBuiltIns
     private val members = MemberGenerator(plugin, symbols)
     private fun IrClass.method(name: String) = symbols.method(this, name)
@@ -83,7 +88,12 @@ internal class MetadataGenerator(
         builder.lambda(plugin, parent, details.defaultType, builtins.unitType) { initializer, sink ->
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
-            for (operation in ClassOperation.fields) {
+            if (compact && owner.hasPlainClassFacts(plugin)) {
+                +irCall(details.method("plainClass")).apply {
+                    arguments[0] = irGet(sink)
+                    arguments[1] = ownerToken(owner)
+                }
+            } else for (operation in ClassOperation.fields) {
                 val value = if (operation == ClassOperation.SEALED_SUBCLASSES && owner.modality != Modality.SEALED)
                     emptyListExpression()
                 else members.lower(this, initializer, owner, null, operation, generic?.let { it::token })
@@ -200,6 +210,10 @@ internal class MetadataGenerator(
         }
     }
 
+    private fun IrBuilderWithScope.ownerToken(owner: IrClass) = IrClassReferenceImpl(
+        startOffset, endOffset, builtins.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType,
+    )
+
     private fun IrBuilderWithScope.emptyListExpression() = irCall(symbols.emptyList, builtins.listClass.typeWith(builtins.anyType)).apply {
         typeArguments[0] = builtins.anyType
     }
@@ -215,6 +229,15 @@ internal class MetadataGenerator(
         val inheritedAny = target is IrSimpleFunction && target.isFakeOverride &&
             target.overriddenSymbols.singleOrNull()?.owner?.parentClassOrNull?.symbol == builtins.anyClass &&
             target.name.asString() in setOf("equals", "hashCode", "toString") && target.annotations.isEmpty()
+        if (compact && inheritedAny && generic == null && !target.parentAsClass.isInner && target.hasStandardAnyParameters()) {
+            +irCall(details.method("addAnyMethod")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = ownerToken(target.parentAsClass)
+                arguments[2] = irString(target.name.asString())
+                arguments[3] = irInt(flags)
+            }
+            return true
+        }
         val reference = when {
             inheritedAny || inheritedEnum -> null
             property == null -> callable(plugin, parent, target)
