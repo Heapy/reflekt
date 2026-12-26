@@ -4,6 +4,10 @@ plugins {
 }
 pluginDevKit { compilerPlugin(project(":compiler")) }
 gradlePlugin {
+    plugins.create("portable") {
+        id = "org.jetbrains.reflekt.portable"
+        implementationClass = "org.jetbrains.reflekt.PortablePlugin"
+    }
     plugins.create("reflekt") {
         id = "org.jetbrains.reflekt"
         implementationClass = "org.jetbrains.reflekt.ReflektPlugin"
