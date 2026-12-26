@@ -66,14 +66,15 @@ def index_entries(archive):
         ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE))]
 
 
-def endpoints(project, count=32, annotated=False):
+def endpoints(project, count=32, annotated=False, pair=False):
     folder = project / "api-benchmarks/src/dispatch/kotlin/perf"
     values = []
     for i in range(count):
         (folder / f"Handler{i}.kt").write_text(
             "package perf\n\n" + ("@Service " if annotated else "") +
             f"class Handler{i}(val number: Int) : Endpoint {{\n"
-            "    fun plus(delta: Int = 7) = number + delta\n"
+            "    fun plus(delta: Int = 7) = number + delta\n" +
+            ("    fun combine(a: Int, b: Int) = number + a - b\n" if pair else "") +
             "    override fun handle(input: Int) = plus(input)\n}\n"
         )
         values.append(f"Handler{i}({1000 + i})")
@@ -112,6 +113,8 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
         workload.append("perf.DiscoveryKt")
     if matrix == "passes":
         workload.append("perf.LiteralsKt")
+    if matrix == "receivers":
+        workload.append("perf.PairRoute")
     bytecode = subprocess.check_output(
         ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", *workload],
         text=True,
@@ -135,6 +138,10 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT):
         valid &= "KCallable.getReturnType:" in bytecode
         if engine == "reflekt":
             valid &= "indexedAnnotations:" in bytecode
+    if matrix == "receivers" and engine == "reflekt":
+        pair = bytecode.partition("class perf.PairRoute")[2]
+        valid &= "indexedCallable:" in pair and "indexedSingleMember:" in pair
+        subprocess.run([*JAVA, "-cp", classpath, "perf.PairRouteKt"], check=True)
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)

@@ -34,8 +34,9 @@ def arities(project):
 
 
 def expected(suite, engine):
-    if suite == "receivers":
-        return {(f"Receivers.{op}", n) for n in RECEIVERS for op in ("invoke", "direct", "findAndInvoke")}
+    if suite in ("receivers", "cache"):
+        operations = ("invokePair",) if suite == "cache" else ("invoke", "direct", "findAndInvoke", "invokePair")
+        return {(f"Receivers.{op}", n) for n in RECEIVERS for op in operations}
     if suite == "discovery":
         return {("Discovery.implementations", None), ("Discovery.annotated", None)}
     cases = {("ArgumentCount.invoke", n) for n in range(11)}
@@ -101,7 +102,7 @@ def summary(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["all", *SUITES], default="all")
+    parser.add_argument("--suite", choices=["all", "cache", *SUITES], default="all")
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     parser.add_argument("--engines", nargs="+", choices=ENGINES, default=ENGINES)
     parser.add_argument("--threads", nargs="+", type=int, choices=[1, 4, 16], default=[1, 4, 16])
@@ -115,16 +116,17 @@ def main():
     for suite in suites:
         directory = OUTPUT / suite
         directory.mkdir(parents=True, exist_ok=True)
+        matrix = "receivers" if suite == "cache" else suite
         with consumer("matrix-") as project:
             if suite == "calls":
                 arities(project)
             else:
-                endpoints(project, max(RECEIVERS), annotated=suite == "discovery")
+                endpoints(project, max(RECEIVERS), annotated=suite == "discovery", pair=matrix == "receivers")
             engines = ("reflekt",) if suite == "discovery" else args.engines
             for engine in engines:
-                cp, size = prepare_api(project, engine, suite != "calls", suite, directory)
+                cp, size = prepare_api(project, engine, suite != "calls", matrix, directory)
                 report["artifacts"][f"{suite}-{engine}"] = size
-                for threads in args.threads if suite == "receivers" else [1]:
+                for threads in args.threads if matrix == "receivers" else [1]:
                     report["results"].extend(jmh(cp, suite, engine, threads, args.profile, directory))
                     verify_inputs(report)
                     (OUTPUT / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False))

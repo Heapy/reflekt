@@ -9,7 +9,10 @@ class MatrixTest(unittest.TestCase):
             calls = expected("calls", engine)
             self.assertEqual(set(range(11)), {n for op, n in calls if op == "ArgumentCount.invoke"})
             self.assertEqual(engine in ("full", "reflekt"), ("AnnotationSearch.find", None) in calls)
-            self.assertEqual(12, len(expected("receivers", engine)))
+            cache = {("Receivers.invokePair", n) for n in (1, 32, 256, 1024)}
+            self.assertEqual(cache, expected("cache", engine))
+            self.assertTrue(cache.issubset(expected("receivers", engine)))
+            self.assertEqual(16, len(expected("receivers", engine)))
 
     def test_detects_partial_duplicate_and_inconsistent_results(self):
         raw = [

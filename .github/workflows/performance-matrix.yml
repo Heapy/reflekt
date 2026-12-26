@@ -10,7 +10,7 @@ on:
       suite:
         type: choice
         description: Select the JMH matrix or large Kotlin builds
-        options: [matrix, receivers, calls, discovery, large, passes]
+        options: [matrix, receivers, cache, calls, discovery, large, passes]
         default: matrix
 
 permissions:
