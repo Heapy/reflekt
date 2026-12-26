@@ -112,6 +112,7 @@ public final class io/heapy/reflekt/IndexKt {
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
 	public static final fun getLookup ()Lio/heapy/reflekt/index/Lookup;
 	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
+	public static final fun indexedFacade (Ljava/lang/Class;)Ljava/util/List;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/ReflektIndex;)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
 }
@@ -192,7 +193,6 @@ public final class io/heapy/reflekt/access/AccessPolicyKt {
 public final class io/heapy/reflekt/index/Catalog {
 	public final fun getAnnotated ()Ljava/util/Map;
 	public final fun getDeclarations ()Ljava/util/List;
-	public final fun getFacades ()Ljava/util/Map;
 	public final fun getFunctions ()Ljava/util/List;
 	public final fun getPackages ()Ljava/util/Map;
 	public final fun getSubtypes ()Lio/heapy/reflekt/index/Hierarchy;

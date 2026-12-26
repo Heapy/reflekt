@@ -5,7 +5,6 @@ package io.heapy.reflekt
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.lite.*
 import kotlin.jvm.internal.CallableReference
-import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass
@@ -33,7 +32,7 @@ fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.
 fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
     val owner = method.declaringClass
     if (java.lang.reflect.Modifier.isStatic(method.modifiers)) {
-        if (Reflection.getOrCreateKotlinPackage(owner) !in catalog.facades) return method.originalFunction
+        if (indexedFacade(owner) == null) return method.originalFunction
         return litePackage(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
             ?: method.originalFunction
     }

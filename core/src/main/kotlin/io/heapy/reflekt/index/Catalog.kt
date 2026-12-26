@@ -10,7 +10,7 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     val types: Map<KClass<*>, TypeEntry>
     internal val names: Map<String, KClass<*>>
     val functions: List<FunctionEntry>
-    val facades: Map<KDeclarationContainer, List<KFunction<*>>>
+    internal val facades: Map<KDeclarationContainer, List<KFunction<*>>>
     val declarations: List<KFunction<*>>
     internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 

@@ -59,6 +59,11 @@ suspend fun main() {
     public.members.single { visited++; it.name == "number" }
     check(visited == public.members.size)
     val greet = public.members.single { it.name == "greet" }
+    val sameMethod = public.members.single { it.name == "greet" }
+    greet.isAccessible = true
+    println("lite publicAccess " + listOf(greet.isAccessible, sameMethod.isAccessible, greet == sameMethod))
+    greet.isAccessible = false
+    check(!greet.isAccessible)
     val (receiver, who) = greet.parameters
     val args = mapOf(who to null, receiver to instance)
     check(greet.callBy(mapOf(receiver to instance)) == "guest")

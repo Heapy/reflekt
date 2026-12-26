@@ -4,9 +4,10 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.TypeEntry
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
+import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
-/** One contributor per compiled Kotlin file. The compiler emits direct references. */
+/** Contributors are owned by their compiled Kotlin file. The compiler emits direct references. */
 @ReflektIndexMetadata(IndexFormat.VERSION)
 interface ReflektIndex {
     fun formatVersion(): Int
@@ -48,6 +49,10 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
     return Registry.of(source).lookup.entry(type)
 }
+
+/** File facades belong to their defining loader even when the thread has a different context loader. */
+public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
+    Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

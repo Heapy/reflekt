@@ -6,6 +6,8 @@ plugins {
 dependencies {
     implementation(project(":lib"))
     implementation(project(":foreign"))
+    testImplementation("io.heapy.reflekt:reflekt-lite:2.0.0-SNAPSHOT")
+    testRuntimeOnly(kotlin("metadata-jvm"))
 }
 application { mainClass = "demo.MainKt" }
 

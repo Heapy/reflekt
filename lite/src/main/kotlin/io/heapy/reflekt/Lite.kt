@@ -3,8 +3,6 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.lite.*
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass
@@ -17,18 +15,19 @@ import kotlinx.reflect.lite.jvm.companionObject as originalCompanion
 import kotlinx.reflect.lite.jvm.kotlin as originalClass
 import kotlinx.reflect.lite.jvm.kotlinPackage as originalPackage
 
-private val classes = ConcurrentHashMap<Class<*>, IndexedClass<*>>()
-
-fun <T : Any> liteClass(type: Class<T>): LiteClass<T> {
-    classes[type]?.let { return it as LiteClass<T> }
-    val source = type.kotlin
-    val entry = indexedEntry(source) ?: return type.originalClass
-    val result = IndexedClass(source, entry)
-    return classes.putIfAbsent(type, result) as? LiteClass<T> ?: result
+// The adapter points back to the class. Store it on that class so unloading a plugin frees both.
+private object Adapters : ClassValue<IndexedClass<*>?>() {
+    override fun computeValue(type: Class<*>): IndexedClass<*>? {
+        val source = type.kotlin
+        return indexedEntry(source)?.let { IndexedClass(source, it) }
+    }
 }
 
+fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
+    Adapters.get(type) as? LiteClass<T> ?: type.originalClass
+
 fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
-    val functions = catalog.facades[Reflection.getOrCreateKotlinPackage(type)] ?: return type.originalPackage
+    val functions = indexedFacade(type) ?: return type.originalPackage
     return object : LitePackage<T> {
         override val members get() = functions.map { FunctionAdapter(it, type) }
     }

@@ -6,6 +6,8 @@ import java.net.URL
 import java.net.URLClassLoader
 import kotlin.reflect.KClass
 import kotlin.reflect.full.primaryConstructor
+import kotlinx.reflect.lite.jvm.kotlin as asLite
+import kotlinx.reflect.lite.jvm.kotlinPackage
 
 private const val NAME = "minimal.Item"
 
@@ -16,6 +18,13 @@ private fun verify(type: KClass<*>) {
     check(method.call(item, 3) == 10)
     val equality = type.members.single { it.name == "equals" }
     check(equality.call(item, item) == true)
+    val lite = type.java.asLite
+    check(lite.javaClass.name.startsWith("io.heapy.reflekt."))
+    check(lite.members.single { it.name == "add" }.call(item, 5) == 12)
+    val file = type.java.classLoader.loadClass("minimal.SharedKt")
+    val facade = file.kotlinPackage
+    check(facade.javaClass.name.startsWith("io.heapy.reflekt."))
+    check(facade.members.single().call(3) == 4)
 }
 
 private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
