@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.Catalog
+import io.heapy.reflekt.index.FunctionEntry
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.test.*
@@ -12,10 +14,12 @@ class ReflectionTest {
     }
 
     @Test fun constructorAndMemberMetadataLoadIndependentlyOnce() {
-        val index = Catalog(emptyList())
         val loaded = mutableListOf<String>()
-        index.addType(User::class, "", "", null, ClassModifiers.CONCRETE,
-            constructors = { loaded += "constructors" }, details = { loaded += "members" })
+        val index = Catalog {
+            addType(User::class, "", "", null, ClassModifiers.CONCRETE,
+                constructors = { loaded += "constructors" }, details = { loaded += "members" })
+            addType(Ambiguous::class, "", "", null, ClassModifiers.CONCRETE, constructors = null, details = {})
+        }
         val user = index.types.getValue(User::class)
         assertTrue(loaded.isEmpty())
         assertSame(user.constructorDetails, user.constructorDetails)
@@ -23,7 +27,6 @@ class ReflectionTest {
         assertSame(user.details, user.details)
         assertEquals(listOf("constructors", "members"), loaded)
 
-        index.addType(Ambiguous::class, "", "", null, ClassModifiers.CONCRETE, constructors = null, details = {})
         val shared = index.types.getValue(Ambiguous::class)
         assertSame(shared.details, shared.constructorDetails)
     }

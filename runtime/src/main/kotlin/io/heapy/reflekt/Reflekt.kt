@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 

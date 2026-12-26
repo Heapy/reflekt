@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.access.grant
 import io.heapy.reflekt.resolution.*
 import java.util.concurrent.CountDownLatch

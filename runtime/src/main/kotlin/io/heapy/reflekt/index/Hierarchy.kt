@@ -1,6 +1,5 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.TypeEntry
 import io.heapy.reflekt.indexedIsSubclassOf
 import kotlin.reflect.KClass
 

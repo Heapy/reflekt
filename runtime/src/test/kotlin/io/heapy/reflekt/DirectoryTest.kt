@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.contract.IndexFormat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -70,5 +72,56 @@ class DirectoryTest {
         val index = Lookup(listOf(directory.provider(0)))
         assertSame(index.entry(Aa::class), index.all.types.getValue(Aa::class))
         assertEquals(listOf(0), reads)
+    }
+
+    @Test fun anUnknownNameDoesNotAcquireThePublicationMonitor() {
+        lateinit var index: Lookup
+        val directory = object : ReflektDirectory(0) {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun file(name: String): Int {
+                assertFalse(Thread.holdsLock(index))
+                return -1
+            }
+            override fun provider(index: Int): ReflektIndex = error("No matching provider")
+        }
+        index = Lookup(listOf(directory))
+        assertNull(index.entry(String::class))
+        assertNull(index.find("does.not.Exist"))
+    }
+
+    @Test fun aRetainedSinkCannotMutateAPublishedCatalog() {
+        lateinit var captured: IndexSink
+        val provider = object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                captured = sink
+                sink.addType(Aa::class, "tag", "", null, 0, null) {}
+            }
+        }
+        val catalog = Lookup(listOf(provider)).all
+        captured.addType(BB::class, "tag", "", null, 0, null) {}
+        assertEquals(setOf<kotlin.reflect.KClass<*>>(Aa::class), catalog.types.keys.toSet())
+        assertEquals(listOf<kotlin.reflect.KClass<*>>(Aa::class), catalog.annotated["tag"]?.toList())
+        assertFails { (catalog.types as MutableMap<*, *>).clear() }
+        assertFails { (catalog.annotated["tag"] as MutableList<*>).clear() }
+    }
+
+    @Test fun loadingAnAdjacentNameDoesNotShadowALaterProvider() {
+        fun file(types: List<kotlin.reflect.KClass<*>>, bits: Int) = object : ReflektDirectory(1) {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun file(name: String) = if (types.any { it.qualifiedName == name }) 0 else -1
+            override fun provider(index: Int) = object : ReflektIndex {
+                override fun formatVersion() = IndexFormat.VERSION
+                override fun register(sink: IndexSink) {
+                    for (type in types) sink.addType(type, "", "", null, bits, null) {}
+                }
+            }
+        }
+        val index = Lookup(listOf(file(models, 0), file(listOf(BB::class), ClassModifiers.FINAL)))
+        assertNotNull(index.entry(Aa::class))
+        val winner = assertNotNull(index.entry(BB::class))
+        assertTrue(winner.has(ClassModifiers.FINAL))
+        assertSame(winner, index.all.types[BB::class])
+        assertEquals(models, index.all.packages.getValue(Aa::class.java.packageName))
     }
 }

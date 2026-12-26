@@ -1,10 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
-import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.index.Hierarchy
-import io.heapy.reflekt.resolution.ConstructorResolver
-import io.heapy.reflekt.resolution.MemberResolver
+import io.heapy.reflekt.index.Lookup
 import java.util.ServiceLoader
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -38,84 +35,6 @@ interface IndexSink {
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
-internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
-    val types = linkedMapOf<KClass<*>, TypeEntry>()
-    val names = mutableMapOf<String, KClass<*>>()
-    val packages = mutableMapOf<String, MutableList<KClass<*>>>()
-    val annotated = mutableMapOf<String, MutableList<KClass<*>>>()
-    val subtypes by lazy { Hierarchy(types.values) }
-    val functions = mutableListOf<FunctionEntry>()
-    val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
-    val declarations = mutableListOf<KFunction<*>>()
-    val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
-
-    init {
-        providers.forEach { it.validateFormat(); it.register(this) }
-    }
-
-    override fun addType(
-        type: KClass<*>, annotations: String, ancestors: String, instance: (() -> Any)?,
-        modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
-    ) {
-        add(TypeEntry(type, annotations.lines().filter(String::isNotEmpty), ancestors.lines(),
-            instance, ClassModifiers(modifiers), constructors, details))
-    }
-
-    private fun add(entry: TypeEntry) {
-        val type = entry.type
-        types[type] = entry
-        type.qualifiedName?.let { names[it] = type }
-        packages.getOrPut(type.java.packageName, ::mutableListOf).add(type)
-        for (annotation in entry.annotations.distinct()) annotated.getOrPut(annotation, ::mutableListOf).add(type)
-    }
-
-    fun include(file: Catalog) {
-        file.types.values.forEach(::add)
-        functions += file.functions
-        declarations += file.declarations
-        for ((key, members) in file.facades) facades.getOrPut(key, ::mutableListOf).addAll(members)
-        for ((key, members) in file.topLevel) topLevel.getOrPut(key, ::mutableMapOf).putAll(members)
-    }
-
-    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean) {
-        registerTopLevel(function, details)
-        if (completeFacade && function is kotlin.jvm.internal.CallableReference) {
-            facades.getOrPut(function.owner, ::mutableListOf).add(function)
-        }
-        declarations += function
-        if (typed) functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
-    }
-
-    override fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit) = registerTopLevel(property, details)
-
-    private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
-        if (reference is kotlin.jvm.internal.CallableReference) {
-            topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { buildMetadata(details) }
-        }
-    }
-}
-
-internal class TypeEntry(
-    val type: KClass<*>,
-    val annotations: List<String>,
-    val ancestors: List<String>,
-    val instance: (() -> Any)?,
-    val modifiers: ClassModifiers,
-    constructors: ((MetadataBuilder) -> Unit)?,
-    initialize: (MetadataBuilder) -> Unit,
-) {
-    // Generic constructors share their owner's type parameters with the other declarations.
-    val members by lazy { MemberResolver(buildMetadata(initialize)) }
-    val constructors by lazy { ConstructorResolver(if (constructors == null) details else buildMetadata(constructors)) }
-    val constructorDetails get() = constructors.metadata
-    val details get() = members.metadata
-    fun has(flag: Int) = modifiers.has(flag)
-}
-
-internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {
-    fun matches(expected: KType) = signature.matchesSignature(expected)
-}
-
 internal fun KType.matchesSignature(expected: KType): Boolean {
     if (this == expected) return true
     val actual = arguments
@@ -140,7 +59,7 @@ private fun KType.fits(expected: KType): Boolean {
 private object Registry {
     var providers: List<ReflektIndex>? = null
     val current = lazy(this) {
-        Lookup(providers ?: ServiceLoader.load(ReflektIndex::class.java, Reflekt::class.java.classLoader).toList())
+        Lookup(providers ?: ServiceLoader.load(ReflektIndex::class.java, ReflektIndex::class.java.classLoader).toList())
     }
 }
 

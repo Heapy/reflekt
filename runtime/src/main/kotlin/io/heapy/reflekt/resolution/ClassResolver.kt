@@ -3,7 +3,7 @@ package io.heapy.reflekt.resolution
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.ClassModifiers
 import io.heapy.reflekt.MemberKind
-import io.heapy.reflekt.TypeEntry
+import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.lookup
 import kotlin.reflect.KVisibility
 

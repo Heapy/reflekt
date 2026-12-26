@@ -2,6 +2,7 @@
 
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.access.*
 import io.heapy.reflekt.resolution.uniqueNames
 import io.heapy.reflekt.invocation.IndexedInvoker
