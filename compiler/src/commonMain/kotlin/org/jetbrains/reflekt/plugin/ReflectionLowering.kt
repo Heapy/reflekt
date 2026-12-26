@@ -1,0 +1,151 @@
+package org.jetbrains.reflekt.plugin
+
+import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
+import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
+import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.messageCollector
+import org.jetbrains.kotlin.config.lookupTracker
+import org.jetbrains.kotlin.incremental.components.Position
+import org.jetbrains.kotlin.incremental.components.ScopeKind
+import org.jetbrains.kotlin.resolve.sam.SAM_LOOKUP_NAME
+import org.jetbrains.kotlin.descriptors.*
+import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
+import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
+import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
+
+private const val DSL = "org.jetbrains.reflekt.Reflekt"
+
+/** Restrict folding to literal receivers. Never drop a computation that produced a KClass. */
+internal class ReflectionLowering(
+    private val context: IrPluginContext,
+    private val configuration: CompilerConfiguration,
+) : IrElementTransformerVoidWithContext() {
+    private val members = Members(context)
+    private val rewriteStandard = configuration.get(rewriteReflection, true)
+
+    override fun visitCall(expression: IrCall): IrExpression {
+        super.visitCall(expression)
+        val receiver = expression.arguments.firstOrNull()
+        if (receiver !is IrClassReference && receiver !is IrGetObjectValue) return expression
+        val callee = expression.symbol.owner
+        val name = callee.fqNameWhenAvailable?.asString() ?: return expression
+        val literal = expression.arguments.firstOrNull() as? IrClassReference
+        val dsl = name.startsWith("$DSL.") && expression.arguments.firstOrNull() is IrGetObjectValue
+        if (!dsl && (literal == null || !rewriteStandard)) return expression
+        val symbol = if (dsl) expression.typeArguments.firstOrNull()?.classOrNull
+            else literal?.symbol as? IrClassSymbol
+        val type = symbol?.owner ?: return expression
+        if (type.isFromJava() || type.fqNameWhenAvailable == null || type.isLocal ||
+            type.fqNameWhenAvailable!!.asString().startsWith("kotlin.")) return expression
+        val builder = DeclarationIrBuilder(context, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
+        val property = callee.correspondingPropertySymbol?.owner
+        val operation = when {
+            name == "$DSL.constructors" -> "constructors"
+            name == "$DSL.properties" -> "memberProperties"
+            name == "$DSL.methods" -> "memberFunctions"
+            name.startsWith("kotlin.reflect.full.") || name.startsWith("kotlin.reflect.KClass.") ->
+                property?.name?.asString()
+            else -> null
+        }
+        val result = with(builder) {
+            when {
+                name == "$DSL.classOf" -> IrClassReferenceImpl(startOffset, endOffset, expression.type, symbol, type.symbol.starProjectedType)
+                name == "$DSL.createInstance" && expression.arguments.size == 1 ->
+                    instantiate(type, expression, strict = true)
+                name == "kotlin.reflect.full.createInstance" && literal != null ->
+                    instantiate(type, expression, strict = false)
+                name == "$DSL.constructor" && type.typeParameters.isEmpty() ->
+                    factory(type, expression)
+                name == "kotlin.reflect.KClass.isInstance" -> irIs(expression.arguments[1]!!, symbol.starProjectedType)
+                name == "kotlin.reflect.full.safeCast" -> typeOperator(
+                    expression.type, expression.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType
+                )
+                name == "kotlin.reflect.full.isSubclassOf" || name == "kotlin.reflect.full.isSuperclassOf" -> {
+                    val other = (expression.arguments[1] as? IrClassReference)?.symbol as? IrClassSymbol ?: return expression
+                    this@ReflectionLowering.context.recordLookup(other.owner, currentFile)
+                    irBoolean(if (name.endsWith("isSubclassOf")) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
+                }
+                operation in Members.operations -> {
+                    val parent = currentDeclarationParent ?: return expression
+                    members.lower(this, parent, type, expression, operation!!)
+                }
+                literal != null && callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass" ->
+                    when (callee.correspondingPropertySymbol?.owner?.name?.asString()) {
+                        "visibility" -> {
+                            val visibility = type.visibility.name.uppercase()
+                            val entry = expression.type.classOrNull?.owner?.declarations
+                                ?.filterIsInstance<IrEnumEntry>()?.singleOrNull { it.name.asString() == visibility }
+                                ?: return expression
+                            IrGetEnumValueImpl(startOffset, endOffset, expression.type.makeNotNull(), entry.symbol)
+                        }
+                        "simpleName" -> irString(type.name.asString())
+                        "qualifiedName" -> irString(type.fqNameWhenAvailable!!.asString())
+                        "isData" -> irBoolean(type.isData)
+                        "isCompanion" -> irBoolean(type.isCompanion)
+                        "isFun" -> irBoolean(type.isFun)
+                        "isInner" -> irBoolean(type.isInner)
+                        "isValue" -> irBoolean(type.isValue)
+                        "isFinal" -> irBoolean(type.modality == Modality.FINAL)
+                        "isOpen" -> irBoolean(type.modality == Modality.OPEN)
+                        "isSealed" -> irBoolean(type.modality == Modality.SEALED)
+                        "isAbstract" -> irBoolean(type.modality == Modality.ABSTRACT)
+                        "objectInstance" -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol)
+                            else irNull(expression.type)
+                        else -> null
+                    }
+                else -> null
+            }
+        } ?: return expression
+        context.recordLookup(type, currentFile)
+        // Kotlin IC invalidates this lookup for any member-set change, including newly added names.
+        // Recording only the members that exist today misses additions in a different source file.
+        if (operation in Members.operations || name.endsWith(".createInstance") || name == "$DSL.constructor") {
+            configuration.lookupTracker?.record(
+                currentFile.fileEntry.name, Position.NO_POSITION, type.fqNameWhenAvailable!!.asString(),
+                ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString(),
+            )
+        }
+        return result
+    }
+
+    @OptIn(org.jetbrains.kotlin.config.MessageCollectorAccess::class)
+    private fun IrBuilderWithScope.instantiate(type: IrClass, call: IrCall, strict: Boolean): IrExpression? {
+        if (type.typeParameters.isNotEmpty()) return null
+        val constructor = type.constructors.singleOrNull { candidate ->
+            candidate.parameters.all { it.defaultValue != null }
+        }
+        if (constructor == null || constructor.visibility != DescriptorVisibilities.PUBLIC ||
+            type.kind != ClassKind.CLASS || type.modality in setOf(Modality.ABSTRACT, Modality.SEALED) || type.isInner) {
+            if (strict) {
+                val file = currentFile.fileEntry
+                configuration.messageCollector.report(
+                    CompilerMessageSeverity.ERROR,
+                    "Reflekt requires one public constructor with no required parameters for ${type.name}",
+                    CompilerMessageLocation.create(file.name, file.getLineNumber(call.startOffset) + 1,
+                        file.getColumnNumber(call.startOffset) + 1, null),
+                )
+            }
+            return null
+        }
+        return irCallConstructor(constructor.symbol, emptyList())
+    }
+
+    private fun IrBuilderWithScope.factory(type: IrClass, call: IrCall): IrExpression? {
+        val signature = call.type as? IrSimpleType ?: return null
+        val parameters = signature.arguments.dropLast(1).map { it.typeOrNull ?: return null }
+        if (signature.classOrNull != context.irBuiltIns.functionN(parameters.size).symbol) return null
+        val target = type.constructors.singleOrNull {
+            it.visibility == DescriptorVisibilities.PUBLIC && it.parameters.map { p -> p.type } == parameters
+        } ?: return null
+        return callable(this@ReflectionLowering.context, currentDeclarationParent ?: return null, target)
+    }
+}

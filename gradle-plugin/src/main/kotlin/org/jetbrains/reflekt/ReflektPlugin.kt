@@ -1,0 +1,68 @@
+package org.jetbrains.reflekt
+
+import org.gradle.api.DefaultTask
+import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileTree
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.*
+import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
+import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
+import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+abstract class ReflektExtension {
+    abstract val rewriteReflection: Property<Boolean>
+}
+
+class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
+    override fun isApplicable(kotlinCompilation: KotlinCompilation<*>) =
+        kotlinCompilation.platformType == KotlinPlatformType.jvm &&
+            kotlinCompilation.target.project.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm")
+
+    override fun Project.applyToCompilation(kotlinCompilation: KotlinCompilation<*>) =
+        extensions.getByType(ReflektExtension::class.java).rewriteReflection.map {
+            listOf(SubpluginOption("rewriteReflection", it.toString()))
+        }
+
+    override fun apply(target: Project) {
+        target.extensions.create("reflekt", ReflektExtension::class.java).rewriteReflection.convention(true)
+        target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+            val sets = target.extensions.getByType(SourceSetContainer::class.java)
+            sets.configureEach { source ->
+                val compilation = target.tasks.named(source.getCompileTaskName("kotlin"), KotlinCompile::class.java)
+                val index = target.tasks.register(source.getTaskName("index", "Reflekt"), IndexTask::class.java) {
+                    it.dependsOn(compilation)
+                    it.classes.set(compilation.flatMap { task -> task.destinationDirectory })
+                    it.output.set(target.layout.buildDirectory.dir("reflekt/${source.name}"))
+                }
+                source.output.dir(index)
+            }
+        }
+    }
+}
+
+/** Package providers with their own source set. Never write into src or a Kotlin task's output. */
+@CacheableTask
+abstract class IndexTask : DefaultTask() {
+    @get:Internal abstract val classes: DirectoryProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @get:InputFiles
+    @get:SkipWhenEmpty
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val providers: FileTree
+        get() = classes.asFileTree.matching { it.include("**/ReflektIndex_*.class") }
+
+    @TaskAction fun write() {
+        val root = classes.get().asFile
+        val pattern = Regex("ReflektIndex_[0-9a-f]{24}\\.class")
+        val names = providers.files.filter { it.name.matches(pattern) }.map {
+            it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".class").replace('/', '.')
+        }.sorted()
+        val file = output.file("META-INF/services/org.jetbrains.reflekt.ReflektIndex").get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(names.joinToString("\n", postfix = "\n"))
+    }
+}

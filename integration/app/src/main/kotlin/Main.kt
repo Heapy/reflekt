@@ -14,6 +14,13 @@ class Empty(val message: String = "ok")
 @Registered fun shout(value: String) = value.uppercase()
 
 fun main() {
+    check(staticReflection())
+    dynamicChecks()
+    compareReflection()
+    checkIncrementalMembers()
+    check(indexedObjects().containsAll(listOf("local", "remote")))
+    check(shared.Handler::class in Reflekt.types())
+    check(SmartReflekt.functions<(String) -> String>().filter { it.name == "shout" }.resolve().single()("ok") == "OK")
     val handlers = Reflekt.objects().withSuperType<Handler>().toList()
     println("handlers=" + handlers.map { it.objectInstance.handle() }.sorted().joinToString(","))
     check(Reflekt.objects().withAnnotations<Handler>(Registered::class).toSet().size == 2)
@@ -36,4 +43,34 @@ fun main() {
     check(hello.callBy(mapOf(hello.instanceParameter!! to user)) == "hi Ana")
     check(Reflekt.constructors<User>().single().call("Bo", 3) == User("Bo", 3))
     check(User::class.isData && !User::class.isSealed && Local::class.objectInstance === Local)
+}
+
+class Hidden(private val secret: String) {
+    fun publicValue() = secret
+}
+
+fun dynamicChecks() {
+    val hidden = Hidden::class.memberProperties
+    check(hidden.single().visibility == KVisibility.PRIVATE)
+    val dynamic: KClass<*> = User::class
+    check(dynamic.constructors.single().parameters.map { it.name } == listOf("name", "age"))
+    check(Reflekt.createInstance<User>(mapOf("name" to "May")) == User("May"))
+    check(Reflekt.createInstance<User> { if (it.name == "name") "Lee" else Reflekt.UseDefault } == User("Lee"))
+}
+
+fun checkIncrementalMembers() {
+    val type: KClass<*> = Changing::class
+    val expected = type.declaredMemberProperties.map { it.name }.toSet()
+    val actual = Changing::class.declaredMemberProperties.map { it.name }.toSet()
+    check(expected == actual) { "Stale member list: expected $expected, found $actual" }
+}
+
+fun compareReflection() {
+    val type: KClass<*> = Change.Insert::class
+    check(Change.Insert::class.superclasses.toSet() == type.superclasses.toSet()) { "IR ${Change.Insert::class.superclasses} vs reflect ${type.superclasses}" }
+    check(Change.Insert::class.allSuperclasses.toSet() == type.allSuperclasses.toSet())
+    val marked: KClass<*> = Marked::class
+    check(Marked::class.annotations == marked.annotations)
+    val user: KClass<*> = User::class
+    check(User::class.members.map { it.name }.sorted() == user.members.map { it.name }.sorted())
 }

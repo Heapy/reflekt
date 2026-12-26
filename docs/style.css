@@ -37,3 +37,10 @@ footer { font-size:14px }
   main { padding:24px 0 }
   pre { font-size:14px; padding:16px }
 }
+dt { font-weight:650; margin-top:1.2em }
+dd { margin:.25em 0; color:#514968 }
+p code,dd code { overflow-wrap:anywhere; color:#6038c9; font-size:.88em }
+nav a[aria-current] { background:#f1eeff; color:var(--link); font-weight:600 }
+@media(max-width:760px) {
+  nav { mask-image:linear-gradient(to right,#000 92%,transparent); padding-right:28px }
+}

@@ -1,12 +1,6 @@
-rootProject.name = "reflekt"
-
-include(":reflekt-plugin")
-
-pluginManagement {
-    repositories {
-        mavenCentral()
-        gradlePluginPortal()
-    }
+plugins {
+    kotlin("compiler.plugin.devkit") version "0.2.3"
 }
-
-includeBuild("using-embedded-kotlin")
+dependencyResolutionManagement { repositories { mavenCentral() } }
+rootProject.name = "reflekt"
+include(":runtime", ":compiler", ":gradle-plugin")

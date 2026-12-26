@@ -1,0 +1,88 @@
+package org.jetbrains.reflekt
+
+import java.util.ServiceLoader
+import kotlin.reflect.*
+import kotlin.reflect.full.*
+
+/** One contributor per compiled Kotlin file. The compiler emits direct references. */
+interface ReflektIndex {
+    fun register(sink: IndexSink)
+}
+
+interface IndexSink {
+    fun addConstructor(function: KFunction<*>, signature: KType)
+    fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int)
+    fun addFunction(function: KFunction<*>, annotations: String, signature: KType)
+}
+
+internal class Catalog(loader: ClassLoader) : IndexSink {
+    val types = linkedMapOf<KClass<*>, TypeEntry>()
+    val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
+    val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
+    val functions = mutableListOf<FunctionEntry>()
+
+    init {
+        ServiceLoader.load(ReflektIndex::class.java, loader).forEach { it.register(this) }
+    }
+
+    override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int) {
+        val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(), instance, modifiers)
+        types[type] = entry
+        for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
+    }
+
+    override fun addConstructor(function: KFunction<*>, signature: KType) {
+        val owner = requireNotNull(signature.arguments.last().type?.classifier)
+        constructors.getOrPut(owner, ::mutableListOf).add(FunctionEntry(function, emptyList(), signature))
+    }
+
+    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType) {
+        functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
+    }
+}
+
+internal class TypeEntry(
+    val type: KClass<*>,
+    val kind: String,
+    val annotations: List<String>,
+    val ancestors: List<String>,
+    val instance: (() -> Any)?,
+    val modifiers: Int,
+)
+
+internal data class FunctionEntry(val function: KFunction<*>, val annotations: List<String>, val signature: KType) {
+    fun matches(expected: KType): Boolean {
+        if (signature == expected) return true
+        val actual = signature.arguments
+        val wanted = expected.arguments
+        if (wanted.size != actual.size || wanted.isEmpty()) return false
+        return actual.indices.all { i ->
+            val from = actual[i].type ?: return false
+            val to = wanted[i].type ?: return false
+            if (i == actual.lastIndex) from.fits(to) else to.fits(from)
+        }
+    }
+}
+
+private fun KType.fits(expected: KType): Boolean {
+    if (this == expected) return true
+    if (isMarkedNullable && !expected.isMarkedNullable) return false
+    val source = classifier as? KClass<*> ?: return false
+    val target = expected.classifier as? KClass<*> ?: return false
+    if (!target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
+    return expected.arguments.isEmpty() || isSubtypeOf(expected)
+}
+
+internal val catalog by lazy { Catalog(Reflekt::class.java.classLoader) }
+
+internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
+    requested.isEmpty() || requested.any { it.qualifiedName in this }
+
+internal fun KFunction<*>.matches(signature: KType): Boolean {
+    val arguments = signature.arguments
+    if (parameters.size + 1 != arguments.size) return false
+    val expected = arguments.last().type ?: return false
+    return returnType.isSubtypeOf(expected) && parameters.indices.all { i ->
+        arguments[i].type?.isSubtypeOf(parameters[i].type) == true
+    }
+}

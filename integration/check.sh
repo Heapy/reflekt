@@ -2,20 +2,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 mkdir -p "$folder"
 cp -R integration/. "$folder/"
 file=$folder/app/src/main/kotlin/Added.kt
-trap 'rm -f "$file"' EXIT
+library=$folder/lib/src/main/kotlin/Extra.kt
+trap 'rm -f "$file" "$library"' EXIT
 run() {
     ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --console=plain "$@" :app:run > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
     grep -Fx "handlers=$expected" "$folder/output.log"
 }
 expected=local,remote
-run clean
+run clean :app:withoutReflect :regression:run
+grep -Fx "Static reflection OK" "$folder/output.log"
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
 expected=added,local,remote
 run
+reports=("$folder"/build/reports/kotlin-build/*.txt)
+report=${reports[${#reports[@]}-1]}
+grep -F 'app/src/main/kotlin/Added.kt <-' "$report"
+if grep -F 'app/src/main/kotlin/Main.kt <-' "$report"; then
+    echo "The unchanged query was recompiled" >&2
+    exit 1
+fi
 echo 'package demo; object Added' > "$file"
 expected=local,remote
 run
@@ -25,3 +35,30 @@ run
 rm "$file"
 expected=local,remote
 run
+echo 'package shared; object Extra : Handler { override fun handle() = "extra" }' > "$library"
+expected=extra,local,remote
+run
+rm "$library"
+expected=local,remote
+run
+changing=$folder/app/src/main/kotlin/Changing.kt
+echo 'package demo; class Changing(val initial: Int) { val extra: Int = 0 }' > "$changing"
+run
+cp integration/app/src/main/kotlin/Changing.kt "$changing"
+run
+javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/static.txt"
+if grep -E 'kotlin/reflect/(full/|KClass\.)|org/jetbrains/reflekt/Reflekt\.(createInstance|constructor)' "$folder/static.txt"; then
+    echo "Expected literal reflection calls to be lowered" >&2
+    exit 1
+fi
+echo 'package demo; fun invalid() = org.jetbrains.reflekt.Reflekt.createInstance<User>()' > "$file"
+if run_compile=$(./gradlew -p "$folder" -Pcompiler="$version" :app:compileKotlin --console=plain 2>&1); then
+    echo "A constructor with mandatory parameters compiled unexpectedly" >&2
+    exit 1
+fi
+grep -Fq "Reflekt requires one public constructor with no required parameters for User" <<< "$run_compile" || { echo "$run_compile"; exit 1; }
+echo "Required-argument diagnostic OK"
+rm "$file"
+run -Prewrite=false
+javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
+grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"

@@ -5,6 +5,7 @@
 <meta name="description" content="Reflekt documentation. Discover Kotlin classes, objects and functions and work with typed callables.">
 <title>Reflekt · Kotlin reflection</title>
 <link rel="stylesheet" href="style.css">
+<script src="navigation.js" defer></script>
 <header><div><a class="brand" href="#intro"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><span>Documentation</span><a href="https://github.com/Heapy/reflekt">GitHub ↗</a></div></header>
 <div class="layout">
 <nav aria-label="Contents">
@@ -19,11 +20,12 @@
 <strong>Reflection</strong>
 <a href="#constructors">Constructors</a>
 <a href="#members">Members</a>
+<a href="#coverage">Coverage</a>
 <a href="#build">Compilation</a>
 </nav>
 <main>
 <section id="intro">
-<small>KOTLIN / JVM</small>
+<small>KOTLIN / JVM &nbsp;·&nbsp; K2</small>
 <h1>Reflekt</h1>
 <p class="lead">Discover implementations, annotated classes and top-level functions in Kotlin code.</p>
 <p>Use a query where you would otherwise maintain a list of handlers by hand. The compiler plugin collects declarations while building the application.</p>
@@ -33,7 +35,29 @@
     .map { it.objectInstance }</code></pre>
 </section>
 <section id="start"><h2>Get started</h2>
-<p>This guide follows the K2 development branch. The examples below describe the target API. See the <a href="https://github.com/Heapy/reflekt/tree/master/integration">consumer tests</a> for migration progress.</p>
+<p>Use JDK 17 and Kotlin 2.4.21 or 2.5.0. Build the development snapshot locally from the <a href="https://github.com/Heapy/reflekt">Heapy fork</a>.</p>
+<pre><code>git clone https://github.com/Heapy/reflekt.git
+cd reflekt
+./gradlew publishAllPublicationsToFixtureRepository</code></pre>
+<p>In your application's <code>settings.gradle.kts</code>, point both repositories at the resulting directory. Replace the sample path with the absolute path to your checkout.</p>
+<pre><code>pluginManagement {
+    repositories {
+        maven { url = uri(<em>"/path/to/reflekt/build/repo"</em>) }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri(<em>"/path/to/reflekt/build/repo"</em>) }
+        mavenCentral()
+    }
+}</code></pre>
+<p>Apply the plugin to every module you want to index. In each <code>build.gradle.kts</code> use the same Kotlin version. Reflekt adds its runtime automatically.</p>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>) version <em>"2.5.0"</em>
+    id(<em>"org.jetbrains.reflekt"</em>) version <em>"2.0.0-SNAPSHOT"</em>
+}</code></pre>
 <p>Import the DSL in a Kotlin source file.</p>
 <pre><code><b>import</b> org.jetbrains.reflekt.*</code></pre>
 </section>
@@ -70,10 +94,15 @@
 transforms.forEach { println(it(<em>"hello"</em>)) }</code></pre>
 </section>
 <section id="filters"><h2>Custom filters</h2>
-<p>Use SmartReflekt to refine a query with a predicate.</p>
+<p>SmartReflekt evaluates predicates over indexed types or standard <code>KFunction</code> metadata at runtime. No compiler classes are needed in application code.</p>
 <pre><code>SmartReflekt.classes&lt;Any&gt;()
     .filter { it.isData }
+    .resolve()
+
+SmartReflekt.functions&lt;(String) -&gt; String&gt;()
+    .filter { it.name == <em>"shout"</em> }
     .resolve()</code></pre>
+<p>Use <code>Reflekt.types()</code> for all indexed public types, including interfaces, enum classes, annotations and abstract classes. <code>classes()</code> selects concrete classes, and <code>objects()</code> selects singletons. Multiple supertypes in <code>withSuperTypes</code> match any of them. Annotation lists follow the same rule.</p>
 </section>
 <section id="constructors"><h2>Constructors</h2>
 <p>For a required parameter, request a factory with the constructor signature. Pass all arguments when calling it.</p>
@@ -86,14 +115,39 @@ transforms.forEach { println(it(<em>"hello"</em>)) }</code></pre>
 
 <b>val</b> ctor = Reflekt.classOf&lt;User&gt;().primaryConstructor!!
 <b>val</b> ana = ctor.callBy(mapOf(ctor.parameters.first() to <em>"Ana"</em>))</code></pre>
+<p>For named arguments and dependency resolution, use a map or a parameter resolver. An explicit <code>null</code> differs from <code>UseDefault</code>.</p>
+<pre><code>Reflekt.createInstance&lt;User&gt;(mapOf(<em>"name"</em> to <em>"Ana"</em>))
+Reflekt.createInstance&lt;User&gt; { parameter -&gt;
+    <b>if</b> (parameter.name == <em>"name"</em>) <em>"Ana"</em> <b>else</b> Reflekt.UseDefault
+}</code></pre>
+<p>A no-argument <code>Reflekt.createInstance&lt;User&gt;()</code> cannot supply a required name. For a known non-generic class the compiler reports the missing constructor. To discover factories across implementations, use the shared return type.</p>
+<pre><code><b>val</b> factories = Reflekt.classes().withSuperType&lt;Handler&gt;()
+    .constructors&lt;(String) -&gt; Handler&gt;()
+factories.forEach { println(it(<em>"hello"</em>).handle()) }</code></pre>
 </section>
 <section id="members"><h2>Members</h2>
 <p>Read a property through the standard Kotlin reflection interface.</p>
 <pre><code><b>val</b> age = Reflekt.properties&lt;User&gt;().single { it.name == <em>"age"</em> }
 println(age.get(ana))</code></pre>
+<p>Find methods with <code>Reflekt.methods&lt;User&gt;()</code>. The returned <code>KFunction</code> uses standard receiver and parameter rules. For a bound method reference or constructor, <code>callByName</code> accepts a map keyed by Kotlin parameter name.</p>
+<pre><code><b>val</b> older = ana::copy.callByName(mapOf(<em>"age"</em> to 43))
+<b>val</b> members = User::<b>class</b>.members.map { it.name }</code></pre>
 </section>
+<section id="coverage"><h2>Reflection coverage</h2>
+<p>Write standard <code>kotlin.reflect</code> and <code>kotlin.reflect.full</code> calls. The compiler recognizes literal receivers such as <code>User::class</code>. A variable holding a class can still use the standard reflection implementation.</p>
+<p>For comparison with the JVM implementation, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
+<pre><code>reflekt { rewriteReflection.set(<b>false</b>) }</code></pre>
+<dl>
+<dt>Direct code</dt><dd>Eligible names and modifiers, runtime annotations, type tests, safe casts, singleton instances, class hierarchies, companion objects, no-argument creation, typed factories, and public constructor, property and method references. For examples see the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/FastPath.kt">test run without kotlin-reflect</a>.</dd>
+<dt>Standard runtime reflection</dt><dd>Dynamic receivers, inaccessible members, complex generic types, unsupported annotations, parameter inspection, <code>call</code> and <code>callBy</code>. The runtime brings in kotlin-reflect for these paths. A reference may be generated at build time while its reflective invocation still uses this library.</dd>
+<dt>Discovery boundaries</dt><dd>Public Kotlin declarations in modules built with this plugin. Function discovery indexes non-suspending, non-generic top-level functions. Java classes and uninstrumented dependencies remain available through their normal reflection APIs. Dynamic class loading cannot update an existing index.</dd>
+</dl></section>
 <section id="build"><h2>Compilation</h2>
-<p>Discovery depends on the set of declarations available at build time. Test changes to both the query and its inputs. Adding or removing a handler must produce the same results as a clean build.</p>
+<p>Keep Kotlin incremental compilation enabled. The K2 plugin emits an index provider per source file with type relationships, annotation names and direct references. Gradle packages provider names under <code>META-INF/services</code>. A JVM service loader reads the providers once when discovery starts. Queries filter this catalog without scanning class files. When building a fat JAR, merge service files from all modules.</p>
+<p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics.</p>
+<pre><code>./gradlew build publishAllPublicationsToFixtureRepository
+integration/check.sh 2.4.21
+integration/check.sh 2.5.0</code></pre>
 </section>
 <footer>Reflekt · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
 </main></div>
