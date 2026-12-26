@@ -1,0 +1,147 @@
+"""Measure compiler time, application footprint and cold use as the number of source files grows."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import re
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
+from zipfile import ZipFile
+
+from benchmark import API, JAVA, ROOT, cold
+
+ENGINES = [*API, "reflektNarrow"]
+OUTPUT = ROOT / "build" / "scale-results"
+SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+
+
+def write_model(folder, name, edited=False):
+    op = "-" if edited else "+"
+    (folder / f"{name}.kt").write_text(
+        f"package perf\n\nclass {name}(val number: Int) {{\n"
+        f"    fun plus(delta: Int = 7) = number {op} delta\n}}\n"
+    )
+
+
+def build(project, engine, clean):
+    command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
+               "-Pkotlin.incremental=true", f"-PscaleEngine={engine}"]
+    if clean:
+        command.append(":scale:clean")
+    start = time.perf_counter()
+    result = subprocess.run([*command, ":scale:scaleClasspath"], text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    wall = time.perf_counter() - start
+    if result.returncode:
+        raise RuntimeError(result.stdout)
+    reports = project / "build/reports/kotlin-build"
+    report = max(reports.glob("*.txt"), key=lambda p: p.stat().st_mtime_ns).read_text()
+    match = re.search(r"Task ':scale:compileKotlin' finished in ([0-9.]+) s", report)
+    if not match or "> Task :scale:compileKotlin UP-TO-DATE" in result.stdout:
+        raise RuntimeError(f"No compilation timing for {engine}\n{result.stdout}")
+    if not clean:
+        files = re.findall(r"^    (scale/src/\S+\.kt) <- ", report, re.MULTILINE)
+        if "Incremental compilation completed" not in report or set(files) != {"scale/src/main/kotlin/Sample.kt"}:
+            raise RuntimeError(f"Expected a single-file incremental compilation for {engine}: {files}")
+    cp = (project / "scale/build" / engine / "classpath.txt").read_text()
+    expected = "1241" if clean else "1227"
+    case = (cp, "perf.LaunchKt", "perf.Sample", expected)
+    # Check that the exact artifact just timed also runs and picked up the source edit.
+    subprocess.run([*JAVA, "-cp", *case], stdout=subprocess.DEVNULL, check=True)
+    return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000}
+
+
+def footprint(cp, engine, count):
+    jar, *dependencies = map(Path, cp.split(os.pathsep))
+    with ZipFile(jar) as archive:
+        providers = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
+        expected = 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0
+        if len(providers) != expected:
+            raise RuntimeError(f"{engine}: expected {expected} providers, got {len(providers)}")
+        index = [entry for entry in archive.infolist()
+                 if entry.filename.startswith("perf/ReflektIndex_") or entry.filename == SERVICE]
+    jars = {path.name: path.stat().st_size for path in dependencies}
+    for prefix, present in {
+        "kotlin-reflect-": engine in ("full", "reflektFull"),
+        "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
+        "runtime-": engine.startswith("reflekt"),
+    }.items():
+        if any(name.startswith(prefix) for name in jars) != present:
+            raise RuntimeError(f"Unexpected dependencies in {engine}: {jars}")
+    return {"jarBytes": jar.stat().st_size, "dependencies": jars, "providers": len(providers),
+            "indexCompressedBytes": sum(entry.compress_size for entry in index)}
+
+
+def measure(project, count, repeats, fresh, engines):
+    source = project / "scale/src/main/kotlin"
+    for i in range(1, count):
+        write_model(source, f"Extra{i}")
+    order = list(engines)
+    shuffle = random.Random(42)
+    results = {engine: {"clean": [], "incremental": []} for engine in order}
+    cases = {}
+    for trial in range(repeats + 1):
+        shuffle.shuffle(order)
+        for engine in order:
+            write_model(source, "Sample")
+            baseline, clean = build(project, engine, True)
+            size = footprint(baseline[0], engine, count)
+            write_model(source, "Sample", True)
+            cases[engine], delta = build(project, engine, False)
+            print(f"{count:>4} classes {engine:>13} trial {trial}: Kotlin {clean['kotlinMs']:.0f} ms clean, "
+                  f"{delta['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
+            if trial:
+                results[engine]["clean"].append(clean)
+                results[engine]["incremental"].append(delta)
+                results[engine]["size"] = size
+    for engine, samples in cold(cases, fresh).items():
+        results[engine]["cold"] = samples
+    return results
+
+
+def summary(data):
+    lines = ["# Kotlin build and first use", "",
+             f"Commit `{data['revision']}`. Medians after one excluded build pair per configuration.", "",
+             "| Classes | Engine | Clean Kotlin (ms) | Incremental Kotlin (ms) | App JAR (KiB) | First use (ms) |",
+             "| ---: | --- | ---: | ---: | ---: | ---: |"]
+    for count, results in data["results"].items():
+        for engine, values in results.items():
+            clean, delta = [statistics.median(s["kotlinMs"] for s in values[mode])
+                            for mode in ("clean", "incremental")]
+            first = statistics.median(s["firstUseMs"] for s in values["cold"])
+            lines.append(f"| {count} | {engine} | {clean:.0f} | {delta:.0f} | "
+                         f"{values['size']['jarBytes'] / 1024:.1f} | {first:.1f} |")
+    (OUTPUT / "summary.md").write_text("\n".join(lines) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--classes", nargs="+", type=int, default=[1, 100, 500])
+    parser.add_argument("--engines", nargs="+", choices=ENGINES, default=ENGINES)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--cold", type=int, default=11)
+    args = parser.parse_args()
+    if min(*args.classes, args.repeats, args.cold) < 1:
+        parser.error("All counts must be positive")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    data = {"revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+            "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
+            "platform": f"{platform.system()} {platform.machine()}", "results": {}}
+    for count in args.classes:
+        with tempfile.TemporaryDirectory(prefix="scale-", dir=ROOT / "build") as directory:
+            project = Path(directory)
+            shutil.copytree(ROOT / "integration", project, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin", "__pycache__"))
+            results = measure(project, count, args.repeats, args.cold, args.engines)
+        data["results"][str(count)] = results
+        (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")
+        summary(data)
+
+
+if __name__ == "__main__":
+    main()
