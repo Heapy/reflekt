@@ -1,6 +1,7 @@
 package org.jetbrains.reflekt
 
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
 /** Populated once, on first reflective use of a class. Discovery needs only the smaller type index. */
@@ -10,6 +11,28 @@ class Details internal constructor() {
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
 
     fun put(name: String, value: Any?) { values[name] = value }
+
+    private val typeParameters = mutableListOf<KTypeParameter>()
+
+    fun declare(owner: KClass<*>, name: String, variance: String) {
+        typeParameters += Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
+        values["typeParameters"] = typeParameters
+    }
+
+    fun bounds(index: Int, vararg bounds: KType) {
+        Reflection.setUpperBounds(typeParameters[index], *bounds)
+    }
+
+    fun parameterType(index: Int, nullable: Boolean): KType {
+        val parameter = typeParameters[index]
+        return if (nullable) Reflection.nullableTypeOf(parameter) else Reflection.typeOf(parameter)
+    }
+
+    fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection) =
+        if (nullable) Reflection.nullableTypeOf(type.java, *args) else Reflection.typeOf(type.java, *args)
+
+    fun projection(variance: String, type: KType?) =
+        if (type == null) KTypeProjection.STAR else KTypeProjection(KVariance.valueOf(variance), type)
 
     fun add(
         reference: KCallable<*>, signature: KType, flags: String, annotations: List<Annotation>?,

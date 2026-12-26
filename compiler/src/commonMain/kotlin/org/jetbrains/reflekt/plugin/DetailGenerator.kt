@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
@@ -45,11 +46,13 @@ internal class DetailGenerator(
                     arguments[2] = result
                 }
             }
+            val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(this, sink, owner)
+            val generic = tokens?.takeIf { it.declare() }
             for (operation in listOf(
                 "annotations", "superclasses", "allSuperclasses", "supertypes", "allSupertypes", "starProjectedType",
                 "typeParameters", "nestedClasses", "sealedSubclasses", "companionObject", "primaryConstructor", "constructors",
             )) {
-                members.lower(this, initializer, owner, null, operation)?.let { fact(operation, it) }
+                members.lower(this, initializer, owner, null, operation, generic?.let { it::token })?.let { fact(operation, it) }
             }
             if (owner.modality != Modality.SEALED) fact("sealedSubclasses", emptyListExpression())
             if (owner.typeParameters.isNotEmpty() || owner.isInner || owner.isValue ||
@@ -86,6 +89,51 @@ internal class DetailGenerator(
             }
             if (complete) fact("complete", irBoolean(true))
         }
+
+    /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
+    private inner class GenericTokens(
+        private val body: IrBlockBodyBuilder, private val sink: IrValueParameter, private val owner: IrClass,
+    ) {
+        private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
+            builtins.kClassClass.starProjectedType, type.symbol, type.symbol.starProjectedType)
+
+        private fun invoke(name: String, vararg args: IrExpression) = body.irCall(details.method(name)).apply {
+            arguments[0] = body.irGet(sink)
+            args.forEachIndexed { index, arg -> arguments[index + 1] = arg }
+        }
+
+        private fun array(name: String, elements: List<IrExpression>) =
+            body.irVararg(requireNotNull(details.method(name).parameters.last().varargElementType), elements)
+
+        private fun variance(value: org.jetbrains.kotlin.types.Variance) =
+            body.irString(value.name.removeSuffix("_VARIANCE"))
+
+        fun declare(): Boolean = with(body) {
+            val bounds = owner.typeParameters.map { p -> p.superTypes.map { token(it) ?: return false } }
+            for (p in owner.typeParameters) +invoke("declare", reference(owner), irString(p.name.asString()), variance(p.variance))
+            bounds.forEachIndexed { i, types -> +invoke("bounds", irInt(i), array("bounds", types)) }
+            true
+        }
+
+        fun token(type: IrType): IrExpression? = with(body) {
+            val simple = type as? IrSimpleType ?: return null
+            val nullable = irBoolean(simple.isMarkedNullable())
+            when (val classifier = simple.classifier.owner) {
+                is IrTypeParameter -> {
+                    if (classifier.parent != owner) return null
+                    invoke("parameterType", irInt(classifier.index), nullable)
+                }
+                is IrClass -> {
+                    val projections = simple.arguments.map { arg ->
+                        if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
+                        else invoke("projection", irString(""), irNull())
+                    }
+                    invoke("classType", reference(classifier), nullable, array("classType", projections))
+                }
+                else -> null
+            }
+        }
+    }
 
     private fun IrBuilderWithScope.emptyListExpression() = irCall(plugin.finderForBuiltins().findFunctions(
         CallableId(FqName("kotlin.collections"), Name.identifier("emptyList"))).single(), builtins.listClass.typeWith(builtins.anyType)).apply {

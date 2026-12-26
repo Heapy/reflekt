@@ -14,7 +14,7 @@ import org.jetbrains.kotlin.name.Name
 internal class DynamicLowering(private val plugin: IrPluginContext) {
     private val operations = Members.operations + setOf(
         "isData", "isInner", "isValue", "isCompanion", "isOpen", "isFinal", "isSealed", "isAbstract", "isFun",
-        "visibility", "objectInstance", "createInstance",
+        "visibility", "objectInstance", "createInstance", "staticFunctions", "staticProperties",
     )
     private val common = setOf("parameters", "annotations", "returnType", "typeParameters", "visibility",
         "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
@@ -41,7 +41,7 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                 return irAs(value, call.type)
             }
             if (fqName.startsWith("kotlin.reflect.full.") && op in setOf(
-                    "instanceParameter", "extensionReceiverParameter", "valueParameters", "findParameterByName",
+                    "createType", "instanceParameter", "extensionReceiverParameter", "valueParameters", "findParameterByName",
                 )) {
                 return irCall(helper("indexed" + op.replaceFirstChar(Char::uppercase)), call.type).apply {
                     call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }

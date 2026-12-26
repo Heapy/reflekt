@@ -14,8 +14,9 @@ run() {
     grep -Fx "handlers=$expected" "$folder/output.log"
 }
 expected=local,remote
-run clean :app:withoutReflect :regression:run
+./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain clean :app:withoutReflect > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -Fx "Static reflection OK" "$folder/output.log"
+run :regression:run
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
 expected=added,local,remote
 run

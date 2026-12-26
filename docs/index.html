@@ -83,6 +83,12 @@ dependencyResolutionManagement {
 <b>val</b> types = Reflekt.classes()
     .withAnnotations&lt;<i>Handler</i>&gt;(Registered::<b>class</b>)
     .toList()</code></pre>
+<p>For a <code>KClass</code> result, use the index directly. Qualified names use dots for nested classes. An unknown name returns <code>null</code>. Package queries match the exact package, including nested declarations. Subtype queries exclude the base itself and include abstract types and objects.</p>
+<pre><code>Reflekt.findClass(<em>"demo.Change.Insert"</em>)
+Reflekt.inPackage(<em>"demo"</em>)
+Reflekt.subtypesOf(Handler::<b>class</b>)
+Reflekt.annotatedWith(Registered::<b>class</b>)</code></pre>
+<p>Annotation searches use the names recorded by the compiler, including binary retention. The <code>annotations</code> property exposes runtime-retained instances.</p>
 </section>
 <section id="functions"><h2>Functions</h2>
 <p>Specify a function type and the annotations to match. Invoke the returned functions directly.</p>
@@ -150,14 +156,25 @@ check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
     Specific::<b>class</b>.allSupertypes)</code></pre>
 </section>
 <section id="coverage"><h2>Reflection coverage</h2>
-<p>Write standard <code>kotlin.reflect</code> and <code>kotlin.reflect.full</code> calls. The compiler recognizes literal receivers such as <code>User::class</code>. A variable holding a class can still use the standard reflection implementation.</p>
-<p>For comparison with the JVM implementation, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
+<p>Write standard <code>kotlin.reflect</code> and <code>kotlin.reflect.full</code> calls. The compiler folds literal receivers such as <code>User::class</code> and routes supported dynamic receivers through the index. It evaluates a receiver expression once. The result of a class lookup is the original JVM <code>KClass</code>.</p>
+<pre><code><b>val</b> type = requireNotNull(Reflekt.findClass(<em>"demo.User"</em>))
+<b>val</b> ctor = type.constructors.single()
+<b>val</b> instance = ctor.callByName(mapOf(<em>"name"</em> to <em>"Ana"</em>))
+check(type.isInstance(instance))</code></pre>
+<p>Import <code>org.jetbrains.reflekt.*</code> for <code>callByName</code>. For standard <code>callBy</code>, use parameter keys obtained in the same compilation mode. The compiler generates direct calls and evaluates omitted default expressions in declaration order. A bound reference such as <code>ana::copy</code> supplies its receiver automatically.</p>
+<p>To use the JVM implementation for standard calls, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
 <pre><code>reflekt { rewriteReflection.set(<b>false</b>) }</code></pre>
 <dl>
 <dt>Direct code</dt><dd>Eligible names and modifiers, runtime annotations, type tests, casts, singleton instances, class hierarchies, star projections, companion objects, no-argument creation, typed factories, and public constructor, property and method references. For examples see the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/FastPath.kt">test run without kotlin-reflect</a>.</dd>
-<dt>Standard runtime reflection</dt><dd>Dynamic receivers, inaccessible members, complex generic types, unsupported annotations, parameter inspection, <code>call</code> and <code>callBy</code>. The runtime brings in kotlin-reflect for these paths. A reference may be generated at build time while its reflective invocation still uses this library.</dd>
+<dt>Indexed operations</dt><dd>Class metadata loads on first use. Public non-generic constructors and methods can expose parameters, return types and runtime annotations, invoke <code>call</code> and <code>callBy</code>, and resolve named arguments. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Dynamic.kt">executable examples</a> for mutable properties, bound methods, varargs, nullable arguments and generic bounds.</dd>
+<dt>JVM fallback</dt><dd>Keep <code>kotlin-reflect</code> for third-party classes, inaccessible or incomplete member lists, delegated properties, generic and suspend functions, members of generic, inner and value classes, unsupported annotations, and calls made from code compiled without rewriting. Full reflection also covers APIs such as JVM accessibility controls. The generated invokers propagate exceptions directly.</dd>
 <dt>Discovery boundaries</dt><dd>Public Kotlin declarations in modules built with this plugin. Function discovery indexes non-suspending, non-generic top-level functions. Java classes and uninstrumented dependencies remain available through their normal reflection APIs. Dynamic class loading cannot update an existing index.</dd>
-</dl></section>
+</dl>
+<p>To check a JVM application without the fallback, exclude the library from its runtime configuration. This also affects dependencies that use reflection. Keep it on the compile classpath for <code>kotlin.reflect.full</code> imports. Run the application tests on the reduced classpath before shipping.</p>
+<pre><code>configurations.runtimeClasspath {
+    exclude(group = <em>"org.jetbrains.kotlin"</em>, module = <em>"kotlin-reflect"</em>)
+}</code></pre>
+</section>
 <section id="build"><h2>Compilation</h2>
 <p>Keep Kotlin incremental compilation enabled. The K2 plugin emits an index provider per source file with type relationships, annotation names and direct references. Gradle packages provider names under <code>META-INF/services</code>. A JVM service loader reads the providers once when discovery starts. Queries filter this catalog without scanning class files. When building a fat JAR, merge service files from all modules.</p>
 <p>To reproduce the test matrix, run these commands from the Reflekt checkout. Each run checks clean compilation, edits and deletions in the consuming app and its library, and expected diagnostics.</p>

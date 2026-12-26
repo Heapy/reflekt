@@ -17,6 +17,9 @@ interface IndexSink {
 
 internal class Catalog(loader: ClassLoader) : IndexSink {
     val types = linkedMapOf<KClass<*>, TypeEntry>()
+    val names = mutableMapOf<String, KClass<*>>()
+    val packages = mutableMapOf<String, MutableList<KClass<*>>>()
+    val annotated = mutableMapOf<String, MutableList<KClass<*>>>()
     val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
     val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
     val functions = mutableListOf<FunctionEntry>()
@@ -29,6 +32,9 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
     override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit) {
         val entry = TypeEntry(type, kind, annotations.lines().filter(String::isNotEmpty), ancestors.lines(), instance, modifiers, details)
         types[type] = entry
+        type.qualifiedName?.let { names[it] = type }
+        packages.getOrPut(type.java.packageName, ::mutableListOf).add(type)
+        for (annotation in entry.annotations.distinct()) annotated.getOrPut(annotation, ::mutableListOf).add(type)
         for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
     }
 

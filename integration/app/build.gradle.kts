@@ -7,8 +7,16 @@ dependencies { implementation(project(":lib")) }
 application { mainClass = "demo.MainKt" }
 
 tasks.register<JavaExec>("withoutReflect") {
-    classpath = sourceSets.main.get().runtimeClasspath.filter { !it.name.startsWith("kotlin-reflect-") }
+    classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "demo.FastPathKt"
 }
 
-reflekt { rewriteReflection.set(providers.gradleProperty("rewrite").map(String::toBooleanStrict).orElse(true)) }
+reflekt {
+    rewriteReflection.set(providers.gradleProperty("rewrite").map(String::toBooleanStrict).orElse(true))
+}
+
+if (providers.gradleProperty("fallback").orNull == "false") {
+    configurations.runtimeClasspath {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
+    }
+}

@@ -10,6 +10,7 @@ class Defaults(val id: String, val label: String = id.uppercase(), val count: In
 @Suppress("UNCHECKED_CAST")
 fun indexedReflection() {
     callableChecks()
+    lookupChecks()
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
@@ -81,3 +82,24 @@ fun callableChecks() {
     check(marked.findAnnotation<Info>()?.value == "test")
     check(marked.hasAnnotation<Info>())
 }
+
+fun lookupChecks() {
+    check(Reflekt.findClass("demo.Change.Insert") == Change.Insert::class)
+    check(Reflekt.findClass("missing") == null)
+    check(Reflekt.inPackage("demo").containsAll(listOf(User::class, Change.Insert::class)))
+    check(Reflekt.inPackage("demo.Change").isEmpty())
+    check(Reflekt.subtypesOf(shared.Handler::class).toSet() == setOf(Echo::class, Local::class, shared.Remote::class))
+    check(Reflekt.annotatedWith(Registered::class).toSet() == setOf(Local::class, shared.Remote::class))
+    check(Reflekt.annotatedWith(Marker::class).single() == Marked::class)
+    val type: KClass<*> = User::class
+    check(type.staticFunctions.isEmpty() && type.staticProperties.isEmpty())
+    check(type.createType(nullable = true) == typeOf<User?>())
+    check(Box::class.createType(listOf(KTypeProjection.STAR)) == typeOf<Box<*>>())
+    check(Box::class.typeParameters.single().name == "T")
+    val parameter = Ordered::class.typeParameters.single()
+    check(parameter.upperBounds.single().arguments.single().type!!.classifier == parameter)
+    check(Middle::class.supertypes.single { it.classifier == Box::class }.arguments.single().type!!.arguments.single().type!!.classifier ==
+        Middle::class.typeParameters.single())
+}
+
+class Ordered<T : Comparable<T>>

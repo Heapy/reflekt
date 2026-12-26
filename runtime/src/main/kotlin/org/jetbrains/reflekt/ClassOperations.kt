@@ -8,6 +8,7 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
     val entry = catalog.types[type]
     if (entry != null) {
         when (operation) {
+            "staticFunctions", "staticProperties" -> return emptyList<Nothing>()
             "isData" -> return entry.has(Modifiers.DATA)
             "isInner" -> return entry.has(Modifiers.INNER)
             "isValue" -> return entry.has(Modifiers.VALUE)
@@ -32,7 +33,8 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
         }
         val details = entry.details
         if (operation in details.values) return details.values[operation]
-        if ("complete" in details.values) {
+        if ("complete" in details.values && (operation.endsWith("Functions") || operation.endsWith("Properties") ||
+                operation == "functions" || operation == "members" || operation == "declaredMembers")) {
             val declared = operation.startsWith("declared")
             val extension = operation.contains("Extension")
             return details.functions.filter { (ref, fn) ->
@@ -51,6 +53,8 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
 }
 
 private fun platformClassValue(type: KClass<*>, operation: String): Any? = when (operation) {
+    "staticFunctions" -> type.staticFunctions
+    "staticProperties" -> type.staticProperties
     "isData" -> type.isData
     "isInner" -> type.isInner
     "isValue" -> type.isValue
@@ -114,3 +118,22 @@ inline fun <reified A : Annotation> indexedFindAnnotation(element: KAnnotatedEle
 
 inline fun <reified A : Annotation> indexedHasAnnotation(element: KAnnotatedElement) =
     indexedFindAnnotation<A>(element) != null
+
+fun indexedCreateType(
+    classifier: KClassifier, arguments: List<KTypeProjection> = emptyList(),
+    nullable: Boolean = false, annotations: List<Annotation> = emptyList(),
+): KType {
+    if (annotations.isNotEmpty()) return classifier.createType(arguments, nullable, annotations)
+    if (classifier is KClass<*>) {
+        val parameters = catalog.types[classifier]?.details?.values?.get("typeParameters") as? List<*>
+        if (parameters != null) require(arguments.size == parameters.size) {
+            "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
+        }
+        val projections = arguments.toTypedArray()
+        return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(classifier.java, *projections)
+            else kotlin.jvm.internal.Reflection.typeOf(classifier.java, *projections)
+    }
+    require(arguments.isEmpty())
+    return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(classifier)
+        else kotlin.jvm.internal.Reflection.typeOf(classifier)
+}

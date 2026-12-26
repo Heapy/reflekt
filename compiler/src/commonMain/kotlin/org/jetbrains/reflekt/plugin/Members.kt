@@ -57,6 +57,7 @@ internal class Members(private val plugin: IrPluginContext) {
         owner: IrClass,
         call: IrCall?,
         operation: String,
+        genericToken: ((IrType) -> IrExpression?)? = null,
     ): IrExpression? = with(builder) {
         fun reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
             plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
@@ -68,7 +69,7 @@ internal class Members(private val plugin: IrPluginContext) {
             return collection(call, emptyList())
         }
         if (operation == "supertypes" || operation == "allSupertypes") {
-            if (owner.typeParameters.isNotEmpty() || owner.isInner) return null
+            if ((owner.typeParameters.isNotEmpty() && genericToken == null) || owner.isInner) return null
             val types = linkedSetOf<IrType>()
             fun visit(type: IrClass, arguments: List<IrType>): Boolean {
                 val parents = type.superTypes.map { it.substitute(type.typeParameters, arguments) }
@@ -85,8 +86,8 @@ internal class Members(private val plugin: IrPluginContext) {
                 }
                 return true
             }
-            if (!visit(owner, emptyList())) return null
-            return collection(call, types.map(::token))
+            if (!visit(owner, owner.typeParameters.map { it.defaultType })) return null
+            return collection(call, types.map { if (genericToken == null) token(it) else genericToken(it) ?: return null })
         }
         if (operation == "annotations") {
             if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) return null
