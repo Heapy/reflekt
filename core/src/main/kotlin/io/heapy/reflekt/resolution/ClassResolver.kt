@@ -5,6 +5,7 @@ import io.heapy.reflekt.ClassModifiers
 import io.heapy.reflekt.MemberKind
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.indexedEntry
+import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.KVisibility
 
 /** Never use null as the absence marker. A known missing primary constructor resolves to null. */
@@ -30,16 +31,20 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
         ClassOperation.CREATE_INSTANCE -> constructors.create(type)
         ClassOperation.PRIMARY_CONSTRUCTOR -> constructors.primary()
         ClassOperation.CONSTRUCTORS -> constructors.all()
-        ClassOperation.COMPANION_OBJECT -> if (details.completeness.companion) details.companionObject else Unavailable
-        ClassOperation.ANNOTATIONS -> details.annotations ?: Unavailable
-        ClassOperation.SUPERCLASSES -> details.superclasses ?: Unavailable
-        ClassOperation.ALL_SUPERCLASSES -> details.allSuperclasses ?: Unavailable
-        ClassOperation.SUPERTYPES -> details.supertypes ?: Unavailable
-        ClassOperation.ALL_SUPERTYPES -> details.allSupertypes ?: Unavailable
-        ClassOperation.STAR_PROJECTED_TYPE -> details.starProjectedType ?: Unavailable
-        ClassOperation.TYPE_PARAMETERS -> details.typeParameters ?: Unavailable
-        ClassOperation.NESTED_CLASSES -> details.nestedClasses ?: Unavailable
-        ClassOperation.SEALED_SUBCLASSES -> details.sealedSubclasses ?: Unavailable
-        else -> error("No resolver for $operation")
+        else -> details.fact(operation)
     }
+}
+
+private fun ClassMetadata.fact(operation: ClassOperation): Any? = when (operation) {
+    ClassOperation.COMPANION_OBJECT -> if (completeness.companion) companionObject else Unavailable
+    ClassOperation.ANNOTATIONS -> annotations ?: Unavailable
+    ClassOperation.SUPERCLASSES -> superclasses ?: Unavailable
+    ClassOperation.ALL_SUPERCLASSES -> allSuperclasses ?: Unavailable
+    ClassOperation.SUPERTYPES -> supertypes ?: Unavailable
+    ClassOperation.ALL_SUPERTYPES -> allSupertypes ?: Unavailable
+    ClassOperation.STAR_PROJECTED_TYPE -> starProjectedType ?: Unavailable
+    ClassOperation.TYPE_PARAMETERS -> typeParameters ?: Unavailable
+    ClassOperation.NESTED_CLASSES -> nestedClasses ?: Unavailable
+    ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses ?: Unavailable
+    else -> error("No resolver for $operation")
 }

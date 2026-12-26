@@ -3,11 +3,13 @@ package io.heapy.reflekt.types
 import io.heapy.reflekt.indexedEntry
 import kotlin.reflect.*
 
+private typealias Visiting = MutableSet<Pair<KType, KType>>
+
 public fun resolveSubtype(type: KType, other: KType): Boolean? =
     subtype(type, other, mutableSetOf())
 
 // Null denotes a relation for which we have insufficient metadata. Preserve the platform operation.
-private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KType>>): Boolean? {
+private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
     if (from == to) return true
     if (from.isMarkedNullable && !to.isMarkedNullable) return false
     val source = from.classifier ?: return null
@@ -15,67 +17,90 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
     if (source == target && from.arguments == to.arguments) return true
     val key = from to to
     if (!visiting.add(key)) return null
-    try {
-        if (source is KTypeParameter) {
-            val matches = source.upperBounds.map { subtype(it, to, visiting) }
-            return when {
-                true in matches -> true
-                null in matches -> null
-                else -> false
-            }
+    return try {
+        when {
+            source is KTypeParameter -> boundsMatch(source.upperBounds, to, visiting)
+            source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
+            else -> null
         }
-        if (source !is KClass<*> || target !is KClass<*>) return null
-        if (source == Nothing::class) return true
-        // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
-        val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
-        if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
-        if (to.arguments.all { it.type == null }) return true
-        val actual = when {
-            source == target || arrays -> from.arguments
-            source in collections && target in collections && from.arguments.size == to.arguments.size -> from.arguments
-            else -> {
-                val facts = indexedEntry(source)?.details ?: return null
-                val parents = facts.allSupertypes ?: return null
-                val parent = parents.firstOrNull { it.classifier == target } ?: return null
-                val parameters = facts.typeParameters ?: return null
-                val arguments = parameters.zip(from.arguments).toMap()
-                parent.arguments.map { substitute(it, arguments) ?: return null }
-            }
-        }
-        if (actual.size != to.arguments.size) return null
-        for ((i, wanted) in to.arguments.withIndex()) {
-            val expected = wanted.type ?: continue
-            val given = actual[i]
-            val variance = when {
-                wanted.variance != KVariance.INVARIANT -> wanted.variance
-                target in collections || target == Pair::class || target == Triple::class -> KVariance.OUT
-                target == Map::class -> if (i == 1) KVariance.OUT else KVariance.INVARIANT
-                target == Comparable::class -> KVariance.IN
-                arrays -> KVariance.INVARIANT
-                target.qualifiedName == "kotlin.Function${actual.lastIndex}" ->
-                    if (i == actual.lastIndex) KVariance.OUT else KVariance.IN
-                else -> target.parameter(i)?.variance ?: return null
-            }
-            val value = given.type
-            if (value == null || given.variance == KVariance.IN && variance == KVariance.OUT) {
-                if (variance != KVariance.OUT) return false
-                // A star can be read as its declared upper bound, or Any? for an unbounded parameter.
-                val bounds = target.parameter(i)?.upperBounds ?: listOf(typeOf<Any?>())
-                val matches = bounds.map { subtype(it, expected, visiting) }
-                if (true in matches) continue
-                return if (null in matches) null else false
-            }
-            val accepts = when (variance) {
-                KVariance.OUT -> given.variance != KVariance.IN && (subtype(value, expected, visiting) ?: return null)
-                KVariance.IN -> given.variance != KVariance.OUT && (subtype(expected, value, visiting) ?: return null)
-                KVariance.INVARIANT -> given.variance == KVariance.INVARIANT && value == expected
-                null -> return null
-            }
-            if (!accepts) return false
-        }
-        return true
     } finally {
         visiting.remove(key)
+    }
+}
+
+private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting): Boolean? {
+    var result: Boolean? = false
+    for (bound in bounds) {
+        when (subtype(bound, expected, visiting)) {
+            true -> return true
+            null -> result = null
+            false -> Unit
+        }
+    }
+    return result
+}
+
+private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: KType, visiting: Visiting): Boolean? {
+    if (source == Nothing::class) return true
+    // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
+    val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
+    if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
+    if (to.arguments.all { it.type == null }) return true
+    val actual = when {
+        source == target || arrays -> from.arguments
+        source in collections && target in collections && from.arguments.size == to.arguments.size -> from.arguments
+        else -> inheritedArguments(source, from.arguments, target) ?: return null
+    }
+    return projectionsMatch(target, actual, to.arguments, arrays, visiting)
+}
+
+private fun projectionsMatch(
+    target: KClass<*>, actual: List<KTypeProjection>, expectedTypes: List<KTypeProjection>, arrays: Boolean, visiting: Visiting,
+): Boolean? {
+    if (actual.size != expectedTypes.size) return null
+    for ((i, wanted) in expectedTypes.withIndex()) {
+        val expected = wanted.type ?: continue
+        val variance = if (wanted.variance == KVariance.INVARIANT)
+            target.declaredVariance(i, actual.lastIndex, arrays) else wanted.variance
+        val accepts = projectionMatches(actual[i], target, i, variance ?: return null, expected, visiting)
+        if (accepts != true) return accepts
+    }
+    return true
+}
+
+private fun inheritedArguments(
+    source: KClass<*>, arguments: List<KTypeProjection>, target: KClass<*>,
+): List<KTypeProjection>? {
+    val facts = indexedEntry(source)?.details ?: return null
+    val parent = facts.allSupertypes?.firstOrNull { it.classifier == target } ?: return null
+    val parameters = facts.typeParameters ?: return null
+    val bindings = parameters.zip(arguments).toMap()
+    return parent.arguments.map { substitute(it, bindings) ?: return null }
+}
+
+private fun KClass<*>.declaredVariance(index: Int, last: Int, arrays: Boolean): KVariance? = when {
+    this in collections || this == Pair::class || this == Triple::class -> KVariance.OUT
+    this == Map::class -> if (index == 1) KVariance.OUT else KVariance.INVARIANT
+    this == Comparable::class -> KVariance.IN
+    arrays -> KVariance.INVARIANT
+    qualifiedName == "kotlin.Function$last" -> if (index == last) KVariance.OUT else KVariance.IN
+    else -> parameter(index)?.variance
+}
+
+private fun projectionMatches(
+    given: KTypeProjection, target: KClass<*>, index: Int, variance: KVariance, expected: KType, visiting: Visiting,
+): Boolean? {
+    val value = given.type
+    if (value == null || given.variance == KVariance.IN && variance == KVariance.OUT) {
+        if (variance != KVariance.OUT) return false
+        // A star can be read as its declared upper bound, or Any? for an unbounded parameter.
+        val bounds = target.parameter(index)?.upperBounds ?: listOf(typeOf<Any?>())
+        return boundsMatch(bounds, expected, visiting)
+    }
+    return when (variance) {
+        KVariance.OUT -> subtype(value, expected, visiting)
+        KVariance.IN -> if (given.variance == KVariance.OUT) false else subtype(expected, value, visiting)
+        KVariance.INVARIANT -> given.variance == KVariance.INVARIANT && value == expected
     }
 }
 
