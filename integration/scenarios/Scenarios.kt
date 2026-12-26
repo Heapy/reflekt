@@ -58,6 +58,7 @@ open class Endpoint {
 }
 class ChildEndpoint : Endpoint()
 suspend fun fetch(id: Int = 7) = id + 1
+suspend fun combine(label: String? = "default", vararg ids: Int) = label to ids.toList()
 fun <T : CharSequence> echo(value: T): T = value
 
 open class Access private constructor(private var hidden: String) {
@@ -116,6 +117,10 @@ suspend fun main() {
     val inherited = ChildEndpoint::class.memberFunctions.single { it.name == "handle" }
     println("case inheritedSuspend " + listOf(inherited.callSuspend(child, "passed"),
         inherited.callSuspendBy(mapOf(inherited.instanceParameter!! to child))))
+    val combine = ::combine
+    println("case suspendArguments " + listOf(combine.callSuspendBy(emptyMap()),
+        combine.callSuspendBy(mapOf(combine.parameters.first() to null)),
+        combine.callSuspend(null, intArrayOf(2, 4))))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
     println("case types " + listOf(
         typeOf<TextSource>().isSubtypeOf(typeOf<Source<CharSequence>>()),

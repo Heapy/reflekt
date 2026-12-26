@@ -140,7 +140,8 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                     arguments[0] = receiver
                 }
             }
-            if (owner != "KCallable" && !owner.startsWith("KFunction") && !property.startsWith("Property")) return call
+            if (owner != "KCallable" && !owner.startsWith("KFunction") &&
+                !owner.startsWith("KSuspendFunction") && !property.startsWith("Property")) return call
             if (op !in common && op !in flags) return call
             val lookup = helper(if (op in flags) "indexedFunction" else "indexedCallable")
             val base = lookup.owner.returnType.classOrNull ?: return call
