@@ -5,3 +5,5 @@ dependencyResolutionManagement { repositories { mavenCentral() } }
 rootProject.name = "reflekt"
 include(":runtime", ":compiler", ":gradle-plugin", ":reflekt-core")
 project(":reflekt-core").projectDir = file("core")
+include(":reflekt-fallback")
+project(":reflekt-fallback").projectDir = file("fallback")

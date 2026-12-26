@@ -23,10 +23,8 @@ dependencies {
         implementation(kotlin("metadata-jvm"))
     }
 }
-if (engine != "full" && engine != "reflektFull") {
-    configurations.runtimeClasspath {
-        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
-    }
+if (engine == "reflektFull") {
+    extensions.configure<io.heapy.reflekt.ReflektExtension> { fallback.set(true) }
 }
 
 // Use the packaged JAR, including any generated service descriptor, for both measurements.

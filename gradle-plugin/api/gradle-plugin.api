@@ -44,6 +44,7 @@ public abstract class io/heapy/reflekt/ReflektExtension {
 	public fun <init> ()V
 	public abstract fun getClosedWorldMain ()Lorg/gradle/api/provider/Property;
 	public abstract fun getDisabledOptimizations ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getFallback ()Lorg/gradle/api/provider/Property;
 	public abstract fun getIndexIncludes ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getMode ()Lorg/gradle/api/provider/Property;
 	public abstract fun getRewriteReflection ()Lorg/gradle/api/provider/Property;

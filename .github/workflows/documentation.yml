@@ -8,6 +8,7 @@ on:
       - 'compiler/**'
       - 'runtime/**'
       - 'core/**'
+      - 'fallback/**'
       - 'shared/**'
       - 'gradle.properties'
       - 'build.gradle.kts'

@@ -13,7 +13,6 @@ if (providers.gradleProperty("badFormat").isPresent) {
         implementation(kotlin("reflect"))
     }
 }
-configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect") }
 
 reflekt {
     mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }

@@ -13,6 +13,7 @@ import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
+import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -24,6 +25,8 @@ abstract class ReflektExtension {
     abstract val closedWorldMain: Property<String>
     abstract val mode: Property<ReflectionMode>
     abstract val disabledOptimizations: SetProperty<Optimization>
+    /** Add kotlin-reflect and its platform adapter to the application runtime. */
+    abstract val fallback: Property<Boolean>
     abstract val rewriteReflection: Property<Boolean>
 }
 
@@ -49,13 +52,15 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         }
 
     override fun apply(target: Project) {
-        target.extensions.create("reflekt", ReflektExtension::class.java).apply {
+        val options = target.extensions.create("reflekt", ReflektExtension::class.java).apply {
             indexIncludes.convention(emptySet())
             disabledOptimizations.convention(emptySet())
+            fallback.convention(false)
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+            target.reflektDependencies(options)
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
             val entry = target.extensions.getByType(ReflektExtension::class.java).closedWorldMain
             val main = sets.named("main")
@@ -81,6 +86,24 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             }
         }
     }
+}
+
+private fun Project.optionalDependency(
+    configuration: String, enabled: Property<Boolean>, notation: String,
+) {
+    val dependency = dependencies.create(notation)
+    configurations.named(configuration) { target ->
+        target.dependencies.addAllLater(enabled.map { if (it) listOf(dependency) else emptyList() })
+    }
+}
+
+private fun Project.reflektDependencies(options: ReflektExtension) {
+    val compiler = PluginInfo.PLUGIN_ARTIFACT
+    fun artifact(name: String) = "${compiler.groupId}:reflekt-$name:${compiler.version}"
+    val full = "org.jetbrains.kotlin:kotlin-reflect:${getKotlinPluginVersion()}"
+    dependencies.add("compileOnly", full)
+    optionalDependency("runtimeOnly", options.fallback, full)
+    optionalDependency("runtimeOnly", options.fallback, artifact("fallback"))
 }
 
 /** Package providers with their own source set. Never write into src or a Kotlin task's output. */

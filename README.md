@@ -16,7 +16,7 @@ fun start() {
 }
 ```
 
-Use `Reflekt.findClass`, `inPackage`, `subtypesOf` and `annotatedWith` for direct `KClass` queries. The compiler folds literal `kotlin.reflect` calls and routes supported dynamic calls through lazy metadata. [These tests](integration/app/src/main/kotlin/Dynamic.kt) run constructors, bound methods, properties and `callBy` without `kotlin-reflect`. Keep that library for unindexed types and unsupported operations. See [coverage and limitations](https://heapy.github.io/reflekt/#coverage).
+Use `Reflekt.findClass`, `inPackage`, `subtypesOf` and `annotatedWith` for direct `KClass` queries. The compiler folds literal `kotlin.reflect` calls and routes supported dynamic calls through lazy metadata. [These tests](integration/app/src/main/kotlin/Dynamic.kt) run constructors, bound methods, properties and `callBy` without `kotlin-reflect`. Enable `reflekt { fallback.set(true) }` for unindexed types and unsupported operations. See [coverage and limitations](https://heapy.github.io/reflekt/#coverage).
 
 ## Build and verify
 

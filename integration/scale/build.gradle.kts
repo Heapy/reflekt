@@ -23,8 +23,8 @@ dependencies {
         implementation(kotlin("metadata-jvm"))
     }
 }
-if (engine !in setOf("full", "reflektFull")) {
-    configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect") }
+if (engine == "reflektFull") {
+    extensions.configure<io.heapy.reflekt.ReflektExtension> { fallback.set(true) }
 }
 
 tasks.register("scaleClasspath") {
