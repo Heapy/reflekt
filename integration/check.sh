@@ -65,6 +65,8 @@ snapshot() {
     for module in app lib; do
         cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
         shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*.class
+        find "$folder/$module/build/classes/kotlin/main" -name 'ReflektIndex_*.class' -type f \
+            -exec shasum -a 256 '{}' + | LC_ALL=C sort
     done
 }
 snapshot > "$folder/incremental.txt"
@@ -99,6 +101,7 @@ rm "$file"
 run -Prewrite=false
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
+integration/dependency-update.sh "$version"
 integration/compare.sh "$version"
 integration/modes.sh "$version"
 if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then

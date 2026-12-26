@@ -19,7 +19,7 @@ object Reflekt {
     /** All indexed strict descendants, including interfaces, abstract types and singletons. */
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> subtypesOf(base: KClass<T>): List<KClass<out T>> =
-        catalog.subtypes[base.qualifiedName].orEmpty().mapNotNull { entry ->
+        catalog.subtypes[base].mapNotNull { entry ->
             if (entry.type == base || !indexedIsSubclassOf(entry.type, base)) null else entry.type as KClass<out T>
         }
 
@@ -188,10 +188,12 @@ private fun <T : Any> matching(
     annotations: List<KClass<out Annotation>>,
     kind: Int,
 ): List<KClass<T>> {
-    val candidates = types.flatMap { catalog.subtypes[it.qualifiedName].orEmpty() }
+    val candidates = types.flatMap { base ->
+        catalog.subtypes[base].filter { indexedIsSubclassOf(it.type, base) }
+    }
     return candidates.asSequence().filter { entry ->
         entry.has(kind) && entry.annotations.matches(annotations) &&
-            constraints.all { group -> group.isEmpty() || group.any { it.qualifiedName in entry.ancestors } }
+            constraints.all { group -> group.isEmpty() || group.any { indexedIsSubclassOf(entry.type, it) } }
     }.map { it.type as KClass<T> }.distinct().toList()
 }
 

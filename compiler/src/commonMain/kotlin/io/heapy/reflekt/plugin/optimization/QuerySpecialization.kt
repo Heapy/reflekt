@@ -42,6 +42,9 @@ internal class QuerySpecialization(
         val rule = operation.rule
         val query = (rule as? Rule.ClassQuery)?.operation
         val action = (rule as? Rule.Helper)?.literal
+        // Dependencies can be replaced without recompiling the consumer. Resolve their member
+        // sets from their own generated provider instead of embedding an old collection here.
+        if (query?.emittedByMembers == true && type.fileOrNull == null) return null
         if (type.isFromJava() && action == null && query != ClassOperation.CREATE_INSTANCE &&
             rule != Rule.Intrinsic.CLASS_OF && rule != Rule.Intrinsic.IS_INSTANCE) return null
         val builder = DeclarationIrBuilder(context, scope, call.startOffset, call.endOffset)

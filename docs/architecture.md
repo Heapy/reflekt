@@ -39,6 +39,8 @@ reflekt {
 | Lite | Class and package conversion, JVM member mappings, primary constructors, access, suspend calls and exceptions | [Original and transformed Lite](../integration/lite.sh) |
 | Discovery | Class, object, property, method and top-level function queries across modules | [Consumer](../integration/app/src/main/kotlin/Main.kt), [closed application](../integration/closed.sh) |
 | Compiler | Diagnostics, rewrites disabled, unsupported operations, clean versus incremental packaging | [Matrix](../integration/check.sh), [modes](../integration/modes.sh) |
+| Dependency changes | Add and remove a superclass interface and property without recompiling the installed application | [JAR substitution](../integration/dependency-update.sh) |
+| Optional dependencies | An absent superclass and a function argument from the same optional library cannot hide neighboring declarations | [Isolated application](../integration/optional) |
 | Portable | Explicit catalogs, type selection and literal specialization | [Consumer](../portable/consumer), [bytecode](../portable/bytecode.sh) |
 
 The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew checkKotlinAbi` to verify it. Review the diff produced by `./gradlew updateKotlinAbi` with each intentional change. Rebuild consumers of snapshot compiler contracts together.

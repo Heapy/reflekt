@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.index.Hierarchy
 import java.util.ServiceLoader
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -40,7 +41,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val names = mutableMapOf<String, KClass<*>>()
     val packages = mutableMapOf<String, MutableList<KClass<*>>>()
     val annotated = mutableMapOf<String, MutableList<KClass<*>>>()
-    val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
+    val subtypes by lazy { Hierarchy(types.values) }
     val functions = mutableListOf<FunctionEntry>()
     val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
     val declarations = mutableListOf<KFunction<*>>()
@@ -64,7 +65,6 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         type.qualifiedName?.let { names[it] = type }
         packages.getOrPut(type.java.packageName, ::mutableListOf).add(type)
         for (annotation in entry.annotations.distinct()) annotated.getOrPut(annotation, ::mutableListOf).add(type)
-        for (name in entry.ancestors) subtypes.getOrPut(name, ::mutableListOf).add(entry)
     }
 
     fun include(file: Catalog) {
