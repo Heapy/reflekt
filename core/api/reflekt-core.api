@@ -128,6 +128,7 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun addAnyMethod (Lkotlin/reflect/KClass;Ljava/lang/String;I)V
 	public final fun addInheritedMethod (Ljava/lang/String;Lkotlin/reflect/KType;I)V
 	public final fun addPlain (Lkotlin/reflect/KCallable;ILkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/jvm/functions/Function1;)V
+	public final fun addShared (Lkotlin/reflect/KCallable;ILkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/reflect/KType;)V
 	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function2;)V
 	public final fun allSuperclasses (Ljava/util/List;)V
 	public final fun allSupertypes (Ljava/util/List;)V

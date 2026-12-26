@@ -32,18 +32,19 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitPlain(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, reference: IrExpression,
-        flags: Int, defaults: DefaultArguments,
+        flags: Int, defaults: DefaultArguments, typedReference: Boolean,
     ) {
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
-        val invoke = invokers.generate(this, parent, target, defaults)
-        +irCall(symbols.metadataMethod("addPlain")).apply {
+        val reuseBody = typedReference && target.parameters.none { it.hasDefaultValue() || it.varargElementType != null }
+        val invoke = if (reuseBody) null else invokers.generate(this, parent, target, defaults)
+        +irCall(symbols.metadataMethod(if (reuseBody) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
             arguments[2] = irInt(flags)
             arguments[3] = token(target.returnType)
             arguments[4] = token(target.parameters.getOrNull(0)?.type)
             arguments[5] = token(target.parameters.getOrNull(1)?.type)
-            arguments[6] = invoke
+            if (invoke != null) arguments[6] = invoke
         }
         for (p in target.parameters) {
             +irCall(symbols.metadataMethod("plainParameter")).apply {
@@ -66,22 +67,28 @@ internal class CallableMetadataGenerator(
         val inheritedEnum = target.isInheritedEnumMethod()
         val flags = if (inheritedEnum) FunctionModifiers.PROTECTED or FunctionModifiers.FINAL else target.modifierBits(property)
         val inheritedAny = target.inheritsAny()
-        if (compact && generic == null && inheritedAny && !target.parentAsClass.isInner && target.hasStandardAnyParameters()) {
-            +irCall(symbols.metadataMethod("addAnyMethod")).apply {
-                arguments[0] = irGet(sink)
-                arguments[1] = ownerToken(target.parentAsClass)
-                arguments[2] = irString(target.name.asString())
-                arguments[3] = irInt(flags)
-            }
-            return true
-        }
-        val reference = if (inheritedAny || inheritedEnum) null else
-            reference(parent, target, property) ?: return false
+        if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true
+        val inherited = inheritedAny || inheritedEnum
+        val typed = if (inherited) null else shared?.emit(this, parent, target, property)
+        val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
         if (compact && generic == null && reference != null && target.hasPlainSignature(property)) {
-            emitPlain(parent, sink, target, reference, flags, defaults)
+            emitPlain(parent, sink, target, reference, flags, defaults, typedReference = typed != null)
             return true
         }
         emitFull(parent, sink, target, property, generic, reference, flags, defaults)
+    }
+
+    private fun IrBlockBodyBuilder.emitAnyMethod(
+        target: IrFunction, sink: IrValueParameter, generic: GenericTokens?, flags: Int,
+    ): Boolean {
+        if (!compact || generic != null || target.parentAsClass.isInner || !target.hasStandardAnyParameters()) return false
+        +irCall(symbols.metadataMethod("addAnyMethod")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = ownerToken(target.parentAsClass)
+            arguments[2] = irString(target.name.asString())
+            arguments[3] = irInt(flags)
+        }
+        return true
     }
 
     private fun IrFunction.inheritsAny(): Boolean =
@@ -91,8 +98,8 @@ internal class CallableMetadataGenerator(
 
     private fun IrBuilderWithScope.reference(
         parent: IrSimpleFunction, target: IrFunction, property: IrProperty?,
-    ): IrExpression? = shared?.emit(this, parent, target, property)
-        ?: if (property == null) callable(plugin, parent, target) else members.property(this, parent, property)
+    ): IrExpression? =
+        if (property == null) callable(plugin, parent, target) else members.property(this, parent, property)
 
     private fun IrBlockBodyBuilder.emitFull(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,

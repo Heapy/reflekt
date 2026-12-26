@@ -3,6 +3,7 @@ package io.heapy.reflekt
 import io.heapy.reflekt.invocation.GeneratedFunction
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
+import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty1
@@ -44,6 +45,14 @@ private class ReadOnlyProperty(
     override val declaringClass: Class<*>, name: String, signature: String, private val read: (Any?) -> Any?,
 ) : PropertyReference1Impl(declaringClass, name, signature, 0), DeclaredReference {
     override fun get(receiver: Any?) = read(receiver)
+}
+
+internal fun KCallable<*>.sharedBody(): (Arguments) -> Any? = when (this) {
+    is FunctionZero -> { _ -> invoke() }
+    is FunctionOne -> { a -> invoke(a[0]) }
+    is FunctionTwo -> { a -> invoke(a[0], a[1]) }
+    is ReadOnlyProperty -> { a -> get(a[0]) }
+    else -> throw IllegalArgumentException("Expected a shared reference for $name")
 }
 
 @Suppress("UNCHECKED_CAST")

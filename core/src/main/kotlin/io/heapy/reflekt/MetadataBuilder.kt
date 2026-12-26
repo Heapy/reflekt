@@ -157,6 +157,11 @@ public class MetadataBuilder internal constructor() {
         invoke: (Arguments) -> Any?,
     ): Unit = add(reference, signature(result, first, second), flags, emptyList(), invoke)
 
+    /** Reuse the typed call body when there is no argument synthesis to perform. */
+    public fun addShared(
+        reference: KCallable<*>, flags: Int, result: KType, first: KType?, second: KType?,
+    ): Unit = addPlain(reference, flags, result, first, second, reference.sharedBody())
+
     public fun plainParameter(name: String?, flags: Int): Unit = parameter(name, flags, emptyList())
 
     public fun addAnyMethod(owner: KClass<*>, name: String, flags: Int): Unit {

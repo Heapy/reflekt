@@ -41,6 +41,34 @@ class SharedReferencesTest {
         assertSame(target, indexedCallable(indexHandle))
     }
 
+    @Test fun anOrdinaryInvokerCanReuseTheTypedBody() {
+        val zero = sharedFunction(Empty::class, "<init>", "<init>()V", ::Empty)
+        val one = sharedFunction(Item::class, "<init>", "<init>(I)V", ::Item)
+        val two = sharedFunction(Item::class, "plus", "plus(I)I", Item::plus)
+        val read = sharedProperty(Item::class, "number", "getNumber()I", Item::number)
+        val functions = buildMetadata {
+            addShared(zero, 0, typeOf<Empty>(), null, null)
+            addShared(one, 0, typeOf<Item>(), typeOf<Int>(), null)
+            plainParameter("number", ParameterModifiers.VALUE)
+            addShared(two, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>())
+            plainParameter(null, ParameterModifiers.INSTANCE)
+            plainParameter("delta", ParameterModifiers.VALUE)
+            addShared(read, 0, typeOf<Int>(), typeOf<Item>(), null)
+            plainParameter(null, ParameterModifiers.INSTANCE)
+        }.functions
+        assertIs<Empty>(functions.getValue(zero).call())
+        val item = assertIs<Item>(functions.getValue(one).call(42))
+        val method = functions.getValue(two)
+        assertEquals(51, method.call(item, 9))
+        assertEquals(47, method.callBy(mapOf(method.parameters[0] to item, method.parameters[1] to 5)))
+        assertEquals(42, functions.getValue(read).call(item))
+        assertFailsWith<IllegalArgumentException> { method.call(item) }
+        assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
+        assertFailsWith<IllegalArgumentException> {
+            buildMetadata { addShared(Item::plus, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>()) }
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     @Test fun sharingPreservesIdentityAndTypedInvocation() {
         val zero = sharedFunction(Empty::class, "<init>", "<init>()V", ::Empty)
