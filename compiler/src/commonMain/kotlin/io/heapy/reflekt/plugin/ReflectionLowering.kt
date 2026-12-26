@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.ClassOperation
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -134,11 +135,11 @@ internal class ReflectionLowering(
         val builder = DeclarationIrBuilder(context, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
         val property = callee.correspondingPropertySymbol?.owner
         val operation = when {
-            name == "$DSL.constructors" -> "constructors"
-            name == "$DSL.properties" -> "memberProperties"
-            name == "$DSL.methods" -> "memberFunctions"
+            name == "$DSL.constructors" -> ClassOperation.CONSTRUCTORS
+            name == "$DSL.properties" -> ClassOperation.MEMBER_PROPERTIES
+            name == "$DSL.methods" -> ClassOperation.MEMBER_FUNCTIONS
             name.startsWith("kotlin.reflect.full.") || name.startsWith("kotlin.reflect.KClass.") ->
-                property?.name?.asString()
+                property?.name?.asString()?.let(ClassOperation.byName::get)
             else -> null
         }
         val result = with(builder) {
@@ -160,9 +161,9 @@ internal class ReflectionLowering(
                     this@ReflectionLowering.context.recordLookup(other.owner, currentFile)
                     irBoolean(if (name.endsWith("isSubclassOf")) symbol.isSubtypeOfClass(other) else other.isSubtypeOfClass(symbol))
                 }
-                operation in Members.operations -> {
+                operation?.emittedByMembers == true -> {
                     val parent = currentDeclarationParent ?: return expression
-                    members.lower(this, parent, type, expression, operation!!, singleName = singleName)
+                    members.lower(this, parent, type, expression, operation, singleName = singleName)
                 }
                 literal != null && (lite != null || callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass") ->
                     when (callee.correspondingPropertySymbol?.owner?.name?.asString()) {
@@ -194,7 +195,7 @@ internal class ReflectionLowering(
         context.recordLookup(type, currentFile)
         // Kotlin IC invalidates this lookup for any member-set change, including newly added names.
         // Recording only the members that exist today misses additions in a different source file.
-        if (operation in Members.operations || name.endsWith(".createInstance") || name == "$DSL.constructor") {
+        if (operation?.emittedByMembers == true || name.endsWith(".createInstance") || name == "$DSL.constructor") {
             configuration.lookupTracker?.record(
                 currentFile.fileEntry.name, Position.NO_POSITION, type.fqNameWhenAvailable!!.asString(),
                 ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString(),

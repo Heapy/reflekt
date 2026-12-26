@@ -13,12 +13,11 @@ import kotlin.reflect.full.callSuspendBy
 
 /** Populated once, on first reflective use of a class. Discovery needs only the smaller type index. */
 class Details internal constructor() {
-    internal val values = mutableMapOf<String, Any?>()
-    internal val publicLists = ConcurrentHashMap<String, List<KCallable<*>>>(2)
+    internal val publicLists = ConcurrentHashMap<ClassOperation, List<KCallable<*>>>(2)
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val byName by lazy {
-        if ("completeFunctions" !in values || "completeProperties" !in values) emptyMap()
+        if (!completeness.members) emptyMap()
         else uniqueNames(functions.values, { it.name }) { fn ->
             if (fn.flags.isConstructor || hasAccessGrant(expose(fn.reference))) null else fn
         }
@@ -27,28 +26,66 @@ class Details internal constructor() {
     internal var singleConstructor: GeneratedFunction? = null
         private set
 
-    fun put(name: String, value: Any?) {
-        values[name] = value
-        if (name == "completeConstructors") {
+    internal var annotations: List<Annotation>? = null
+        private set
+    internal var superclasses: List<KClass<*>>? = null
+        private set
+    internal var allSuperclasses: List<KClass<*>>? = null
+        private set
+    internal var supertypes: List<KType>? = null
+        private set
+    internal var allSupertypes: List<KType>? = null
+        private set
+    internal var starProjectedType: KType? = null
+        private set
+    internal var typeParameters: List<KTypeParameter>? = null
+        private set
+    internal var nestedClasses: List<KClass<*>>? = null
+        private set
+    internal var sealedSubclasses: List<KClass<*>>? = null
+        private set
+    internal var companionObject: KClass<*>? = null
+        private set
+    internal var primaryConstructor: KFunction<*>? = null
+        private set
+    internal var completeness = Completeness()
+        private set
+
+    fun annotations(value: List<Annotation>) { annotations = value }
+    fun superclasses(value: List<KClass<*>>) { superclasses = value }
+    fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
+    fun supertypes(value: List<KType>) { supertypes = value }
+    fun allSupertypes(value: List<KType>) { allSupertypes = value }
+    fun starProjectedType(value: KType) { starProjectedType = value }
+    fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
+    fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
+    fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
+    fun companionObject(value: KClass<*>?) {
+        companionObject = value
+        complete(Completeness.COMPANION)
+    }
+
+    fun complete(mask: Int) {
+        completeness = Completeness(completeness.bits or mask)
+        if (mask and Completeness.CONSTRUCTORS != 0) {
             val only = functions.values.singleOrNull { it.flags.isConstructor }
             if (only?.visibility == KVisibility.PUBLIC) singleConstructor = only
         }
     }
 
-    private val typeParameters = mutableListOf<KTypeParameter>()
-
+    private val declaredTypes = mutableListOf<KTypeParameter>()
     private val methodParameters = mutableListOf<KTypeParameter>()
 
     fun declare(owner: Any, name: String, variance: String) {
         val parameter = Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
         if (owner is KClass<*>) {
-            typeParameters += parameter
-            values["typeParameters"] = typeParameters
+            declaredTypes += parameter
+            typeParameters = declaredTypes
         } else methodParameters += parameter
     }
 
-    private fun typeParameter(index: Int) = if (index < typeParameters.size) typeParameters[index]
-        else methodParameters[index - typeParameters.size]
+    private fun typeParameter(index: Int) = if (index < declaredTypes.size) declaredTypes[index]
+        else methodParameters[index - declaredTypes.size]
 
     fun bounds(index: Int, vararg bounds: KType) {
         Reflection.setUpperBounds(typeParameter(index), *bounds)
@@ -72,7 +109,10 @@ class Details internal constructor() {
         val function = GeneratedFunction(reference, signature, FunctionModifiers(flags), annotations, methodParameters.toList(), invoke)
         methodParameters.clear()
         (if (function.flags.isSetter) setters else functions)[reference] = function
-        if (function.flags.isPrimary) values["primaryConstructor"] = reference
+        if (function.flags.isPrimary) {
+            primaryConstructor = reference as KFunction<*>
+            complete(Completeness.PRIMARY)
+        }
         last = function
     }
 

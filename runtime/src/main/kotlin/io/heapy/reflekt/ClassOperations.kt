@@ -17,7 +17,7 @@ internal inline fun <T, R : Any> uniqueNames(
 
 @Suppress("UNCHECKED_CAST")
 private fun selectMember(type: KClass<*>, name: String) =
-    (indexedClassValue(type, "members") as Collection<KCallable<*>>).single { it.name == name }
+    (indexedClassValue(type, ClassOperation.MEMBERS) as Collection<KCallable<*>>).single { it.name == name }
 
 fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> =
     lookup.entry(type)?.details?.byName?.get(name)?.reference ?: selectMember(type, name)
@@ -47,65 +47,63 @@ fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = lookup.entry(type)?.
 }
 
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
-fun indexedClassValue(type: KClass<*>, operation: String): Any? {
-    val entry = lookup.entry(type)
-    if (entry != null) {
-        when (operation) {
-            "staticFunctions", "staticProperties" -> return emptyList<Nothing>()
-            "isData" -> return entry.has(ClassModifiers.DATA)
-            "isInner" -> return entry.has(ClassModifiers.INNER)
-            "isValue" -> return entry.has(ClassModifiers.VALUE)
-            "isCompanion" -> return entry.has(ClassModifiers.COMPANION)
-            "isOpen" -> return entry.has(ClassModifiers.OPEN)
-            "isFinal" -> return entry.has(ClassModifiers.FINAL)
-            "isSealed" -> return entry.has(ClassModifiers.SEALED)
-            "isAbstract" -> return entry.has(ClassModifiers.ABSTRACT)
-            "isFun" -> return entry.has(ClassModifiers.FUN)
-            "visibility" -> return KVisibility.PUBLIC
-            "objectInstance" -> return entry.instance?.invoke()
-            "companionObjectInstance" -> {
-                val companion = indexedClassValue(type, "companionObject") as KClass<*>? ?: return null
-                return indexedClassValue(companion, "objectInstance")
+fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
+    val entry = lookup.entry(type) ?: return platformClassValue(type, operation)
+    if (operation.modifier != 0) return entry.has(operation.modifier)
+    when (operation) {
+        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> return emptyList<Nothing>()
+        ClassOperation.VISIBILITY -> return KVisibility.PUBLIC
+        ClassOperation.OBJECT_INSTANCE -> return entry.instance?.invoke()
+        ClassOperation.COMPANION_OBJECT_INSTANCE -> {
+            val companion = indexedClassValue(type, ClassOperation.COMPANION_OBJECT) as KClass<*>? ?: return null
+            return indexedClassValue(companion, ClassOperation.OBJECT_INSTANCE)
+        }
+        ClassOperation.CREATE_INSTANCE -> {
+            val ctor = indexedConstructors(type).map(::indexedFunction)
+                .singleOrNull { it.parameters.all(KParameter::isOptional) }
+                ?: throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
+            return ctor.callBy(emptyMap())
+        }
+        ClassOperation.PRIMARY_CONSTRUCTOR -> {
+            val constructors = entry.constructorDetails
+            if (constructors.completeness.primary) return constructors.primaryConstructor?.let(constructors::expose)
+        }
+        ClassOperation.CONSTRUCTORS -> {
+            val constructors = entry.constructorDetails
+            if (constructors.completeness.constructors) {
+                return constructors.select(operation) { _, fn -> fn.flags.isConstructor }
             }
-            "createInstance" -> {
-                val constructors = indexedConstructors(type).map(::indexedFunction)
-                val ctor = constructors.singleOrNull { it.parameters.all(KParameter::isOptional) }
-                    ?: throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
-                return ctor.callBy(emptyMap())
-            }
         }
-        val details = when (operation) {
-            "constructors", "primaryConstructor" -> entry.constructorDetails
-            else -> entry.details
+        ClassOperation.COMPANION_OBJECT -> {
+            if (entry.details.completeness.companion) return entry.details.companionObject
         }
-        details.publicLists[operation]?.let { return it }
-        if (operation in details.values) {
-            val value = details.values[operation]
-            return if (value is KCallable<*>) details.expose(value) else value
-        }
-        if (operation == "constructors" && "completeConstructors" in details.values) {
-            return details.select(operation) { _, fn -> fn.flags.isConstructor }
-        }
-        val complete = when {
-            operation == "members" || operation == "declaredMembers" ->
-                "completeProperties" in details.values && "completeFunctions" in details.values
-            operation.endsWith("Properties") -> "completeProperties" in details.values
-            operation.endsWith("Functions") || operation == "functions" -> "completeFunctions" in details.values
-            else -> false
-        }
-        if (complete) {
-            val declared = operation.startsWith("declared")
-            val extension = operation.contains("Extension")
-            return details.select(operation) { ref, fn ->
-                !fn.flags.isConstructor && (!declared || fn.flags.isDeclared) && when {
-                    operation == "members" || operation == "declaredMembers" -> true
-                    operation == "functions" || operation == "declaredFunctions" -> ref is KFunction<*>
-                    (fn.flags.isExtension) != extension -> false
-                    operation.endsWith("Properties") -> ref is KProperty<*>
-                    operation.endsWith("Functions") -> ref is KFunction<*>
-                    else -> return platformClassValue(type, operation)
+        else -> {
+            val details = entry.details
+            val selection = operation.selection
+            if (selection != null && details.completeness.covers(selection)) {
+                return details.select(operation) { ref, fn ->
+                    !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
+                        (operation.extensions == null || operation.extensions == fn.flags.isExtension) &&
+                        when (selection) {
+                            MemberKind.MEMBERS -> true
+                            MemberKind.FUNCTIONS -> ref is KFunction<*>
+                            MemberKind.PROPERTIES -> ref is KProperty<*>
+                        }
                 }
             }
+            val value = when (operation) {
+                ClassOperation.ANNOTATIONS -> details.annotations
+                ClassOperation.SUPERCLASSES -> details.superclasses
+                ClassOperation.ALL_SUPERCLASSES -> details.allSuperclasses
+                ClassOperation.SUPERTYPES -> details.supertypes
+                ClassOperation.ALL_SUPERTYPES -> details.allSupertypes
+                ClassOperation.STAR_PROJECTED_TYPE -> details.starProjectedType
+                ClassOperation.TYPE_PARAMETERS -> details.typeParameters
+                ClassOperation.NESTED_CLASSES -> details.nestedClasses
+                ClassOperation.SEALED_SUBCLASSES -> details.sealedSubclasses
+                else -> null
+            }
+            if (value != null) return value
         }
     }
     return platformClassValue(type, operation)
@@ -113,8 +111,9 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
 
 // Only share read-only lists of public references. A restricted handle carries its own access grant.
 private inline fun Details.select(
-    operation: String, matches: (KCallable<*>, GeneratedFunction) -> Boolean,
+    operation: ClassOperation, matches: (KCallable<*>, GeneratedFunction) -> Boolean,
 ): List<KCallable<*>> {
+    publicLists[operation]?.let { return it }
     val result = buildList {
         for ((reference, fn) in functions) if (matches(reference, fn)) add(expose(reference))
     }
@@ -122,52 +121,51 @@ private inline fun Details.select(
     return publicLists.putIfAbsent(operation, result) ?: result
 }
 
-private fun platformClassValue(type: KClass<*>, operation: String): Any? = when (operation) {
-    "staticFunctions" -> type.staticFunctions
-    "staticProperties" -> type.staticProperties
-    "isData" -> type.isData
-    "isInner" -> type.isInner
-    "isValue" -> type.isValue
-    "isCompanion" -> type.isCompanion
-    "isOpen" -> type.isOpen
-    "isFinal" -> type.isFinal
-    "isSealed" -> type.isSealed
-    "isAbstract" -> type.isAbstract
-    "isFun" -> type.isFun
-    "visibility" -> type.visibility
-    "objectInstance" -> type.objectInstance
-    "annotations" -> type.annotations
-    "primaryConstructor" -> type.primaryConstructor
-    "constructors" -> type.constructors
-    "createInstance" -> type.createInstance()
-    "members" -> type.members
-    "declaredMembers" -> type.declaredMembers
-    "functions" -> type.functions
-    "declaredFunctions" -> type.declaredFunctions
-    "memberProperties" -> type.memberProperties
-    "declaredMemberProperties" -> type.declaredMemberProperties
-    "memberFunctions" -> type.memberFunctions
-    "declaredMemberFunctions" -> type.declaredMemberFunctions
-    "memberExtensionProperties" -> type.memberExtensionProperties
-    "declaredMemberExtensionProperties" -> type.declaredMemberExtensionProperties
-    "memberExtensionFunctions" -> type.memberExtensionFunctions
-    "declaredMemberExtensionFunctions" -> type.declaredMemberExtensionFunctions
-    "typeParameters" -> type.typeParameters
-    "starProjectedType" -> type.starProjectedType
-    "supertypes" -> type.supertypes
-    "allSupertypes" -> type.allSupertypes
-    "superclasses" -> type.superclasses
-    "allSuperclasses" -> type.allSuperclasses
-    "nestedClasses" -> type.nestedClasses
-    "sealedSubclasses" -> type.sealedSubclasses
-    "companionObject" -> type.companionObject
-    "companionObjectInstance" -> type.companionObjectInstance
-    else -> error("Unknown KClass operation $operation")
+private fun platformClassValue(type: KClass<*>, operation: ClassOperation): Any? = when (operation) {
+    ClassOperation.STATIC_FUNCTIONS -> type.staticFunctions
+    ClassOperation.STATIC_PROPERTIES -> type.staticProperties
+    ClassOperation.IS_DATA -> type.isData
+    ClassOperation.IS_INNER -> type.isInner
+    ClassOperation.IS_VALUE -> type.isValue
+    ClassOperation.IS_COMPANION -> type.isCompanion
+    ClassOperation.IS_OPEN -> type.isOpen
+    ClassOperation.IS_FINAL -> type.isFinal
+    ClassOperation.IS_SEALED -> type.isSealed
+    ClassOperation.IS_ABSTRACT -> type.isAbstract
+    ClassOperation.IS_FUN -> type.isFun
+    ClassOperation.VISIBILITY -> type.visibility
+    ClassOperation.OBJECT_INSTANCE -> type.objectInstance
+    ClassOperation.ANNOTATIONS -> type.annotations
+    ClassOperation.PRIMARY_CONSTRUCTOR -> type.primaryConstructor
+    ClassOperation.CONSTRUCTORS -> type.constructors
+    ClassOperation.CREATE_INSTANCE -> type.createInstance()
+    ClassOperation.MEMBERS -> type.members
+    ClassOperation.DECLARED_MEMBERS -> type.declaredMembers
+    ClassOperation.FUNCTIONS -> type.functions
+    ClassOperation.DECLARED_FUNCTIONS -> type.declaredFunctions
+    ClassOperation.MEMBER_PROPERTIES -> type.memberProperties
+    ClassOperation.DECLARED_MEMBER_PROPERTIES -> type.declaredMemberProperties
+    ClassOperation.MEMBER_FUNCTIONS -> type.memberFunctions
+    ClassOperation.DECLARED_MEMBER_FUNCTIONS -> type.declaredMemberFunctions
+    ClassOperation.MEMBER_EXTENSION_PROPERTIES -> type.memberExtensionProperties
+    ClassOperation.DECLARED_MEMBER_EXTENSION_PROPERTIES -> type.declaredMemberExtensionProperties
+    ClassOperation.MEMBER_EXTENSION_FUNCTIONS -> type.memberExtensionFunctions
+    ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS -> type.declaredMemberExtensionFunctions
+    ClassOperation.TYPE_PARAMETERS -> type.typeParameters
+    ClassOperation.STAR_PROJECTED_TYPE -> type.starProjectedType
+    ClassOperation.SUPERTYPES -> type.supertypes
+    ClassOperation.ALL_SUPERTYPES -> type.allSupertypes
+    ClassOperation.SUPERCLASSES -> type.superclasses
+    ClassOperation.ALL_SUPERCLASSES -> type.allSuperclasses
+    ClassOperation.NESTED_CLASSES -> type.nestedClasses
+    ClassOperation.SEALED_SUBCLASSES -> type.sealedSubclasses
+    ClassOperation.COMPANION_OBJECT -> type.companionObject
+    ClassOperation.COMPANION_OBJECT_INSTANCE -> type.companionObjectInstance
 }
 
 @Suppress("UNCHECKED_CAST")
 internal fun <T : Any> indexedConstructors(type: KClass<T>) =
-    indexedClassValue(type, "constructors") as Collection<KFunction<T>>
+    indexedClassValue(type, ClassOperation.CONSTRUCTORS) as Collection<KFunction<T>>
 
 fun indexedIsSubclassOf(type: KClass<*>, base: KClass<*>) =
     base.javaObjectType.isAssignableFrom(type.javaObjectType)
@@ -178,7 +176,7 @@ fun indexedSafeCast(type: KClass<*>, value: Any?) = value.takeIf(type::isInstanc
 
 @Suppress("UNCHECKED_CAST")
 fun indexedAnnotations(element: KAnnotatedElement): List<Annotation> = when (element) {
-    is KClass<*> -> indexedClassValue(element, "annotations") as List<Annotation>
+    is KClass<*> -> indexedClassValue(element, ClassOperation.ANNOTATIONS) as List<Annotation>
     is KCallable<*> -> indexedCallable(element).annotations
     else -> element.annotations
 }
@@ -195,7 +193,7 @@ fun indexedCreateType(
 ): KType {
     if (annotations.isNotEmpty()) return classifier.createType(arguments, nullable, annotations)
     if (classifier is KClass<*>) {
-        val parameters = lookup.entry(classifier)?.details?.values?.get("typeParameters") as? List<*>
+        val parameters = lookup.entry(classifier)?.details?.typeParameters
         if (parameters != null) require(arguments.size == parameters.size) {
             "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
         }
@@ -213,7 +211,7 @@ inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnnotatedEl
 
 @Suppress("UNCHECKED_CAST")
 fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
-    if (element is KClass<*> && lookup.entry(element)?.details?.values?.containsKey("annotations") != true) {
+    if (element is KClass<*> && lookup.entry(element)?.details?.annotations == null) {
         return element.findAnnotations(annotation)
     }
     return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>

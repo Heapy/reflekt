@@ -36,11 +36,11 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
             source == target || arrays -> from.arguments
             source in collections && target in collections && from.arguments.size == to.arguments.size -> from.arguments
             else -> {
-                val facts = lookup.entry(source)?.details?.values ?: return null
-                val parents = facts["allSupertypes"] as? List<*> ?: return null
-                val parent = parents.filterIsInstance<KType>().firstOrNull { it.classifier == target } ?: return null
-                val parameters = facts["typeParameters"] as? List<*> ?: return null
-                val arguments = parameters.filterIsInstance<KTypeParameter>().zip(from.arguments).toMap()
+                val facts = lookup.entry(source)?.details ?: return null
+                val parents = facts.allSupertypes ?: return null
+                val parent = parents.firstOrNull { it.classifier == target } ?: return null
+                val parameters = facts.typeParameters ?: return null
+                val arguments = parameters.zip(from.arguments).toMap()
                 parent.arguments.map { substitute(it, arguments) ?: return null }
             }
         }
@@ -82,7 +82,7 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
 }
 
 private fun KClass<*>.parameter(index: Int): KTypeParameter? =
-    (lookup.entry(this)?.details?.values?.get("typeParameters") as? List<*>)?.getOrNull(index) as? KTypeParameter
+    lookup.entry(this)?.details?.typeParameters?.getOrNull(index)
 
 private val collections = setOf(Iterable::class, Collection::class, List::class, Set::class, Sequence::class, Iterator::class)
 

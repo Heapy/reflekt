@@ -5,6 +5,32 @@ import kotlin.reflect.KVisibility
 import kotlin.test.*
 
 class ModifiersTest {
+    @Test fun anEmptyTableIsDifferentFromUnavailableMetadata() {
+        val metadata = Details()
+        assertNull(metadata.annotations)
+        assertFalse(metadata.completeness.members)
+        metadata.annotations(emptyList())
+        metadata.companionObject(null)
+        metadata.complete(Completeness.PROPERTIES)
+        assertTrue(metadata.completeness.companion)
+        assertNull(metadata.companionObject)
+        assertEquals(emptyList(), metadata.annotations)
+        assertTrue(metadata.completeness.covers(MemberKind.PROPERTIES))
+        assertFalse(metadata.completeness.members)
+        metadata.complete(Completeness.FUNCTIONS)
+        assertTrue(metadata.completeness.members)
+        assertFalse(metadata.completeness.constructors)
+    }
+
+    @Test fun classOperationsSelectTheSameMembersInBothPaths() {
+        assertEquals(ClassOperation.entries.size, ClassOperation.byName.size)
+        assertNull(ClassOperation.MEMBERS.extensions)
+        assertNull(ClassOperation.FUNCTIONS.extensions)
+        assertEquals(true, ClassOperation.MEMBER_EXTENSION_FUNCTIONS.extensions)
+        assertEquals(false, ClassOperation.MEMBER_PROPERTIES.extensions)
+        assertTrue(ClassOperation.DECLARED_MEMBERS.declaredOnly)
+    }
+
     @Test fun visibilitySurvivesEveryCallableFlag() {
         val visibility = listOf(KVisibility.PUBLIC, KVisibility.PROTECTED, KVisibility.INTERNAL, KVisibility.PRIVATE)
         for ((bits, expected) in visibility.withIndex()) {

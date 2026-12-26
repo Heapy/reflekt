@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.MemberKind
 import java.lang.annotation.RetentionPolicy
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
@@ -19,17 +21,6 @@ import org.jetbrains.kotlin.name.Name
 
 /** Emit complete collections only. Partial accessibility must preserve the original reflection call. */
 internal class Members(private val plugin: IrPluginContext) {
-    companion object {
-        val operations = setOf(
-            "members", "declaredMembers", "functions", "declaredFunctions", "primaryConstructor", "constructors",
-            "memberProperties", "declaredMemberProperties", "memberFunctions", "declaredMemberFunctions",
-            "memberExtensionProperties", "declaredMemberExtensionProperties",
-            "memberExtensionFunctions", "declaredMemberExtensionFunctions",
-            "annotations", "typeParameters", "starProjectedType", "supertypes", "allSupertypes",
-            "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses", "companionObject", "companionObjectInstance",
-        )
-    }
-
     private val listOf by lazy {
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier("listOf")))
             .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
@@ -56,7 +47,7 @@ internal class Members(private val plugin: IrPluginContext) {
         parent: IrDeclarationParent,
         owner: IrClass,
         call: IrCall?,
-        operation: String,
+        operation: ClassOperation,
         genericToken: ((IrType) -> IrExpression?)? = null,
         singleName: String? = null,
     ): IrExpression? = with(builder) {
@@ -64,12 +55,12 @@ internal class Members(private val plugin: IrPluginContext) {
             plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
 
         fun token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
-        if (operation == "starProjectedType") return token(owner.symbol.starProjectedType)
-        if (operation == "typeParameters") {
+        if (operation == ClassOperation.STAR_PROJECTED_TYPE) return token(owner.symbol.starProjectedType)
+        if (operation == ClassOperation.TYPE_PARAMETERS) {
             if (owner.typeParameters.isNotEmpty()) return null
             return collection(call, emptyList())
         }
-        if (operation == "supertypes" || operation == "allSupertypes") {
+        if (operation == ClassOperation.SUPERTYPES || operation == ClassOperation.ALL_SUPERTYPES) {
             if ((owner.typeParameters.isNotEmpty() && genericToken == null) || owner.isInner) return null
             val types = linkedSetOf<IrType>()
             fun visit(type: IrClass, arguments: List<IrType>): Boolean {
@@ -77,7 +68,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 for (superType in parents) {
                     val parentClass = superType.classOrNull?.owner ?: return false
                     if (parentClass.visibility != PUBLIC || parentClass.isInner) return false
-                    if (types.add(superType) && operation == "allSupertypes") {
+                    if (types.add(superType) && operation == ClassOperation.ALL_SUPERTYPES) {
                         val args = (superType as IrSimpleType).arguments.map { it.typeOrNull ?: return false }
                         if (!visit(parentClass, args)) return false
                     }
@@ -90,16 +81,16 @@ internal class Members(private val plugin: IrPluginContext) {
             if (!visit(owner, owner.typeParameters.map { it.defaultType })) return null
             return collection(call, types.map { if (genericToken == null) token(it) else genericToken(it) ?: return null })
         }
-        if (operation == "annotations") {
+        if (operation == ClassOperation.ANNOTATIONS) {
             if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) return null
             return annotations(builder, parent, owner)
         }
-        if (operation == "superclasses" || operation == "allSuperclasses") {
+        if (operation == ClassOperation.SUPERCLASSES || operation == ClassOperation.ALL_SUPERCLASSES) {
             val classes = linkedSetOf<IrClass>()
             fun visit(type: IrClass) {
                 val parents = type.superTypes.mapNotNull { it.classOrNull?.owner }
                 for (superclass in parents) {
-                    if (classes.add(superclass) && operation == "allSuperclasses") visit(superclass)
+                    if (classes.add(superclass) && operation == ClassOperation.ALL_SUPERCLASSES) visit(superclass)
                 }
                 // KClass includes Any as the implicit class parent when IR lists interfaces alone.
                 if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.kind == ClassKind.CLASS }) {
@@ -110,8 +101,8 @@ internal class Members(private val plugin: IrPluginContext) {
             if (classes.any { it.visibility != PUBLIC }) return null
             return collection(call, classes.map(::reference))
         }
-        if (operation == "nestedClasses" || operation == "sealedSubclasses") {
-            val classes = if (operation == "nestedClasses") {
+        if (operation == ClassOperation.NESTED_CLASSES || operation == ClassOperation.SEALED_SUBCLASSES) {
+            val classes = if (operation == ClassOperation.NESTED_CLASSES) {
                 owner.declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
             } else {
                 if (owner.modality != Modality.SEALED) return null
@@ -120,23 +111,23 @@ internal class Members(private val plugin: IrPluginContext) {
             if (classes.any { it.visibility != PUBLIC }) return null
             return collection(call, classes.map(::reference))
         }
-        if (operation == "companionObject" || operation == "companionObjectInstance") {
+        if (operation == ClassOperation.COMPANION_OBJECT || operation == ClassOperation.COMPANION_OBJECT_INSTANCE) {
             val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }
                 ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
             if (companion.visibility != PUBLIC) return null
-            return if (operation == "companionObject") reference(companion)
+            return if (operation == ClassOperation.COMPANION_OBJECT) reference(companion)
                 else irGetObjectValue(companion.defaultType, companion.symbol)
         }
 
         if (owner.typeParameters.isNotEmpty() || owner.isInner || owner.isValue ||
             owner.kind != ClassKind.CLASS || owner.visibility != PUBLIC) return null
-        val declared = operation.startsWith("declared")
-        val extension = operation.contains("Extension")
-        val combined = operation in setOf("members", "declaredMembers")
+        val declared = operation.declaredOnly
+        val extension = operation.extensions
+        val combined = operation.selection == MemberKind.MEMBERS
         val values = mutableListOf<IrExpression>()
-        if (operation == "primaryConstructor" || operation == "constructors") {
+        if (operation == ClassOperation.PRIMARY_CONSTRUCTOR || operation == ClassOperation.CONSTRUCTORS) {
             if (owner.modality == Modality.ABSTRACT || owner.modality == Modality.SEALED) return null
-            if (operation == "primaryConstructor") {
+            if (operation == ClassOperation.PRIMARY_CONSTRUCTOR) {
                 val constructor = owner.primaryConstructor ?: return null
                 if (constructor.visibility != PUBLIC) return null
                 return callable(plugin, parent, constructor)
@@ -146,7 +137,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 values += callable(plugin, parent, ctor)
             }
         }
-        if (combined || operation.endsWith("Properties")) {
+        if (combined || operation.selection == MemberKind.PROPERTIES) {
             for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
                 if (declared && prop.isFakeOverride) continue
                 if (singleName != null && prop.name.asString() != singleName) continue
@@ -158,8 +149,8 @@ internal class Members(private val plugin: IrPluginContext) {
                 values += property(builder, parent, prop) ?: return null
             }
         }
-        if (combined || operation.endsWith("Functions") || operation == "functions") {
-            val includeAll = combined || operation == "functions" || operation == "declaredFunctions"
+        if (combined || operation.selection == MemberKind.FUNCTIONS) {
+            val includeAll = extension == null
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || (declared && fn.isFakeOverride)) continue
                 if (singleName != null && fn.name.asString() != singleName) continue

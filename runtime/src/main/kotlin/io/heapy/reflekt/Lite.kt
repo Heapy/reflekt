@@ -124,22 +124,21 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
     override val isCompanion get() = entry.has(ClassModifiers.COMPANION)
     override val isFun get() = entry.has(ClassModifiers.FUN)
     override val isValue get() = entry.has(ClassModifiers.VALUE)
-    override val typeParameters get() = (details.values["typeParameters"] as? List<KTypeParameter>)
+    override val typeParameters get() = details.typeParameters
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
-    override val supertypes get() = (details.values["supertypes"] as? List<KType>)?.map(::TypeAdapter) ?: native.supertypes
-    override val nestedClasses get() = (details.values["nestedClasses"] as? List<KClass<*>>)
+    override val supertypes get() = details.supertypes?.map(::TypeAdapter) ?: native.supertypes
+    override val nestedClasses get() = details.nestedClasses
         ?.map { liteClass(it.java) } ?: native.nestedClasses
-    override val sealedSubclasses get() = (details.values["sealedSubclasses"] as? List<KClass<T>>)
+    override val sealedSubclasses get() = details.sealedSubclasses?.let { it as List<KClass<T>> }
         ?.map { liteClass(it.java) } ?: native.sealedSubclasses
     val primary: LiteFunction<T>? get() {
-        if ("primaryConstructor" !in entry.constructorDetails.values) return native.originalPrimary
-        val ctor = indexedClassValue(source, "primaryConstructor") as KFunction<T>? ?: return null
+        if (!entry.constructorDetails.completeness.primary) return native.originalPrimary
+        val ctor = indexedClassValue(source, ClassOperation.PRIMARY_CONSTRUCTOR) as KFunction<T>? ?: return null
         return FunctionAdapter(ctor)
     }
     override val constructors: Collection<LiteFunction<T>> get() {
         publicConstructors?.let { return it }
-        val values = entry.constructorDetails.values
-        if ("completeConstructors" !in values && "constructors" !in values) return native.constructors
+        if (!entry.constructorDetails.completeness.constructors) return native.constructors
         val references = indexedConstructors(source)
         val result = buildList { for (ref in references) add(FunctionAdapter(ref)) }
         if (references.none(::hasAccessGrant)) publicConstructors = result
@@ -148,8 +147,8 @@ private data class IndexedClass<T : Any>(val source: KClass<T>, private val entr
 
     override val members: Collection<LiteCallable<*>> get() {
         publicMembers?.let { return it }
-        if ("completeFunctions" !in details.values || "completeProperties" !in details.values) return native.members
-        val references = indexedClassValue(source, "members") as Collection<KCallable<*>>
+        if (!details.completeness.members) return native.members
+        val references = indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>>
         val result = buildList<LiteCallable<*>> {
             for (ref in references) add(when (ref) {
                 is KFunction<*> -> FunctionAdapter(ref)

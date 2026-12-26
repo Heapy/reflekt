@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.plugin.analysis.modifierBits
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -27,7 +29,7 @@ internal class DetailGenerator(
     private val builtins = plugin.irBuiltIns
     private val members = Members(plugin)
     private fun IrClass.method(name: String) = functions.single { it.name.asString() == name }
-    private val put = details.method("put")
+    private val complete = details.method("complete")
     private val add = details.method("add")
     private val parameter = details.method("parameter")
     private val inputs = (add.parameters.last().type as IrSimpleType).arguments.first().typeOrNull!!
@@ -56,37 +58,41 @@ internal class DetailGenerator(
         }
     }
 
-    private fun IrBlockBodyBuilder.store(sink: IrValueParameter, name: String, result: IrExpression) {
-        +irCall(put).apply {
+    private fun IrBlockBodyBuilder.store(sink: IrValueParameter, operation: ClassOperation, value: IrExpression) {
+        +irCall(details.method(operation.kotlinName)).apply {
             arguments[0] = irGet(sink)
-            arguments[1] = irString(name)
-            arguments[2] = result
+            arguments[1] = value
+        }
+    }
+
+    private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int) {
+        if (mask != 0) +irCall(complete).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = irInt(mask)
         }
     }
 
     private fun IrBlockBodyBuilder.emitConstructors(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
     ) {
-        if (owner.primaryConstructor == null) store(sink, "primaryConstructor", irNull())
+        if (owner.primaryConstructor == null) markComplete(sink, Completeness.PRIMARY)
         var complete = true
         for (ctor in owner.constructors) {
             if (!supported(ctor) || !emit(initializer, sink, ctor, generic = generic)) complete = false
         }
-        if (complete) store(sink, "completeConstructors", irBoolean(true))
+        if (complete) markComplete(sink, Completeness.CONSTRUCTORS)
     }
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass, separateConstructors: Boolean) =
         builder.lambda(parent, details.defaultType, builtins.unitType) { initializer, sink ->
-            fun fact(name: String, result: IrExpression) = store(sink, name, result)
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
-            for (operation in listOf(
-                "annotations", "superclasses", "allSuperclasses", "supertypes", "allSupertypes", "starProjectedType",
-                "typeParameters", "nestedClasses", "sealedSubclasses", "companionObject",
-            )) {
-                members.lower(this, initializer, owner, null, operation, generic?.let { it::token })?.let { fact(operation, it) }
+            for (operation in ClassOperation.fields) {
+                val value = if (operation == ClassOperation.SEALED_SUBCLASSES && owner.modality != Modality.SEALED)
+                    emptyListExpression()
+                else members.lower(this, initializer, owner, null, operation, generic?.let { it::token })
+                if (value != null) store(sink, operation, value)
             }
-            if (owner.modality != Modality.SEALED) fact("sealedSubclasses", emptyListExpression())
             val genericInner = owner.isInner && (owner.typeParameters.isNotEmpty() ||
                 owner.parentClassOrNull?.let { it.typeParameters.isNotEmpty() || it.isInner } == true)
             if ((tokens != null && generic == null) || genericInner ||
@@ -94,8 +100,7 @@ internal class DetailGenerator(
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
                 if (!separateConstructors) emitConstructors(initializer, sink, owner, generic)
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
-                fact("primaryConstructor", irNull())
-                fact("constructors", emptyListExpression())
+                markComplete(sink, Completeness.PRIMARY or Completeness.CONSTRUCTORS)
             }
             var functionsComplete = true
             var propertiesComplete = true
@@ -122,8 +127,9 @@ internal class DetailGenerator(
                 if (!emit(initializer, sink, getter, prop, generic)) propertiesComplete = false
                 prop.setter?.let { if (!emit(initializer, sink, it, prop, generic)) propertiesComplete = false }
             }
-            if (functionsComplete) fact("completeFunctions", irBoolean(true))
-            if (propertiesComplete) fact("completeProperties", irBoolean(true))
+            val functions = if (functionsComplete) Completeness.FUNCTIONS else 0
+            val properties = if (propertiesComplete) Completeness.PROPERTIES else 0
+            markComplete(sink, functions or properties)
         }
 
     /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */

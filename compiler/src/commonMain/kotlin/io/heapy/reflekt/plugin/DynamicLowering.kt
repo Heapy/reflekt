@@ -1,9 +1,11 @@
 package io.heapy.reflekt.plugin
 
-import io.heapy.reflekt.ClassModifiers
+import io.heapy.reflekt.ClassOperation
+import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
@@ -14,13 +16,6 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
 internal class DynamicLowering(private val plugin: IrPluginContext) {
-    private val modifiers = mapOf(
-        "isData" to ClassModifiers.DATA, "isInner" to ClassModifiers.INNER, "isValue" to ClassModifiers.VALUE,
-        "isCompanion" to ClassModifiers.COMPANION, "isOpen" to ClassModifiers.OPEN, "isFinal" to ClassModifiers.FINAL,
-        "isSealed" to ClassModifiers.SEALED, "isAbstract" to ClassModifiers.ABSTRACT, "isFun" to ClassModifiers.FUN,
-    )
-    private val operations = Members.operations + modifiers.keys +
-        setOf("visibility", "objectInstance", "createInstance", "staticFunctions", "staticProperties")
     private val common = setOf("parameters", "annotations", "returnType", "typeParameters", "visibility",
         "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
     private val flags = setOf("isInline", "isOperator", "isInfix", "isExternal")
@@ -90,17 +85,21 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                     call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
                 }
             }
-            if (receiver.type.classOrNull == builtins.kClassClass && op in operations &&
+            val operation = ClassOperation.byName[op]
+            if (receiver.type.classOrNull == builtins.kClassClass && operation != null &&
                 (fqName.startsWith("kotlin.reflect.KClass.") || fqName.startsWith("kotlin.reflect.full."))) {
-                modifiers[op]?.let { flag ->
+                if (operation.modifier != 0) {
                     return irCall(helper("indexedClassFlag")).apply {
                         arguments[0] = receiver
-                        arguments[1] = irInt(flag)
+                        arguments[1] = irInt(operation.modifier)
                     }
                 }
                 val value = irCall(helper("indexedClassValue")).apply {
                     arguments[0] = receiver
-                    arguments[1] = irString(op)
+                    val contract = symbol.owner.parameters.last().type
+                    val entry = contract.classOrNull!!.owner.declarations.filterIsInstance<IrEnumEntry>()
+                        .single { it.name.asString() == operation.name }
+                    arguments[1] = IrGetEnumValueImpl(startOffset, endOffset, contract, entry.symbol)
                 }
                 return irAs(value, call.type)
             }

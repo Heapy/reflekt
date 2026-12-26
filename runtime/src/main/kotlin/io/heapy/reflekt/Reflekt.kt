@@ -29,15 +29,15 @@ object Reflekt {
     fun topLevelFunctions(): List<KFunction<*>> = catalog.declarations.toList()
 
     inline fun <reified T : Any> classOf(): KClass<T> = T::class
-    inline fun <reified T : Any> constructors() = indexedClassValue(T::class, "constructors") as Collection<KFunction<T>>
+    inline fun <reified T : Any> constructors() = indexedClassValue(T::class, ClassOperation.CONSTRUCTORS) as Collection<KFunction<T>>
     fun properties() = declarations<KProperty<*>>()
     fun methods() = declarations<KFunction<*>>()
 
     @JvmName("propertiesOf")
-    inline fun <reified T : Any> properties() = indexedClassValue(T::class, "memberProperties") as Collection<KProperty1<T, *>>
+    inline fun <reified T : Any> properties() = indexedClassValue(T::class, ClassOperation.MEMBER_PROPERTIES) as Collection<KProperty1<T, *>>
     @JvmName("methodsOf")
-    inline fun <reified T : Any> methods() = indexedClassValue(T::class, "memberFunctions") as Collection<KFunction<*>>
-    inline fun <reified T : Any> createInstance(): T = indexedClassValue(T::class, "createInstance") as T
+    inline fun <reified T : Any> methods() = indexedClassValue(T::class, ClassOperation.MEMBER_FUNCTIONS) as Collection<KFunction<*>>
+    inline fun <reified T : Any> createInstance(): T = indexedClassValue(T::class, ClassOperation.CREATE_INSTANCE) as T
 
     inline fun <reified T : Any> createInstance(arguments: Map<String, Any?>): T =
         preferredConstructor(T::class).callByName(arguments)
@@ -63,7 +63,7 @@ object Reflekt {
 @PublishedApi
 @Suppress("UNCHECKED_CAST")
 internal fun <T : Any> preferredConstructor(type: KClass<T>): KFunction<T> {
-    val constructor = indexedClassValue(type, "primaryConstructor") as KFunction<T>?
+    val constructor = indexedClassValue(type, ClassOperation.PRIMARY_CONSTRUCTOR) as KFunction<T>?
         ?: indexedConstructors(type).singleOrNull()
         ?: throw IllegalArgumentException("No unambiguous constructor for $type")
     return indexedFunction(constructor)
@@ -107,11 +107,11 @@ open class ReflektClass<T : Any> internal constructor(val kClass: KClass<T>) : K
     val simpleName get() = kClass.simpleName
     val qualifiedName get() = kClass.qualifiedName
     val annotationNames get() = entry.annotations
-    override val annotations get() = indexedClassValue(kClass, "annotations") as List<Annotation>
-    val superclasses get() = indexedClassValue(kClass, "superclasses") as List<KClass<*>>
-    val sealedSubclasses get() = indexedClassValue(kClass, "sealedSubclasses") as List<KClass<out T>>
+    override val annotations get() = indexedClassValue(kClass, ClassOperation.ANNOTATIONS) as List<Annotation>
+    val superclasses get() = indexedClassValue(kClass, ClassOperation.SUPERCLASSES) as List<KClass<*>>
+    val sealedSubclasses get() = indexedClassValue(kClass, ClassOperation.SEALED_SUBCLASSES) as List<KClass<out T>>
     val constructors get() = indexedConstructors(kClass)
-    val members get() = indexedClassValue(kClass, "members") as Collection<KCallable<*>>
+    val members get() = indexedClassValue(kClass, ClassOperation.MEMBERS) as Collection<KCallable<*>>
     open val objectInstance: T? get() = null
 
     override fun equals(other: Any?) = other is ReflektClass<*> && kClass == other.kClass
@@ -201,7 +201,7 @@ internal fun matchingConstructors(types: List<ReflektClass<*>>, signature: KType
 
 private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: KType): List<KFunction<*>> {
     val details = entry?.constructorDetails
-    if (details != null && "completeConstructors" in details.values) {
+    if (details != null && details.completeness.constructors) {
         return details.functions.values.mapNotNull { fn ->
             if (fn.flags.isConstructor && fn.visibility == KVisibility.PUBLIC && fn.signature.matchesSignature(signature))
                 fn.reference as KFunction<*> else null
