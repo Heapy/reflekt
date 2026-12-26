@@ -5,6 +5,7 @@ plugins {
 }
 
 reflekt {
+    dsl.set(true)
     fallback.set(true)
     lite.set(true)
 }

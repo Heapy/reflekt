@@ -10,6 +10,7 @@ on:
       - 'core/**'
       - 'fallback/**'
       - 'lite/**'
+      - 'dsl/**'
       - 'shared/**'
       - 'gradle.properties'
       - 'build.gradle.kts'

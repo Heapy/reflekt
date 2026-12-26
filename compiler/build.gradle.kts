@@ -5,6 +5,8 @@ plugins {
     pluginDevKit("compiler-plugin")
 }
 pluginDevKit {
+    // Box programs compile against the optional DSL. The consumer plugin adds it only on request.
+    companionLibrary(project(":reflekt-dsl"))
     cliVersions(min = "2.4.21", max = "2.5.0", betaAndRc = BetaAndRc.NONE)
     componentRegistrar = "io.heapy.reflekt.plugin.Registrar"
     commandLineProcessor = "io.heapy.reflekt.plugin.Options"
@@ -16,7 +18,7 @@ kotlin {
     sourceSets.commonMain { kotlin.srcDirs("../shared", "shared") }
 }
 
-val operationTable by tasks.registering(JavaExec::class) {
+val operationTable = tasks.register<JavaExec>("operationTable") {
     val template = rootProject.layout.projectDirectory.file("docs/operations.html")
     val page = layout.buildDirectory.file("capabilities/operations.html")
     inputs.file(template)

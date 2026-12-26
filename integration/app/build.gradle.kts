@@ -15,6 +15,7 @@ tasks.register<JavaExec>("withoutReflect") {
 }
 
 reflekt {
+    dsl.set(true)
     fallback.set(providers.gradleProperty("fallback").map(String::toBooleanStrict).orElse(true))
     closedWorldMain.set("demo.Closed")
     rewriteReflection.set(providers.gradleProperty("rewrite").map(String::toBooleanStrict).orElse(true))

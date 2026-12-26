@@ -1,10 +1,18 @@
 plugins {
     base
+    id("org.jetbrains.dokka") version "2.3.1"
     kotlin("jvm") version "2.5.0" apply false
     kotlin("multiplatform") version "2.5.0" apply false
 }
 
+val publicLibraries = setOf("reflekt-core", "runtime", "reflekt-fallback", "reflekt-lite", "reflekt-dsl")
+
+dependencies {
+    for (module in publicLibraries) dokka(project(":$module"))
+}
+
 subprojects {
+    if (name in publicLibraries) apply(plugin = "org.jetbrains.dokka")
     apply(plugin = "maven-publish")
     extensions.configure<PublishingExtension> {
         repositories.maven {
@@ -19,7 +27,7 @@ subprojects {
         archiveClassifier.set("javadoc")
         destinationDirectory.set(layout.buildDirectory.dir("docs"))
         archiveBaseName.set(project.name)
-        if (project.name == "runtime") {
+        if (project.name in publicLibraries) {
             dependsOn("dokkaGeneratePublicationHtml")
             from(layout.buildDirectory.dir("dokka/html"))
         } else {
@@ -65,7 +73,7 @@ subprojects {
 
 val docsVersion = version.toString()
 tasks.register<Sync>("site") {
-    dependsOn(":runtime:dokkaGeneratePublicationHtml", ":compiler:operationTable")
+    dependsOn(":dokkaGeneratePublicationHtml", ":compiler:operationTable")
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
     fun CopySpec.guide(api: String, versionLink: String) {
@@ -85,6 +93,6 @@ tasks.register<Sync>("site") {
     guide("$docsVersion/api/", "$docsVersion/")
     into(docsVersion) {
         guide("api/", "./")
-        from("runtime/build/dokka/html") { into("api") }
+        from(layout.buildDirectory.dir("dokka/html")) { into("api") }
     }
 }

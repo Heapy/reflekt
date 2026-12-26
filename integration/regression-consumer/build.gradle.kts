@@ -9,3 +9,5 @@ kotlin.sourceSets.main {
     kotlin.exclude("common/**")
 }
 application { mainClass = "regression.Suite" }
+
+reflekt { dsl.set(true) }

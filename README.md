@@ -2,7 +2,7 @@
 
 [Documentation](https://heapy.github.io/reflekt/) · [JVM benchmarks](https://heapy.github.io/reflekt/performance.html) · [Consumer app](integration/app/src/main/kotlin/Main.kt) · [Examples without kotlin-reflect](integration/app/src/main/kotlin/FastPath.kt)
 
-Reflekt indexes public Kotlin declarations during K2 compilation. Discover implementations across JVM modules and call them through typed references.
+Reflekt indexes public Kotlin declarations during K2 compilation. Apply `io.heapy.reflekt` to indexed modules. Enable `reflekt { dsl.set(true) }` in modules that use the discovery DSL.
 
 ```kotlin
 import io.heapy.reflekt.Reflekt

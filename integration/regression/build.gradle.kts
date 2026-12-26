@@ -4,3 +4,5 @@ plugins {
     application
 }
 application { mainClass = "regression.Suite" }
+
+reflekt { dsl.set(true) }

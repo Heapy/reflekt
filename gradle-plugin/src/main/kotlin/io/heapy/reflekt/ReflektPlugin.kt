@@ -28,6 +28,8 @@ abstract class ReflektExtension {
     abstract val fallback: Property<Boolean>
     /** Add the Lite interfaces and adapter independently of the Full provider. */
     abstract val lite: Property<Boolean>
+    /** Enable discovery queries and named constructor helpers. */
+    abstract val dsl: Property<Boolean>
     abstract val rewriteReflection: Property<Boolean>
 }
 
@@ -58,6 +60,7 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             disabledOptimizations.convention(emptySet())
             fallback.convention(false)
             lite.convention(false)
+            dsl.convention(false)
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }
@@ -99,6 +102,7 @@ private fun Project.reflektDependencies(options: ReflektExtension) {
     val full = "org.jetbrains.kotlin:kotlin-reflect:${getKotlinPluginVersion()}"
     dependencies.add("compileOnly", full)
     optionalDependency("implementation", options.lite, artifact("lite"))
+    optionalDependency("implementation", options.dsl, artifact("dsl"))
     optionalDependency("runtimeOnly", options.fallback, full)
     optionalDependency("runtimeOnly", options.fallback, artifact("fallback"))
 }

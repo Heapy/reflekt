@@ -6,3 +6,5 @@ plugins {
 
 dependencies { compileOnly(project(":foreign")) }
 application { mainClass = "optional.MainKt" }
+
+reflekt { dsl.set(true) }
