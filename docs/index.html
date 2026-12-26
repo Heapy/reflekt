@@ -2,15 +2,98 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Reflekt documentation. Discover Kotlin classes, objects and functions and work with typed callables.">
-<title>Reflekt · Kotlin reflection</title>
+<meta name="description" content="Keep your Kotlin Full or Lite reflection calls. Reflekt generates metadata and invokers at compile time. Compare JVM benchmarks, try examples and install the K2 plugin.">
+<title>Reflekt · Compile-time reflection for Kotlin</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
+<script src="measurements.js" defer></script>
+<script src="home.js" defer></script>
 <script src="navigation.js" defer></script>
-<header><div><a class="brand" href="#intro"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><span>Documentation</span><a href="https://github.com/Heapy/reflekt">GitHub ↗</a></div></header>
+<header><div><a class="brand" href="#intro"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z" fill="#7950ed"/></svg>Reflekt</a><a href="#examples">Examples</a><a href="#start">Install</a><a href="#objects">Guide</a><a href="performance.html">Benchmarks</a><a href="https://github.com/Heapy/reflekt">GitHub ↗</a></div></header>
+<main class="home">
+<section id="intro">
+<div class="hero wrap">
+<div class="pitch">
+<small>KOTLIN / JVM &nbsp; · &nbsp; K2 COMPILER PLUGIN</small>
+<h1>Keep your Kotlin<br>reflection calls.<br><span>Do less at runtime.</span></h1>
+<p>Already using kotlin-reflect or kotlinx.reflect.lite? At compile time, Reflekt replaces supported calls with direct code or lookups in a generated index. Your Kotlin source stays the same.</p>
+<div class="actions"><a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a><a href="#examples">See examples</a></div>
+</div>
+<div class="bench">
+<div class="bench-head"><small>JVM BENCHMARK</small><div class="switch" hidden id="api-choice" role="group" aria-label="Reflection API"><button type="button" aria-pressed="true" data-api="full">Full</button><button type="button" aria-pressed="false" data-api="lite">Lite</button></div></div>
+<h2>Calling a cached method</h2>
+<p>One class, one receiver and one <code>Int</code> argument.</p>
+<div id="comparison" aria-live="polite" hidden>
+<div class="reading"><span id="base"></span><strong id="before"></strong></div>
+<div class="track"><div id="bar-before"></div></div>
+<div class="reading"><span id="added"></span><strong id="after"></strong></div>
+<div class="track"><div id="bar-after"></div></div>
+<div class="cost"><span>Allocation per call</span><strong id="allocation"></strong></div>
+<p id="source"></p>
+</div>
+<a href="performance.html">Compare workloads &amp; build costs ↗</a>
+</div>
+</div>
+<div class="wrap paths">
+<div><h3>Using kotlin-reflect?</h3><p>Keep Full as a fallback while you migrate. Once your calls and dependencies are covered, you can run without the Full JAR.</p></div>
+<div><h3>Using reflect-lite?</h3><p>Enable the Lite adapter. Keep Lite imports and interfaces while indexed constructors, methods and properties use generated code.</p></div>
+<div><h3>Maintaining a registry?</h3><p>Find implementations and annotated handlers across indexed modules. Add a new handler without editing a central list.</p></div>
+</div>
+</section>
+<article id="examples" class="wrap showcase">
+<small>EXAMPLES</small>
+<h2>What changes in your code?</h2>
+<div class="demos">
+<div class="choices" role="group" aria-label="Choose a Kotlin example">
+<button type="button" data-demo="standard" aria-pressed="true">Construct with Full</button>
+<button type="button" data-demo="lite" aria-pressed="false">Construct with Lite</button>
+<button type="button" data-demo="registry" aria-pressed="false">Discover handlers</button>
+<p id="demo-note">Pass the required name to the standard Kotlin constructor. The generated invoker supplies the default age.</p>
+<a id="demo-link" href="#constructors">Constructor guide →</a>
+</div>
+<div class="editor">
+<div class="file"><span>Main.kt</span><button type="button" id="copy" hidden>Copy code</button></div>
+<pre id="standard"><code><b>import</b> kotlin.reflect.full.primaryConstructor
+
+<b>data class</b> <i>User</i>(<b>val</b> name: String, <b>val</b> age: Int = 42)
+
+<b>fun</b> main() {
+    <b>val</b> ctor = User::<b>class</b>.primaryConstructor!!
+    <b>val</b> name = ctor.parameters.first()
+    println(ctor.callBy(mapOf(name to <em>"Ana"</em>)))
+}</code></pre>
+<pre id="lite" hidden><code><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite
+<b>import</b> kotlinx.reflect.lite.full.primaryConstructor
+
+<b>data class</b> <i>User</i>(<b>val</b> name: String, <b>val</b> age: Int = 42)
+
+<b>fun</b> main() {
+    <b>val</b> type = User::<b>class</b>.java.asLite
+    <b>val</b> ctor = type.primaryConstructor!!
+    <b>val</b> name = ctor.parameters.first()
+    println(ctor.callBy(mapOf(name to <em>"Ana"</em>)))
+}</code></pre>
+<pre id="registry" hidden><code><b>import</b> io.heapy.reflekt.Reflekt
+
+<b>interface</b> <i>Handler</i> { <b>fun</b> handle(): String }
+<b>object</b> <i>Echo</i> : Handler {
+    <b>override fun</b> handle() = <em>"Hello!"</em>
+}
+
+<b>fun</b> main() {
+    Reflekt.objects().withSuperType&lt;<i>Handler</i>&gt;()
+        .toList()
+        .forEach { println(it.objectInstance.handle()) }
+}</code></pre>
+<div class="result"><span>OUTPUT</span><code id="output">User(name=Ana, age=42)</code></div>
+</div>
+</div>
+</article>
 <div class="layout">
 <nav aria-label="Contents">
 <strong>Overview</strong>
 <a href="#intro">Introduction</a>
+<a href="#examples">Examples</a>
 <a href="#start">Get started</a>
 <strong>Discovery</strong>
 <a href="#objects">Objects</a>
@@ -26,19 +109,29 @@
 <a href="#build">Compilation</a>
 <a href="performance.html">JVM performance ↗</a>
 </nav>
-<main>
-<section id="intro">
-<small>KOTLIN / JVM &nbsp;·&nbsp; K2</small>
-<h1>Reflekt</h1>
-<p class="lead">Discover implementations, annotated classes and top-level functions in Kotlin code.</p>
-<p>Use a query where you would otherwise maintain a list of handlers by hand. The compiler plugin collects declarations while building the application.</p>
-<pre><code><b>val</b> handlers = Reflekt.objects()
-    .withSuperType&lt;<i>Handler</i>&gt;()
-    .toList()
-    .map { it.objectInstance }</code></pre>
-</section>
-<section id="start"><h2>Get started</h2>
-<!-- published-api -->
+<div class="manual">
+<section id="start">
+<small>INSTALLATION</small>
+<h2>Add Reflekt to your build</h2>
+<p>Use JDK 17 and Kotlin 2.4.21 or 2.5.0. Apply the plugin to the modules that declare types and the modules that use reflection. It adds the matching runtime automatically.</p>
+<div class="preview"><strong>Maven Central preview</strong> · The release coordinates below are illustrative. Use the <a href="#snapshot">local snapshot</a> until the release is published.</div>
+<h3>1. Resolve the plugin and runtime</h3>
+<p>In <code>settings.gradle.kts</code>, include Maven Central in both repository lists.</p>
+<pre><code>pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
+}</code></pre>
+<p>In <code>build.gradle.kts</code>, apply the plugin alongside Kotlin.</p>
+<pre><code>plugins {
+    kotlin(<em>"jvm"</em>) version <em>"2.5.0"</em>
+    id(<em>"io.heapy.reflekt"</em>) version <em>"2.0.0"</em>
+}</code></pre>
+<details id="snapshot"><summary>Install the local snapshot today</summary>
 <p>Use JDK 17 and Kotlin 2.4.21 or 2.5.0. Build the development snapshot locally from the <a href="https://github.com/Heapy/reflekt">Heapy fork</a>.</p>
 <pre><code>git clone https://github.com/Heapy/reflekt.git
 cd reflekt
@@ -62,20 +155,42 @@ dependencyResolutionManagement {
     kotlin(<em>"jvm"</em>) version <em>"2.5.0"</em>
     id(<em>"io.heapy.reflekt"</em>) version <em>"2.0.0-SNAPSHOT"</em>
 }</code></pre>
-<p>For discovery queries and the constructor helpers below, add the DSL in the module that issues the queries. Modules declaring indexed types only need the plugin.</p>
-<pre><code>reflekt { dsl.set(<b>true</b>) }</code></pre>
-<p>Import the DSL in a Kotlin source file.</p>
-<pre><code><b>import</b> io.heapy.reflekt.*</code></pre>
+</details>
+<h3>2. Choose the features you need</h3>
+<p>For a new project using supported standard calls, the default runtime needs neither Full nor Lite. For an existing application, enable the options that match your code.</p>
+<pre><code>reflekt {
+    fallback.set(<b>true</b>)  <span>// Keep Full for uncovered calls</span>
+    lite.set(<b>true</b>)      <span>// Use the Lite adapter</span>
+    dsl.set(<b>true</b>)       <span>// Enable discovery queries</span>
+}</code></pre>
+<p>Each option defaults to <code>false</code>. For the <a href="#examples">examples</a>, use the defaults for Full, enable <code>lite</code> for Lite or enable <code>dsl</code> for discovery. Import <code>io.heapy.reflekt.*</code> for DSL helpers.</p>
+<h3>3. Check what the compiler rewrites</h3>
+<p>Add this block to your build, then run a clean compilation for a complete module report.</p>
+<pre><code>reflekt {
+    mode.set(io.heapy.reflekt.ReflectionMode.REPORT)
+}</code></pre>
+<pre><code>./gradlew clean compileKotlin --info
+./gradlew test
+./gradlew dependencies --configuration runtimeClasspath</code></pre>
+<p>Review potential fallbacks and test your real application before removing a reflection dependency. Other libraries can still require Full. <a href="#coverage">Understand compiler modes →</a></p>
+<h3>When is Reflekt a good fit?</h3>
+<p>Start with code you compile and call frequently. Indexing adds build time and JAR size. If most types come from unindexed third-party JARs, keep your existing reflection library and <a href="performance.html#scale">measure the trade-off</a>.</p>
+<p>The JVM plugin indexes public Kotlin declarations. For other targets, start with <a href="#portable">explicit Multiplatform catalogs</a>. See the <a href="operations.html">operation registry</a> for individual signatures.</p>
+<!-- published-api -->
 </section>
 <section id="objects"><h2>Objects</h2>
-<p>Declare a shared interface and one singleton per implementation. The query at the top of the page returns both instances.</p>
+<p>Declare a shared interface and one singleton per implementation. The query returns both instances when these are the only indexed implementations.</p>
 <pre><code><b>interface</b> <i>Handler</i> { <b>fun</b> handle(): String }
 <b>object</b> <i>Local</i> : Handler {
     <b>override fun</b> handle() = <em>"local"</em>
 }
 <b>object</b> <i>Remote</i> : Handler {
     <b>override fun</b> handle() = <em>"remote"</em>
-}</code></pre>
+}
+
+<b>val</b> handlers = Reflekt.objects()
+    .withSuperType&lt;<i>Handler</i>&gt;()
+    .toList().map { it.objectInstance }</code></pre>
 </section>
 <section id="classes"><h2>Classes</h2>
 <p>Filter implementations by annotation. Each result describes a type, so discovery does not require constructor arguments.</p>
@@ -219,7 +334,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 }</code></pre>
 <p>Use <code>closedWorldMain</code> only when the application classpath is complete at build time. Run <code>compileReflektBootstrap</code> and launch <code>ReflektBootstrap</code> with its output and the main runtime classpath. The generated entry point registers the providers before calling the chosen JVM main. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/build.gradle.kts">closedRun task</a>.</p>
 <p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. Use a shrinker that understands the consumer’s Kotlin metadata. The <a href="https://github.com/Heapy/reflekt/actions/workflows/closed.yml">closed application workflow</a> runs the shrunk DEX on an API 26 emulator.</p>
-<h3>Multiplatform catalogs</h3>
+<h3 id="portable">Multiplatform catalogs</h3>
 <p>Apply <code>io.heapy.reflekt.portable</code> to the module declaring the roots. Depend on the common <a href="https://github.com/Heapy/reflekt/tree/master/portable">catalog library</a> as in the sample. Pass class literals directly.</p>
 <pre><code><b>import</b> io.heapy.reflekt.portable.catalogOf
 
@@ -237,6 +352,6 @@ integration/check.sh 2.4.21
 integration/check.sh 2.5.0</code></pre>
 <p><a href="performance.html">Compare Reflekt with kotlin-reflect and kotlinx.reflect.lite</a> on the same Kotlin code. Explore warm calls, allocations, startup, clean and incremental builds, and JAR size.</p>
 </section>
-<footer>Reflekt · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
-</main></div>
+<footer><a href="https://github.com/Heapy/reflekt/blob/master/docs/roadmap.md">Roadmap</a> · <a href="https://github.com/Heapy/reflekt/blob/master/docs/contributing.md">Contributing</a> · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
+</div></div></main>
 </html>
