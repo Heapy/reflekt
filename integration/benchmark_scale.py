@@ -6,14 +6,13 @@ from pathlib import Path
 import platform
 import random
 import re
-import shutil
 import statistics
 import subprocess
-import tempfile
 import time
 from zipfile import ZipFile
 
-from benchmark import API, JAVA, ROOT, SERVICE, cold, index_entries
+from benchmark import API, JAVA, SERVICE, cold, index_entries
+from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 
 ENGINES = [*API, "reflektNarrow"]
 OUTPUT = ROOT / "build" / "scale-results"
@@ -46,7 +45,7 @@ def build(project, engine, clean):
     if not clean:
         files = re.findall(r"^    (scale/src/\S+\.kt) <- ", report, re.MULTILINE)
         if "Incremental compilation completed" not in report or set(files) != {"scale/src/main/kotlin/Sample.kt"}:
-            raise RuntimeError(f"Expected a single-file incremental compilation for {engine}: {files}")
+            raise RuntimeError(f"Expected a single-file incremental compilation for {engine}: {files}\n{report[-4096:]}")
     cp = (project / "scale/build" / engine / "classpath.txt").read_text()
     expected = "1241" if clean else "1227"
     case = (cp, "perf.LaunchKt", "perf.Sample", expected)
@@ -115,6 +114,8 @@ def summary(data):
              f"Commit `{data['revision']}`. Medians after one excluded build pair per configuration.", "",
              "| Classes | Engine | Clean Kotlin (ms) | Incremental Kotlin (ms) | App JAR (KiB) | First use (ms) |",
              "| ---: | --- | ---: | ---: | ---: | ---: |"]
+    if data["dirty"]:
+        lines[2:2] = ["Local changes were present. This run cannot be published.", ""]
     for count, results in data["results"].items():
         for engine, values in results.items():
             clean, delta = [statistics.median(s["kotlinMs"] for s in values[mode])
@@ -135,15 +136,13 @@ def main():
     if min(*args.classes, args.repeats, args.cold) < 1:
         parser.error("All counts must be positive")
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    data = {"revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+    data = {**inputs(),
             "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
             "platform": f"{platform.system()} {platform.machine()}", "results": {}}
     for count in args.classes:
-        with tempfile.TemporaryDirectory(prefix="scale-", dir=ROOT / "build") as directory:
-            project = Path(directory)
-            shutil.copytree(ROOT / "integration", project, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin", "__pycache__"))
+        with consumer("scale-") as project:
             results = measure(project, count, args.repeats, args.cold, args.engines)
+        verify_inputs(data)
         data["results"][str(count)] = results
         (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")
         summary(data)

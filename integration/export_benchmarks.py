@@ -36,10 +36,14 @@ def download(run_id, suite, destination):
 
 def snapshot(folder, suite, metadata):
     raw = json.loads((folder / "measurements.json").read_text())
+    if raw.get("dirty", False):
+        raise ValueError("A dirty checkout cannot be published")
     if raw["revision"] != metadata["revision"]:
         raise ValueError("Artifact revision differs from the workflow commit")
     cpu = re.search(r"^Model name:\s+(.+)$", (folder / "cpu.txt").read_text(), re.MULTILINE)
     info = {**metadata, "cpu": cpu[1].strip(), "platform": raw["platform"], "java": raw["java"].splitlines()[0]}
+    if "published" in raw:
+        info["published"] = raw["published"]
     if suite == "scale":
         for count in ("1", "100", "500"):
             group = raw["results"][count]
@@ -91,6 +95,8 @@ def main():
                 for key in ("api", "dispatch", "scale")}
     if len({(d["cpu"], d["platform"], d["java"], d["revision"]) for d in data.values()}) != 1:
         raise ValueError("Comparison artifacts must use the same host configuration and revision")
+    if len({json.dumps(d.get("published"), sort_keys=True) for d in data.values()}) != 1:
+        raise ValueError("The published binaries changed between workloads")
     values = json.dumps(data, separators=(",", ":"), allow_nan=False)
     TARGET.write_text("const measurements = " + values + "\n")
 

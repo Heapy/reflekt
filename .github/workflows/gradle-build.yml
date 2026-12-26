@@ -19,12 +19,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Verify workload isolation and performance statistics
+        run: python3 -m unittest discover -s integration
       - name: Build and test both DevKit targets
+        id: build
         run: ./gradlew build publishAllPublicationsToFixtureRepository
       - name: Test Kotlin 2.4.21 consumer
         run: integration/check.sh 2.4.21
       - name: Test Kotlin 2.5.0 consumer
-        if: success() || failure()
+        if: "!cancelled() && steps.build.outcome == 'success'"
         run: integration/check.sh 2.5.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

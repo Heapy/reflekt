@@ -9,6 +9,12 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
 
+## Checking performance budgets
+
+Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. The standard profile measures the same API and 32-receiver workloads, then runs eleven matched clean and incremental build trials on 500 classes. The comparison reports uncertainty for time and allocation budgets. Smoke and quick profiles only verify the pipeline.
+
+Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
+
 ## Updating the JVM comparison
 
 Run the `JVM performance` workflow with the `standard` profile and `comparison` suite. This measures all workloads sequentially on one host. The exporter checks the commit, JVM, CPU, fork count, iteration count and units before replacing the snapshot.

@@ -5,15 +5,14 @@ import os
 from pathlib import Path
 import platform
 import random
-import shutil
 import statistics
 import subprocess
 import time
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "build" / "benchmark"
-REPORT = FOLDER / "results"
+from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+
+REPORT = ROOT / "build/benchmark/results"
 API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
 HANDLES = ["direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"]
 JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
@@ -26,8 +25,8 @@ PROFILES = {
 }
 
 
-def gradle(module, *tasks, engine=None, dispatch=False):
-    command = [ROOT / "gradlew", "-p", FOLDER, "--console=plain", "-Pkotlin.incremental=true"]
+def gradle(project, module, *tasks, engine=None, dispatch=False):
+    command = [ROOT / "gradlew", "-p", project, "--console=plain", "-Pkotlin.incremental=true"]
     if engine:
         command.append(f"-Pengine={engine}")
     if dispatch:
@@ -37,10 +36,10 @@ def gradle(module, *tasks, engine=None, dispatch=False):
     return time.perf_counter() - start
 
 
-def prepare_handles():
-    module = FOLDER / "benchmarks"
-    gradle("benchmarks", "help")
-    clean = gradle("benchmarks", "clean", "jar", "benchmarkClasspath")
+def prepare_handles(project):
+    module = project / "benchmarks"
+    gradle(project, "benchmarks", "help")
+    clean = gradle(project, "benchmarks", "clean", "jar", "benchmarkClasspath")
     target = module / "src/main/kotlin/perf/Target.kt"
     original = target.read_text()
     edited = original.replace("number: Int)", "number: Int) { val next get() = number + 1 }")
@@ -48,11 +47,11 @@ def prepare_handles():
         raise RuntimeError("Incremental edit no longer matches Target.kt")
     try:
         target.write_text(edited)
-        incremental = gradle("benchmarks", "jar", "benchmarkClasspath")
+        incremental = gradle(project, "benchmarks", "jar", "benchmarkClasspath")
     finally:
         target.write_text(original)
     # Benchmark exactly the sources checked in, not the incremental mutation.
-    gradle("benchmarks", "jar", "benchmarkClasspath")
+    gradle(project, "benchmarks", "jar", "benchmarkClasspath")
     jar = module / "build/libs/benchmarks.jar"
     print(f"Gradle wall clock: clean {clean:.2f}s, incremental {incremental:.2f}s, JAR {jar.stat().st_size} B")
     return (module / "build/classpath.txt").read_text(), {
@@ -65,8 +64,8 @@ def index_entries(archive):
         ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE))]
 
 
-def endpoints():
-    folder = FOLDER / "api-benchmarks/src/dispatch/kotlin/perf"
+def endpoints(project):
+    folder = project / "api-benchmarks/src/dispatch/kotlin/perf"
     values = []
     for i in range(32):
         (folder / f"Handler{i}.kt").write_text(
@@ -80,9 +79,9 @@ def endpoints():
     )
 
 
-def prepare_api(engine, dispatch=False):
-    gradle("api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch)
-    folder = FOLDER / "api-benchmarks/build" / engine
+def prepare_api(project, engine, dispatch=False):
+    gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch)
+    folder = project / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
     files = [Path(p) for p in classpath.split(os.pathsep)]
     jars = {p.name: p.stat().st_size for p in files}
@@ -162,6 +161,8 @@ def summary(report):
     lines = ["# Reflekt JVM benchmarks", "",
              f"Commit `{report['revision']}`, {report['profile']} run, {report['platform']}",
              "", report["java"].splitlines()[0], ""]
+    if report["dirty"]:
+        lines += ["Local changes were present. This run cannot be published.", ""]
     if report["profile"] == "smoke":
         lines += ["Smoke check only. Do not compare timings.", ""]
     for engine, results in report["warm"].items():
@@ -187,31 +188,36 @@ def main():
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     parser.add_argument("--smoke", action="store_const", const="smoke", dest="profile")
     args = parser.parse_args()
-    shutil.copytree(ROOT / "integration", FOLDER, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin", "__pycache__"))
+    with consumer("jmh-") as project:
+        measure(project, args)
+
+
+def measure(project, args):
     REPORT.mkdir(parents=True, exist_ok=True)
     report = {
-        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        **inputs(),
         "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
         "platform": f"{platform.system()} {platform.machine()}",
         "suite": args.suite, "profile": args.profile, "settings": PROFILES[args.profile], "artifacts": {}, "warm": {},
     }
     classpaths, cases = {}, {}
     if args.suite in ("handles", "all"):
-        classpaths["handles"], report["build"] = prepare_handles()
+        classpaths["handles"], report["build"] = prepare_handles(project)
         for case in HANDLES:
             cases[f"handles.{case}"] = (classpaths["handles"], "perf.Cold", case)
     dispatch = args.suite == "dispatch"
     if dispatch:
-        endpoints()
+        endpoints(project)
     if args.suite in ("api", "all", "dispatch"):
         for engine in API:
-            classpaths[engine], report["artifacts"][engine] = prepare_api(engine, dispatch)
+            classpaths[engine], report["artifacts"][engine] = prepare_api(project, engine, dispatch)
             cases[engine] = (classpaths[engine], "perf.DispatchCalls" if dispatch else "perf.FirstUse")
+    verify_inputs(report)
     report["cold"] = cold(cases, PROFILES[args.profile][-1])
     (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
     for engine, classpath in classpaths.items():
         report["warm"][engine] = jmh(engine, classpath, args.profile, dispatch)
+        verify_inputs(report)
         summary(report)
         (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
 

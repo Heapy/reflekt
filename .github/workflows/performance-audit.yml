@@ -1,0 +1,74 @@
+name: Architecture performance budgets
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        description: Use standard to assess budgets
+        options: [standard, quick, smoke]
+        default: standard
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    env:
+      PROFILE: ${{ inputs.profile }}
+      BASELINE: b3aed5fc5fbef38a8e649a47406a275f5816a08d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.BASELINE }}
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Build both revisions in isolated repositories
+        run: |
+          mkdir -p results/{before,after}
+          lscpu > results/cpu.txt
+          for revision in before after; do
+            (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
+          done
+      - name: Alternate execution order between workloads
+        run: |
+          for suite in api dispatch scale; do
+            order=(before after)
+            if [[ "$suite" == dispatch ]]; then order=(after before); fi
+            for revision in "${order[@]}"; do
+              (
+                cd "$revision"
+                if [[ "$suite" == scale ]]; then
+                  case "$PROFILE" in
+                    standard) settings=(--classes 500 --repeats 11 --cold 11) ;;
+                    quick) settings=(--classes 500 --repeats 3 --cold 5) ;;
+                    smoke) settings=(--classes 3 --repeats 1 --cold 1) ;;
+                  esac
+                  python3 -u integration/benchmark_scale.py --engines full reflekt "${settings[@]}"
+                  mv build/scale-results "../results/$revision/scale"
+                else
+                  python3 -u integration/benchmark.py --profile "$PROFILE" --suite "$suite"
+                  mv build/benchmark/results "../results/$revision/$suite"
+                fi
+              )
+            done
+          done
+      - name: Assess time, allocation and size budgets
+        run: |
+          python3 after/integration/compare_budgets.py results --before "$BASELINE" --after "$GITHUB_SHA" --profile "$PROFILE"
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: budgets-${{ inputs.profile }}
+          path: results/
