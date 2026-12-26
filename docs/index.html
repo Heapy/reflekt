@@ -188,7 +188,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <b>val</b> item = constructor.callBy(
     mapOf(constructor.parameters.first() to <em>"Ada"</em>)
 )</code></pre>
-<p>See the <a href="https://github.com/Heapy/reflekt/tree/master/integration/lite">Lite 1.2.0-RC fixture</a> for the metadata dependency and a runnable example, including <code>isAccessible</code> and <code>callSuspend</code>. JVM mappings to Java members can still load Lite metadata.</p>
+<p>See the <a href="https://github.com/Heapy/reflekt/tree/master/integration/lite">Lite 1.2.0-RC fixture</a> for the metadata dependency and a runnable example, including <code>isAccessible</code> and <code>callSuspend</code>. Function-only file facades with a complete index support <code>kotlinPackage</code>. The compiler also routes <code>kotlinFunction</code> and <code>kotlinProperty</code> through generated handles. Incomplete facades, ambiguous overloads and mappings to Java members can still load Lite metadata.</p>
 <p>To use the JVM implementation for standard calls, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
 <pre><code>reflekt { rewriteReflection.set(<b>false</b>) }</code></pre>
 <dl>

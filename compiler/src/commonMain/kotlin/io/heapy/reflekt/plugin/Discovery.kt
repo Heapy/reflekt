@@ -78,6 +78,10 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
         }
         if (classes.isEmpty() && functions.isEmpty() && properties.isEmpty()) return
 
+        // A Lite file facade must never expose a partial list as its entire member set.
+        val completeFacade = file.declarations.none { it is IrProperty || it is IrSimpleFunction && it !in functions } &&
+            file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
+
         // Keep ownership with the original file so Kotlin IC removes stale providers on deletion.
         val id = listOf(moduleName, file.packageFqName, file.fileEntry.name.substringAfterLast('/'),
             classes.firstOrNull()?.name ?: functions.firstOrNull()?.name ?: properties.first().name).joinToString("/")
@@ -147,6 +151,7 @@ private class IndexGenerator(private val context: IrPluginContext, private val i
                     arguments[1] = reference
                     arguments[2] = irString(function.annotationNames())
                     arguments[3] = signature(function)
+                    arguments[6] = irBoolean(completeFacade)
                     arguments[5] = irBoolean(function.typeParameters.isEmpty() && !function.isSuspend)
                     arguments[4] = details.topLevel(this@irBlockBody, method, function)
                 }

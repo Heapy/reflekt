@@ -1,5 +1,8 @@
 package lite
 
+import kotlinx.reflect.lite.jvm.kotlinFunction
+import kotlinx.reflect.lite.jvm.kotlinProperty
+import kotlinx.reflect.lite.jvm.kotlinPackage
 import kotlinx.reflect.lite.jvm.javaConstructor
 import kotlinx.reflect.lite.jvm.javaField
 import kotlinx.reflect.lite.jvm.javaSetter
@@ -56,5 +59,18 @@ suspend fun main() {
     check(count.javaGetter?.name == "getCount" && count.javaSetter?.name == "setCount")
     check((method as KFunction<*>).javaMethod?.name == "format")
     check(method.returnType.javaType == String::class.java)
+    check(constructor.javaConstructor!!.kotlinFunction!!.call("B", 2) == Item("B", 2))
+    check(count.javaField!!.kotlinProperty!!.call(item) == 7)
+    check(method.javaMethod!!.kotlinFunction!!.call(item, "=") == "=A7")
+    val facade = Class.forName("lite.ToolsKt").kotlinPackage
+    val prefix = facade.members.single { it.name == "prefix" } as KFunction<*>
+    check(prefix.javaMethod?.name == "prefix")
+    val expected = System.getProperty("expectIndexed").toBoolean()
+    for (handle in listOf(type, constructor, count, method, delayed, hidden, facade, prefix,
+        constructor.javaConstructor!!.kotlinFunction!!, count.javaField!!.kotlinProperty!!,
+        method.javaMethod!!.kotlinFunction!!, prefix.javaMethod!!.kotlinFunction!!)) {
+        check(handle.javaClass.name.startsWith("io.heapy.reflekt.") == expected) { handle.javaClass.name }
+    }
+    println("lite package ${prefix.callBy(mapOf(prefix.parameters.first() to "Ada"))}")
     check(String::class.java.asLite.simpleName == "String")
 }

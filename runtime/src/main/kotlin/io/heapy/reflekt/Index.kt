@@ -13,7 +13,7 @@ interface IndexSink {
     fun addConstructor(function: KFunction<*>, signature: KType)
     fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit)
     fun addProperty(property: KProperty<*>, details: (Details) -> Unit)
-    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean)
+    fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean)
 }
 
 internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
@@ -24,6 +24,7 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val subtypes = mutableMapOf<String, MutableList<TypeEntry>>()
     val constructors = mutableMapOf<KClassifier, MutableList<FunctionEntry>>()
     val functions = mutableListOf<FunctionEntry>()
+    val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
     val declarations = mutableListOf<KFunction<*>>()
     val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<Details>>>()
 
@@ -45,8 +46,11 @@ internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
         constructors.getOrPut(owner, ::mutableListOf).add(FunctionEntry(function, emptyList(), signature))
     }
 
-    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean) {
+    override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean, completeFacade: Boolean) {
         registerTopLevel(function, details)
+        if (completeFacade && function is kotlin.jvm.internal.CallableReference) {
+            facades.getOrPut(function.owner, ::mutableListOf).add(function)
+        }
         declarations += function
         if (typed) functions += FunctionEntry(function, annotations.lines().filter(String::isNotEmpty), signature)
     }

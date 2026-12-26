@@ -36,6 +36,9 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
                 val name = when (op) {
                     "callSuspend" -> "liteCallSuspend"
                     "kotlin" -> "liteClass"
+                    "kotlinPackage" -> "litePackage"
+                    "kotlinProperty" -> "litePropertyFromField"
+                    "kotlinFunction" -> if (target.typeParameters.isEmpty()) "liteFunctionFromMethod" else "liteFunctionFromConstructor"
                     "java" -> "liteJava"
                     "javaConstructor", "javaMethod", "javaGetter", "javaSetter", "javaField", "javaType" ->
                         "lite" + op.replaceFirstChar(Char::uppercase)

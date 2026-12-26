@@ -3,6 +3,12 @@
 package io.heapy.reflekt
 
 import kotlin.reflect.*
+import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.Reflection
+import kotlinx.reflect.lite.KPackage as LitePackage
+import kotlinx.reflect.lite.jvm.kotlinPackage as originalPackage
+import kotlinx.reflect.lite.jvm.kotlinFunction as originalFunction
+import kotlinx.reflect.lite.jvm.kotlinProperty as originalProperty
 import kotlinx.reflect.lite.KClass as LiteClass
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KFunction as LiteFunction
@@ -29,6 +35,41 @@ import kotlinx.reflect.lite.jvm.companionObject as originalCompanion
 // The optional dependency stays in this file. Ordinary Reflekt consumers never load its types.
 fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
     if (type.kotlin in catalog.types) IndexedClass(type.kotlin) else type.originalClass
+
+fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
+    val functions = catalog.facades[Reflection.getOrCreateKotlinPackage(type)] ?: return type.originalPackage
+    return object : LitePackage<T> {
+        override val members get() = functions.map { FunctionAdapter(it, type) }
+    }
+}
+
+fun litePropertyFromField(field: java.lang.reflect.Field): kotlinx.reflect.lite.KProperty<*>? {
+    if (field.isSynthetic) return null
+    if (field.declaringClass.kotlin !in catalog.types) return field.originalProperty
+    return liteClass(field.declaringClass).members.filterIsInstance<kotlinx.reflect.lite.KProperty<*>>()
+        .firstOrNull { it.name == field.name } ?: field.originalProperty
+}
+
+fun liteFunctionFromMethod(method: java.lang.reflect.Method): LiteFunction<*>? {
+    val owner = method.declaringClass
+    if (java.lang.reflect.Modifier.isStatic(method.modifiers)) {
+        if (Reflection.getOrCreateKotlinPackage(owner) !in catalog.facades) return method.originalFunction
+        return litePackage(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
+            ?: method.originalFunction
+    }
+    if (owner.kotlin !in catalog.types) return method.originalFunction
+    return liteClass(owner).members.filterIsInstance<LiteFunction<*>>().singleOrNull { it.name == method.name }
+        ?: method.originalFunction
+}
+
+fun <T : Any> liteFunctionFromConstructor(ctor: java.lang.reflect.Constructor<T>): LiteFunction<T>? {
+    if (ctor.declaringClass.kotlin !in catalog.types) return ctor.originalFunction
+    val signature = "<init>" + java.lang.invoke.MethodType.methodType(Void.TYPE, ctor.parameterTypes.toList())
+        .toMethodDescriptorString()
+    return liteClass(ctor.declaringClass).constructors.firstOrNull {
+        ((it as? FunctionAdapter<*>)?.original as? CallableReference)?.signature == signature
+    } ?: ctor.originalFunction
+}
 
 fun <T> liteJava(type: LiteClass<T>): Class<T> =
     if (type is IndexedClass<*>) type.source.java as Class<T> else type.originalJava
@@ -146,7 +187,7 @@ private abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCall
     override fun hashCode() = original.hashCode()
 }
 
-private open class FunctionAdapter<R>(source: KFunction<R>) : CallableAdapter<R>(source), LiteFunction<R> {
+private open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*>? = null) : CallableAdapter<R>(source), LiteFunction<R> {
     private val fn = indexedFunction(source)
     override val isInline get() = fn.isInline
     override val isInfix get() = fn.isInfix
@@ -181,9 +222,10 @@ private class MutableAdapter(private val write: KMutableProperty1<Any?, Any?>) :
 // Lite's JVM extensions cast to its private implementations. Resolve their native counterpart only on demand.
 private fun LiteCallable<*>.nativeCallable(): LiteCallable<*>? {
     if (this !is CallableAdapter<*>) return this
-    val owner = indexedCallable(original).container as? KClass<*> ?: return null
-    val type = owner.java.originalClass
-    val candidates = if (name == "<init>") type.constructors else type.members.filter {
+    val facade = (this as? FunctionAdapter<*>)?.facade
+    val type = (indexedCallable(original).container as? KClass<*>)?.java?.originalClass
+    val container = type ?: facade?.originalPackage ?: return null
+    val candidates = if (name == "<init>") type?.constructors ?: return null else container.members.filter {
         it.name == name && (it is LiteFunction<*>) == (this is LiteFunction<*>)
     }
     if (candidates.size <= 1) return candidates.singleOrNull()
