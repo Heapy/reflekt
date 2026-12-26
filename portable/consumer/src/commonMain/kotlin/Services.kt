@@ -10,3 +10,9 @@ abstract class Base : Service
 class Required(val text: String)
 
 fun services() = catalogOf(Service::class, Local::class, Greeting::class, Required::class)
+
+fun selectedServices() =
+    catalogOf(Service::class, Local::class, Greeting::class, Required::class, Local::class).subtypesOf(Service::class)
+
+fun selectedByAnnotation() =
+    catalogOf(Service::class, Local::class, Greeting::class, Required::class).annotatedWith(Registered::class)

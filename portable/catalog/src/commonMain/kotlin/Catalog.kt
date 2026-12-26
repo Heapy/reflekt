@@ -29,3 +29,5 @@ fun generatedEntry(
     type: KClass<*>, name: String, parents: Array<out KClass<*>>, annotations: Array<out KClass<*>>,
     data: Boolean, singleton: Boolean, factory: (() -> Any)?,
 ) = Entry(type, name, parents.toList(), annotations.toList(), data, singleton, factory)
+
+fun generatedSelection(vararg entries: Entry) = entries.toList()

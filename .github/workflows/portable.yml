@@ -1,6 +1,11 @@
 name: Portable catalogs
 on:
   workflow_dispatch:
+    inputs:
+      apple:
+        description: Include macOS and iOS checks
+        type: boolean
+        default: true
 permissions:
   contents: read
 
@@ -9,11 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-latest
-            tasks: :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest :consumer:linuxX64Test
-          - runner: macos-15
-            tasks: :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64
+        runner: ${{ fromJSON(inputs.apple && '["ubuntu-latest","macos-15"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -24,4 +25,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew build publishAllPublicationsToFixtureRepository
-      - run: ./gradlew -p portable ${{ matrix.tasks }} --continue
+      - if: runner.os == 'macOS'
+        run: ./gradlew -p portable :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64 --continue
+      - if: runner.os == 'Linux'
+        run: ./gradlew -p portable :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest :consumer:linuxX64Test --continue
+      - if: runner.os == 'Linux'
+        run: portable/bytecode.sh

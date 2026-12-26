@@ -38,13 +38,18 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
     private fun helper(name: String) = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName(PACKAGE), Name.identifier(name))).single()
     private val catalog by lazy { helper("generatedCatalog") }
+    private val selection by lazy { helper("generatedSelection") }
     private val entry by lazy { helper("generatedEntry") }
 
     @OptIn(MessageCollectorAccess::class)
     override fun visitCall(expression: IrCall): IrExpression {
-        super.visitCall(expression)
-        if (expression.symbol.owner.fqNameWhenAvailable?.asString() != "$PACKAGE.catalogOf") return expression
-        val elements = (expression.arguments.singleOrNull() as? IrVararg)?.elements.orEmpty()
+        val operation = expression.symbol.owner.fqNameWhenAvailable?.asString()
+        val literalQuery = operation == "$PACKAGE.Catalog.subtypesOf" || operation == "$PACKAGE.Catalog.annotatedWith"
+        val source = if (literalQuery) expression.arguments.firstOrNull() as? IrCall else expression
+        val filter = if (literalQuery) ((expression.arguments.lastOrNull() as? IrClassReference)?.symbol as? IrClassSymbol)?.owner else null
+        if (source?.symbol?.owner?.fqNameWhenAvailable?.asString() != "$PACKAGE.catalogOf" ||
+            (literalQuery && filter == null)) return super.visitCall(expression)
+        val elements = (source.arguments.singleOrNull() as? IrVararg)?.elements.orEmpty()
         val roots = elements.mapNotNull { ((it as? IrClassReference)?.symbol as? IrClassSymbol)?.owner }
         if (roots.size != elements.size || roots.any { it.fqNameWhenAvailable == null }) {
             val file = currentFile.fileEntry
@@ -57,14 +62,24 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         }
         val builder = DeclarationIrBuilder(plugin, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
         return with(builder) {
-            val entries = roots.map { describe(it) }
-            irCall(catalog).apply { arguments[0] = irVararg(entry.owner.returnType, entries) }
+            if (filter != null) plugin.recordLookup(filter, currentFile)
+            val entries = roots.distinct().mapNotNull { root ->
+                val parents = ancestors(root)
+                val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
+                val keep = when (operation) {
+                    "$PACKAGE.Catalog.subtypesOf" -> filter in parents && root != filter
+                    "$PACKAGE.Catalog.annotatedWith" -> filter in annotations
+                    else -> true
+                }
+                if (keep) describe(root, parents, annotations) else null
+            }
+            irCall(if (literalQuery) selection else catalog).apply {
+                arguments[0] = irVararg(entry.owner.returnType, entries)
+            }
         }
     }
 
-    private fun IrBuilderWithScope.describe(root: IrClass): IrExpression {
-        val tokenType = builtins.kClassClass.starProjectedType
-        fun literal(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset, tokenType, type.symbol, type.symbol.starProjectedType)
+    private fun ancestors(root: IrClass): Set<IrClass> {
         val parents = linkedSetOf<IrClass>()
         fun collect(type: IrClass) {
             plugin.recordLookup(type, currentFile)
@@ -72,7 +87,12 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         }
         collect(root)
         if (root.symbol != builtins.anyClass) parents += builtins.anyClass.owner
-        val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
+        return parents
+    }
+
+    private fun IrBuilderWithScope.describe(root: IrClass, parents: Set<IrClass>, annotations: List<IrClass>): IrExpression {
+        val tokenType = builtins.kClassClass.starProjectedType
+        fun literal(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset, tokenType, type.symbol, type.symbol.starProjectedType)
         val singleton = root.kind == ClassKind.OBJECT
         val constructor = root.constructors.singleOrNull { candidate ->
             candidate.visibility == DescriptorVisibilities.PUBLIC && candidate.parameters.all { it.defaultValue != null }
