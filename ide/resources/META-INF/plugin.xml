@@ -1,0 +1,13 @@
+<idea-plugin>
+    <id>io.heapy.reflekt.idea</id>
+    <name>Reflekt</name>
+    <version>2.0.0-SNAPSHOT</version>
+    <idea-version since-build="251"/>
+    <vendor url="https://heapy.github.io/reflekt/">Heapy</vendor>
+    <description>Highlight Kotlin reflection calls identified by the Reflekt compiler report.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.kotlin</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <annotator language="kotlin" implementationClass="io.heapy.reflekt.idea.ReflektAnnotator"/>
+    </extensions>
+</idea-plugin>
