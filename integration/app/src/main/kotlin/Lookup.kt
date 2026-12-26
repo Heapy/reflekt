@@ -6,7 +6,7 @@ import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.reflect.jvm.isAccessible
 
-class PublicApi(val number: Int) {
+class PublicApi(var number: Int) {
     fun plus(delta: Int) = number + delta
 }
 
@@ -21,10 +21,22 @@ fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
     val threads = Executors.newFixedThreadPool(8)
     val start = CountDownLatch(1)
     try {
-        val results = List(8) {
+        val results = List(8) { thread ->
             threads.submit<Pair<Collection<KCallable<*>>, Collection<KFunction<PublicApi>>>> {
                 start.await()
-                public.members to public.constructors
+                val members = public.members
+                val constructors = public.constructors
+                val plus = members.single { it.name == "plus" }
+                val number = members.single { it.name == "number" } as KMutableProperty1<PublicApi, Int>
+                repeat(100) { index ->
+                    val item = constructors.single().call(thread)
+                    check(plus.call(item, index) == thread + index)
+                    check(number.call(item) == thread)
+                    number.setter.call(item, index)
+                    check(number.call(item) == index)
+                    check(item::plus.call(thread) == index + thread)
+                }
+                members to constructors
             }
         }
         start.countDown()

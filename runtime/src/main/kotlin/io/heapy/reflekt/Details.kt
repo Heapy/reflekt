@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
@@ -97,7 +98,7 @@ private class Parameter(
 }
 
 internal class GeneratedFunction(
-    private val reference: KCallable<*>, private val signature: KType,
+    val reference: KCallable<*>, private val signature: KType,
     val flags: Set<String>, private val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
 ) : KFunction<Any?> {
@@ -172,14 +173,28 @@ private class BoundFunction(
     }, continuation)
 }
 
+// A hot call can reuse the catalog's own unbound reference without constructing its owner again.
+// Collisions only evict a hint. Never retain caller-owned references, receivers or access grants.
+private val recentFunctions = AtomicReferenceArray<GeneratedFunction>(256)
+
 private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     val ref = this as? CallableReference ?: return checkedAccessor(this, setter)
+    val unbound = ref.boundReceiver === CallableReference.NO_RECEIVER
+    val slot = if (unbound && !setter) System.identityHashCode(this) and (recentFunctions.length() - 1) else -1
+    if (slot >= 0) {
+        val cached = recentFunctions[slot]
+        if (cached?.reference === this) return cached
+    }
     val owner = ref.owner
     val details = if (owner is KClass<*>) catalog.types[owner]?.details
         else catalog.topLevel[owner]?.get(ref.signature)?.value
     if (details == null) return null
     val functions = if (setter) details.setters else details.functions
-    if (ref.boundReceiver === CallableReference.NO_RECEIVER) return functions[this]
+    if (unbound) {
+        val result = functions[this] ?: return null
+        if (slot >= 0 && result.reference === this) recentFunctions.lazySet(slot, result)
+        return result
+    }
     val function = functions.entries.firstOrNull { (key, _) ->
         key is CallableReference && key.signature == ref.signature
     }?.value ?: return null
