@@ -16,7 +16,7 @@ interface IndexSink {
     fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (Details) -> Unit, typed: Boolean)
 }
 
-internal class Catalog(loader: ClassLoader) : IndexSink {
+internal class Catalog(providers: Iterable<ReflektIndex>) : IndexSink {
     val types = linkedMapOf<KClass<*>, TypeEntry>()
     val names = mutableMapOf<String, KClass<*>>()
     val packages = mutableMapOf<String, MutableList<KClass<*>>>()
@@ -28,7 +28,7 @@ internal class Catalog(loader: ClassLoader) : IndexSink {
     val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<Details>>>()
 
     init {
-        ServiceLoader.load(ReflektIndex::class.java, loader).forEach { it.register(this) }
+        providers.forEach { it.register(this) }
     }
 
     override fun addType(type: KClass<*>, kind: String, annotations: String, ancestors: String, instance: (() -> Any)?, modifiers: Int, details: (Details) -> Unit) {
@@ -96,7 +96,22 @@ private fun KType.fits(expected: KType): Boolean {
     return expected.arguments.isEmpty() || indexedIsSubtypeOf(this, expected)
 }
 
-internal val catalog by lazy { Catalog(Reflekt::class.java.classLoader) }
+private object Registry {
+    var providers: List<ReflektIndex>? = null
+    val current = lazy(this) {
+        Catalog(providers ?: ServiceLoader.load(ReflektIndex::class.java, Reflekt::class.java.classLoader))
+    }
+}
+
+/** Install generated contributors before the first lookup. Cannot replace a live index. */
+fun installReflektIndex(vararg providers: ReflektIndex) {
+    synchronized(Registry) {
+        check(!Registry.current.isInitialized() && Registry.providers == null) { "Reflekt already initialized" }
+        Registry.providers = providers.toList()
+    }
+}
+
+internal val catalog get() = Registry.current.value
 
 internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
     requested.isEmpty() || requested.any { it.qualifiedName in this }

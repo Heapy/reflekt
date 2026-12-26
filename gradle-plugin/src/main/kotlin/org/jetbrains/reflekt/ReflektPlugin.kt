@@ -6,6 +6,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileTree
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.*
+import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
@@ -15,6 +16,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 enum class ReflectionMode { HYBRID, STRICT, REPORT }
 
 abstract class ReflektExtension {
+    abstract val closedWorldMain: Property<String>
     abstract val mode: Property<ReflectionMode>
     abstract val rewriteReflection: Property<Boolean>
 }
@@ -38,6 +40,19 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
+            val entry = target.extensions.getByType(ReflektExtension::class.java).closedWorldMain
+            val main = sets.named("main")
+            val generate = target.tasks.register("generateReflektBootstrap", GenerateBootstrap::class.java) {
+                it.entryPoint.set(entry)
+                it.runtime.from(main.map { source -> source.runtimeClasspath })
+                it.destination.set(target.layout.buildDirectory.dir("generated/reflekt/bootstrap"))
+            }
+            target.tasks.register("compileReflektBootstrap", JavaCompile::class.java) {
+                it.source(generate.flatMap { task -> task.destination })
+                it.classpath = main.get().runtimeClasspath
+                it.options.release.set(17)
+                it.destinationDirectory.set(target.layout.buildDirectory.dir("classes/reflekt/bootstrap"))
+            }
             sets.configureEach { source ->
                 val compilation = target.tasks.named(source.getCompileTaskName("kotlin"), KotlinCompile::class.java)
                 val index = target.tasks.register(source.getTaskName("index", "Reflekt"), IndexTask::class.java) {

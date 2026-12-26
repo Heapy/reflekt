@@ -20,3 +20,9 @@ if (providers.gradleProperty("fallback").orNull == "false") {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
     }
 }
+
+reflekt { closedWorldMain.set("demo.Closed") }
+tasks.register<JavaExec>("closedRun") {
+    classpath = files(tasks.named("compileReflektBootstrap")) + sourceSets.main.get().runtimeClasspath
+    mainClass = "ReflektBootstrap"
+}
