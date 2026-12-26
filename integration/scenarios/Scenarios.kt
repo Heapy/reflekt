@@ -64,6 +64,10 @@ fun accessibility() {
 }
 
 suspend fun main() {
+    val date = java.util.Date::class.createInstance()
+    println("case java " + listOf(date::class == java.util.Date::class,
+        java.util.Date::class.isSubclassOf(java.io.Serializable::class),
+        java.util.Date::class.safeCast(date) === date))
     accessibility()
     matrix()
     val endpoint = Endpoint()

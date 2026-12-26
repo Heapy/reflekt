@@ -5,6 +5,7 @@ import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileTree
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.*
 import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
@@ -16,6 +17,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 enum class ReflectionMode { HYBRID, STRICT, REPORT }
 
 abstract class ReflektExtension {
+    /** Exact qualified declarations or package prefixes ending in .*. Empty includes everything. */
+    abstract val indexIncludes: SetProperty<String>
     abstract val closedWorldMain: Property<String>
     abstract val mode: Property<ReflectionMode>
     abstract val rewriteReflection: Property<Boolean>
@@ -30,11 +33,17 @@ class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         extensions.getByType(ReflektExtension::class.java).run {
             rewriteReflection.zip(mode) { enabled, strategy ->
                 listOf(SubpluginOption("rewriteReflection", enabled.toString()), SubpluginOption("mode", strategy.name))
+            }.zip(indexIncludes) { options, includes ->
+                if (includes.isEmpty()) options else {
+                    require(includes.none { it.isBlank() || '|' in it || '*' in it.removeSuffix(".*") })
+                    options + SubpluginOption("indexIncludes", includes.sorted().joinToString("|"))
+                }
             }
         }
 
     override fun apply(target: Project) {
         target.extensions.create("reflekt", ReflektExtension::class.java).apply {
+            indexIncludes.convention(emptySet())
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }

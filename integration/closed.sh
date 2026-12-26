@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./gradlew -p integration -Pfallback=false :app:closedClasspath
+./gradlew -p integration -Pfallback=false -Pminimal=true :app:closedClasspath
 root="$PWD/integration/app/build/closed"
 output="$PWD/build/closed"
 mkdir -p "$output"
@@ -10,7 +10,7 @@ program=("$output/entry.jar" "$root"/*.jar)
 classpath=$(IFS=:; echo "${program[*]}")
 case "$1" in
     native)
-        native-image -Ob --no-fallback -J-Xmx4g -cp "$classpath" -o "$output/app" ReflektBootstrap
+        native-image -Ob -J-Xmx4g -cp "$classpath" -o "$output/app" ReflektBootstrap
         "$output/app" | grep -Fx "Linked registry OK"
         ;;
     android)

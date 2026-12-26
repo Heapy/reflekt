@@ -76,8 +76,12 @@ internal class ReflectionLowering(
         val symbol = if (dsl) expression.typeArguments.firstOrNull()?.classOrNull
             else literal?.symbol as? IrClassSymbol
         val type = symbol?.owner ?: return expression
-        if (type.isFromJava() || type.fqNameWhenAvailable == null || type.isLocal ||
+        if (type.fqNameWhenAvailable == null || type.isLocal ||
             type.fqNameWhenAvailable!!.asString().startsWith("kotlin.")) return expression
+        // Java member lists, platform signatures and modality still require the platform implementation.
+        if (type.isFromJava() && name !in setOf("$DSL.classOf", "$DSL.createInstance",
+                "kotlin.reflect.full.createInstance", "kotlin.reflect.KClass.isInstance", "kotlin.reflect.full.cast",
+                "kotlin.reflect.full.safeCast", "kotlin.reflect.full.isSubclassOf", "kotlin.reflect.full.isSuperclassOf")) return expression
         val builder = DeclarationIrBuilder(context, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
         val property = callee.correspondingPropertySymbol?.owner
         val operation = when {

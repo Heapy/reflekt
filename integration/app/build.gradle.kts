@@ -39,3 +39,7 @@ tasks.register<Sync>("closedClasspath") {
     from(configurations.runtimeClasspath)
     into(layout.buildDirectory.dir("closed"))
 }
+
+if (providers.gradleProperty("minimal").isPresent) {
+    reflekt { indexIncludes.set(setOf("demo.User", "demo.Local")) }
+}

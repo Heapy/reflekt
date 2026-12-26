@@ -26,12 +26,20 @@ internal class Discovery(private val configuration: CompilerConfiguration) : IrG
         val lowering = ReflectionLowering(pluginContext, configuration)
         moduleFragment.transformChildren(lowering, null)
         lowering.coverage.finish()
-        val generator = IndexGenerator(pluginContext)
+        val generator = IndexGenerator(pluginContext, configuration.get(includesKey, emptySet()))
         for (file in moduleFragment.files) generator.generate(file, moduleFragment.name.asString())
     }
 }
 
-private class IndexGenerator(private val context: IrPluginContext) {
+private class IndexGenerator(private val context: IrPluginContext, private val includes: Set<String>) {
+    private val prefixes = includes.filter { it.endsWith(".*") }.map { it.dropLast(1) }
+
+    private fun included(declaration: IrDeclarationWithName): Boolean {
+        if (includes.isEmpty()) return true
+        val name = declaration.fqNameWhenAvailable?.asString() ?: return false
+        return name in includes || prefixes.any(name::startsWith)
+    }
+
     private val builtins = context.irBuiltIns
     private fun runtime(name: String) = requireNotNull(
         context.finderForBuiltins().findClass(ClassId.topLevel(FqName("io.heapy.reflekt.$name")))
@@ -53,18 +61,18 @@ private class IndexGenerator(private val context: IrPluginContext) {
         fun collect(container: IrDeclarationContainer) {
             for (type in container.declarations.filterIsInstance<IrClass>()) {
                 if (type.visibility != DescriptorVisibilities.PUBLIC || type.kind == ClassKind.ENUM_ENTRY) continue
-                classes += type
+                if (included(type)) classes += type
                 collect(type)
             }
         }
         collect(file)
         val functions = file.declarations.filterIsInstance<IrSimpleFunction>().filter {
-            it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.none { p -> p.isReified } &&
+            included(it) && it.visibility == DescriptorVisibilities.PUBLIC && it.typeParameters.none { p -> p.isReified } &&
                 it.origin == IrDeclarationOrigin.DEFINED && it.parameters.none { p -> p.kind == IrParameterKind.Context }
         }
         val properties = file.declarations.filterIsInstance<IrProperty>().filter { prop ->
             val getter = prop.getter
-            getter != null && getter.visibility == DescriptorVisibilities.PUBLIC && !prop.isDelegated &&
+            included(prop) && getter != null && getter.visibility == DescriptorVisibilities.PUBLIC && !prop.isDelegated &&
                 getter.typeParameters.isEmpty() && getter.parameters.none { it.kind == IrParameterKind.Context } &&
                 (!prop.isVar || prop.setter?.visibility == DescriptorVisibilities.PUBLIC)
         }
