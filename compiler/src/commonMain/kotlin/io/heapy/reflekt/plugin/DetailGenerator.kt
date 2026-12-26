@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin
 
+import kotlin.reflect.KVariance
+import org.jetbrains.kotlin.types.Variance
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.plugin.analysis.modifierBits
@@ -149,8 +151,12 @@ internal class DetailGenerator(
         private fun array(name: String, elements: List<IrExpression>) =
             body.irVararg(requireNotNull(details.method(name).parameters.last().varargElementType), elements)
 
-        private fun variance(value: org.jetbrains.kotlin.types.Variance) =
-            body.irString(value.name.removeSuffix("_VARIANCE"))
+        private fun variance(value: Variance) = body.enumValue(details.method("declare").parameters.last().type,
+            when (value) {
+                Variance.IN_VARIANCE -> KVariance.IN
+                Variance.OUT_VARIANCE -> KVariance.OUT
+                Variance.INVARIANT -> KVariance.INVARIANT
+            })
 
         fun declare(function: IrVariable? = null): Boolean = with(body) {
             val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
@@ -179,7 +185,7 @@ internal class DetailGenerator(
                 is IrClass -> {
                     val projections = simple.arguments.map { arg ->
                         if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
-                        else invoke("projection", irString(""), irNull())
+                        else invoke("projection", irNull(), irNull())
                     }
                     invoke("classType", reference(classifier), nullable, array("classType", projections))
                 }

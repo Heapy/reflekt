@@ -8,6 +8,22 @@ class MetadataTest {
         fun add(number: Int = 2) = value + number
     }
 
+    @Test fun everyStoredFieldHasASingleRegistrationMethod() {
+        val register = MetadataBuilder::class.java.declaredMethods.groupBy { it.name }
+        for (operation in ClassOperation.fields) {
+            val method = register.getValue(operation.kotlinName).single()
+            assertEquals(1, method.parameterCount)
+            assertEquals(Void.TYPE, method.returnType)
+        }
+    }
+
+    @Test fun varianceDistinguishesAStarFromAnInvariantProjection() {
+        val builder = MetadataBuilder()
+        assertSame(KTypeProjection.STAR, builder.projection(null, null))
+        assertEquals(KTypeProjection.invariant(typeOf<Int>()), builder.projection(KVariance.INVARIANT, typeOf<Int>()))
+        assertFailsWith<IllegalArgumentException> { builder.projection(null, typeOf<Int>()) }
+    }
+
     @Test fun anInvokerCanBeRegisteredWithoutACompilerPlugin() {
         val source = mutableListOf<Annotation>(Deprecated("fixture"))
         val data = buildMetadata {

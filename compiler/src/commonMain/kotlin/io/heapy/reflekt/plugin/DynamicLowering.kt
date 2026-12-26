@@ -1,11 +1,9 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.ClassOperation
-import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
-import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
@@ -89,9 +87,7 @@ internal class DynamicLowering(private val plugin: IrPluginContext, private val 
                 val value = irCall(helper("indexedClassValue")).apply {
                     arguments[0] = receiver
                     val contract = symbol.owner.parameters.last().type
-                    val entry = contract.classOrNull!!.owner.declarations.filterIsInstance<IrEnumEntry>()
-                        .single { it.name.asString() == operation.name }
-                    arguments[1] = IrGetEnumValueImpl(startOffset, endOffset, contract, entry.symbol)
+                    arguments[1] = enumValue(contract, operation)
                 }
                 return irAs(value, call.type)
             }

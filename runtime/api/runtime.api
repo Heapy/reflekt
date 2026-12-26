@@ -179,12 +179,12 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
 	public final fun companionObject (Lkotlin/reflect/KClass;)V
 	public final fun complete (I)V
-	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Lkotlin/reflect/KVariance;)V
 	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
 	public final fun nestedClasses (Ljava/util/List;)V
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
 	public final fun parameterType (IZ)Lkotlin/reflect/KType;
-	public final fun projection (Ljava/lang/String;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
+	public final fun projection (Lkotlin/reflect/KVariance;Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
 	public final fun sealedSubclasses (Ljava/util/List;)V
 	public final fun starProjectedType (Lkotlin/reflect/KType;)V
 	public final fun superclasses (Ljava/util/List;)V

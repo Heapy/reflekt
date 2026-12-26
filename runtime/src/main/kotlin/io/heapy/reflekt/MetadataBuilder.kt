@@ -62,8 +62,8 @@ class MetadataBuilder internal constructor() {
     private val declaredTypes = mutableListOf<KTypeParameter>()
     private val methodParameters = mutableListOf<KTypeParameter>()
 
-    fun declare(owner: Any, name: String, variance: String) {
-        val parameter = Reflection.typeParameter(owner, name, KVariance.valueOf(variance), false)
+    fun declare(owner: Any, name: String, variance: KVariance) {
+        val parameter = Reflection.typeParameter(owner, name, variance, false)
         if (owner is KClass<*>) {
             declaredTypes += parameter
             typeParameters = declaredTypes
@@ -86,8 +86,8 @@ class MetadataBuilder internal constructor() {
     fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection) =
         if (nullable) Reflection.nullableTypeOf(type.java, *args) else Reflection.typeOf(type.java, *args)
 
-    fun projection(variance: String, type: KType?) =
-        if (type == null) KTypeProjection.STAR else KTypeProjection(KVariance.valueOf(variance), type)
+    fun projection(variance: KVariance?, type: KType?) =
+        if (variance == null && type == null) KTypeProjection.STAR else KTypeProjection(variance, type)
 
     fun add(
         reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
