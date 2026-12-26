@@ -101,6 +101,7 @@ suspend fun accessibility() {
 suspend fun main() {
     compareContracts(Contract::class)
     compareBoundParameters()
+    compareAccessorHandles(AccessorProbe::class)
     val date = java.util.Date::class.createInstance()
     println("case java " + listOf(date::class == java.util.Date::class,
         java.util.Date::class.isSubclassOf(java.io.Serializable::class),

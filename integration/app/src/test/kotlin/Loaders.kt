@@ -14,6 +14,7 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotations
 import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.isAccessible
 import kotlinx.reflect.lite.jvm.kotlin as asLite
 import kotlinx.reflect.lite.jvm.kotlinPackage
 
@@ -23,7 +24,9 @@ private fun verify(type: KClass<*>) {
     val item = type.primaryConstructor!!.callBy(emptyMap())
     check(type.isInstance(item))
     val method = type.members.single { it.name == "add" }
-    check(method.call(item, 3) == 10)
+    // Leave the public flag set. Its weak identity key must not keep this plugin alive.
+    method.isAccessible = true
+    check(method.isAccessible && method.call(item, 3) == 10)
     val equality = type.members.single { it.name == "equals" }
     check(equality.call(item, item) == true)
     val lite = type.java.asLite

@@ -72,6 +72,10 @@ internal value class FunctionModifiers(val bits: Int) {
         const val LATEINIT = 1 shl 15
         const val CONST = 1 shl 16
         const val STATIC = 1 shl 17
+        const val FIELD = 1 shl 19
+        const val GETTER_METHOD = 1 shl 20
+        const val SETTER_METHOD = 1 shl 21
+        const val ACCESS_MASK = FIELD or GETTER_METHOD or SETTER_METHOD
     }
 }
 

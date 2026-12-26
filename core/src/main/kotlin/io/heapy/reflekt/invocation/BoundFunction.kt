@@ -18,7 +18,7 @@ private class BoundParameter(private val original: KParameter, private val recei
 
 /** A receiver belongs to this view only. It never becomes part of a declaration or cache key. */
 internal class BoundFunction(
-    private val declaration: GeneratedFunction, private val receiver: Any?,
+    val declaration: GeneratedFunction, private val receiver: Any?,
 ) : IndexedInvoker, KFunction<Any?> by declaration {
     override val parameters: List<KParameter> = buildList {
         for (i in 1 until declaration.parameters.size) add(BoundParameter(declaration.parameters[i], receiver))

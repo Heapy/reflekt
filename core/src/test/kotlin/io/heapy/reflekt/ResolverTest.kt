@@ -58,7 +58,7 @@ class ResolverTest {
             val first = results.first().last() as KFunction<*>
             val value = Record(7)
             assertFailsWith<IllegalAccessException> { first.call(value) }
-            first.grant()!!.enabled = true
+            first.grant()!![first] = true
             assertEquals(7, first.call(value))
             for (list in results.drop(1)) {
                 assertSame(results.first().first(), list.first())

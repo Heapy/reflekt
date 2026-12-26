@@ -9,9 +9,6 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
-internal fun KCallable<*>.isIndexedHandle() =
-    this is IndexedInvoker || lookup() != null
-
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     if (this is SharedFunction && !setter) {
         canonical?.let { return it }

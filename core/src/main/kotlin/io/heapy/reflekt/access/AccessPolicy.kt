@@ -1,25 +1,45 @@
 package io.heapy.reflekt.access
 
+import io.heapy.reflekt.FunctionModifiers as Flag
 import io.heapy.reflekt.indexedGetter1
 import io.heapy.reflekt.ProtectedEnumMethod
 import io.heapy.reflekt.indexedSetter1
+import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 import kotlin.jvm.internal.CallableReference
 
 /** Access grants belong to one result, never to the shared catalog. */
-internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null) {
-    @Volatile var enabled = false
-        set(value) {
-            if (value) inherited?.checkAccess()
-            field = value
-        }
+internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) {
+    private val shape = if (modifiers and Flag.ACCESS_MASK == 0) Flag.FIELD else modifiers and Flag.ACCESS_MASK
+    @Volatile private var enabled = 0
+
+    // Full and Lite update a backing field alongside the selected getter or setter method.
+    private fun mask(handle: KCallable<*>) = shape and when (handle) {
+        is KProperty.Getter<*> -> Flag.FIELD or Flag.GETTER_METHOD
+        is KMutableProperty.Setter<*> -> Flag.FIELD or Flag.SETTER_METHOD
+        else -> Flag.ACCESS_MASK
+    }
+
+    operator fun get(handle: KCallable<*>): Boolean {
+        val required = mask(handle)
+        return enabled and required == required
+    }
+
+    @Synchronized operator fun set(handle: KCallable<*>, value: Boolean) {
+        if (value) inherited?.checkAccess()
+        val required = mask(handle)
+        enabled = if (value) enabled or required else enabled and required.inv()
+    }
+
+    val fieldAccessible get() = enabled and Flag.FIELD != 0
 
     fun check(function: GeneratedFunction) {
-        if (!enabled && (function.visibility == KVisibility.PRIVATE || function.visibility == KVisibility.PROTECTED)) {
-            throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
-        }
+        if (function.visibility != KVisibility.PRIVATE && function.visibility != KVisibility.PROTECTED) return
+        val method = if (function.flags.isSetter) Flag.SETTER_METHOD else Flag.GETTER_METHOD
+        val required = if (shape and method != 0) method else Flag.FIELD
+        if (enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
     }
 }
 
@@ -35,7 +55,7 @@ private interface AccessControlled {
 }
 
 private class CheckedFunction(
-    private val target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
+    val target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
 ) : KFunction<Any?> by target, AccessControlled {
     override val identity get() = target.reference
     override fun equals(other: Any?) = sameDeclaration(other)
@@ -51,7 +71,7 @@ private open class CheckedProperty(
     override val identity get() = target.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
-    override val grant = AccessGrant()
+    override val grant = AccessGrant(modifiers = target.flags.bits)
     val reader = CheckedFunction(target, grant)
     override val isConst get() = target.flags.isConst
     override val isLateinit get() = target.flags.isLateinit
@@ -62,7 +82,7 @@ private open class CheckedProperty(
     override val getter get() = indexedGetter1(this)
     override fun getDelegate(receiver: Any?): Any? {
         val read = target.delegate ?: return null
-        if (!grant.enabled) throw IllegalAccessException("Enable isAccessible to read the delegate")
+        if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
         return read(arrayOf(receiver))
     }
 }
@@ -72,6 +92,14 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
     val writer = CheckedFunction(write, grant)
     override val setter get() = indexedSetter1(this)
     override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
+}
+
+/** Metadata lookup never invokes a callable or changes a grant. */
+internal fun declarationOf(handle: KFunction<*>): GeneratedFunction? = when (handle) {
+    is GeneratedFunction -> handle
+    is BoundFunction -> handle.declaration
+    is CheckedFunction -> handle.target
+    else -> null
 }
 
 /** Read the owner without calling KCallable.container, which was added to stdlib in Kotlin 2.5. */

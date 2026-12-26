@@ -1,6 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.access.PublicAccess
 import kotlin.test.*
 
 class PublicAccessTest {
@@ -14,13 +13,12 @@ class PublicAccessTest {
         val second = receiver::read
         assertNotSame(first, second)
         assertEquals(first, second)
-        val flags = PublicAccess()
-        flags[first] = true
-        assertTrue(flags[first])
-        assertFalse(flags[second])
-        flags[second] = true
-        flags[first] = false
-        assertFalse(flags[first])
-        assertTrue(flags[second])
+        publicGrant(first, 0)[first] = true
+        assertTrue(publicGrant(first, 0)[first])
+        assertFalse(publicGrant(second, 0)[second])
+        publicGrant(second, 0)[second] = true
+        publicGrant(first, 0)[first] = false
+        assertFalse(publicGrant(first, 0)[first])
+        assertTrue(publicGrant(second, 0)[second])
     }
 }

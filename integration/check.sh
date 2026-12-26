@@ -22,7 +22,8 @@ grep -F "Kotlin main OK" "$folder/output.log"
 grep -F "Minimal runtime OK" "$folder/output.log" | grep -F "kotlin-stdlib-$version.jar"
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
-run -PfullRuntime=true -PentryPoint=minimal.suspended.SuspendedKt :minimal:run :minimal:closedRun :regression:run :regression-consumer:run :optional:run
+run -PfullRuntime=true -PentryPoint=minimal.suspended.SuspendedKt :minimal:run :minimal:closedRun :app:loaderIsolation :regression:run :regression-consumer:run :optional:run
+grep -F "Loader isolation OK" "$folder/output.log"
 grep -F "Suspend main OK" "$folder/output.log"
 grep -F "Full fallback OK" "$folder/output.log" | grep -F "kotlin-reflect-$version.jar"
 grep -Fx "Optional dependency isolation OK" "$folder/output.log"

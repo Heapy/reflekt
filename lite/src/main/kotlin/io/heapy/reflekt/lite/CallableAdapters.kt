@@ -3,7 +3,6 @@
 package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.*
-import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.invocation.IndexedInvoker
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
@@ -15,12 +14,9 @@ import kotlinx.reflect.lite.KVisibility as LiteVisibility
 
 internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
     protected val target = indexedCallable(original)
-    // Public adapters need no grant to invoke, but Lite exposes a mutable flag on each handle.
-    @Volatile var accessible = false
-        get() = if (hasAccessGrant(original)) indexedAccessible(original) else field
-        set(value) {
-            if (hasAccessGrant(original)) setIndexedAccessible(original, value) else field = value
-        }
+    var accessible: Boolean
+        get() = indexedAccessible(original)
+        set(value) = setIndexedAccessible(original, value)
     override val name get() = original.name
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
     override val parameters: List<LiteParameter> by lazy(LazyThreadSafetyMode.PUBLICATION) {

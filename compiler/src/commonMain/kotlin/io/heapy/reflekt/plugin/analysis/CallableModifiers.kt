@@ -22,8 +22,17 @@ internal fun IrFunction.modifierBits(property: IrProperty?): Int {
     if (isInline) bits = bits or Flag.INLINE
     if (property?.isLateinit == true) bits = bits or Flag.LATEINIT
     if (property?.isConst == true) bits = bits or Flag.CONST
-    if (property?.setter == this) bits = bits or Flag.SETTER
+    if (property != null) bits = bits or if (property.setter == this) Flag.SETTER else property.accessBits()
     if (parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) bits = bits or Flag.EXTENSION
+    return bits
+}
+
+internal expect fun IrProperty.emitsAccessor(accessor: IrSimpleFunction): Boolean
+
+private fun IrProperty.accessBits(): Int {
+    var bits = if (backingField != null) Flag.FIELD else 0
+    if (getter?.let(::emitsAccessor) == true) bits = bits or Flag.GETTER_METHOD
+    if (setter?.let(::emitsAccessor) == true) bits = bits or Flag.SETTER_METHOD
     return bits
 }
 

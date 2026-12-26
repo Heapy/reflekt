@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc
+import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitTarget
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
@@ -18,6 +19,9 @@ pluginDevKit {
 
 kotlin {
     jvmToolchain(17)
+    targets.withType<DevKitTarget>().configureEach {
+        main { kotlin.srcDir("src/$name/kotlin") }
+    }
     sourceSets.commonTest.dependencies {
         implementation(kotlin("test"))
         implementation(kotlin("metadata-jvm", supportedKotlin.first()))
