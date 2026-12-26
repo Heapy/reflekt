@@ -26,7 +26,7 @@ internal class Coverage(private val configuration: CompilerConfiguration) {
         val operation = target.correspondingPropertySymbol?.owner?.name?.asString() ?: target.name.asString()
         val java = name.startsWith("java.lang.reflect.") ||
             name.startsWith("java.lang.Class.") && (operation == "forName" || operation.startsWith("getDeclared"))
-        val standard = name.startsWith("kotlin.reflect.full.") || name.startsWith("kotlin.reflect.jvm.") ||
+        val standard = name.startsWith("kotlinx.reflect.lite.") || name.startsWith("kotlin.reflect.full.") || name.startsWith("kotlin.reflect.jvm.") ||
             name.startsWith("kotlin.reflect.K") && operation !in safe
         val explicit = name.startsWith("org.jetbrains.reflekt.Reflekt.") && operation in setOf(
             "createInstance", "constructor", "properties", "methods", "constructors",

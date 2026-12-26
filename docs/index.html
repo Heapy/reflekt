@@ -133,6 +133,14 @@ Reflekt.createInstance&lt;User&gt; { parameter -&gt;
 factories.forEach { println(it(<em>"hello"</em>).handle()) }</code></pre>
 </section>
 <section id="members"><h2>Members</h2>
+<p>Search declared methods and properties across indexed classes. Narrow the owner or package first to avoid opening unrelated class metadata. Annotation filters on callables use runtime annotations.</p>
+<pre><code>Reflekt.methods().inPackage(<em>"demo"</em>)
+    .withAnnotation&lt;Get&gt;().returning&lt;String&gt;()
+    .withParameters(typeOf&lt;String&gt;()).toList()
+
+Reflekt.properties().withAnnotation&lt;Inject&gt;()
+    .ofType&lt;User&gt;().mutable().toList()</code></pre>
+<p>See <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Discovery.kt">the declarations and imports</a>. Use <code>callSuspend</code> or <code>callSuspendBy</code> for suspending functions. For a private member or a delegated member property, set <code>isAccessible</code> on the returned reference before invoking it or reading its delegate. Access grants are local to the result.</p>
 <p>Read a property through the standard Kotlin reflection interface. Indexed getters and setters support top-level properties, bound references, ordinary properties and member extensions.</p>
 <pre><code><b>val</b> age = Reflekt.properties&lt;User&gt;().single { it.name == <em>"age"</em> }
 println(age.get(ana))</code></pre>
@@ -162,13 +170,30 @@ check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
 <b>val</b> instance = ctor.callByName(mapOf(<em>"name"</em> to <em>"Ana"</em>))
 check(type.isInstance(instance))</code></pre>
 <p>Import <code>org.jetbrains.reflekt.*</code> for <code>callByName</code>. For standard <code>callBy</code>, use parameter keys obtained in the same compilation mode. The compiler generates direct calls and evaluates omitted default expressions in declaration order. A bound reference such as <code>ana::copy</code> supplies its receiver automatically. For an inner constructor, pass the enclosing instance as the first argument. With <code>callBy</code>, use the parameter whose kind is <code>INSTANCE</code>.</p>
+<h3>Compiler modes</h3>
+<p>Choose a mode in <code>build.gradle.kts</code>. The default <code>HYBRID</code> uses the index when available. <code>REPORT</code> prints counts for direct, indexed and platform calls, with locations for the latter two. Run Gradle with <code>--info</code>. Incremental reports cover only the files being compiled. Use a clean build for module totals.</p>
+<pre><code><b>import</b> org.jetbrains.reflekt.ReflectionMode
+
+reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
+<p><code>STRICT</code> rejects recognized operations that may require runtime reflection, including dynamic index lookups that cannot be proven safe at compile time. It checks source calls seen by the plugin. Run your tests without the reflection JAR to check dependencies and generated calls.</p>
+<h3>kotlinx.reflect.lite</h3>
+<p>For projects using <a href="https://github.com/Kotlin/kotlinx.reflect.lite">Kotlin’s experimental Lite API</a>, keep the Lite dependency for its interfaces. Reflekt recognizes the original symbols even with aliased imports. Indexed classes use adapters for Lite class metadata, constructors, properties, parameters and function calls. Unindexed classes and requests for JVM reflection objects can still use Lite. Apply rewriting in code consuming the adapters as some original Lite extensions cast to their internal implementations.</p>
+<pre><code><b>import</b> kotlinx.reflect.lite.jvm.kotlin <b>as</b> asLite
+<b>import</b> kotlinx.reflect.lite.full.primaryConstructor
+
+<b>val</b> type = User::<b>class</b>.java.asLite
+<b>val</b> constructor = type.primaryConstructor!!
+<b>val</b> item = constructor.callBy(
+    mapOf(constructor.parameters.first() to <em>"Ada"</em>)
+)</code></pre>
+<p>See the <a href="https://github.com/Heapy/reflekt/tree/master/integration/lite">Lite 1.2.0-RC fixture</a> for the metadata dependency and a runnable example.</p>
 <p>To use the JVM implementation for standard calls, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
 <pre><code>reflekt { rewriteReflection.set(<b>false</b>) }</code></pre>
 <dl>
 <dt>Direct code</dt><dd>Eligible names and modifiers, runtime annotations, type tests, casts, singleton instances, class hierarchies, star projections, companion objects, no-argument creation, typed factories, and public constructor, property and method references. For examples see the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/FastPath.kt">test run without kotlin-reflect</a>.</dd>
 <dt>Indexed operations</dt><dd>Class metadata loads on first use. Public constructors and methods on ordinary and generic classes can expose parameters, return types and runtime annotations, invoke <code>call</code> and <code>callBy</code>, and resolve named arguments. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Dynamic.kt">executable examples</a> for mutable properties, bound methods, varargs, nullable arguments and generic bounds.</dd>
-<dt>JVM fallback</dt><dd>Keep <code>kotlin-reflect</code> for third-party classes, inaccessible or incomplete member lists, delegated properties, reified or suspend functions, inner classes with generic or nested outer receivers, unsupported annotations, and calls made from code compiled without rewriting. Full reflection also covers APIs such as JVM accessibility controls. The generated invokers propagate exceptions directly.</dd>
-<dt>Discovery boundaries</dt><dd>Public Kotlin declarations in modules built with this plugin. Function discovery indexes non-suspending, non-generic top-level functions. Java classes and uninstrumented dependencies remain available through their normal reflection APIs. Dynamic class loading cannot update an existing index.</dd>
+<dt>JVM fallback</dt><dd>Keep <code>kotlin-reflect</code> for third-party classes, incomplete member lists, reified functions, delegated extensions, inner classes with generic or nested outer receivers, unsupported annotations, and calls made from code compiled without rewriting. Generated invokers propagate exceptions directly. Restricted calls use <code>IllegalAccessException</code>.</dd>
+<dt>Discovery boundaries</dt><dd>Public Kotlin declarations in modules built with this plugin. Typed function queries select ordinary functions. Use <code>Reflekt.topLevelFunctions()</code> for generic and suspending references. Java classes and uninstrumented dependencies remain available through their normal reflection APIs. Dynamic class loading cannot update an existing index.</dd>
 </dl>
 <p>To check a JVM application without the fallback, exclude the library from its runtime configuration. This also affects dependencies that use reflection. Keep it on the compile classpath for <code>kotlin.reflect.full</code> imports. Run the application tests on the reduced classpath before shipping.</p>
 <pre><code>configurations.runtimeClasspath {
@@ -181,6 +206,7 @@ check(type.isInstance(instance))</code></pre>
 <pre><code>./gradlew build publishAllPublicationsToFixtureRepository
 integration/check.sh 2.4.21
 integration/check.sh 2.5.0</code></pre>
+<p>Run <code>python3 integration/benchmark.py</code> for separate JMH forks, cold-process timing, JAR size and Gradle wall time. Use <code>--smoke</code> only to check the harness. The Java benchmarks call the original Kotlin and Lite APIs directly to keep those baselines outside the compiler transformation.</p>
 </section>
 <footer>Reflekt · <a href="https://github.com/Heapy/reflekt/blob/master/LICENSE">Apache 2.0</a></footer>
 </main></div>

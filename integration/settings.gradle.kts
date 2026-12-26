@@ -19,3 +19,4 @@ rootProject.name = "reflekt-consumer"
 include("app", "lib", "regression")
 include("oracle", "probe")
 include("benchmarks")
+include("lite")

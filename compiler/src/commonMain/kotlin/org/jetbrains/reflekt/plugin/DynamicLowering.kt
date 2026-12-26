@@ -26,12 +26,28 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
     fun lower(call: IrCall, scope: IrSymbol): IrExpression {
         val target = call.symbol.owner
         val fqName = target.fqNameWhenAvailable?.asString() ?: return call
-        if (!fqName.startsWith("kotlin.reflect.")) return call
+        if (!fqName.startsWith("kotlin.reflect.") && !fqName.startsWith("kotlinx.reflect.lite.")) return call
         val receiver = call.arguments.firstOrNull() ?: return call
         val op = target.correspondingPropertySymbol?.owner?.name?.asString() ?: target.name.asString()
         val builtins = plugin.irBuiltIns
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
         with(builder) {
+            if (fqName.startsWith("kotlinx.reflect.lite.")) {
+                val name = when (op) {
+                    "kotlin" -> "liteClass"
+                    "java" -> "liteJava"
+                    "javaConstructor", "javaMethod", "javaGetter", "javaSetter", "javaField", "javaType" ->
+                        "lite" + op.replaceFirstChar(Char::uppercase)
+                    "primaryConstructor" -> "litePrimary"
+                    "companionObject" -> "liteCompanion"
+                    "isAccessible" -> if (call.arguments.size == 1) "liteAccessible" else "setLiteAccessible"
+                    else -> return call
+                }
+                return irCall(helper(name), call.type).apply {
+                    call.typeArguments.forEachIndexed { index, arg -> typeArguments[index] = arg }
+                    call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+                }
+            }
             if (op == "isAccessible" && fqName.startsWith("kotlin.reflect.jvm.")) {
                 return irCall(helper(if (call.arguments.size == 1) "indexedAccessible" else "setIndexedAccessible")).apply {
                     call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }

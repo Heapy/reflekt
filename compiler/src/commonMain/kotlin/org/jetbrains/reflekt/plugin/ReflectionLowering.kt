@@ -36,6 +36,13 @@ internal class ReflectionLowering(
     val coverage = Coverage(configuration)
 
     override fun visitCall(expression: IrCall): IrExpression {
+        if (rewriteStandard) liteLiteral(expression)?.let { literal ->
+            val direct = fold(expression, literal)
+            if (direct !== expression) {
+                coverage.record(currentFile, expression, direct, direct)
+                return direct
+            }
+        }
         super.visitCall(expression)
         val folded = fold(expression)
         val result = if (folded !== expression || !rewriteStandard || currentScope == null) folded
@@ -44,12 +51,26 @@ internal class ReflectionLowering(
         return result
     }
 
-    private fun fold(expression: IrCall): IrExpression {
-        val receiver = expression.arguments.firstOrNull()
+    // Only collapse the exact T::class.java.kotlin chain. A computed Class must still be evaluated.
+    private fun liteLiteral(call: IrCall): IrClassReference? {
+        val lite = call.arguments.firstOrNull() as? IrCall ?: return null
+        val java = lite.arguments.singleOrNull() as? IrCall ?: return null
+        val literal = java.arguments.singleOrNull() as? IrClassReference ?: return null
+        val getter = call.symbol.owner
+        if (getter.parentClassOrNull?.fqNameWhenAvailable?.asString() != "kotlinx.reflect.lite.KClass") return null
+        if (lite.symbol.owner.correspondingPropertySymbol?.owner?.fqNameWhenAvailable?.asString() !=
+            "kotlinx.reflect.lite.jvm.kotlin") return null
+        if (java.symbol.owner.correspondingPropertySymbol?.owner?.fqNameWhenAvailable?.asString() !=
+            "kotlin.jvm.java") return null
+        return literal
+    }
+
+    private fun fold(expression: IrCall, lite: IrClassReference? = null): IrExpression {
+        val receiver = lite ?: expression.arguments.firstOrNull()
         if (receiver !is IrClassReference && receiver !is IrGetObjectValue) return expression
         val callee = expression.symbol.owner
         val name = callee.fqNameWhenAvailable?.asString() ?: return expression
-        val literal = expression.arguments.firstOrNull() as? IrClassReference
+        val literal = receiver as? IrClassReference
         val dsl = name.startsWith("$DSL.") && expression.arguments.firstOrNull() is IrGetObjectValue
         if (!dsl && (literal == null || !rewriteStandard)) return expression
         val symbol = if (dsl) expression.typeArguments.firstOrNull()?.classOrNull
@@ -90,7 +111,7 @@ internal class ReflectionLowering(
                     val parent = currentDeclarationParent ?: return expression
                     members.lower(this, parent, type, expression, operation!!)
                 }
-                literal != null && callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass" ->
+                literal != null && (lite != null || callee.parentClassOrNull?.fqNameWhenAvailable?.asString() == "kotlin.reflect.KClass") ->
                     when (callee.correspondingPropertySymbol?.owner?.name?.asString()) {
                         "visibility" -> {
                             val visibility = type.visibility.name.uppercase()

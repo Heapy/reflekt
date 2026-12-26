@@ -5,6 +5,7 @@ plugins {
 }
 dependencies {
     api(kotlin("reflect"))
+    compileOnly("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
     testImplementation(kotlin("test"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
