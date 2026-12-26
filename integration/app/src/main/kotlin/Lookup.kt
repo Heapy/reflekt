@@ -31,9 +31,13 @@ private inline fun <reified T : Any, reified F : Function<T>> typedFactory(): F 
 fun literalMember() = PublicApi::class.members.single { it.name == "plus" }
 fun dynamicMember(type: KClass<*>) = type.members.single { it.name == "plus" }
 fun dynamicProperty(type: KClass<*>) = type.members.single { "number" == it.name }
+fun dynamicConstructor(type: KClass<*>) = type.constructors.single()
 
 private fun checkNames(type: KClass<*>) {
     val value = PublicApi(9)
+    check((dynamicConstructor(type).call(42) as PublicApi).number == 42)
+    check(runCatching { dynamicConstructor(FactoryTest::class) }.exceptionOrNull() is NoSuchElementException)
+    check(runCatching { dynamicConstructor(Overloaded::class) }.exceptionOrNull() is IllegalArgumentException)
     check(literalMember().call(value, 3) == 12 && dynamicMember(type).call(value, 4) == 13)
     check(dynamicProperty(type).call(value) == 9)
     check(runCatching { type.members.single { it.name == "missing" } }.exceptionOrNull() is NoSuchElementException)
@@ -43,6 +47,7 @@ private fun checkNames(type: KClass<*>) {
     var calls = 0
     fun next(): KClass<*> { calls++; return type }
     check(next().members.single { it.name == "plus" } == literalMember() && calls == 1)
+    check(next().constructors.single().call(1) is PublicApi && calls == 2)
     var tested = 0
     type.members.single { tested++; it.name == "plus" }
     check(tested == type.members.size)

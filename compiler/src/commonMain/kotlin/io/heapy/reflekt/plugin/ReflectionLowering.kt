@@ -68,13 +68,11 @@ internal class ReflectionLowering(
         return literal
     }
 
-    // Fuse only the exact, side-effect-free predicate { it.name == "constant" }.
     private fun singleMember(call: IrCall): IrExpression? {
         if (call.symbol.owner.fqNameWhenAvailable?.asString() != "kotlin.collections.single" ||
-            call.arguments.size != 2) return null
+            call.arguments.size !in 1..2) return null
         val access = call.arguments[0] as? IrCall ?: return null
         val property = access.symbol.owner.correspondingPropertySymbol?.owner ?: return null
-        if (property.name.asString() != "members") return null
         val type = access.arguments.singleOrNull() ?: return null
         val lite = when (type.type.classOrNull?.owner?.fqNameWhenAvailable?.asString()) {
             "kotlin.reflect.KClass" -> false
@@ -83,6 +81,25 @@ internal class ReflectionLowering(
         }
         val api = if (lite) "kotlinx.reflect.lite." else "kotlin.reflect."
         if (property.fqNameWhenAvailable?.asString()?.startsWith(api) != true) return null
+        val constant = when {
+            property.name.asString() == "constructors" && call.arguments.size == 1 && !lite -> null
+            property.name.asString() == "members" && call.arguments.size == 2 -> memberName(call, api) ?: return null
+            else -> return null
+        }
+        val scope = currentScope?.scope?.scopeOwnerSymbol ?: return null
+        if (type is IrClassReference && !lite) {
+            val direct = fold(access, singleName = constant ?: "<init>")
+            if (direct === access) return null
+            coverage.record(currentFile, access, direct, direct)
+            return direct
+        }
+        val rewritten = dynamic.singleMember(call, type.transform(this, null), constant, lite, scope)
+        coverage.record(currentFile, access, access, rewritten)
+        return rewritten
+    }
+
+    // Fuse only the exact, side-effect-free predicate { it.name == "constant" }.
+    private fun memberName(call: IrCall, api: String): String? {
         val lambda = (call.arguments[1] as? IrFunctionExpression)?.function ?: return null
         val result = (lambda.body as? IrBlockBody)?.statements?.singleOrNull() as? IrReturn ?: return null
         if (result.returnTargetSymbol != lambda.symbol) return null
@@ -94,16 +111,7 @@ internal class ReflectionLowering(
         if (name.fqNameWhenAvailable?.asString() != "${api}KCallable.name") return null
         val parameter = read.arguments.singleOrNull() as? IrGetValue ?: return null
         if (parameter.symbol != lambda.parameters.singleOrNull()?.symbol) return null
-        val scope = currentScope?.scope?.scopeOwnerSymbol ?: return null
-        if (type is IrClassReference && !lite) {
-            val direct = fold(access, singleName = constant)
-            if (direct === access) return null
-            coverage.record(currentFile, access, direct, direct)
-            return direct
-        }
-        val rewritten = dynamic.singleMember(call, type.transform(this, null), constant, lite, scope)
-        coverage.record(currentFile, access, access, rewritten)
-        return rewritten
+        return constant
     }
 
     private fun fold(expression: IrCall, lite: IrClassReference? = null, singleName: String? = null): IrExpression {

@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin
 
+import io.heapy.reflekt.Modifiers
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
@@ -12,10 +13,13 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
 internal class DynamicLowering(private val plugin: IrPluginContext) {
-    private val operations = Members.operations + setOf(
-        "isData", "isInner", "isValue", "isCompanion", "isOpen", "isFinal", "isSealed", "isAbstract", "isFun",
-        "visibility", "objectInstance", "createInstance", "staticFunctions", "staticProperties",
+    private val modifiers = mapOf(
+        "isData" to Modifiers.DATA, "isInner" to Modifiers.INNER, "isValue" to Modifiers.VALUE,
+        "isCompanion" to Modifiers.COMPANION, "isOpen" to Modifiers.OPEN, "isFinal" to Modifiers.FINAL,
+        "isSealed" to Modifiers.SEALED, "isAbstract" to Modifiers.ABSTRACT, "isFun" to Modifiers.FUN,
     )
+    private val operations = Members.operations + modifiers.keys +
+        setOf("visibility", "objectInstance", "createInstance", "staticFunctions", "staticProperties")
     private val common = setOf("parameters", "annotations", "returnType", "typeParameters", "visibility",
         "isFinal", "isOpen", "isAbstract", "isSuspend", "call", "callBy", "container")
     private val flags = setOf("isInline", "isOperator", "isInfix", "isExternal")
@@ -23,11 +27,16 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
     private fun helper(name: String) = plugin.finderForBuiltins()
         .findFunctions(CallableId(FqName("io.heapy.reflekt"), Name.identifier(name))).single()
 
-    fun singleMember(call: IrCall, type: IrExpression, name: String, lite: Boolean, scope: IrSymbol): IrExpression {
+    fun singleMember(call: IrCall, type: IrExpression, name: String?, lite: Boolean, scope: IrSymbol): IrExpression {
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
-        return builder.irCall(helper(if (lite) "liteSingleMember" else "indexedSingleMember"), call.type).apply {
+        val function = when {
+            name == null -> "indexedSingleConstructor"
+            lite -> "liteSingleMember"
+            else -> "indexedSingleMember"
+        }
+        return builder.irCall(helper(function), call.type).apply {
             arguments[0] = type
-            arguments[1] = builder.irString(name)
+            if (name != null) arguments[1] = builder.irString(name)
         }
     }
 
@@ -67,6 +76,12 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
             }
             if (receiver.type.classOrNull == builtins.kClassClass && op in operations &&
                 (fqName.startsWith("kotlin.reflect.KClass.") || fqName.startsWith("kotlin.reflect.full."))) {
+                modifiers[op]?.let { flag ->
+                    return irCall(helper("indexedClassFlag")).apply {
+                        arguments[0] = receiver
+                        arguments[1] = irInt(flag)
+                    }
+                }
                 val value = irCall(helper("indexedClassValue")).apply {
                     arguments[0] = receiver
                     arguments[1] = irString(op)

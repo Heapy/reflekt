@@ -71,6 +71,7 @@ diff -u "$folder/clean.txt" "$folder/incremental.txt"
 lookup=$folder/app/build/classes/kotlin/main/demo/LookupKt.class
 javap -p -c "$lookup" > "$folder/lookup.txt"
 grep -q 'indexedSingleMember:' "$folder/lookup.txt"
+grep -q 'indexedSingleConstructor:' "$folder/lookup.txt"
 if sed -n '/ literalMember();/,/ dynamicMember(/p' "$folder/lookup.txt" | grep -Eq 'listOf:|iterator:|indexedSingleMember:'; then
     echo "Expected a unique literal member to lower to its reference" >&2
     exit 1

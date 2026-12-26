@@ -90,7 +90,9 @@ def prepare_api(engine):
     elif engine == "reflektLite":
         valid = "LiteKt.liteClass:" in bytecode and "liteSingleMember:" in bytecode and "getLiteKClass:" not in bytecode
     else:
-        valid = all(name in bytecode for name in ("indexedClassValue:", "indexedCallable:", "indexedSingleMember:"))
+        valid = all(name in bytecode for name in (
+            "indexedClassFlag:", "indexedCallable:", "indexedSingleMember:", "indexedSingleConstructor:",
+        ))
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)

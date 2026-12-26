@@ -24,7 +24,16 @@ class Details internal constructor() {
         }
     }
 
-    fun put(name: String, value: Any?) { values[name] = value }
+    internal var singleConstructor: KFunction<*>? = null
+        private set
+
+    fun put(name: String, value: Any?) {
+        values[name] = value
+        if (name == "completeConstructors") {
+            val only = functions.values.singleOrNull { "constructor" in it.flags }
+            if (only?.visibility == KVisibility.PUBLIC) singleConstructor = only.reference as KFunction<*>
+        }
+    }
 
     private val typeParameters = mutableListOf<KTypeParameter>()
 

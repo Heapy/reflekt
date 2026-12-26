@@ -28,6 +28,11 @@ fun compareInherited(type: KClass<Root>, value: Root) {
     }
 }
 
+fun compareFlags(type: KClass<*>) {
+    println("case flags " + listOf(type.simpleName, type.isFinal, type.isOpen, type.isAbstract, type.isSealed,
+        type.isData, type.isFun, type.isInner, type.isCompanion, type.isValue))
+}
+
 fun exercise(type: KClass<*>, value: Any?) {
     val ctor = type.primaryConstructor!!
     val arg = ctor.parameters.single()
@@ -98,6 +103,7 @@ suspend fun main() {
         java.util.Date::class.safeCast(date) === date))
     accessibility()
     compareInherited(Root::class, Derived())
+    listOf(Root::class, Derived::class, Source::class, Access.Companion::class).forEach(::compareFlags)
     matrix()
     compareTypeShapes(TypeShapes::class)
     val endpoint = Endpoint()

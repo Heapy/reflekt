@@ -21,6 +21,22 @@ fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> {
     return (indexedClassValue(type, "members") as Collection<KCallable<*>>).single { it.name == name }
 }
 
+fun indexedSingleConstructor(type: KClass<*>): KFunction<*> =
+    lookup.entry(type)?.constructorDetails?.singleConstructor ?: indexedConstructors(type).single()
+
+fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = lookup.entry(type)?.has(flag) ?: when (flag) {
+    Modifiers.FINAL -> type.isFinal
+    Modifiers.OPEN -> type.isOpen
+    Modifiers.ABSTRACT -> type.isAbstract
+    Modifiers.SEALED -> type.isSealed
+    Modifiers.INNER -> type.isInner
+    Modifiers.COMPANION -> type.isCompanion
+    Modifiers.DATA -> type.isData
+    Modifiers.FUN -> type.isFun
+    Modifiers.VALUE -> type.isValue
+    else -> error("Unknown class flag $flag")
+}
+
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 fun indexedClassValue(type: KClass<*>, operation: String): Any? {
     val entry = lookup.entry(type)
