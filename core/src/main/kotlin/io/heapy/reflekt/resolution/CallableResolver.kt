@@ -11,8 +11,11 @@ import kotlin.reflect.*
 internal fun KCallable<*>.isIndexedHandle() =
     this is IndexedInvoker || lookup() != null
 
-internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? =
-    if (this is CallableReference) Registry.of(javaClass).lookup.resolveCallable(this, setter) else checkedAccessor(this, setter)
+internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
+    if (this !is CallableReference) return checkedAccessor(this, setter)
+    val source = if (this is DeclaredReference) declaringClass else javaClass
+    return Registry.of(source).lookup.resolveCallable(this, setter)
+}
 
 internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
     val unbound = ref.boundReceiver === CallableReference.NO_RECEIVER

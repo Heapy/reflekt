@@ -5,26 +5,31 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import io.heapy.reflekt.platform.fallback
 
+/** Shared adapters live in the runtime loader. Their declaring class owns the indexed metadata. */
+internal interface DeclaredReference {
+    val declaringClass: Class<*>
+}
+
 // Keep the owner and JVM signature of a compiler reference. The three virtual calls are shared
 // across classes, including classes whose subclasses provide a more specific implementation.
-private class Equals(private val owner: Class<*>) :
-    FunctionReferenceImpl(2, owner, "equals", "equals(Ljava/lang/Object;)Z", 0), (Any, Any?) -> Any? {
-    override fun invoke(receiver: Any, other: Any?) = owner.cast(receiver).equals(other)
+private class Equals(override val declaringClass: Class<*>) :
+    FunctionReferenceImpl(2, declaringClass, "equals", "equals(Ljava/lang/Object;)Z", 0), DeclaredReference, (Any, Any?) -> Any? {
+    override fun invoke(receiver: Any, other: Any?) = declaringClass.cast(receiver).equals(other)
 }
 
-private class HashCode(private val owner: Class<*>) :
-    FunctionReferenceImpl(1, owner, "hashCode", "hashCode()I", 0), (Any) -> Any? {
-    override fun invoke(receiver: Any) = owner.cast(receiver).hashCode()
+private class HashCode(override val declaringClass: Class<*>) :
+    FunctionReferenceImpl(1, declaringClass, "hashCode", "hashCode()I", 0), DeclaredReference, (Any) -> Any? {
+    override fun invoke(receiver: Any) = declaringClass.cast(receiver).hashCode()
 }
 
-private class ToString(private val owner: Class<*>) :
-    FunctionReferenceImpl(1, owner, "toString", "toString()Ljava/lang/String;", 0), (Any) -> Any? {
-    override fun invoke(receiver: Any) = owner.cast(receiver).toString()
+private class ToString(override val declaringClass: Class<*>) :
+    FunctionReferenceImpl(1, declaringClass, "toString", "toString()Ljava/lang/String;", 0), DeclaredReference, (Any) -> Any? {
+    override fun invoke(receiver: Any) = declaringClass.cast(receiver).toString()
 }
 
 /** These JVM methods are visible to reflection, but java.base normally forbids access. */
-internal class ProtectedEnumMethod(private val owner: Class<*>, name: String) :
-    FunctionReferenceImpl(1, owner, name, if (name == "clone") "clone()Ljava/lang/Object;" else "finalize()V", 0) {
+internal class ProtectedEnumMethod(override val declaringClass: Class<*>, name: String) :
+    FunctionReferenceImpl(1, declaringClass, name, if (name == "clone") "clone()Ljava/lang/Object;" else "finalize()V", 0), DeclaredReference {
     fun checkAccess() {
         val base = Enum::class.java.module
         if (!base.isOpen("java.lang", javaClass.module)) {
@@ -34,7 +39,7 @@ internal class ProtectedEnumMethod(private val owner: Class<*>, name: String) :
 
     // Only an explicitly opened JVM with Full can execute these non-public JDK methods.
     fun invokeOpened(receiver: Any): Any? {
-        val handle = FunctionReferenceImpl(1, owner, name, signature, 0)
+        val handle = FunctionReferenceImpl(1, declaringClass, name, signature, 0)
         fallback.setAccessible(handle, true)
         return handle.call(receiver)
     }

@@ -14,6 +14,8 @@ private fun verify(type: KClass<*>) {
     check(type.isInstance(item))
     val method = type.members.single { it.name == "add" }
     check(method.call(item, 3) == 10)
+    val equality = type.members.single { it.name == "equals" }
+    check(equality.call(item, item) == true)
 }
 
 private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
