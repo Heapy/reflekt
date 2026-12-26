@@ -1,9 +1,33 @@
 import unittest
 
-from compare_budgets import fork_means, margin, median_margin, overhead, runtime, status
+from compare_budgets import build_comparison, fork_means, margin, median_margin, overhead, runtime, status
+from benchmark_pair import check_daemons, trial_order
 
 
 class BudgetsTest(unittest.TestCase):
+    def test_control_drift_invalidates_the_build_comparison(self):
+        baseline = [(2659, 880)] * 11
+        drift = [(33596, 10495)] * 11
+        self.assertEqual("incomparable", build_comparison(baseline, drift)["verdict"])
+        self.assertEqual("incomparable", build_comparison(drift, baseline)["verdict"])
+        self.assertEqual("met", build_comparison(baseline, [(1770, 900)] * 11)["verdict"])
+        self.assertEqual("missed", build_comparison(baseline, [(2600, 880)] * 11)["verdict"])
+
+    def test_paired_runs_rotate_all_conditions_and_isolate_compilers(self):
+        trials = [trial_order(i) for i in range(4)]
+        for trial in trials:
+            self.assertCountEqual(trial, [(r, e) for r in ("before", "after") for e in ("full", "reflekt")])
+        for column in zip(*trials):
+            self.assertEqual(len(set(column)), 4)
+        pids = {}
+        check_daemons(pids, "before", 14)
+        check_daemons(pids, "after", 15)
+        check_daemons(pids, "before", 14)
+        with self.assertRaisesRegex(ValueError, "restart"):
+            check_daemons(pids, "after", 16)
+        with self.assertRaisesRegex(ValueError, "shared"):
+            check_daemons({"before": 14}, "after", 14)
+
     def test_jvm_forks_are_the_independent_observations(self):
         samples = {"rawData": [[2, 4], [4, 6], [6, 8]]}
         self.assertEqual([3, 5, 7], fork_means(samples, (3, 0, 2, "1s", 0)))

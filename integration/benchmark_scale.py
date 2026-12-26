@@ -56,7 +56,7 @@ def build(project, engine, clean, heap_mib):
     return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000}
 
 
-def footprint(cp, engine, count):
+def footprint(cp, engine, count, *, legacy_runtime=False):
     jar, *dependencies = map(Path, cp.split(os.pathsep))
     with ZipFile(jar) as archive:
         directories = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
@@ -71,8 +71,9 @@ def footprint(cp, engine, count):
     for prefix, present in {
         "kotlin-reflect-": engine in ("full", "reflektFull"),
         "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
-        "reflekt-runtime-": engine.startswith("reflekt"),
-        "reflekt-core-": engine.startswith("reflekt"),
+        "runtime-": legacy_runtime and engine.startswith("reflekt"),
+        "reflekt-runtime-": not legacy_runtime and engine.startswith("reflekt"),
+        "reflekt-core-": not legacy_runtime and engine.startswith("reflekt"),
         "reflekt-lite-": engine == "reflektLite",
         "reflekt-fallback-": engine == "reflektFull",
         "reflekt-dsl-": False,

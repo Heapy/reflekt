@@ -11,7 +11,9 @@ For compiler API differences, split the DevKit version hierarchy and keep the sh
 
 ## Checking performance budgets
 
-Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. The standard profile measures the same API and 32-receiver workloads, then runs eleven matched clean and incremental build trials on 500 classes. The comparison reports uncertainty for time and allocation budgets. Smoke and quick profiles only verify the pipeline.
+Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. Smoke and quick profiles only verify the pipeline.
+
+The standard build comparison rotates all four combinations of revision and engine over 500 classes. Each revision uses its own Gradle daemon and in-process compiler. Five warm-up rounds precede eleven measured rounds of clean builds and single-file edits. The harness checks process identity on every build. Treat clean overhead as incomparable when the larger control median exceeds 1.25 times the smaller one. Inspect the raw trials and code cache logs in the artifact before retrying.
 
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
 

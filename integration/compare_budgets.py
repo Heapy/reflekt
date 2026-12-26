@@ -25,12 +25,12 @@ def fork_means(metric, settings):
     return [mean(group) for group in samples]
 
 
-def read_run(folder, revision, profile):
+def read_run(folder, revision, profile, builds_only=False):
     result = {}
     environments = set()
     settings = PROFILES[profile]
     duration = {"smoke": "100 ms", "quick": "300 ms", "standard": "1 s"}[profile]
-    for suite in ("api", "dispatch", "scale"):
+    for suite in (("scale",) if builds_only else ("api", "dispatch", "scale")):
         data = measured(folder / suite / "measurements.json")
         if data["revision"] != revision or data.get("dirty", False):
             raise ValueError(f"{folder} has dirty or mismatched {suite} measurements")
@@ -45,6 +45,7 @@ def read_run(folder, revision, profile):
                     if len(scale[engine][phase]) != trials:
                         raise ValueError("Incomplete build measurements")
             result[suite] = scale
+            result["daemon"] = data.get("daemon")
             continue
         if data["profile"] != profile or tuple(data["settings"]) != settings or data["suite"] != suite:
             raise ValueError(f"Different measurement profiles for {suite}")
@@ -106,6 +107,14 @@ def overhead(pairs):
     return median(x for x, _ in pairs) - median(y for _, y in pairs)
 
 
+def build_comparison(a, b):
+    controls = [median(full for _, full in samples) for samples in (a, b)]
+    interval = median_margin(a, b, 0.7, overhead)
+    if min(controls) <= 0 or max(controls) > 1.25 * min(controls):
+        return dict(verdict="incomparable", interval=None)
+    return dict(verdict=status(interval), interval=interval)
+
+
 def runtime(size):
     jars = size["dependencies"]
     names = [name for name in jars if name.startswith(("runtime-", "reflekt-"))]
@@ -114,9 +123,11 @@ def runtime(size):
     return sum(jars[name] for name in names)
 
 
-def report(before, after, profile):
+def report(before, after, profile, builds_only=False):
     if before["platform"] != after["platform"] or before["java"] != after["java"]:
         raise ValueError("Compare only runs collected on the same host and JVM")
+    if before.get("daemon") is not None and before["daemon"] == after.get("daemon"):
+        raise ValueError("A daemon cannot be shared between revisions")
     rows = []
 
     def add(label, unit, a, b, budget, interval=None):
@@ -131,9 +142,15 @@ def report(before, after, profile):
     a, b = [build_pairs(item["scale"], "clean") for item in (before, after)]
     if profile == "standard" and overhead(a) <= 0:
         raise ValueError("Baseline overhead must be positive to compare reductions")
-    add("Clean Kotlin overhead", "ms", overhead(a), overhead(b), "−30%", median_margin(a, b, 0.7, overhead))
+    add("Full clean control", "ms", median(y for _, y in a), median(y for _, y in b), "monitor")
+    comparison = build_comparison(a, b)
+    add("Clean Kotlin overhead", "ms", overhead(a), overhead(b), "−30%", comparison["interval"])
+    if profile == "standard":
+        rows[-1]["verdict"] = comparison["verdict"]
     a, b = [[x for x, _ in build_pairs(item["scale"], "incremental")] for item in (before, after)]
     add("One-file Kotlin edit", "ms", median(a), median(b), "monitor")
+    if builds_only:
+        return rows
     for suite in ("api", "dispatch"):
         for engine in ENGINES:
             (base, a), (head, b) = [item[suite][engine] for item in (before, after)]
@@ -154,12 +171,14 @@ def summary(rows, args):
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
               "", "Warm intervals use independent fork means. Cold and build intervals resample complete "
-              "processes and trials. Clean overhead subtracts the matching Full build median. Sizes are exact.",
+              "processes and trials. Clean overhead subtracts the matching Full build median. "
+              "A ratio above 1.25 between the larger and smaller control medians invalidates that comparison. "
+              "Sizes are exact.",
               "", "| Metric | Unit | Before | After | Budget | Excess | Result |",
               "|---|---|---:|---:|---:|---:|---|"]
     for row in rows:
         interval = row["interval"]
-        excess = "–" if interval is None else " … ".join(f"{n:+.4f}" for n in dict.fromkeys(interval))
+        excess = "–" if interval is None else " … ".join(f"{n:+.4g}" for n in dict.fromkeys(interval))
         lines.append(f"| {row['metric']} | {row['unit']} | {row['before']:.3f} | {row['after']:.3f} | "
                      f"{row['budget']} | {excess} | {row['verdict']} |")
     return "\n".join(lines) + "\n"
@@ -171,10 +190,11 @@ def main():
     parser.add_argument("--before", required=True)
     parser.add_argument("--after", required=True)
     parser.add_argument("--profile", required=True, choices=PROFILES)
+    parser.add_argument("--builds-only", action="store_true")
     args = parser.parse_args()
-    base = read_run(args.folder / "before", args.before, args.profile)
-    head = read_run(args.folder / "after", args.after, args.profile)
-    rows = report(base, head, args.profile)
+    base = read_run(args.folder / "before", args.before, args.profile, args.builds_only)
+    head = read_run(args.folder / "after", args.after, args.profile, args.builds_only)
+    rows = report(base, head, args.profile, args.builds_only)
     (args.folder / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
     (args.folder / "summary.md").write_text(summary(rows, args))
 
