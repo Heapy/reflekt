@@ -20,6 +20,7 @@
 <strong>Reflection</strong>
 <a href="#constructors">Constructors</a>
 <a href="#members">Members</a>
+<a href="#hierarchy">Type relationships</a>
 <a href="#coverage">Coverage</a>
 <a href="#build">Compilation</a>
 </nav>
@@ -133,12 +134,27 @@ println(age.get(ana))</code></pre>
 <pre><code><b>val</b> older = ana::copy.callByName(mapOf(<em>"age"</em> to 43))
 <b>val</b> members = User::<b>class</b>.members.map { it.name }</code></pre>
 </section>
+<section id="hierarchy"><h2>Type relationships</h2>
+<p>Use class literals to check a value or a hierarchy. <code>safeCast</code> returns null for an incompatible value. <code>cast</code> throws <code>TypeCastException</code>.</p>
+<pre><code><b>import</b> kotlin.reflect.full.*
+
+<b>val</b> value: Any = Echo(<em>"hello"</em>)
+<b>val</b> echo = Echo::<b>class</b>.safeCast(value)
+check(Echo::<b>class</b>.isSubclassOf(Handler::<b>class</b>))</code></pre>
+<p>Choose <code>superclasses</code> for immediate parents and <code>allSupertypes</code> to preserve generic arguments through the hierarchy. A concrete subclass lets the compiler substitute the intermediate type parameters.</p>
+<pre><code><b>interface</b> <i>Box</i>&lt;T&gt;
+<b>open class</b> <i>Middle</i>&lt;T&gt; : Box&lt;List&lt;T&gt;&gt;
+<b>class</b> <i>Specific</i> : Middle&lt;String&gt;()
+
+check(kotlin.reflect.typeOf&lt;Box&lt;List&lt;String&gt;&gt;&gt;() <b>in</b>
+    Specific::<b>class</b>.allSupertypes)</code></pre>
+</section>
 <section id="coverage"><h2>Reflection coverage</h2>
 <p>Write standard <code>kotlin.reflect</code> and <code>kotlin.reflect.full</code> calls. The compiler recognizes literal receivers such as <code>User::class</code>. A variable holding a class can still use the standard reflection implementation.</p>
 <p>For comparison with the JVM implementation, turn off automatic rewriting in a module’s <code>build.gradle.kts</code>. Index generation and explicit Reflekt calls stay enabled.</p>
 <pre><code>reflekt { rewriteReflection.set(<b>false</b>) }</code></pre>
 <dl>
-<dt>Direct code</dt><dd>Eligible names and modifiers, runtime annotations, type tests, safe casts, singleton instances, class hierarchies, companion objects, no-argument creation, typed factories, and public constructor, property and method references. For examples see the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/FastPath.kt">test run without kotlin-reflect</a>.</dd>
+<dt>Direct code</dt><dd>Eligible names and modifiers, runtime annotations, type tests, casts, singleton instances, class hierarchies, star projections, companion objects, no-argument creation, typed factories, and public constructor, property and method references. For examples see the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/FastPath.kt">test run without kotlin-reflect</a>.</dd>
 <dt>Standard runtime reflection</dt><dd>Dynamic receivers, inaccessible members, complex generic types, unsupported annotations, parameter inspection, <code>call</code> and <code>callBy</code>. The runtime brings in kotlin-reflect for these paths. A reference may be generated at build time while its reflective invocation still uses this library.</dd>
 <dt>Discovery boundaries</dt><dd>Public Kotlin declarations in modules built with this plugin. Function discovery indexes non-suspending, non-generic top-level functions. Java classes and uninstrumented dependencies remain available through their normal reflection APIs. Dynamic class loading cannot update an existing index.</dd>
 </dl></section>

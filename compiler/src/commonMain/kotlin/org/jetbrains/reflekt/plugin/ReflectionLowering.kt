@@ -66,6 +66,7 @@ internal class ReflectionLowering(
                 name == "$DSL.constructor" && type.typeParameters.isEmpty() ->
                     factory(type, expression)
                 name == "kotlin.reflect.KClass.isInstance" -> irIs(expression.arguments[1]!!, symbol.starProjectedType)
+                name == "kotlin.reflect.full.cast" -> members.cast(this, type, expression)
                 name == "kotlin.reflect.full.safeCast" -> typeOperator(
                     expression.type, expression.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType
                 )

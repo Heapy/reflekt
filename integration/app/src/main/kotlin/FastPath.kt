@@ -20,6 +20,7 @@ fun main() {
     hierarchy()
     moreMembers()
     attributes()
+    typeInformation()
     check(org.jetbrains.reflekt.SmartReflekt.classes<Any>().filter { it.isData }.resolve().any { it.kClass == User::class })
     check(indexedObjects() == listOf("local", "remote"))
     check(Reflekt.classes().withSuperType<shared.Handler>().toList().single().kClass == Echo::class)
@@ -91,4 +92,18 @@ fun attributes() {
     check(Reflekt.classes().withAnnotations<Any>(Marker::class).toList().single().kClass == Marked::class)
     check(Change.Insert::class.superclasses.contains(Change::class))
     check(Change.Insert::class.allSuperclasses.contains(Any::class))
+}
+
+interface Box<T>
+open class Middle<T> : Box<List<T>>
+class Specific : Middle<String>()
+
+fun typeInformation() {
+    val value: Any = User("May")
+    check(User::class.cast(value) === value)
+    check(runCatching { User::class.cast(null) }.exceptionOrNull() is TypeCastException)
+    check(User::class.typeParameters.isEmpty())
+    check(Specific::class.supertypes.single() == kotlin.reflect.typeOf<Middle<String>>())
+    check(kotlin.reflect.typeOf<Box<List<String>>>() in Specific::class.allSupertypes)
+    check(Box::class.starProjectedType == kotlin.reflect.typeOf<Box<*>>())
 }

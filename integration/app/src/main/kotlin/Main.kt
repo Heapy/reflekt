@@ -67,6 +67,8 @@ fun checkIncrementalMembers() {
 
 fun compareReflection() {
     val type: KClass<*> = Change.Insert::class
+    val specific: KClass<*> = Specific::class
+    check(Specific::class.allSupertypes.toSet() == specific.allSupertypes.toSet())
     check(Change.Insert::class.superclasses.toSet() == type.superclasses.toSet()) { "IR ${Change.Insert::class.superclasses} vs reflect ${type.superclasses}" }
     check(Change.Insert::class.allSuperclasses.toSet() == type.allSuperclasses.toSet())
     val marked: KClass<*> = Marked::class

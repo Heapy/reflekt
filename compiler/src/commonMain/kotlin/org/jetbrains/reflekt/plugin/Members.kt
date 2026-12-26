@@ -25,13 +25,30 @@ internal class Members(private val plugin: IrPluginContext) {
             "memberProperties", "declaredMemberProperties", "memberFunctions", "declaredMemberFunctions",
             "memberExtensionProperties", "declaredMemberExtensionProperties",
             "memberExtensionFunctions", "declaredMemberExtensionFunctions",
-            "annotations", "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses", "companionObject", "companionObjectInstance",
+            "annotations", "typeParameters", "starProjectedType", "supertypes", "allSupertypes",
+            "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses", "companionObject", "companionObjectInstance",
         )
     }
 
     private val listOf by lazy {
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier("listOf")))
             .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
+    }
+
+    private val typeOf by lazy {
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.reflect"), Name.identifier("typeOf"))).single()
+    }
+
+    private val checkedCast by lazy {
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("org.jetbrains.reflekt"), Name.identifier("checkedCast"))).single()
+    }
+
+    fun cast(builder: IrBuilderWithScope, owner: IrClass, call: IrCall): IrExpression = with(builder) {
+        irCall(checkedCast, call.type).apply {
+            typeArguments[0] = owner.symbol.starProjectedType
+            arguments[0] = call.arguments[0]
+            arguments[1] = call.arguments[1]
+        }
     }
 
     fun lower(
@@ -44,6 +61,33 @@ internal class Members(private val plugin: IrPluginContext) {
         fun reference(type: IrClass) = IrClassReferenceImpl(startOffset, endOffset,
             plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
 
+        fun token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
+        if (operation == "starProjectedType") return token(owner.symbol.starProjectedType)
+        if (operation == "typeParameters") {
+            if (owner.typeParameters.isNotEmpty()) return null
+            return collection(call, emptyList())
+        }
+        if (operation == "supertypes" || operation == "allSupertypes") {
+            if (owner.typeParameters.isNotEmpty() || owner.isInner) return null
+            val types = linkedSetOf<IrType>()
+            fun visit(type: IrClass, arguments: List<IrType>): Boolean {
+                val parents = type.superTypes.map { it.substitute(type.typeParameters, arguments) }
+                for (superType in parents) {
+                    val parentClass = superType.classOrNull?.owner ?: return false
+                    if (parentClass.visibility != PUBLIC || parentClass.isInner) return false
+                    if (types.add(superType) && operation == "allSupertypes") {
+                        val args = (superType as IrSimpleType).arguments.map { it.typeOrNull ?: return false }
+                        if (!visit(parentClass, args)) return false
+                    }
+                }
+                if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.classOrNull?.owner?.kind == ClassKind.CLASS }) {
+                    types += plugin.irBuiltIns.anyType
+                }
+                return true
+            }
+            if (!visit(owner, emptyList())) return null
+            return collection(call, types.map(::token))
+        }
         if (operation == "annotations") {
             if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) return null
             val instances = owner.annotations.mapNotNull { annotation ->

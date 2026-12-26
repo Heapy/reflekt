@@ -86,3 +86,10 @@ internal fun KFunction<*>.matches(signature: KType): Boolean {
         arguments[i].type?.isSubtypeOf(parameters[i].type) == true
     }
 }
+
+/** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
+@Suppress("UNCHECKED_CAST")
+fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
+    if (!type.isInstance(value)) throw TypeCastException("Value cannot be cast to ${type.qualifiedName}")
+    return value as T
+}
