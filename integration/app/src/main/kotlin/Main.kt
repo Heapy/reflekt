@@ -71,6 +71,7 @@ fun checkIncrementalMembers() {
     val type: KClass<*> = Changing::class
     val expected = type.declaredMemberProperties.map { it.name }.toSet()
     val actual = Changing::class.declaredMemberProperties.map { it.name }.toSet()
+    println("properties=" + actual.sorted().joinToString(","))
     check(expected == actual) { "Stale member list: expected $expected, found $actual" }
 }
 

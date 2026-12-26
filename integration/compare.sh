@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=${1:-2.5.0}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+folder=build/consumer-$version
+mkdir -p "$folder"
+cp -R integration/. "$folder/"
+python3 integration/generate.py "$folder"
+for module in oracle probe; do
+    ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" > "$folder/$module.log" 2>&1 ||
+        { cat "$folder/$module.log"; exit 1; }
+    grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
+done
+test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
+diff -u "$folder/oracle.txt" "$folder/probe.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/ScenariosKt.class" > "$folder/probe-bytecode.txt"
+if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
+    echo "Unexpected reflection in generated program" >&2
+    exit 1
+fi
+echo "Differential tests passed on $version"

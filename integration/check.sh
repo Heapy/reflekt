@@ -55,6 +55,17 @@ run
 changing=$folder/app/src/main/kotlin/Changing.kt
 echo 'package demo; class Changing(val initial: Int) { val extra: Int = 0 }' > "$changing"
 run
+# Compare observable results and the packaged providers, independent of bytecode timestamps.
+snapshot() {
+    grep -E '^(handlers|payload|properties)=' "$folder/output.log"
+    for module in app lib; do
+        cat "$folder/$module/build/reflekt/main/META-INF/services/org.jetbrains.reflekt.ReflektIndex"
+    done
+}
+snapshot > "$folder/incremental.txt"
+run clean
+snapshot > "$folder/clean.txt"
+diff -u "$folder/clean.txt" "$folder/incremental.txt"
 cp integration/app/src/main/kotlin/Changing.kt "$changing"
 run
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/static.txt"
@@ -73,3 +84,4 @@ rm "$file"
 run -Prewrite=false
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
+integration/compare.sh "$version"
