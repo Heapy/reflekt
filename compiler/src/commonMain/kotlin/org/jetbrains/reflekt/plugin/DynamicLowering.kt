@@ -32,6 +32,11 @@ internal class DynamicLowering(private val plugin: IrPluginContext) {
         val builtins = plugin.irBuiltIns
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
         with(builder) {
+            if (op == "isAccessible" && fqName.startsWith("kotlin.reflect.jvm.")) {
+                return irCall(helper(if (call.arguments.size == 1) "indexedAccessible" else "setIndexedAccessible")).apply {
+                    call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
+                }
+            }
             if (receiver.type.classOrNull == builtins.kClassClass && op in operations &&
                 (fqName.startsWith("kotlin.reflect.KClass.") || fqName.startsWith("kotlin.reflect.full."))) {
                 val value = irCall(helper("indexedClassValue")).apply {

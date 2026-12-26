@@ -35,5 +35,5 @@ fun CallableQuery<KFunction<*>>.suspending() = filter { indexedFunction(it).isSu
 
 internal inline fun <reified C : KCallable<*>> declarations() = CallableQuery<C>(declarations = { details ->
     details.functions.asSequence().filter { (_, fn) -> "declared" in fn.flags }
-        .map { it.key }.filterIsInstance<C>()
+        .map { details.expose(it.key) }.filterIsInstance<C>()
 })

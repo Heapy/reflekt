@@ -2,6 +2,7 @@ package cases
 
 import kotlin.reflect.*
 import kotlin.reflect.full.*
+import kotlin.reflect.jvm.isAccessible
 
 open class Root
 annotation class Label(val number: Int)
@@ -31,7 +32,39 @@ class Endpoint {
 suspend fun fetch(id: Int = 7) = id + 1
 fun <T : CharSequence> echo(value: T): T = value
 
+open class Access private constructor(private var hidden: String) {
+    companion object { fun create() = Access("ok") }
+    protected fun read() = hidden
+    internal fun normalized() = hidden.uppercase()
+    val deferred: String by lazy { "lazy" }
+}
+
+@Suppress("UNCHECKED_CAST")
+fun accessibility() {
+    val type = Access::class
+    val instance = Access.create()
+    val ctor = type.primaryConstructor!!
+    val read = type.declaredMemberFunctions.single { it.name == "read" }
+    val normalized = type.declaredMemberFunctions.single { it.name == "normalized" }
+    val hidden = type.declaredMemberProperties.single { it.name == "hidden" } as KMutableProperty1<Access, String>
+    val deferred = type.declaredMemberProperties.single { it.name == "deferred" }
+    println("case visibility " + listOf(ctor.visibility, read.visibility, normalized.visibility, hidden.visibility))
+    println("case denied " + listOf(runCatching { ctor.call("new") }.isFailure, runCatching { read.call(instance) }.isFailure,
+        runCatching { hidden.get(instance) }.isFailure, runCatching { deferred.getDelegate(instance) }.isFailure))
+    read.isAccessible = true
+    hidden.isAccessible = true
+    ctor.isAccessible = true
+    deferred.isAccessible = true
+    hidden.set(instance, "edited")
+    val delegate = deferred.getDelegate(instance) as Lazy<*>
+    println("case granted " + listOf(read.call(instance), hidden.get(instance), normalized.call(instance),
+        read.call(ctor.call("new")), delegate.isInitialized(), deferred.get(instance), delegate.isInitialized()))
+    hidden.isAccessible = false
+    println("case closed " + runCatching { hidden.get(instance) }.isFailure)
+}
+
 suspend fun main() {
+    accessibility()
     matrix()
     val endpoint = Endpoint()
     val handler = Endpoint::class.memberFunctions.single { it.name == "handle" }

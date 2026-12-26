@@ -67,6 +67,8 @@ class Details internal constructor() {
         }
     }
 
+    fun delegate(read: (Arguments) -> Any?) { last.delegate = read }
+
     private lateinit var last: GeneratedFunction
 
     fun parameter(name: String?, kind: String, optional: Boolean, vararg: Boolean, annotations: List<Annotation>?) {
@@ -97,6 +99,7 @@ internal class GeneratedFunction(
     val flags: Set<String>, private val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, private val invoke: (Arguments) -> Any?,
 ) : KFunction<Any?> {
+    var delegate: ((Arguments) -> Any?)? = null
     private val inputs = mutableListOf<KParameter>()
     fun parameter(name: String?, kind: KParameter.Kind, optional: Boolean, vararg: Boolean, annotations: List<Annotation>?) {
         val index = inputs.size
@@ -110,7 +113,7 @@ internal class GeneratedFunction(
     override val parameters: List<KParameter> get() = inputs
     override val annotations get() = metadata ?: reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
-    override val visibility get() = KVisibility.PUBLIC
+    override val visibility = KVisibility.entries.first { it.name in flags }
     override val isFinal get() = "FINAL" in flags
     override val isOpen get() = "OPEN" in flags
     override val isAbstract get() = "ABSTRACT" in flags
@@ -163,7 +166,7 @@ private class BoundFunction(
 }
 
 private fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
-    val ref = this as? CallableReference ?: return null
+    val ref = this as? CallableReference ?: return checkedAccessor(this, setter)
     val owner = ref.owner
     val details = if (owner is KClass<*>) catalog.types[owner]?.details
         else catalog.topLevel[owner]?.get(ref.signature)?.value

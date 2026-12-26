@@ -32,9 +32,12 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
             }
         }
         val details = entry.details
-        if (operation in details.values) return details.values[operation]
+        if (operation in details.values) {
+            val value = details.values[operation]
+            return if (value is KCallable<*>) details.expose(value) else value
+        }
         if (operation == "constructors" && "completeConstructors" in details.values) {
-            return details.functions.filterValues { "constructor" in it.flags }.keys.toList()
+            return details.functions.filterValues { "constructor" in it.flags }.keys.map(details::expose)
         }
         val complete = when {
             operation == "members" || operation == "declaredMembers" ->
@@ -55,7 +58,7 @@ fun indexedClassValue(type: KClass<*>, operation: String): Any? {
                     operation.endsWith("Functions") -> ref is KFunction<*>
                     else -> return platformClassValue(type, operation)
                 }
-            }.keys.toList()
+            }.keys.map(details::expose)
         }
     }
     return platformClassValue(type, operation)

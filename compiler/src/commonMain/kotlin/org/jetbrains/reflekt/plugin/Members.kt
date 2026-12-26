@@ -151,7 +151,7 @@ internal class Members(private val plugin: IrPluginContext) {
                 val getter = prop.getter ?: return null
                 val hasReceiver = getter.parameters.any { it.kind == IrParameterKind.ExtensionReceiver }
                 if (!combined && hasReceiver != extension) continue
-                if (getter.visibility != PUBLIC || prop.isDelegated ||
+                if (getter.visibility != PUBLIC || prop.isDelegated || (prop.isVar && prop.setter?.visibility != PUBLIC) ||
                     getter.parameters.any { it.kind == IrParameterKind.Context }) return null
                 values += property(builder, parent, prop) ?: return null
             }
@@ -191,7 +191,7 @@ internal class Members(private val plugin: IrPluginContext) {
     fun property(builder: IrBuilderWithScope, parent: IrDeclarationParent, prop: IrProperty): IrExpression? = with(builder) {
         val getter = prop.getter ?: return null
         val setter = prop.setter
-        if (prop.isVar && setter?.visibility != PUBLIC) return null
+        if (prop.isVar && setter == null) return null
         val ref = with(plugin.irBuiltIns) {
             when (getter.parameters.size) {
                 0 -> if (setter == null) kProperty0Class else kMutableProperty0Class

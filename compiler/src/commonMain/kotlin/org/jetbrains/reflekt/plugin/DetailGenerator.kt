@@ -72,7 +72,7 @@ internal class DetailGenerator(
                 if (owner.primaryConstructor == null) fact("primaryConstructor", irNull())
                 var constructorsComplete = true
                 for (ctor in owner.constructors) {
-                    if (ctor.visibility != DescriptorVisibilities.PUBLIC || !emit(initializer, sink, ctor, generic = generic)) {
+                    if (!supported(ctor) || !emit(initializer, sink, ctor, generic = generic)) {
                         constructorsComplete = false
                     }
                 }
@@ -85,7 +85,7 @@ internal class DetailGenerator(
             var propertiesComplete = true
             for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
                 if (fn.correspondingPropertySymbol != null || fn.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (fn.visibility != DescriptorVisibilities.PUBLIC || fn.typeParameters.any { it.isReified } ||
+                if (!supported(fn) || fn.typeParameters.any { it.isReified } ||
                     fn.parameters.any { it.kind == IrParameterKind.Context }) {
                     functionsComplete = false
                     continue
@@ -95,9 +95,11 @@ internal class DetailGenerator(
             for (prop in owner.declarations.filterIsInstance<IrProperty>()) {
                 val getter = prop.getter
                 if (getter != null && getter.parameters.firstOrNull()?.kind != IrParameterKind.DispatchReceiver) continue
-                if (getter == null || getter.visibility != DescriptorVisibilities.PUBLIC || prop.isDelegated ||
+                if (getter == null || !supported(getter) ||
+                    (prop.isDelegated && (prop.backingField == null || getter.parameters.size != 1)) ||
+                    (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) ||
                     getter.parameters.any { it.kind == IrParameterKind.Context } ||
-                    prop.isVar && prop.setter?.visibility != DescriptorVisibilities.PUBLIC) {
+                    prop.isVar && (prop.setter?.let(::supported) != true || getter.parameters.size != 1 && prop.setter?.visibility != DescriptorVisibilities.PUBLIC)) {
                     propertiesComplete = false
                     continue
                 }
@@ -168,11 +170,17 @@ internal class DetailGenerator(
         typeArguments[0] = builtins.anyType
     }
 
+    private fun supported(target: IrFunction) =
+        target.visibility in setOf(DescriptorVisibilities.PUBLIC, DescriptorVisibilities.INTERNAL,
+            DescriptorVisibilities.PROTECTED, DescriptorVisibilities.PRIVATE) &&
+            (target.visibility == DescriptorVisibilities.PUBLIC || !target.isFakeOverride)
+
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
         generic: GenericTokens? = null,
     ): Boolean {
         val flags = buildList {
+            add(target.visibility.name.uppercase())
             if (target is IrConstructor) {
                 add("constructor")
                 if (target.isPrimary) add("primary")
@@ -223,6 +231,21 @@ internal class DetailGenerator(
                 arguments[3] = irBoolean(p.hasDefaultValue())
                 arguments[4] = irBoolean(p.varargElementType != null)
                 arguments[5] = metadata ?: irNull()
+            }
+        }
+        if (property?.isDelegated == true && property.getter == target) {
+            val field = requireNotNull(property.backingField)
+            val read = lambda(parent, inputs, builtins.anyNType) { _, args ->
+                val receiver = irCall(value).apply {
+                    arguments[0] = irGet(args)
+                    arguments[1] = irInt(0)
+                }
+                +irReturn(irGetField(irAs(receiver, target.parentAsClass.symbol.starProjectedType), field,
+                    field.type.eraseTypeParameters()))
+            }
+            +irCall(details.method("delegate")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = read
             }
         }
         return true
