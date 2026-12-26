@@ -2,6 +2,7 @@ package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.MetadataBuilder
+import io.heapy.reflekt.types.expandParents
 import java.util.Collections
 import kotlin.reflect.*
 
@@ -15,9 +16,13 @@ internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
 public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val annotations: List<Annotation>? = source.annotations?.immutableCopy()
     public val superclasses: List<KClass<*>>? = source.superclasses?.immutableCopy()
-    public val allSuperclasses: List<KClass<*>>? = source.allSuperclasses?.immutableCopy()
+    private val inheritedClasses = source.allSuperclasses?.immutableCopy()
+    public val allSuperclasses: List<KClass<*>>? get() =
+        if (superclasses?.singleOrNull() == Any::class) superclasses
+        else allSupertypes?.map { it.classifier as KClass<*> }?.immutableCopy() ?: inheritedClasses
     public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
-    public val allSupertypes: List<KType>? = source.allSupertypes?.immutableCopy()
+    private val inheritedTypes = source.allSupertypes?.immutableCopy()
+    public val allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)
     public val starProjectedType: KType? = source.starProjectedType
     public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()
     public val nestedClasses: List<KClass<*>>? = source.nestedClasses?.immutableCopy()

@@ -76,6 +76,9 @@ internal class QuerySpecialization(
         // Private members and nested visibility changes are invisible to Kotlin ABI tracking.
         // Only a same-file query or the declaring file's provider will see those edits.
         if (origin == IndexOrigin.MODULE && query?.emittedByMembers == true) return false
+        // A local class can inherit from a replaceable dependency.
+        if (origin == IndexOrigin.FILE && (query == ClassOperation.ALL_SUPERCLASSES ||
+                query == ClassOperation.ALL_SUPERTYPES)) return false
         // A replaced dependency can change its flags, members and singleton status without
         // invalidating a compiled consumer. Read these facts from the installed provider.
         if (origin == IndexOrigin.DEPENDENCY && query != null && query != ClassOperation.CREATE_INSTANCE) return false
