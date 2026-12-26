@@ -1,40 +1,186 @@
-"""Run from the checkout. Use --smoke for a short functional check of every benchmark."""
+"""Measure Kotlin API usage and pre-resolved constructor handles in forked JVMs."""
+import argparse
+import json
+import os
 from pathlib import Path
-import subprocess
-import statistics
+import platform
+import random
 import shutil
-import sys
+import statistics
+import subprocess
 import time
+from zipfile import ZipFile
 
-root = Path(__file__).resolve().parents[1]
-folder = root / "build" / "benchmark"
-shutil.copytree(root / "integration", folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin"))
-module = folder / "benchmarks"
-smoke = "--smoke" in sys.argv
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = ROOT / "build" / "benchmark"
+REPORT = FOLDER / "results"
+API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
+HANDLES = ["direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"]
+JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
+PROFILES = {
+    # forks, warmups, measurements per fork, iteration time, new JVMs per cold case
+    "smoke": (1, 1, 1, "100ms", 1),
+    "quick": (2, 3, 5, "300ms", 7),
+    "standard": (3, 4, 6, "1s", 21),
+}
 
-def build(*tasks):
+
+def gradle(module, *tasks, engine=None):
+    command = [ROOT / "gradlew", "-p", FOLDER, "--console=plain", "-Pkotlin.incremental=true"]
+    if engine:
+        command.append(f"-Pengine={engine}")
     start = time.perf_counter()
-    subprocess.run([root / "gradlew", "-p", folder, "--console=plain", "-Pkotlin.incremental=true",
-                    *[":benchmarks:" + task for task in tasks]], check=True)
+    subprocess.run([*command, *[f":{module}:{task}" for task in tasks]], check=True)
     return time.perf_counter() - start
 
-build("help")
-clean = build("clean", "jar", "benchmarkClasspath")
-target = module / "src/main/kotlin/perf/Target.kt"
-target.write_text(target.read_text().replace("number: Int)", "number: Int) { val next get() = number + 1 }"))
-incremental = build("jar", "benchmarkClasspath")
-print(f"Gradle wall clock: clean {clean:.2f}s, incremental {incremental:.2f}s")
-for jar in (module / "build/libs").glob("*.jar"):
-    print(jar.name, jar.stat().st_size, "bytes")
-classpath = (module / "build/classpath.txt").read_text()
-java = ["java", "-Xmx384m", "-cp", classpath]
-for case in ("direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"):
-    times = []
-    for _ in range(1 if smoke else 9):
-        start = time.perf_counter()
-        subprocess.run(java + ["perf.Cold", case], check=True)
-        times.append(1000 * (time.perf_counter() - start))
-    print(f"{case} cold process median {statistics.median(times):.1f} ms", flush=True)
-args = ["-wi", "1", "-i", "1", "-w", "100ms", "-r", "100ms", "-f", "1"] if smoke else []
-subprocess.run(java + ["org.openjdk.jmh.Main", "perf.Construct", "-foe", "true",
-                       "-rf", "json", "-rff", str(folder / "jmh.json"), *args], check=True)
+
+def prepare_handles():
+    module = FOLDER / "benchmarks"
+    gradle("benchmarks", "help")
+    clean = gradle("benchmarks", "clean", "jar", "benchmarkClasspath")
+    target = module / "src/main/kotlin/perf/Target.kt"
+    original = target.read_text()
+    edited = original.replace("number: Int)", "number: Int) { val next get() = number + 1 }")
+    if original == edited:
+        raise RuntimeError("Incremental edit no longer matches Target.kt")
+    try:
+        target.write_text(edited)
+        incremental = gradle("benchmarks", "jar", "benchmarkClasspath")
+    finally:
+        target.write_text(original)
+    # Benchmark exactly the sources checked in, not the incremental mutation.
+    gradle("benchmarks", "jar", "benchmarkClasspath")
+    jar = module / "build/libs/benchmarks.jar"
+    print(f"Gradle wall clock: clean {clean:.2f}s, incremental {incremental:.2f}s, JAR {jar.stat().st_size} B")
+    return (module / "build/classpath.txt").read_text(), {
+        "cleanSeconds": clean, "incrementalSeconds": incremental, "jarBytes": jar.stat().st_size,
+    }
+
+
+def prepare_api(engine):
+    gradle("api-benchmarks", "clean", "benchmarkClasspath", engine=engine)
+    folder = FOLDER / "api-benchmarks/build" / engine
+    classpath = (folder / "classpath.txt").read_text()
+    files = [Path(p) for p in classpath.split(os.pathsep)]
+    jars = {p.name: p.stat().st_size for p in files}
+    for prefix, expected in {
+        "kotlin-reflect-": engine in ("full", "reflektFull"),
+        "kotlinx.reflect.lite-": engine in ("lite", "reflektLite"),
+        "runtime-": engine.startswith("reflekt"),
+    }.items():
+        if any(name.startswith(prefix) for name in jars) != expected:
+            raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
+    with ZipFile(folder / "libs/api-benchmarks.jar") as jar:
+        index = [item for item in jar.infolist() if item.filename.startswith(
+            ("perf/ReflektIndex_", "META-INF/services/io.heapy.reflekt.ReflektIndex"))]
+    if bool(index) != engine.startswith("reflekt"):
+        raise RuntimeError(f"Unexpected index in {engine}")
+    bytecode = subprocess.check_output(
+        ["javap", "-c", "-p", "-classpath", classpath, "perf.ApiKt", "perf.Workload", "perf.WorkloadKt"],
+        text=True,
+    )
+    (REPORT / f"{engine}.bytecode.txt").write_text(bytecode)
+    if engine in ("full", "lite"):
+        valid = "io/heapy/reflekt/" not in bytecode
+    elif engine == "reflektLite":
+        valid = "LiteKt.liteClass:" in bytecode and "getLiteKClass:" not in bytecode
+    else:
+        valid = "indexedClassValue:" in bytecode and "indexedCallable:" in bytecode
+    if not valid:
+        raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
+    subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
+    return classpath, {"jars": jars, "indexCompressedBytes": sum(item.compress_size for item in index)}
+
+
+def cold(cases, repeats):
+    times = {key: [] for key in cases}
+    order = list(cases)
+    shuffle = random.Random(42)
+    for _ in range(repeats):
+        shuffle.shuffle(order)
+        for key in order:
+            cp, *main = cases[key]
+            start = time.perf_counter_ns()
+            result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
+            wall = time.perf_counter_ns() - start
+            times[key].append({"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6})
+    for key, samples in times.items():
+        first = statistics.median(s["firstUseMs"] for s in samples)
+        wall = statistics.median(s["wallMs"] for s in samples)
+        print(f"{key} first use {first:.2f} ms, process {wall:.2f} ms (median of {repeats})")
+    return times
+
+
+def jmh(engine, classpath, profile):
+    forks, warmup, iterations, duration, _ = PROFILES[profile]
+    benchmark = "perf.Construct" if engine == "handles" else "perf.ApiCalls"
+    target = REPORT / f"jmh-{engine}.json"
+    subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", benchmark, "-foe", "true",
+                    "-wi", str(warmup), "-i", str(iterations), "-f", str(forks), "-t", "1",
+                    "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True)
+    results = json.loads(target.read_text())
+    if len(results) != 7:
+        raise RuntimeError(f"Incomplete JMH results for {engine}")
+    return {entry["benchmark"].split(".")[-1]: {
+        "ns": entry["primaryMetric"]["score"],
+        "error": entry["primaryMetric"]["scoreError"] if profile != "smoke" else None,
+        "bytes": entry["secondaryMetrics"]["gc.alloc.rate.norm"]["score"],
+    } for entry in results}
+
+
+def summary(report):
+    lines = ["# Reflekt JVM benchmarks", "",
+             f"Commit `{report['revision']}`, {report['profile']} run, {report['platform']}",
+             "", report["java"].splitlines()[0], ""]
+    if report["profile"] == "smoke":
+        lines += ["Smoke check only. Do not compare timings.", ""]
+    for engine, results in report["warm"].items():
+        lines += [f"### {engine}", "", "| Operation | ns/op | 99.9% error | B/op |",
+                  "| --- | ---: | ---: | ---: |"]
+        for name, result in results.items():
+            error = f"±{result['error']:.2f}" if result['error'] is not None else "n/a"
+            lines.append(f"| {name} | {result['ns']:.2f} | {error} | {result['bytes']:.1f} |")
+        lines.append("")
+    lines += ["### Fresh JVM medians", "", "| Case | First use, ms | Process, ms |",
+              "| --- | ---: | ---: |"]
+    for engine, samples in report["cold"].items():
+        first = statistics.median(s["firstUseMs"] for s in samples)
+        wall = statistics.median(s["wallMs"] for s in samples)
+        lines.append(f"| {engine} | {first:.2f} | {wall:.2f} |")
+    (REPORT / "summary.md").write_text("\n".join(lines) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=["all", "handles", "api"], default="all")
+    parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--smoke", action="store_const", const="smoke", dest="profile")
+    args = parser.parse_args()
+    shutil.copytree(ROOT / "integration", FOLDER, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin", "__pycache__"))
+    REPORT.mkdir(parents=True, exist_ok=True)
+    report = {
+        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
+        "platform": f"{platform.system()} {platform.machine()}",
+        "profile": args.profile, "settings": PROFILES[args.profile], "artifacts": {}, "warm": {},
+    }
+    classpaths, cases = {}, {}
+    if args.suite in ("handles", "all"):
+        classpaths["handles"], report["build"] = prepare_handles()
+        for case in HANDLES:
+            cases[f"handles.{case}"] = (classpaths["handles"], "perf.Cold", case)
+    if args.suite in ("api", "all"):
+        for engine in API:
+            classpaths[engine], report["artifacts"][engine] = prepare_api(engine)
+            cases[engine] = (classpaths[engine], "perf.FirstUse")
+    report["cold"] = cold(cases, PROFILES[args.profile][-1])
+    (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
+    for engine, classpath in classpaths.items():
+        report["warm"][engine] = jmh(engine, classpath, args.profile)
+        summary(report)
+        (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

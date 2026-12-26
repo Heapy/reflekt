@@ -1,0 +1,35 @@
+plugins {
+    kotlin("jvm")
+    id("io.heapy.reflekt") apply false
+}
+
+val engine = providers.gradleProperty("engine").get()
+require(engine in setOf("full", "lite", "reflekt", "reflektLite", "reflektFull"))
+val lite = engine == "lite" || engine == "reflektLite"
+layout.buildDirectory.set(layout.projectDirectory.dir("build/$engine"))
+if (engine.startsWith("reflekt")) pluginManager.apply("io.heapy.reflekt")
+
+kotlin.sourceSets.main { kotlin.srcDir(if (lite) "src/lite/kotlin" else "src/full/kotlin") }
+dependencies {
+    implementation("org.openjdk.jmh:jmh-core:1.37")
+    annotationProcessor("org.openjdk.jmh:jmh-generator-annprocess:1.37")
+    if (engine == "full") implementation(kotlin("reflect"))
+    if (lite) {
+        implementation("org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC")
+        implementation(kotlin("metadata-jvm"))
+    }
+}
+if (engine != "full" && engine != "reflektFull") {
+    configurations.runtimeClasspath {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
+    }
+}
+
+// Use the packaged JAR, including any generated service descriptor, for both measurements.
+tasks.register("benchmarkClasspath") {
+    val runtime = files(tasks.jar) + configurations.runtimeClasspath.get()
+    val destination = layout.buildDirectory.file("classpath.txt")
+    inputs.files(runtime)
+    outputs.file(destination)
+    doLast { destination.get().asFile.writeText(runtime.asPath) }
+}

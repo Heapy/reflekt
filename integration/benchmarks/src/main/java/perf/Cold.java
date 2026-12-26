@@ -3,6 +3,7 @@ package perf;
 /** One uncached lookup and construction per process. */
 public class Cold {
     public static void main(String[] args) throws Exception {
+        long start = System.nanoTime();
         Target value = switch (args[0]) {
             case "direct" -> new Target(42);
             case "java" -> Target.class.getConstructor(int.class).newInstance(42);
@@ -13,6 +14,8 @@ public class Cold {
             case "typed" -> TargetKt.factory().invoke(42);
             default -> throw new IllegalArgumentException(args[0]);
         };
+        long elapsed = System.nanoTime() - start;
         if (value.getNumber() != 42) throw new AssertionError();
+        System.out.println(elapsed);
     }
 }
