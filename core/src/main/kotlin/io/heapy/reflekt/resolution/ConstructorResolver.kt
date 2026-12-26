@@ -11,7 +11,7 @@ internal class ConstructorResolver(val metadata: ClassMetadata) {
         metadata.functions.values.singleOrNull { it.flags.isConstructor }?.takeUnless(metadata::requiresGrant)
     else null
 
-    private val selection by lazy { Selection.from(metadata) { it.flags.isConstructor } }
+    private val selection by lazy { Selection(metadata) { it.flags.isConstructor } }
 
     fun primary() = if (metadata.completeness.primary) metadata.primaryConstructor?.let(metadata::expose)
         else Unavailable

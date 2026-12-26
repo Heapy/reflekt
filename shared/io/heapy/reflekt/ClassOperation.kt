@@ -53,10 +53,6 @@ public enum class ClassOperation(
     COMPANION_OBJECT_INSTANCE("companionObjectInstance", directCollection = true);
 
     internal val emittedByMembers get() = stored || selection != null || directCollection
-
-    internal companion object {
-        val fields = entries.filter { it.stored }
-    }
 }
 
 /** Empty collections and null values are valid results. Missing groups must fall back as a whole. */

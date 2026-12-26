@@ -40,7 +40,7 @@ internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
     else -> Collections.unmodifiableMap(LinkedHashMap(this))
 }
 
-internal inline fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
+internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
     0 -> emptyMap()
     1 -> entries.first().let { Collections.singletonMap(it.key, transform(it.value)) }
     else -> Collections.unmodifiableMap(mapValues { transform(it.value) })

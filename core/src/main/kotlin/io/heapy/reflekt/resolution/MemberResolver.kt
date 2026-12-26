@@ -9,31 +9,29 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 
 /** A plan may retain canonical declarations only. Project restricted handles on each read. */
-internal class Selection private constructor(
-    private val references: List<KCallable<*>>,
-    private val restricted: IntArray?,
-) {
+internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -> Boolean) {
+    private val references: List<KCallable<*>>
+    private val restricted: IntArray?
+
+    init {
+        var positions: MutableList<Int>? = null
+        references = buildList {
+            for (fn in metadata.functions.values) {
+                if (!include(fn)) continue
+                if (metadata.requiresGrant(fn)) {
+                    (positions ?: mutableListOf<Int>().also { positions = it }).add(size)
+                }
+                add(fn.reference)
+            }
+        }
+        restricted = positions?.toIntArray()
+    }
+
     fun read(metadata: ClassMetadata): List<KCallable<*>> {
         val positions = restricted ?: return references
         return buildList(references.size) {
             addAll(references)
             for (i in positions) set(i, metadata.expose(references[i]))
-        }
-    }
-
-    companion object {
-        inline fun from(metadata: ClassMetadata, include: (GeneratedFunction) -> Boolean): Selection {
-            var restricted: MutableList<Int>? = null
-            val references = buildList {
-                for (fn in metadata.functions.values) {
-                    if (!include(fn)) continue
-                    if (metadata.requiresGrant(fn)) {
-                        (restricted ?: mutableListOf<Int>().also { restricted = it }).add(size)
-                    }
-                    add(fn.reference)
-                }
-            }
-            return Selection(references, restricted?.toIntArray())
         }
     }
 }
@@ -51,7 +49,7 @@ internal class MemberResolver(val metadata: ClassMetadata) {
         val statics = operation == ClassOperation.STATIC_FUNCTIONS || operation == ClassOperation.STATIC_PROPERTIES
         if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(kind)) return null
         return selections.getOrPut(operation) {
-            Selection.from(metadata) { fn ->
+            Selection(metadata) { fn ->
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
                     (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
                     (operation.extensions == null || operation.extensions == fn.flags.isExtension) &&

@@ -21,6 +21,8 @@ import org.jetbrains.kotlin.ir.util.*
 
 private const val ROWS_PER_METHOD = 48
 
+private val storedOperations = ClassOperation.entries.filter { it.stored }
+
 /** Keep reflective operations in a separate lazy initializer for each indexed class. */
 internal class MetadataGenerator(
     private val plugin: IrPluginContext,
@@ -105,7 +107,7 @@ internal class MetadataGenerator(
                 arguments[0] = irGet(sink)
                 arguments[1] = ownerToken(owner)
             }
-        } else for (operation in ClassOperation.fields) {
+        } else for (operation in storedOperations) {
             val value = if (operation == ClassOperation.SEALED_SUBCLASSES && owner.modality != Modality.SEALED)
                 emptyListExpression()
             else members.lower(this, initializer, owner, null, operation, generic?.let { it::token })

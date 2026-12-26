@@ -52,7 +52,7 @@ class MetadataTest {
 
     @Test fun everyStoredFieldHasASingleRegistrationMethod() {
         val register = MetadataBuilder::class.java.declaredMethods.groupBy { it.name }
-        for (operation in ClassOperation.fields) {
+        for (operation in ClassOperation.entries.filter { it.stored }) {
             val method = register.getValue(operation.kotlinName).single()
             assertEquals(1, method.parameterCount)
             assertEquals(Void.TYPE, method.returnType)
