@@ -21,6 +21,7 @@ fun exercise(type: KClass<*>, value: Any?) {
 
 @Repeatable annotation class Tag(val id: String)
 @Tag("first") @Tag("second") class Tagged
+interface Bound<out T : CharSequence>
 interface Source<out T>
 class TextSource : Source<String>
 
@@ -76,6 +77,7 @@ suspend fun main() {
         java.util.Date::class.safeCast(date) === date))
     accessibility()
     matrix()
+    compareTypeShapes(TypeShapes::class)
     val endpoint = Endpoint()
     val handler = Endpoint::class.memberFunctions.single { it.name == "handle" }
     println("case suspend " + listOf(handler.isSuspend, handler.callSuspend(endpoint, "now"),
@@ -88,5 +90,12 @@ suspend fun main() {
         typeOf<Source<*>>().isSupertypeOf(typeOf<Source<String>>()),
         typeOf<List<String>>().isSubtypeOf(typeOf<List<Any?>>()),
         typeOf<String?>().isSubtypeOf(typeOf<String>()),
+        typeOf<List<*>>().isSubtypeOf(typeOf<List<Any?>>()),
+        typeOf<List<*>>().isSubtypeOf(typeOf<List<Any>>()),
+        typeOf<Bound<*>>().isSubtypeOf(typeOf<Bound<CharSequence>>()),
+        typeOf<(Any) -> String>().isSubtypeOf(typeOf<(String) -> CharSequence>()),
+        typeOf<(String) -> String>().isSubtypeOf(typeOf<(Any) -> CharSequence>()),
+        typeOf<Array<String>>().isSubtypeOf(typeOf<Array<out CharSequence>>()),
+        typeOf<Array<String>>().isSubtypeOf(typeOf<Array<CharSequence>>()),
     ))
 }

@@ -17,6 +17,11 @@ private object Suite {
     }
 
     @JvmStatic fun main(args: Array<String>) {
+        expect(Reflekt.classes().withAnnotations<B2>().toList(), B2::class)
+        expect(Reflekt.classes().withAnnotations<B2>(FirstAnnotation::class).toList(), B2::class)
+        expect(Reflekt.objects().withSuperTypes(A2::class).toList(), A2::class)
+        expect(Reflekt.objects().withAnnotations<A2>().toList(), A2::class)
+        expect(Reflekt.objects().withAnnotations<A2>(SecondAnnotation::class).toList(), A2::class)
         expect(Reflekt.classes().withSuperType<AInterface>().toList())
         expect(Reflekt.classes().withAnnotations<BInterface>(FirstAnnotation::class).toList(), B2::class, B3::class)
         expect(Reflekt.classes().withAnnotations<BInterface>(FirstAnnotation::class, SecondAnnotation::class).toList(), B2::class, B3::class)

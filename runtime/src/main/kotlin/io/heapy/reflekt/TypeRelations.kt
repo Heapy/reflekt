@@ -28,10 +28,12 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
         }
         if (source !is KClass<*> || target !is KClass<*>) return null
         if (source == Nothing::class) return true
-        if (!indexedIsSubclassOf(source, target)) return false
+        // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
+        val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
+        if (!arrays && !indexedIsSubclassOf(source, target)) return false
         if (to.arguments.all { it.type == null }) return true
         val actual = when {
-            source == target -> from.arguments
+            source == target || arrays -> from.arguments
             source in collections && target in collections && from.arguments.size == to.arguments.size -> from.arguments
             else -> {
                 val facts = catalog.types[source]?.details?.values ?: return null
@@ -46,14 +48,24 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
         for ((i, wanted) in to.arguments.withIndex()) {
             val expected = wanted.type ?: continue
             val given = actual[i]
-            val value = given.type ?: return false
-            val variance = if (wanted.variance != KVariance.INVARIANT) wanted.variance else when (target) {
-                in collections, Pair::class, Triple::class -> KVariance.OUT
-                Map::class -> if (i == 1) KVariance.OUT else KVariance.INVARIANT
-                Comparable::class -> KVariance.IN
-                Array<Any>::class -> KVariance.INVARIANT
-                else -> ((catalog.types[target]?.details?.values?.get("typeParameters") as? List<*>)
-                    ?.getOrNull(i) as? KTypeParameter)?.variance ?: return null
+            val variance = when {
+                wanted.variance != KVariance.INVARIANT -> wanted.variance
+                target in collections || target == Pair::class || target == Triple::class -> KVariance.OUT
+                target == Map::class -> if (i == 1) KVariance.OUT else KVariance.INVARIANT
+                target == Comparable::class -> KVariance.IN
+                arrays -> KVariance.INVARIANT
+                target.qualifiedName == "kotlin.Function${actual.lastIndex}" ->
+                    if (i == actual.lastIndex) KVariance.OUT else KVariance.IN
+                else -> target.parameter(i)?.variance ?: return null
+            }
+            val value = given.type
+            if (value == null || given.variance == KVariance.IN && variance == KVariance.OUT) {
+                if (variance != KVariance.OUT) return false
+                // A star can be read as its declared upper bound, or Any? for an unbounded parameter.
+                val bounds = target.parameter(i)?.upperBounds ?: listOf(typeOf<Any?>())
+                val matches = bounds.map { subtype(it, expected, visiting) }
+                if (true in matches) continue
+                return if (null in matches) null else false
             }
             val accepts = when (variance) {
                 KVariance.OUT -> given.variance != KVariance.IN && (subtype(value, expected, visiting) ?: return null)
@@ -68,6 +80,9 @@ private fun subtype(from: KType, to: KType, visiting: MutableSet<Pair<KType, KTy
         visiting.remove(key)
     }
 }
+
+private fun KClass<*>.parameter(index: Int): KTypeParameter? =
+    (catalog.types[this]?.details?.values?.get("typeParameters") as? List<*>)?.getOrNull(index) as? KTypeParameter
 
 private val collections = setOf(Iterable::class, Collection::class, List::class, Set::class, Sequence::class, Iterator::class)
 

@@ -13,8 +13,9 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
+test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/ScenariosKt.class" > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1
