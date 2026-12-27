@@ -6,6 +6,7 @@ import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.contract.IndexFormat
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.backend.jvm.lower.getFileClassInfo
 import org.jetbrains.kotlin.descriptors.*
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
@@ -34,10 +35,11 @@ internal class IndexGenerator(
     private val addFunction = symbols.method(sink, "addFunction")
 
     fun generate(plan: FileIndex, moduleName: String) {
-        val (file, classes, functions, properties) = plan
-        // Keep ownership with the original file so Kotlin IC removes stale providers on deletion.
-        val id = listOf(moduleName, file.packageFqName, file.fileEntry.name.substringAfterLast('/'),
-            classes.firstOrNull()?.name ?: functions.firstOrNull()?.name ?: properties.first().name).joinToString("/")
+        // Use the owning JVM declaration. Equal source basenames and overloaded functions may share a package.
+        // Kotlin IC removes providers with their original file. Never put checkout paths in the key.
+        val owner = plan.classes.firstOrNull()?.fqNameWhenAvailable
+        val id = if (owner != null) "$moduleName/type/$owner"
+        else "$moduleName/part/${plan.file.getFileClassInfo().fileClassFqName}"
         val suffix = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
         plan.forEachPart { part, names, number ->
             // The linker sorts by provider name. Keep the order of declarations within a file.
