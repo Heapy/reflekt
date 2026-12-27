@@ -2,7 +2,7 @@
 
 package io.heapy.reflekt.lite
 
-import io.heapy.reflekt.model.hasOverrideDefault
+import io.heapy.reflekt.invocation.hasOverrideDefault
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KParameter as LiteParameter

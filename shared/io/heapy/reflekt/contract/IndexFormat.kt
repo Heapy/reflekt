@@ -2,7 +2,7 @@ package io.heapy.reflekt.contract
 
 /** Increment when an existing provider would call incompatible registration or invocation code. */
 internal object IndexFormat {
-    const val VERSION = 20
+    const val VERSION = 21
     const val NAMESPACE = "io.heapy.reflekt.index"
     const val PRODUCER = "$NAMESPACE.ReflektIndex"
     const val DIRECTORY = "$NAMESPACE.ReflektDirectory"

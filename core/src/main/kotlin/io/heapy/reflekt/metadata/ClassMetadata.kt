@@ -52,3 +52,6 @@ internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when
     1 -> entries.first().let { Collections.singletonMap(it.key, transform(it.value)) }
     else -> Collections.unmodifiableMap(mapValues { transform(it.value) })
 }
+
+internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
+    MetadataBuilder().apply(initialize).build()

@@ -18,11 +18,6 @@ public abstract class io/heapy/reflekt/index/ClassCache {
 	public final fun get (Ljava/lang/Class;)Ljava/lang/Object;
 }
 
-public final class io/heapy/reflekt/index/FallbackKt {
-	public static final fun fallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
-	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
-}
-
 public final class io/heapy/reflekt/index/FunctionEntry {
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getFunction ()Lkotlin/reflect/KFunction;
@@ -34,7 +29,9 @@ public final class io/heapy/reflekt/index/Hierarchy {
 }
 
 public final class io/heapy/reflekt/index/IndexKt {
+	public static final fun fallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
+	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getLookup ()Lio/heapy/reflekt/index/Lookup;
 	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
 	public static final fun indexedFacade (Ljava/lang/Class;)Ljava/util/List;
@@ -85,6 +82,10 @@ public final class io/heapy/reflekt/index/TypeEntry {
 	public final fun getModifiers-AI8ESJw ()I
 	public final fun getType ()Lkotlin/reflect/KClass;
 	public final fun has (I)Z
+}
+
+public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
+	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
 }
 
 public final class io/heapy/reflekt/invocation/ArgumentsKt {
@@ -251,10 +252,6 @@ public final class io/heapy/reflekt/model/FlagsKt {
 	public static final field CLASS_VALUE I
 }
 
-public final class io/heapy/reflekt/model/ParameterMetadataKt {
-	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
-}
-
 public abstract interface class io/heapy/reflekt/platform/PlatformFallback {
 	public abstract fun accessible (Lkotlin/reflect/KCallable;)Z
 	public abstract fun annotations (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
@@ -272,12 +269,9 @@ public final class io/heapy/reflekt/resolution/AccessKt {
 	public static final fun setIndexedAccessible (Lkotlin/reflect/KCallable;Z)V
 }
 
-public final class io/heapy/reflekt/resolution/CallableHandlesKt {
+public final class io/heapy/reflekt/resolution/CallableResolverKt {
 	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
 	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
-}
-
-public final class io/heapy/reflekt/resolution/CallableResolverKt {
 	public static final fun invoker (Lkotlin/reflect/KCallable;)Lio/heapy/reflekt/invocation/IndexedInvoker;
 }
 

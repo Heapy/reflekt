@@ -1,4 +1,5 @@
 public final class io/heapy/reflekt/runtime/CallableAdaptersKt {
+	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun indexedCallSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun indexedCallSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun indexedExtensionReceiverParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
@@ -18,19 +19,12 @@ public final class io/heapy/reflekt/runtime/ClassOperationsKt {
 	public static final fun indexedCreateType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;
 	public static synthetic fun indexedCreateType$default (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;ILjava/lang/Object;)Lkotlin/reflect/KType;
 	public static final fun indexedIsSubclassOf (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
+	public static final fun indexedIsSubtypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 	public static final fun indexedIsSuperclassOf (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
+	public static final fun indexedIsSupertypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 	public static final fun indexedMemberTarget (Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;
 	public static final fun indexedSafeCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun indexedSingleConstructor (Lkotlin/reflect/KClass;)Lkotlin/reflect/KFunction;
 	public static final fun indexedSingleMember (Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;
-}
-
-public final class io/heapy/reflekt/runtime/DefaultArgumentsKt {
-	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class io/heapy/reflekt/runtime/TypeRelationsKt {
-	public static final fun indexedIsSubtypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
-	public static final fun indexedIsSupertypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 }
 

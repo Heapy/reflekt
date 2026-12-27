@@ -7,9 +7,6 @@ import io.heapy.reflekt.invocation.GeneratedFunction
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
-internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
-    MetadataBuilder().apply(initialize).build()
-
 /** The generated provider owns this builder only while registering one metadata table. */
 public class MetadataBuilder internal constructor() {
     private var finished = false

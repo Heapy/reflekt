@@ -2,6 +2,7 @@ package io.heapy.reflekt.index
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.platform.PlatformFallback
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
@@ -56,3 +57,11 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
 /** File facades belong to their defining loader even when the thread has a different context loader. */
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
     Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
+
+public fun fallback(type: KClassifier): PlatformFallback =
+    (type as? ClassBasedDeclarationContainer)?.let { Registry.of(it.jClass).fallback } ?: fallback
+
+public val fallback: PlatformFallback
+    get() = Registry.context().fallback ?: throw UnsupportedOperationException(
+        "No Reflekt metadata for this operation. Index the declaration or enable reflekt { fallback.set(true) }.",
+    )

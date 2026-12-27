@@ -55,3 +55,11 @@ private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, r
 }
 
 public fun KCallable<*>.invoker(): IndexedInvoker? = this as? IndexedInvoker ?: lookup() as? IndexedInvoker
+
+@Suppress("UNCHECKED_CAST")
+public fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =
+    reference.lookup() as? KFunction<T> ?: reference
+
+@Suppress("UNCHECKED_CAST")
+public fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
+    reference.lookup() as? KCallable<T> ?: reference

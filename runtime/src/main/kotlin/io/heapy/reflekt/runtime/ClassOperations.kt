@@ -1,14 +1,15 @@
 package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.projectType
+import io.heapy.reflekt.types.resolveSubtype
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
@@ -98,3 +99,8 @@ public fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
     if (!type.isInstance(value)) throw TypeCastException("Value cannot be cast to ${type.qualifiedName}")
     return value as T
 }
+
+public fun indexedIsSupertypeOf(type: KType, other: KType): Boolean = indexedIsSubtypeOf(other, type)
+
+public fun indexedIsSubtypeOf(type: KType, other: KType): Boolean =
+    resolveSubtype(type, other) ?: fallback.isSubtype(type, other)

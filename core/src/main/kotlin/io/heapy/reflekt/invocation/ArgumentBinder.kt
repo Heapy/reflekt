@@ -130,3 +130,6 @@ private fun KParameter.validate(value: Any?, defaults: Boolean) {
         else -> throw IllegalArgumentException()
     }
 }
+
+/** Whether an explicit override inherited this parameter's default from a base declaration. */
+public fun KParameter.hasOverrideDefault(): Boolean = this is ParameterMetadata && overrideDefault
