@@ -62,7 +62,8 @@ internal class Registry private constructor(val loader: ClassLoader) {
             }
             waiting[current] = target
             try {
-                finished.await()
+                // Metadata lookup has no cancellation contract. Preserve the caller's interruption status.
+                finished.awaitUninterruptibly()
             } finally {
                 waiting.remove(current)
             }
