@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.ir.util.*
 internal class LiteralTarget(
     val type: IrClass, val origin: IndexOrigin, val rule: Rule,
     val constructor: IrConstructor?, val lite: Boolean, private val types: TypeAnalyzer,
+    val hidden: HiddenFacts,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
     val needsMembers get() = query?.emittedByMembers == true || constructor != null
@@ -28,6 +29,7 @@ internal class LiteralTarget(
             else -> false
         }
         if (operation.modifier != 0) return true
+        if (hidden.blocks(operation)) return false
         operation.selection?.let { return type.coversMembers(it) }
         return when (operation) {
             ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
@@ -54,6 +56,7 @@ internal class LiteralAnalyzer(
     ): LiteralTarget? {
         val type = recognizer.literalClass(call, operation, lite) ?: return null
         val rule = operation.rule
+        val hidden = context.hiddenFacts(type)
         val constructor = when {
             type.typeParameters.isNotEmpty() || type.modifierBits() and CLASS_CONCRETE == 0 -> null
             rule == Rule.Intrinsic.CONSTRUCTOR -> factory(type, call)
@@ -62,7 +65,7 @@ internal class LiteralAnalyzer(
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
-        return LiteralTarget(type, index.origin(type, file), rule, constructor, lite != null, types)
+        return LiteralTarget(type, index.origin(type, file), rule, constructor, lite != null, types, hidden)
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {

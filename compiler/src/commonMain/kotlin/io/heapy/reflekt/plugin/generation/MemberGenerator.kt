@@ -25,6 +25,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
     private val hierarchy = TypeAnalyzer(plugin)
     private val listOf = symbols.listOf
     private val typeOf = symbols.typeOf
+    val parents = ParentGenerator(plugin, symbols, hierarchy)
     private val checkedCast by lazy { symbols.helper("checkedCast") }
     private val failure by lazy { symbols.helper("invocationFailure") }
     private val provider by lazy { symbols.runtime("ReflektIndex").symbol }
@@ -50,10 +51,11 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         when (operation) {
             ClassOperation.STAR_PROJECTED_TYPE -> token(owner.symbol.starProjectedType)
             ClassOperation.TYPE_PARAMETERS -> if (owner.typeParameters.isEmpty()) collection(call, emptyList()) else null
-            ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES -> superTypes(owner, call, operation, genericToken)
+            ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES,
+            ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES ->
+                parents.lower(this, parent, owner, operation, genericToken)
             ClassOperation.ANNOTATIONS -> if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) null
                 else annotations(this, parent, owner)
-            ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES,
             ClassOperation.NESTED_CLASSES, ClassOperation.SEALED_SUBCLASSES -> {
                 val classes = hierarchy.relatedClasses(owner, operation) ?: return null
                 collection(call, classes.map { reference(it) })
@@ -67,14 +69,6 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         plugin.irBuiltIns.kClassClass.typeWith(type.symbol.starProjectedType), type.symbol, type.symbol.starProjectedType)
 
     private fun IrBuilderWithScope.token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
-
-    private fun IrBuilderWithScope.superTypes(
-        owner: IrClass, call: IrCall?, operation: ClassOperation, generic: ((IrType) -> IrExpression?)?,
-    ): IrExpression? {
-        if (owner.isInner || (owner.typeParameters.isNotEmpty() && generic == null)) return null
-        val types = hierarchy.supertypes(owner, operation) ?: return null
-        return collection(call, types.map { if (generic == null) token(it) else generic(it) ?: return null })
-    }
 
     private fun IrBuilderWithScope.companion(owner: IrClass, call: IrCall?, operation: ClassOperation): IrExpression? {
         val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }

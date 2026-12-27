@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/query-history-$version
@@ -41,11 +41,14 @@ assert_recompiled() {
     local report=${reports[${#reports[@]}-1]} changed
     [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
     changed=$(sed -n 's|^ *history/src/main/kotlin/\([^ ]*\) <-.*|\1|p' "$report" | sort -u)
-    if [[ "$changed" != "$1.kt" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
-        echo "Expected only $1.kt to recompile. See $report" >&2
+    if [[ "$changed" != "$(printf '%s.kt\n' "$@" | sort -u)" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
+        echo "Expected only $* to recompile. See $report" >&2
         grep -E ' <-|incremental compilation' "$report" >&2 || true
         exit 1
     fi
+}
+bytecode() {
+    javap -p -c "$folder/history/build/classes/kotlin/main/query/QueryKt.class" > "$folder/$1.bytecode"
 }
 change() {
     echo "package api; class Changing(val name: String) { $1 }" > "$src/Changing.kt"
@@ -66,6 +69,28 @@ check_edit() {
     compile "$tag-edited" "$@"
     assert_recompiled Query
     diff -u "$folder/$tag-initial.txt" "$folder/$tag-edited.txt"
+}
+strict_edit() {
+    local tag=$1 visibility=$2 state
+    echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
+    query 'Model::class.members.size'
+    compile "$tag-base" :history:clean -Pmode=STRICT
+    echo "package api; class Model(val n: Int) { $visibility inline fun <reified T> matches(x: Any) = x is T }" > "$src/Model.kt"
+    local -a accepted=() extra
+    for state in changed clean; do
+        extra=()
+        if [[ $state == clean ]]; then extra+=(:history:clean); fi
+        if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain \
+            -Pmode=STRICT "${extra[@]}" :history:compileKotlin >"$folder/$tag-$state.log" 2>&1; then
+            accepted+=("$state")
+        else
+            grep -E 'Query.kt.*Reflekt STRICT: members .indexed operation' "$folder/$tag-$state.log"
+        fi
+    done
+    if (( ${#accepted[@]} )); then echo "STRICT accepted $visibility reified after ${accepted[*]}" >&2; exit 1; fi
+    echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
+    compile "$tag-restored" -Pmode=STRICT
+    diff -u "$folder/$tag-base.txt" "$folder/$tag-restored.txt"
 }
 change ''
 echo 'package api; class Catalog { class Entry }' > "$src/Catalog.kt"
@@ -153,22 +178,116 @@ KOTLIN
         diff -u "$folder/proof-edited.txt" "$folder/proof-index.txt"
         ;;&
     invalidated|all)
+        strict_edit strict-public public
+        ;;&
+    strict-private|all)
+        strict_edit strict-private private
+        ;;&
+    report|all)
         echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
         query 'Model::class.members.size'
-        compile safe :history:clean -Pmode=STRICT
-        echo 'package api; class Model(val n: Int) { inline fun <reified T> matches(x: Any) = x is T }' > "$src/Model.kt"
-        for state in changed clean; do
-            extra=()
-            if [[ $state == clean ]]; then extra+=(:history:clean); fi
-            if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain \
-                -Pmode=STRICT "${extra[@]}" :history:compileKotlin >"$folder/$state.log" 2>&1; then
-                echo "STRICT accepted incomplete metadata after $state" >&2
-                exit 1
-            fi
-            grep -E 'Query.kt.*Reflekt STRICT: members .indexed operation' "$folder/$state.log"
+        compile report-before :history:clean -Pmode=REPORT -Pfull=true --info
+        echo 'package api; class Model(val n: Int) { private inline fun <reified T> test(x: Any) = x is T }' > "$src/Model.kt"
+        compile report-private -Pmode=REPORT -Pfull=true --info
+        assert_recompiled Model Query
+        check_edit report -Pmode=REPORT -Pfull=true --info
+        diff -u "$folder/report-private.txt" "$folder/report-initial.txt"
+        for phase in report-private report-initial report-edited; do
+            grep -E 'Query.kt.*Reflekt REPORT: members .indexed operation' "$folder/$phase.log"
         done
+        ;;&
+    private-excluded|all)
+        echo 'package api; class Excluded(val value: Int = 7)' > "$src/Model.kt"
+        query 'Excluded::class.memberProperties.map { it.name }.sorted()'
+        compile excluded-before :history:clean -Pfull=true
+        grep -Fxq 'state [value]' "$folder/excluded-before.txt"
+        echo 'package api; class Excluded(val value: Int = 7) { private val secret = 1 }' > "$src/Model.kt"
+        compile excluded-secret -Pfull=true
+        assert_recompiled Model Query
+        bytecode excluded-secret
+        compile excluded-secret-clean :history:clean -Pfull=true
+        bytecode excluded-secret-clean
+        grep -Fxq 'state [secret, value]' "$folder/excluded-secret-clean.txt"
+        diff -u "$folder/excluded-secret-clean.txt" "$folder/excluded-secret.txt"
+        diff -u "$folder/excluded-secret-clean.bytecode" "$folder/excluded-secret.bytecode"
+        echo '// Only the query changes' >> "$src/Query.kt"
+        compile excluded-query -Pfull=true
+        assert_recompiled Query
+        diff -u "$folder/excluded-secret-clean.txt" "$folder/excluded-query.txt"
+        cp "$folder/history/build/classes/kotlin/main/api/Excluded.class" "$folder/secret.class"
+        echo '// No ABI or reflection change' >> "$src/Model.kt"
+        compile excluded-comment -Pfull=true
+        assert_recompiled Model
+        cmp "$folder/history/build/classes/kotlin/main/api/Excluded.class" "$folder/secret.class"
+        echo 'package api; class Excluded(val value: Int = 7) { private val secret = 2 }' > "$src/Model.kt"
+        compile excluded-body -Pfull=true
+        assert_recompiled Model
+        diff -u "$folder/excluded-secret-clean.txt" "$folder/excluded-body.txt"
+        echo 'package api; class Excluded(val value: Int = 7)' > "$src/Model.kt"
+        compile excluded-restored -Pfull=true
+        assert_recompiled Model Query
+        diff -u "$folder/excluded-before.txt" "$folder/excluded-restored.txt"
+        ;;&
+    metadata|all)
+        annotated() {
+            echo "package api; annotation class Tag(val text: String); @Tag(\"$1\") class Excluded { $2 class Entry }" > "$src/Model.kt"
+        }
+        annotated before ''
+        query 'listOf(Excluded::class.annotations.filterIsInstance<Tag>().single().text, Excluded::class.nestedClasses.map { it.simpleName })'
+        compile metadata-before :history:clean -Pfull=true
+        grep -Fxq 'state [before, [Entry]]' "$folder/metadata-before.txt"
+        annotated after ''
+        compile metadata-argument -Pfull=true
+        compile metadata-argument-clean :history:clean -Pfull=true
+        grep -Fxq 'state [after, [Entry]]' "$folder/metadata-argument-clean.txt"
+        diff -u "$folder/metadata-argument-clean.txt" "$folder/metadata-argument.txt"
+        annotated after private
+        compile metadata-private -Pfull=true
+        bytecode metadata-private
+        compile metadata-private-clean :history:clean -Pfull=true
+        bytecode metadata-private-clean
+        diff -u "$folder/metadata-private-clean.txt" "$folder/metadata-private.txt"
+        diff -u "$folder/metadata-private-clean.bytecode" "$folder/metadata-private.bytecode"
+        ;;&
+    named|all)
+        echo 'package api; class Excluded(val value: Int) { private fun other() = 0 }' > "$src/Model.kt"
+        query 'try { Excluded::class.members.single { it.name == "value" }.name } catch (_: IllegalArgumentException) { "duplicates" }'
+        check_edit named-before
+        grep -Fxq 'state value' "$folder/named-before-edited.txt"
+        compile named-index :history:clean -Pfull=true
+        echo 'package api; class Excluded(val value: Int) { private fun value() = 0 }' > "$src/Model.kt"
+        compile named-overload -Pfull=true
+        assert_recompiled Model Query
+        check_edit named-after -Pfull=true
+        grep -Fxq 'state duplicates' "$folder/named-after-initial.txt"
+        diff -u "$folder/named-after-initial.txt" "$folder/named-overload.txt"
+        ;;&
+    retry|all)
+        echo 'package api; class Excluded { suspend fun load() = 1 }' > "$src/Model.kt"
+        query 'try { Excluded::class.memberFunctions.map { it.name }.sorted() } catch (_: UnsupportedOperationException) { "unavailable" }'
+        compile retry-before :history:clean
+        grep -Fxq 'state unavailable' "$folder/retry-before.txt"
+        echo 'package api; class Excluded' > "$src/Model.kt"
+        compile retry-changed
+        assert_recompiled Model Query
+        bytecode retry-changed
+        compile retry-clean :history:clean
+        bytecode retry-clean
+        grep -Fxq 'state [equals, hashCode, toString]' "$folder/retry-clean.txt"
+        diff -u "$folder/retry-clean.txt" "$folder/retry-changed.txt"
+        diff -u "$folder/retry-clean.bytecode" "$folder/retry-changed.bytecode"
+        ;;&
+    fusion|all)
         echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
-        compile recovered -Pmode=STRICT
-        diff -u "$folder/safe.txt" "$folder/recovered.txt"
+        query 'Model::class.members.single { it.name == "n" }.name'
+        check_edit fused
+        grep -Fxq 'state n' "$folder/fused-edited.txt"
+        bytecode fused
+        grep -q 'indexedSingleMember:' "$folder/fused.bytecode"
+        if grep -q 'iterator:' "$folder/fused.bytecode"; then exit 1; fi
+        compile unfused -PdisabledOptimizations=MEMBER_LOOKUP_FUSION
+        diff -u "$folder/fused-edited.txt" "$folder/unfused.txt"
+        bytecode unfused
+        grep -q 'iterator:' "$folder/unfused.bytecode"
         ;;
 esac

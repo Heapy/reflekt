@@ -21,6 +21,7 @@ internal sealed interface Specialization {
     data object CAST : Specialization
     data object SAFE_CAST : Specialization
     data object SINGLETON : Specialization
+    data object LIVE_PARENTS : Specialization
 }
 
 /** Choose a shorter path only when its facts survive dependency and incremental edits. */
@@ -32,10 +33,15 @@ internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specializati
     if (Optimization.CONSTANT_FOLDING !in skip) foldConstant()?.let { return it }
     if (lite) return null
     if (type.isFromJava() && rule is Rule.ClassQuery && query != ClassOperation.CREATE_INSTANCE) return null
-    if (query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip) return Specialization.MEMBERS
+    if (query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip) {
+        return if (query.transitive) Specialization.LIVE_PARENTS else Specialization.MEMBERS
+    }
     if (Optimization.DIRECT_INVOCATION in skip && !type.isFromJava()) return null
     return invocation()
 }
+
+private val ClassOperation.transitive: Boolean
+    get() = this == ClassOperation.ALL_SUPERCLASSES || this == ClassOperation.ALL_SUPERTYPES
 
 private fun LiteralTarget.stable(): Boolean {
     val operation = query ?: return true
@@ -44,7 +50,7 @@ private fun LiteralTarget.stable(): Boolean {
         // Private members and nested visibility are invisible to Kotlin ABI tracking.
         IndexOrigin.MODULE -> !operation.emittedByMembers
         // A local class can inherit from a replaceable dependency.
-        IndexOrigin.FILE -> operation != ClassOperation.ALL_SUPERCLASSES && operation != ClassOperation.ALL_SUPERTYPES
+        IndexOrigin.FILE -> !operation.transitive
         IndexOrigin.UNINDEXED -> true
     }
 }

@@ -101,10 +101,11 @@ internal class ReflectionLowering(
         val decision = resolve(lookup.operation, classReceiver = true, target)
         if (decision.resolution !is Resolution.Indexed) return null
         if (lookup.receiver is IrClassReference && !lookup.lite) {
-            val plan = target?.specialize(disabled) ?: return null
-            val result = literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
-                singleName = lookup.name ?: "<init>") ?: return null
-            return emit(lookup.access, result)
+            target?.specialize(disabled)?.let { plan ->
+                val result = literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
+                    singleName = lookup.name ?: "<init>") ?: return null
+                return emit(lookup.access, result)
+            }
         }
         val receiver = lookup.receiver.transform(this, null)
         coverage.record(currentFile, lookup.access, decision)

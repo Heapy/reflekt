@@ -36,6 +36,13 @@ internal fun substitute(projection: KTypeProjection, arguments: Map<KTypeParamet
     return KTypeProjection(projection.variance, projectType(classifier, nested, type.isMarkedNullable))
 }
 
+/** Generated literal queries supply the direct edges of a class excluded from the runtime index. */
+public fun linkedSupertypes(direct: List<KType>, compiled: List<KType>): List<KType> =
+    expandParents(direct, compiled) ?: compiled
+
+public fun linkedSuperclasses(direct: List<KType>, compiled: List<KType>): List<KClass<*>> =
+    linkedSupertypes(direct, compiled).map { it.classifier as KClass<*> }
+
 /** Follow installed direct edges in declaration order. Compiled closures only fill branches without metadata. */
 internal fun expandParents(direct: List<KType>?, compiled: List<KType>?): List<KType>? {
     if (direct == null || direct.singleOrNull()?.classifier == Any::class) return direct ?: compiled

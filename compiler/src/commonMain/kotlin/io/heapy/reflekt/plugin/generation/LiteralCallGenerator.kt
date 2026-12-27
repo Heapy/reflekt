@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
+import io.heapy.reflekt.plugin.analysis.ancestry
 import io.heapy.reflekt.plugin.optimization.Specialization
 import io.heapy.reflekt.plugin.optimization.Specialization.*
 import io.heapy.reflekt.plugin.resolution.*
@@ -33,10 +34,20 @@ internal class LiteralCallGenerator(
         val builder = DeclarationIrBuilder(context, scope, call.startOffset, call.endOffset)
         val type = target.type
         val symbol = type.symbol
+        // Removing the member that prevented specialization must invalidate this call too.
+        lookups.record(type, file, target.needsMembers)
         val result = with(builder) {
             when (plan) {
                 is Constant -> emitConstant(call, plan)
-                MEMBERS -> members.lower(this, parent, type, call, requireNotNull(target.query), singleName = singleName)
+                MEMBERS -> {
+                    val query = requireNotNull(target.query)
+                    if (target.hidden.blocks(query, singleName)) return null
+                    members.lower(this, parent, type, call, query, singleName = singleName)
+                }
+                LIVE_PARENTS -> {
+                    this@LiteralCallGenerator.context.ancestry(type, file)
+                    members.parents.live(this, parent, type, requireNotNull(target.query))
+                }
                 CONSTRUCT -> invocationBoundary(
                     parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
                 )
@@ -48,7 +59,6 @@ internal class LiteralCallGenerator(
                 SINGLETON -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
             }
         } ?: return null
-        lookups.record(type, file, target.needsMembers)
         val route = if (plan is Constant) Resolution.Constant else Resolution.Direct
         return Replacement(result, decision.copy(resolution = route))
     }

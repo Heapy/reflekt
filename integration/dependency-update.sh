@@ -22,6 +22,10 @@ import kotlin.reflect.full.memberProperties
 import shared.*
 
 class Child : Parent()
+internal class HiddenChild : Parent()
+internal class HiddenGeneric<T> : Parent()
+class PublicAcross : Swapped(), wide.Loose
+internal class HiddenAcross : Swapped(), wide.Loose
 class DiamondChild : Branch<String>()
 class SplitChild : ChangingParent(), ChosenSide
 
@@ -72,6 +76,17 @@ fun main(args: Array<String>) {
     check(io.heapy.reflekt.runtime.indexedValueParameters(dense.first()).map { it.annotations.size } == listOf(96, 96))
     println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
+    check(HiddenGeneric::class.allSuperclasses.toSet() == Child::class.allSuperclasses.toSet())
+    check(Dependency::class.members.single { it.name == "first" }.name == "first")
+    val replaced = PublicAcross::class.allSuperclasses.map { it.simpleName }.sortedBy { it }
+    check(HiddenAcross::class.allSuperclasses.map { it.simpleName }.sortedBy { it } == replaced)
+    check(HiddenAcross::class.allSupertypes.map { (it.classifier as KClass<*>).simpleName }.sortedBy { it } == replaced)
+    println("replaced=$replaced")
+    println("hidden=" + listOf(
+        HiddenChild::class.allSuperclasses.map { it.simpleName }.sortedBy { it },
+        HiddenChild::class.allSupertypes.map { (it.classifier as KClass<*>).simpleName }.sortedBy { it },
+        HiddenChild::class.allSupertypes.first { it.classifier == Trait::class }.arguments.single().type?.classifier == String::class,
+    ))
     println("literal=" + listOf(
         Child::class.allSuperclasses.map { it.simpleName }.sortedBy { it },
         Child::class.allSupertypes.map { (it.classifier as KClass<*>).simpleName }.sortedBy { it },
@@ -94,7 +109,7 @@ import sys
 
 declarations = Path(sys.argv[1]) / "foreign/src/main/kotlin/Markers.kt"
 markers = [f"Marker{i}" for i in range(96)]
-declarations.write_text("package wide\nannotation class Route\n" +
+declarations.write_text("package wide\ninterface Stable\ninterface Loose : Stable\nannotation class Route\n" +
                         "".join(f"annotation class {name}\n" for name in markers[:-1]) +
                         f"@Route annotation class {markers[-1]}\n")
 with Path(sys.argv[2]).open("a") as source:
@@ -126,6 +141,8 @@ interface Side<T> : Trait<T>
 typealias ChosenSide = Side<Int>
 open class ChangingParent : Trait<Int>
 open class Parent : Trait<Int>
+interface BeforeLayer
+open class Swapped : BeforeLayer
 class Candidate
 annotation class Enabled
 @Enabled annotation class First
@@ -134,6 +151,10 @@ KOTLIN
 python3 integration/metadata_width.py "$folder"
 build :app:installDist :width:run
 grep -Fx "Large metadata OK" "$folder/abi.log"
+javap -p -c "$folder/app/build/classes/kotlin/main/frozen/FrozenKt.class" > "$folder/frozen.bytecode"
+grep -q 'linkedSuperclasses:' "$folder/frozen.bytecode"
+grep -q 'linkedSupertypes:' "$folder/frozen.bytecode"
+grep -q 'indexedSingleMember:' "$folder/frozen.bytecode"
 installed="$folder/app/build/install/app"
 cp "$installed/lib/lib.jar" "$folder/before.jar"
 # The frozen class file keeps the old alias expansion. A changed parent can add another projection.
@@ -145,6 +166,8 @@ check_split '[[Int], 1, true, false, false]'
 "$installed/bin/app" > "$folder/before.txt"
 grep -Fx 'diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], List, true, true, true, false, true]' "$folder/before.txt"
 grep -Fx 'transitive=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
+grep -Fx 'hidden=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
+grep -Fx 'replaced=[Any, BeforeLayer, Loose, Stable, Swapped]' "$folder/before.txt"
 grep -Fx 'literal=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
 grep -Fx 'fields=[first]' "$folder/before.txt"
 grep -Fx 'children=[]' "$folder/before.txt"
@@ -166,6 +189,8 @@ interface Side<T> : Trait<T>
 typealias ChosenSide = Side<String>
 open class ChangingParent : Trait<String>
 open class Parent : Trait<String>, Marker
+interface AfterLayer
+open class Swapped : AfterLayer
 object Candidate
 annotation class Enabled
 annotation class First
@@ -179,6 +204,8 @@ check_split '[[Int, String], 2, true, true, false]'
 cat > "$folder/expected.txt" <<'EXPECTED'
 diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], Set, true, true, false, true, true]
 transitive=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
+replaced=[AfterLayer, Any, Loose, Stable, Swapped]
+hidden=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 literal=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 fields=[extra, first]
 children=[Child, Parent]

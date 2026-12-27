@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
@@ -10,14 +11,17 @@ internal data class FileIndex(
 )
 
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
-internal class FileAnalyzer(private val scope: IndexScope) {
+internal class FileAnalyzer(private val scope: IndexScope, private val facts: IncrementalFacts) {
     fun analyze(file: IrFile): FileIndex? {
         val classes = mutableListOf<IrClass>()
-        fun collect(container: IrDeclarationContainer) {
+        fun collect(container: IrDeclarationContainer, accessible: Boolean = true) {
             for (type in container.declarations.filterIsInstance<IrClass>()) {
-                if (!scope.visible(type)) continue
-                if (scope.included(type)) classes += type
-                collect(type)
+                if (type.visibility == DescriptorVisibilities.PRIVATE || type.kind == ClassKind.ENUM_ENTRY) continue
+                val visible = accessible && scope.visible(type)
+                val indexed = visible && scope.included(type)
+                facts.publish(type, indexed)
+                if (indexed) classes += type
+                collect(type, visible)
             }
         }
         collect(file)
