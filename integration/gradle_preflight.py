@@ -4,20 +4,41 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 
 
 def throttled_classpath(problem):
-    # The Plugin Portal redirects buildscript dependencies to Maven Central.
-    return re.fullmatch(
-        r"A problem occurred configuring (?:root )?project '[^'\n]+'\.\n"
-        r"> Could not resolve all artifacts for configuration 'classpath'\.\n"
-        r"   > Could not download [^\n]+\n"
-        r"      > Could not get resource 'https://(?:plugins\.gradle\.org/m2|repo\.maven\.apache\.org/maven2)/([\w./+-]+)'\.\n"
-        r"         > Could not (?:GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/\1'\.\n"
-        r"            > Received status code 429 from server: Too Many Requests",
-        problem,
-    ) is not None
+    # Gradle reports an unresolved POM with its dependency chain, a JAR as a direct download.
+    lines = problem.splitlines()
+    if len(lines) not in (6, 9) or lines[1] != "> Could not resolve all artifacts for configuration 'classpath'.":
+        return False
+    project = re.fullmatch(r"A problem occurred configuring ((?:root )?project '[^']+')\.", lines[0])
+    if not project:
+        return False
+    indent = "      "
+    pom = None
+    if len(lines) == 9:
+        module = re.fullmatch(r"   > Could not resolve ([\w.-]+):([\w.+-]+):([\w.+-]+)\.", lines[2])
+        chain = re.escape(f"         buildscript of {project[1]}") + r"(?: > [\w.+-]+:[\w.+-]+:[\w.+-]+(?::[\w.+-]+)?)+"
+        if (not module or lines[3] != "     Required by:" or not re.fullmatch(chain, lines[4])
+                or lines[5] != "   " + lines[2]):
+            return False
+        group, name, version = module.groups()
+        pom = f"{group.replace('.', '/')}/{name}/{version}/{name}-{version}.pom"
+        indent += "   "
+    elif not re.fullmatch(r"   > Could not download .+", lines[2]):
+        return False
+
+    # Accept a Plugin Portal redirect only when it resolves the same resource on Maven Central.
+    resource, request, status = lines[-3:]
+    path = re.fullmatch(indent + r"> Could not get resource 'https://(?:plugins\.gradle\.org/m2|repo\.maven\.apache\.org/maven2)/([\w./+-]+)'\.",
+                        resource)
+    if not path or (pom and path[1] != pom):
+        return False
+    url = f"https://repo.maven.apache.org/maven2/{path[1]}"
+    return (request in (f"{indent}   > Could not GET '{url}'.", f"{indent}   > Could not HEAD '{url}'.")
+            and status == indent + "      > Received status code 429 from server: Too Many Requests")
 
 
 def wrapper(project):
@@ -41,8 +62,35 @@ def help_only(gradle, project, retryable, *, waits):
         time.sleep(delay)
 
 
+def consumer_help(gradle, project, properties):
+    def outputs():
+        # KGP may log a failed build service even when Gradle exits successfully.
+        patterns = (".gradle", ".kotlin", "build", ".gradle/kotlin/errors/*.log",
+                    ".kotlin/errors/*.log", "build/reports/kotlin-build/*.txt")
+        return {file for pattern in patterns for file in project.glob(pattern)}
+
+    before = outputs()
+    # Even help emits a Kotlin build report. Keep it and task history out of the clean build.
+    with tempfile.TemporaryDirectory(prefix="reflekt-preflight-") as cache:
+        command = [*gradle, "--no-build-cache", "--project-cache-dir", cache,
+                   *(f"-P{value}" for value in properties),
+                   f"-Pkotlin.build.report.file.output_dir={Path(cache) / 'reports'}"]
+        help_only(command, project, throttled_classpath, waits=(30, 90))
+    changed = outputs() - before
+    if changed:
+        raise RuntimeError(f"Gradle help left consumer state: {sorted(map(str, changed))}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    folder = parser.parse_args().checkout.resolve()
-    help_only([wrapper(folder)], folder, throttled_classpath, waits=(30, 90))
+    parser.add_argument("-p", dest="consumer", type=Path)
+    parser.add_argument("-P", dest="properties", action="append", default=[])
+    args = parser.parse_args()
+    folder = args.checkout.resolve()
+    if args.consumer:
+        consumer_help([wrapper(folder)], args.consumer.resolve(), args.properties)
+    elif args.properties:
+        parser.error("-P requires a consumer project (-p)")
+    else:
+        help_only([wrapper(folder)], folder, throttled_classpath, waits=(30, 90))

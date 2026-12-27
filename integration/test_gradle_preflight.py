@@ -1,13 +1,16 @@
 """A broken consumer or malformed Gradle script must never be treated as a transfer failure."""
 from contextlib import redirect_stdout
 import io
+import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-from gradle_preflight import help_only, throttled_classpath
+from gradle_preflight import consumer_help, help_only, throttled_classpath
 
 
 def failed(details):
@@ -41,6 +44,90 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
                 self.assertNotIn("reflektVersion", call)
                 self.assertNotIn("publishAllPublications", call)
             return outcome, calls
+
+    def test_zero_exit_with_new_kotlin_errors_or_reports_stops_before_the_clean_build(self):
+        for path in (".kotlin/errors/fus.log", ".gradle/kotlin/errors/fus.log", "build/reports/kotlin-build/help.txt"):
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                (root / path).parent.mkdir(parents=True)
+                script = f"from pathlib import Path; Path({path!r}).write_text('unexpected')"
+                with self.assertRaisesRegex(RuntimeError, "Gradle help"):
+                    consumer_help([sys.executable, "-c", script], root, ["compiler=2.4.21"])
+                self.assertEqual((root / path).read_text(), "unexpected")
+
+    def test_redirected_pom_requires_one_matching_chain(self):
+        module = "org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21"
+        path = "org/jetbrains/kotlin/kotlin-metadata-jvm/2.4.21/kotlin-metadata-jvm-2.4.21.pom"
+        buildscript = ("buildscript of root project 'reflekt-consumer' > "
+                       "io.heapy.reflekt:io.heapy.reflekt.gradle.plugin:2.0.0-SNAPSHOT:20261227.083738-1 > "
+                       "io.heapy.reflekt:reflekt-gradle-plugin:2.0.0-SNAPSHOT:20261227.083738-1")
+        transfer = failed(f"""A problem occurred configuring root project 'reflekt-consumer'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not resolve {module}.
+     Required by:
+         {buildscript}
+      > Could not resolve {module}.
+         > Could not get resource 'https://plugins.gradle.org/m2/{path}'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/{path}'.
+               > Received status code 429 from server: Too Many Requests""")
+        status, calls = self.attempts(transfer, throttled_classpath)
+        self.assertEqual((0, 2), (status, len(calls)))
+        self.assertEqual(calls[0], calls[1])
+        for failure in (transfer.replace("429", "500"), transfer.replace("classpath", "runtimeClasspath"),
+                        transfer.replace(".pom", ".jar"), transfer.replace(module, module + "-other", 1),
+                        transfer.replace(path, path.replace("2.4.21", "2.5.0")),
+                        transfer.replace(path, path + ".sha256", 1),
+                        transfer.replace("plugins.gradle.org", "example.org"),
+                        transfer.replace("repo.maven.apache.org", "other.invalid"),
+                        transfer.replace("reflekt-consumer", "other", 1),
+                        transfer.replace(buildscript, "compilation failed"),
+                        transfer.replace(buildscript, buildscript + "\n         " + buildscript),
+                        "> Task :app:compileKotlin\n" + transfer, "e: bad source\n" + transfer, transfer + transfer):
+            with self.subTest(failure=failure[:75]):
+                status, calls = self.attempts(failure, throttled_classpath)
+                self.assertEqual((24, 1), (status, len(calls)))
+
+    def test_consumer_scripts_never_retry_the_real_task(self):
+        source = Path(__file__).resolve().parent
+        for script, action, required in (("closed.sh", "android", ":app:closedClasspath"),
+                                         ("check.sh", "2.4.21", ":minimal:run")):
+            with self.subTest(script=script), tempfile.TemporaryDirectory(prefix="sample project ") as folder:
+                root = Path(folder)
+                (root / "integration").mkdir()
+                for name in (script, "sync_consumer.py", "gradle_preflight.py"):
+                    shutil.copy2(source / name, root / "integration" / name)
+                wrapper = root / "gradlew"
+                wrapper.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import json
+import sys
+root = Path(__file__).resolve().parent
+with (root / "calls").open("a") as out:
+    print(json.dumps(sys.argv[1:]), file=out)
+if sys.argv[-1] != "help":
+    sys.exit(24)
+""")
+                wrapper.chmod(0o755)
+                (root / "gradlew.bat").write_text('@python "%~dp0gradlew" %*\n')
+                result = subprocess.run(["bash", "integration/" + script, action], cwd=root,
+                                        env={**os.environ, "COMPILER": "2.4.21"}, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                attempts = [json.loads(line) for line in (root / "calls").read_text().splitlines()]
+                self.assertEqual(len(attempts), 2, attempts)
+                setup, real = attempts
+                self.assertEqual(setup[-1], "help")
+                self.assertNotIn(required, setup)
+                self.assertIn(required, real)
+                self.assertEqual((root / setup[setup.index("-p") + 1]).resolve(),
+                                 (root / real[real.index("-p") + 1]).resolve())
+                properties = [arg for arg in real if arg.startswith("-P")]
+                self.assertIn("-Pcompiler=2.4.21", properties)
+                cache = Path(setup[setup.index("--project-cache-dir") + 1])
+                self.assertEqual([arg for arg in setup if arg.startswith("-P")],
+                                 [*properties, f"-Pkotlin.build.report.file.output_dir={cache / 'reports'}"])
+                self.assertIn("--no-build-cache", setup)
+                self.assertIn("--no-configuration-cache", setup)
+                self.assertFalse(cache.exists(), cache)
 
     def test_publication_setup_retries_only_the_reported_classpath_transfer(self):
         path = "org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.7.3/kotlinx-coroutines-core-jvm-1.7.3.jar"

@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 compiler=${COMPILER:-2.5.0}
-./gradlew -p integration -Pcompiler="$compiler" -Pfallback=false -Pminimal=true :app:closedClasspath
+consumer=(-p integration -Pcompiler="$compiler" -Pfallback=false -Pminimal=true)
+python3 integration/gradle_preflight.py . "${consumer[@]}"
+./gradlew "${consumer[@]}" :app:closedClasspath
 root="$PWD/integration/app/build/closed"
 output="$PWD/build/closed"
 mkdir -p "$output"

@@ -15,7 +15,9 @@ run() {
 }
 payload=null
 expected=local,remote
-./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
+python3 integration/gradle_preflight.py . "${consumer[@]}"
+./gradlew "${consumer[@]}" --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Runtime without ClassValue OK" "$folder/output.log"
 grep -F "Loader isolation OK" "$folder/output.log"
 grep -F "Kotlin main OK" "$folder/output.log"
