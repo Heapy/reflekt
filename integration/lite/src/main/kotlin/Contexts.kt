@@ -25,6 +25,19 @@ fun compareLiteContexts() {
     check(member.javaClass.name.startsWith("io.heapy.reflekt.lite.") == System.getProperty("expectIndexed").toBoolean()) {
         member.javaClass.name
     }
+    if (System.getProperty("expectIndexed").toBoolean()) {
+        val noReads = object : AbstractMap<kotlinx.reflect.lite.KParameter, Any?>() {
+            override val entries: Set<Map.Entry<kotlinx.reflect.lite.KParameter, Any?>>
+                get() = error("A context can never be supplied to Lite by name")
+        }
+        for (name in listOf("greet", "greetExt", "anonymous")) {
+            val callable = members.getValue(name)
+            repeat(2) {
+                val failure = runCatching { callable.callBy(noReads) }.exceptionOrNull()
+                check(failure is IllegalArgumentException && failure.message == "Context arguments cannot be supplied by name in Lite")
+            }
+        }
+    }
     val inputs = member.parameters
     fun failure(action: () -> Any?) = runCatching(action).exceptionOrNull()?.javaClass?.simpleName
     println("lite context calls " + listOf(

@@ -38,6 +38,8 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
     // Neither the callable nor the projected types are safe publication monitors. Clients own both.
     private val publication = Any()
+    // The volatile parameter list publishes the matching invocation plan with its keys.
+    private var namedTarget: IndexedInvoker? = null
     @Volatile private var inputs: List<ParameterAdapter>? = null
     override val parameters: List<ParameterAdapter> get() = inputs ?: loadParameters()
 
@@ -50,7 +52,12 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
                 if (parameter.kind != KParameter.Kind.CONTEXT) add(ParameterAdapter(size, parameter))
             }
         }
-        return synchronized(publication) { inputs ?: view.also { inputs = it } }
+        return synchronized(publication) {
+            inputs ?: view.also {
+                if (target is IndexedInvoker && source.size == view.size) namedTarget = target
+                inputs = it
+            }
+        }
     }
 
     override val typeParameters get() = target.typeParameters.map(::TypeParameterAdapter)
@@ -72,8 +79,13 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override fun callBy(args: Map<LiteParameter, Any?>): R {
         require(!isSuspend) { "Use callSuspend for $name" }
         val keys = parameters
+        val invoker = namedTarget
+        if (invoker != null) return invoker.dispatchBy(args, keys, null, useOverrideDefaults = false) as R
+        return callExternal(args, keys)
+    }
+
+    private fun callExternal(args: Map<LiteParameter, Any?>, keys: List<ParameterAdapter>): R {
         require(keys.size == target.parameters.size) { "Context arguments cannot be supplied by name in Lite" }
-        if (target is IndexedInvoker) return target.dispatchBy(args, keys, null, useOverrideDefaults = false) as R
         return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
     }
     override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original
@@ -81,12 +93,11 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
 }
 
 internal open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*>? = null) : CallableAdapter<R>(source), LiteFunction<R> {
-    private val fn = target as KFunction<R>
+    private val fn get() = target as KFunction<R>
     override val isInline get() = fn.isInline
     override val isInfix get() = fn.isInfix
     override val isOperator get() = fn.isOperator
     override val isExternal get() = fn.isExternal
-    override val isSuspend get() = fn.isSuspend
 }
 
 internal abstract class PropertyBase(read: KProperty<*>) :
