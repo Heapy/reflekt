@@ -19,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "reflekt-mixed"
-include("plain", "multi")
+include("plain", "multi", "provider")

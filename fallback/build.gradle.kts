@@ -5,7 +5,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":reflekt-core"))
+    api(project(":reflekt-core"))
     compileOnly(kotlin("reflect"))
 }
 

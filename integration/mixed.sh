@@ -9,7 +9,7 @@ mkdir -p "$(dirname "$log")"
 build() {
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain "$@"
 }
-build clean :plain:run :multi:jvmJar :multi:jvmTest
+build clean :plain:run :multi:jvmJar :multi:jvmTest :provider:run
 jar=("$folder"/multi/build/libs/*.jar)
 service=META-INF/services/io.heapy.reflekt.ReflektIndex
 unzip -p "${jar[0]}" "$service" | grep -F 'ReflektDirectory_'
