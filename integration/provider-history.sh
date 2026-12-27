@@ -8,7 +8,7 @@ folder=build/provider-history-$version
 python3 integration/sync_consumer.py "$folder"
 src=$folder/routes/src/main/kotlin
 mkdir -p "$src"/{left,right,type}
-echo 'include("routes")' >> "$folder/settings.gradle.kts"
+echo 'include("routes", "directory-links")' >> "$folder/settings.gradle.kts"
 cat > "$folder/routes/build.gradle.kts" <<'GRADLE'
 plugins {
     kotlin("jvm")
@@ -43,6 +43,17 @@ package cases
 fun route(word: String) = "right" + word
 KOTLIN
 }
+assert_incremental() {
+    local module=$1 report
+    report=$(find "$folder/build/reports/kotlin-build" -newer "$folder/started" -name '*.txt')
+    awk -v header="Compilation log for task ':$module:compileKotlin':" '
+        /^Task / { active = 0 }
+        /^Compilation log for task / { active = $0 == header }
+        active && /Non-incremental compilation/ { rebuild = 1 }
+        active && /Incremental compilation completed/ { completed++ }
+        END { exit rebuild || completed != 1 }
+    ' "$report" || { echo "Expected an incremental compile of $module in $report" >&2; exit 1; }
+}
 check_routes() {
     local tag=$1 expected=$2 count=$3
     shift 3
@@ -53,22 +64,41 @@ check_routes() {
     find "$folder/routes/build/classes/kotlin/main/cases" -name 'ReflektIndex_*.class' |
         sed -nE 's|.*/(ReflektIndex_[a-f0-9]+.class)$|\1|p' | LC_ALL=C sort > "$folder/$tag.providers"
     test "$(wc -l < "$folder/$tag.providers")" -eq "$count"
-    if [[ $tag != clean* ]]; then
-        local report
-        report=$(find "$folder/build/reports/kotlin-build" -newer "$folder/started" -name '*.txt' | head -1)
-        grep -Fq 'Incremental compilation completed' "$report"
-    fi
+    test "$(wc -l < "$folder/routes/build/reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex")" -eq 1
+    if [[ $tag != clean* ]]; then assert_incremental routes; fi
 }
-check_routes clean-left '[left1] type=false' 2 :routes:clean
+link_tasks=(:directory-links:run :directory-links:withForeign)
+directory_output=$folder/directory-links/build/reflekt/main
+override=$folder/directory-links/src/main/kotlin/Override.kt
+directory_snapshot() {
+    local tag=$1
+    grep -Fx "directory links first OK" "$folder/$tag.log"
+    grep -Fx "directory links foreign.Base OK" "$folder/$tag.log"
+    grep -Fq 'Reflekt skipped links.Optional' "$folder/$tag.log"
+    (cd "$directory_output" && find . -type f -exec shasum -a 256 '{}' + | LC_ALL=C sort) \
+        > "$folder/$tag.directories"
+    test "$(wc -l < "$folder/$tag.directories")" -eq 3
+}
+check_routes clean-left '[left1] type=false' 2 :routes:clean :directory-links:clean "${link_tasks[@]}"
+directory_snapshot clean-left
 right RightRoutes
-check_routes added '[left1, righttwo] type=false' 3
-check_routes clean-both '[left1, righttwo] type=false' 3 :routes:clean
+mv "$override" "$folder/unlinked.kt"
+check_routes added '[left1, righttwo] type=false' 3 :directory-links:indexReflekt
+assert_incremental directory-links
+test "$(wc -l < "$directory_output/META-INF/services/io.heapy.reflekt.index.ReflektIndex")" -eq 1
+test "$(find "$directory_output" -name '*.class' | wc -l)" -eq 1
+mv "$folder/unlinked.kt" "$override"
+check_routes clean-both '[left1, righttwo] type=false' 3 :routes:clean "${link_tasks[@]}"
+assert_incremental directory-links
+directory_snapshot clean-both
+diff -u "$folder"/{clean-left,clean-both}.directories
 diff -u "$folder"/{added,clean-both}.providers
 echo 'package cases; class route(val flag: Boolean)' > "$src/type/Routes.kt"
 check_routes with-type '[left1, righttwo] type=true' 4
 right OtherRoutes
 check_routes renamed '[left1, righttwo] type=true' 4
-check_routes clean-renamed '[left1, righttwo] type=true' 4 :routes:clean
+check_routes clean-renamed '[left1, righttwo] type=true' 4 :routes:clean :directory-links:run --args=cold
+grep -Fx "directory links cold OK" "$folder/clean-renamed.log"
 diff -u "$folder"/{renamed,clean-renamed}.providers
 rm "$src"/{type,right}/Routes.kt
 check_routes removed '[left1] type=false' 2

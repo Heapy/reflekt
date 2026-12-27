@@ -41,6 +41,7 @@ private class Source(file: File) {
 internal fun linkDirectories(files: List<File>, output: File): List<String> {
     val directories = mutableListOf<String>()
     val group = mutableListOf<Source>()
+    val names = HashSet<String>()
     var typeCount = 0
     fun flush() {
         if (group.isEmpty()) return
@@ -54,12 +55,16 @@ internal fun linkDirectories(files: List<File>, output: File): List<String> {
         target.writeBytes(directory(name, group))
         directories += name.replace('/', '.')
         group.clear()
+        names.clear()
         typeCount = 0
     }
     for (file in files) {
         val source = Source(file)
-        if (group.size >= 256 || typeCount + source.names.size > 1024) flush()
+        // A directory can select only one file per name. Keep competing files in service order
+        // so lookup can try an earlier provider when the later declaration is unavailable.
+        if (group.size >= 256 || typeCount + source.names.size > 1024 || source.names.any { it in names }) flush()
         group += source
+        names.addAll(source.names)
         typeCount += source.names.size
     }
     flush()
