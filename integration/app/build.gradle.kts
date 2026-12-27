@@ -45,6 +45,7 @@ if (providers.gradleProperty("minimal").isPresent) {
     reflekt {
         indexIncludes.set(setOf(
             "demo.User", "demo.Local", "demo.welcome", "demo.ClosedBody", "demo.ClosedIndexedFailure",
+            "examples.Api", "examples.Account", "examples.Greeting",
         ))
     }
 }

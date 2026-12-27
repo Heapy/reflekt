@@ -2,9 +2,14 @@
 # Run only on a fresh Linux CI host with a dedicated emulator and no physical devices.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+api=${1:-26}
+case "$api" in
+    26|36) ;;
+    *) echo "Usage: $0 [26|36]" >&2; exit 2 ;;
+esac
 sdk=${ANDROID_HOME:?}
 work=${RUNNER_TEMP:?}
-image='system-images;android-26;default;x86_64'
+image="system-images;android-$api;default;x86_64"
 export ANDROID_SERIAL=emulator-5554
 # The command line tools and emulator can choose different default user directories on CI.
 export ANDROID_USER_HOME="$work/reflekt-android"
@@ -23,7 +28,8 @@ trap 'tail -80 "$work/reflekt-emulator.log" >&2' ERR
 timeout 240 "$adb" wait-for-device
 # shellcheck disable=SC2016 # Run getprop in the emulator.
 timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
-"$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx 26
+"$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
 "$adb" push build/closed/app.zip /data/local/tmp/reflekt.jar
 "$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap | tr -d '\r' | tee "$work/runtime.log"
+grep -Fx "Application paths OK" "$work/runtime.log"
 grep -Fx "Linked registry OK" "$work/runtime.log"

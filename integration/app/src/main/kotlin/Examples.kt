@@ -17,11 +17,14 @@ annotation class Get(val path: String)
 annotation class Subscribe
 data class Greeting(val name: String, val punctuation: String = "!")
 
+class Rejected(val exception: Throwable)
+
 class Api(val messages: Messages, val guest: String = "guest") {
     val received = mutableListOf<Greeting>()
 
     @Get("/hello") suspend fun hello(name: String = guest) = "${messages.prefix} $name"
     @Subscribe fun onGreeting(event: Greeting) { received += event }
+    @Subscribe fun onRejected(event: Rejected) { throw event.exception }
 }
 
 class Router(private val api: Api) {
@@ -54,14 +57,29 @@ object GreetingCodec {
     fun decode(fields: Map<String, String>) = Reflekt.createInstance<Greeting>(fields)
 }
 
-suspend fun main() {
+internal suspend fun verifyApplication() {
+    val missing = runCatching { Container(emptyMap()).create<Api>() }.exceptionOrNull()
+    check(missing is IllegalStateException && missing.message == "Missing service for messages")
     val api = Container(mapOf(Messages::class to Messages())).create<Api>()
     val router = Router(api)
     check(router.handle("/hello", emptyMap()) == "Hello guest")
     check(router.handle("/hello", mapOf("name" to "Ada")) == "Hello Ada")
+    check(runCatching { router.handle("/missing", emptyMap()) }.exceptionOrNull() is NoSuchElementException)
     val event = GreetingCodec.decode(mapOf("name" to "Ada"))
     check(GreetingCodec.encode(event) == mapOf("name" to "Ada", "punctuation" to "!"))
-    EventBus(api).apply { publish("ignored"); publish(event) }
-    check(api.received == listOf(Greeting("Ada")))
+    val bus = EventBus(api)
+    bus.publish("ignored")
+    check(api.received.isEmpty())
+    bus.publish(event)
+    val failed = IllegalArgumentException("notification")
+    val error = runCatching { bus.publish(Rejected(failed)) }.exceptionOrNull()
+    check(error is java.lang.reflect.InvocationTargetException && error.cause === failed)
+    bus.publish(Greeting("Bo"))
+    check(api.received == listOf(Greeting("Ada"), Greeting("Bo")))
+}
+
+suspend fun main() {
+    verifyApplication()
+    verifyRpc()
     println("Examples OK")
 }

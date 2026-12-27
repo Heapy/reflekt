@@ -23,6 +23,7 @@ object Closed {
         check(viaHandle is java.lang.reflect.InvocationTargetException && viaHandle.targetException === silent)
         check(indexed(ClosedIndexedFailure::class) === silent)
         check(indexed(ClosedIndexedFailure::class) is NoClassDefFoundError)
+        examples.checkClosedConsumers()
         println("Linked registry OK")
     }
 }

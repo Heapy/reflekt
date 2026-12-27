@@ -21,6 +21,8 @@ grep -F "Loader isolation OK" "$folder/output.log"
 grep -F "Kotlin main OK" "$folder/output.log"
 grep -F "Minimal runtime OK" "$folder/output.log" | grep -F "kotlin-stdlib-$version.jar"
 grep -Fx "Static reflection OK" "$folder/output.log"
+grep -Fx "Examples OK" "$folder/output.log"
+grep -Fx "Application paths OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
 ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations=all --no-build-cache --console=plain \
     :minimal:run > "$folder/minimal-disabled.log" 2>&1 || { cat "$folder/minimal-disabled.log"; exit 1; }

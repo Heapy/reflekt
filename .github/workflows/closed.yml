@@ -10,6 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         target: [android, native]
+        kotlin: ["2.4.21", "2.5.0"]
+    env:
+      COMPILER: ${{ matrix.kotlin }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -36,3 +39,13 @@ jobs:
         run: |
           if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; fi
           bash integration/android-art.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: closed-${{ matrix.target }}-${{ matrix.kotlin }}
+          path: |
+            build/closed/*.log
+            build/closed/*.json
+            ${{ runner.temp }}/runtime.log
+            ${{ runner.temp }}/reflekt-emulator.log
+          if-no-files-found: warn
