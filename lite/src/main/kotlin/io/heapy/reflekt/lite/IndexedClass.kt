@@ -46,7 +46,10 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     override val isValue get() = entry.has(CLASS_VALUE)
     override val typeParameters get() = details.typeParameters
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
-    override val supertypes get() = details.supertypes?.map(::TypeAdapter) ?: native.supertypes
+    override val supertypes get() = details.supertypes?.let { types ->
+        val declared = if (entry.has(CLASS_IMPLICIT_ANY)) types.size - 1 else types.size
+        List(declared) { TypeAdapter(types[it]) }
+    } ?: native.supertypes
     override val nestedClasses get() = details.nestedClasses
         ?.map { liteClass(it.java) } ?: native.nestedClasses
     override val sealedSubclasses get() = details.sealedSubclasses?.let { it as List<KClass<T>> }

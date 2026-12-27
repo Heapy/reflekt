@@ -9,6 +9,9 @@ import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
 
+// Full appends Any when Kotlin metadata declares only interfaces. Lite keeps the declared list.
+internal fun IrClass.hasImplicitAny() = superTypes.none { it.classOrNull?.owner?.kind == ClassKind.CLASS }
+
 internal class TypeAnalyzer(private val plugin: IrPluginContext) {
     fun supertypes(owner: IrClass, operation: ClassOperation): Set<IrType>? {
         val types = linkedSetOf<IrType>()
@@ -22,7 +25,7 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
                     if (!visit(parentClass, args)) return false
                 }
             }
-            if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.classOrNull?.owner?.kind == ClassKind.CLASS }) {
+            if (type.symbol != plugin.irBuiltIns.anyClass && type.hasImplicitAny()) {
                 types += plugin.irBuiltIns.anyType
             }
             return true
@@ -51,7 +54,7 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
                 if (classes.add(superclass) && operation == ClassOperation.ALL_SUPERCLASSES) visit(superclass)
             }
             // KClass includes Any as the implicit class parent when IR lists interfaces alone.
-            if (type.symbol != plugin.irBuiltIns.anyClass && parents.none { it.kind == ClassKind.CLASS }) {
+            if (type.symbol != plugin.irBuiltIns.anyClass && type.hasImplicitAny()) {
                 classes += plugin.irBuiltIns.anyClass.owner
             }
         }

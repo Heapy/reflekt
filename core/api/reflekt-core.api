@@ -236,6 +236,7 @@ public final class io/heapy/reflekt/model/FlagsKt {
 	public static final field CLASS_ENUM I
 	public static final field CLASS_FINAL I
 	public static final field CLASS_FUN I
+	public static final field CLASS_IMPLICIT_ANY I
 	public static final field CLASS_INNER I
 	public static final field CLASS_OBJECT I
 	public static final field CLASS_OPEN I

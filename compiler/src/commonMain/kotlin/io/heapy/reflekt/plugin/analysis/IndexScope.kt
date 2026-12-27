@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.model.CLASS_IMPLICIT_ANY
 import io.heapy.reflekt.model.CLASS_LINK_MEMBERS
 import io.heapy.reflekt.model.CLASS_MARKER_INTERFACES
 import io.heapy.reflekt.model.ClassOperation
@@ -40,6 +41,7 @@ internal class IndexScope(private val includes: Set<String>, configuration: Comp
 
     fun classModifiers(type: IrClass): Int {
         var bits = type.modifierBits()
+        if (type.superTypes.isNotEmpty() && type.hasImplicitAny()) bits = bits or CLASS_IMPLICIT_ANY
         if (linksMembers(type)) bits = bits or CLASS_LINK_MEMBERS
         if (type.superTypes.size > 1 && type.superTypes.all { it.classOrNull?.owner?.markerOrClass() == true }) {
             bits = bits or CLASS_MARKER_INTERFACES

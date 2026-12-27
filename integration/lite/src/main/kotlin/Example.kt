@@ -33,11 +33,31 @@ class PublicApi(val number: Int) {
     fun echo(value: String) = value
 }
 
+interface FirstMarker
+interface SecondMarker : FirstMarker
+class SingleMarker : FirstMarker
+class ExplicitLast : FirstMarker, Any()
+class ExplicitFirst : Any(), FirstMarker
+class MoreMarkers : FirstMarker, SecondMarker
+open class RealParent
+class MixedParent : FirstMarker, RealParent()
+
+private fun compareParents() {
+    val parents = listOf(Item::class.java, FirstMarker::class.java, SecondMarker::class.java,
+        SingleMarker::class.java, MoreMarkers::class.java, MixedParent::class.java,
+        ExplicitLast::class.java, ExplicitFirst::class.java)
+    for (type in parents) {
+        val names = type.asLite.supertypes.map { (it.classifier as KClass<*>).simpleName }
+        println("lite direct-parents ${type.simpleName} $names")
+    }
+}
+
 fun literal() = Item::class.java.asLite.isData
 fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 
 @Suppress("UNCHECKED_CAST")
 suspend fun main() {
+    compareParents()
     compareTargetErrors()
     modality()
     compareSuspendAccessors()

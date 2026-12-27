@@ -42,6 +42,7 @@ public const val CLASS_OBJECT: Int = 1 shl 10
 public const val CLASS_ENUM: Int = 1 shl 11
 internal const val CLASS_LINK_MEMBERS = 1 shl 12
 internal const val CLASS_MARKER_INTERFACES = 1 shl 13
+public const val CLASS_IMPLICIT_ANY: Int = 1 shl 14
 
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1
