@@ -32,7 +32,23 @@ internal fun contextualWelcome() {
     check(missing is IllegalArgumentException)
 }
 
+private fun emptySupertypeQueries() {
+    val classes = Reflekt.classes().withSuperTypes()
+    val objects = Reflekt.objects().withSuperTypes()
+    check(classes.toList().isEmpty() && objects.toList().isEmpty())
+    check(Reflekt.classes().withSuperType<User>().toList().isNotEmpty())
+    check(Reflekt.objects().withSuperType<Local>().toList().isNotEmpty())
+    val matches = listOf(
+        classes.withSuperType<User>().toList(),
+        classes.withAnnotations<Endpoint>(Registered::class).toSet(),
+        objects.withSuperType<Local>().toList(),
+        objects.withAnnotations<Local>(Registered::class).toSet(),
+    )
+    check(matches.all { it.isEmpty() }) { "Refining an empty supertype query produced $matches" }
+}
+
 fun discovery() {
+    emptySupertypeQueries()
     contextualWelcome()
     val endpoints = Reflekt.classes().withSuperType<Any>().withAnnotations(Registered::class)
         .inPackage("demo").filter { !it.isAbstract }.toList()
