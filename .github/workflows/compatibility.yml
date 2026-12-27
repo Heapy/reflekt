@@ -1,5 +1,7 @@
 name: Consumer compatibility
 on:
+  push:
+    branches: [experiments/quality-28]
   workflow_call:
   workflow_dispatch:
 permissions:
