@@ -47,7 +47,7 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
         // Lite exposes no context kind. JVM positional calls still consume the hidden slots.
         val view = buildList(source.size) {
             for (parameter in source) {
-                if (parameter.kind != KParameter.Kind.CONTEXT) add(ParameterAdapter(parameter, size))
+                if (parameter.kind != KParameter.Kind.CONTEXT) add(ParameterAdapter(size, parameter))
             }
         }
         return synchronized(publication) { inputs ?: view.also { inputs = it } }

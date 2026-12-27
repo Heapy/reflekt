@@ -56,7 +56,8 @@ internal data class TypeParameterAdapter(val source: KTypeParameter) : LiteTypeP
     override val isReified get() = source.isReified
 }
 
-internal data class ParameterAdapter(val source: KParameter, override val index: Int) : LiteParameter {
+// Reject distinct visible positions before comparing the source declaration and its owner.
+internal data class ParameterAdapter(override val index: Int, val source: KParameter) : LiteParameter {
     override val name get() = source.name
     override val kind get() = LiteParameter.Kind.valueOf(source.kind.name)
     val overrideDefault get() = source.hasOverrideDefault()
