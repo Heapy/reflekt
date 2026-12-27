@@ -33,6 +33,15 @@ private fun accessErased(property: KMutableProperty<*>, vararg receivers: Any?) 
     val updated = read.call(*receivers)
     write.call(*receivers, old)
     check(count == 2 && updated == 99 && old == read.call(*receivers))
+    val byProperty = property.parameters.zip(receivers.toList()).toMap()
+    val byGetter = read.parameters.zip(receivers.toList()).toMap()
+    check(read.callBy(byGetter) == old && property.callBy(byProperty) == old)
+    check(read == property.getter && read.hashCode() == property.getter.hashCode())
+    check(write == property.setter && write.hashCode() == property.setter.hashCode())
+    if (receivers.isNotEmpty()) {
+        check(runCatching { read.callBy(byProperty) }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { property.callBy(byGetter) }.exceptionOrNull() is IllegalArgumentException)
+    }
     println("case erased-accessor " + listOf(
         read.name, write.name, count, receivers.size, read.property == property, write.property == property, old, updated,
     ))

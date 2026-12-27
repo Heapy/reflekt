@@ -4,11 +4,14 @@ import kotlin.coroutines.Continuation
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 
-private class BoundParameter(
+internal class ViewParameter(
     val original: KParameter, private val owner: Any?, override val index: Int,
 ) : KParameter by original {
+    // A getter changes the callable identity without binding or reindexing any receiver.
+    constructor(parameter: KParameter) : this(parameter, kotlin.jvm.internal.CallableReference.NO_RECEIVER, parameter.index)
+
     override fun equals(other: Any?) = this === other ||
-        (other is BoundParameter && original == other.original && owner == other.owner)
+        (other is ViewParameter && original == other.original && owner == other.owner)
 
     // Kotlin's named-argument keys never execute a user receiver's hashCode.
     override fun hashCode() = original.hashCode()
@@ -46,7 +49,7 @@ internal class BoundFunction(
         for (parameter in declaration.parameters) {
             if (parameter.index == receiverSlot) continue
             if (contexts != null && parameter.kind == KParameter.Kind.CONTEXT) continue
-            add(BoundParameter(parameter, identity, size))
+            add(ViewParameter(parameter, identity, size))
         }
     }
 
@@ -60,5 +63,5 @@ internal class BoundFunction(
         contexts?.copyInto(values, contextStart)
     }
 
-    fun physical(index: Int): Int = (parameters[index] as BoundParameter).original.index
+    fun physical(index: Int): Int = (parameters[index] as ViewParameter).original.index
 }

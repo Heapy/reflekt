@@ -25,7 +25,10 @@ import kotlinx.reflect.lite.KProperty2 as LiteExtension
 import kotlinx.reflect.lite.KVisibility as LiteVisibility
 
 internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
-    protected val target = indexedCallable(original)
+    // Lite shares callBy keys between a property and its getter. Full distinguishes the two.
+    protected val target: KCallable<R> = (original as? KProperty.Getter<*>)?.let {
+        indexedCallable(it.property) as? KFunction<R>
+    } ?: indexedCallable(original)
     var accessible: Boolean
         get() = indexedAccessible(original)
         set(value) = setIndexedAccessible(original, value)

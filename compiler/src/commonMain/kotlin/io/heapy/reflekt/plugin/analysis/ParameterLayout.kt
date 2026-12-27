@@ -38,7 +38,8 @@ internal val IrValueParameter.indexName: String?
 
 // A backtick-quoted identifier can have the same spelling as FIR's synthetic name for '_'.
 private fun IrValueParameter.hasGeneratedName(): Boolean {
-    val function = parent as? IrSimpleFunction ?: return false
+    // Fake overrides have no FIR source. The original slot also survives type substitution.
+    val function = (parent as? IrSimpleFunction)?.resolveFakeOverrideMaybeAbstract() ?: return false
     val slots = (function.correspondingPropertySymbol?.owner?.metadata as? FirMetadataSource.Property)?.fir?.contextParameters
         ?: (function.metadata as? FirMetadataSource.Function)?.fir?.contextParameters
         ?: return false

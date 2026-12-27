@@ -14,10 +14,16 @@ for rewrite in false true; do
     test "$(grep -c '^lite jvmSetter ' "$folder/lite-$rewrite.txt")" -eq 5
     test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 155
     test "$(grep -c '^lite context ' "$folder/lite-$rewrite.txt")" -eq 4
-    test "$(grep -c '^lite context-property ' "$folder/lite-$rewrite.txt")" -eq 6
+    test "$(grep -c '^lite context-property ' "$folder/lite-$rewrite.txt")" -eq 8
+    test "$(grep -c '^lite context-access ' "$folder/lite-$rewrite.txt")" -eq 2
+    view='111, true, kotlin.Unit'
+    if [[ $rewrite == true ]]; then view='000, IllegalAccessException, IllegalAccessException'; fi
+    for name in secret privateExtension; do
+        grep -Fxq "context-access independent $name [$view]" "$log"
+    done
     test "$(grep -c '^lite errors[.]access[012][.]' "$folder/lite-$rewrite.txt")" -eq 88
     grep -Fxq 'lite JVM mappings OK' "$folder/lite-$rewrite.txt"
-    javap -p -c "$folder/lite/build/classes/kotlin/main/lite/"{ExampleKt,HandleSemanticsKt,MethodFixtureKt,ReturnTypesKt,ContextsKt,ContextPropertiesKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/lite-$rewrite.bytecode"
+    javap -p -c "$folder/lite/build/classes/kotlin/main/lite/"{ExampleKt,HandleSemanticsKt,MethodFixtureKt,ReturnTypesKt,ContextsKt,ContextPropertiesKt,ContextAccessKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/lite-$rewrite.bytecode"
 done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
 grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |
