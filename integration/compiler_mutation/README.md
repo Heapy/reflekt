@@ -55,6 +55,8 @@ python3 integration/compiler_shards.py --bundle "$bundle" merge \
 
 This merge is diagnostic. Add `--gate` to enforce the threshold on the full census. A pilot bundle uses `--population pilot` at pack time. Changing the population or worker count requires a new bundle and ID.
 
+Use the [replication audit](../compiler_oracles/replica.md) to check archived exception pairs and investigate diagnostic failures independently of the gate.
+
 ## Population and evidence
 
 ASM inventories the code in each target under `io/heapy/reflekt/plugin/`. The nine operators invert boolean returns and conditional branches, increment integer returns, or exchange arithmetic and bitwise instructions. The mutation key pairs the class, JVM signature, Kotlin file, original line, opcode, operator and occurrence on both K2 targets. Inline locations resolve through KotlinDebug SMAP.
