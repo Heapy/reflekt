@@ -11,7 +11,7 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
-internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) : (GeneratedFunction) -> Unit {
+internal class AccessGrant(private val inherited: ProtectedEnumMethod?, modifiers: Int) : (GeneratedFunction) -> Unit {
     private val shape = if (modifiers and FUNCTION_ACCESS_MASK == 0) FUNCTION_FIELD else modifiers and FUNCTION_ACCESS_MASK
     @Volatile private var enabled = 0
 
@@ -58,7 +58,7 @@ internal interface AccessControlled {
 }
 
 internal class CheckedFunction(
-    target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
+    target: GeneratedFunction, override val grant: AccessGrant,
 ) : InvocationView(target), AccessControlled {
     override val identity get() = declaration.reference
     override fun equals(other: Any?) = sameDeclaration(other)
@@ -72,9 +72,9 @@ private open class CheckedProperty(
     override val identity get() = target.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
-    override val grant = AccessGrant(modifiers = target.flags.bits)
+    override val grant = AccessGrant(inherited = null, modifiers = target.flags.bits)
     val reader = CheckedFunction(target, grant)
-    val writer = setter?.let { CheckedFunction(it, grant) }
+    val writer = if (setter == null) null else CheckedFunction(setter, grant)
     protected val checkedWriter get() = checkNotNull(writer).unitResult()
     override val isConst get() = target.flags.isConst
     override val isLateinit get() = target.flags.isLateinit
@@ -113,7 +113,7 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
 }
 
 /** Metadata lookup never invokes a callable or changes a grant. */
-internal fun declarationOf(handle: KFunction<*>): GeneratedFunction? = when (handle) {
+internal fun declarationOf(handle: KFunction<*>?): GeneratedFunction? = when (handle) {
     is GeneratedFunction -> handle
     is InvocationView -> handle.declaration
     else -> null
@@ -129,19 +129,24 @@ public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
 }
 
 @OptIn(ExperimentalContextParameters::class)
-internal fun GeneratedFunction.isContextProperty(): Boolean =
-    reference is KProperty<*> && parameters.any { it.kind == KParameter.Kind.CONTEXT }
+internal fun GeneratedFunction.isContextProperty(): Boolean {
+    if (reference !is KProperty<*> || parameters.isEmpty()) return false
+    for (parameter in parameters) if (parameter.kind == KParameter.Kind.CONTEXT) return true
+    return false
+}
 
-internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean =
-    fn.isContextProperty() || fn.visibility != KVisibility.PUBLIC || fn.delegate != null ||
-        setters[fn.reference]?.visibility?.let { it != KVisibility.PUBLIC } == true
+internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean {
+    if (fn.isContextProperty() || fn.visibility != KVisibility.PUBLIC || fn.delegate != null) return true
+    val setter = setters[fn.reference] ?: return false
+    return setter.visibility != KVisibility.PUBLIC
+}
 
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
     if (!requiresGrant(fn)) return reference
     val setter = setters[reference]
     return when {
-        reference is KFunction<*> -> CheckedFunction(fn)
+        reference is KFunction<*> -> CheckedFunction(fn, AccessGrant(fn.reference as? ProtectedEnumMethod, modifiers = 0))
         fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else ContextVariable(fn, setter)
         setter != null -> CheckedMutableProperty(fn, setter)
         else -> UnaryProperty(fn, null)

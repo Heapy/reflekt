@@ -58,11 +58,18 @@ private fun projectedSubtype(
     val mutable = marker != null && (to.mutableProjection(target) ?: return null)
     if (mutable && !(from.writable(source, marker) ?: return null)) return false
     if (marker == null && source == target && from.arguments == to.arguments) return true
-    if (to.arguments.all { it.type == null }) return true
+    if (to.arguments.starProjected()) return true
     val writable = arrays || mutable
     if (source == target || arrays || source.hasDirectArguments() && target.hasDirectArguments())
-        return projectionsMatch(target, from.arguments, to.arguments, writable, visiting, source.takeIf { it.isJavaContainer() })
+        return projectionsMatch(target, from.arguments, to.arguments, writable, visiting,
+            javaSource = source.takeIf { it.isJavaContainer() })
     return inheritedMatch(source, from.arguments, target, to.arguments, writable, visiting)
+}
+
+private fun List<KTypeProjection>.starProjected(): Boolean {
+    if (isEmpty()) return true
+    for (projection in this) if (projection.type != null) return false
+    return true
 }
 
 private fun KType.writable(owner: KClass<*>, marker: Class<*>): Boolean? {

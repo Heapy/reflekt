@@ -8,7 +8,8 @@ import kotlin.reflect.*
 
 private fun KCallable<*>.accessGrant(): AccessGrant? {
     val target = (this as? KProperty.Accessor<*>)?.property ?: this
-    target.grant()?.let { return it }
+    val grant = target.grant()
+    if (grant != null) return grant
     val resolved = target as? IndexedInvoker ?: target.lookup() ?: return null
     return publicGrant(target, declarationOf(resolved)?.flags?.bits ?: 0)
 }
@@ -29,11 +30,20 @@ private class AccessKey(target: KCallable<*>) :
     WeakReference<KCallable<*>>(target, queue) {
     private val hash = System.identityHashCode(target)
     override fun hashCode() = hash
-    override fun equals(other: Any?) = this === other ||
-        (other is AccessKey && get()?.let { it === other.get() } == true)
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AccessKey) return false
+        val target = get() ?: return false
+        return target === other.get()
+    }
 }
 
 @Synchronized internal fun publicGrant(target: KCallable<*>, modifiers: Int): AccessGrant {
     while (true) grants.remove(queue.poll() ?: break)
-    return grants.getOrPut(AccessKey(target)) { AccessGrant(modifiers = modifiers) }
+    val key = AccessKey(target)
+    val existing = grants[key]
+    if (existing != null) return existing
+    val grant = AccessGrant(inherited = null, modifiers = modifiers)
+    grants[key] = grant
+    return grant
 }

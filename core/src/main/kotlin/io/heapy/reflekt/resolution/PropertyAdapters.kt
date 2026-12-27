@@ -42,16 +42,16 @@ public fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.G
 
 public fun <T, V> indexedDelegate(property: KProperty1<T, V>, receiver: T): Any? {
     if (property !is kotlin.jvm.internal.CallableReference) return property.getDelegate(receiver)
-    val target = property.lookup()?.let(::declarationOf) ?: return property.getDelegate(receiver)
+    val target = declarationOf(property.lookup()) ?: return property.getDelegate(receiver)
     if (target.delegate == null) return null
     return target.readDelegate(receiver, publicGrant(property, target.flags.bits))
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =
-    property.lookup()?.let(::declarationOf)?.flags?.isLateinit ?: property.isLateinit
+    declarationOf(property.lookup())?.flags?.isLateinit ?: property.isLateinit
 
 public fun indexedIsConst(property: KProperty<*>): Boolean =
-    property.lookup()?.let(::declarationOf)?.flags?.isConst ?: property.isConst
+    declarationOf(property.lookup())?.flags?.isConst ?: property.isConst
 
 public fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
     val function = property.lookup(setter = true) ?: return property.setter

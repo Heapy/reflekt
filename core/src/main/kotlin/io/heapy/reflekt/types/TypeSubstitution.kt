@@ -24,7 +24,8 @@ public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean {
 private fun Class<*>.reaches(base: Class<*>, mapped: Class<*>): Boolean {
     if (this == mapped) return false
     if (!mapped.isAssignableFrom(this)) return base.isAssignableFrom(this)
-    return interfaces.any { it.reaches(base, mapped) } || superclass?.reaches(base, mapped) == true
+    for (parent in interfaces) if (parent.reaches(base, mapped)) return true
+    return superclass?.reaches(base, mapped) == true
 }
 
 // Unindexed JVM signatures include the type parameters of a non-static owner's enclosing classes.
@@ -54,7 +55,11 @@ public fun linkedSupertypes(direct: List<KType>, compiled: List<KType>): List<KT
 public fun linkedSuperclasses(direct: List<KType>, compiled: List<KType>): List<KClass<*>> =
     linkedSupertypes(direct, compiled).classes()
 
-private fun List<KType>.classes() = map { it.classifier as KClass<*> }
+private fun List<KType>.classes(): List<KClass<*>> {
+    val classes = ArrayList<KClass<*>>(size)
+    for (type in this) classes.add(type.classifier as KClass<*>)
+    return classes
+}
 
 /** Follow installed direct edges in declaration order. Compiled closures only fill branches without metadata. */
 internal fun expandParents(direct: List<KType>?, compiled: List<KType>?): List<KType>? {
@@ -88,7 +93,7 @@ private fun ClassMetadata.appendParents(
     owner: KClass<*>, edge: KType, result: MutableMap<KType, Boolean>, path: MutableSet<KClass<*>>?,
 ): Boolean {
     val next = typeParameters.orEmpty().bind(edge.arguments) ?: return false
-    val edges = supertypes ?: return result.addCompiled(inheritedTypes, next)
+    val edges = supertypes ?: return result.addCompiled(inheritedTypes, next, owner = null)
     val root = edges.singleOrNull()
     if (root?.classifier == Any::class) {
         result[root] = true
@@ -102,7 +107,7 @@ private fun ClassMetadata.appendParents(
 }
 
 private fun MutableMap<KType, Boolean>.addCompiled(
-    compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>, owner: KClass<*>? = null,
+    compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>, owner: KClass<*>?,
 ): Boolean {
     for (edge in compiled ?: return false) {
         if (owner != null) {

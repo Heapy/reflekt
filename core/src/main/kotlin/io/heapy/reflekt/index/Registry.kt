@@ -13,16 +13,23 @@ internal object Registry {
         private val indexes = lazy(LazyThreadSafetyMode.PUBLICATION) {
             val fixed = if (this === primary) begin() else null
             if (fixed != null) Lookup(fixed) else {
-                loader.getResource(IndexFormat.LEGACY_SERVICE)?.let { throw IndexFormat.legacy(it.toString()) }
+                val legacy = loader.getResource(IndexFormat.LEGACY_SERVICE)
+                if (legacy != null) throw IndexFormat.legacy(legacy.toString())
                 val providers = ServiceLoader.load(ReflektIndex::class.java, loader).toList()
                 // Discovery has no queried type to own the registry or the optional DSL tables.
-                val anchor = if (this === primary) ReflektIndex::class.java
-                    else providers.firstOrNull { it.javaClass.classLoader === loader }?.javaClass
+                val anchor = discoveryAnchor(providers)
                 val result = Lookup(providers, anchor)
                 if (anchor != null && this !== primary) Owners.get(anchor)
                 result
             }
         }
+
+        private fun discoveryAnchor(providers: List<ReflektIndex>): Class<*>? {
+            if (this === primary) return ReflektIndex::class.java
+            for (provider in providers) if (provider.javaClass.classLoader === loader) return provider.javaClass
+            return null
+        }
+
         private val fallbacks = lazy(LazyThreadSafetyMode.PUBLICATION) {
             ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
         }
