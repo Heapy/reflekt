@@ -4,12 +4,15 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.installReflektIndex
+import io.heapy.reflekt.invocation.sharedProperty
 import io.heapy.reflekt.model.*
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.reflect.KProperty1
 import kotlin.reflect.typeOf
 import kotlin.test.*
 import kotlinx.reflect.lite.KCallable
@@ -21,6 +24,10 @@ class LitePublicationTest {
     }
     private class Constructed
     private class Named
+    class Item(private val read: () -> String?) {
+        var calls = 0
+        val value: String? get() { calls++; return read() }
+    }
 
     private class Gate {
         private val first = AtomicBoolean(true)
@@ -59,6 +66,16 @@ class LitePublicationTest {
         init { installReflektIndex(this) }
         override fun formatVersion() = IndexFormat.VERSION
         override fun register(sink: IndexSink) {
+            sink.addType(Item::class, "", "", null, 0, null) { table ->
+                fun property(name: String, visibility: Int) {
+                    val ref = sharedProperty(Item::class, name, "getValue()Ljava/lang/String;") { item: Item -> item.value }
+                    table.addShared(ref, visibility, typeOf<String?>(), typeOf<Item>(), null)
+                    table.plainParameter(null, PARAMETER_INSTANCE)
+                }
+                property("value", FUNCTION_PUBLIC)
+                property("hidden", FUNCTION_PRIVATE)
+                table.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            }
             sink.addType(Members::class, "", "", null, 0, null) {
                 members.pause()
                 it.addAnyMethod(Members::class, "toString", FUNCTION_OPEN)
@@ -79,6 +96,59 @@ class LitePublicationTest {
                 it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
             }
         }
+    }
+
+    private fun property(name: String = "value") =
+        assertIs<PropertyAdapter>(liteSingleMember(liteClass(Item::class.java), name))
+
+    @Test fun aSharedReadChecksTheReceiverBeforeWrappingExceptions() {
+        val handle = property()
+        assertFailsWith<NullPointerException> { handle.get(null) }
+        assertFailsWith<IllegalArgumentException> { handle.get(Any()) }
+        val empty = Item { null }
+        assertNull(handle.get(empty))
+        assertEquals(1, empty.calls)
+    }
+
+    @Test fun aSharedReadPreservesTheTargetCauseAndCallsOnce() {
+        val handle = property()
+        for (cause in listOf(ClassCastException(), NullPointerException(), IllegalArgumentException(), IllegalStateException())) {
+            val item = Item { throw cause }
+            val error = assertFailsWith<InvocationTargetException> { handle.get(item) }
+            assertSame(cause, error.cause)
+            assertEquals(1, item.calls)
+        }
+        val unavailable = LinkageError()
+        val item = Item { throw unavailable }
+        assertSame(unavailable, assertFailsWith<LinkageError> { handle(item) })
+        assertEquals(1, item.calls)
+    }
+
+    @Test fun aSharedReferenceBehindAGrantCannotBypassAccess() {
+        val item = Item { "secret" }
+        val first = property("hidden")
+        val second = property("hidden")
+        assertFailsWith<IllegalAccessException> { first.get(item) }
+        setLiteAccessible(first, true)
+        assertEquals("secret", first.get(item))
+        assertFailsWith<IllegalAccessException> { second.get(item) }
+        setLiteAccessible(first, false)
+        assertFailsWith<IllegalAccessException> { first.get(item) }
+        assertEquals(1, item.calls)
+    }
+
+    @Test fun anExternalPropertyDoesNotSubstituteInvokeForGet() {
+        val custom = object : KProperty1<Item, String?> by Item::value {
+            override fun get(receiver: Item) = receiver.value
+            override fun invoke(p1: Item): String = error("Called invoke instead of get")
+        }
+        val handle = PropertyAdapter(custom)
+        val item = Item { "external" }
+        assertEquals("external", handle.get(item))
+        assertEquals("external", handle(item))
+        assertEquals(2, item.calls)
+        val cause = ClassCastException()
+        assertSame(cause, assertFailsWith<ClassCastException> { handle.get(Item { throw cause }) })
     }
 
     @Test fun membersPublishOnlyPublicHandles() {

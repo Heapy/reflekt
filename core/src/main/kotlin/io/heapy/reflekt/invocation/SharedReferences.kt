@@ -47,10 +47,17 @@ private class ReadOnlyProperty(
     override fun get(receiver: Any?) = try {
         read(receiver)
     } catch (failure: Throwable) {
-        if (receiver == null) throw NullPointerException()
-        require(declaringClass.isInstance(receiver))
-        throw invocationFailure(failure)
+        throw sharedReadFailure(this, receiver, failure)
     }
+}
+
+// Access-controlled properties and arbitrary KProperty implementations keep their own get().
+public fun sharedReader(reference: KCallable<*>): ((Any?) -> Any?)? = (reference as? ReadOnlyProperty)?.read
+
+public fun sharedReadFailure(reference: KCallable<*>, receiver: Any?, failure: Throwable): Throwable {
+    if (receiver == null) return NullPointerException()
+    require((reference as ReadOnlyProperty).declaringClass.isInstance(receiver))
+    return invocationFailure(failure)
 }
 
 // The Kotlin owner identifies the reference, but the JVM methods are declared by Object.

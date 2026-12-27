@@ -3,6 +3,8 @@
 package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.invocation.IndexedInvoker
+import io.heapy.reflekt.invocation.sharedReadFailure
+import io.heapy.reflekt.invocation.sharedReader
 import io.heapy.reflekt.resolution.indexedAccessible
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.indexedGetter1
@@ -87,16 +89,17 @@ internal open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*
     override val isSuspend get() = fn.isSuspend
 }
 
-internal abstract class PropertyBase(protected val read: KProperty<*>) :
+internal abstract class PropertyBase(read: KProperty<*>) :
     CallableAdapter<Any?>(read), kotlinx.reflect.lite.KProperty<Any?> {
-    override val isConst get() = indexedIsConst(read)
-    override val isLateInit get() = indexedIsLateinit(read)
-    protected val reader get() = when (read) {
+    private val property get() = original as KProperty<*>
+    override val isConst get() = indexedIsConst(property)
+    override val isLateInit get() = indexedIsLateinit(property)
+    protected val reader get() = when (val read = property) {
         is KProperty1<*, *> -> indexedGetter1(read)
         is KProperty2<*, *, *> -> indexedGetter2(read)
         else -> read.getter
     }
-    protected val writer get() = when (read) {
+    protected val writer get() = when (val read = property) {
         is KMutableProperty1<*, *> -> indexedSetter1(read)
         is KMutableProperty2<*, *, *> -> indexedSetter2(read)
         else -> (read as KMutableProperty<*>).setter
@@ -105,8 +108,21 @@ internal abstract class PropertyBase(protected val read: KProperty<*>) :
 
 internal open class PropertyAdapter(read: KProperty<*>) :
     PropertyBase(read), LiteProperty<Any?, Any?> {
-    override fun get(receiver: Any?) = if (read is KProperty1<*, *>) (read as KProperty1<Any?, *>).get(receiver)
-        else call(receiver)
+    private val direct = sharedReader(read)
+    override fun get(receiver: Any?): Any? {
+        val read = direct ?: return fallback(receiver)
+        try {
+            return read(receiver)
+        } catch (failure: Throwable) {
+            throw sharedReadFailure(original, receiver, failure)
+        }
+    }
+
+    private fun fallback(receiver: Any?): Any? {
+        val property = original as? KProperty1<Any?, *> ?: return call(receiver)
+        return property.get(receiver)
+    }
+
     override fun invoke(receiver: Any?) = get(receiver)
     override val getter: LiteProperty.Getter<Any?, Any?> get() =
         object : FunctionAdapter<Any?>(reader), LiteProperty.Getter<Any?, Any?> {

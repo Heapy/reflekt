@@ -108,6 +108,8 @@ public final class io/heapy/reflekt/invocation/SharedReferencesKt {
 	public static final fun invocationFailure (Ljava/lang/Throwable;)Ljava/lang/Throwable;
 	public static final fun sharedFunction (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/Function;)Lkotlin/reflect/KFunction;
 	public static final fun sharedProperty (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KProperty1;
+	public static final fun sharedReadFailure (Lkotlin/reflect/KCallable;Ljava/lang/Object;Ljava/lang/Throwable;)Ljava/lang/Throwable;
+	public static final fun sharedReader (Lkotlin/reflect/KCallable;)Lkotlin/jvm/functions/Function1;
 }
 
 public final class io/heapy/reflekt/invocation/SuspendInvokerKt {
