@@ -15,20 +15,26 @@ from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
 from export_benchmarks import OPERATIONS as BUDGETS
 from benchmark_matrix import ENGINES, RECEIVERS, arities
+from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls, verify_misses
 
 # Paired starts are independent of JMH warm-up. Use equal numbers of both launch orders.
 STARTUP_PROTOCOL = 2
 SIDES = ("before", "after")
 CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls",
-           "generic": "perf.CallableFeatures", "cache": "perf.Receivers"}
+           "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 FOCUS = ("findAndInvoke", "invokeDefault", "read")
-MATRICES = {"generic": "calls", "cache": "receivers"}
-CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
-         for count in RECEIVERS for threads in (1, 4, 16)}
-OPERATIONS = {**BUDGETS, "generic": ("generic",), "cache": tuple(CASES)}
+MATRICES = {"generic": "calls", "cache": "receivers", "misses": None}
+CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
+               for count in RECEIVERS for threads in (1, 4, 16)}
+MISS_CASES = {f"{target}-{threads}": dict(threads=threads)
+              for target in MISS_TARGETS for threads in (1, 16)}
+CASES = {**CACHE_CASES, **MISS_CASES}
+OPERATIONS = {**BUDGETS, "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
 def engines(suite):
+    if suite == "misses":
+        return ("full", "reflektFull", "lite", "reflektLite")
     return ENGINES if suite in MATRICES else API
 
 
@@ -67,6 +73,9 @@ def prepare(projects, folders, suite, info):
     if suite == "generic":
         for project in projects.values():
             arities(project)
+    if suite == "misses":
+        for project in projects.values():
+            install_misses(project)
     work = require_same({key: workload(project, suite) for key, project in projects.items()})
     paths, artifacts = {key: {} for key in projects}, {key: {} for key in projects}
     for key, project in projects.items():
@@ -75,8 +84,12 @@ def prepare(projects, folders, suite, info):
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
                 matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
+            if suite == "misses":
+                verify_misses(paths[key][engine], engine, folders[key])
     for engine in engines(suite):
         require_same({key: dependencies(work, data[engine], info[key]) for key, data in artifacts.items()})
+        if suite == "misses":
+            verify_miss_controls({key: data[engine]["classpath"] for key, data in artifacts.items()})
     return work, paths, artifacts
 
 
@@ -199,18 +212,27 @@ def main():
 def summarize_pair(output, profile, info, suite):
     from compare_budgets import margin
     title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
+             "misses": "constructor lookups on unindexed classes",
              "focus": "member lookup, default arguments and property reads"}[suite]
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
              "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
+    if suite == "misses":
+        lines += ["Each call converts a dynamic class and counts its constructors. "
+                  "The bootstrap class AtomicBoolean retries the weak cache on each miss. "
+                  "The internal Kotlin class Unindexed can cache the miss in ClassValue. "
+                  "reflektFull invokes the Full provider and reflektLite returns a native Lite mirror.", ""]
     workloads = ([(work, name) for work in ("api", "dispatch") for name in FOCUS] if suite == "focus"
                  else [(suite, name) for name in OPERATIONS[suite]])
     for work, name in workloads:
         if suite == "focus":
             lines.extend([f"## {work} · {name}", ""])
         case = CASES.get(name)
-        if case is not None:
+        if suite == "misses":
+            threads = case["threads"]
+            lines.extend([f"## {name.partition('-')[0]}, {threads} thread{'s' if threads > 1 else ''}", ""])
+        elif case is not None:
             lines.extend([f"## {case['count']} receivers, {case['threads']} threads", ""])
         lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
                       "| --- | ---: | ---: | ---: | ---: | ---: |"])

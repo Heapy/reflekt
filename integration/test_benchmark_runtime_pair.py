@@ -1,10 +1,12 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from benchmark import API, JAVA, PROFILES
+from benchmark_misses import install_misses, verify_miss_controls, without_fallback
 from benchmark_runtime_pair import collect, prepare, schedule, summarize_pair, validate_entry
 from benchmark_workload import dependencies, workload
 from compare_budgets import assess_controls, margin, read_run, report
@@ -69,6 +71,74 @@ class RuntimePairTest(unittest.TestCase):
             self.assertCountEqual([(e, n) for e, n, _ in row],
                 [(engine, f"invokePair-{count}-{threads}") for count in (1, 32, 256, 1024)
                  for threads in (1, 4, 16) for engine in ("full", "lite", "reflekt", "reflektLite")])
+
+    def test_miss_pairs_preserve_both_fallback_targets_and_unchanged_controls(self):
+        engines = ("full", "reflektFull", "lite", "reflektLite")
+        cases = [(engine, f"{target}-{threads}") for target in ("jdk", "kotlin")
+                 for threads in (1, 16) for engine in engines]
+        plan = schedule("misses", "standard")
+        self.assertEqual([], plan["cold"])
+        self.assertEqual(3, len(plan["warm"]))
+        for row in plan["warm"]:
+            self.assertCountEqual([(e, n) for e, n, _ in row], cases)
+        paths = {side: {engine: side + engine for engine in engines} for side in self.projects}
+        folders = {side: folder / "misses" for side, folder in self.projects.items()}
+        runs = {side: {"revision": side} for side in folders}
+
+        def launch(path, benchmark, target, settings, *, threads):
+            entries = [dict(measurement(benchmark), threads=threads)]
+            target.write_text(json.dumps(entries))
+            return entries
+
+        with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
+            collect(paths, folders, runs, "misses", "smoke", "audit")
+        self.assertEqual(2 * len(cases), jmh.call_count)
+        summarize_pair(self.root, "smoke", runs, "misses")
+        summary = (self.root / "summary.md").read_text()
+        self.assertIn("## jdk, 16 threads", summary)
+        self.assertIn("## kotlin, 1 thread", summary)
+        self.assertEqual(4, summary.count("| reflektFull |"))
+        raw = folders["after"] / "forks/0/reflektFull-jdk-16.json"
+        entry, = json.loads(raw.read_text())
+        self.assertEqual("perf.ClassMisses.jdk", entry["benchmark"])
+        entry["threads"] = 1
+        raw.write_text(json.dumps([entry]))
+        with self.assertRaisesRegex(ValueError, "JMH settings"):
+            summarize_pair(self.root, "smoke", runs, "misses")
+
+    def test_miss_fixture_is_identical_and_hashed_on_both_revisions(self):
+        before, after = self.projects.values()
+        original = workload(after, "api")
+        for project in self.projects.values():
+            install_misses(project)
+        expected = workload(before, "misses")
+        self.assertNotEqual(original, expected)
+        self.assertEqual(expected, workload(after, "misses"))
+        for path in ("java/perf/ClassMisses.java", "kotlin/perf/Misses.kt"):
+            source = after / "api-benchmarks/src/main" / path
+            content = source.read_bytes()
+            source.write_bytes(content + b"\n")
+            self.assertNotEqual(expected, workload(after, "misses"))
+            source.write_bytes(content)
+
+    def test_negative_control_removes_only_the_reflekt_provider(self):
+        cp = ["app.jar", "reflekt-runtime-2.jar", "/lib/kotlin-reflect-2.jar"]
+        provider = "/lib/reflekt-fallback-2.jar"
+        self.assertEqual(os.pathsep.join(cp), without_fallback(os.pathsep.join([*cp, provider])))
+        for invalid in (cp, [*cp, provider, provider], [*cp[:2], provider]):
+            with self.assertRaisesRegex(ValueError, "provider"):
+                without_fallback(os.pathsep.join(invalid))
+
+    def test_miss_pairs_allow_only_the_core_jar_to_change(self):
+        def paths(changed):
+            return {side: [{"name": jar, "sha256": side if jar == changed else "same"}
+                           for jar in ("api-benchmarks.jar", "reflekt-core-2.jar", "reflekt-fallback-2.jar")]
+                    for side in self.projects}
+
+        verify_miss_controls(paths("reflekt-core-2.jar"))
+        for changed in ("api-benchmarks.jar", "reflekt-fallback-2.jar"):
+            with self.assertRaisesRegex(ValueError, "workload"):
+                verify_miss_controls(paths(changed))
 
     def test_cache_pair_rejects_relabelled_receiver_counts_and_threads(self):
         name = "perf.Receivers.invokePair"
