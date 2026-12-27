@@ -115,10 +115,11 @@ public class MetadataBuilder internal constructor() {
     }
 
     /** Register marker names even for annotation classes outside the generated index. */
-    public fun annotationType(type: KClass<out Annotation>, metaAnnotations: String) {
+    public fun annotationType(type: KClass<out Annotation>?, metaAnnotations: String) {
         val reference = checkNotNull(pending).reference
         if (annotationTypes == null) annotationTypes = mutableMapOf()
-        annotationTypes!!.getOrPut(reference) { mutableMapOf() }[type] = metaAnnotations.qualifiedNames()
+        val types = annotationTypes!!.getOrPut(reference) { mutableMapOf() }
+        if (type != null) types[type] = metaAnnotations.qualifiedNames()
     }
 
     private fun finishCallable() {

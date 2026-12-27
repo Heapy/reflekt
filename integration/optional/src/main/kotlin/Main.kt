@@ -11,5 +11,8 @@ fun main() {
     check(Reflekt.types().toSet() == setOf(GoodBefore::class, GoodAfter::class))
     check(Reflekt.topLevelFunctions().any { it.name == "available" })
     check(Reflekt.functions().withAnnotations<(String) -> String>().toList().single()("ok") == "available ok")
+    val methods = Reflekt.methods().declaredIn(GoodBefore::class)
+    check(methods.named("plain").toList().single().name == "plain")
+    check(methods.withAnnotation<Deprecated>().toList().single().name == "kotlinMarker")
     println("Optional dependency isolation OK")
 }

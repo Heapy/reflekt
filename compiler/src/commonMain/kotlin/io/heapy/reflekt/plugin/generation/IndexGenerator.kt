@@ -28,7 +28,6 @@ internal class IndexGenerator(
     private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()
     private val sink = symbols.runtime("IndexSink")
     private val register = symbols.method(provider, "register")
-    private val unavailable = symbols.helper("unavailableDeclaration")
     private val addType = symbols.method(sink, "addType")
     private val typeOf = symbols.typeOf
     private val addProperty = symbols.method(sink, "addProperty")
@@ -81,7 +80,7 @@ internal class IndexGenerator(
             for (type in classes) {
                 val reference = IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
                     type.symbol, type.symbol.starProjectedType)
-                +isolate(method, type, irCall(addType).apply {
+                +isolate(symbols, method, type, irCall(addType).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = irString(type.annotationNames())
@@ -98,7 +97,7 @@ internal class IndexGenerator(
             }
             for (property in properties) {
                 val reference = details.property(this, method, property) ?: continue
-                +isolate(method, property, irCall(addProperty).apply {
+                +isolate(symbols, method, property, irCall(addProperty).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = details.topLevelProperty(this@irBlockBody, method, property)
@@ -106,7 +105,7 @@ internal class IndexGenerator(
             }
             for (function in functions) {
                 val reference = callable(this@IndexGenerator.context, method, function)
-                +isolate(method, function, irCall(addFunction).apply {
+                +isolate(symbols, method, function, irCall(addFunction).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = irString(function.annotationNames())
@@ -119,20 +118,25 @@ internal class IndexGenerator(
         }
         file.declarations.add(index)
     }
+}
 
-    /** Resolve optional JVM types inside the declaration's own exception boundary. */
-    private fun IrBuilderWithScope.isolate(
-        parent: IrSimpleFunction, source: IrDeclarationWithName, registration: IrExpression,
-    ): IrExpression {
-        val missing = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
-            Name.identifier("missing"), unavailable.owner.parameters.first().type)
-        val report = irCall(unavailable).apply {
-            arguments[0] = irGet(missing)
-            arguments[1] = irString(source.fqNameWhenAvailable?.asString() ?: source.name.asString())
-        }
-        return irTry(builtins.unitType, registration,
-            listOf(IrCatchImpl(startOffset, endOffset, missing, report)), null)
+/** Only an absent class is optional. The runtime rethrows initialization and linkage failures. */
+internal fun IrBuilderWithScope.isolate(
+    symbols: CompilerSymbols, parent: IrDeclarationParent, source: IrDeclarationWithName,
+    registration: IrExpression, fallback: IrExpression? = null,
+): IrExpression {
+    val unavailable = symbols.unavailable
+    val missing = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
+        Name.identifier("missing"), unavailable.owner.parameters.first().type)
+    val report = irCall(unavailable).apply {
+        arguments[0] = irGet(missing)
+        arguments[1] = irString(source.fqNameWhenAvailable?.asString() ?: source.name.asString())
     }
+    val handler = if (fallback == null) report else irBlock(resultType = fallback.type) {
+        +report
+        +fallback
+    }
+    return irTry(handler.type, registration, listOf(IrCatchImpl(startOffset, endOffset, missing, handler)), null)
 }
 
 internal fun IrAnnotationContainer.annotationNames() =

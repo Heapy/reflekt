@@ -51,10 +51,14 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
     val emptyList by lazy { function("kotlin.collections", "emptyList") }
-    val listOf by lazy {
-        plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier("listOf")))
+    val listOf by lazy { varargList("listOf") }
+    val listOfNotNull by lazy { varargList("listOfNotNull") }
+    val unavailable by lazy { helper("unavailableDeclaration") }
+
+    private fun varargList(name: String) =
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier(name)))
             .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
-    }
+
     val metadataBuilder by lazy { runtime("MetadataBuilder") }
     fun metadataMethod(name: String) = method(metadataBuilder, name)
 
