@@ -22,6 +22,8 @@ SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
+    "lookup": dict.fromkeys(("api", "dispatch"), ("findAndInvoke",)),
+    "defaults": dict.fromkeys(("api", "dispatch"), ("invokeDefault",)),
     "focus": dict.fromkeys(("api", "dispatch"), ("findAndInvoke", "invokeDefault", "read")),
     "construction": {"api": ("construct", "findAndConstruct", "invoke")},
 }
@@ -44,10 +46,18 @@ def methods_for(suite, selection):
     return SELECTIONS[selection][suite] if selection else sorted(OPERATIONS[suite])
 
 
+def paired_settings(profile, selection):
+    settings = PROFILES[profile]
+    if profile == "standard" and selection in ("lookup", "defaults"):
+        # Bimodal dispatch and scalar replacement need more independent JIT decisions.
+        return (12, *settings[1:])
+    return settings
+
+
 def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
-    forks, _, _, _, starts = PROFILES[profile]
+    forks, _, _, _, starts = paired_settings(profile, selection)
     choices = engines(suite)
     if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
@@ -99,9 +109,9 @@ def prepare(projects, folders, suite, info):
     return work, paths, artifacts
 
 
-def aggregate(folder, engine, suite, name, profile):
+def aggregate(folder, engine, suite, name, profile, selection=None):
     benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
-    return merge_forks(folder, engine, name, benchmark, PROFILES[profile], **CASES.get(name, {}))
+    return merge_forks(folder, engine, name, benchmark, paired_settings(profile, selection), **CASES.get(name, {}))
 
 
 def write(target, data):
@@ -110,10 +120,11 @@ def write(target, data):
 
 def collect(paths, folders, reports, suite, profile, audit, *, selection=None):
     plan = schedule(suite, profile, selection=selection)
-    settings = (1, *PROFILES[profile][1:])
+    run = paired_settings(profile, selection)
+    settings = (1, *run[1:])
     for report in reports.values():
         report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
-                      settings=(*PROFILES[profile][:-1], len(plan["cold"])),
+                      settings=(*run[:-1], len(plan["cold"])),
                       cold={engine: [] for engine in engines(suite)}, warm={})
     for phase, rounds in plan.items():
         for i, current in enumerate(rounds):
@@ -133,7 +144,7 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None):
     for key, folder in folders.items():
         for engine in engines(suite):
             methods = methods_for(suite, selection)
-            combined = {name: aggregate(folder, engine, suite, name, profile) for name in methods}
+            combined = {name: aggregate(folder, engine, suite, name, profile, selection) for name in methods}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
             reports[key]["warm"][engine] = {
                 name: dict(ns=data["primaryMetric"]["score"], error=None,
@@ -185,6 +196,7 @@ def summarize_pair(output, profile, info, suite):
     title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
              "construction": "constructor lookup, construction and invocation",
+             "lookup": "member lookup and invocation", "defaults": "named default calls",
              "focus": "member lookup, default arguments and property reads"}[suite]
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
@@ -209,7 +221,7 @@ def summarize_pair(output, profile, info, suite):
         lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
                       "| --- | ---: | ---: | ---: | ---: | ---: |"])
         for engine in engines(work):
-            before, after = [aggregate(output / side / work, engine, work, name, profile) for side in SIDES]
+            before, after = [aggregate(output / side / work, engine, work, name, profile, suite) for side in SIDES]
             a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
             x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
             interval = "n/a"

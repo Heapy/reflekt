@@ -14,7 +14,7 @@ from benchmark_workload import archived_workload, dependencies, require_same
 from export_benchmarks import OPERATIONS
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
-T95 = {2: 12.7062047364, 3: 4.3026527299}
+T95 = {2: 12.7062047364, 3: 4.3026527299, 12: 2.2009851601}
 
 
 def measured(path):

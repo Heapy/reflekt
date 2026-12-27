@@ -175,6 +175,41 @@ class RuntimePairTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JMH settings"):
             summarize_pair(self.root, "smoke", runs, "cache")
 
+    def test_repeated_regression_checks_balance_twelve_fresh_fork_pairs_and_reject_truncation(self):
+        paths = {side: {engine: engine for engine in API} for side in self.projects}
+        runs = {side: {"revision": side} for side in self.projects}
+
+        def launch(cp, benchmark, target, settings):
+            self.assertEqual((1, 4, 6, "1s", 21), settings)
+            item = dict(measurement(benchmark), warmupIterations=4, measurementIterations=6,
+                        warmupTime="1 s", measurementTime="1 s")
+            delta = 2 if "after" in target.parts else 0
+            item["primaryMetric"]["rawData"] = [[10.0 + delta + int(target.parent.name)] * 6]
+            item["secondaryMetrics"]["gc.alloc.rate.norm"]["rawData"] = [[16.0] * 6]
+            target.write_text(json.dumps([item]))
+            return [item]
+
+        for selection, method in (("lookup", "findAndInvoke"), ("defaults", "invokeDefault")):
+            for suite in ("api", "dispatch"):
+                plan = schedule(suite, "standard", selection=selection)
+                self.assertEqual([], plan["cold"])
+                self.assertEqual(12, len(plan["warm"]))
+                for engine in API:
+                    sides = [first for batch in plan["warm"] for e, op, first in batch if e == engine and op == method]
+                    self.assertEqual(["before", "after"] * 6, sides)
+                folders = {side: root / suite for side, root in self.projects.items()}
+                with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
+                    collect(paths, folders, runs, suite, "standard", "audit", selection=selection)
+                    self.assertEqual(12 * 2 * len(API), jmh.call_count)
+                self.assertEqual((12, 4, 6, "1s", 0), runs["after"]["settings"])
+            summarize_pair(self.root, "standard", runs, selection)
+            text = (self.root / "summary.md").read_text()
+            self.assertEqual(2 * len(API), text.count("15.50 | 17.50 | [2.00, 2.00]"))
+            raw = self.projects["after"] / "dispatch/forks/11" / f"full-{method}.json"
+            raw.unlink()
+            with self.assertRaises(FileNotFoundError):
+                summarize_pair(self.root, "standard", runs, selection)
+
     def test_hot_path_pairs_preserve_controls_and_verify_both_workloads(self):
         operations = ("findAndInvoke", "invokeDefault", "read")
         paths = {side: {engine: engine for engine in API} for side in self.projects}
