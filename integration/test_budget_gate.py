@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmark import API, JAVA
-from benchmark_runtime_pair import collect
+from benchmark_runtime_pair import collect, schedule
 
 
 class BudgetGateTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class BudgetGateTest(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def record(self, candidate, *, control=100, allocated=16, profile="standard", selection="defaults"):
-        def launch(path, method, target, settings):
+        def launch(path, method, target, settings, **case):
             side, engine = path
             time = 100 if side == "before" else (control if engine in ("lite", "full") else candidate)
             if isinstance(time, list):
@@ -32,11 +32,13 @@ class BudgetGateTest(unittest.TestCase):
                          primaryMetric={"rawData": [[time] * iterations], "scoreUnit": "ns/op"},
                          secondaryMetrics={"gc.alloc.rate.norm": {"rawData": [[count] * iterations],
                                                                   "scoreUnit": "B/op"}})
+            if case:
+                entry.update(threads=case["threads"], params={"count": str(case["count"])})
             target.write_text(json.dumps([entry]))
             return [entry]
 
         paths = {side: {engine: (side, engine) for engine in API} for side in ("before", "after")}
-        for suite in ("api", "dispatch"):
+        for suite in (("cache",) if selection.startswith("cache-") else ("api", "dispatch")):
             runs = {side: dict(revision=side, suite=suite, profile=profile, platform="Linux", java="jdk",
                                workload=dict(sha256="identical", kotlin="2.5.0", origin="fixture"),
                                artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in API})
@@ -57,6 +59,49 @@ class BudgetGateTest(unittest.TestCase):
                                "--selection", selection, "--before", "before", "--after", "after",
                                "--profile", profile, *(["--require-met"] if require else [])],
                               text=True, capture_output=True)
+
+    def test_acceptance_balances_first_revision_for_each_standard_workload(self):
+        for suite, selection, forks in (
+            ("api", None, 4), ("dispatch", None, 4), ("dispatch", "focus", 12),
+            ("api", "construction", 12), ("cache", "cache-1", 12), ("cache", "cache-1024", 12),
+        ):
+            with self.subTest(suite=suite, selection=selection):
+                order = schedule(suite, "standard", selection=selection)["warm"]
+                self.assertEqual(forks, len(order))
+                for engine, name, _ in order[0]:
+                    first = [side for row in order for e, op, side in row if e == engine and name == op]
+                    self.assertEqual(first.count("before"), forks // 2)
+                    self.assertEqual(first.count("after"), forks // 2)
+
+    def test_cache_regression_fails_the_same_gate_as_literal_and_dynamic_lookups(self):
+        # Scale the observed 5.62 -> 21.23 ns regression to the fixture's 100 ns baseline.
+        self.record(100 * 21.23 / 5.62, selection="cache-1")
+        result = self.compare(selection="cache-1")
+        self.assertIn("Unmet cache-1 budgets", result.stderr)
+        data = json.loads((self.root / "budget-status.json").read_text())
+        self.assertFalse(data["met"])
+        self.assertEqual(18, data["checked"])
+        self.assertEqual(9, data["counts"]["missed"])
+        for engine in ("reflekt", "reflektLite", "reflektFull"):
+            for threads in (1, 4, 16):
+                self.assertIn(f"cache · {engine} invokePair-1-{threads}",
+                              {item["metric"] for item in data["blockers"]})
+
+    def test_cache_count_is_required_in_the_forks_and_combined_entries(self):
+        self.record(101, selection="cache-32")
+        result = self.compare(selection="cache-32")
+        self.assertEqual(0, result.returncode, result.stderr)
+        for file in ("forks/6/full-invokePair-32-4.json", "jmh-reflekt.json"):
+            sample = self.root / "after" / "cache" / file
+            original = sample.read_text()
+            rows = json.loads(original)
+            rows[0]["params"]["count"] = "1024"
+            sample.write_text(json.dumps(rows))
+            try:
+                self.assertNotEqual(0, self.compare(selection="cache-32").returncode)
+            finally:
+                sample.write_text(original)
+        self.assertNotEqual(0, self.compare(selection="cache-256").returncode)
 
     def test_startup_has_independent_fresh_jvms_and_requires_the_control_timings(self):
         self.record(106, selection="startup")

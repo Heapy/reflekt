@@ -56,7 +56,7 @@ class RuntimePairTest(unittest.TestCase):
         for suite in ("api", "dispatch"):
             for phase, rounds in schedule(suite, "standard").items():
                 operations = {"firstUse"} if phase == "cold" else OPERATIONS[suite]
-                self.assertEqual(120 if phase == "cold" else 3, len(rounds))
+                self.assertEqual(120 if phase == "cold" else 4, len(rounds))
                 if phase == "cold":
                     for engine in API:
                         self.assertEqual(60, sum(e == engine and first == "before"
@@ -80,7 +80,7 @@ class RuntimePairTest(unittest.TestCase):
     def test_direct_and_every_dispatch_target_share_revision_order_in_each_fork(self):
         for count in (3, 12):
             with self.subTest(forks=count), patch.dict(PROFILES, standard=(count, *PROFILES["standard"][1:])):
-                plan = schedule("dispatch", "standard")
+                plan = schedule("dispatch", "standard", 3)
                 for engine in API:
                     first = []
                     for row in plan["warm"]:
@@ -101,15 +101,15 @@ class RuntimePairTest(unittest.TestCase):
                 for name in ("findAndInvoke", "invokeDefault"):
                     self.assertNotEqual(order["direct"], order[name])
         for suite in ("api", "generic", "cache", "misses"):
-            self.assertEqual(schedule(suite, "standard", 2), schedule(suite, "standard"))
+            self.assertEqual(schedule(suite, "standard", 2), schedule(suite, "standard", 3))
         for selection in ("focus", "lookup", "defaults"):
             self.assertEqual(schedule("dispatch", "standard", 2, selection=selection),
-                             schedule("dispatch", "standard", selection=selection))
+                             schedule("dispatch", "standard", 3, selection=selection))
 
     def test_cache_pairs_cover_all_receiver_counts_and_threads_in_each_fork(self):
         plan = schedule("cache", "standard")
         self.assertEqual([], plan["cold"])
-        self.assertEqual(3, len(plan["warm"]))
+        self.assertEqual(4, len(plan["warm"]))
         for row in plan["warm"]:
             self.assertCountEqual([(e, n) for e, n, _ in row],
                 [(engine, f"invokePair-{count}-{threads}") for count in (1, 32, 256, 1024)
@@ -299,7 +299,7 @@ class RuntimePairTest(unittest.TestCase):
                  for threads in (1, 16) for engine in engines]
         plan = schedule("misses", "standard")
         self.assertEqual([], plan["cold"])
-        self.assertEqual(3, len(plan["warm"]))
+        self.assertEqual(4, len(plan["warm"]))
         for row in plan["warm"]:
             self.assertCountEqual([(e, n) for e, n, _ in row], cases)
         paths = {side: {engine: side + engine for engine in engines} for side in self.projects}
@@ -609,7 +609,7 @@ class RuntimePairTest(unittest.TestCase):
     def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
         plan = schedule("generic", "standard")
         self.assertEqual([], plan["cold"])
-        self.assertEqual(3, len(plan["warm"]))
+        self.assertEqual(4, len(plan["warm"]))
         for index, row in enumerate(plan["warm"]):
             first = ("before", "after")[index % 2]
             self.assertCountEqual(row, [[engine, "generic", first]

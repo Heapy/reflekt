@@ -33,12 +33,20 @@ jobs:
   compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep each before/after pair and its controls on one runner, including every fork.
+        selection: >-
+          ${{ fromJSON(inputs.scope == 'all' && '["all","adapters","focus","cache-1","cache-32","cache-256","cache-1024"]' ||
+              inputs.scope == 'cache' && '["cache-1","cache-32","cache-256","cache-1024"]' ||
+              format('["{0}"]', inputs.scope)) }}
     env:
       PROFILE: ${{ inputs.profile }}
-      SCOPE: ${{ inputs.scope }}
+      SCOPE: ${{ matrix.selection }}
       BASELINE: >-
-        ${{ inputs.scope == 'handles' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
-            (inputs.scope == 'focus' || inputs.scope == 'construction' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults') && (
+        ${{ matrix.selection == 'handles' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
+            inputs.scope != 'all' && (matrix.selection == 'focus' || matrix.selection == 'construction' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults') && (
               inputs.focusBaseline == 'names' && '13ea3610f712abe233968754a721627d3ebc5183' ||
               inputs.focusBaseline == 'ecosystem' && '9f80eab8a5d3c12459f9b83e36b0e145e0273ac2' ||
               inputs.focusBaseline == 'keys' && '249cc7ecbb29d8ae7fa33abf2cb47af3aff8adba' ||
@@ -51,16 +59,16 @@ jobs:
               inputs.focusBaseline == 'cached' && '00c45b55cbeade6b96adea77b08eb79dff6f1510' ||
               inputs.focusBaseline == 'linked' && 'a07c3ff4d0ac4f02606075ffe7253216376ff036' ||
               inputs.focusBaseline == 'control' && '90650e89b940331677a5a83b9898ec7936077342') ||
-            inputs.cumulative && 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' ||
-            inputs.scope == 'misses' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
-            inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||
-            inputs.scope == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
+            (inputs.cumulative || inputs.scope == 'all') && 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' ||
+            matrix.selection == 'misses' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
+            startsWith(matrix.selection, 'cache-') && '7098edc4599237222bde93e12f2e5daade248e0d' ||
+            matrix.selection == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
     steps:
       - name: Require a workload available for cumulative comparison
         if: inputs.cumulative
         run: |
           case "$SCOPE" in
-            cache|generic|misses) ;;
+            cache-*|generic|misses) ;;
             *) echo "::error::Select cache, generic or misses for a cumulative comparison" && exit 1 ;;
           esac
       - name: Require a scope with acceptance criteria
@@ -68,7 +76,7 @@ jobs:
         run: |
           [[ "$PROFILE" == standard ]]
           case "$SCOPE" in
-            all|builds|adapters|startup|focus|construction|lookup|defaults) ;;
+            all|builds|adapters|startup|focus|construction|lookup|defaults|cache-*) ;;
             *) echo "::error::This scope is diagnostic only" && exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -96,12 +104,12 @@ jobs:
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
       - name: Compare first access and retained heap at different catalog densities
-        if: inputs.scope == 'metadata'
+        if: matrix.selection == 'metadata'
         run: |
           python3 -u after/integration/metadata_profile.py --baseline before --output results --profile "$PROFILE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Sample Gradle and the in-process compiler outside timing runs
-        if: inputs.scope == 'memory'
+        if: matrix.selection == 'memory'
         run: |
           case "$PROFILE" in
             standard) count=1000 rounds=6 ;;
@@ -114,28 +122,30 @@ jobs:
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Pair selected workloads with unchanged Full and Lite controls
-        if: inputs.scope == 'handles' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
+        if: matrix.selection == 'handles' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults' || matrix.selection == 'generic' || startsWith(matrix.selection, 'cache-') || matrix.selection == 'misses' || matrix.selection == 'focus' || matrix.selection == 'construction'
         run: |
           flags=()
-          if [[ "${{ inputs.cumulative }}" == true ]]; then flags+=(--cumulative); fi
+          if [[ "${{ inputs.cumulative }}" == true || ( "${{ inputs.scope }}" == all && "$SCOPE" == cache-* ) ]]; then
+            flags+=(--cumulative)
+          fi
           python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --"$SCOPE" "${flags[@]}"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Interleave fresh JVMs and single JMH forks per operation
-        if: inputs.scope == 'all'
+        if: matrix.selection == 'all'
         run: python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE"
       - name: Cross-check allocations on the invoking thread
-        if: inputs.scope == 'all'
+        if: matrix.selection == 'all'
         run: |
           python3 -u after/integration/benchmark_allocations.py --baseline before --output results --profile "$PROFILE"
           cat results/allocations/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Interleave clean and incremental builds in dedicated daemons
-        if: inputs.scope == 'all' || inputs.scope == 'builds' || inputs.scope == 'adapters'
+        if: matrix.selection == 'all' || matrix.selection == 'builds' || matrix.selection == 'adapters'
         run: |
           flags=()
           if [[ "$SCOPE" == adapters ]]; then flags+=(--adapters); fi
           python3 -u after/integration/benchmark_pair.py --baseline before --output results --profile "$PROFILE" "${flags[@]}"
       - name: Assess time, allocation and size budgets
-        if: inputs.scope == 'all' || inputs.scope == 'builds' || inputs.scope == 'adapters'
+        if: matrix.selection == 'all' || matrix.selection == 'builds' || matrix.selection == 'adapters'
         run: |
           flags=()
           if [[ "$SCOPE" == builds ]]; then flags+=(--builds-only); fi
@@ -145,7 +155,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: budgets-${{ inputs.scope }}-${{ inputs.profile }}
+          name: budgets-${{ matrix.selection }}-${{ inputs.profile }}
           path: results/
       - name: Require every measured budget after preserving the evidence
         if: success() && inputs.requireMet

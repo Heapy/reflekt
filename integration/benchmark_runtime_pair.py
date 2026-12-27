@@ -20,8 +20,8 @@ from benchmark_forks import CLASSES as BASE_CLASSES, OPERATIONS as BUDGETS, merg
 from benchmark_matrix import ENGINES, RECEIVERS, arities
 from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls, verify_misses
 
-# Replay protocols 1 and 2 exactly. Protocol 3 also pairs direct dispatch with every target.
-STARTUP_PROTOCOL = 3
+# Protocol 3 pairs direct dispatch with every target. Protocol 4 balances standard JVM pairs.
+STARTUP_PROTOCOL = 4
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
@@ -32,6 +32,9 @@ SELECTIONS = {
     "focus": dict.fromkeys(("api", "dispatch"), ("findAndInvoke", "invokeDefault", "read")),
     "construction": {"api": ("construct", "findAndConstruct", "invoke")},
 }
+CACHE_SHARDS = {f"cache-{count}" for count in RECEIVERS}
+for count in RECEIVERS:
+    SELECTIONS[f"cache-{count}"] = {"cache": tuple(f"invokePair-{count}-{t}" for t in (1, 4, 16))}
 MATRICES = {"handles": None, "generic": "calls", "cache": "receivers", "misses": None}
 ORIGINAL = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
 ADDED_SOURCES = {"cache": ("receivers",), "generic": ("calls", "callsFull", "callsLite"), "misses": ("misses",)}
@@ -46,8 +49,8 @@ OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
-def engines(suite):
-    if suite == "handles":
+def engines(suite, selection=None):
+    if suite == "handles" or (suite == "cache" and selection in CACHE_SHARDS):
         return API
     if suite == "misses":
         return ("full", "reflektFull", "lite", "reflektLite")
@@ -63,23 +66,31 @@ def methods_for(suite, selection):
     return SELECTIONS[selection][suite] if selection else sorted(OPERATIONS[suite])
 
 
-def paired_settings(profile, selection, suite=None):
+def paired_settings(profile, selection, suite=None, protocol=STARTUP_PROTOCOL):
     settings = PROFILES[profile]
     if selection == "startup":
         return (0, 0, 0, "0s", settings[-1])
-    if profile == "standard" and (selection in ("lookup", "defaults") or suite == "heterogeneous"):
-        # Bimodal dispatch and scalar replacement need more independent JIT decisions.
+    if profile != "standard":
+        return settings
+    # Bimodal dispatch and scalar replacement need more independent JIT decisions.
+    if suite == "heterogeneous" or selection in ("lookup", "defaults"):
         return (12, *settings[1:])
-    return settings
+    if protocol < 4:
+        return settings
+    if selection in CACHE_SHARDS or selection in ("focus", "construction"):
+        return (12, *settings[1:])
+    return (4, *settings[1:])
 
 
 def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
-    forks, _, _, _, starts = paired_settings(profile, selection, suite)
-    choices = engines(suite)
-    if type(startup_protocol) is not int or startup_protocol not in (1, 2, STARTUP_PROTOCOL):
+    if type(startup_protocol) is not int or startup_protocol not in (1, 2, 3, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
+    if suite == "cache" and selection and startup_protocol < 4:
+        raise ValueError("Cache acceptance requires balanced pairs")
+    forks, _, _, _, starts = paired_settings(profile, selection, suite, startup_protocol)
+    choices = engines(suite, selection)
     if (selection and selection != "startup") or suite in MATRICES or suite == "heterogeneous":
         starts = 0
     elif startup_protocol >= 2 and profile == "standard":
@@ -178,7 +189,7 @@ def check_handles(classpath, engine, folder):
         raise ValueError(f"Invalid access, dispatch or result for {engine} in {folder}")
 
 
-def prepare(projects, folders, suite, info, *, cumulative=False):
+def prepare(projects, folders, suite, info, *, cumulative=False, selection=None):
     if suite == "handles":
         if cumulative:
             raise ValueError("Private handles need two post-split runtimes")
@@ -205,7 +216,7 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
     paths, artifacts = {key: {} for key in projects}, {key: {} for key in projects}
     for key, project in projects.items():
         folders[key].mkdir(parents=True, exist_ok=True)
-        for engine in engines(suite):
+        for engine in engines(suite, selection):
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
                 matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
@@ -213,7 +224,7 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
                 check_handles(paths[key][engine], engine, folders[key])
             if suite == "misses":
                 verify_misses(paths[key][engine], engine, folders[key], legacy=cumulative and key == "before")
-    for engine in engines(suite):
+    for engine in engines(suite, selection):
         require_same({key: dependencies(work, data[engine], info[key]) for key, data in artifacts.items()})
         if cumulative:
             work["cumulative"]["bytecode"][engine] = require_same(
@@ -227,9 +238,9 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
     return work, paths, artifacts
 
 
-def aggregate(folder, engine, suite, name, profile, selection=None):
+def aggregate(folder, engine, suite, name, profile, selection=None, protocol=STARTUP_PROTOCOL):
     benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
-    return merge_forks(folder, engine, name, benchmark, paired_settings(profile, selection, suite), **CASES.get(name, {}))
+    return merge_forks(folder, engine, name, benchmark, paired_settings(profile, selection, suite, protocol), **CASES.get(name, {}))
 
 
 def write(target, data):
@@ -244,7 +255,7 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
     for report in reports.values():
         report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
                       settings=(*run[:-1], len(plan["cold"])),
-                      cold={engine: [] for engine in engines(suite)}, warm={})
+                      cold={engine: [] for engine in engines(suite, selection)}, warm={})
     for phase, rounds in plan.items():
         for i, current in enumerate(rounds):
             for engine, name, first in current:
@@ -261,7 +272,7 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                         entry, = runner(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
                         validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
-        for engine in engines(suite):
+        for engine in engines(suite, selection):
             methods = methods_for(suite, selection)
             combined = {name: aggregate(folder, engine, suite, name, profile, selection) for name in methods}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
@@ -285,8 +296,8 @@ def main():
     for suite in MATRICES:
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
-    if args.cumulative and args.suite not in ADDED_SOURCES:
-        parser.error("--cumulative requires exactly one of --cache, --generic or --misses")
+    if args.cumulative and args.suite not in ADDED_SOURCES and args.selection not in CACHE_SHARDS:
+        parser.error("--cumulative requires cache, a cache shard, generic or misses")
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
     if any(identity["dirty"] for identity in info.values()):
@@ -300,7 +311,7 @@ def main():
         for suite in suites:
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
-            work, paths, artifacts = prepare(projects, folders, suite, info, cumulative=args.cumulative)
+            work, paths, artifacts = prepare(projects, folders, suite, info, cumulative=args.cumulative, selection=args.selection)
             reports = {key: dict(**info[key], **env, suite=suite, workload=work, artifacts=artifacts[key])
                        for key in roots}
             prepared[suite] = paths, folders, reports
@@ -321,19 +332,20 @@ def main():
 
 def summarize_pair(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
+    matrix = "cache" if suite in CACHE_SHARDS else suite
     title = {"handles": "private member lookup and invocation",
              "generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
              "construction": "constructor lookup, construction and invocation",
              "lookup": "member lookup and invocation", "defaults": "named default calls",
-             "focus": "member lookup, default arguments and property reads"}[suite]
+             "focus": "member lookup, default arguments and property reads"}[matrix]
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
              "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
     if cumulative:
         lines += ["Cumulative comparison with the pre-split baseline. Both revisions use the candidate’s "
-                  f"previously absent {', '.join(ADDED_SOURCES[suite])} sources. Changes include the compiler, "
+                  f"previously absent {', '.join(ADDED_SOURCES[matrix])} sources. Changes include the compiler, "
                   "runtime and adapters. This comparison cannot isolate a single optimization.", ""]
     if suite == "misses" and cumulative:
         lines += ["Both receivers miss the index. The old runtime falls back to Full inside the monolith. "
@@ -356,7 +368,7 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
             lines.extend([f"## {case['count']} receivers, {case['threads']} threads", ""])
         lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
                       "| --- | ---: | ---: | ---: | ---: | ---: |"])
-        for engine in engines(work):
+        for engine in engines(work, suite):
             before, after = [aggregate(output / side / work, engine, work, name, profile, suite) for side in SIDES]
             a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
             x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]

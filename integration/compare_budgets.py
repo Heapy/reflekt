@@ -13,11 +13,11 @@ from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
 from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
-from benchmark_runtime_pair import CLASSES, SELECTIONS, aggregate, methods_for, paired_settings, schedule, validate_entry
+from benchmark_runtime_pair import CASES, CLASSES, SELECTIONS, aggregate, methods_for, paired_settings, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
-T95 = {2: 12.7062047364, 3: 4.3026527299, 12: 2.2009851601}
+T95 = {2: 12.7062047364, 3: 4.3026527299, 4: 3.1824463053, 12: 2.2009851601}
 
 
 def measured(path):
@@ -153,7 +153,7 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
         if result.setdefault("startupProtocol", protocol) != protocol or (not pair and protocol != 1):
             raise ValueError("Mixed startup protocols")
         expected = schedule(suite, profile, protocol, selection=selection)
-        settings = (*paired_settings(profile, selection)[:-1], len(expected["cold"]))
+        settings = (*paired_settings(profile, selection, suite, protocol)[:-1], len(expected["cold"]))
         methods = set(methods_for(suite, selection))
         if data["profile"] != profile or tuple(data["settings"]) != settings or data["suite"] != suite:
             raise ValueError(f"Different measurement profiles for {suite}")
@@ -166,13 +166,17 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
             cases = {}
             for entry in measured(folder / suite / f"jmh-{engine}.json"):
                 name = entry["benchmark"].split(".")[-1]
+                benchmark = f"{CLASSES[suite]}.{name}"
+                if suite == "cache":
+                    count = entry.get("params", {}).get("count")
+                    name = f"{name}-{count}-{entry.get('threads')}"
                 if name in cases or name not in methods:
                     raise ValueError(f"Unexpected JMH operation in {engine}.{name}")
-                validate_entry(entry, f"{CLASSES[suite]}.{name}", settings)
+                validate_entry(entry, benchmark, settings, **CASES.get(name, {}))
                 jvms.add(tuple(entry.get(field) for field in ("jdkVersion", "vmName", "vmVersion")))
                 if pair:
                     summary = data["warm"][engine][name]
-                    if (entry != aggregate(folder / suite, engine, suite, name, profile, selection)
+                    if (entry != aggregate(folder / suite, engine, suite, name, profile, selection, protocol)
                             or entry["primaryMetric"]["score"] != summary["ns"]
                             or entry["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] != summary["bytes"]):
                         raise ValueError(f"Aggregate differs from raw forks in {engine}.{name}")
