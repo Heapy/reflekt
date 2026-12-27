@@ -29,10 +29,11 @@ fun escapedCall() = kotlin.reflect.KCallable<*>::call
 KOTLIN
 python3 integration/generate.py "$folder" "$version"
 compile() {
-    ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy="$1" --no-build-cache --console=plain --info \
+    ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy="$1" -PtraceDecisions --no-build-cache --console=plain --info \
         :probe:compileKotlin --rerun >"$folder/$1.log" 2>&1
 }
 compile REPORT || { tail -60 "$folder/REPORT.log"; exit 1; }
+python3 integration/decision_trace.py "$folder/REPORT.log"
 grep -E 'Reflekt compilation report: .*constants=[1-9][0-9]* .*unsupported=2 ' "$folder/REPORT.log"
 grep -E 'Unrelated.kt.*Reflekt REPORT: kotlinFunction .*unsupported operation' "$folder/REPORT.log"
 javap -c -p "$folder/probe/build/classes/kotlin/main/kotlinx/reflect/lite/jvm/UnrelatedKt.class" |
@@ -68,6 +69,7 @@ for policy in REPORT STRICT; do
         grep -E "Unsupported\.kt.*Reflekt $policy: $name \($reason\)" "$folder/$policy.log"
     done
 done
+if grep -q 'Reflekt decision ' "$folder/STRICT.log"; then exit 1; fi
 # A literal class flag folds directly. A dynamic function flag in the differential suite uses the index.
 if grep -Eq 'Unsupported\.kt.*Reflekt STRICT: isFinal' "$folder/STRICT.log"; then exit 1; fi
 grep -E 'Scenarios\.kt.*Reflekt STRICT: isFinal \(indexed operation' "$folder/STRICT.log"

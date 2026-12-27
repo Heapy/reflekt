@@ -18,3 +18,7 @@ reflekt {
     mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
 }
+
+if (providers.gradleProperty("traceDecisions").isPresent) {
+    kotlin.compilerOptions.freeCompilerArgs.addAll("-P", "plugin:io.heapy.reflekt:traceDecisions=true")
+}

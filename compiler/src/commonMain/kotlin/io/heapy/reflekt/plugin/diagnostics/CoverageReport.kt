@@ -2,6 +2,8 @@ package io.heapy.reflekt.plugin.diagnostics
 
 import io.heapy.reflekt.plugin.Mode
 import io.heapy.reflekt.plugin.modeKey
+import io.heapy.reflekt.plugin.traceDecisions
+import io.heapy.reflekt.plugin.recognition.key
 import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
@@ -16,6 +18,8 @@ import java.util.Locale
 @OptIn(MessageCollectorAccess::class)
 internal class CoverageReport(private val configuration: CompilerConfiguration) {
     private val mode = configuration.get(modeKey, Mode.HYBRID)
+    private val trace = mode == Mode.REPORT && configuration.get(traceDecisions, false)
+    private var ordinal = 0
     private var constants = 0
     private var direct = 0
     private var standard = 0
@@ -26,7 +30,8 @@ internal class CoverageReport(private val configuration: CompilerConfiguration) 
     fun record(file: IrFile, call: IrExpression, decision: ResolvedCall) {
         val invalid = decision.resolution as? Resolution.Invalid
         if (invalid == null && (mode == Mode.HYBRID || call.startOffset < 0)) return
-        when (decision.resolution) {
+        val resolution = decision.resolution
+        when (resolution) {
             Resolution.Constant -> constants++
             Resolution.Direct -> direct++
             Resolution.Standard -> standard++
@@ -34,10 +39,19 @@ internal class CoverageReport(private val configuration: CompilerConfiguration) 
             is Resolution.Fallback -> fallback++
             Resolution.Unsupported, is Resolution.Invalid -> unsupported++
         }
-        val reason = decision.resolution.risk ?: return
+        val reason = resolution.risk
+        if (reason == null && !trace) return
         val entry = file.fileEntry
         val location = if (call.startOffset < 0) null else CompilerMessageLocation.create(entry.name, entry.getLineNumber(call.startOffset) + 1,
             entry.getColumnNumber(call.startOffset) + 1, null)
+        if (trace) {
+            configuration.messageCollector.report(
+                CompilerMessageSeverity.INFO,
+                "Reflekt decision ${++ordinal} ${decision.operation.key()} " +
+                    "${resolution.javaClass.simpleName} risk=${reason != null}", location,
+            )
+        }
+        if (reason == null) return
         configuration.messageCollector.report(
             if (invalid != null || mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO,
             invalid?.reason ?: "Reflekt $mode: ${decision.operation.signature.name} ($reason)", location,
