@@ -1,0 +1,60 @@
+// Opt-in probe. The collector samples this JVM only between the two acknowledgements.
+import groovy.json.JsonOutput
+import java.lang.management.ManagementFactory
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+// The original monolith requests 2.5.0 transitively even for a 2.4.21 build.
+// Align only application dependencies in this experiment, never the build or the compiler.
+gradle.beforeProject { project ->
+    if (project.path == ":scale") {
+        def version = project.providers.gradleProperty("compiler").get()
+        project.configurations.configureEach { configuration ->
+            if (configuration.name in ["compileClasspath", "runtimeClasspath"]) {
+                configuration.resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:$version",
+                        "org.jetbrains.kotlin:kotlin-reflect:$version")
+            }
+        }
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def output = root.layout.buildDirectory.dir("memory-probe").get().asFile
+    def snapshot = { String event, Map details = [:] ->
+        def memory = ManagementFactory.memoryMXBean
+        def runtime = ManagementFactory.runtimeMXBean
+        def collectors = ManagementFactory.garbageCollectorMXBeans
+        def data = [
+            pid: ProcessHandle.current().pid(), started: runtime.startTime,
+            heapUsedBytes: memory.heapMemoryUsage.used, nonHeapUsedBytes: memory.nonHeapMemoryUsage.used,
+            gcCount: collectors.sum { it.collectionCount }, gcTimeMs: collectors.sum { it.collectionTime }
+        ] + details
+        def temporary = new File(output, event + ".tmp")
+        temporary.text = JsonOutput.toJson(data)
+        Files.move(temporary.toPath(), new File(output, event + ".json").toPath(), StandardCopyOption.ATOMIC_MOVE)
+        if (event != "retained") {
+            def ack = new File(output, event + ".ack")
+            long deadline = System.nanoTime() + 60_000_000_000L
+            while (!ack.exists()) {
+                if (System.nanoTime() > deadline) throw new GradleException("Missing RSS collector: " + event)
+                Thread.sleep(5)
+            }
+        }
+    }
+    root.project(":scale").tasks.named("compileKotlin").configure { task ->
+        task.doFirst {
+            if (!output.mkdirs()) throw new GradleException("Stale memory probe: " + output)
+            snapshot("before", [jvm: [
+                gradle: root.gradle.gradleVersion, java: System.getProperty("java.runtime.version"),
+                vm: System.getProperty("java.vm.name"), processors: Runtime.runtime.availableProcessors(),
+                heapMaxBytes: Runtime.runtime.maxMemory(), collectors: ManagementFactory.garbageCollectorMXBeans*.name
+            ]])
+        }
+        task.doLast {
+            snapshot("after")
+            System.gc()
+            snapshot("retained")
+        }
+    }
+}

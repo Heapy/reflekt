@@ -10,7 +10,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, metadata, generic, cache, misses, focus, construction, lookup, defaults]
+        options: [all, builds, metadata, memory, generic, cache, misses, focus, construction, lookup, defaults]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
@@ -71,6 +71,19 @@ jobs:
         run: |
           python3 -u after/integration/metadata_profile.py --baseline before --output results --profile "$PROFILE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Sample Gradle and the in-process compiler outside timing runs
+        if: inputs.scope == 'memory'
+        run: |
+          case "$PROFILE" in
+            standard) count=1000 rounds=6 ;;
+            quick) count=32 rounds=2 ;;
+            smoke) count=3 rounds=1 ;;
+          esac
+          for kotlin in 2.4.21 2.5.0; do
+            python3 -u after/integration/compiler_memory.py --baseline before --kotlin "$kotlin" \
+              --classes "$count" --rounds "$rounds" --output "results/$kotlin"
+            cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Pair selected workloads with unchanged Full and Lite controls
         if: inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
         run: |

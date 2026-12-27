@@ -67,6 +67,14 @@ Select `metadata` in `Architecture performance budgets`. To test the harness loc
 
 The standard run varies the catalog from 32 to 1,024 classes and the class width from one to 64 methods. Compare the same number of touched classes within each shape. Twelve paired rounds measure first and repeated access in fresh JVMs. Class loading, process startup and functional checks are outside the timed interval. Six separate pairs measure live heap changes across full collections. Inspect `measurements.json`, the compressed histograms and the GC logs. The number of opened provider files must match the live type entries and touched classes. The fixture generates one provider per class. Filesystem caches are uncontrolled.
 
+### Compiler memory
+
+Select `memory` in the same workflow. Run `python3 integration/compiler_memory.py --baseline ../before --classes 3 --kotlin 2.5.0 --output build/probe` to check the collector. Each revision needs its own checkout and published fixtures. Choose an unused output directory.
+
+The standard comparison pairs six rounds on each Kotlin version with 1,000 classes. Each condition starts a fresh Gradle JVM, compiles all sources and edits one file in the same daemon. The Kotlin build report must confirm the in-process strategy and list exactly the expected files. Inspect `rss-bytes.json` for current RSS samples and `probe/` for heap and non-heap readings before compilation, after compilation and after a confirmed full GC. The peak is the largest observed RSS for the combined process. Shorter spikes may fall between samples. These runs cannot establish compile time.
+
+The original monolith requests Kotlin 2.5.0 even for older applications. For this comparison only, the probe pins the application's stdlib and Full dependencies to the selected compiler version on both revisions. It checks the resulting compiler arguments, runtime classpath and program output. Normal consumer and compatibility tests run without this pin.
+
 ## Extending the measurements
 
 Run `Extended JVM measurements` with `matrix` for calls, receivers and discovery. Select `large` or `passes` separately. The standard runs keep all engines of a workload on the same host. Verify the harness locally with `python3 integration/benchmark_matrix.py --profile smoke` after publishing the fixtures.
