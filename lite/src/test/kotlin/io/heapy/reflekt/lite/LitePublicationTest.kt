@@ -101,6 +101,17 @@ class LitePublicationTest {
     private fun property(name: String = "value") =
         assertIs<PropertyAdapter>(liteSingleMember(liteClass(Item::class.java), name))
 
+    @Test fun changingTheCallersArrayCannotTurnATargetFailureIntoAnArgumentError() {
+        val cause = IllegalArgumentException()
+        val args = arrayOfNulls<Any>(1)
+        val item = Item { args[0] = 123; throw cause }
+        args[0] = item
+        val error = assertFailsWith<InvocationTargetException> { JavaCaller.call(property(), args) }
+        assertSame(cause, error.cause)
+        assertEquals(123, args[0])
+        assertEquals(1, item.calls)
+    }
+
     @Test fun aSharedReadChecksTheReceiverBeforeWrappingExceptions() {
         val handle = property()
         assertFailsWith<NullPointerException> { handle.get(null) }
