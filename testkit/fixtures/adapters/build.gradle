@@ -1,0 +1,17 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'io.heapy.reflekt'
+    id 'application'
+}
+
+def full = providers.gradleProperty('useFull').get().toBoolean()
+def useLite = providers.gradleProperty('useLite').get().toBoolean()
+
+reflekt {
+    fallback.set(full)
+    lite.set(useLite)
+}
+
+kotlin.sourceSets.main.kotlin.srcDir(useLite ? 'src/lite' : 'src/standard')
+application { mainClass = 'consumer.MainKt' }
+tasks.named('run') { args providers.gradleProperty('compiler').get(), full, useLite }

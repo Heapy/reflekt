@@ -4,6 +4,7 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 * Put small compiler regressions under `compiler/src/commonTest/data/box`. Each file defines a `box()` returning `"OK"`. DevKit generates tests for each compiler.
 * Test metadata and invocation without a compiler plugin in `core/src/test`. Check the standard adapter in `runtime/src/test` and discovery in `dsl/src/test`.
+* Run `./gradlew -p testkit test -Pcompiler=2.5.0` for the published plugin, with the same fixture repository. Repeat with `2.4.21`. The external build uses its own Gradle home. Inspect `testkit/build/consumers/*-<version>-*/*.log` for task outcomes and runtime classpaths.
 * Exercise packaging, classpath boundaries, bytecode and incremental changes in `integration/check.sh`. The script copies the fixture under `build/consumer-<version>` before editing sources. Add literal calls to `FastPath.kt` and dynamic operations to `Dynamic.kt`. Both run without the reflection JAR.
 * Keep the documentation under `docs/` runnable as static files. Run `./gradlew site` to assemble the versioned guide and Dokka API under `build/site`. The Documentation workflow deploys this directory to GitHub Pages.
 

@@ -1,0 +1,27 @@
+pluginManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty('fixtureRepository').get()) } }
+            filter { includeGroup('io.heapy.reflekt') }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'org.jetbrains.kotlin.jvm' version providers.gradleProperty('compiler').get()
+        id 'io.heapy.reflekt' version providers.gradleProperty('reflektVersion').get()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty('fixtureRepository').get()) } }
+            filter { includeGroup('io.heapy.reflekt') }
+        }
+        mavenCentral()
+    }
+}
+
+assert gradle.gradleUserHomeDir.canonicalFile == file(System.getenv('GRADLE_USER_HOME')).canonicalFile
+rootProject.name = 'published-consumer'

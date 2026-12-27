@@ -1,0 +1,50 @@
+package testkit
+
+import java.io.File
+import java.nio.file.Files
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import kotlin.test.assertEquals
+
+/** Uses the wrapper's Gradle installation and a separate home. No plugin-under-test classpath. */
+internal class Consumer(private val fixture: String) {
+    val compiler: String = System.getProperty("compiler")
+    private val source = File(System.getProperty("fixtures"))
+    private val workspace = File(System.getProperty("workspace")).apply { mkdirs() }
+    private val home = workspace.resolve("gradle-home")
+    private val repo = File(System.getProperty("fixtureRepository"))
+    private val root = Files.createTempDirectory(workspace.toPath(), "$fixture-$compiler-").toFile()
+    val project: File = checkout("original")
+
+    fun checkout(name: String): File = root.resolve(name).apply {
+        source.resolve(fixture).copyRecursively(this)
+        for (file in listOf("gradle.properties", "settings.gradle")) source.resolve(file).copyTo(resolve(file))
+    }
+
+    fun run(label: String, vararg args: String, dir: File = project, version: String = compiler): BuildResult {
+        check(repo.isDirectory) { "Run ./gradlew publishAllPublicationsToFixtureRepository first" }
+        val log = root.resolve("$label.log")
+        println("TestKit log: $log")
+        val env = System.getenv().toMutableMap().apply {
+            remove("GRADLE_RO_DEP_CACHE")
+            remove("GRADLE_OPTS")
+            put("GRADLE_USER_HOME", home.absolutePath)
+        }
+        val runner = GradleRunner.create()
+            .withGradleInstallation(File(System.getProperty("gradleInstallation")))
+            .withTestKitDir(home)
+            .withEnvironment(env)
+            .withProjectDir(dir)
+            .withArguments(
+                "-Pcompiler=$version",
+                "-PreflektVersion=" + System.getProperty("reflektVersion"),
+                "-PfixtureRepository=$repo",
+                "--console=plain", "--stacktrace", *args,
+            )
+        return log.bufferedWriter().use { runner.forwardStdOutput(it).forwardStdError(it).build() }
+    }
+}
+
+internal fun BuildResult.expect(task: String, outcome: TaskOutcome) =
+    assertEquals(outcome, task(task)?.outcome, "$task in $tasks")
