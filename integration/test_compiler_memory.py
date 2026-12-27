@@ -1,7 +1,14 @@
-"""Negative controls for the Gradle/K2 process probe."""
+"""Negative controls for the Gradle/K2 process probe and timing reports."""
+import os
+from pathlib import Path
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from compiler_memory import SAMPLE, compilation, memory, rss_kib
+from benchmark_scale import compile_model
+from compiler_memory import memory, rss_kib
+from scale_compilation import SAMPLE, compilation
 
 API = "scale/src/full/kotlin/Api.kt"
 CLEAN = f"""Task ':scale:compileKotlin' finished in 1.0 s
@@ -21,7 +28,66 @@ EDIT = CLEAN.replace(f"""Unknown
   Incremental compilation completed""")
 
 
+class BuildTimingEvidenceTest(unittest.TestCase):
+    def compile(self, *reports, clean=True, engine="full", stale=False):
+        with TemporaryDirectory() as work:
+            project = Path(work)
+            (project / "settings.gradle.kts").write_text(
+                'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
+            for name in (SAMPLE, API.replace("full", "lite") if engine == "lite" else API):
+                (project / name).parent.mkdir(parents=True)
+                (project / name).touch()
+            build = project / "scale/build" / engine
+            build.mkdir(parents=True)
+            (build / "classpath.txt").write_text("scale.jar")
+            directory = project / "build/reports/kotlin-build"
+            directory.mkdir(parents=True)
+            if stale:
+                previous = directory / "stale.txt"
+                previous.write_text(CLEAN.replace("1.0 s", "9.0 s"))
+                os.utime(previous, (2_000_000_000, 2_000_000_000))
+
+            def invoke(command, **kwargs):
+                if ":scale:scaleClasspath" in command:
+                    for i, report in enumerate(reports):
+                        (directory / f"{i}.txt").write_text(report)
+                return CompletedProcess(command, 0, stdout="")
+
+            with patch("benchmark_scale.subprocess.run", side_effect=invoke), \
+                    patch("benchmark_scale.time.perf_counter", side_effect=[10, 12]):
+                return compile_model(project, engine, clean, None)[1]["kotlinMs"]
+
+    def test_only_one_fresh_report_is_eligible_even_if_an_old_file_has_a_later_mtime(self):
+        with self.subTest(case="earlier mtime"):
+            self.assertEqual(1000, self.compile(CLEAN, stale=True))
+        with self.subTest(case="missing fresh report"), self.assertRaises(ValueError):
+            self.compile(stale=True)
+        with self.subTest(case="two fresh reports"), self.assertRaises(ValueError):
+            self.compile(CLEAN, CLEAN)
+
+    def test_clean_and_edit_require_the_expected_in_process_compiler_and_actual_sources(self):
+        self.assertEqual(1000, self.compile(EDIT, clean=False))
+        lite = CLEAN.replace("kotlin-reflect-", "kotlin-metadata-jvm-").replace("src/full", "src/lite")
+        self.assertEqual(1000, self.compile(lite, engine="lite"))
+        with self.subTest(case="wrong Lite dependency"), self.assertRaises(ValueError):
+            self.compile(lite.replace("kotlin-metadata-jvm-2.5.0", "kotlin-metadata-jvm-2.4.21"), engine="lite")
+        for bad in (EDIT, CLEAN.replace("IN_PROCESS", "DAEMON"), CLEAN.replace("2.5.0", "2.4.21"),
+                    CLEAN.replace("kotlin-compiler-embeddable-2.5.0", "kotlin-compiler-embeddable-2.4.21"),
+                    CLEAN.replace(API, "scale/src/full/kotlin/Other.kt")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.compile(bad)
+        duplicate = EDIT.replace("    " + SAMPLE, f"    {SAMPLE} <- repeated\n    {SAMPLE}")
+        with self.assertRaises(ValueError):
+            self.compile(duplicate, clean=False)
+
+
 class CompilerMemoryTest(unittest.TestCase):
+    def test_windows_path_separators_preserve_the_same_compiler_and_file_checks(self):
+        windows = EDIT.replace(":/tmp/", ";/tmp/").replace("/tmp/", "C:/tmp/").replace("/", "\\")
+        self.assertEqual([SAMPLE], compilation(windows, "2.5.0", [API, SAMPLE], False)["files"])
+        with self.assertRaises(ValueError):
+            compilation(windows.replace("kotlin-stdlib-2.5.0", "kotlin-stdlib-2.4.21"), "2.5.0", [API, SAMPLE], False)
+
     def test_a_matching_compiler_does_not_prove_matching_application_dependencies(self):
         for artifact in ("kotlin-stdlib", "kotlin-reflect"):
             altered = CLEAN.replace(f"{artifact}-2.5.0.jar", f"{artifact}-2.4.21.jar")

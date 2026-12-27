@@ -14,6 +14,7 @@ from zipfile import ZipFile
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
+from scale_compilation import compilation, source_inventory
 
 ENGINES = [*API, "reflektNarrow"]
 OUTPUT = ROOT / "build" / "scale-results"
@@ -40,26 +41,28 @@ def build(project, engine, clean, heap_mib, row, published):
 def compile_model(project, engine, clean, heap_mib):
     version = compiler((project / "settings.gradle.kts").read_bytes())
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
-               "-Pkotlin.incremental=true", f"-Pcompiler={version}", f"-PscaleEngine={engine}"]
+               "-Pkotlin.incremental=true", "-Pkotlin.compiler.execution.strategy=in-process",
+               "-Pkotlin.daemon.useFallbackStrategy=false", f"-Pcompiler={version}", f"-PscaleEngine={engine}"]
     if heap_mib is not None:
         command.append(f"-Dorg.gradle.jvmargs=-Xmx{heap_mib}m -Dfile.encoding=UTF-8")
     if clean:
         command.append(":scale:clean")
+    reports = project / "build/reports/kotlin-build"
+    previous = set(reports.glob("*.txt"))
     start = time.perf_counter()
     result = subprocess.run([*command, ":scale:scaleClasspath"], text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     wall = time.perf_counter() - start
     if result.returncode:
         raise RuntimeError(result.stdout)
-    reports = project / "build/reports/kotlin-build"
-    report = max(reports.glob("*.txt"), key=lambda p: p.stat().st_mtime_ns).read_text()
+    fresh = set(reports.glob("*.txt")) - previous
+    if len(fresh) != 1:
+        raise ValueError(f"Expected one fresh Kotlin build report for {engine}, got {len(fresh)}")
+    report = fresh.pop().read_text()
     match = re.search(r"Task ':scale:compileKotlin' finished in ([0-9.]+) s", report)
     if not match or "> Task :scale:compileKotlin UP-TO-DATE" in result.stdout:
         raise RuntimeError(f"No compilation timing for {engine}\n{result.stdout}")
-    if not clean:
-        files = re.findall(r"^    (scale/src/\S+\.kt) <- ", report, re.MULTILINE)
-        if "Incremental compilation completed" not in report or set(files) != {"scale/src/main/kotlin/Sample.kt"}:
-            raise RuntimeError(f"Expected a single-file incremental compilation for {engine}: {files}\n{report[-4096:]}")
+    compilation(report, version, source_inventory(project, engine) if clean else (), clean, engine=engine)
     cp = (project / "scale/build" / engine / "classpath.txt").read_text()
     expected = "1241" if clean else "1227"
     case = (cp, "perf.LaunchKt", "perf.Sample", expected)
