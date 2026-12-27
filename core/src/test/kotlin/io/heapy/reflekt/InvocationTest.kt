@@ -46,6 +46,41 @@ class InvocationTest {
         assertFails { (bound.parameters as MutableList<*>).clear() }
     }
 
+    @Test fun omittedArgumentNeverRunsBeforeTheLastSuppliedSlotIsValidated() {
+        var entries = 0
+        val declaration = buildMetadata {
+            add(Target::combine, typeOf<(Target, Int, IntArray) -> Int>(), FUNCTION_FINAL, emptyList()) { args ->
+                entries++
+                val value = if (isArgumentOmitted(args, 1)) 9 else args[1] as Int
+                val extras = if (isArgumentOmitted(args, 2)) intArrayOf() else args[2] as IntArray
+                (args[0] as Target).combine(value, *extras)
+            }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+            parameter("extras", PARAMETER_VALUE or PARAMETER_VARARG, emptyList())
+        }.functions.getValue(Target::combine)
+        val receiver = Target()
+        for (fn in listOf(declaration, BoundFunction(declaration, receiver))) {
+            val keys = fn.parameters.map { it.name ?: "owner" }
+            val visits = mutableListOf<String>()
+            val values = mutableMapOf<String, Any>("owner" to receiver, "extras" to arrayOf(1))
+            val observed = object : Map<String, Any> by values {
+                override fun containsKey(key: String) = values.containsKey(key).also { visits += "has $key" }
+                override fun get(key: String) = values[key].also { visits += "get $key" }
+            }
+            val start = entries
+            assertFailsWith<IllegalArgumentException> { fn.dispatchBy(observed, keys) }
+            assertEquals(start, entries)
+            val reads = keys.flatMap { if (it == "value") listOf("has $it") else listOf("has $it", "get $it") }
+            assertEquals(reads, visits)
+            values["extras"] = intArrayOf(3)
+            visits.clear()
+            assertEquals(12, fn.dispatchBy(observed, keys))
+            assertEquals(start + 1, entries)
+            assertEquals(reads, visits)
+        }
+    }
+
     @Test fun publishedArityIncludesTheReceiverUntilItIsBound() {
         val target = Target()
         val bound = BoundFunction(method, target)

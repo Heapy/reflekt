@@ -39,7 +39,7 @@ internal fun <P> GeneratedFunction.named(
     args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
     useOverrideDefaults: Boolean,
 ): Any? {
-    val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
+    val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
     val defaults = bindNamed(args, keys, continuation, view, useOverrideDefaults, values)
     // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
     return if (defaults && flags.delegatesDefaults) body(values) else invoke(values)
@@ -52,8 +52,8 @@ private fun <P> GeneratedFunction.bindNamed(
 ): Boolean {
     val bound = view as? BoundFunction
     bound?.fill(values)
-    var firstDefault = parameters.size
-    for (i in (bound?.parameters ?: parameters).indices) {
+    var firstDefault = parameterCount
+    for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
         val index = bound?.physical(i) ?: i
         val parameter = parameters[index]
         val key = keys[i]
@@ -67,18 +67,21 @@ private fun <P> GeneratedFunction.bindNamed(
             else -> throw IllegalArgumentException("Missing argument $parameter for $name")
         }
     }
-    if (isSuspend) values[parameters.size] = continuation
+    if (isSuspend) values[parameterCount] = continuation
     // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
-    val defaults = firstDefault < parameters.size
+    val defaults = firstDefault < parameterCount
     if (view != null && bound == null) validateReceiver(values, defaults)
     view?.checkAccess()
-    if (defaults) {
-        for (index in firstDefault + 1 until parameters.size) {
-            val value = values[index]
-            if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
-        }
-    }
+    if (firstDefault + 1 < parameterCount) validateAfterDefault(values, firstDefault + 1)
     return defaults
+}
+
+// The default stub may execute user code. Validate any following explicit arguments first.
+private fun GeneratedFunction.validateAfterDefault(values: Arguments, start: Int) {
+    for (index in start until parameterCount) {
+        val value = values[index]
+        if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
+    }
 }
 
 // Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
