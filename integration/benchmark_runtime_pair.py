@@ -23,7 +23,7 @@ from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls,
 # Replay protocols 1 and 2 exactly. Protocol 3 also pairs direct dispatch with every target.
 STARTUP_PROTOCOL = 3
 SIDES = ("before", "after")
-CLASSES = {**BASE_CLASSES,
+CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
     "startup": dict.fromkeys(("api", "dispatch"), ()),
@@ -32,7 +32,7 @@ SELECTIONS = {
     "focus": dict.fromkeys(("api", "dispatch"), ("findAndInvoke", "invokeDefault", "read")),
     "construction": {"api": ("construct", "findAndConstruct", "invoke")},
 }
-MATRICES = {"generic": "calls", "cache": "receivers", "misses": None}
+MATRICES = {"handles": None, "generic": "calls", "cache": "receivers", "misses": None}
 ORIGINAL = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
 ADDED_SOURCES = {"cache": ("receivers",), "generic": ("calls", "callsFull", "callsLite"), "misses": ("misses",)}
 CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
@@ -40,10 +40,13 @@ CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=thread
 MISS_CASES = {f"{target}-{threads}": dict(threads=threads)
               for target in MISS_TARGETS for threads in (1, 16)}
 CASES = {**CACHE_CASES, **MISS_CASES}
-OPERATIONS = {**BUDGETS, "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
+OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "read"),
+              "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
 def engines(suite):
+    if suite == "handles":
+        return API
     if suite == "misses":
         return ("full", "reflektFull", "lite", "reflektLite")
     return ENGINES if suite in MATRICES else API
@@ -138,7 +141,33 @@ def matrix_bytecode(classpath, suite, engine):
     return digest.hexdigest()
 
 
+def install_handles(project, source):
+    # Install exactly the same probe into both temporary consumers, including older checkouts.
+    target = project / "api-benchmarks/src"
+    for variant in ("main", "full", "lite"):
+        inputs = source / variant
+        if not inputs.is_dir() or not any(inputs.rglob("*.kt")):
+            raise ValueError(f"Missing private handle sources for {variant}")
+        if any((target / variant / f.relative_to(inputs)).exists() for f in inputs.rglob("*") if f.is_file()):
+            raise ValueError("Refusing to overwrite an existing handle workload")
+    for variant in ("main", "full", "lite"):
+        shutil.copytree(source / variant, target / variant, dirs_exist_ok=True)
+
+
+def check_handles(classpath, engine, folder):
+    result = subprocess.run([*JAVA, "-cp", classpath, "perf.PrivateHandles", engine], text=True,
+                            capture_output=True, timeout=60)
+    (folder / f"{engine}.handles.txt").write_text(result.stdout + result.stderr)
+    if result.returncode or result.stdout.splitlines() != [f"verified {engine}"]:
+        raise ValueError(f"Invalid access, dispatch or result for {engine} in {folder}")
+
+
 def prepare(projects, folders, suite, info, *, cumulative=False):
+    if suite == "handles":
+        if cumulative:
+            raise ValueError("Private handles need two post-split runtimes")
+        for project in projects.values():
+            install_handles(project, projects["after"] / "api-benchmarks/src/handles")
     if suite in MATRICES and not cumulative and info["before"]["revision"] == ORIGINAL:
         raise ValueError(f"{suite} was absent from the pre-split baseline, pass --cumulative to backport the fixture")
     provenance = install_cumulative(projects, suite, info) if cumulative else None
@@ -164,6 +193,8 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
                 matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
+            if suite == "handles":
+                check_handles(paths[key][engine], engine, folders[key])
             if suite == "misses":
                 verify_misses(paths[key][engine], engine, folders[key], legacy=cumulative and key == "before")
     for engine in engines(suite):
@@ -171,6 +202,8 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
         if cumulative:
             work["cumulative"]["bytecode"][engine] = require_same(
                 {key: matrix_bytecode(paths[key][engine], suite, engine) for key in projects})
+        elif suite == "handles":
+            require_same({key: matrix_bytecode(paths[key][engine], suite, engine) for key in projects})
         elif suite == "misses":
             verify_miss_controls({key: data[engine]["classpath"] for key, data in artifacts.items()})
     return work, paths, artifacts
@@ -233,7 +266,7 @@ def main():
     for suite in MATRICES:
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
-    if args.cumulative and not args.suite:
+    if args.cumulative and args.suite not in ADDED_SOURCES:
         parser.error("--cumulative requires exactly one of --cache, --generic or --misses")
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
@@ -269,7 +302,8 @@ def main():
 
 def summarize_pair(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
-    title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
+    title = {"handles": "private member lookup and invocation",
+             "generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
              "construction": "constructor lookup, construction and invocation",
              "lookup": "member lookup and invocation", "defaults": "named default calls",
@@ -293,7 +327,7 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
     workloads = ([(work, name) for work, names in SELECTIONS[suite].items() for name in names] if suite in SELECTIONS
                  else [(suite, name) for name in OPERATIONS[suite]])
     for work, name in workloads:
-        if suite in SELECTIONS:
+        if suite in SELECTIONS or suite == "handles":
             lines.extend([f"## {work} · {name}", ""])
         case = CASES.get(name)
         if suite == "misses":

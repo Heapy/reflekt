@@ -45,6 +45,13 @@ class RuntimePairTest(unittest.TestCase):
     def source(self, folder):
         return folder / "api-benchmarks/src/main/kotlin/perf/Workload.kt"
 
+    def test_handle_result_requires_success_and_the_right_adapter(self):
+        for code, text in ((1, "verified lite"), (0, "verified full"), (0, "verified lite\nextra")):
+            with patch.object(pairs.subprocess, "run", return_value=subprocess.CompletedProcess([], code, text, "")):
+                with self.assertRaisesRegex(ValueError, "dispatch"):
+                    pairs.check_handles("files", "lite", self.root)
+                self.assertEqual(text, (self.root / "lite.handles.txt").read_text())
+
     def test_rounds_balance_every_method_and_control(self):
         for suite in ("api", "dispatch"):
             for phase, rounds in schedule(suite, "standard").items():
@@ -483,6 +490,34 @@ class RuntimePairTest(unittest.TestCase):
         raw.write_text(raw.read_text().replace("ApiCalls.construct", "ApiCalls.findAndConstruct"))
         with self.assertRaisesRegex(ValueError, "JMH settings"):
             summarize_pair(self.root, "smoke", runs, "construction")
+
+    def test_handles_bracket_the_private_lookup_and_cached_invocation_costs(self):
+        plan = schedule("handles", "standard")
+        self.assertEqual([], plan["cold"])
+        methods = {"findFunction", "findProperty", "invoke", "read"}
+        self.assertGreaterEqual(len(plan["warm"]), 3)
+        for group in plan["warm"]:
+            self.assertCountEqual([(e, n) for e, n, _ in group], [(e, n) for e in API for n in methods])
+
+    def test_each_handle_engine_runs_the_same_sources_and_refuses_stale_inputs(self):
+        source = self.root / "fixture"
+        for variant in ("main", "full", "lite"):
+            (source / variant).mkdir(parents=True)
+            (source / variant / "Fixture.kt").write_text(f"// {variant}")
+        for folder in self.projects.values():
+            pairs.install_handles(folder, source)
+        work = [workload(folder, "handles") for folder in self.projects.values()]
+        self.assertEqual(*work)
+        target = self.projects["before"]
+        for variant in ("main", "full", "lite"):
+            original = target / "api-benchmarks/src" / variant / "Fixture.kt"
+            original.write_text("changed")
+            self.assertNotEqual(work[0], workload(target, "handles"))
+            original.write_text(f"// {variant}")
+        with self.assertRaisesRegex(ValueError, "overwrite"):
+            pairs.install_handles(target, source)
+        with self.assertRaises(ValueError):
+            pairs.install_handles(self.root / "other", self.root / "absent")
 
     def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
         plan = schedule("generic", "standard")
