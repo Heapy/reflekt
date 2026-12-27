@@ -69,7 +69,7 @@ fun main(args: Array<String>) {
     check(Reflekt.methods().declaredIn(Dense::class).withMetaAnnotation<wide.Route>().toList().size == 48)
     val dense = Reflekt.methods().declaredIn(DenseParameters::class).toList()
     check(dense.size == 48)
-    check(io.heapy.reflekt.indexedValueParameters(dense.first()).map { it.annotations.size } == listOf(96, 96))
+    check(io.heapy.reflekt.runtime.indexedValueParameters(dense.first()).map { it.annotations.size } == listOf(96, 96))
     println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
     println("literal=" + listOf(

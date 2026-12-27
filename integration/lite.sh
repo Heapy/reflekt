@@ -25,7 +25,7 @@ diff -u "$folder/lite-false.txt" <(grep '^lite ' "$native")
 javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-native.bytecode"
 grep -Fq 'Lite adapter is absent. Enable reflekt { lite.set(true) }' "$native"
 grep -q 'getLiteKClass' "$folder/lite-native.bytecode"
-if grep -q 'io/heapy/reflekt/Lite' "$folder/lite-native.bytecode"; then exit 1; fi
+if grep -q 'io/heapy/reflekt/lite/Lite' "$folder/lite-native.bytecode"; then exit 1; fi
 grep -q '^Lite classpath ' "$native"
 if grep -q '^Lite classpath .*reflekt-lite-' "$native"; then exit 1; fi
 grep -q 'getLiteKClass' "$folder/lite-false.bytecode"

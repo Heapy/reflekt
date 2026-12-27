@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.linkage
 
+import io.heapy.reflekt.plugin.bridgePackages
 import io.heapy.reflekt.plugin.recognition.*
 import java.io.File
 import java.util.zip.ZipFile
@@ -9,7 +10,7 @@ import org.objectweb.asm.ClassReader
 import org.objectweb.asm.tree.ClassNode
 
 private val namespaces = listOf(Surface.KOTLIN.namespace, Surface.LITE.namespace)
-private val packages = namespaces.flatMap { listOf(it, "$it.full", "$it.jvm") } + "io.heapy.reflekt"
+private val packages = namespaces.flatMap { listOf(it, "$it.full", "$it.jvm") } + bridgePackages
 
 /** Reconstruct the signatures seen by IR from the requested JARs, without loading their classes. */
 internal class ApiSurface {

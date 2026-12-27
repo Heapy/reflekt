@@ -1,9 +1,9 @@
 @file:Suppress("NO_REFLECTION_IN_CLASS_PATH", "UNCHECKED_CAST")
 
-package io.heapy.reflekt
+package io.heapy.reflekt.lite
 
+import io.heapy.reflekt.*
 import io.heapy.reflekt.access.declarationOwner
-import io.heapy.reflekt.lite.*
 import java.lang.invoke.MethodType
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier

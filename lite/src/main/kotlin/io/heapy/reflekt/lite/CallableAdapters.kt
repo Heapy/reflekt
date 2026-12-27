@@ -4,6 +4,7 @@ package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.*
 import io.heapy.reflekt.invocation.IndexedInvoker
+import io.heapy.reflekt.runtime.*
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable

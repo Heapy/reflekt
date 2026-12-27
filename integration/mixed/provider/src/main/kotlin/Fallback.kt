@@ -1,7 +1,7 @@
 package provider
 
 import io.heapy.reflekt.ClassOperation
-import io.heapy.reflekt.platform.FullFallback
+import io.heapy.reflekt.fallback.FullFallback
 import io.heapy.reflekt.platform.PlatformFallback
 import java.util.ServiceLoader
 

@@ -1,10 +1,11 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.resolution.invoker
+import io.heapy.reflekt.*
 import io.heapy.reflekt.invocation.invokeSuspending
 import io.heapy.reflekt.invocation.invokeSuspendingBy
-import kotlin.reflect.*
 import io.heapy.reflekt.platform.fallback
+import io.heapy.reflekt.resolution.invoker
+import kotlin.reflect.*
 
 public fun indexedInstanceParameter(reference: KCallable<*>): KParameter? =
     indexedCallable(reference).parameters.singleOrNull { it.kind == KParameter.Kind.INSTANCE }

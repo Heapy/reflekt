@@ -3,9 +3,6 @@ package io.heapy.reflekt.plugin
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.plugin.recognition.Form
 import io.heapy.reflekt.plugin.recognition.Signature
-import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
-import org.jetbrains.kotlin.ir.util.functions
-import org.jetbrains.kotlin.ir.util.properties
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -14,20 +11,27 @@ import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
+import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
+import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.makeNotNull
-import org.jetbrains.kotlin.ir.expressions.IrConst
-import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
+import org.jetbrains.kotlin.ir.util.functions
 import org.jetbrains.kotlin.ir.util.getAnnotation
+import org.jetbrains.kotlin.ir.util.properties
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
+internal const val LITE_BRIDGE = "io.heapy.reflekt.lite"
+internal val bridgePackages = listOf("io.heapy.reflekt", "io.heapy.reflekt.runtime", LITE_BRIDGE)
+
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
+    private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
     private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
@@ -65,11 +69,18 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
     val liteAvailable by lazy {
-        val id = CallableId(namespace, Name.identifier("liteClass"))
+        val id = CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))
         plugin.finderForBuiltins().findFunctions(id).singleOrNull() != null
     }
 
-    fun helper(name: String) = function(namespace.asString(), name)
+    fun helper(name: String): IrSimpleFunctionSymbol = helpers.getOrPut(name) {
+        val finder = plugin.finderForBuiltins()
+        val identifier = Name.identifier(name)
+        requireNotNull(bridgePackages.flatMap { pkg ->
+            finder.findFunctions(CallableId(FqName(pkg), identifier))
+        }.singleOrNull()) { "Missing or ambiguous Reflekt helper $name" }
+    }
+
     fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
         val id = CallableId(FqName(pkg), Name.identifier(name))
         return functions.getOrPut(id) {

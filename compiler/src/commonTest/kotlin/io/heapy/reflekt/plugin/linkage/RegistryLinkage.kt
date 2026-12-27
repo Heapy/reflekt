@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.linkage
 
+import io.heapy.reflekt.plugin.bridgePackages
 import io.heapy.reflekt.plugin.recognition.*
 import java.io.File
 
@@ -18,7 +19,7 @@ internal fun ApiSurface.validate(operation: ReflectionOperation): List<String> =
     val source = operation.signature
     if (source !in signatures && inherited(source).none { it in signatures }) add("Missing operation $source")
     val rule = operation.rule as? Rule.Helper ?: return@buildList
-    val bridge = signatures.singleOrNull { it.container == "io.heapy.reflekt" && it.name == rule.function }
+    val bridge = signatures.singleOrNull { it.container in bridgePackages && it.name == rule.function }
     val generics = when (rule.arguments) {
         TypeArguments.COPY -> source.typeParameters
         TypeArguments.RECEIVER -> genericArity[source.receiver]

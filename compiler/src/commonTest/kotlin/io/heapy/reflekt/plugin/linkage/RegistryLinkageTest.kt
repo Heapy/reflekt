@@ -19,7 +19,7 @@ class RegistryLinkageTest {
     @Test fun aHelperMustAcceptTheActualReceiverAndPreserveSuspend() {
         val op = OperationRegistry.entries.single { it.surface == Surface.KOTLIN && it.signature.name == "callSuspend" }
         val s = op.signature
-        val bridge = Signature("io.heapy.reflekt", "", (op.rule as Rule.Helper).function, Form.FUNCTION,
+        val bridge = Signature("io.heapy.reflekt.runtime", "", (op.rule as Rule.Helper).function, Form.FUNCTION,
             s.result, s.typeParameters, listOf(s.receiver) + s.parameters, suspending = true)
         val surface = ApiSurface()
         surface.signatures += s

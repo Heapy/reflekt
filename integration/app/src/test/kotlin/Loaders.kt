@@ -3,7 +3,7 @@ package containers
 import io.heapy.reflekt.IndexSink
 import io.heapy.reflekt.Reflekt
 import io.heapy.reflekt.ReflektIndex
-import io.heapy.reflekt.callInherited
+import io.heapy.reflekt.runtime.callInherited
 import io.heapy.reflekt.installReflektIndex
 import io.heapy.reflekt.indexedEntry
 import java.io.File

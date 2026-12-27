@@ -1,12 +1,13 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.runtime
 
+import io.heapy.reflekt.*
+import io.heapy.reflekt.platform.fallback
 import io.heapy.reflekt.resolution.Unavailable
 import io.heapy.reflekt.resolution.resolve
-import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.resolution.uniqueConstructor
-import kotlin.reflect.*
-import io.heapy.reflekt.platform.fallback
+import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.types.projectType
+import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
 private fun selectMember(type: KClass<*>, name: String) =

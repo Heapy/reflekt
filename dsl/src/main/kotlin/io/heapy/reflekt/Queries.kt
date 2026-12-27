@@ -1,9 +1,10 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.resolution.declaredCallables
-import io.heapy.reflekt.resolution.annotationTypesOf
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.resolution.annotationTypesOf
+import io.heapy.reflekt.resolution.declaredCallables
+import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 
 /** Scopes are applied before opening a class's lazy metadata. Only indexed declarations are searched. */

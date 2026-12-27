@@ -1,4 +1,4 @@
-public final class io/heapy/reflekt/LiteJvmKt {
+public final class io/heapy/reflekt/lite/LiteJvmKt {
 	public static final fun liteFunctionFromConstructor (Ljava/lang/reflect/Constructor;)Lkotlinx/reflect/lite/KFunction;
 	public static final fun liteFunctionFromMethod (Ljava/lang/reflect/Method;)Lkotlinx/reflect/lite/KFunction;
 	public static final fun liteJava (Lkotlinx/reflect/lite/KClass;)Ljava/lang/Class;
@@ -11,7 +11,7 @@ public final class io/heapy/reflekt/LiteJvmKt {
 	public static final fun litePropertyFromField (Ljava/lang/reflect/Field;)Lkotlinx/reflect/lite/KProperty;
 }
 
-public final class io/heapy/reflekt/LiteKt {
+public final class io/heapy/reflekt/lite/LiteKt {
 	public static final fun liteAccessible (Lkotlinx/reflect/lite/KCallable;)Z
 	public static final fun liteCallSuspend (Lkotlinx/reflect/lite/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun liteClass (Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;

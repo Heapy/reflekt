@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.resolution.matchingConstructors
+import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")

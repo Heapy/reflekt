@@ -1,4 +1,4 @@
-public final class io/heapy/reflekt/CallableAdaptersKt {
+public final class io/heapy/reflekt/runtime/CallableAdaptersKt {
 	public static final fun indexedCallSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun indexedCallSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun indexedExtensionReceiverParameter (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KParameter;
@@ -7,7 +7,7 @@ public final class io/heapy/reflekt/CallableAdaptersKt {
 	public static final fun indexedValueParameters (Lkotlin/reflect/KCallable;)Ljava/util/List;
 }
 
-public final class io/heapy/reflekt/ClassOperationsKt {
+public final class io/heapy/reflekt/runtime/ClassOperationsKt {
 	public static final fun indexedAnnotations (Lkotlin/reflect/KAnnotatedElement;)Ljava/util/List;
 	public static final fun indexedAnnotationsOf (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
 	public static final fun indexedClassFlag (Lkotlin/reflect/KClass;I)Z
@@ -24,11 +24,11 @@ public final class io/heapy/reflekt/ClassOperationsKt {
 	public static final fun indexedSingleMember (Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;
 }
 
-public final class io/heapy/reflekt/DefaultArgumentsKt {
+public final class io/heapy/reflekt/runtime/DefaultArgumentsKt {
 	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class io/heapy/reflekt/TypeRelationsKt {
+public final class io/heapy/reflekt/runtime/TypeRelationsKt {
 	public static final fun indexedIsSubtypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 	public static final fun indexedIsSupertypeOf (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Z
 }

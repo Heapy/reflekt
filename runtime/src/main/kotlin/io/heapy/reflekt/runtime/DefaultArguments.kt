@@ -1,5 +1,6 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.runtime
 
+import io.heapy.reflekt.*
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.platform.fallback
 import io.heapy.reflekt.resolution.invoker

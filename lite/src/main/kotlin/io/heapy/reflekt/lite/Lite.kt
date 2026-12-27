@@ -1,9 +1,10 @@
 @file:Suppress("NO_REFLECTION_IN_CLASS_PATH", "UNCHECKED_CAST")
 
-package io.heapy.reflekt
+package io.heapy.reflekt.lite
 
+import io.heapy.reflekt.*
 import io.heapy.reflekt.index.ClassCache
-import io.heapy.reflekt.lite.*
+import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass

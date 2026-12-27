@@ -6,6 +6,7 @@ import io.heapy.reflekt.*
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.resolution.uniqueNames
+import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass

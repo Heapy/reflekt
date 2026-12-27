@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.FunctionEntry
+import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 
 internal fun FunctionEntry.matches(expected: KType) = signature.matchesSignature(expected)
