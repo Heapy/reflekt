@@ -7,7 +7,7 @@ import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.allSuperclasses
 import io.heapy.reflekt.types.allSupertypes
-import kotlin.reflect.KVisibility
+import kotlin.reflect.*
 
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
@@ -41,4 +41,15 @@ private fun ClassMetadata.fact(operation: ClassOperation): Any? = when {
     operation == ClassOperation.NESTED_CLASSES -> nestedClasses ?: Unavailable
     operation == ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses ?: Unavailable
     else -> error("No resolver for $operation")
+}
+
+/** Only unambiguous public declarations can bypass enumeration without a new access grant. */
+public fun TypeEntry.uniqueMember(name: String, invoke: Boolean): KCallable<*>? {
+    val result = unique(name) ?: return null
+    return if (invoke) result else result.reference
+}
+
+public fun TypeEntry.uniqueConstructor(invoke: Boolean): KFunction<*>? {
+    val result = constructors.single ?: return null
+    return if (invoke) result else result.reference as KFunction<*>
 }

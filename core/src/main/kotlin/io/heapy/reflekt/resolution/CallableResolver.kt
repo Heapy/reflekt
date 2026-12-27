@@ -2,6 +2,7 @@ package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.access.*
 import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
@@ -116,4 +117,20 @@ public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annota
     if (table != null) return table.filterIsInstance(annotation.java)
     val full = Registry.context().fallback
     return full?.annotations(element, annotation) ?: element.annotations.filterIsInstance(annotation.java)
+}
+
+/** Runtime annotation classes mapped to the names of their own annotations, without constructing annotation proxies. */
+public fun ClassMetadata.annotationTypesOf(member: KCallable<*>): Map<KClass<out Annotation>, List<String>>? =
+    annotationTypes?.get(declarationReference(member))
+
+public fun ClassMetadata.declaredCallables(): Sequence<KCallable<*>> =
+    functions.values.asSequence().filter { it.flags.isDeclared && !it.flags.isStatic }.map { expose(it.reference) }
+
+public fun TypeEntry.matchingConstructors(matches: (KFunction<*>, KType) -> Boolean): List<KFunction<*>>? {
+    val details = constructorDetails
+    if (!details.completeness.constructors) return null
+    return details.functions.values.mapNotNull { fn ->
+        if (!fn.flags.isConstructor || fn.visibility != KVisibility.PUBLIC) return@mapNotNull null
+        (fn.reference as KFunction<*>).takeIf { matches(it, fn.signature) }
+    }
 }

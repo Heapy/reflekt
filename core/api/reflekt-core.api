@@ -262,14 +262,19 @@ public final class io/heapy/reflekt/resolution/AccessKt {
 
 public final class io/heapy/reflekt/resolution/CallableResolverKt {
 	public static final fun annotationMatches (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
+	public static final fun annotationTypesOf (Lio/heapy/reflekt/metadata/ClassMetadata;Lkotlin/reflect/KCallable;)Ljava/util/Map;
 	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun callableFallback (Lkotlin/reflect/KCallable;)Lio/heapy/reflekt/platform/PlatformFallback;
+	public static final fun declaredCallables (Lio/heapy/reflekt/metadata/ClassMetadata;)Lkotlin/sequences/Sequence;
 	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
 	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
+	public static final fun matchingConstructors (Lio/heapy/reflekt/index/TypeEntry;Lkotlin/jvm/functions/Function2;)Ljava/util/List;
 }
 
 public final class io/heapy/reflekt/resolution/ClassResolverKt {
 	public static final fun resolve (Lio/heapy/reflekt/index/TypeEntry;Lio/heapy/reflekt/model/ClassOperation;)Ljava/lang/Object;
+	public static final fun uniqueConstructor (Lio/heapy/reflekt/index/TypeEntry;Z)Lkotlin/reflect/KFunction;
+	public static final fun uniqueMember (Lio/heapy/reflekt/index/TypeEntry;Ljava/lang/String;Z)Lkotlin/reflect/KCallable;
 }
 
 public final class io/heapy/reflekt/resolution/PropertyAdaptersKt {
@@ -284,14 +289,6 @@ public final class io/heapy/reflekt/resolution/PropertyAdaptersKt {
 	public static final fun indexedSetter0 (Lkotlin/reflect/KMutableProperty0;)Lkotlin/reflect/KMutableProperty0$Setter;
 	public static final fun indexedSetter1 (Lkotlin/reflect/KMutableProperty1;)Lkotlin/reflect/KMutableProperty1$Setter;
 	public static final fun indexedSetter2 (Lkotlin/reflect/KMutableProperty2;)Lkotlin/reflect/KMutableProperty2$Setter;
-}
-
-public final class io/heapy/reflekt/resolution/SelectionsKt {
-	public static final fun annotationTypesOf (Lio/heapy/reflekt/metadata/ClassMetadata;Lkotlin/reflect/KCallable;)Ljava/util/Map;
-	public static final fun declaredCallables (Lio/heapy/reflekt/metadata/ClassMetadata;)Lkotlin/sequences/Sequence;
-	public static final fun matchingConstructors (Lio/heapy/reflekt/index/TypeEntry;Lkotlin/jvm/functions/Function2;)Ljava/util/List;
-	public static final fun uniqueConstructor (Lio/heapy/reflekt/index/TypeEntry;Z)Lkotlin/reflect/KFunction;
-	public static final fun uniqueMember (Lio/heapy/reflekt/index/TypeEntry;Ljava/lang/String;Z)Lkotlin/reflect/KCallable;
 }
 
 public final class io/heapy/reflekt/selection/MemberResolverKt {
