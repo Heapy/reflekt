@@ -4,6 +4,7 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.platform.PlatformFallback
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
@@ -53,6 +54,8 @@ public val lookup: Lookup get() = Registry.context().lookup
 public val catalog: Catalog get() = lookup.all
 public fun indexedCatalog(anchor: Class<*>): Catalog = Registry.of(anchor).lookup.all
 
+private val local = AtomicReferenceArray<TypeEntry?>(128)
+
 private object InstalledClasses : ClassCache<TypeEntry?>() {
     override fun compute(type: Class<*>): TypeEntry? = Registry.of(type).lookup.entry(type.kotlin)
 }
@@ -60,7 +63,14 @@ private object InstalledClasses : ClassCache<TypeEntry?>() {
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
-    return InstalledClasses.get(source)
+    // Only keep positives owned by this runtime. A collision uses the normal class cache.
+    val slot = source.hashCode() and (local.length() - 1)
+    val hit = local[slot]
+    if (hit != null && hit.type.java === source) return hit
+    val entry = InstalledClasses.get(source) ?: return null
+    if (hit == null && source.classLoader === ReflektIndex::class.java.classLoader)
+        local.compareAndSet(slot, null, entry)
+    return entry
 }
 
 public fun annotationDefaults(type: KClass<*>): ((String) -> Any)? = indexedEntry(type)?.details?.annotationDefaults
