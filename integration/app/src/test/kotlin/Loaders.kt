@@ -33,6 +33,8 @@ private fun verify(type: KClass<*>) {
     check(equality.call(item, item) == true)
     val lite = type.java.asLite
     check(lite.javaClass.name.startsWith("io.heapy.reflekt."))
+    val result = lite.constructors.single().returnType
+    check(result.classifier == lite && result.arguments.isEmpty())
     check(lite.members.single { it.name == "add" }.call(item, 5) == 12)
     val file = type.java.classLoader.loadClass("minimal.SharedKt")
     val facade = file.kotlinPackage

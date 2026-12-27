@@ -4,6 +4,7 @@ package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.*
 import io.heapy.reflekt.invocation.IndexedInvoker
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KFunction as LiteFunction
@@ -19,11 +20,28 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
         set(value) = setIndexedAccessible(original, value)
     override val name get() = original.name
     override val visibility get() = target.visibility?.let { LiteVisibility.valueOf(it.name) }
-    override val parameters: List<ParameterAdapter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        buildList { for (parameter in target.parameters) add(ParameterAdapter(parameter)) }
+    // Neither the callable nor the projected types are safe publication monitors. Clients own both.
+    private val publication = Any()
+    @Volatile private var inputs: List<ParameterAdapter>? = null
+    override val parameters: List<ParameterAdapter> get() = inputs ?: loadParameters()
+
+    private fun loadParameters(): List<ParameterAdapter> {
+        val source = target.parameters
+        val view = buildList(source.size) { for (parameter in source) add(ParameterAdapter(parameter)) }
+        return synchronized(publication) { inputs ?: view.also { inputs = it } }
     }
+
     override val typeParameters get() = target.typeParameters.map(::TypeParameterAdapter)
-    override val returnType get() = TypeAdapter(target.returnType)
+    @Volatile private var result: TypeAdapter? = null
+    override val returnType: TypeAdapter get() {
+        val type = target.returnType
+        val current = result
+        if (current?.source === type) return current
+        if (target !is IndexedInvoker || type !is TypeReference) return TypeAdapter(type)
+        return synchronized(publication) {
+            result?.takeIf { it.source === type } ?: SignatureType(type, publication).also { result = it }
+        }
+    }
     override val isFinal get() = target.isFinal
     override val isOpen get() = target.isOpen
     override val isAbstract get() = target.isAbstract
