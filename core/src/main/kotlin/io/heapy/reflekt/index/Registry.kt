@@ -3,22 +3,67 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.ReflektIndex
 import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
+import java.util.IdentityHashMap
 import java.util.ServiceLoader
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 internal class Registry private constructor(val loader: ClassLoader) {
-    val lookup: Lookup by lazy {
+    private val indexes = lazy(LazyThreadSafetyMode.PUBLICATION) {
         val fixed = if (this === primary) begin() else null
         Lookup(fixed ?: ServiceLoader.load(ReflektIndex::class.java, loader).toList())
     }
-    val fallback: PlatformFallback? by lazy {
+    private val fallbacks = lazy(LazyThreadSafetyMode.PUBLICATION) {
         ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
     }
+    val lookup: Lookup get() = publish(indexes)
+    val fallback: PlatformFallback? get() = publish(fallbacks)
 
     companion object {
         private val primary = Registry(ReflektIndex::class.java.classLoader)
         private var started = false
         private var installed: List<ReflektIndex>? = null
         private val children = mutableListOf<WeakReference<Registry>>()
+
+        private val publication = ReentrantLock()
+        private val finished = publication.newCondition()
+        private val owners = IdentityHashMap<Lazy<*>, Thread>()
+        private val waiting = IdentityHashMap<Thread, Lazy<*>>()
+
+        // Serialize only competing requests for the same file or service. Provider callbacks can load others.
+        fun <T> publish(target: Lazy<T>): T = if (target.isInitialized()) target.value else initialize(target)
+
+        private fun <T> initialize(target: Lazy<T>): T {
+            val current = Thread.currentThread()
+            publication.withLock {
+                while (target in owners) await(target, current)
+                if (target.isInitialized()) return target.value
+                owners[target] = current
+            }
+            try {
+                return target.value
+            } finally {
+                publication.withLock {
+                    owners.remove(target)
+                    // Catalog waiters must not be woken once for every constituent file.
+                    if (waiting.isNotEmpty() && waiting.containsValue(target)) finished.signalAll()
+                }
+            }
+        }
+
+        private fun await(target: Lazy<*>, current: Thread) {
+            var owner = owners[target]
+            while (owner != null) {
+                check(owner !== current) { "Recursive Reflekt initialization" }
+                owner = owners[waiting[owner]]
+            }
+            waiting[current] = target
+            try {
+                finished.await()
+            } finally {
+                waiting.remove(current)
+            }
+        }
 
         // Claim the primary registry before calling application provider constructors outside the lock.
         @Synchronized private fun begin(): List<ReflektIndex>? {
