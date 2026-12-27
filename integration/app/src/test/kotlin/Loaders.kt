@@ -88,6 +88,13 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
             val one = left.loadClass(NAME).kotlin
             val two = right.loadClass(NAME).kotlin
             check(one != two)
+            val a: KFunction<*> = FunctionReferenceImpl(2, one.java, "add", "add(I)I", 0)
+            val b: KFunction<*> = FunctionReferenceImpl(2, two.java, "add", "add(I)I", 0)
+            val foreign = a.parameters
+            check(foreign != b.parameters)
+            val own = two.java.getDeclaredConstructor().newInstance()
+            val swapped = mapOf(foreign[0] to own, foreign[1] to 3)
+            check(runCatching { b.callBy(swapped) }.exceptionOrNull() is IllegalArgumentException)
             delegated(left)
             delegated(right)
             verify(one)
@@ -126,6 +133,7 @@ class WithoutClassValues(
         val indexed = discovery(jar) {
             discover(it)
             delegated(it)
+            savedArgumentKeys(it)
             indexes += WeakReference(lookup)
         }
         awaitCollection(indexes + miss)
@@ -134,6 +142,21 @@ class WithoutClassValues(
         if (!full || direct.get() == null) awaitCollection(listOf(direct, indexed))
         pending += direct
         pending += indexed
+    }
+
+    // A caller can keep the callable and its keys for longer than a weak directory.
+    private fun savedArgumentKeys(loader: DiscoveryLoader) {
+        val type = loader.loadClass(NAME)
+        val item = type.getDeclaredConstructor().newInstance()
+        val raw: KFunction<*> = FunctionReferenceImpl(2, type, "add", "add(I)I", 0)
+        val keys = raw.parameters
+        val args = mapOf(keys[0] to item, keys[1] to 3)
+        check(raw.callBy(args) == 10)
+        val scans = loader.scans
+        awaitCollection(listOf(WeakReference(lookup)))
+        check(raw.callBy(args) == 10)
+        check(loader.scans > scans)
+        check(keys == raw.parameters && keys.hashCode() == raw.parameters.hashCode())
     }
 
     private fun kotlinClassOnly(): WeakReference<ClassLoader> = DiscoveryLoader(jar).use {

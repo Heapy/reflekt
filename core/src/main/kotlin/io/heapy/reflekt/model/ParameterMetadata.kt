@@ -5,7 +5,7 @@ import kotlin.reflect.*
 internal open class ParameterMetadata(
     override val index: Int, override val name: String?, override val type: KType,
     private val modifiers: ParameterModifiers,
-    private val metadata: List<Annotation>?, private val reference: KCallable<*>,
+    private val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
 ) : KParameter {
     override val kind get() = modifiers.kind
     override val isOptional get() = modifiers.isOptional
@@ -14,12 +14,17 @@ internal open class ParameterMetadata(
     val anyErasure get() = modifiers.anyErasure
     override val isVararg get() = modifiers.isVararg
     override val annotations get() = metadata ?: reference.parameters[index].annotations
+    // A weak registry can rebuild the declaration while its old callBy keys are still in use.
+    // The unbound reference identifies the class loader and JVM signature. Setters reuse property references.
+    override fun equals(other: Any?) = this === other || (other is ParameterMetadata &&
+        index == other.index && setter == other.setter && reference == other.reference)
+    override fun hashCode() = 31 * reference.name.hashCode() + index
     override fun toString() = name ?: kind.name
 }
 
 /** Reflection can advertise a substituted type while the actual JVM declaration accepts a wider one. */
 internal class ErasedParameter(
     index: Int, name: String?, type: KType, modifiers: ParameterModifiers,
-    annotations: List<Annotation>?, reference: KCallable<*>,
+    annotations: List<Annotation>?, reference: KCallable<*>, setter: Boolean,
     val direct: KClass<*>?, val defaults: KClass<*>?,
-) : ParameterMetadata(index, name, type, modifiers, annotations, reference)
+) : ParameterMetadata(index, name, type, modifiers, annotations, reference, setter)

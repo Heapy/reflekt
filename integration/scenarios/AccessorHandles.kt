@@ -39,6 +39,11 @@ private fun accessErased(property: KMutableProperty<*>, vararg receivers: Any?) 
     check(read == property.getter && read.hashCode() == property.getter.hashCode())
     check(write == property.setter && write.hashCode() == property.setter.hashCode())
     if (receivers.isNotEmpty()) {
+        val setterKey = write.parameters.first()
+        check(setterKey != read.parameters.first() && setterKey != property.parameters.first())
+        val swapped = byProperty + (write.parameters.last() to 77)
+        check(runCatching { write.callBy(swapped) }.exceptionOrNull() is IllegalArgumentException)
+        check(read.call(*receivers) == old)
         check(runCatching { read.callBy(byProperty) }.exceptionOrNull() is IllegalArgumentException)
         check(runCatching { property.callBy(byGetter) }.exceptionOrNull() is IllegalArgumentException)
     }

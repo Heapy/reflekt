@@ -217,12 +217,12 @@ public class MetadataBuilder internal constructor() {
         val metadata = annotations?.immutableCopy()
         val modifiers = ParameterModifiers(flags)
         fn.inputs += if (direct == null && defaults == null)
-            ParameterMetadata(index, name, type, modifiers, metadata, fn.reference)
-        else ErasedParameter(index, name, type, modifiers, metadata, fn.reference, direct, defaults)
+            ParameterMetadata(index, name, type, modifiers, metadata, fn.reference, fn.flags.isSetter)
+        else ErasedParameter(index, name, type, modifiers, metadata, fn.reference, fn.flags.isSetter, direct, defaults)
     }
 
     private class Pending(
-        @JvmField val reference: KCallable<*>, @JvmField val signature: KType, private val flags: FunctionModifiers,
+        @JvmField val reference: KCallable<*>, @JvmField val signature: KType, val flags: FunctionModifiers,
         private val annotations: List<Annotation>?, private val typeParameters: List<KTypeParameter>,
         private val invoke: (Arguments) -> Any?,
     ) {
