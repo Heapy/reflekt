@@ -1,0 +1,146 @@
+name: Compiler mutation census
+
+on:
+  workflow_dispatch:
+    inputs:
+      population:
+        type: choice
+        description: Sample 128 sites or test every compiler body and enforce the score
+        default: pilot
+        options: [pilot, full]
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE: build/compiler-control
+  POPULATION: ${{ inputs.population || 'pilot' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      campaign: ${{ steps.pack.outputs.campaign }}
+      partitions: ${{ steps.pack.outputs.partitions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Build and verify the unmodified compiler inputs
+        run: |
+          python3 -m unittest discover -s integration -p 'test_compiler_*.py'
+          ./gradlew :reflekt-compiler:k250Jar \
+            :reflekt-core:publishAllPublicationsToFixtureRepository \
+            :reflekt-runtime:publishAllPublicationsToFixtureRepository \
+            :reflekt-dsl:publishAllPublicationsToFixtureRepository
+          ./gradlew -p integration/compiler_mutation mutationInputs
+      - id: pack
+        run: |
+          shards=8
+          if [[ "$POPULATION" == full ]]; then shards=24; fi
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          jar="compiler/build/libs/reflekt-compiler-k250-$version.jar"
+          [[ -n "$version" && -s "$jar" ]]
+          id=$(python3 integration/compiler_shards.py --bundle "$BUNDLE" pack \
+            --jar "$jar" --population "$POPULATION" --shards "$shards")
+          [[ "$id" =~ ^[0-9a-f]{64}$ ]]
+          echo "campaign=$id" >> "$GITHUB_OUTPUT"
+          python3 -c "import json; print('partitions=' + json.dumps(list(range($shards))))" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+
+  mutate:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.partitions) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+      - name: Reproduce the control and evaluate the assigned sites on both K2 versions
+        env:
+          ID: ${{ needs.plan.outputs.campaign }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python3 -u integration/compiler_shards.py --bundle "$BUNDLE" run \
+            --id "$ID" --shard "$SHARD" --out build/worker
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: build/worker/
+          if-no-files-found: error
+          retention-days: 7
+
+  replay:
+    needs: [plan, mutate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: mutation-shard-*
+          merge-multiple: true
+          path: build/census
+      - name: Verify the full set of receipts and enforce the census threshold
+        env:
+          ID: ${{ needs.plan.outputs.campaign }}
+        run: |
+          flags=()
+          if [[ "$POPULATION" == full ]]; then flags+=(--gate); fi
+          python3 integration/compiler_shards.py --bundle "$BUNDLE" merge \
+            --id "$ID" --out build/census "${flags[@]}"
+      - if: always() && hashFiles('build/census/summary.json') != ''
+        run: |
+          echo '### Compiler mutation results' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' build/census/summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: compiler-${{ env.POPULATION }}-evidence
+          path: build/census/
+          if-no-files-found: error
