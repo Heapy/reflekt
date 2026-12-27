@@ -4,6 +4,7 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.platform.PlatformFallback
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.Reflection
@@ -18,7 +19,7 @@ public interface ReflektIndex {
 
 internal fun ReflektIndex.validateFormat() {
     val actual = try { formatVersion() } catch (_: AbstractMethodError) { null }
-    require(actual == IndexFormat.VERSION) { IndexFormat.mismatch(javaClass.name, actual) }
+    if (actual != IndexFormat.VERSION) throw IllegalArgumentException(IndexFormat.mismatch(javaClass.name, actual))
 }
 
 /** Optional dependencies can be absent at run time. Initialization and ABI failures must still propagate. */
@@ -54,7 +55,7 @@ public val lookup: Lookup get() = Registry.context().lookup
 public val catalog: Catalog get() = lookup.all
 public fun indexedCatalog(anchor: Class<*>): Catalog = Registry.of(anchor).lookup.all
 
-private val local = AtomicReferenceArray<TypeEntry?>(128)
+private val local = AtomicReferenceArray<WeakReference<*>?>(128)
 
 private object InstalledClasses : ClassCache<TypeEntry?>() {
     override fun compute(type: Class<*>): TypeEntry? = Registry.of(type).lookup.entry(type.kotlin)
@@ -63,13 +64,17 @@ private object InstalledClasses : ClassCache<TypeEntry?>() {
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
-    // Only keep positives owned by this runtime. A collision uses the normal class cache.
+    // Foreign misses keep the class cache's retry policy. Even local hidden classes can unload.
+    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
     val slot = source.hashCode() and (local.length() - 1)
-    val hit = local[slot]
-    if (hit != null && hit.type.java === source) return hit
-    val entry = InstalledClasses.get(source) ?: return null
-    if (hit == null && source.classLoader === ReflektIndex::class.java.classLoader)
-        local.compareAndSet(slot, null, entry)
+    val previous = local[slot]
+    val hit = previous?.get()
+    if (hit === source) return null
+    if (hit is TypeEntry && hit.type.java === source) return hit
+    val entry = InstalledClasses.get(source)
+    // A positive may displace a miss. Equal-priority collisions never churn slots.
+    if (hit == null || entry != null && hit is Class<*>)
+        local.compareAndSet(slot, previous, WeakReference(entry ?: source))
     return entry
 }
 
@@ -79,8 +84,10 @@ public fun annotationDefaults(type: KClass<*>): ((String) -> Any)? = indexedEntr
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
     Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
 
-public fun fallback(type: KClassifier): PlatformFallback =
-    (type as? ClassBasedDeclarationContainer)?.let { Registry.of(it.jClass).fallback } ?: fallback
+public fun fallback(type: KClassifier): PlatformFallback {
+    if (type !is ClassBasedDeclarationContainer) return fallback
+    return Registry.of(type.jClass).fallback ?: fallback
+}
 
 public val fallback: PlatformFallback
     get() = Registry.context().fallback ?: throw UnsupportedOperationException(
