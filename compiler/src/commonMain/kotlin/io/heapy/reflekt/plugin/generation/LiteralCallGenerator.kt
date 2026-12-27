@@ -50,11 +50,15 @@ internal class LiteralCallGenerator(
                     members.parents.live(this, parent, type, requireNotNull(target.query))
                 }
                 CONSTRUCT, DEPENDENCY_CONSTRUCT -> {
-                    val direct = invocationBoundary(
+                    val direct = if (target.invalidDependency) {
+                        irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {
+                            arguments[0] = irString("Expected one constructor with no required parameters for class ${type.fqNameWhenAvailable}")
+                        }
+                    } else invocationBoundary(
                         parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
                     )
-                    if (plan == CONSTRUCT) direct else dependencyChoice(type, direct) { token ->
-                        indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, direct.type)
+                    if (plan == CONSTRUCT) direct else dependencyChoice(type, direct, call.type) { token ->
+                        indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, call.type)
                     }
                 }
                 FACTORY, DEPENDENCY_FACTORY -> {

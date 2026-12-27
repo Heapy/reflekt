@@ -52,6 +52,7 @@ private fun LiteralTarget.factory(skip: Set<Optimization>): Specialization? = wh
 }
 
 private fun LiteralTarget.creation(skip: Set<Optimization>): Specialization? = when {
+    invalidDependency -> Specialization.DEPENDENCY_CONSTRUCT
     constructor == null -> null
     type.isFromJava() -> Specialization.CONSTRUCT
     // A plain Kotlin dependency may have no index, so its direct fallback is mandatory.

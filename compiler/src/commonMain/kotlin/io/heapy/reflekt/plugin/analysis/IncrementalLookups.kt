@@ -1,6 +1,10 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.CONSTRUCTOR_ABI_PACKAGE
+import io.heapy.reflekt.constructorAbiClass
 import io.heapy.reflekt.model.ClassOperation
+import org.jetbrains.kotlin.ir.util.classId
+import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.lookupTracker
@@ -18,6 +22,14 @@ internal class IncrementalLookups(private val context: IrPluginContext, configur
         val type = target.type
         context.recordLookup(type, file)
         if (!target.needsMembers) return
+        if (target.origin == IndexOrigin.DEPENDENCY && target.query == ClassOperation.CREATE_INSTANCE) {
+            type.classId?.let { id ->
+                val key = constructorAbiClass(JvmClassName.byClassId(id).internalName)
+                tracker?.record(file.fileEntry.name, Position.NO_POSITION, CONSTRUCTOR_ABI_PACKAGE, ScopeKind.PACKAGE, key)
+                tracker?.record(file.fileEntry.name, Position.NO_POSITION, "$CONSTRUCTOR_ABI_PACKAGE.$key",
+                    ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString())
+            }
+        }
         // Changing a related declaration's visibility or retention need not change the owner's ABI.
         // Include candidates that prevent specialization, so making them public retries the proof.
         when (target.query) {

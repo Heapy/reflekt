@@ -84,6 +84,7 @@ internal class MetadataGenerator(
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(symbols, this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
             emitClassFacts(initializer, sink, owner, generic)
+            if (owner.kind == ClassKind.ANNOTATION_CLASS) emitDefaults(initializer, sink, owner)
             if ((tokens != null && generic == null) || !owner.supportsCallableIndex()) return@lambda
             val allowInline = owner.canInlineTables(separateConstructors)
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
@@ -94,6 +95,24 @@ internal class MetadataGenerator(
             if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
             emitMembers(initializer, sink, owner, generic, allowInline)
         }
+
+    // Evaluate only the requested default. An enum initializer may itself query a provider.
+    private fun IrBlockBodyBuilder.emitDefaults(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
+        val defaults = owner.primaryConstructor?.parameters?.filter { it.defaultValue != null }.orEmpty()
+        if (defaults.isEmpty()) return
+        val read = lambda(plugin, initializer, builtins.stringType, builtins.anyType) { parent, name ->
+            for (parameter in defaults) {
+                val value = requireNotNull(parameter.defaultValue).expression.deepCopyWithSymbols(parent)
+                +irIfThen(builtins.unitType, irEquals(irGet(name), irString(parameter.name.asString())),
+                    irReturn(irImplicitCast(value, builtins.anyType)))
+            }
+            +irCall(builtins.illegalArgumentExceptionSymbol).apply { arguments[0] = irGet(name) }
+        }
+        +irCall(symbols.metadataMethod("annotationDefaults")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = read
+        }
+    }
 
     private fun IrBlockBodyBuilder.emitClassFacts(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,

@@ -26,6 +26,8 @@ public class MetadataBuilder internal constructor() {
         private set
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    internal var annotationDefaults: ((String) -> Any)? = null
+        private set
     internal var annotations: List<Annotation>? = null
         private set
     internal var superclasses: List<KClass<*>>? = null
@@ -67,6 +69,7 @@ public class MetadataBuilder internal constructor() {
         companionObject(null)
     }
 
+    public fun annotationDefaults(read: (String) -> Any) { annotationDefaults = read }
     public fun annotations(value: List<Annotation>) { annotations = value }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }

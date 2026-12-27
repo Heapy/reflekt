@@ -36,6 +36,7 @@ public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val companionObject: KClass<*>? = source.companionObject
     public val primaryConstructor: KFunction<*>? = source.primaryConstructor
     public val completeness: Completeness = source.completeness
+    internal val annotationDefaults = source.annotationDefaults
     internal val annotationTypes = source.annotationTypes?.snapshot { it.snapshot() }
     internal val functions = source.functions.snapshot()
     internal val setters = source.setters.snapshot()

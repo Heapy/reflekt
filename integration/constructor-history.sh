@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|all) ;;
+    module|dsl|factory|dependency|plain|parents|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -47,18 +47,30 @@ build() {
 }
 run() {
     build "$@" :construction:run
-    grep '^state ' "$folder/$1.log" | tee "$folder/$1.txt"
+    grep -E '^(state|annotations) ' "$folder/$1.log" | tee "$folder/$1.txt"
 }
 assert_incremental() {
     local reports=("$folder"/build/reports/kotlin-build/*.txt)
-    local report=${reports[${#reports[@]}-1]}
-    if [[ ! "$report" -nt "$folder/started" ]] || ! grep -Fq "construction/src/main/kotlin/$1.kt <-" "$report" ||
-        grep -Eq 'Sentinel.kt <-|Non-incremental compilation' "$report" ||
-        { [[ $1 == Query ]] && grep -Fq 'Model.kt <-' "$report"; }; then
-        echo "Expected an incremental compilation of $1 without the unrelated file. See $report" >&2
+    local report=${reports[${#reports[@]}-1]} changed expected
+    [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
+    changed=$(sed -nE 's|^ *([^/]+)/src/main/kotlin/([^ ]+) <-.*|\1/\2|p' "$report" | sort -u)
+    expected=$(printf '%s.kt\n' "$@" | sed -E 's|^([^/]+)$|construction/\1|' | sort -u)
+    if [[ "$changed" != "$expected" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
+        echo "Expected only $* to recompile. See $report" >&2
         grep -E ' <-|incremental compilation' "$report" >&2 || true
         exit 1
     fi
+}
+check_disabled() {
+    local tag=$1 expected=$2
+    shift 2
+    # Changing the plugin options forces a rebuild. A subsequent source edit must be incremental.
+    run "$tag" "$@" -PdisabledOptimizations=DIRECT_INVOCATION
+    diff -u "$folder/$expected.txt" "$folder/$tag.txt"
+    echo '// Resolve constructors from the existing outputs.' >> "$src/Query.kt"
+    run "$tag-edited" "$@" -PdisabledOptimizations=DIRECT_INVOCATION
+    assert_incremental Query
+    diff -u "$folder/$expected.txt" "$folder/$tag-edited.txt"
 }
 model() {
     cat > "$src/Model.kt" <<KOTLIN
@@ -102,7 +114,7 @@ case ${2:-all} in
         grep -Fxq 'state 1 calls=1' "$folder/initial.txt"
         model "$ambiguous"
         run changed
-        assert_incremental Model
+        assert_incremental Model Query
         run clean :construction:clean
         grep -Fxq 'state IllegalArgumentException calls=0' "$folder/clean.txt"
         diff -u "$folder/clean.txt" "$folder/changed.txt"
@@ -112,7 +124,7 @@ case ${2:-all} in
         diff -u "$folder/clean.txt" "$folder/binary.txt"
         model 'private constructor(s: String, x: Long = 0) : this(2)'
         run restored
-        assert_incremental Model
+        assert_incremental Model Query
         diff -u "$folder/initial.txt" "$folder/restored.txt"
         ;;&
     dsl|all)
@@ -122,7 +134,7 @@ case ${2:-all} in
         grep -Fxq 'state 1 calls=1' "$folder/dsl.txt"
         model "$ambiguous"
         expect_ambiguity dsl-changed
-        assert_incremental Model
+        assert_incremental Model Query
         expect_ambiguity dsl-clean :construction:clean
         query 'Model::class.createInstance()'
         run owner :construction:clean
@@ -132,6 +144,7 @@ case ${2:-all} in
         assert_incremental Query
         model ''
         run recovered
+        assert_incremental Model Query
         diff -u "$folder/dsl.txt" "$folder/recovered.txt"
         ;;&
     factory|all)
@@ -141,7 +154,7 @@ case ${2:-all} in
         grep -Fxq 'state 7 calls=1' "$folder/unique.txt"
         model 'constructor(n: Number) : this(n.toInt())'
         run overlap -Pmode=STRICT
-        assert_incremental Model
+        assert_incremental Model Query
         run overlap-clean :construction:clean -Pmode=STRICT
         grep -Fxq 'state IllegalArgumentException calls=0' "$folder/overlap-clean.txt"
         diff -u "$folder/overlap-clean.txt" "$folder/overlap.txt"
@@ -151,10 +164,9 @@ case ${2:-all} in
         diff -u "$folder/overlap-clean.txt" "$folder/overlap-binary.txt"
         model ''
         run unique-restored -Pmode=STRICT
-        assert_incremental Model
+        assert_incremental Model Query
         diff -u "$folder/unique.txt" "$folder/unique-restored.txt"
-        run unique-disabled -Pmode=STRICT -PdisabledOptimizations=DIRECT_INVOCATION
-        diff -u "$folder/unique.txt" "$folder/unique-disabled.txt"
+        check_disabled unique-disabled unique -Pmode=STRICT
         ;;&
     dependency|all)
         cat > "$src/Query.kt" <<'KOTLIN'
@@ -165,12 +177,34 @@ import api.Failure
 import io.heapy.reflekt.Reflekt
 import plain.Plain
 import kotlin.reflect.full.createInstance
+import api.Tag
+import api.Named
+import kotlin.reflect.KClass
+import kotlin.reflect.full.findAnnotation
+
+@Tag
+@Named("explicit")
+class Tagged
+
+@Tag("explicit")
+class Explicit
+
+fun dynamic(owner: KClass<*>): String = owner.findAnnotation<Tag>()!!.label
+
+fun annotationValues(): String {
+    val direct = Tagged::class.annotations.filterIsInstance<Tag>().single()
+    val named = Tagged::class.findAnnotation<Named>()!!
+    check(named.name == "explicit" && dynamic(Explicit::class) == "explicit")
+    return listOf(direct.label, dynamic(Tagged::class), named.value, direct.codes.single(),
+        direct.choice.name, direct.type.simpleName, direct.nested.text, direct.elements.single().text).joinToString("/")
+}
 
 fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     check(Plain::class.createInstance().n == 9 && Reflekt.createInstance<Plain>().n == 9)
     check(Reflekt.constructor<Plain, (Int) -> Plain>()(42).n == 42)
     check(java.util.Date::class.createInstance().javaClass == java.util.Date::class.java)
+    println("annotations " + annotationValues())
     val first = Payload::class.createInstance()
     val second = Reflekt.createInstance<Payload>()
     val switch = try { Switch::class.createInstance().n.toString() }
@@ -184,6 +218,16 @@ KOTLIN
         payload() {
             cat > "$lib" <<KOTLIN
 package api
+enum class Choice { a, b }
+class a
+class b
+annotation class Nested(val text: String)
+annotation class Tag(
+    val label: String = "$1", val codes: IntArray = [$4], val choice: Choice = Choice.$1,
+    val type: kotlin.reflect.KClass<*> = $1::class, val nested: Nested = Nested("$1"),
+    val elements: Array<Nested> = [Nested("$1")],
+)
+annotation class Named(val name: String, val value: String = "$1")
 class Payload(val label: String = "$1"$2) {
     companion object { var calls = 0 }
     init { calls++ }
@@ -199,23 +243,153 @@ class Failure {
 }
 KOTLIN
         }
-        payload a '' ''
+        payload a '' '' 1
         build installed :construction:clean :construction:installDist
         installed=$folder/construction/build/install/construction
         "$installed/bin/construction" > "$folder/before.txt"
+        grep -Fx 'annotations a/a/a/1/a/a/a/a' "$folder/before.txt"
         grep -Fx 'state a a calls=2 switch=1/1' "$folder/before.txt"
         cp "$installed/lib/lib.jar" "$folder/original.jar"
-        payload b ', val size: Int = 0' "$ambiguous"
+        payload b ', val size: Int = 0' "$ambiguous" 2
         build swapped :lib:jar
+        assert_incremental lib/Payload
         cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
         "$installed/bin/construction" > "$folder/frozen.txt"
+        grep -Fx 'annotations b/b/b/2/b/b/b/b' "$folder/frozen.txt"
         grep -Fx 'state b b calls=2 switch=IllegalArgumentException/0' "$folder/frozen.txt"
         cp "$folder/original.jar" "$installed/lib/lib.jar"
         "$installed/bin/construction" > "$folder/downgraded.txt"
         diff -u "$folder/before.txt" "$folder/downgraded.txt"
+        run switched
+        assert_incremental Query
+        diff -u "$folder/frozen.txt" "$folder/switched.txt"
         run rebuilt :construction:clean
         diff -u "$folder/rebuilt.txt" "$folder/frozen.txt"
-        run disabled -PdisabledOptimizations=DIRECT_INVOCATION
-        diff -u "$folder/rebuilt.txt" "$folder/disabled.txt"
+        check_disabled disabled rebuilt
+        ;;&
+    plain|all)
+        cat >> "$folder/foreign/build.gradle.kts" <<'GRADLE'
+val full = configurations.create("full")
+dependencies {
+    compileOnly(kotlin("reflect"))
+    add(full.name, kotlin("reflect"))
+}
+tasks.register<JavaExec>("oracle") {
+    classpath = sourceSets.main.get().runtimeClasspath + full
+    mainClass.set("oracle.OracleKt")
+}
+GRADLE
+        cat > "$folder/foreign/src/main/kotlin/Other.kt" <<'KOTLIN'
+package plain
+class Required(val name: String)
+class Protected(val n: Int = 0) { protected constructor(s: String = "") : this(1) }
+class Internal(val n: Int = 0) { internal constructor(s: String = "") : this(1) }
+class Public(val n: Int = 0) { constructor(s: String = "") : this(1) }
+KOTLIN
+        plain() {
+            cat > "$folder/foreign/src/main/kotlin/Plain.kt" <<KOTLIN
+package plain
+class Plain(val n: Int = 9) {
+    companion object { var calls = 0 }
+    init { calls++ }
+    $1
+}
+KOTLIN
+        }
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import plain.*
+import kotlin.reflect.full.createInstance
+fun main() {
+    check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    check(System.getProperty("java.class.path").split(java.io.File.pathSeparator).none {
+        java.io.File(it, "io/heapy/reflekt/generated/constructors").isDirectory
+    })
+    check(runCatching { Required::class.createInstance() }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { Protected::class.createInstance() }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { Internal::class.createInstance() }.exceptionOrNull() is IllegalArgumentException)
+    check(runCatching { Public::class.createInstance() }.exceptionOrNull() is IllegalArgumentException)
+    val result = try { Plain::class.createInstance().n.toString() }
+        catch (e: IllegalArgumentException) { e.javaClass.simpleName }
+    println("state " + result + " calls=" + Plain.calls)
+}
+KOTLIN
+        sed -e 's/^package query/package oracle/' -e 's/\.isFailure)/.isSuccess)/' -e 's/"state /"oracle /' \
+            "$src/Query.kt" > "$folder/foreign/src/main/kotlin/Oracle.kt"
+        compare_plain() {
+            run "$@" :foreign:oracle
+            sed -n 's/^oracle /state /p' "$folder/$1.log" > "$folder/$1-full.txt"
+            diff -u "$folder/$1-full.txt" "$folder/$1.txt"
+        }
+        plain ''
+        compare_plain plain :construction:clean
+        grep -Fxq 'state 9 calls=1' "$folder/plain.txt"
+        plain 'private constructor(s: String = "") : this(1)'
+        compare_plain plain-added
+        assert_incremental Query foreign/Plain
+        compare_plain plain-clean :construction:clean
+        grep -Fxq 'state IllegalArgumentException calls=0' "$folder/plain-clean.txt"
+        diff -u "$folder/plain-clean.txt" "$folder/plain-added.txt"
+        plain 'private constructor(s: String = "") : this(2)'
+        compare_plain plain-body
+        assert_incremental foreign/Plain
+        diff -u "$folder/plain-clean.txt" "$folder/plain-body.txt"
+        plain 'private constructor(s: String) : this(2)'
+        compare_plain plain-restored
+        assert_incremental Query foreign/Plain
+        diff -u "$folder/plain.txt" "$folder/plain-restored.txt"
+        ;;&
+    parents|all)
+        cat >> "$folder/construction/build.gradle.kts" <<'GRADLE'
+reflekt { indexIncludes.set(setOf("api.Sentinel")) }
+GRADLE
+        parent() {
+            echo "package api; open class Base { $1 }" > "$src/Base.kt"
+        }
+        library_parent() {
+            echo "package api; open class RemoteBase { $1 }" > "$lib"
+        }
+        parent ''
+        library_parent ''
+        echo 'package api; class Child : Base()' > "$src/Child.kt"
+        echo 'package api; class Remote : RemoteBase()' > "$src/Remote.kt"
+        cat > "$src/LocalQuery.kt" <<'KOTLIN'
+package query
+import api.Child
+import kotlin.reflect.full.memberProperties
+fun local() = Child::class.memberProperties.map { it.name }.sorted()
+KOTLIN
+        cat > "$src/RemoteQuery.kt" <<'KOTLIN'
+package query
+import api.Remote
+import kotlin.reflect.full.memberProperties
+fun remote() = Remote::class.memberProperties.map { it.name }.sorted()
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+fun main() {
+    check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    println("state " + local() + "/" + remote())
+}
+KOTLIN
+        run parents :construction:clean
+        grep -Fxq 'state []/[]' "$folder/parents.txt"
+        parent 'val local get() = 0'
+        run parents-local
+        assert_incremental Base Child LocalQuery
+        run parents-local-clean :construction:clean
+        grep -Fxq 'state [local]/[]' "$folder/parents-local-clean.txt"
+        diff -u "$folder/parents-local-clean.txt" "$folder/parents-local.txt"
+        library_parent 'val added get() = 1'
+        run parents-remote
+        assert_incremental Remote RemoteQuery lib/Payload
+        run parents-remote-clean :construction:clean
+        grep -Fxq 'state [local]/[added]' "$folder/parents-remote-clean.txt"
+        diff -u "$folder/parents-remote-clean.txt" "$folder/parents-remote.txt"
+        parent ''
+        library_parent ''
+        run parents-restored
+        assert_incremental Base Child LocalQuery Remote RemoteQuery lib/Payload
+        diff -u "$folder/parents.txt" "$folder/parents-restored.txt"
         ;;
 esac

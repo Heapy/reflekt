@@ -61,6 +61,7 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         }
 
     override fun apply(target: Project) {
+        target.registerConstructorAbi()
         val options = target.extensions.create("reflekt", ReflektExtension::class.java).apply {
             indexIncludes.convention(emptySet())
             disabledOptimizations.convention(emptySet())
@@ -77,6 +78,8 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
                 target.reflektDependencies(options, source.compileOnlyConfigurationName,
                     source.implementationConfigurationName, source.runtimeOnlyConfigurationName)
                 val compilation = target.tasks.named(source.getCompileTaskName("kotlin"), KotlinCompile::class.java)
+                val abi = target.constructorAbi(source.compileClasspathConfigurationName)
+                compilation.configure { it.libraries.from(abi) }
                 source.output.dir(target.indexTask(source.getTaskName("index", "Reflekt"), source.name, compilation))
             }
         }
@@ -92,6 +95,8 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
                         source.implementationConfigurationName, source.runtimeOnlyConfigurationName)
                     val name = "index" + source.name.replaceFirstChar { it.uppercase() } + "Reflekt"
                     val compile = target.tasks.named(compilation.compileKotlinTaskName, KotlinCompile::class.java)
+                    val abi = target.constructorAbi(compilation.compileDependencyConfigurationName)
+                    compile.configure { it.libraries.from(abi) }
                     compilation.output.classesDirs.from(target.indexTask(name, source.name, compile))
                 }
             }

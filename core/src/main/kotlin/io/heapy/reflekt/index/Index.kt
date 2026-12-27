@@ -55,6 +55,8 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     return InstalledClasses.get(source)
 }
 
+public fun annotationDefaults(type: KClass<*>): ((String) -> Any)? = indexedEntry(type)?.details?.annotationDefaults
+
 /** File facades belong to their defining loader even when the thread has a different context loader. */
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
     Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]

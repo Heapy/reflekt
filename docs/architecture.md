@@ -86,6 +86,12 @@ Core binds positional and named arguments, including the raw continuation slot. 
 
 A JVM constructor initializes its owner before evaluating defaults. [Generated arguments](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/InvokerGenerator.kt) preserve this order even when a default catches an exception or captures a previous value. Only after an `Error` on this path does core check the initialization state using the same class and its defining loader. A failed initialization escapes unchanged. Inspecting the exception stack or cause could invoke user code. The [differential tests](../integration/scenarios/TargetFailures.kt) cover both cases and repeated calls.
 
+## Changes across modules
+
+A Kotlin classpath snapshot omits private constructors. The [Gradle transform](../gradle-plugin/src/main/kotlin/io/heapy/reflekt/ConstructorAbiTransform.kt) adds compile-only markers for Kotlin classes with public and private constructors. A literal `createInstance` query tracks the corresponding marker. Changing a private constructor body leaves the marker unchanged. The compiler checks the complete Kotlin constructor metadata for ambiguity.
+
+For an indexed annotation, the declaring library supplies omitted arguments by name. Explicit arguments stay in the consumer. The [classpath tests](../integration/constructor-history.sh) compare frozen JAR replacement, rollback and recompilation. Rebuild consumers of unindexed libraries when constructor choices or annotation defaults change.
+
 ## Compiler pipeline
 
 `FileAnalyzer` snapshots declarations before the first IR change. `ReflectionRecognizer` matches declaration signatures, including inherited callable members. `ReflectionResolver` selects the safe path. A specialization can replace that decision together with its emitted expression. `CoverageReport` consumes the resulting decision. `CompilerSymbols` owns the symbol cache for one invocation. Both supported K2 versions use the same source through Compiler Plugin DevKit.

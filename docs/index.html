@@ -302,6 +302,7 @@ SmartReflekt.functions&lt;(String) -&gt; String&gt;()
 Reflekt.createInstance&lt;User&gt; { parameter -&gt;
     <b>if</b> (parameter.name == <em>"name"</em>) <em>"Ana"</em> <b>else</b> Reflekt.UseDefault
 }</code></pre>
+<p><code>User::class.createInstance()</code> requires a single constructor with no required parameters. A second such constructor, even a private one, makes the call ambiguous. Rebuild the consumer after replacing an unindexed Kotlin library that changes constructor choices or annotation defaults.</p>
 <p>A no-argument <code>Reflekt.createInstance&lt;User&gt;()</code> cannot supply a required name. For a known non-generic class the compiler reports the missing constructor. To discover factories across implementations, use the shared return type.</p>
 <pre><code><b>val</b> factories = Reflekt.classes().withSuperType&lt;Handler&gt;()
     .constructors&lt;(String) -&gt; Handler&gt;()

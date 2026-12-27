@@ -22,6 +22,7 @@ public final class io/heapy/reflekt/index/FunctionEntry {
 }
 
 public final class io/heapy/reflekt/index/IndexKt {
+	public static final fun annotationDefaults (Lkotlin/reflect/KClass;)Lkotlin/jvm/functions/Function1;
 	public static final fun fallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
 	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
@@ -130,6 +131,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun addShared (Lkotlin/reflect/KCallable;ILkotlin/reflect/KType;Lkotlin/reflect/KType;Lkotlin/reflect/KType;)V
 	public final fun allSuperclasses (Ljava/util/List;)V
 	public final fun allSupertypes (Ljava/util/List;)V
+	public final fun annotationDefaults (Lkotlin/jvm/functions/Function1;)V
 	public final fun annotationType (Lkotlin/reflect/KClass;Ljava/lang/String;)V
 	public final fun annotations (Ljava/util/List;)V
 	public final fun bounds (I[Lkotlin/reflect/KType;)V

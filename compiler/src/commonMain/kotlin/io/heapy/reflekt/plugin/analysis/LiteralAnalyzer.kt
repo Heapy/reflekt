@@ -8,15 +8,18 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
+import org.jetbrains.kotlin.metadata.deserialization.Flags
+import org.jetbrains.kotlin.metadata.jvm.deserialization.JvmProtoBufUtil
 
 /** Facts from the original call, before visiting children can rewrite the receiver. */
 internal class LiteralTarget(
     val type: IrClass, val origin: IndexOrigin, val rule: Rule,
     val constructor: IrConstructor?, val lite: Boolean, private val types: TypeAnalyzer,
-    val hidden: HiddenFacts,
+    val hidden: HiddenFacts, val invalidDependency: Boolean,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
-    val needsMembers get() = query?.emittedByMembers == true || constructor != null
+    val needsMembers get() = query?.emittedByMembers == true || constructor != null || invalidDependency
     val missingConstructor get() = query == ClassOperation.CREATE_INSTANCE &&
         type.typeParameters.isEmpty() && constructor == null
 
@@ -62,6 +65,7 @@ internal class LiteralAnalyzer(
     private val context: IrPluginContext, private val index: IndexScope, private val recognizer: ReflectionRecognizer,
 ) {
     private val types = TypeAnalyzer(context)
+    private val rejectedCreators = mutableMapOf<IrClass, Boolean>()
 
     fun analyze(
         call: IrCall, operation: ReflectionOperation, file: IrFile, lite: IrClassReference? = null,
@@ -69,16 +73,20 @@ internal class LiteralAnalyzer(
         val type = recognizer.literalClass(call, operation, lite) ?: return null
         val rule = operation.rule
         val hidden = context.hiddenFacts(type)
+        val concrete = type.typeParameters.isEmpty() && type.modifierBits() and CLASS_CONCRETE != 0
+        val create = concrete && !type.isInner && (rule as? Rule.ClassQuery)?.operation == ClassOperation.CREATE_INSTANCE
+        val origin = index.origin(type, file, (rule as? Rule.ClassQuery)?.operation)
+        val invalid = create && origin == IndexOrigin.DEPENDENCY &&
+            rejectedCreators.getOrPut(type) { type.rejectDependencyCreation() }
         val constructor = when {
-            type.typeParameters.isNotEmpty() || type.modifierBits() and CLASS_CONCRETE == 0 -> null
+            !concrete || invalid -> null
             rule == Rule.Intrinsic.CONSTRUCTOR -> factory(type, call)
-            rule is Rule.ClassQuery && rule.operation == ClassOperation.CREATE_INSTANCE && !type.isInner && !hidden.creator ->
+            create && !hidden.creator ->
                 type.constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
-        val origin = index.origin(type, file, (rule as? Rule.ClassQuery)?.operation)
-        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden)
+        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, invalid)
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {
@@ -90,4 +98,14 @@ internal class LiteralAnalyzer(
             ctor.visibility == PUBLIC && ctor.parameters.map { it.type } == parameters
         }
     }
+}
+
+/** External Kotlin libraries without a Reflekt index still publish private constructors in Kotlin metadata. */
+private fun IrClass.rejectDependencyCreation(): Boolean {
+    if (constructors.none { it.visibility == PUBLIC }) return false
+    val header = (source as? KotlinJvmBinarySourceElement)?.binaryClass?.classHeader ?: return false
+    val classData = JvmProtoBufUtil.readClassDataFrom(header.data ?: return false, header.strings ?: return false).second
+    return classData.constructorList.count { ctor ->
+        ctor.valueParameterList.all { Flags.DECLARES_DEFAULT_VALUE.get(it.flags) }
+    } != 1
 }
