@@ -19,6 +19,11 @@ on:
         description: Include macOS and iOS checks
         type: boolean
         default: true
+      appleImage:
+        description: Apple Silicon image for both supported compilers
+        type: choice
+        options: [macos-26, xcode-27, macos-15]
+        default: macos-26
 permissions:
   contents: read
 
@@ -28,8 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         kotlin: ['2.4.21', '2.5.0']
-        runner: ${{ fromJSON(inputs.apple && '["ubuntu-latest","macos-26"]' || '["ubuntu-latest"]') }}
-    runs-on: ${{ matrix.runner }}
+        runner: ${{ fromJSON(inputs.apple && '["ubuntu-latest","apple"]' || '["ubuntu-latest"]') }}
+    runs-on: >-
+      ${{ matrix.runner == 'apple' && (inputs.appleImage == 'xcode-27' && 'xcode-27' ||
+          inputs.appleImage == 'macos-15' && 'macos-15' || 'macos-26') || 'ubuntu-latest' }}
     timeout-minutes: 35
     env:
       COMPILER: ${{ matrix.kotlin }}
