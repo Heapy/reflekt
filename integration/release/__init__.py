@@ -16,8 +16,8 @@ def require(ok, message):
         raise AssertionError(message)
 
 
-def gradle(project, log, *tasks, failure=None):
-    command = [str(ROOT / "gradlew"), "-p", str(project), "--no-build-cache", "--no-configuration-cache",
+def gradle(project, log, *tasks, failure=None, wrapper=None):
+    command = [str(wrapper or ROOT / "gradlew"), "-p", str(project), "--no-build-cache", "--no-configuration-cache",
                "--console=plain", "--warning-mode=fail", "-Pkotlin.compiler.execution.strategy=in-process",
                "-Pkotlin.daemon.useFallbackStrategy=false", *tasks]
     with log.open("wb") as stream:

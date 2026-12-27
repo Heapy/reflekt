@@ -34,6 +34,11 @@ kotlin {
     sourceSets.commonMain { kotlin.srcDirs("../shared", "shared") }
 }
 
+// DevKit delegates binary variants to the versioned artifact. Publish common sources on the root coordinate too.
+tasks.named<org.gradle.jvm.tasks.Jar>("sourcesJar") {
+    from(kotlin.sourceSets.named("commonMain").map { it.kotlin }) { into("commonMain") }
+}
+
 val operationTable = tasks.register<JavaExec>("operationTable") {
     val template = rootProject.layout.projectDirectory.file("docs/operations.html")
     val page = layout.buildDirectory.file("capabilities/operations.html")

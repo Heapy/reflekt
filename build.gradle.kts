@@ -38,6 +38,7 @@ subprojects {
     apply(plugin = "maven-publish")
     // Removing the final service can leave empty directories in both resources and their source tree.
     tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach { includeEmptyDirs = false }
+    apply(from = rootProject.file("gradle/publication.gradle.kts"))
     extensions.configure<PublishingExtension> {
         repositories.maven {
             name = "fixture"
@@ -46,6 +47,8 @@ subprojects {
     }
 }
 
+// Inspect the release payload in a local fixture repository without signing or uploading it.
+val includeApi = providers.gradleProperty("stageRelease").isPresent || providers.gradleProperty("verifyPublication").isPresent
 subprojects {
     val apiJar = tasks.register<Jar>("apiJar") {
         archiveClassifier.set("javadoc")
@@ -64,24 +67,7 @@ subprojects {
             url = rootProject.layout.buildDirectory.dir("staging").get().asFile.toURI()
         }
         publications.withType<MavenPublication>().configureEach {
-            pom {
-                name.set("Reflekt ${project.name}")
-                description.set("Compile-time Kotlin discovery and reflection using K2")
-                url.set("https://heapy.github.io/reflekt/")
-                licenses {
-                    license {
-                        name.set("Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0")
-                    }
-                }
-                developers { developer { id.set("Heapy"); name.set("Heapy") } }
-                scm {
-                    connection.set("scm:git:https://github.com/Heapy/reflekt.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/Heapy/reflekt.git")
-                    url.set("https://github.com/Heapy/reflekt")
-                }
-            }
-            if (providers.gradleProperty("stageRelease").isPresent && project.name != "reflekt-gradle-plugin") artifact(apiJar)
+            if (includeApi && project.name != "reflekt-gradle-plugin") artifact(apiJar)
         }
     }
     if (providers.gradleProperty("stageRelease").isPresent) {

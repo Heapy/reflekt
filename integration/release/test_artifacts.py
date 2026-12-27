@@ -1,0 +1,83 @@
+"""Negative controls for release checks independent of a Gradle invocation."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from . import GROUP, LIBRARIES, VERSION
+from .artifacts import PLUGIN, archive, compare
+from .site import links
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def plugin(self, name, implementation="ReflektPlugin", stale=False):
+        jar = self.root / f"{name}.jar"
+        with ZipFile(jar, "w") as out:
+            for marker, kind in ((GROUP, implementation), (GROUP + ".portable", "PortablePlugin")):
+                out.writestr(f"META-INF/gradle-plugins/{marker}.properties",
+                             f"implementation-class={GROUP}.{kind}\ncompatibility.feature.configuration-cache=UNDECLARED\n")
+            for kind in ("ReflektPlugin", "PortablePlugin"):
+                out.writestr(f"io/heapy/reflekt/{kind}.class", b"fixture")
+            if stale:
+                out.writestr("META-INF/services/", "")
+        sources = self.root / "sources.jar"
+        with ZipFile(sources, "w") as out:
+            out.writestr("io/heapy/reflekt/ReflektPlugin.kt", "class ReflektPlugin")
+        return {".jar": jar, "-sources.jar": sources}
+
+    def test_gradle_descriptors_distinguish_implementations(self):
+        archive(PLUGIN, self.plugin("ok"), False)
+        for implementation in ("Missing", "PortablePlugin"):
+            with self.assertRaisesRegex(AssertionError, "Broken plugin descriptor"):
+                archive(PLUGIN, self.plugin("broken", implementation), False)
+
+    def test_api_publication_needs_the_documentation_classifier(self):
+        with self.assertRaisesRegex(AssertionError, "missing Javadoc"):
+            archive(PLUGIN, self.plugin("undocumented"), True)
+
+    def test_stale_service_directory(self):
+        with self.assertRaisesRegex(AssertionError, "Unexpected SPI"):
+            archive(PLUGIN, self.plugin("stale", stale=True), False)
+
+    def test_reproducibility_reports_the_changed_payload(self):
+        left = self.plugin("before")
+        right = self.plugin("after", "Missing")
+        output = self.root / "report.json"
+        with self.assertRaisesRegex(AssertionError, "Different outputs"):
+            compare(left, right, output)
+        changed = json.loads(output.read_text())["differences"]
+        self.assertIn(f"META-INF/gradle-plugins/{GROUP}.properties", changed[".jar"])
+
+    def test_versioned_and_relative_links(self):
+        site = self.root / "site"
+        for root in (site, site / VERSION):
+            root.mkdir()
+            for page in ("index", "operations", "performance", "migration"):
+                (root / f"{page}.html").write_text('<p id="calls">KCallable.callSuspendBy</p>')
+            (root / "measurements.json").write_text("{}")
+        for module in LIBRARIES:
+            folder = site / VERSION / "api" / f"reflekt-{module}"
+            folder.mkdir(parents=True)
+            (folder / "index.html").write_text('<a href="type.html">Type</a>')
+            (folder / "type.html").touch()
+        document = site / "index.html"
+        url = f"https://heapy.github.io/reflekt/{VERSION}/operations.html#calls"
+        output = self.root / "links.json"
+        document.write_text(f'<a href="{url}">Operations</a>')
+        self.assertEqual(len(LIBRARIES) + 1, links(site, output))
+        document.write_text(f'<a href="{url}-missing">Broken</a><img src="absent.png">')
+        with self.assertRaisesRegex(AssertionError, "Broken site references"):
+            links(site, output)
+        self.assertEqual(["missing fragment", "missing file"], [r[2] for r in json.loads(output.read_text())["invalid"]])
+
+        repository = "https://github.com/Heapy/reflekt/"
+        for target in ("blob/master/docs/architecture.md#missing", "tree/master/absent", "actions/workflows/absent.yml"):
+            document.write_text(f'<a href="{repository}{target}">Broken source</a>')
+            with self.assertRaisesRegex(AssertionError, "Broken site references"):
+                links(site, output)

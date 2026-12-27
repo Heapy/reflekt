@@ -53,6 +53,12 @@ portable/bytecode.sh
 
 See the [portable workflow](../.github/workflows/portable.yml) for Linux and Apple targets. `integration/mixed.sh` publishes just the JVM variant into `portable/build/mixed` to test both plugin orders without a Native toolchain.
 
+## Checking publication contents
+
+Run `python3 integration/release.py --kotlin 2.5.0` with JDK 17 and repeat with `2.4.21`. On macOS with Xcode pass `--portable` to include every KLIB. This publishes only to local fixture repositories. Inspect `build/release-*/payloads.json` for differing ZIP entries and `original/links.json` for broken guide or Dokka references. The example applications use these publications. The upgrade probe changes the index format in an isolated producer build and checks both ordinary and linked execution before and after the documented rebuild.
+
+Moving the catalog sources to another checkout reruns the JS, Wasm and Native compiler tasks. Kotlin uses the absolute source prefix to keep checkout paths out of KLIBs. Gradle includes this prefix in the cache key. Applications consuming a published catalog skip these producer tasks.
+
 ## Checking performance budgets
 
 Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. The `generic` comparison uses `7ac2e2f`, the pre-change workload for return-type metadata. Choose `cache` for two-argument calls against `7098edc`, immediately before the cache change. It covers 1, 32, 256 and 1,024 receivers across 1, 4 and 16 threads. Both comparisons alternate the first revision in each fork and retain the original JMH files for each engine. Smoke and quick profiles only verify the pipeline.
