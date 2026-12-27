@@ -151,10 +151,11 @@ val reflectOracle = configurations.create("reflectOracle")
 dependencies {
     compileOnly(kotlin("reflect"))
     add(reflectOracle.name, kotlin("reflect"))
+    add(reflectOracle.name, "io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT")
 }
 tasks.register<Sync>("installOracle") {
     from(reflectOracle)
-    include("kotlin-reflect-*.jar")
+    include("kotlin-reflect-*.jar", "reflekt-fallback-*.jar")
     into(layout.buildDirectory.dir("oracle"))
 }
 GRADLE
@@ -178,7 +179,10 @@ import io.heapy.reflekt.Reflekt
 import kotlin.reflect.full.createInstance
 
 fun main() {
-    check(Thread.currentThread().contextClassLoader.getResource("kotlin/reflect/jvm/internal/KClassImpl.class") == null)
+    val loader = Thread.currentThread().contextClassLoader
+    val fallback = java.lang.Boolean.getBoolean("withFallback")
+    check((loader.getResource("kotlin/reflect/jvm/internal/KClassImpl.class") != null) == fallback)
+    check((loader.getResource("io/heapy/reflekt/fallback/FullFallback.class") != null) == fallback)
     val existing = Outer.Item(Outer<Int>())
     check(Calls.count == 1 && existing.value == 1)
     val error = runCatching { Outer.Item::class.createInstance() }.exceptionOrNull()
@@ -197,8 +201,13 @@ class Outer<T> {
 }
 KOTLIN
         }
-        check_owner() {
+        run_both() {
             "$installed/bin/construction" > "$folder/$1.txt"
+            java -DwithFallback=true -cp "$installed/lib/*:$folder/foreign/build/oracle/*" query.QueryKt > "$folder/$1-with-fallback.txt"
+            diff -u "$folder/$1.txt" "$folder/$1-with-fallback.txt"
+        }
+        check_owner() {
+            run_both "$1"
             java -cp "$installed/lib/*:$folder/foreign/build/oracle/*" oracle.OwnerOracleKt > "$folder/$1-full.txt"
             grep -Fxq 'create java.lang.IllegalArgumentException' "$folder/$1-full.txt"
             grep '^create ' "$folder/$1.txt" | diff -u "$folder/$1-full.txt" -
@@ -244,10 +253,14 @@ fun main() {
     probe("protected") { Guarded::class.createInstance() }
     probe("protectedEmpty") { GuardedEmpty::class.createInstance() }
     probe("private") { Secret::class.createInstance() }
+    // The DSL accepts only public constructors on concrete classes. Supply all arguments explicitly.
+    probe("factoryOptional") { io.heapy.reflekt.Reflekt.constructor<Optional, (Int) -> Optional>()(5) }
+    probe("factorySealed") { io.heapy.reflekt.Reflekt.constructor<SealedOptional, (Int) -> SealedOptional>()(5) }
+    probe("factoryGuarded") { io.heapy.reflekt.Reflekt.constructor<Guarded, (Int) -> Guarded>()(5) }
 }
 KOTLIN
         oracle=$folder/foreign/src/main/kotlin/ShapeOracle.kt
-        sed 's/^package query$/package oracle/' "$src/Query.kt" > "$oracle"
+        sed -e 's/^package query$/package oracle/' -e '/probe("factory/d' "$src/Query.kt" > "$oracle"
         shapes() {
             cat > "$lib" <<KOTLIN
 package api
@@ -273,22 +286,58 @@ open class GuardedEmpty $2 constructor() { init { Events.trace += "E" } }
 class Secret $3 constructor(val value: Int = Events.value()) { init { Events.trace += "S" } }
 KOTLIN
         }
+        # Full and Reflekt share lib.jar. Check that the swap actually selected the new declarations.
+        cat > "$folder/concrete.txt" <<'EXPECTED'
+empty ok [Z]
+optional ok [DO]
+required java.lang.IllegalArgumentException []
+overload java.lang.IllegalArgumentException []
+hiddenZero ok []
+hiddenOptional ok [D]
+privateOptional ok [D]
+sealedZero ok []
+sealedOptional ok [D]
+protected ok [DG]
+protectedEmpty ok [E]
+private ok [DS]
+factoryOptional ok [O]
+factorySealed ok []
+factoryGuarded ok [G]
+EXPECTED
+        cat > "$folder/abstract.txt" <<'EXPECTED'
+empty java.lang.InstantiationException []
+optional java.lang.InstantiationException []
+required java.lang.IllegalArgumentException []
+overload java.lang.IllegalArgumentException []
+hiddenZero java.lang.IllegalAccessException []
+hiddenOptional java.lang.InstantiationException []
+privateOptional java.lang.IllegalAccessException []
+sealedZero java.lang.IllegalAccessException []
+sealedOptional java.lang.InstantiationException []
+protected ok [DG]
+protectedEmpty java.lang.IllegalAccessException []
+private java.lang.IllegalAccessException []
+factoryOptional java.lang.IllegalArgumentException []
+factorySealed java.lang.IllegalArgumentException []
+factoryGuarded java.lang.IllegalArgumentException []
+EXPECTED
         check_shapes() {
-            "$installed/bin/construction" > "$folder/$1.txt"
+            run_both "$1"
+            diff -u "$folder/$2.txt" "$folder/$1.txt"
             java -cp "$installed/lib/*:$folder/foreign/build/oracle/*" oracle.ShapeOracleKt > "$folder/$1-full.txt"
-            diff -u "$folder/$1-full.txt" "$folder/$1.txt"
+            grep -v '^factory' "$folder/$1.txt" | diff -u "$folder/$1-full.txt" -
         }
         shapes open public public open
         build shapes-before :construction:clean :construction:installDist :foreign:installOracle -Pmode=STRICT
-        check_shapes shapes-before
+        check_shapes shapes-before concrete
         cp "$installed/lib/lib.jar" "$folder/concrete.jar"
         shapes abstract protected private sealed
         build shapes-swap :lib:jar
         assert_incremental lib/Payload
         cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
-        check_shapes shapes-swap
+        check_shapes shapes-swap abstract
         cp "$folder/concrete.jar" "$installed/lib/lib.jar"
-        check_shapes shapes-restored
+        check_shapes shapes-restored concrete
         diff -u "$folder/shapes-before.txt" "$folder/shapes-restored.txt"
         mv "$oracle" "$folder/ShapeOracle.kt"
         ;;&

@@ -122,14 +122,48 @@ case ${2:-all} in
         diff -u "$folder/public.txt" "$folder/restored.txt"
         ;;&
     nested|all)
-        query 'Catalog::class.nestedClasses.map { it.simpleName }.sortedBy { it }'
-        compile nested-public :history:clean -Pfull=true
-        echo 'package api; class Catalog { private class Entry }' > "$src/Catalog.kt"
-        compile nested-hidden -Pfull=true
-        assert_recompiled Catalog
-        compile nested-clean :history:clean -Pfull=true
-        grep -Fxq 'state [Entry]' "$folder/nested-clean.txt"
-        diff -u "$folder/nested-hidden.txt" "$folder/nested-clean.txt"
+        # Private nested classes are available through Full. The index must drop the stale public list.
+        nested_snapshot() {
+            local classes="$folder/history/build/classes/kotlin/main"
+            find "$classes" -name 'ReflektIndex_*.class' -type f -exec shasum -a 256 '{}' + | LC_ALL=C sort > "$folder/$1.sha"
+            test -s "$folder/$1.sha"
+        }
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.Catalog
+import io.heapy.reflekt.index.indexedEntry
+
+fun main() {
+    val table = indexedEntry(Catalog::class)!!.details.nestedClasses?.map { it.simpleName }
+    val observed = try {
+        Catalog::class.nestedClasses.map { it.simpleName }.sortedBy { it }.toString()
+    } catch (failure: UnsupportedOperationException) {
+        failure.javaClass.name
+    }
+    println("state $table / $observed")
+}
+KOTLIN
+        for full in false true; do
+            expected='java.lang.UnsupportedOperationException'
+            if [[ $full == true ]]; then expected='[Entry]'; fi
+            echo 'package api; class Catalog { class Entry }' > "$src/Catalog.kt"
+            compile nested-public :history:clean -Pfull=$full
+            grep -Fxq 'state [Entry] / [Entry]' "$folder/nested-public.txt"
+            nested_snapshot nested-public
+            echo 'package api; class Catalog { private class Entry }' > "$src/Catalog.kt"
+            compile nested-hidden -Pfull=$full
+            assert_recompiled Catalog
+            nested_snapshot nested-hidden
+            if cmp -s "$folder/nested-public.sha" "$folder/nested-hidden.sha"; then
+                echo "Public provider survived after Entry became private" >&2
+                exit 1
+            fi
+            compile nested-clean :history:clean -Pfull=$full
+            nested_snapshot nested-clean
+            grep -Fxq "state null / $expected" "$folder/nested-clean.txt"
+            diff -u "$folder/nested-hidden.txt" "$folder/nested-clean.txt"
+            diff -u "$folder/nested-hidden.sha" "$folder/nested-clean.sha"
+        done
         ;;&
     strict|all)
         query 'Model::class.isFinal'
