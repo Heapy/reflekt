@@ -128,9 +128,15 @@ On each K2 target, 11 scenarios run in separate JVMs under each of three policie
 
 ### 11. Ecosystem fixtures
 
-- [ ] Exercise Ktor routing, a DI container, a JSON serializer, an event bus and RPC handlers. Assert externally visible behavior including errors, defaults and suspension.
-- [ ] Include mixed Java/Kotlin projects, plugin-based applications with isolated loaders and precompiled third-party libraries. Distinguish code compiled with Reflekt from calls inside unchanged dependencies.
-- [ ] Extend the [closed application checks](../.github/workflows/closed.yml) with representative application paths after Android shrinking and GraalVM native compilation.
+[K2 verification](https://github.com/Heapy/reflekt/actions/runs/52073899671) · [Android and Native Image](https://github.com/Heapy/reflekt/actions/runs/52073924424)
+
+After publishing the local fixtures, run `python3 integration/ktor.py --kotlin 2.5.0 --mutate` and `python3 integration/ktor/serialization.py --kotlin 2.5.0`. Repeat with `2.4.21`. Compare the responses in `build/ktor-<version>/summary.json`. The two compilers, four engines and two loading modes cover 208 HTTP responses. The harness must reject all eight replacements of generated adapters with ordinary bytecode.
+
+Run `integration/check.sh` for the JVM paths. Dispatch `Closed JVM application` to check the same [application assertions](../integration/app/src/main/kotlin/Rpc.kt) on ART and in a native executable. Each artifact includes the toolchain, input digests and output sizes. A missing indexed handler must fail before the application prints its success marker.
+
+- [x] Exercise Ktor routing, a DI container, a JSON serializer, an event bus and RPC handlers. Assert externally visible behavior including errors, defaults and suspension.
+- [x] Include mixed Java/Kotlin projects, plugin-based applications with isolated loaders and precompiled third-party libraries. Distinguish code compiled with Reflekt from calls inside unchanged dependencies.
+- [x] Extend the [closed application checks](../.github/workflows/closed.yml) with representative application paths after Android shrinking and GraalVM native compilation.
 
 ### 12. Compatibility matrix
 
