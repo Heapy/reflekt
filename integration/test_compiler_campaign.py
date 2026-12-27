@@ -190,8 +190,8 @@ class MergeTest(TestCase):
             score(rows, 6)
 
     def test_rejects_replaced_plan_mismatched_controls_and_duplicate_rows(self):
-        plan = dict(selected=["a", "b", "c"], compiler="original")
-        parts = [dict(plan=digest(plan), controls="same", shards=2, index=i,
+        plan = dict(selected=["a", "b", "c"], compiler="original", execution={"timeout": 90, "java": "JDK A"})
+        parts = [dict(plan=digest(plan), controls="same", shards=2, index=i, execution=plan["execution"],
                       rows=[dict(id=k, status="uncovered", versions={v:dict(status="uncovered") for v in VERSIONS})
                             for k in selection(plan, i, 2).values()]) for i in range(2)]
         self.assertEqual([r["id"] for r in aggregate(plan, parts)], plan["selected"])

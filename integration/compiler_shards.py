@@ -84,7 +84,7 @@ def dispatch(args, work):
         raise ValueError("The control does not match the worker sources or classpath")
     out.mkdir(parents=True, exist_ok=True)
     if args.action == "run":
-        campaign.run(plan, out, paths, compiler, jar, work, args.shard, count, 90)
+        campaign.run(plan, out, paths, compiler, jar, work, args.shard, count)
         return 0
     result = campaign.merge(plan, out, count, args.gate)
     save(out / "plan.json", plan)

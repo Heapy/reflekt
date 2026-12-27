@@ -4,9 +4,8 @@ import json
 import shutil
 import subprocess
 
-from mode_diagnostics import diagnostics
 from .plan import VERSIONS, file_hash
-from .runner import MARKER, SOURCES, artifact, compile_program, java_sites, normalize, report, run_program, samples
+from .runner import MARKER, SOURCES, SampleError, artifact, compile_program, report, run_program, samples
 
 OUTCOMES = ("killed", "verified_exception", "survived", "uncovered", "compiler_error", "application_error", "report_error",
             "timed_out", "harness_error", "unstable", "version_disagreement")
@@ -57,27 +56,26 @@ def read(folder, mode, slot=None):
         return dict(status="application_error", reason=f"JVM exit {receipt['application']}")
     runtime = (folder / "application.log").read_text()
     program = SOURCES[-1].read_text()
-    values = samples(runtime, program)
-    if mode in ("control", "oracle", "coverage") and exceptions(values):
-        return dict(status="application_error", exceptions=exceptions(values))
-    data = dict(status="ok", samples=values, artifact=receipt["classes"], hits=hits)
-    if "scenario" in receipt:
-        isolated = dict(name=receipt["scenario"])
-        for role in ("control", "mutated"):
-            if receipt[role] != 0:
-                return dict(status="application_error", reason=f"Isolated {role} JVM exit {receipt[role]}")
-            isolated[role] = samples((folder / f"{role}.log").read_text(), program, receipt["scenario"])
-        data["isolated"] = isolated
+    try:
+        values = samples(runtime, program)
+        if mode in ("control", "oracle", "coverage") and exceptions(values):
+            return dict(status="application_error", exceptions=exceptions(values))
+        data = dict(status="ok", samples=values, artifact=receipt["classes"], hits=hits)
+        if "scenario" in receipt:
+            isolated = dict(name=receipt["scenario"])
+            for role in ("control", "mutated"):
+                if receipt[role] != 0:
+                    return dict(status="application_error", reason=f"Isolated {role} JVM exit {receipt[role]}")
+                isolated[role] = samples((folder / f"{role}.log").read_text(), program, receipt["scenario"])
+            data["isolated"] = isolated
+    except SampleError as failure:
+        return dict(status="harness_error", reason=str(failure)[:300])
     if mode != "oracle":
         try:
-            trace = report(log)
+            trace = report(log, capture_coverage=True)
         except ValueError as failure:
-            # A wrong percentage with a complete and consistent trace is a named diagnostic failure.
-            if not str(failure).startswith("Expected supportedCoverage="):
-                return dict(status="report_error", reason=str(failure)[:300])
-            data.update(coverage=str(failure), java=java_sites(diagnostics(normalize(log), "REPORT")), trace=None)
-        else:
-            data.update(coverage="consistent", java=trace["diagnostics"], trace=trace["trace"])
+            return dict(status="report_error", reason=str(failure)[:300])
+        data.update(coverage=trace["coverage"], java=trace["diagnostics"], trace=trace["trace"])
     return data
 
 
@@ -113,9 +111,10 @@ def exceptions(values):
     return {k:v for k, v in values.items() if v.split("|", 2)[2].startswith("ERROR ")}
 
 
-def classify(control, trial, repeat=None):
+def candidates(control, trial):
+    """Match ordinary changes by name and verified exceptions by name and exact response."""
     if trial["status"] != "ok":
-        return trial
+        return {}
     before, after = observations(control), observations(trial)
     if before.keys() != after.keys():
         raise ValueError("Mismatched observation sets")
@@ -124,12 +123,26 @@ def classify(control, trial, repeat=None):
     reports = sorted(k for k in after if k.startswith("REPORT.") and before[k] != after[k] and not errors)
     failures = sorted(k for k, v in errors.items() if k.endswith("/false") and
                       v.split("|", 2)[2] in NAMED_EXCEPTIONS and v.split("|", 2)[:2] == before[k].split("|", 2)[:2])
-    if not values and not reports and not failures:
+    return {k: ("killed", None) for k in values + reports} | {
+        k: ("verified_exception", after[k]) for k in failures
+    }
+
+
+def classify(control, trial, repeat=None, *, witness=None):
+    if trial["status"] != "ok":
+        return trial
+    available = candidates(control, trial)
+    errors = exceptions(trial["samples"])
+    if not available:
         return dict(status="application_error", exceptions=errors) if errors else dict(status="survived")
-    key = (values or reports or failures)[0]
-    scenario = None if key in reports else key.split("/")[0]
+    key = witness or next(iter(available))
+    status, _ = available[key]
+    scenario = None if key.startswith("REPORT.") else key.split("/")[0]
     if repeat is None:
         return dict(status="repeat", scenario=scenario)
+    if repeat["status"] == "harness_error":
+        return repeat
+    before, after = observations(control), observations(trial)
     isolated = repeat.get("isolated")
     if {k:v for k, v in repeat.items() if k != "isolated"} != {**trial, "hits": []}:
         return dict(status="unstable", repeat=repeat["status"])
@@ -138,25 +151,42 @@ def classify(control, trial, repeat=None):
             return {k:result[k] for k in (scenario + "/false", scenario + "/true")}
         if isolated != dict(name=scenario, control=pair(before), mutated=pair(after)):
             return dict(status="unstable", reason="Independent observation did not reproduce")
-    result = dict(status="verified_exception" if key in failures else "killed",
-                  witnesses={key: [before[key], after[key]]})
+    result = dict(status=status, witnesses={key: [before[key], after[key]]})
     if errors:
         result["exceptions"] = errors
     return result
 
 
-def decide(folder, baseline, touched, slot):
-    if slot not in touched:
-        if folder.exists():
-            raise ValueError(f"Uncovered site has unexpected trial outputs in {folder}")
-        return dict(status="uncovered")
-    trial = read(folder / "marked", "marked", slot)
-    decision = classify(baseline, trial)
-    if decision["status"] == "repeat":
-        return classify(baseline, trial, read(folder / "plain", "plain"))
-    if (folder / "plain").exists():
-        raise ValueError(f"Unexpected repeated trial in {folder}")
-    return decision
+def decide(folder, baseline, slot, key, *, repeat=None):
+    """Choose one shared observation before scheduling fresh JVMs, also during raw replay."""
+    marked, choices = {}, []
+    for version in VERSIONS:
+        control, reached = baseline[version]
+        target = folder / version / key
+        if slot in reached:
+            trial = read(target / "marked", "marked", slot)
+        elif target.exists():
+            raise ValueError(f"Uncovered site has unexpected trial outputs in {target}")
+        else:
+            trial = dict(status="uncovered")
+        marked[version] = trial
+        choices.append(candidates(control, trial))
+    common = set.intersection(*(set(options.items()) for options in choices))
+    witness = next((name for name, kind in choices[0].items() if (name, kind) in common), None)
+
+    results = {}
+    for version, trial in marked.items():
+        control = baseline[version][0]
+        plain = folder / version / key / "plain"
+        decision = classify(control, trial, witness=witness)
+        if decision["status"] == "repeat":
+            if repeat is not None:
+                repeat(version, plain, decision["scenario"])
+            decision = classify(control, trial, read(plain, "plain"), witness=witness)
+        elif plain.exists():
+            raise ValueError(f"Unexpected repeated trial in {plain}")
+        results[version] = decision
+    return results
 
 
 def combine(details):
