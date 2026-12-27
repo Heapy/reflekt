@@ -50,7 +50,7 @@ public class ClassMetadata internal constructor(
     public val companionObject: KClass<*>?,
     public val primaryConstructor: KFunction<*>?,
     public val completeness: Completeness,
-    @JvmSynthetic @JvmField internal val annotationDefaults: ((String) -> Any)?,
+    @JvmSynthetic @JvmField internal val annotationDefaults: ((String) -> Any?)?,
     @JvmSynthetic @JvmField internal val annotationTypes: Map<KCallable<*>, Map<KClass<out Annotation>, List<String>>>?,
     @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,

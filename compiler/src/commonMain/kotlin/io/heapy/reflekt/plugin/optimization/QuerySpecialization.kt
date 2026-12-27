@@ -14,6 +14,7 @@ internal sealed interface Specialization {
         class Visibility(val entry: String) : Constant
     }
     data object MEMBERS : Specialization
+    data object UNINDEXED_MEMBERS : Specialization
     data object CONSTRUCT : Specialization
     data object DEPENDENCY_CONSTRUCT : Specialization
     data object FACTORY : Specialization
@@ -27,7 +28,7 @@ internal sealed interface Specialization {
 
 /** Choose a shorter path only when its facts survive dependency and incremental edits. */
 internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specialization? {
-    if (!stable()) return null
+    if (!stable()) return guardedMembers()
     // An unindexed declaration has no alternate provider. Its lowering is mandatory.
     val skip = if (origin == IndexOrigin.UNINDEXED) emptySet() else disabled
     val query = query
@@ -42,6 +43,10 @@ internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specializati
     if (Optimization.DIRECT_INVOCATION in skip && !type.isFromJava()) return null
     return invocation()
 }
+
+// An excluded child can retain its compiled rows only when no live fallback is available.
+private fun LiteralTarget.guardedMembers(): Specialization? =
+    if (origin == IndexOrigin.UNINDEXED && linksMembers && !lite) Specialization.UNINDEXED_MEMBERS else null
 
 private fun LiteralTarget.factory(skip: Set<Optimization>): Specialization? = when {
     !uniqueFactory -> null
@@ -71,7 +76,7 @@ private fun LiteralTarget.stable(): Boolean {
         IndexOrigin.MODULE -> !operation.emittedByMembers
         // A local class can inherit from a replaceable dependency.
         IndexOrigin.FILE -> !operation.transitive && !linksMembers
-        IndexOrigin.UNINDEXED -> true
+        IndexOrigin.UNINDEXED -> !linksMembers
     }
 }
 

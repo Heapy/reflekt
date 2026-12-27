@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|annotation-access|companion|defaults|external-defaults|history-controls|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|annotation-access|companion|defaults|external-defaults|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
+# The unindexed dependency history changes the project graph. Run it in its own fixture.
+if [[ ${2:-all} == all ]]; then integration/query-history.sh "$version" unindexed-defaults; fi
 folder=build/query-history-$version
 src="$folder/history/src/main/kotlin"
 python3 integration/sync_consumer.py "$folder"
@@ -387,7 +389,7 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    annotation-access|companion|defaults|external-defaults|history-controls|all)
+    annotation-access|companion|defaults|external-defaults|unindexed-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
@@ -412,6 +414,7 @@ kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../history/src/main/kotlin"))
 tasks.named<JavaExec>("run") { systemProperty("lane", project.name) }
 GRADLE
         done
+        clean_controls=(:fresh:clean :plain:clean)
         cross_check() {
             local tag=$1 expected=$2 dirty=$3
             shift 3
@@ -425,7 +428,7 @@ GRADLE
             fi
             local log="$folder/$tag-oracle.log"
             ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain "$@" \
-                :fresh:clean :plain:clean :fresh:run :plain:run :fresh:compareClasses >"$log" 2>&1 ||
+                "${clean_controls[@]}" :fresh:run :plain:run :fresh:compareClasses >"$log" 2>&1 ||
                 { tail -50 "$log"; exit 1; }
             { cat "$folder/$tag.txt"; grep '^state ' "$log"; } | LC_ALL=C sort > "$folder/$tag-results.txt"
             printf "state %s %s\n" fresh "$expected" ic "$expected" plain "$expected" |
@@ -614,6 +617,116 @@ KOTLIN
             cross_check "defaults-$phase" "[$value, $value, fixed, $value, $value, $value]" "$dirty" -Pmode=STRICT
         done
         ;;&
+    unindexed-defaults)
+        echo 'include("ordinary", "cleanOrdinary")' >> "$folder/settings.gradle.kts"
+        library="$folder/ordinary/src/main/kotlin"
+        mkdir -p "$library" "$folder/cleanOrdinary"
+        for project in ordinary cleanOrdinary; do
+            cat > "$folder/$project/build.gradle.kts" <<'GRADLE'
+plugins { kotlin("jvm") }
+kotlin.compilerOptions.moduleName.set("ordinary")
+GRADLE
+        done
+        echo 'kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../ordinary/src/main/kotlin")) }' \
+            >> "$folder/cleanOrdinary/build.gradle.kts"
+        clean_controls+=(:cleanOrdinary:clean)
+        for lane in history fresh plain; do
+            project=cleanOrdinary
+            if [[ $lane == history ]]; then project=ordinary; fi
+            echo "dependencies { implementation(project(\":$project\")) }" >> "$folder/$lane/build.gradle.kts"
+            if [[ $lane == plain ]]; then
+                echo 'kotlin.sourceSets.main { kotlin.exclude("Provider.kt") }' >> "$folder/$lane/build.gradle.kts"
+            else
+                echo 'application { mainClass = "query.ProviderKt" }' >> "$folder/$lane/build.gradle.kts"
+            fi
+        done
+        # The reader stays in the library. Neither owner nor query mentions Inner in its source.
+        cat > "$library/Outer.kt" <<'KOTLIN'
+package external
+annotation class Outer(val inner: Inner = Inner())
+annotation class Leaf(val side: String, val left: Outer = Outer(), val right: Outer = Outer())
+annotation class Branch(val left: Leaf = Leaf("left"), val right: Leaf = Leaf("right"))
+annotation class Envelope(val entries: Array<Branch> = [Branch(), Branch()])
+fun read(tags: List<Annotation>) = (tags.single() as Outer).inner.value
+fun readDeep(tags: List<Annotation>) = (tags.single() as Envelope).entries.flatMap {
+    check(it.left.side == "left" && it.right.side == "right")
+    listOf(it.left.left, it.left.right, it.right.left, it.right.right)
+}.map { it.inner.value }.distinct().single()
+KOTLIN
+        echo 'package api; annotation class Catalog(val text: String = "control")' > "$src/Catalog.kt"
+        cat > "$src/Model.kt" <<'KOTLIN'
+package api
+import external.Outer
+@Outer class Model
+@Outer class Excluded
+KOTLIN
+        # A separate pair prevents the immediate Outer lookup from masking a missing recursive lookup.
+        cat > "$src/Changing.kt" <<'KOTLIN'
+package api
+import external.Envelope
+@Envelope class Changing
+@Envelope class UnindexedChanging
+KOTLIN
+        cat > "$src/Deep.kt" <<'KOTLIN'
+package query
+import api.*
+import external.readDeep
+fun deep() = listOf(readDeep(Changing::class.annotations), readDeep(UnindexedChanging::class.annotations))
+KOTLIN
+        cat > "$src/Provider.kt" <<'KOTLIN'
+package query
+import api.Catalog
+import external.Outer
+import io.heapy.reflekt.index.annotationDefaults
+import io.heapy.reflekt.index.indexedEntry
+fun main(args: Array<String>) {
+    check(args.isEmpty())
+    check(indexedEntry(Catalog::class) != null)
+    check(annotationDefaults(Catalog::class)?.invoke("text") == "control")
+    check(indexedEntry(Outer::class) == null && annotationDefaults(Outer::class) == null)
+    println("provider local=control external=absent")
+    main()
+}
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import external.read
+fun main() {
+    val values = listOf(read(Model::class.annotations), read(Excluded::class.annotations)) + deep()
+    println("state " + System.getProperty("lane", "ic") + " " + values)
+}
+KOTLIN
+        classes="$folder/ordinary/build/classes/kotlin/main"
+        for phase in base reread edited restored; do
+            tag=ordinary-$phase
+            value=old dirty="Changing Deep Model Query"
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == edited ]]; then value=new; fi
+            if [[ $phase == reread ]]; then
+                echo '// Reload both owners from their class files.' >> "$src/Query.kt"
+                dirty=Query
+            else
+                echo "package external; annotation class Inner(val value: String = \"$value\")" > "$library/Inner.kt"
+            fi
+            cross_check "$tag" "[$value, $value, $value, $value]" "$dirty" -Pmode=STRICT
+            for log in "$folder/$tag.log" "$folder/$tag-oracle.log"; do
+                grep -Fxq 'provider local=control external=absent' "$log"
+            done
+            diff -r "$classes" "$folder/cleanOrdinary/build/classes/kotlin/main"
+            # Repeated defaults must not expand the two branches into an exponential tree.
+            javap -p -c "$folder/history/build/classes/kotlin/main/query/DeepKt.class" > "$folder/$tag.bytecode"
+            count=$(grep -c 'IndexKt.annotationDefaults:' "$folder/$tag.bytecode" || true)
+            if [[ $count -eq 0 || $count -gt 10 ]]; then
+                echo "Expected 1–10 default lookups, found $count" >&2
+                exit 1
+            fi
+            for name in Outer Leaf Branch Envelope; do
+                if [[ $phase == base ]]; then cp "$classes/external/$name.class" "$folder/$name-before.class"; fi
+                cmp "$folder/$name-before.class" "$classes/external/$name.class"
+            done
+        done
+        ;;
     external-defaults|all)
         # Keep both consumers frozen. Only their annotation library can supply the new defaults.
         # Outer was itself compiled against :lib. Do not refresh it or either consumer on replacement.
@@ -625,10 +738,14 @@ plugins {
     id("io.heapy.reflekt")
 }
 dependencies { implementation(project(":lib")) }
-reflekt { fallback.set(false) }
+reflekt {
+    fallback.set(false)
+    indexIncludes.set(setOf("external.Outer"))
+}
 GRADLE
         cat > "$folder/outer/src/main/kotlin/Outer.kt" <<'KOTLIN'
 package external
+annotation class Unindexed(val cells: Array<Text> = [Text(), Text("fixed")])
 annotation class Outer(
     val text: Text = Text(),
     val kind: Kind = Kind(),
@@ -646,7 +763,7 @@ dependencies {
 }
 GRADLE
         done
-        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed"))' >> "$folder/history/build.gradle.kts"
+        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed"))' >> "$folder/history/build.gradle.kts"
         cat > "$src/Typed.kt" <<'KOTLIN'
 package typed
 import external.*
@@ -654,9 +771,22 @@ import kotlin.reflect.KClass
 
 annotation class Local(val text: Text = Text())
 @Local class LocalOwner
+@Unindexed class MixedLiteral
+@Unindexed class MixedIndexed
 @Outer class Literal
 @Outer class Indexed
 @Outer(Text(), Kind(), Kinds(), Numbers(), Limit(), [Text(), Text("fixed")]) class Explicit
+@Removed([]) class ExplicitEmpty
+@Retained([]) class NestedEmpty
+@Added([]) class AddedEmpty
+
+fun effects(): List<String> {
+    check(Gates.events.isEmpty())
+    check((ExplicitEmpty::class.annotations.single() as Removed).entries.isEmpty())
+    check((NestedEmpty::class.annotations.single() as Retained).entries.isEmpty())
+    check((AddedEmpty::class.annotations.single() as Added).entries.isEmpty())
+    return Gates.events
+}
 
 private fun read(tag: Outer) = listOf(
     tag.text.target,
@@ -667,6 +797,7 @@ private fun read(tag: Outer) = listOf(
     tag.cells.joinToString("/") { it.target },
 )
 private fun indexed(type: KClass<*>) = read(type.annotations.single() as Outer)
+private fun mixed(tags: List<Annotation>) = (tags.single() as Unindexed).cells.joinToString("/") { it.target }
 
 fun probe(): List<Any?> {
     val explicit = read(Explicit::class.annotations.single() as Outer)
@@ -675,6 +806,9 @@ fun probe(): List<Any?> {
     check(literal == explicit) { "Literal $literal differs from explicit $explicit" }
     check(indexed(Indexed::class) == explicit)
     check(local == explicit.first())
+    val cells = mixed(MixedLiteral::class.annotations)
+    check(cells == explicit.last()) { "Unindexed outer saw $cells instead of ${explicit.last()}" }
+    check(mixed(MixedIndexed::class.annotations) == cells)
     return explicit
 }
 KOTLIN
@@ -702,11 +836,16 @@ fun main() {
     check(bundle.stamp == literal.text && literal.code == 7 && fixed.code == 9)
     println("state " + listOf(direct, literal.text, indexed(Indexed::class), fixed.text))
     println("typed " + typed.probe())
+    println("effects " + typed.effects())
 }
 KOTLIN
         for value in original updated; do
             kind=Old number=One bound=2147483647
-            if [[ $value == updated ]]; then kind=New number=Two bound=-2147483648; fi
+            removed=' = [First.READY]' retained=' = [GateToken()]' added='' effects='[first, nested]'
+            if [[ $value == updated ]]; then
+                kind=New number=Two bound=-2147483648
+                removed='' retained='' added=' = [Last.READY]' effects='[last]'
+            fi
             cat > "$folder/lib/src/main/kotlin/ExternalLabel.kt" <<KOTLIN
 package external
 annotation class Label(val text: String = "$value", val code: Int = 17)
@@ -722,6 +861,15 @@ annotation class Kind(val target: kotlin.reflect.KClass<out Marker<String>> = $k
 annotation class Kinds(val target: Array<kotlin.reflect.KClass<out Marker<String>>> = [$kind::class, Old::class])
 annotation class Numbers(val target: Array<kotlin.reflect.KClass<out Marker<Int>>> = [One::class, $number::class])
 annotation class Limit(val target: Int = $bound)
+
+object Gates { val events = mutableListOf<String>() }
+enum class First { READY; init { Gates.events += "first" } }
+enum class Middle { READY; init { Gates.events += "nested" } }
+enum class Last { READY; init { Gates.events += "last" } }
+annotation class GateToken(val gate: Middle = Middle.READY)
+annotation class Removed(val entries: Array<First>$removed)
+annotation class Retained(val entries: Array<GateToken>$retained, val other: Int = 0)
+annotation class Added(val entries: Array<Last>$added)
 KOTLIN
             tasks=(:lib:jar)
             if [[ $value == original ]]; then
@@ -732,6 +880,10 @@ KOTLIN
                 >"$log" 2>&1 || { tail -50 "$log"; exit 1; }
             if [[ $value == original ]]; then
                 cp "$folder/lib/build/libs/lib.jar" "$folder/library-original.jar"
+                # Confirm that only one intermediate annotation has a provider.
+                javap -p -c "$folder/outer/build/classes/kotlin/main/external/"ReflektIndex_*.class > "$folder/outer.bytecode"
+                grep -Fq 'class external/Outer' "$folder/outer.bytecode"
+                if grep -Fq 'class external/Unindexed' "$folder/outer.bytecode"; then exit 1; fi
                 if compgen -G "$folder/history/build/install/history/lib/kotlin-reflect-*.jar"; then exit 1; fi
             fi
             for lane in plain history; do
@@ -746,6 +898,7 @@ KOTLIN
             done
             grep -Fxq "state [$value, $value, $value, fixed]" "$folder/frozen-$value-plain.txt"
             grep -Fxq "typed [$value, $kind, $kind/Old, One/$number, $bound, $value/fixed]" "$folder/frozen-$value-plain.txt"
+            grep -Fxq "effects $effects" "$folder/frozen-$value-plain.txt"
             diff -u "$folder/frozen-$value-"{plain,history}.txt
         done
         # One lookup per level with omitted arguments. Branch duplication grows exponentially.

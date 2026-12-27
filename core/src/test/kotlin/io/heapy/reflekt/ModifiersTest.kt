@@ -30,6 +30,16 @@ class ModifiersTest {
         assertFalse(combined.completeness.constructors)
     }
 
+    @Test fun missingParentsAllowLocalRowsButPreventSharingAcrossContexts() {
+        val complete = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+        assertTrue(Completeness(complete).stableMembers)
+        assertFalse(Completeness(COMPLETE_PROPERTIES).stableMembers)
+        assertFalse(Completeness(COMPLETE_FUNCTIONS).stableMembers)
+        val inherited = Completeness(complete or UNINDEXED_PARENT)
+        assertTrue(inherited.members)
+        assertFalse(inherited.stableMembers)
+    }
+
     @Test fun classOperationsSelectTheSameMembersInBothPaths() {
         assertEquals(ClassOperation.entries.size, ClassOperation.entries.distinctBy { it.kotlinName }.size)
         assertNull(ClassOperation.MEMBERS.extensions)

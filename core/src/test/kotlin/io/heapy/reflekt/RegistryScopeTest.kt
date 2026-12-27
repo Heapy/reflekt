@@ -44,10 +44,7 @@ class ChildContribution : ReflektIndex {
             it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
         }
         sink.addType(ScopeAnnotation::class, "", "", null, CLASS_FINAL, null) {
-            it.annotationDefaults { name ->
-                check(name == "target")
-                ScopeSubject::class
-            }
+            it.annotationDefaults { name -> if (name == "target") ScopeSubject::class else null }
         }
         sink.addFunction(::scopeValue, "scope.Tag", typeOf<() -> Class<*>>(), {}, true, true)
     }
@@ -212,7 +209,9 @@ class RegistryScopeTest {
             assertSame(owner.subject, (reference as Function0<*>)())
             assertNull(indexedFacade(owner.subject))
             val annotation = owner.loadClass(ScopeAnnotation::class.java.name)
-            assertEquals(owner.subject.kotlin, assertNotNull(annotationDefaults(annotation.kotlin))("target"))
+            val defaults = assertNotNull(annotationDefaults(annotation.kotlin))
+            assertEquals(owner.subject.kotlin, defaults("target"))
+            assertNull(defaults("removed"))
             assertNull(annotationDefaults(owner.subject.kotlin))
             assertNull(annotationDefaults(String::class))
             val wrapped = WrappedType(other.subject.kotlin)

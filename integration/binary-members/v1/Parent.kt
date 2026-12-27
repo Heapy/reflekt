@@ -54,3 +54,7 @@ open class Solid {
     @JvmName("strings") fun items(values: List<String>) = "strings-1:$values"
 }
 interface Evolving
+
+open class KotlinParent {
+    fun foo() = 1
+}

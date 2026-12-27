@@ -21,7 +21,7 @@ public fun linkedConstructorOwner(type: KClass<*>): TypeEntry? {
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
     if (operation.statics && !has(CLASS_ENUM)) return emptyList<Nothing>()
-    if (operation.functions || operation.properties) return members.select(operation) ?: Unavailable
+    if (operation.functions || operation.properties) return selectMembers(operation) ?: Unavailable
     return when {
         operation == ClassOperation.VISIBILITY -> KVisibility.PUBLIC
         operation == ClassOperation.OBJECT_INSTANCE -> instance?.invoke()

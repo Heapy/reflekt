@@ -21,7 +21,7 @@ public class MetadataBuilder internal constructor() {
     private var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
     private val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     private val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
-    private var annotationDefaults: ((String) -> Any)? = null
+    private var annotationDefaults: ((String) -> Any?)? = null
     private var annotations: List<Annotation>? = null
     private var superclasses: List<KClass<*>>? = null
     private var allSuperclasses: List<KClass<*>>? = null
@@ -51,7 +51,7 @@ public class MetadataBuilder internal constructor() {
         companionObject(null)
     }
 
-    public fun annotationDefaults(read: (String) -> Any) { annotationDefaults = read }
+    public fun annotationDefaults(read: (String) -> Any?) { annotationDefaults = read }
     public fun annotations(value: List<Annotation>) { annotations = value }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
@@ -276,16 +276,15 @@ public class MetadataBuilder internal constructor() {
         return build()
     }
 
-    // A marker can gain members when an unindexed dependency is replaced. Propagate that
-    // uncertainty through intermediate classes. Bootstrap interfaces cannot be replaced this way.
+    // A missing ancestor may gain members after a JAR replacement. Propagate the uncertainty
+    // through intermediate classes. Bootstrap classes cannot be replaced this way.
     private fun skipInterface(base: KClass<*>, modifiers: ClassModifiers, parent: ClassMetadata?): Boolean {
         if (parent != null) {
-            complete(parent.completeness.bits and UNINDEXED_INTERFACE)
+            complete(parent.completeness.bits and UNINDEXED_PARENT)
             return false
         }
-        if (!base.java.isInterface) return false
-        if (base.java.classLoader != null) complete(UNINDEXED_INTERFACE)
-        return modifiers.has(CLASS_MARKER_INTERFACES)
+        if (base.java.classLoader != null) complete(UNINDEXED_PARENT)
+        return base.java.isInterface && modifiers.has(CLASS_MARKER_INTERFACES)
     }
 
     private fun link(

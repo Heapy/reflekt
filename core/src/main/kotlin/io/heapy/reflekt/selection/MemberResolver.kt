@@ -6,6 +6,7 @@ import io.heapy.reflekt.access.requiresGrant
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.UNINDEXED_PARENT
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 
@@ -39,12 +40,14 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
 }
 
 internal class MemberResolver(val metadata: ClassMetadata, private val fallback: Boolean) {
+    // Only the owner policy is stable. A child loader can supply its own fallback for one query.
+    @JvmField val checkContext = !fallback && metadata.completeness.bits and UNINDEXED_PARENT != 0
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
     // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
     private var restricted: Map<String, KCallable<*>>? = null
 
     fun uniqueNames(): Map<String, GeneratedFunction?> {
-        if (fallback || !metadata.completeness.members) return emptyMap()
+        if (!metadata.completeness.stableMembers) return emptyMap()
         val names = uniqueNames(metadata.functions.values, { it.name }) { it.takeUnless { it.flags.isConstructor } }
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {

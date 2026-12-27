@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.enumValue
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
@@ -33,7 +34,7 @@ internal class LiteralCallGenerator(
 
     fun generate(
         call: IrCall, decision: ResolvedCall, target: LiteralTarget, plan: Specialization,
-        file: IrFile, scope: IrSymbol, parent: IrDeclarationParent, singleName: String? = null,
+        file: IrFile, scope: IrSymbol, parent: IrDeclarationParent, singleName: String? = null, single: IrCall? = null,
     ): Replacement? {
         val builder = DeclarationIrBuilder(context, scope, call.startOffset, call.endOffset)
         val type = target.type
@@ -43,7 +44,7 @@ internal class LiteralCallGenerator(
         val result = with(builder) {
             when (plan) {
                 is Constant -> emitConstant(call, plan)
-                MEMBERS -> lowerMembers(target, parent, call, singleName)
+                MEMBERS, UNINDEXED_MEMBERS -> lowerMembers(target, parent, call, plan, singleName, single)
                 LIVE_PARENTS -> {
                     this@LiteralCallGenerator.context.ancestry(type, file)
                     members.parents.live(this, parent, type, requireNotNull(target.query))
@@ -74,6 +75,7 @@ internal class LiteralCallGenerator(
         } ?: return null
         val route = when (plan) {
             is Constant -> Resolution.Constant
+            UNINDEXED_MEMBERS -> decision.resolution
             DEPENDENCY_CONSTRUCT, DEPENDENCY_FACTORY -> Resolution.Indexed(mayFallback = false)
             else -> Resolution.Direct
         }
@@ -81,14 +83,31 @@ internal class LiteralCallGenerator(
     }
 
     private fun IrBuilderWithScope.lowerMembers(
-        target: LiteralTarget, parent: IrDeclarationParent, call: IrCall, singleName: String?,
+        target: LiteralTarget, parent: IrDeclarationParent, call: IrCall, plan: Specialization,
+        singleName: String?, single: IrCall?,
     ): IrExpression? {
+        val type = target.type
         val query = requireNotNull(target.query)
         if (target.hidden.blocks(query, singleName)) return null
         if (query == ClassOperation.ANNOTATIONS) {
-            accessors.reader(target.type, target.hidden.annotationAccessor)?.let { return irCall(it) }
+            accessors.reader(type, target.hidden.annotationAccessor)?.let { return irCall(it) }
         }
-        return members.lower(this, parent, target.type, call, query, singleName = singleName)
+        val direct = members.lower(this, parent, type, call, query, singleName = singleName) ?: return null
+        return if (plan == MEMBERS) direct else unindexedMembers(type, query, direct, call, single)
+    }
+
+    // Keep the compiled literal only when there is no provider. Reuse the user's exact single predicate
+    // on the live collection without evaluating the direct branch or reconstructing the selection.
+    private fun IrBuilderWithScope.unindexedMembers(
+        type: IrClass, query: ClassOperation, direct: IrExpression, call: IrCall, single: IrCall?,
+    ): IrExpression = irBlock(resultType = single?.type ?: call.type) {
+        val members = irTemporary(irCall(symbols.helper("unindexedMembers")).apply {
+            arguments[0] = ownerToken(type)
+            arguments[1] = enumValue(symbol.owner.parameters.last().type, query)
+        })
+        val collection = irAs(irGet(members), call.type)
+        val live = single?.apply { arguments[0] = collection } ?: collection
+        +irIfNull(live.type, irGet(members), direct, live)
     }
 
     // A linked provider sees added overloads and changed defaults even in a frozen consumer.

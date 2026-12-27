@@ -68,5 +68,5 @@ internal const val COMPLETE_STATICS = 1 shl 5
 internal const val DECLARED_SHIFT = 3
 internal const val COMPLETE_DECLARED_FUNCTIONS = COMPLETE_FUNCTIONS shl DECLARED_SHIFT
 internal const val COMPLETE_DECLARED_PROPERTIES = COMPLETE_PROPERTIES shl DECLARED_SHIFT
-// Runtime-only. The compiler cannot see which interface providers will be installed.
-internal const val UNINDEXED_INTERFACE = 1 shl 8
+// Runtime-only. The compiler cannot see which ancestor providers will be installed.
+internal const val UNINDEXED_PARENT = 1 shl 8

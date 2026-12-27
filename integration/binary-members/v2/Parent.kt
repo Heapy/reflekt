@@ -80,3 +80,10 @@ interface Evolving {
     @Mark("marker") fun feature() = "new"
     val fresh get() = "new-prop"
 }
+
+open class KotlinParent {
+    fun foo() = 1
+    fun foo(value: Int) = value
+    fun added() = 7
+    val current get() = 12
+}

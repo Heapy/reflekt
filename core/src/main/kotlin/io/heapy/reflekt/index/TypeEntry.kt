@@ -20,7 +20,7 @@ public class TypeEntry internal constructor(
     // Build outside monitors and keep the first complete result, including after recursive reads.
     internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val table = MetadataBuilder().apply(initialize).buildFor(type, modifiers) { indexedEntry(it)?.details }
-        val unindexed = table.completeness.bits and UNINDEXED_INTERFACE != 0
+        val unindexed = table.completeness.bits and UNINDEXED_PARENT != 0
         MemberResolver(table, unindexed && Registry.of(type.java).fallback != null)
     }
     // Generic constructors share their owner's type parameters. Each initializer captures only its source.
@@ -30,6 +30,13 @@ public class TypeEntry internal constructor(
     public val constructorDetails: ClassMetadata get() = constructors.metadata
     public val details: ClassMetadata get() = members.metadata
     public fun has(flag: Int): Boolean = modifiers.has(flag)
+
+    internal fun selectMembers(operation: ClassOperation): List<KCallable<*>>? {
+        val resolver = members
+        if (resolver.checkContext && !operation.declaredOnly && !operation.statics && Registry.context().fallback != null)
+            return null
+        return resolver.select(operation)
+    }
 
     // Keep the published table one read from its owner. Only a name query builds it.
     @Volatile private var names: Map<String, GeneratedFunction?>? = null

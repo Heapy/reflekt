@@ -99,6 +99,7 @@ suspend fun accessibility() {
 }
 
 suspend fun main() {
+    compareAnnotationDefaults()
     compareTargetErrors()
     compareInitialization()
     compareInitializationEdges()

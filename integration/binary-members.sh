@@ -18,6 +18,7 @@ cat >> "$folder/lib/build.gradle.kts" <<'EOF'
 reflekt { indexIncludes.set(setOf("shared.*")) }
 EOF
 cat >> "$folder/probe/build.gradle.kts" <<'EOF'
+reflekt { indexIncludes.set(setOf("frozen.*")) }
 val optional by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
@@ -34,7 +35,14 @@ if (providers.gradleProperty("policy").isPresent) {
     kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../strict")) }
 }
 EOF
-mkdir -p "$folder/frozen"
+cat >> "$folder/lite/build.gradle.kts" <<'EOF'
+dependencies { implementation(project(":lib")) }
+kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../context-lite")) }
+application { mainClass = "frozen.LiteContextKt" }
+EOF
+mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
+cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
+cp "$folder"/binary-members/{Across,Boundaries,Context,Excluded}.kt "$folder/frozen/"
 container=''
 if [[ $version == 2.5.0 ]]; then container='check(fn.container == type)'; fi
 sed "s|// CHECK_CONTAINER|$container|" "$folder/binary-members/Frozen.kt" > "$folder/frozen/Frozen.kt"
@@ -52,6 +60,21 @@ run() {
     fi
     "$dir/bin/$module" "$module" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt raw > "$folder/$tag-$module-raw.txt"
+    java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.BoundariesKt full > "$folder/$tag-$module-boundary.txt"
+}
+
+lite_context() {
+    local installed=$1 dir=$folder/lite/build/install/lite/lib optional=$folder/probe/build/optional
+    for jar in "$dir"/*.jar; do
+        case ${jar##*/} in
+            reflekt-fallback-*|kotlin-reflect-*)
+                echo "Unexpected Lite owner dependency: $jar" >&2; exit 1 ;;
+        esac
+    done
+    for first in owner plugin; do
+        java -cp "$dir/*:$optional/kotlin-reflect-$version.jar" \
+            frozen.LiteContextKt "$optional/reflekt-fallback-2.0.0-SNAPSHOT.jar" "$installed" "$first"
+    done
 }
 
 test_pair() {
@@ -60,17 +83,27 @@ test_pair() {
     for revision in v1 v2; do
         cp "$folder/binary-members/$revision/Parent.kt" "$folder/lib/src/main/kotlin/Dependency.kt"
         cp "$folder/binary-members/$revision/Facet.kt" "$folder/lib/src/main/kotlin/Facet.kt"
+        cp "$folder/binary-members/$revision/JavaParent.java" "$folder/lib/src/main/java/external/"
         local log=$folder/$mode-$revision.log
         ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain "$@" \
-            :oracle:clean :probe:clean :lib:clean :probe:installDist :probe:optionalClasspath :oracle:installDist > "$log" 2>&1 ||
+            :oracle:clean :probe:clean :lite:clean :lib:clean :probe:installDist :probe:optionalClasspath \
+            :oracle:installDist :lite:installDist > "$log" 2>&1 ||
             { tail -60 "$log" >&2; exit 1; }
         cp "$folder/lib/build/libs/lib.jar" "$folder/$mode-$revision.jar"
+        cp "$folder/lite/build/install/lite/lib/lite.jar" "$folder/$mode-$revision-lite.jar"
+        # Even with no JAR swap, private and public rows can occur in a different order with Full.
+        lite_context "$revision"
         for module in oracle probe; do
             cp "$folder/$module/build/install/$module/lib/$module.jar" "$folder/$mode-$revision-$module.jar"
             run "$module" "$mode-$revision"
         done
         diff -u "$folder/$mode-$revision-oracle.txt" "$folder/$mode-$revision-probe.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-probe-raw.txt"
+        diff -u "$folder/$mode-$revision-oracle-boundary.txt" "$folder/$mode-$revision-probe-boundary.txt"
+        for module in oracle probe; do
+            java -cp "$folder/$module/build/install/$module/lib/*" frozen.BoundariesKt minimal > "$folder/$mode-$revision-$module-bare.txt"
+        done
+        diff -u "$folder/$mode-$revision-oracle-bare.txt" "$folder/$mode-$revision-probe-bare.txt"
         "$folder/probe/build/install/probe/bin/probe" raw > "$folder/$mode-$revision-minimal.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-minimal.txt"
     done
@@ -83,6 +116,16 @@ test_pair() {
             run "$module" "$mode-$base-$change"
             diff -u "$folder/$mode-$change-oracle.txt" "$folder/$mode-$base-$change-$module.txt"
             diff -u "$folder/$mode-$change-oracle-raw.txt" "$folder/$mode-$base-$change-$module-raw.txt"
+            diff -u "$folder/$mode-$change-oracle-boundary.txt" "$folder/$mode-$base-$change-$module-boundary.txt"
+        done
+        cp "$folder/$mode-$base-lite.jar" "$folder/lite/build/install/lite/lib/lite.jar"
+        cp "$folder/$mode-$change.jar" "$folder/lite/build/install/lite/lib/lib.jar"
+        lite_context "$change"
+        # The shared parent sees stdlib and Full. Only the child supplies the fallback service.
+        local optional=$folder/probe/build/optional
+        for first in owner plugin; do
+            java -cp "$folder/probe/build/install/probe/lib/*:$optional/kotlin-reflect-$version.jar" \
+                frozen.ContextKt "$optional/reflekt-fallback-2.0.0-SNAPSHOT.jar" "$change" "$first"
         done
     done
     echo "Frozen inherited members matched Full in both directions ($version, $mode)"
@@ -103,6 +146,24 @@ fun fields() = Child::class.memberProperties
 fun inherited() = Leaf::class.memberFunctions
 fun declared() = Child::class.declaredMembers
 EOF
+cp "$folder/binary-members/Excluded.kt" "$folder/strict/"
+cat > "$folder/strict/JavaChild.kt" <<'EOF'
+package frozen
+import kotlin.reflect.full.*
+open class JavaChild : external.JavaParent() { fun mine() = 3 }
+class JavaLeaf : JavaChild()
+fun javaMembers() = JavaChild::class.members
+fun javaMethods() = JavaLeaf::class.memberFunctions
+fun javaDeclared() = JavaChild::class.declaredMembers
+EOF
+cat > "$folder/strict/Stable.kt" <<'EOF'
+package excluded
+open class LocalBase { fun local() = 1 }
+class Local : LocalBase()
+class Builtin : java.io.Serializable
+fun siblings() = Local::class.members
+fun bootstrap() = Builtin::class.members
+EOF
 log="$folder/marker-STRICT.log"
 if ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy=STRICT --no-build-cache --console=plain \
     :probe:compileKotlin --rerun > "$log" 2>&1; then
@@ -112,4 +173,12 @@ fi
 for op in members memberProperties memberFunctions; do
     grep -E "Unsupported.kt.*Reflekt STRICT: $op .*indexed operation may require JVM fallback" "$log"
 done
-if grep -E "Unsupported.kt.*Reflekt STRICT: declaredMembers" "$log"; then exit 1; fi
+for op in members memberFunctions; do
+    grep -E "JavaChild.kt.*Reflekt STRICT: $op .*indexed operation may require JVM fallback" "$log"
+done
+for op in members memberFunctions memberProperties; do
+    grep -E "Excluded.kt.*Reflekt STRICT: $op .*indexed operation may require JVM fallback" "$log"
+done
+# The collection and its fused single are separate source sites.
+test "$(grep -cE 'Excluded.kt.*Reflekt STRICT: members .*indexed operation may require JVM fallback' "$log")" -eq 2
+if grep -E '(Stable.kt.*Reflekt STRICT|Reflekt STRICT: declaredMembers)' "$log"; then exit 1; fi

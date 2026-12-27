@@ -59,19 +59,9 @@ internal class IndexScope(private val includes: Set<String>, configuration: Comp
     fun linksMembers(type: IrClass): Boolean = linked.getOrPut(type) {
         type.superTypes.any { edge ->
             val owner = edge.classOrNull?.owner ?: return@any false
-            !edge.isAny() && !owner.isFromJava() && (!inCurrentModule(owner) || linksMembers(owner))
-        }
-    }
-
-    private val externalInterfaces = mutableMapOf<IrClass, Boolean>()
-
-    /** A dependency symbol does not prove that the installed JAR indexes this interface. */
-    fun mayMissInterface(type: IrClass): Boolean = externalInterfaces.getOrPut(type) {
-        type.superTypes.any { edge ->
-            val owner = edge.classOrNull?.owner ?: return@any false
-            if (edge.isAny() || owner.isFromJava()) return@any false
-            owner.kind == ClassKind.INTERFACE && (!inCurrentModule(owner) || !included(owner) || !visible(owner)) ||
-                mayMissInterface(owner)
+            // User Java libraries can be replaced just like Kotlin libraries. java.* belongs to the platform.
+            val platform = owner.isFromJava() && owner.fqNameWhenAvailable?.asString()?.startsWith("java.") == true
+            !edge.isAny() && !platform && (!inCurrentModule(owner) || linksMembers(owner))
         }
     }
 

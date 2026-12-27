@@ -4,13 +4,31 @@ import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.annotationConstructor
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrTransformer
+import org.jetbrains.kotlin.name.Name
+
+/** Replacing an array, even inside another annotation, can hide its only enum reference. */
+internal fun IrType.containsEnumArray(inArray: Boolean = false): Boolean {
+    val array = isArray()
+    val element = if (array) (this as IrSimpleType).arguments.single().typeOrNull else this
+    val owner = element?.classOrNull?.owner ?: return false
+    return when (owner.kind) {
+        ClassKind.ENUM_CLASS -> inArray || array
+        ClassKind.ANNOTATION_CLASS -> owner.annotationConstructor()?.parameters?.any {
+            it.type.containsEnumArray(inArray || array)
+        } == true
+        else -> false
+    }
+}
 
 /** Explicit and default annotation arguments can both construct annotations, including inside arrays. */
 internal class AnnotationGenerator(
@@ -31,7 +49,7 @@ internal class AnnotationGenerator(
             if (type?.kind == ClassKind.ANNOTATION_CLASS) {
                 // The generated file embeds this default even if only an outer declaration named its type.
                 (parent as? IrDeclaration)?.fileOrNull?.let { plugin.recordLookup(type, it) }
-                type.annotationConstructor()?.let { return materialize(data, it, expression) }
+                type.annotationConstructor()?.let { return instance(data, it, expression) }
             }
         }
         return super.visitExpression(expression, data)
@@ -46,7 +64,49 @@ internal class AnnotationGenerator(
     private fun requiresLookup(ctor: IrConstructor, call: IrConstructorCall) =
         !index.inCurrentModule(ctor.parentAsClass) && ctor.parameters.any { call.argument(it) == null && it.hasDefaultValue() }
 
-    fun copyValue(builder: IrBuilderWithScope, value: IrExpression, target: IrType): IrExpression {
+    private val firstUse = mutableMapOf<IrValueParameter, IrContainerExpression>()
+    private val helpers = mutableMapOf<IrValueParameter, IrSimpleFunction>()
+
+    // Keep an ordinary default inline. A second use moves its code into a local function,
+    // preserving fresh annotation instances without expanding a shared subtree twice.
+    private fun IrBuilderWithScope.nestedArgument(parameter: IrValueParameter): IrExpression? {
+        val expression = parameter.nestedDefault() ?: return null
+        val first = firstUse[parameter]
+        if (first == null) {
+            val value = copyArgument(this, expression, parameter.type)
+            return irBlock(resultType = parameter.type) { +value }.also { firstUse[parameter] = it }
+        }
+        val helper = helpers.getOrPut(parameter) {
+            val method = plugin.irFactory.buildFun {
+                name = Name.identifier("annotationDefault" + helpers.size)
+                returnType = parameter.type
+                visibility = DescriptorVisibilities.LOCAL
+                origin = IrDeclarationOrigin.LOCAL_FUNCTION
+            }.apply { parent = this@AnnotationGenerator.parent }
+            val initial = first.statements.single() as IrExpression
+            method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
+                +irReturn(initial.patchDeclarationParents(method))
+            }
+            first.statements[0] = irCall(method)
+            method
+        }
+        return irCall(helper)
+    }
+
+    private fun finish(builder: IrBuilderWithScope, value: IrExpression): IrExpression {
+        firstUse.clear()
+        if (helpers.isEmpty()) return value
+        return builder.irBlock(resultType = value.type) {
+            helpers.values.forEach { +it }
+            helpers.clear()
+            +value
+        }
+    }
+
+    fun copyValue(builder: IrBuilderWithScope, value: IrExpression, target: IrType): IrExpression =
+        finish(builder, copyArgument(builder, value, target))
+
+    private fun copyArgument(builder: IrBuilderWithScope, value: IrExpression, target: IrType): IrExpression {
         val copy = value.deepCopyWithSymbols(parent)
         // K2 reloads array defaults from a binary annotation as Array<out Any>.
         if (copy is IrVararg && target.isArray()) {
@@ -61,37 +121,81 @@ internal class AnnotationGenerator(
         return if (element?.classOrNull?.owner?.kind == ClassKind.ANNOTATION_CLASS) defaultValue?.expression else null
     }
 
-    fun materialize(
-        builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
-    ): IrExpression = with(builder) {
-        val live = requiresLookup(ctor, annotation)
-        fun copy(parameter: IrValueParameter): IrExpression? {
-            val value = annotation.argument(parameter) ?: if (live) null else parameter.nestedDefault()
-            return value?.let { copyValue(builder, it, parameter.type) }
+    private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
+        is IrVararg -> elements.isEmpty() || elements.any { (it as? IrExpression)?.mayOmitEnum() == true }
+        is IrAnnotation -> true
+        is IrConstructorCall -> arguments.any { it == null || it.mayOmitEnum() }
+        else -> false
+    }
+
+    private fun IrBuilderWithScope.read(reader: IrVariable, parameter: IrValueParameter): IrExpression {
+        val invoke = symbols.method(context.irBuiltIns.functionN(1), "invoke")
+        return irCall(invoke.symbol, context.irBuiltIns.anyNType).apply {
+            arguments[0] = irImplicitCast(irGet(reader), reader.type.makeNotNull())
+            arguments[1] = irString(parameter.name.asString())
+        }
+    }
+
+    private fun IrBuilderWithScope.required(reader: IrVariable, parameter: IrValueParameter) =
+        irBlock(resultType = parameter.type) {
+            val value = irTemporary(read(reader, parameter))
+            val missing = irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {
+                arguments[0] = irString(parameter.name.asString())
+            }
+            +irIfNull(parameter.type, irGet(value), missing, irAs(irGet(value), parameter.type))
         }
 
-        fun create(saved: List<IrVariable?>? = null, defaults: IrVariable? = null) = irCallConstructor(ctor.symbol, emptyList()).apply {
-            ctor.parameters.forEachIndexed { index, parameter ->
-                val explicit = if (saved == null) copy(parameter) else saved[index]?.let { irGet(it) }
-                if (explicit != null) {
-                    arguments[index] = explicit
-                } else if (defaults != null && parameter.hasDefaultValue()) {
-                    val invoke = symbols.method(context.irBuiltIns.functionN(1), "invoke")
-                    arguments[index] = irAs(irCall(invoke.symbol, context.irBuiltIns.anyType).apply {
-                        arguments[0] = irImplicitCast(irGet(defaults), defaults.type.makeNotNull())
-                        arguments[1] = irString(parameter.name.asString())
-                    }, parameter.type)
-                }
+    // JVM annotations resolve declaration defaults even for an explicitly supplied empty array.
+    // If the default was removed after the caller was compiled, the explicit value remains valid.
+    private fun IrBuilderWithScope.initialize(reader: IrVariable?, parameter: IrValueParameter): IrExpression {
+        val fallback = parameter.defaultValue?.expression?.let { copyArgument(this, it, parameter.type) } ?: irUnit()
+        return if (reader == null) fallback else irIfNull(context.irBuiltIns.unitType, irGet(reader),
+            irBlock { +fallback; +irUnit() }, irBlock { +read(reader, parameter); +irUnit() })
+    }
+
+    private inline fun IrBuilderWithScope.construct(
+        ctor: IrConstructor, reader: IrVariable? = null, argument: (Int) -> IrExpression?,
+    ) = irCallConstructor(ctor.symbol, emptyList()).apply {
+        ctor.parameters.forEachIndexed { index, parameter ->
+            val value = argument(index)
+            arguments[index] = when {
+                value != null -> value
+                reader != null && parameter.hasDefaultValue() -> required(reader, parameter)
+                // Without a provider, follow nested defaults for both IC and live inner providers.
+                else -> nestedArgument(parameter)
             }
         }
-        if (!live) return create()
+    }
+
+    fun materialize(
+        builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
+    ): IrExpression = finish(builder, instance(builder, ctor, annotation))
+
+    private fun instance(
+        builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
+    ): IrExpression = with(builder) {
         val type = ctor.parentAsClass
+        val live = requiresLookup(ctor, annotation)
+        val hidden = ctor.parameters.filter {
+            annotation.argument(it)?.mayOmitEnum() == true && it.type.containsEnumArray()
+        }
+        fun copy(position: Int): IrExpression? {
+            val parameter = ctor.parameters[position]
+            return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
+        }
+        if (!live && hidden.isEmpty()) return construct(ctor, argument = ::copy)
         return irBlock(resultType = type.defaultType) {
-            val read = irTemporary(irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) })
-            // Both branches consume the same explicit values. Emitting them twice would double
-            // the generated subtree at every nesting level that has an omitted default.
-            val saved = ctor.parameters.map { parameter -> copy(parameter)?.let { irTemporary(it) } }
-            +irIfNull(type.defaultType, irGet(read), create(saved), create(saved, read))
+            val reader = if (index.inCurrentModule(type)) null else irTemporary(
+                irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }
+            )
+            for (parameter in hidden) +initialize(reader, parameter)
+            if (live) {
+                requireNotNull(reader)
+                // Never duplicate explicit argument evaluation across the two provider branches.
+                val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
+                fun get(position: Int) = saved[position]?.let { irGet(it) }
+                +irIfNull(type.defaultType, irGet(reader), construct(ctor, argument = ::get), construct(ctor, reader, ::get))
+            } else +construct(ctor, argument = ::copy)
         }
     }
 }

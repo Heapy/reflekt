@@ -23,12 +23,13 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
         if (!entry.constructorDetails.completeness.constructors) null
         else PublicAdapters({ indexedConstructors(source) }) { FunctionAdapter(it as KFunction<T>) }
     }
+    private fun originals() = indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>>
+
     private val sharedMembers by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        if (!details.completeness.members) null
-        else PublicAdapters({ indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>> }, ::adapt)
+        if (details.completeness.stableMembers) PublicAdapters({ originals() }, ::adapt) else null
     }
     private val byName by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        uniqueNames(members, { it.name }) { member ->
+        if (sharedMembers == null) emptyMap() else uniqueNames(members, { it.name }) { member ->
             member.takeIf { it is CallableAdapter<*> && !hasAccessGrant(it.original) }
         }
     }
@@ -74,7 +75,16 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
         return handles
     }
 
-    override val members: Collection<LiteCallable<*>> get() = sharedMembers?.read() ?: native.members
+    override val members: Collection<LiteCallable<*>> get() {
+        val shared = sharedMembers
+        if (shared != null) return shared.read() ?: native.members
+        if (!details.completeness.members) return native.members
+        // The current loader can change the order, number and access policy of these handles.
+        val current = originals()
+        return buildList(current.size) {
+            for (ref in current) add(adapt(ref) ?: return native.members)
+        }
+    }
 }
 
 private fun adapt(ref: KCallable<*>): LiteCallable<*>? = when (ref) {

@@ -118,14 +118,19 @@ internal class ReflectionLowering(
         val target = analyzeLiteral(lookup.access, lookup.operation)
         val decision = resolve(lookup.access, lookup.operation, target)
         if (decision.resolution !is Resolution.Indexed) return null
-        recordConsumed(lookup.read)
         if (lookup.receiver is IrClassReference && !lookup.lite) {
             target?.specialize(disabled)?.let { plan ->
                 // A suspend or generic member may need the index even when its name is known.
                 literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
-                    singleName = lookup.name ?: "<init>")?.let { return emit(lookup.access, it) }
+                    singleName = lookup.name ?: "<init>", single = expression)?.let {
+                    recordConsumed(lookup.read)
+                    return emit(lookup.access, it)
+                }
+                // An absent or overloaded name can still be resolved by the complete literal collection.
+                if (target.origin == IndexOrigin.UNINDEXED) return null
             }
         }
+        recordConsumed(lookup.read)
         val receiver = lookup.receiver.transform(this, null)
         coverage.record(currentFile, lookup.access, decision)
         return generator.singleMember(expression, receiver, lookup.name, lookup.lite, scope)

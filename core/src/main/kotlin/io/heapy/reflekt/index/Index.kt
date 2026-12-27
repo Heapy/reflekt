@@ -3,6 +3,7 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReferenceArray
@@ -78,18 +79,26 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     return entry
 }
 
-public fun annotationDefaults(type: KClass<*>): ((String) -> Any)? = indexedEntry(type)?.details?.annotationDefaults
+/** A missing reader selects the compiled fallback. A missing field in an installed reader returns null. */
+public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? = indexedEntry(type)?.details?.annotationDefaults
 
 /** File facades belong to their defining loader even when the thread has a different context loader. */
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
     Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
 
-public fun fallback(type: KClassifier): PlatformFallback {
-    if (type !is ClassBasedDeclarationContainer) return fallback
-    return Registry.of(type.jClass).fallback ?: fallback
-}
+private fun availableFallback(type: KClassifier): PlatformFallback? =
+    if (type is ClassBasedDeclarationContainer) Registry.of(type.jClass).fallback ?: Registry.context().fallback
+    else Registry.context().fallback
+
+/** An unindexed literal with replaceable ancestors can use its compiled rows only without a fallback. */
+public fun unindexedMembers(type: KClass<*>, operation: ClassOperation): Collection<*>? =
+    availableFallback(type)?.classValue(type, operation) as Collection<*>?
+
+public fun fallback(type: KClassifier): PlatformFallback = availableFallback(type) ?: missingFallback()
 
 public val fallback: PlatformFallback
-    get() = Registry.context().fallback ?: throw UnsupportedOperationException(
-        "No Reflekt metadata for this operation. Index the declaration or enable reflekt { fallback.set(true) }.",
-    )
+    get() = Registry.context().fallback ?: missingFallback()
+
+private fun missingFallback(): PlatformFallback = throw UnsupportedOperationException(
+    "No Reflekt metadata for this operation. Index the declaration or enable reflekt { fallback.set(true) }.",
+)

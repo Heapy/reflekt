@@ -94,6 +94,10 @@ test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case target-error ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case class-init ' "$folder/oracle.txt")" -eq 2
+grep -Fxq 'case enum-default empty 0 []' "$folder/oracle.txt"
+grep -Fxq 'case enum-default direct 0 [direct]' "$folder/oracle.txt"
+grep -Fxq 'case enum-default inner 0 [direct, inner]' "$folder/oracle.txt"
+grep -Fxq 'case enum-default nested true hidden gate [direct, inner, nested]' "$folder/oracle.txt"
 test "$(grep -c '^case entry ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case entered-ctor ' "$folder/oracle.txt")" -eq 5
 test "$(grep -c '^case ctor-origin ' "$folder/oracle.txt")" -eq 16

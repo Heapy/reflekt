@@ -66,6 +66,8 @@ public value class Completeness internal constructor(internal val bits: Int = 0)
     public val properties: Boolean get() = has(COMPLETE_PROPERTIES)
     public val statics: Boolean get() = has(COMPLETE_STATICS)
     public val members: Boolean get() = functions && properties
+    /** Complete local rows may still be replaced by a fallback in a different loader. */
+    public val stableMembers: Boolean get() = members && !has(UNINDEXED_PARENT)
     internal fun covers(selection: ClassOperation, fallback: Boolean) =
         (!fallback || selection.declaredOnly) &&
             (!selection.functions || functions) && (!selection.properties || properties)

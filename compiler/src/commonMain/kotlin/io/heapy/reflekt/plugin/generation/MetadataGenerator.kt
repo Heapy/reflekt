@@ -98,16 +98,18 @@ internal class MetadataGenerator(
 
     // Evaluate only the requested default. An enum initializer may itself query a provider.
     private fun IrBlockBodyBuilder.emitDefaults(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
-        val defaults = owner.primaryConstructor?.parameters?.filter { it.defaultValue != null }.orEmpty()
-        if (defaults.isEmpty()) return
-        val read = lambda(plugin, initializer, builtins.stringType, builtins.anyType) { parent, name ->
+        val parameters = owner.primaryConstructor?.parameters.orEmpty()
+        val defaults = parameters.filter { it.defaultValue != null }
+        // An empty reader distinguishes a removed enum-array default from an unindexed dependency.
+        if (defaults.isEmpty() && parameters.none { it.type.containsEnumArray() }) return
+        val read = lambda(plugin, initializer, builtins.stringType, builtins.anyNType) { parent, name ->
             val annotations = AnnotationGenerator(plugin, symbols, index, parent, null)
             for (parameter in defaults) {
                 val value = annotations.copyValue(this, requireNotNull(parameter.defaultValue).expression, parameter.type)
                 +irIfThen(builtins.unitType, irEquals(irGet(name), irString(parameter.name.asString())),
                     irReturn(irImplicitCast(value, builtins.anyType)))
             }
-            +irCall(builtins.illegalArgumentExceptionSymbol).apply { arguments[0] = irGet(name) }
+            +irReturn(irNull())
         }
         +irCall(symbols.metadataMethod("annotationDefaults")).apply {
             arguments[0] = irGet(sink)

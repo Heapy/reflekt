@@ -33,6 +33,7 @@ public final class io/heapy/reflekt/index/IndexKt {
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/index/ReflektIndex;)V
 	public static final fun registerInherited (Lio/heapy/reflekt/metadata/MetadataBuilder;Ljava/lang/String;Lkotlin/reflect/KType;I)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
+	public static final fun unindexedMembers (Lkotlin/reflect/KClass;Lio/heapy/reflekt/model/ClassOperation;)Ljava/util/Collection;
 }
 
 public abstract interface class io/heapy/reflekt/index/IndexSink {
@@ -219,6 +220,7 @@ public final class io/heapy/reflekt/model/Completeness {
 	public static final fun getMembers-impl (I)Z
 	public static final fun getPrimary-impl (I)Z
 	public static final fun getProperties-impl (I)Z
+	public static final fun getStableMembers-impl (I)Z
 	public static final fun getStatics-impl (I)Z
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
