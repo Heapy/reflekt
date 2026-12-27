@@ -99,6 +99,7 @@ suspend fun accessibility() {
 }
 
 suspend fun main() {
+    compareSuspendAccessors()
     compareMutableTypes()
     compareDirectConstruction()
     compareContexts(ContextOwner::class)

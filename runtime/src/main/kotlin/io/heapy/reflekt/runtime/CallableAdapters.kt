@@ -30,12 +30,14 @@ public fun indexedFindParameterByName(reference: KCallable<*>, name: String): KP
 
 @Suppress("UNCHECKED_CAST")
 public suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
+    if (reference is KProperty.Accessor<*>) return reference.call(*args)
     val function = reference.invoker() ?: return callableFallback(reference).callSuspend(reference, args)
     return function.invokeSuspending(args) as R
 }
 
 @Suppress("UNCHECKED_CAST")
 public suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
+    if (reference is KProperty.Accessor<*>) return reference.callBy(args)
     val function = reference.invoker() ?: return callableFallback(reference).callSuspendBy(reference, args)
     return function.invokeSuspendingBy(args) as R
 }

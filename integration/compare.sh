@@ -42,6 +42,7 @@ else
     test "$(grep -Ec '^context flags .* \[false(, false)?\]$' "$folder/oracle.log")" -eq 40
     grep -Fxq "$missing" "$folder/oracle.log"
 fi
+test "$(grep -c '^case suspended-accessor ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case context-property ' "$folder/oracle.txt")" -eq 8
 test "$(grep -c '^case property-keys ' "$folder/oracle.txt")" -eq 8
 test "$(grep -c '^case context-access ' "$folder/oracle.txt")" -eq 2
@@ -73,7 +74,7 @@ fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
 grep -q '^case simpleFacts ' "$folder/oracle.txt"
 grep -q '^case simpleHandles ' "$folder/oracle.txt"
-test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 483
+test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 484
 test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 grep -q '^case evaluation ' "$folder/oracle.txt"

@@ -345,6 +345,7 @@ suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class)
     }
     val wide = instance::inheritedWide
     probe("wideExplicit") { wide.call("a", 1, 2, 3) }
+    probe("wideNamed") { wide.callBy(wide.parameters.zip(listOf("a", 1, 2, 3)).toMap()) }
     probe("wideOmitted") { wide.callBy(mapOf(wide.parameters.first() to "a")) }
     val inheritedAsync = instance::inheritedAsync
     probe("wideSuspendDefault") { inheritedAsync.callSuspendBy(emptyMap()) }

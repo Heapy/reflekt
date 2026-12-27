@@ -15,6 +15,7 @@ for rewrite in false true; do
     test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 155
     test "$(grep -c '^lite context ' "$folder/lite-$rewrite.txt")" -eq 4
     test "$(grep -c '^lite argument-reads ' "$folder/lite-$rewrite.txt")" -eq 12
+    test "$(grep -c '^lite suspended-accessor ' "$folder/lite-$rewrite.txt")" -eq 2
     test "$(grep -c '^lite context-property ' "$folder/lite-$rewrite.txt")" -eq 8
     test "$(grep -c '^lite context-access ' "$folder/lite-$rewrite.txt")" -eq 2
     view='111, true, kotlin.Unit'
