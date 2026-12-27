@@ -6,24 +6,56 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from compatibility.consumer import ROOT, exercise, require
 from compatibility.matrix import CURRENT, EAP, GRADLE, KOTLIN, plan
 from compatibility.preview import publish
 
 
+def download(url, target):
+    # Three attempts, including process timeouts and backoff, fit in ten minutes of the 25-minute job.
+    command = ["curl", "-q", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
+               "--silent", "--show-error", "--connect-timeout", "15", "--max-time", "180",
+               "--speed-limit", "65536", "--speed-time", "30", "--write-out", "%{http_code}",
+               "--output", str(target), url]
+    for attempt, delay in enumerate((0, 2, 4), 1):
+        if delay:
+            time.sleep(delay)
+        print(f"Downloading {url.rsplit('/', 1)[-1]}, attempt {attempt}/3", flush=True)
+        target.unlink(missing_ok=True)
+        try:
+            result = subprocess.run(command, timeout=190, stdout=subprocess.PIPE, text=True)
+        except subprocess.TimeoutExpired:
+            reason = "curl process timed out"
+        else:
+            status = result.stdout.strip()
+            if result.returncode == 0 and status == "200":
+                return
+            reason = f"curl exit {result.returncode}, HTTP {status}"
+            # DNS, connect, partial response, timeout, empty reply, receive and HTTP/2 stream errors.
+            transient = result.returncode in (5, 6, 7, 18, 28, 52, 56, 92)
+            if not transient and not (result.returncode == 22 and status in {"408", "429", "500", "502", "503", "504"}):
+                break
+        print(f"JDK transfer interrupted ({reason})", flush=True)
+    raise RuntimeError(f"JDK download failed for {url} ({reason})")
+
+
 def archive(case):
     url = case["url"]
     require(url.startswith(("https://github.com/adoptium/temurin", "https://github.com/ibmruntimes/semeru",
                             "https://github.com/graalvm/graalvm-ce-builds/")), url)
-    target = Path(tempfile.mkdtemp(prefix="jdk-", dir=os.environ["RUNNER_TEMP"])) / url.split("/")[-1]
-    subprocess.run(["curl", "--fail", "--location", "--proto", "=https", "--retry", "3", "--output", str(target), url],
-                   check=True)
-    checksum = sha256()
-    with target.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            checksum.update(chunk)
-    require(checksum.hexdigest() == case["sha256"], f"Wrong SHA-256 for {url}")
+    root = Path(os.environ["RUNNER_TEMP"])
+    with tempfile.TemporaryDirectory(prefix="jdk-download-", dir=root) as work:
+        partial = Path(work) / "download"
+        download(url, partial)
+        checksum = sha256()
+        with partial.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                checksum.update(chunk)
+        require(checksum.hexdigest() == case["sha256"], f"Wrong SHA-256 for {url}")
+        target = Path(tempfile.mkdtemp(prefix="jdk-", dir=root)) / url.rsplit("/", 1)[-1]
+        partial.replace(target)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
         print(f"archive={target}", file=out)
 
