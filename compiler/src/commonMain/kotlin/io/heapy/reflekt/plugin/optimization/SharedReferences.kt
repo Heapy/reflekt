@@ -10,11 +10,13 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.load.java.JvmAbi
+import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 
 /** Share the reference class only where its JVM signature is unambiguous before backend lowering. */
 internal class SharedReferences(plugin: IrPluginContext) {
     private val types = plugin.irBuiltIns
+    private val record = FqName("kotlin.jvm.JvmRecord")
 
     private fun collectionDescriptor(type: IrClassSymbol): String? = when (type) {
         types.listClass, types.mutableListClass -> "Ljava/util/List;"
@@ -61,12 +63,13 @@ internal class SharedReferences(plugin: IrPluginContext) {
             (target.dispatchReceiverParameter != null && !target.isFakeOverride && target.overriddenSymbols.isEmpty())
     }
 
-    private fun IrProperty.isSimpleGetter(target: IrFunction) =
+    // Let the Kotlin backend name record accessors, which omit the usual get prefix.
+    private fun IrProperty.isSimpleGetter(target: IrFunction, owner: IrClass) =
         !isVar && !isDelegated && annotations.isEmpty() && backingField?.annotations.isNullOrEmpty() &&
-            getter === target && target.parameters.size == 1
+            getter === target && target.parameters.size == 1 && !owner.hasAnnotation(record)
 
     fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
-        if (!supported(target, owner) || property != null && !property.isSimpleGetter(target)) return null
+        if (!supported(target, owner) || property != null && !property.isSimpleGetter(target, owner)) return null
         val name = property?.let { JvmAbi.getterName(it.name.asString()) } ?: target.name.asString()
         val result = when {
             target is IrConstructor || (property == null && target.returnType.isUnit()) -> "V"

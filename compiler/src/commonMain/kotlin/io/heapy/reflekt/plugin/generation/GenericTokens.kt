@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.util.eraseTypeParameters
 
 /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
 internal class GenericTokens(
@@ -67,7 +68,14 @@ internal class GenericTokens(
                     if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
                     else invoke("projection", irNull(), irNull())
                 }
-                invoke("classType", reference(classifier), nullable, array("classType", projections))
+                val owner = if (classifier.symbol == builtins.arrayClass) {
+                    // A JVM array class keeps the erased component, including nested array dimensions.
+                    IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
+                        classifier.symbol, simple.eraseTypeParameters())
+                } else reference(classifier)
+                val result = invoke("classType", owner, nullable, array("classType", projections))
+                if (builtins.readOnlyClass(classifier.symbol) == null) result else
+                    irCall(symbols.mutableCollectionType).apply { arguments[0] = result }
             }
             else -> null
         }

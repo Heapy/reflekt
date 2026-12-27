@@ -11,9 +11,10 @@ for rewrite in false true; do
     grep '^lite ' "$log" > "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite return types [T, T, true, null, null, 1]' "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite accessor grants OK' "$folder/lite-$rewrite.txt"
+    test "$(grep -c '^lite jvmSetter ' "$folder/lite-$rewrite.txt")" -eq 5
     test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 67
     grep -Fxq 'lite JVM mappings OK' "$folder/lite-$rewrite.txt"
-    javap -p -c "$folder/lite/build/classes/kotlin/main/lite/"{ExampleKt,HandleSemanticsKt,MethodFixtureKt,ReturnTypesKt,InvocationErrorsKt}.class > "$folder/lite-$rewrite.bytecode"
+    javap -p -c "$folder/lite/build/classes/kotlin/main/lite/"{ExampleKt,HandleSemanticsKt,MethodFixtureKt,ReturnTypesKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/lite-$rewrite.bytecode"
 done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
 grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |

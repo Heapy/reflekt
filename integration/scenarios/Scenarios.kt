@@ -101,6 +101,7 @@ suspend fun accessibility() {
 suspend fun main() {
     compareDirectConstruction()
     compareContainerTypes(Containers::class)
+    compareJvmTypes()
     accessorAnnotations(Sites::class)
     compareContracts(Contract::class)
     compareBoundParameters()

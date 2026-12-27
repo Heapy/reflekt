@@ -57,6 +57,9 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     fun runtime(name: String): IrClass = requireNotNull(find(name)) { "Missing Reflekt class $name" }
 
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
+    val mutableCollectionType by lazy {
+        method(requireNotNull(find("Reflection", FqName("kotlin.jvm.internal"))), "mutableCollectionType")
+    }
     val emptyList by lazy { function("kotlin.collections", "emptyList") }
     val listOf by lazy { varargList("listOf") }
     val listOfNotNull by lazy { varargList("listOfNotNull") }
