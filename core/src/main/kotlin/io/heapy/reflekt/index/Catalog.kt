@@ -47,10 +47,31 @@ internal class Entries {
     @JvmField val declarations = mutableListOf<KFunction<*>>()
     @JvmField val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
 
+    // A KClass can reenter registration from hashCode, equals or qualifiedName.
+    // Finish both writes before a nested insertion can resize a map in use.
+    // The shared empty list marks a write without allocating a queue on the normal path.
+    private var pending: List<TypeEntry>? = null
+
     fun add(entry: TypeEntry) {
-        val type = entry.type
-        types[type] = entry
-        type.qualifiedName?.let { names[it] = type }
+        val later = pending
+        if (later != null) {
+            if (later is ArrayList) later.add(entry) else pending = arrayListOf(entry)
+            return
+        }
+        pending = emptyList()
+        try {
+            var next: TypeEntry? = entry
+            var position = 0
+            while (next != null) {
+                val type = next.type
+                val name = type.qualifiedName
+                types[type] = next
+                if (name != null) names[name] = type
+                next = pending?.getOrNull(position++)
+            }
+        } finally {
+            pending = null
+        }
     }
 }
 
