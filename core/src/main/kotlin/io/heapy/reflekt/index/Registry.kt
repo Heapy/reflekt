@@ -13,7 +13,17 @@ internal class Registry private constructor(val loader: ClassLoader) {
         val fixed = if (this === primary) begin() else null
         if (fixed != null) Lookup(fixed) else {
             loader.getResource(IndexFormat.LEGACY_SERVICE)?.let { throw IndexFormat.legacy(it.toString()) }
-            Lookup(ServiceLoader.load(ReflektIndex::class.java, loader).toList())
+            val providers = ServiceLoader.load(ReflektIndex::class.java, loader).toList()
+            val result = Lookup(providers)
+            // Discovery has no queried type to own the registry. Never attach it to a parent provider.
+            if (this !== primary) {
+                for (provider in providers) {
+                    if (provider.javaClass.classLoader !== loader) continue
+                    Owners.get(provider.javaClass)
+                    break
+                }
+            }
+            result
         }
     }
     private val fallbacks = lazy(LazyThreadSafetyMode.PUBLICATION) {

@@ -6,6 +6,7 @@ import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.runtime.callInherited
 import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.lookup
 import java.io.File
 import java.lang.ref.WeakReference
 import java.net.URL
@@ -50,6 +51,34 @@ private fun delegated(plugin: ClassLoader) {
     (probe as Runnable).run()
 }
 
+private class DiscoveryLoader(jar: URL) : URLClassLoader(arrayOf(jar), ReflektIndex::class.java.classLoader) {
+    var scans = 0
+
+    override fun getResources(name: String): java.util.Enumeration<URL> {
+        if (name == "META-INF/services/" + ReflektIndex::class.java.name) scans++
+        return super.getResources(name)
+    }
+}
+
+private fun discover(plugin: ClassLoader) {
+    check(Reflekt.findClass(NAME)?.java?.classLoader === plugin)
+}
+
+private fun discovery(jar: URL, verify: (DiscoveryLoader) -> Unit): WeakReference<ClassLoader> {
+    val thread = Thread.currentThread()
+    val host = thread.contextClassLoader
+    DiscoveryLoader(jar).use { plugin ->
+        try {
+            thread.contextClassLoader = plugin
+            verify(plugin)
+            check(plugin.scans > 0)
+            return WeakReference(plugin)
+        } finally {
+            thread.contextClassLoader = host
+        }
+    }
+}
+
 private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
     val thread = Thread.currentThread()
     val host = thread.contextClassLoader
@@ -81,7 +110,9 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
 }
 
 // Android before API 34 lacks ClassValue. Exercise the packaged libraries under that constraint.
-class WithoutClassValues : Runnable {
+class WithoutClassValues(
+    private val jar: URL, private val pending: MutableList<WeakReference<*>>,
+) : Runnable {
     override fun run() {
         val type = requireNotNull(Reflekt.findClass("demo.Changing"))
         val instance = type.constructors.single().call(42)
@@ -89,13 +120,33 @@ class WithoutClassValues : Runnable {
         val lite = type.java.asLite
         check(lite.javaClass.name.startsWith("io.heapy.reflekt."))
         check(lite.members.single { it.name == "initial" }.call(instance) == 42)
+        val miss = discovery(jar) { check(Reflekt.findClass("minimal.Absent") == null) }
+        val direct = kotlinClassOnly()
+        val indexes = mutableListOf<WeakReference<*>>()
+        val indexed = discovery(jar) {
+            discover(it)
+            delegated(it)
+            indexes += WeakReference(lookup)
+        }
+        awaitCollection(indexes + miss)
+        // Without ClassValue, Full's own class-keyed cache can keep the raw KClass alive until host shutdown.
+        val full = javaClass.classLoader.getResource("kotlin/reflect/full/KClasses.class") != null
+        if (!full || direct.get() == null) awaitCollection(listOf(direct, indexed))
+        pending += direct
+        pending += indexed
+    }
+
+    private fun kotlinClassOnly(): WeakReference<ClassLoader> = DiscoveryLoader(jar).use {
+        check(it.loadClass(NAME).kotlin.qualifiedName == NAME)
+        WeakReference(it)
     }
 }
 
 private fun urls(path: String = System.getProperty("java.class.path")) =
     path.split(File.pathSeparator).map { File(it).toURI().toURL() }
 
-private fun withoutClassValues() {
+private fun withoutClassValues(jar: URL): List<WeakReference<*>> {
+    val pending = mutableListOf<WeakReference<*>>()
     val isolated = object : URLClassLoader(urls().toTypedArray(), ClassLoader.getPlatformClassLoader()) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
             if (name == "java.lang.ClassValue") throw ClassNotFoundException(name)
@@ -103,10 +154,12 @@ private fun withoutClassValues() {
         }
     }
     isolated.use {
-        val target = it.loadClass(WithoutClassValues::class.java.name).getDeclaredConstructor().newInstance()
+        val target = it.loadClass(WithoutClassValues::class.java.name)
+            .getDeclaredConstructor(URL::class.java, List::class.java).newInstance(jar, pending)
         (target as Runnable).run()
     }
     println("Runtime without ClassValue OK")
+    return pending + WeakReference(isolated)
 }
 
 class HostOptions(val size: Int = 1)
@@ -225,16 +278,25 @@ private fun isolatedRuntime(): WeakReference<ClassLoader> {
 }
 
 fun main(args: Array<String>) {
-    withoutClassValues()
     val jar = File(args[0]).toURI().toURL()
-    val loaders = exercise(jar) + pluginReference() + isolatedRuntime() + childFallback(jar, args[1])
+    val android = withoutClassValues(jar)
+    val discovered = discovery(jar) { plugin ->
+        discover(plugin)
+        val scans = plugin.scans
+        awaitCollection(listOf(WeakReference(Any())))
+        discover(plugin)
+        check(plugin.scans == scans) { "A live plugin repeated discovery after GC: $scans -> ${plugin.scans}" }
+    }
+    val loaders = android + exercise(jar) + discovered + pluginReference() + isolatedRuntime()
+    awaitCollection(loaders + childFallback(jar, args[1]))
+    println("Loader isolation OK")
+}
+
+private fun awaitCollection(references: List<WeakReference<*>>) {
     repeat(40) {
         System.gc()
-        if (loaders.all { it.get() == null }) {
-            println("Loader isolation OK")
-            return
-        }
+        if (references.all { it.get() == null }) return
         Thread.sleep(25)
     }
-    error("Unloaded applications retained at loader positions " + loaders.indices.filter { loaders[it].get() != null })
+    error("References retained after GC at positions " + references.indices.filter { references[it].get() != null })
 }
