@@ -1,6 +1,6 @@
 # Verifying changes
 
-Run the [build and consumer matrix](../README.md#build-and-verify) before submitting changes.
+Run the [build and consumer matrix](../README.md#build-and-verify) before submitting changes. Record new dependency failures in [the library bug log](library-bugs.md) with the affected versions, a reproducer and a control.
 
 * Put small compiler regressions under `compiler/src/commonTest/data/box`. Each file defines a `box()` returning `"OK"`. DevKit generates tests for each compiler.
 * Test metadata and invocation without a compiler plugin in `core/src/test`. Check the standard adapter in `runtime/src/test` and discovery in `dsl/src/test`.
