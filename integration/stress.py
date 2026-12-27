@@ -4,9 +4,11 @@ import re
 import subprocess
 from zipfile import ZipFile
 
+import bytecode_partitions
 from benchmark_inputs import ROOT, consumer
+from classfiles import inspect, prepare_verifier
 
-CASES = ("members", "table", "nested", "facade", "generic")
+CASES = ("members", "table", "nested", "facade", "generic", "boundaries")
 PREFIX = "package stress\n\n"
 
 
@@ -72,6 +74,12 @@ def verify_incremental(report, cases):
 
 
 def run(version, cases):
+    prepare_verifier()
+    if "boundaries" in cases:
+        bytecode_partitions.run(version)
+        cases = tuple(case for case in cases if case != "boundaries")
+        if not cases:
+            return
     with consumer("limits-") as project:
         with (project / "settings.gradle.kts").open("a") as script:
             script.write('\ninclude("stress")\n')
@@ -87,7 +95,7 @@ plugins {
 reflekt { dsl.set(true) }
 application {
     mainClass = "stress.MainKt"
-    applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true")
+    applicationDefaultJvmArgs = listOf("-Xverify:all", "-Djava.awt.headless=true")
 }
 """)
         command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
@@ -109,7 +117,10 @@ application {
             if small:
                 report, = reports.glob("*.txt")
                 verify_incremental(report.read_text(), cases)
-            with ZipFile(module / "build/libs/stress.jar") as jar:
+            archive = module / "build/libs/stress.jar"
+            metrics = inspect("limits", archive)
+            print(f"{stage} {version}: {metrics.summary()} {metrics.limits()}", flush=True)
+            with ZipFile(archive) as jar:
                 providers = {name for name in jar.namelist() if name.startswith("stress/ReflektIndex_")
                              and "$" not in name}
                 if small and len(providers) != len(cases) + 1:
