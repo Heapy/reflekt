@@ -4,6 +4,29 @@ import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.*
 import kotlin.reflect.*
 
+/** Kotlin's mapped declarations omit interfaces added to their JVM counterparts after Java 8. */
+public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean {
+    if (target.java.isArray) return source == target
+    val child = source.javaObjectType
+    val base = target.javaObjectType
+    if (!base.isAssignableFrom(child)) return false
+    // Refer to newer JDK interfaces by name so these calls also link on Android.
+    return when (base.name) {
+        "java.lang.constant.Constable", "java.lang.constant.ConstantDesc" ->
+            child != String::class.java && source.javaPrimitiveType == null &&
+                child.reaches(base, Enum::class.java)
+        "java.util.SequencedCollection" -> child.reaches(base, List::class.java)
+        else -> true
+    }
+}
+
+// A declaration can still implement the interface directly or via an independent parent such as Deque.
+private fun Class<*>.reaches(base: Class<*>, mapped: Class<*>): Boolean {
+    if (this == mapped) return false
+    if (!mapped.isAssignableFrom(this)) return base.isAssignableFrom(this)
+    return interfaces.any { it.reaches(base, mapped) } || superclass?.reaches(base, mapped) == true
+}
+
 // Unindexed JVM signatures include the type parameters of a non-static owner's enclosing classes.
 private fun unindexedArity(type: Class<*>): Int {
     val component = type.componentType

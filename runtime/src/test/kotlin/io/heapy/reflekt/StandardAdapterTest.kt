@@ -21,6 +21,24 @@ class StandardAdapterTest {
         assertFalse(indexedIsSupertypeOf(typeOf<List<Int>>(), typeOf<List<Number>>()))
     }
 
+    @Test fun anExplicitJvmParentIsVisibleEvenIfTheKotlinMappedBaseOmitsIt() {
+        val constants = java.lang.constant.Constable::class
+        assertTrue(constants.java.isAssignableFrom(java.time.DayOfWeek::class.java))
+        assertFalse(indexedIsSubclassOf(java.time.DayOfWeek::class, constants))
+        assertTrue(indexedIsSubclassOf(Described::class, constants))
+        assertTrue(indexedIsSubtypeOf(typeOf<Described>(), typeOf<java.lang.constant.Constable>()))
+        val sequenced = List::class.java.interfaces.singleOrNull { it.name == "java.util.SequencedCollection" }
+        if (Runtime.version().feature() >= 21) {
+            val parent = assertNotNull(sequenced).kotlin
+            assertFalse(indexedIsSubclassOf(List::class, parent))
+            assertFalse(indexedIsSuperclassOf(parent, java.util.ArrayList::class))
+            assertTrue(indexedIsSubclassOf(java.util.LinkedList::class, parent))
+            val projected = indexedCreateType(parent, listOf(KTypeProjection.STAR))
+            assertFalse(indexedIsSubtypeOf(typeOf<List<Int>>(), projected))
+            assertTrue(indexedIsSubtypeOf(typeOf<java.util.LinkedList<Int>>(), projected))
+        } else assertNull(sequenced)
+    }
+
     class Outer<T> {
         inner class Inner<U>
         class Nested<V>

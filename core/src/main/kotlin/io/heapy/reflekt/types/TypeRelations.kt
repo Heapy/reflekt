@@ -47,7 +47,7 @@ private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: 
     if (target == Nothing::class && to.isBottom()) return false
     // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
     val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
-    if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
+    if (!arrays && !isKotlinSubclass(source, target)) return false
     return projectedSubtype(source, from, target, to, arrays, visiting)
 }
 

@@ -9,6 +9,7 @@ import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.selection.Unavailable
+import io.heapy.reflekt.types.isKotlinSubclass
 import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
 import kotlin.reflect.*
@@ -56,7 +57,7 @@ public fun <T : Any> indexedConstructors(type: KClass<T>): Collection<KFunction<
     indexedClassValue(type, ClassOperation.CONSTRUCTORS) as Collection<KFunction<T>>
 
 public fun indexedIsSubclassOf(type: KClass<*>, base: KClass<*>): Boolean =
-    if (base.java.isArray) type == base else base.javaObjectType.isAssignableFrom(type.javaObjectType)
+    isKotlinSubclass(type, base)
 
 public fun indexedIsSuperclassOf(type: KClass<*>, child: KClass<*>): Boolean = indexedIsSubclassOf(child, type)
 

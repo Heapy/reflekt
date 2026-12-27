@@ -11,6 +11,8 @@ for module in oracle probe; do
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
+test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+test "$(grep -c '^case mappedBase ' "$folder/oracle.txt")" -eq 13
 test "$(grep -c '^case jvm' "$folder/oracle.txt")" -eq 11
 if [[ "$version" = "2.5.0" ]]; then
     test "$(grep -c '^case captured ' "$folder/oracle.txt")" -eq 6
