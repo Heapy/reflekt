@@ -1,18 +1,20 @@
 package io.heapy.reflekt.plugin.diagnostics
 
-import io.heapy.reflekt.plugin.Mode
-import io.heapy.reflekt.plugin.modeKey
-import io.heapy.reflekt.plugin.traceDecisions
 import io.heapy.reflekt.plugin.recognition.key
 import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.CompilerConfigurationKey
 import org.jetbrains.kotlin.config.MessageCollectorAccess
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import java.util.Locale
+
+internal enum class Mode { HYBRID, STRICT, REPORT }
+internal val traceDecisions = CompilerConfigurationKey<Boolean>("Trace individual REPORT decisions")
+internal val modeKey = CompilerConfigurationKey<Mode>("Reflekt compilation mode")
 
 /** Visits source operations from the current invocation, including a partial incremental build. */
 @OptIn(MessageCollectorAccess::class)

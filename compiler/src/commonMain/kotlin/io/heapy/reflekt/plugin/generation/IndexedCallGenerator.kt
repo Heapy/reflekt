@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.plugin.enumValue
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.enumValue
 import io.heapy.reflekt.plugin.optimization.invocationTarget
 
 import io.heapy.reflekt.model.ClassOperation

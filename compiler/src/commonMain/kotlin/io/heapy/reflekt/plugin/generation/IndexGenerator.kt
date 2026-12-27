@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.Optimization
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.contract.IndexFormat
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext

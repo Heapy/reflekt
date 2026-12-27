@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.DefaultArguments
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver

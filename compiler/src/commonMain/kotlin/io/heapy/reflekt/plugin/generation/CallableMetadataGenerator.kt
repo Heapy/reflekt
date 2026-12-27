@@ -2,7 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.Optimization
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
 import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters

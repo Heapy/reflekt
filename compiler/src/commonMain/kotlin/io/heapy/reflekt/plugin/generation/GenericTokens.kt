@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.plugin.enumValue
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.enumValue
 import kotlin.reflect.KVariance
 import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.kotlin.ir.builders.*

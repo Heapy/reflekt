@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.Optimization
+import io.heapy.reflekt.plugin.diagnostics.*
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.compiler.plugin.AbstractCliOption
 import org.jetbrains.kotlin.compiler.plugin.CliOption
@@ -18,13 +19,10 @@ class Registrar : DevKitComponentRegistrar {
     }
 }
 
-internal enum class Mode { HYBRID, STRICT, REPORT }
 internal val includesKey = CompilerConfigurationKey<Set<String>>("Index includes")
 internal val indexKey = CompilerConfigurationKey<Boolean>("Generate JVM indexes")
 internal val portableKey = CompilerConfigurationKey<Boolean>("Generate a portable catalog")
 internal val disabledOptimizations = CompilerConfigurationKey<Set<Optimization>>("Disabled Reflekt optimizations")
-internal val traceDecisions = CompilerConfigurationKey<Boolean>("Trace individual REPORT decisions")
-internal val modeKey = CompilerConfigurationKey<Mode>("Reflekt compilation mode")
 internal val rewriteReflection = CompilerConfigurationKey<Boolean>("Rewrite static Kotlin reflection")
 
 class Options : DevKitCLP {

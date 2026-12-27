@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.plugin.analysis.ancestry
 import io.heapy.reflekt.plugin.generation.supplier
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext

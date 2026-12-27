@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities

@@ -2,20 +2,21 @@ package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.analysis.*
-import io.heapy.reflekt.plugin.diagnostics.CoverageReport
+import io.heapy.reflekt.plugin.diagnostics.*
 import io.heapy.reflekt.plugin.generation.*
 import io.heapy.reflekt.plugin.optimization.*
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.resolution.ReflectionResolver
 import io.heapy.reflekt.plugin.resolution.Resolution
 import io.heapy.reflekt.plugin.resolution.ResolvedCall
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.expressions.*
-import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
+import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(

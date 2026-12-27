@@ -3,7 +3,11 @@ package io.heapy.reflekt.plugin
 import io.heapy.reflekt.plugin.analysis.FileAnalyzer
 import io.heapy.reflekt.plugin.analysis.IncrementalFacts
 import io.heapy.reflekt.plugin.analysis.IndexScope
+import io.heapy.reflekt.plugin.diagnostics.Mode
+import io.heapy.reflekt.plugin.diagnostics.modeKey
 import io.heapy.reflekt.plugin.generation.IndexGenerator
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.RuntimeMismatch
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity

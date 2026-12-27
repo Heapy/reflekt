@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.linkage
 
-import io.heapy.reflekt.plugin.bridgePackages
+import io.heapy.reflekt.plugin.symbols.bridgePackages
 import io.heapy.reflekt.plugin.recognition.*
 import java.io.File
 import java.util.zip.ZipFile

@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.optimization
 
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 

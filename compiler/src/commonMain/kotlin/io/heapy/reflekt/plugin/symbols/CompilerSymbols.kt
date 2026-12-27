@@ -1,4 +1,4 @@
-package io.heapy.reflekt.plugin
+package io.heapy.reflekt.plugin.symbols
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.plugin.recognition.Form

@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
 import io.heapy.reflekt.plugin.analysis.ancestry
