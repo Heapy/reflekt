@@ -1,9 +1,13 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.catalog
+import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.resolution.annotationTypesOf
 import io.heapy.reflekt.resolution.declaredCallables
+import io.heapy.reflekt.resolution.indexedCallable
+import io.heapy.reflekt.resolution.indexedFunction
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 

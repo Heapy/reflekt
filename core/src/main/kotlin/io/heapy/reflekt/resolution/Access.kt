@@ -1,9 +1,8 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.access.*
+import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.invocation.IndexedInvoker
-import io.heapy.reflekt.platform.fallback
-import io.heapy.reflekt.resolution.lookup
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
 import kotlin.reflect.*

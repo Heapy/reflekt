@@ -1,3 +1,6 @@
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.util.spi.ToolProvider
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -22,6 +25,32 @@ val verifyBoundaries = tasks.register("checkArchitecture") {
     description = "Check JVM library dependencies and references in published bytecode."
 }
 tasks.named("check") { dependsOn(verifyBoundaries) }
+
+val runtimeModules = objects.fileCollection()
+val verifyModulePath = tasks.register<Exec>("checkRuntimeModules") {
+    group = "verification"
+    description = "Reject split packages in the JVM application artifacts."
+    inputs.files(runtimeModules).withNormalizer(ClasspathNormalizer::class.java)
+    executable = File(System.getProperty("java.home"), "bin/java").absolutePath
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("--module-path", runtimeModules.asPath, "--add-modules", "ALL-MODULE-PATH", "--validate-modules")
+    })
+}
+verifyBoundaries.configure { dependsOn(verifyModulePath) }
+
+// The order is checked as well as the actual edges, so a change cannot introduce a package cycle.
+val coreLayers = linkedMapOf(
+    "model" to emptySet(), "contract" to emptySet(),
+    "platform" to setOf("model"),
+    "invocation" to setOf("model", "platform"),
+    "metadata" to setOf("model", "invocation"),
+    "access" to setOf("model", "invocation", "metadata"),
+    "selection" to setOf("model", "invocation", "metadata", "access"),
+    "index" to setOf("contract", "model", "invocation", "metadata", "selection", "platform"),
+    "types" to setOf("index", "metadata"),
+    "resolution" to setOf("model", "invocation", "metadata", "selection", "access", "index", "platform", "types"),
+)
+coreLayers.entries.forEachIndexed { index, (_, allowed) -> check(coreLayers.keys.take(index).containsAll(allowed)) }
 
 subprojects {
     val module = name.removePrefix("reflekt-")
@@ -59,6 +88,35 @@ subprojects {
         }
         val allowed = if (module == "lite") stdlib + liteDependencies else stdlib
         val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        if (module != "gradle-plugin") runtimeModules.from(jar)
+        if (module == "core") {
+            val layers = coreLayers
+            val dependencies = tasks.register("checkCorePackages") {
+                group = "verification"
+                inputs.file(jar)
+                inputs.property("permittedEdges", layers)
+                doLast {
+                    val report = StringWriter()
+                    val tool = ToolProvider.findFirst("jdeps").orElseThrow { GradleException("Run Gradle on a full JDK") }
+                    val result = tool.run(PrintWriter(report), PrintWriter(report), "--multi-release", "17",
+                        "-verbose:package", "-filter:package", jar.get().asFile.absolutePath)
+                    check(result == 0) { report.toString() }
+                    val root = "io.heapy.reflekt."
+                    val packages = mutableSetOf<String>()
+                    for (line in report.toString().lineSequence()) {
+                        val parts = line.trim().split(Regex("\\s+"), limit = 4)
+                        if (parts.size < 3 || parts[1] != "->" || !parts[0].startsWith(root)) continue
+                        val source = parts[0].removePrefix(root)
+                        packages.add(source)
+                        if (!parts[2].startsWith(root)) continue
+                        val target = parts[2].removePrefix(root)
+                        check(target in layers.getValue(source)) { "Forbidden core dependency $source -> $target" }
+                    }
+                    check(packages == layers.keys) { "Unexpected core packages $packages, expected ${layers.keys}" }
+                }
+            }
+            verifyBoundaries.configure { dependsOn(dependencies) }
+        }
         val checks = tasks.register("checkModuleBoundaries") {
             group = "verification"
             inputs.file(jar)

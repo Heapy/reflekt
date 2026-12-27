@@ -1,6 +1,5 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.*
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass

@@ -1,6 +1,12 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.catalog
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.lookup
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.resolution.indexedFunction
 import io.heapy.reflekt.resolution.matchingConstructors
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*

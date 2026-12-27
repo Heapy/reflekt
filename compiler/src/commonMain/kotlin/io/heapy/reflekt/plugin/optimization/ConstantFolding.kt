@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.optimization
 
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
 import io.heapy.reflekt.plugin.analysis.modifierBits
 import io.heapy.reflekt.plugin.optimization.Specialization.Constant

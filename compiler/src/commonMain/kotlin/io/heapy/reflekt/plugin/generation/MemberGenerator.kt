@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import java.lang.annotation.RetentionPolicy

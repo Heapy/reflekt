@@ -1,8 +1,15 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.access.grant
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.Completeness
+import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.resolution.*
+import io.heapy.reflekt.selection.Unavailable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.reflect.*

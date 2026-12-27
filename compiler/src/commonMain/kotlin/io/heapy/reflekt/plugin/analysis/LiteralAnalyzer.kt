@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.ClassModifiers
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC

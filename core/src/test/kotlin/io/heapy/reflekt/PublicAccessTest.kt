@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.resolution.publicGrant
 import kotlin.test.*
 
 class PublicAccessTest {

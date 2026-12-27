@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin
 
-import io.heapy.reflekt.ParameterModifiers
+import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.plugin.analysis.indexRole
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import kotlin.reflect.KParameter

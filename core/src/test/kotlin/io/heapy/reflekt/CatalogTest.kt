@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.Catalog
+import io.heapy.reflekt.model.ClassModifiers
 import kotlin.test.*
 
 class CatalogTest {

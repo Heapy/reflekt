@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.recognition
 
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassOperation
 
 internal enum class Surface(val namespace: String) {
     KOTLIN("kotlin.reflect"),

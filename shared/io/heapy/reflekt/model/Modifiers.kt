@@ -1,4 +1,4 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.model
 
 import kotlin.reflect.KParameter
 import kotlin.reflect.KVisibility

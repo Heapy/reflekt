@@ -10,7 +10,7 @@ import org.objectweb.asm.ClassReader
 import org.objectweb.asm.tree.ClassNode
 
 private val namespaces = listOf(Surface.KOTLIN.namespace, Surface.LITE.namespace)
-private val packages = namespaces.flatMap { listOf(it, "$it.full", "$it.jvm") } + bridgePackages
+private val packages = namespaces.flatMap { listOf(it, "$it.full", "$it.jvm") } + bridgePackages + "io.heapy.reflekt"
 
 /** Reconstruct the signatures seen by IR from the requested JARs, without loading their classes. */
 internal class ApiSurface {

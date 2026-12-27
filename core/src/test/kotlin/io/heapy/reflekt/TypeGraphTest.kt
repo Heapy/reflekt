@@ -1,6 +1,11 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.IndexSink
+import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.types.*
 import kotlin.reflect.*
 import kotlin.test.*

@@ -1,6 +1,5 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.resolution
 
-import io.heapy.reflekt.resolution.lookup
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 

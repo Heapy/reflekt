@@ -1,16 +1,12 @@
 package io.heapy.reflekt.invocation
 
-import io.heapy.reflekt.*
-import io.heapy.reflekt.metadata.ErasedParameter
-import io.heapy.reflekt.metadata.ParameterMetadata
+import io.heapy.reflekt.model.ErasedParameter
+import io.heapy.reflekt.model.ParameterMetadata
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference.NO_RECEIVER
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KTypeParameter
-
-/** Whether an explicit override inherited this parameter's default from a base declaration. */
-public fun KParameter.hasOverrideDefault(): Boolean = this is ParameterMetadata && overrideDefault
 
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(

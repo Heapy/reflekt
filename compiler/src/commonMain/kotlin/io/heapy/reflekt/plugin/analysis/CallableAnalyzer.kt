@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.ClassOperation
-import io.heapy.reflekt.MemberKind
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.MemberKind
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality

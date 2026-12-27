@@ -1,6 +1,7 @@
 package demo
 
 import io.heapy.reflekt.*
+import io.heapy.reflekt.index.installReflektIndex
 
 object Closed {
     @JvmStatic fun main(args: Array<String>) {

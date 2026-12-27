@@ -1,4 +1,4 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.invocation
 
 // Match KCallable.call directly, including the trailing continuation of a suspend call.
 public typealias Arguments = Array<out Any?>

@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.optimization
 
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.expressions.*

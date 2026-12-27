@@ -1,4 +1,4 @@
-package io.heapy.reflekt.resolution
+package io.heapy.reflekt.selection
 
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.requiresGrant

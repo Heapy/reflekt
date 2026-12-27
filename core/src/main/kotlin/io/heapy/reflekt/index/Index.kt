@@ -1,11 +1,7 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.index
 
 import io.heapy.reflekt.contract.IndexFormat
-import io.heapy.reflekt.index.Catalog
-import io.heapy.reflekt.index.ClassCache
-import io.heapy.reflekt.index.Lookup
-import io.heapy.reflekt.index.Registry
-import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.metadata.MetadataBuilder
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
@@ -60,10 +56,3 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
 /** File facades belong to their defining loader even when the thread has a different context loader. */
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
     Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
-
-/** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
-    if (!type.isInstance(value)) throw TypeCastException("Value cannot be cast to ${type.qualifiedName}")
-    return value as T
-}

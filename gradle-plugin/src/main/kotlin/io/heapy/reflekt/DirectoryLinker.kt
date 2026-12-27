@@ -6,8 +6,8 @@ import java.security.MessageDigest
 import org.objectweb.asm.*
 import org.objectweb.asm.Opcodes.*
 
-private const val DIRECTORY = "io/heapy/reflekt/ReflektDirectory"
-private const val PRODUCER = "io/heapy/reflekt/ReflektIndex"
+private val DIRECTORY = IndexFormat.DIRECTORY.replace('.', '/')
+private val PRODUCER = IndexFormat.PRODUCER.replace('.', '/')
 private const val PREFIX = "io/heapy/reflekt/generated"
 
 /** Read the compiler's binary annotation without loading application classes in Gradle. */

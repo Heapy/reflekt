@@ -11,7 +11,7 @@ build() {
 }
 build clean :plain:run :multi:jvmJar :multi:jvmTest :provider:run
 jar=("$folder"/multi/build/libs/*.jar)
-service=META-INF/services/io.heapy.reflekt.ReflektIndex
+service=META-INF/services/io.heapy.reflekt.index.ReflektIndex
 unzip -p "${jar[0]}" "$service" | grep -F 'ReflektDirectory_'
 code=$(javap -c -p -classpath "${jar[0]}" mixed.PlatformKt)
 grep -F 'indexedClassValue:' <<<"$code"

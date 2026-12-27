@@ -2,6 +2,8 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.*
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.resolution.resolveCallable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
@@ -158,7 +159,7 @@ public abstract class IndexTask : DefaultTask() {
         val staging = temporaryDir.resolve("linked")
         files.delete { it.delete(staging) }
         val names = linkDirectories(sources, staging)
-        val file = staging.resolve("META-INF/services/io.heapy.reflekt.ReflektIndex")
+        val file = staging.resolve(IndexFormat.SERVICE)
         file.parentFile.mkdirs()
         file.writeText(names.joinToString("\n", postfix = "\n"))
         files.sync { it.from(staging).into(output) }

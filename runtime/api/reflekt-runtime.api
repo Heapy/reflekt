@@ -8,10 +8,11 @@ public final class io/heapy/reflekt/runtime/CallableAdaptersKt {
 }
 
 public final class io/heapy/reflekt/runtime/ClassOperationsKt {
+	public static final fun checkedCast (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun indexedAnnotations (Lkotlin/reflect/KAnnotatedElement;)Ljava/util/List;
 	public static final fun indexedAnnotationsOf (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
 	public static final fun indexedClassFlag (Lkotlin/reflect/KClass;I)Z
-	public static final fun indexedClassValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/ClassOperation;)Ljava/lang/Object;
+	public static final fun indexedClassValue (Lkotlin/reflect/KClass;Lio/heapy/reflekt/model/ClassOperation;)Ljava/lang/Object;
 	public static final fun indexedConstructorTarget (Lkotlin/reflect/KClass;)Lkotlin/reflect/KCallable;
 	public static final fun indexedConstructors (Lkotlin/reflect/KClass;)Ljava/util/Collection;
 	public static final fun indexedCreateType (Lkotlin/reflect/KClassifier;Ljava/util/List;ZLjava/util/List;)Lkotlin/reflect/KType;

@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.platform.PlatformFallback
 import java.net.URL
@@ -13,6 +15,10 @@ class RegistryPublicationTest {
 
     private class Services : ClassLoader(ReflektIndex::class.java.classLoader) {
         var onRead: (String) -> Unit = {}
+        var legacy: URL? = null
+
+        override fun getResource(name: String): URL? =
+            if (name == IndexFormat.LEGACY_SERVICE) legacy else super.getResource(name)
 
         override fun getResources(name: String): Enumeration<URL> {
             onRead(name)
@@ -32,6 +38,15 @@ class RegistryPublicationTest {
         } finally {
             thread.contextClassLoader = parent
         }
+    }
+
+    @Test fun staleServiceNameCannotSilentlyRemoveADependency() = exercise { registry, loader ->
+        loader.legacy = java.io.File("old-library.jar").toURI().toURL()
+        val failure = assertFailsWith<IllegalArgumentException> { registry.lookup }
+        assertContains(failure.message.orEmpty(), "old-library.jar")
+        assertContains(failure.message.orEmpty(), "index format mismatch")
+        loader.legacy = null
+        assertSame(registry.lookup, registry.lookup)
     }
 
     @Test fun providerDiscoveryCannotRecursivelyPublishAnotherLookup() = exercise { registry, loader ->

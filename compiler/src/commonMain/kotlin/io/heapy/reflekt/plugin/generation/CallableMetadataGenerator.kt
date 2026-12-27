@@ -1,8 +1,8 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.FunctionModifiers
+import io.heapy.reflekt.model.FunctionModifiers
 import io.heapy.reflekt.Optimization
-import io.heapy.reflekt.ParameterModifiers
+import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
@@ -176,7 +176,7 @@ internal class CallableMetadataGenerator(
         reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments,
     ) {
         if (reference == null) {
-            +irCall(symbols.metadataMethod("addInheritedMethod")).apply {
+            +irCall(symbols.helper("registerInherited")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = irString(target.name.asString())
                 arguments[2] = signature

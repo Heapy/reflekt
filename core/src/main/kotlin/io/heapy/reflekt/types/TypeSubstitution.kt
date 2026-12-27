@@ -1,7 +1,8 @@
 package io.heapy.reflekt.types
 
-import io.heapy.reflekt.indexedEntry
+import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.metadata.immutableCopy
 import kotlin.reflect.*
 
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
@@ -105,3 +106,9 @@ internal fun List<KTypeParameter>.bind(arguments: List<KTypeProjection>): Map<KT
         else -> zip(arguments).toMap()
     }
 }
+
+public val ClassMetadata.allSuperclasses: List<KClass<*>>? get() =
+    if (superclasses?.singleOrNull() == Any::class) superclasses
+    else allSupertypes?.map { it.classifier as KClass<*> }?.immutableCopy() ?: inheritedClasses
+
+public val ClassMetadata.allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)

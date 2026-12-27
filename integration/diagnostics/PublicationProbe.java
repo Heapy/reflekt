@@ -1,7 +1,7 @@
 import com.sun.management.ThreadMXBean;
-import io.heapy.reflekt.IndexSink;
-import io.heapy.reflekt.ReflektDirectory;
-import io.heapy.reflekt.ReflektIndex;
+import io.heapy.reflekt.index.IndexSink;
+import io.heapy.reflekt.index.ReflektDirectory;
+import io.heapy.reflekt.index.ReflektIndex;
 import io.heapy.reflekt.contract.IndexFormat;
 import io.heapy.reflekt.index.Lookup;
 import io.heapy.reflekt.index.TypeEntry;

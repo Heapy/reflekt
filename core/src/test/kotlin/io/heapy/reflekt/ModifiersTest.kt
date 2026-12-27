@@ -1,5 +1,11 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.Completeness
+import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.MemberKind
+import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.reflect.KParameter
 import kotlin.reflect.KVisibility
 import kotlin.test.*

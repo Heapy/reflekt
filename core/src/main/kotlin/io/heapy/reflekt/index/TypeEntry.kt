@@ -1,9 +1,11 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.resolution.ConstructorResolver
-import io.heapy.reflekt.resolution.MemberResolver
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.selection.ConstructorResolver
+import io.heapy.reflekt.selection.MemberResolver
 import kotlin.reflect.*
 
 public class TypeEntry internal constructor(

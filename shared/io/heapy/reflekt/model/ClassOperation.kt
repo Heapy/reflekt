@@ -1,4 +1,4 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.model
 
 internal enum class MemberKind { MEMBERS, FUNCTIONS, PROPERTIES }
 

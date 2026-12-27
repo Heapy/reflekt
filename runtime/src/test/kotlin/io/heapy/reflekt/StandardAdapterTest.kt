@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 import kotlin.test.*

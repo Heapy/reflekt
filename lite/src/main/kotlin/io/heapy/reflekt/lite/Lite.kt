@@ -2,8 +2,9 @@
 
 package io.heapy.reflekt.lite
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.index.ClassCache
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.indexedFacade
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable

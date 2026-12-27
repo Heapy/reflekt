@@ -2,8 +2,14 @@
 
 package io.heapy.reflekt.lite
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.invocation.IndexedInvoker
+import io.heapy.reflekt.resolution.indexedAccessible
+import io.heapy.reflekt.resolution.indexedCallable
+import io.heapy.reflekt.resolution.indexedGetter1
+import io.heapy.reflekt.resolution.indexedIsConst
+import io.heapy.reflekt.resolution.indexedIsLateinit
+import io.heapy.reflekt.resolution.indexedSetter1
+import io.heapy.reflekt.resolution.setIndexedAccessible
 import io.heapy.reflekt.runtime.*
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*

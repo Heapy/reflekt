@@ -1,9 +1,9 @@
 package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.*
+import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.invocation.invokeSuspending
 import io.heapy.reflekt.invocation.invokeSuspendingBy
-import io.heapy.reflekt.platform.fallback
+import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.invoker
 import kotlin.reflect.*
 

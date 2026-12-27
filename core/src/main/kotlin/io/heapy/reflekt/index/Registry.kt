@@ -1,6 +1,6 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.ReflektIndex
+import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
 import java.util.IdentityHashMap
@@ -11,7 +11,10 @@ import kotlin.concurrent.withLock
 internal class Registry private constructor(val loader: ClassLoader) {
     private val indexes = lazy(LazyThreadSafetyMode.PUBLICATION) {
         val fixed = if (this === primary) begin() else null
-        Lookup(fixed ?: ServiceLoader.load(ReflektIndex::class.java, loader).toList())
+        if (fixed != null) Lookup(fixed) else {
+            loader.getResource(IndexFormat.LEGACY_SERVICE)?.let { throw IndexFormat.legacy(it.toString()) }
+            Lookup(ServiceLoader.load(ReflektIndex::class.java, loader).toList())
+        }
     }
     private val fallbacks = lazy(LazyThreadSafetyMode.PUBLICATION) {
         ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()

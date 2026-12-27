@@ -1,8 +1,6 @@
 package io.heapy.reflekt.metadata
 
-import io.heapy.reflekt.Completeness
-import io.heapy.reflekt.MetadataBuilder
-import io.heapy.reflekt.types.expandParents
+import io.heapy.reflekt.model.Completeness
 import java.util.Collections
 import java.util.StringTokenizer
 import kotlin.reflect.*
@@ -28,13 +26,9 @@ internal fun String.qualifiedNames(): List<String> {
 public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val annotations: List<Annotation>? = source.annotations?.immutableCopy()
     public val superclasses: List<KClass<*>>? = source.superclasses?.immutableCopy()
-    private val inheritedClasses = source.allSuperclasses?.immutableCopy()
-    public val allSuperclasses: List<KClass<*>>? get() =
-        if (superclasses?.singleOrNull() == Any::class) superclasses
-        else allSupertypes?.map { it.classifier as KClass<*> }?.immutableCopy() ?: inheritedClasses
+    internal val inheritedClasses = source.allSuperclasses?.immutableCopy()
     public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
     internal val inheritedTypes = source.allSupertypes?.immutableCopy()
-    public val allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)
     public val starProjectedType: KType? = source.starProjectedType
     public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()
     public val nestedClasses: List<KClass<*>>? = source.nestedClasses?.immutableCopy()

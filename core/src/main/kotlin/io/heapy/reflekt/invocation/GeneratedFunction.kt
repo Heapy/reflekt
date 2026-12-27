@@ -1,8 +1,8 @@
 package io.heapy.reflekt.invocation
 
-import io.heapy.reflekt.*
-import kotlin.jvm.internal.CallableReference
+import io.heapy.reflekt.model.FunctionModifiers
 import kotlin.coroutines.Continuation
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 internal class GeneratedFunction(

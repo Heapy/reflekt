@@ -4,7 +4,7 @@ import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.enumValue
 import io.heapy.reflekt.plugin.optimization.invocationTarget
 
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext

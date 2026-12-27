@@ -3,8 +3,8 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
 import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.ClassOperation
-import io.heapy.reflekt.Completeness
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.Completeness
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder

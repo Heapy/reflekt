@@ -11,7 +11,7 @@ import subprocess
 import time
 from zipfile import ZipFile
 
-from benchmark import API, JAVA, SERVICE, check_dependencies, cold, index_entries
+from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import compiler
 
@@ -61,7 +61,8 @@ def build(project, engine, clean, heap_mib):
 def footprint(cp, engine, count, *, allow_legacy=False):
     jar, *dependencies = map(Path, cp.split(os.pathsep))
     with ZipFile(jar) as archive:
-        directories = archive.read(SERVICE).decode().splitlines() if SERVICE in archive.namelist() else []
+        directories = [entry for service in (SERVICE, LEGACY_SERVICE) if service in archive.namelist()
+                       for entry in archive.read(service).decode().splitlines()]
         index = index_entries(archive)
         providers = [entry for entry in index if re.fullmatch(r"perf/ReflektIndex_[0-9a-f]{24}\.class", entry.filename)]
         expected = 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0

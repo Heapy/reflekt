@@ -1,6 +1,6 @@
 package io.heapy.reflekt.types
 
-import io.heapy.reflekt.indexedEntry
+import io.heapy.reflekt.index.indexedEntry
 import kotlin.reflect.*
 
 private typealias Visiting = MutableSet<Pair<KType, KType>>

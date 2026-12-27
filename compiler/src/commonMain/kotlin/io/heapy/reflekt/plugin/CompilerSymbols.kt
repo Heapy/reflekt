@@ -27,7 +27,10 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
 internal const val LITE_BRIDGE = "io.heapy.reflekt.lite"
-internal val bridgePackages = listOf("io.heapy.reflekt", "io.heapy.reflekt.runtime", LITE_BRIDGE)
+internal val bridgePackages = listOf(
+    IndexFormat.NAMESPACE, "io.heapy.reflekt.invocation", "io.heapy.reflekt.resolution",
+    "io.heapy.reflekt.runtime", LITE_BRIDGE,
+)
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
@@ -35,10 +38,10 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
-    private val namespace = FqName("io.heapy.reflekt")
+    private val namespace = FqName(IndexFormat.NAMESPACE)
 
-    private fun find(name: String) = plugin.finderForBuiltins()
-        .findClass(ClassId.topLevel(namespace.child(Name.identifier(name))))?.owner
+    private fun find(name: String, owner: FqName = namespace) = plugin.finderForBuiltins()
+        .findClass(ClassId.topLevel(owner.child(Name.identifier(name))))?.owner
 
     @OptIn(MessageCollectorAccess::class)
     fun compatible(configuration: CompilerConfiguration): Boolean {
@@ -63,7 +66,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier(name)))
             .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
 
-    val metadataBuilder by lazy { runtime("MetadataBuilder") }
+    val metadataBuilder by lazy { requireNotNull(find("MetadataBuilder", FqName("io.heapy.reflekt.metadata"))) }
     fun metadataMethod(name: String) = method(metadataBuilder, name)
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }

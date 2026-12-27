@@ -1,8 +1,12 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.IndexSink
+import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.ReflektDirectory
+import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.model.ClassModifiers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.*

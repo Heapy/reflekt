@@ -1,7 +1,7 @@
 package external
 
 import io.heapy.reflekt.Reflekt
-import io.heapy.reflekt.indexedEntry
+import io.heapy.reflekt.index.indexedEntry
 
 class ForeignEndpoint {
     @foreign.Remote fun remote() = "remote"

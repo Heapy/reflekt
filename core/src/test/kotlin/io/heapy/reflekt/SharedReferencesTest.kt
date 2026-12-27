@@ -1,7 +1,15 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.IndexSink
+import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.invocation.SharedFunction
+import io.heapy.reflekt.invocation.sharedFunction
+import io.heapy.reflekt.invocation.sharedProperty
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.ParameterModifiers
+import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolveCallable
 import kotlin.reflect.typeOf
 import kotlin.test.*

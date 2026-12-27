@@ -1,11 +1,14 @@
 package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.*
-import io.heapy.reflekt.platform.fallback
-import io.heapy.reflekt.resolution.Unavailable
+import io.heapy.reflekt.index.fallback
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
+import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.projectType
 import kotlin.reflect.*
 
@@ -88,4 +91,11 @@ public fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, ann
         return fallback(element).annotations(element, annotation)
     }
     return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>
+}
+
+/** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
+@Suppress("UNCHECKED_CAST")
+public fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
+    if (!type.isInstance(value)) throw TypeCastException("Value cannot be cast to ${type.qualifiedName}")
+    return value as T
 }

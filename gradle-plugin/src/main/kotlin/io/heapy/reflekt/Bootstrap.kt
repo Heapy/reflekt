@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
 import java.util.zip.ZipFile
 import javax.lang.model.SourceVersion
 import org.gradle.api.DefaultTask
@@ -10,7 +11,7 @@ import org.gradle.api.tasks.*
 import org.objectweb.asm.*
 import org.objectweb.asm.Opcodes.*
 
-private const val INDEX = "io/heapy/reflekt/ReflektIndex"
+private val INDEX = IndexFormat.PRODUCER.replace('.', '/')
 private const val MAIN = "([Ljava/lang/String;)V"
 private const val NO_ARGS = "()V"
 
@@ -46,7 +47,7 @@ public abstract class GenerateBootstrap : DefaultTask() {
     @get:OutputDirectory public abstract val destination: DirectoryProperty
 
     @TaskAction public fun generate() {
-        val service = "META-INF/services/" + INDEX.replace('/', '.')
+        val service = IndexFormat.SERVICE
         val providers = linkedSetOf<String>()
         val entry = entryPoint.get()
         require(SourceVersion.isName(entry)) { "Invalid Reflekt entry point $entry" }
@@ -56,10 +57,12 @@ public abstract class GenerateBootstrap : DefaultTask() {
         for (root in runtime.files) {
             val lines = when {
                 root.isDirectory -> {
+                    if (root.resolve(IndexFormat.LEGACY_SERVICE).isFile) throw IndexFormat.legacy(root.path)
                     if (main == null) root.resolve(path).takeIf { it.isFile }?.let { main = MainMethod(it.readBytes()) }
                     root.resolve(service).takeIf { it.isFile }?.readLines()
                 }
                 root.isFile && root.extension == "jar" -> ZipFile(root).use { zip ->
+                    if (zip.getEntry(IndexFormat.LEGACY_SERVICE) != null) throw IndexFormat.legacy(root.path)
                     if (main == null) zip.getEntry(path)?.let { main = MainMethod(zip.getInputStream(it).readBytes()) }
                     zip.getEntry(service)?.let { zip.getInputStream(it).bufferedReader().use { reader -> reader.readLines() } }
                 }
@@ -93,7 +96,7 @@ private fun bootstrap(entry: String, descriptor: String, isInterface: Boolean, p
             visitMethodInsn(INVOKESPECIAL, name, "<init>", NO_ARGS, false)
             visitInsn(AASTORE)
         }
-        visitMethodInsn(INVOKESTATIC, "io/heapy/reflekt/IndexKt", "installReflektIndex", "([L$INDEX;)V", false)
+        visitMethodInsn(INVOKESTATIC, "io/heapy/reflekt/index/IndexKt", "installReflektIndex", "([L$INDEX;)V", false)
         if (descriptor == MAIN) visitVarInsn(ALOAD, 0)
         visitMethodInsn(INVOKESTATIC, entry, "main", descriptor, isInterface)
         visitInsn(RETURN)

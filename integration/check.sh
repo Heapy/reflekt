@@ -88,7 +88,7 @@ grep -Fx "annotation=null" "$folder/output.log"
 snapshot() {
     grep -E '^(handlers|payload|properties|annotation|markers)=' "$folder/output.log"
     for module in app lib; do
-        cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
+        cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex"
         shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*/*.class
         find "$folder/$module/build/classes/kotlin/main" -name 'ReflektIndex_*.class' -type f \
             -exec shasum -a 256 '{}' + | LC_ALL=C sort
@@ -98,7 +98,7 @@ snapshot > "$folder/incremental.txt"
 run clean
 snapshot > "$folder/clean.txt"
 packages() {
-    sed 's/\.[^.]*$//' "$folder/$1/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex" | sort -u
+    sed 's/\.[^.]*$//' "$folder/$1/build/reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex" | sort -u
 }
 if [[ -n $(comm -12 <(packages lib) <(packages app)) ]]; then
     echo "Generated directories introduce a split package" >&2
@@ -139,6 +139,7 @@ run -Prewrite=false
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
 integration/mixed.sh "$version"
+integration/index-compatibility.sh "$version"
 integration/dependency-update.sh "$version"
 integration/query-history.sh "$version"
 integration/modes.sh "$version"

@@ -1,5 +1,14 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.types.allSupertypes
+import io.heapy.reflekt.index.unavailableDeclaration
+import io.heapy.reflekt.invocation.isArgumentOmitted
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.Completeness
+import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.reflect.*
 import kotlin.test.*
 

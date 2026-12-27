@@ -2,8 +2,9 @@
 
 package io.heapy.reflekt.lite
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.access.declarationOwner
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.indexedFacade
 import java.lang.invoke.MethodType
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier

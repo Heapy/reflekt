@@ -1,7 +1,13 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.metadata
 
+import io.heapy.reflekt.invocation.sharedBody
+import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.invocation.GeneratedFunction
-import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.model.Completeness
+import io.heapy.reflekt.model.ErasedParameter
+import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.ParameterMetadata
+import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
@@ -174,8 +180,6 @@ public class MetadataBuilder internal constructor() {
         plainParameter(null, ParameterModifiers.INSTANCE or ParameterModifiers.ANY_ERASURE)
         if (name == "equals") plainParameter("other", ParameterModifiers.VALUE)
     }
-
-    public fun addInheritedMethod(name: String, signature: KType, flags: Int): Unit = inherited(name, signature, flags)
 
     public fun getterAnnotations(values: List<Annotation>?) {
         requireNotNull(pending).getterAnnotations = values

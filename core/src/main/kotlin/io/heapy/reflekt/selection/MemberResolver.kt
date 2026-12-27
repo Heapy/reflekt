@@ -1,10 +1,11 @@
-package io.heapy.reflekt.resolution
+package io.heapy.reflekt.selection
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.requiresGrant
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.MemberKind
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 
@@ -74,3 +75,6 @@ public inline fun <T, R : Any> uniqueNames(
     }
     return result
 }
+
+/** Never use null as the absence marker. A known missing primary constructor resolves to null. */
+public object Unavailable

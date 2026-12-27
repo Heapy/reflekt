@@ -1,7 +1,6 @@
 package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.*
-import io.heapy.reflekt.platform.fallback
+import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.types.resolveSubtype
 import kotlin.reflect.*
 

@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.FunctionModifiers as Flag
+import io.heapy.reflekt.model.FunctionModifiers as Flag
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*

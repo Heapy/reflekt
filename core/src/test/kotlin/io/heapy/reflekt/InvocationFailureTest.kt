@@ -2,6 +2,13 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.invocation.BoundFunction
+import io.heapy.reflekt.invocation.intArgument
+import io.heapy.reflekt.invocation.isArgumentOmitted
+import io.heapy.reflekt.invocation.omittedArgument
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.ParameterModifiers
+import io.heapy.reflekt.resolution.setIndexedAccessible
 import java.lang.reflect.InvocationTargetException
 import kotlin.reflect.typeOf
 import kotlin.test.*

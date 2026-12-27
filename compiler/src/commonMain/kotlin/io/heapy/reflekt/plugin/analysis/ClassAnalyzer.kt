@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.ClassModifiers
+import io.heapy.reflekt.model.ClassModifiers
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.descriptors.ClassKind

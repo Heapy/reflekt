@@ -1,15 +1,15 @@
 package io.heapy.reflekt.resolution
 
-import io.heapy.reflekt.ClassOperation
-import io.heapy.reflekt.ClassModifiers
-import io.heapy.reflekt.MemberKind
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.indexedEntry
+import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.MemberKind
+import io.heapy.reflekt.selection.Unavailable
+import io.heapy.reflekt.types.allSuperclasses
+import io.heapy.reflekt.types.allSupertypes
 import kotlin.reflect.KVisibility
-
-/** Never use null as the absence marker. A known missing primary constructor resolves to null. */
-public object Unavailable
 
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)

@@ -1,4 +1,4 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.index
 
 /** Build-time input to the Gradle linker. The runtime never reads annotations to locate an index. */
 @Target(AnnotationTarget.CLASS)

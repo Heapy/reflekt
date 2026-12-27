@@ -1,10 +1,12 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.metadata.immutableCopy
 import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
+import io.heapy.reflekt.model.ClassModifiers
 import java.util.Collections
 import kotlin.reflect.*
 

@@ -1,6 +1,5 @@
-package io.heapy.reflekt.metadata
+package io.heapy.reflekt.model
 
-import io.heapy.reflekt.ParameterModifiers
 import kotlin.reflect.*
 
 internal open class ParameterMetadata(
@@ -24,3 +23,6 @@ internal class ErasedParameter(
     annotations: List<Annotation>?, reference: KCallable<*>,
     val direct: KClass<*>?, val defaults: KClass<*>?,
 ) : ParameterMetadata(index, name, type, modifiers, annotations, reference)
+
+/** Whether an explicit override inherited this parameter's default from a base declaration. */
+public fun KParameter.hasOverrideDefault(): Boolean = this is ParameterMetadata && overrideDefault

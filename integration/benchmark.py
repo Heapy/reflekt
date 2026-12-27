@@ -18,7 +18,8 @@ REPORT = ROOT / "build/benchmark/results"
 API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
 HANDLES = ["direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"]
 JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
-SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+LEGACY_SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+SERVICE = "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
 PROFILES = {
     # forks, warmups, measurements per fork, iteration time, new JVMs per cold case
     "smoke": (1, 1, 1, "100ms", 1),
@@ -82,7 +83,7 @@ def prepare_handles(project):
 
 def index_entries(archive):
     return [entry for entry in archive.infolist() if entry.filename.startswith(
-        ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE))]
+        ("perf/ReflektIndex_", "io/heapy/reflekt/generated/", SERVICE, LEGACY_SERVICE))]
 
 
 def endpoints(project, count=32, annotated=False, pair=False):

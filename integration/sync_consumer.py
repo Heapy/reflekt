@@ -27,7 +27,7 @@ def _prune(source, target, *, top=False):
 
 def sync(project, root=Path(__file__).resolve().parents[1]):
     if (project.parent != root / "build" or project.parent.is_symlink() or project.is_symlink()
-            or not re.fullmatch(r"(consumer|abi|query-history)-[0-9]+\.[0-9]+\.[0-9]+", project.name)):
+            or not re.fullmatch(r"(consumer|abi|query-history|legacy-service)-[0-9]+\.[0-9]+\.[0-9]+", project.name)):
         raise ValueError(f"Refusing to prune unexpected fixture directory {project}")
     source = root / "integration"
     project.mkdir(parents=True, exist_ok=True)

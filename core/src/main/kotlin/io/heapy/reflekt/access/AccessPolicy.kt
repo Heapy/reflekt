@@ -1,14 +1,12 @@
 package io.heapy.reflekt.access
 
-import io.heapy.reflekt.FunctionModifiers as Flag
-import io.heapy.reflekt.indexedGetter1
-import io.heapy.reflekt.ProtectedEnumMethod
-import io.heapy.reflekt.indexedSetter1
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
-import kotlin.reflect.*
+import io.heapy.reflekt.model.FunctionModifiers as Flag
 import kotlin.jvm.internal.CallableReference
+import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
 internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) {
@@ -79,7 +77,7 @@ private open class CheckedProperty(
     override fun get(receiver: Any?) = reader.call(receiver)
     override fun call(vararg args: Any?) = reader.call(*args)
     override fun callBy(args: Map<KParameter, Any?>) = reader.callBy(args)
-    override val getter get() = indexedGetter1(this)
+    override val getter get() = PropertyGetter(this, reader)
     override fun getDelegate(receiver: Any?): Any? {
         val read = target.delegate ?: return null
         if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
@@ -90,7 +88,7 @@ private open class CheckedProperty(
 private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFunction) :
     CheckedProperty(read), KMutableProperty1<Any?, Any?> {
     val writer = CheckedFunction(write, grant)
-    override val setter get() = indexedSetter1(this)
+    override val setter get() = PropertySetter(this, writer)
     override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
 }
 

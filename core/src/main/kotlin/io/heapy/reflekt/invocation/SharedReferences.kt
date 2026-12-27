@@ -1,6 +1,5 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.invocation
 
-import io.heapy.reflekt.invocation.GeneratedFunction
 import java.lang.reflect.InvocationTargetException
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl

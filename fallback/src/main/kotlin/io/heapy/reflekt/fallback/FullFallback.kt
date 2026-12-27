@@ -1,9 +1,9 @@
 package io.heapy.reflekt.fallback
 
-import io.heapy.reflekt.Arguments
-import io.heapy.reflekt.ClassOperation
+import io.heapy.reflekt.invocation.Arguments
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.access.declarationOwner
-import io.heapy.reflekt.isArgumentOmitted
+import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.platform.PlatformFallback
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn

@@ -1,10 +1,10 @@
 package io.heapy.reflekt.resolution
 
-import io.heapy.reflekt.*
 import io.heapy.reflekt.access.*
-import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
+import io.heapy.reflekt.invocation.*
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
