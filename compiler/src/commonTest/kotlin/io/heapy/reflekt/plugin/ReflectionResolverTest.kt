@@ -30,7 +30,7 @@ class ReflectionResolverTest {
     }
 
     @Test fun hierarchyChecksUseTheInstalledClassesWithoutReflectionFallback() {
-        for (name in listOf("isSubclassOf", "isSuperclassOf")) {
+        for (name in listOf("cast", "safeCast", "isSubclassOf", "isSuperclassOf")) {
             val operation = registry.single { it.surface == Surface.KOTLIN && it.signature.name == name }
             val enabled = ReflectionResolver(true).resolve(operation, classReceiver = true)
             assertEquals(Resolution.Indexed(mayFallback = false), enabled.resolution)

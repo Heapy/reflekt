@@ -99,6 +99,7 @@ suspend fun accessibility() {
 }
 
 suspend fun main() {
+    compareDirectConstruction()
     accessorAnnotations(Sites::class)
     compareContracts(Contract::class)
     compareBoundParameters()

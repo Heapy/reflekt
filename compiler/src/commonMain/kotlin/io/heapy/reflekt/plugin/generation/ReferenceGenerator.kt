@@ -89,15 +89,20 @@ internal fun wrapper(
                     }
                 }
             }
-            if (failure == null) +irReturn(call) else {
-                val error = buildVariable(this@apply, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
-                    Name.identifier("failure"), failure.owner.parameters.first().type)
-                val mapped = irCall(failure).apply { arguments[0] = irGet(error) }
-                val report = IrThrowImpl(startOffset, endOffset, plugin.irBuiltIns.nothingType, mapped)
-                +irReturn(irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null))
-            }
+            +irReturn(if (failure == null) call else invocationBoundary(this@apply, call, failure))
         }
     }
+
+/** Wrap only target execution. Receiver and argument evaluation stays outside this region. */
+internal fun IrBuilderWithScope.invocationBoundary(
+    parent: IrDeclarationParent, call: IrExpression, failure: IrSimpleFunctionSymbol,
+): IrExpression {
+    val error = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
+        Name.identifier("failure"), failure.owner.parameters.first().type)
+    val mapped = irCall(failure).apply { arguments[0] = irGet(error) }
+    val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, mapped)
+    return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
+}
 
 internal fun IrBuilderWithScope.callable(plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction): IrExpression {
     val builtins = plugin.irBuiltIns

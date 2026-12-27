@@ -24,6 +24,7 @@ internal class LiteralCallGenerator(
     private val context: IrPluginContext, symbols: CompilerSymbols, private val lookups: IncrementalLookups,
 ) {
     private val members = MemberGenerator(context, symbols)
+    private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun generate(
         call: IrCall, decision: ResolvedCall, target: LiteralTarget, plan: Specialization,
@@ -36,7 +37,9 @@ internal class LiteralCallGenerator(
             when (plan) {
                 is Constant -> emitConstant(call, plan)
                 MEMBERS -> members.lower(this, parent, type, call, requireNotNull(target.query), singleName = singleName)
-                CONSTRUCT -> irCallConstructor(requireNotNull(target.constructor).symbol, emptyList())
+                CONSTRUCT -> invocationBoundary(
+                    parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
+                )
                 FACTORY -> callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor))
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
                 IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
