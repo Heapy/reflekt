@@ -8,20 +8,30 @@ public abstract class ClassCache<T> {
     protected abstract fun compute(type: Class<*>): T
 
     // Isolate the superclass reference. Android only provides ClassValue from API 34.
-    private class Values<T>(private val source: ClassCache<T>) : ClassValue<T>() {
-        override fun computeValue(type: Class<*>) = source.compute(type)
+    private inner class Values : ClassValue<T>() {
+        private val loader = this@ClassCache.javaClass.classLoader
+
+        // Parent and sibling classes may outlive this cache. Even a sentinel could pin its loader.
+        override fun computeValue(type: Class<*>): T? = if (owns(type)) compute(type) else null
+
+        fun owns(type: Class<*>): Boolean {
+            var owner = type.classLoader
+            while (owner !== loader) owner = owner?.parent ?: return false
+            return true
+        }
     }
 
-    private val values = try { Values(this) } catch (_: NoClassDefFoundError) { null }
-    private val loader = javaClass.classLoader
+    private val values = try { Values() } catch (_: NoClassDefFoundError) { null }
     private var weak: WeakHashMap<Class<*>, WeakReference<T>>? = null
 
     public operator fun get(type: Class<*>): T {
-        val local = values ?: return loadWeak(type)
-        // A ClassValue on an ancestor or sibling can outlive this cache and pin its loader.
-        var owner = type.classLoader
-        while (owner !== loader) owner = owner?.parent ?: return loadWeak(type)
-        return local.get(type)
+        val local = values
+        if (local != null) {
+            val result = local.get(type)
+            // A null computed for an owned class is a cached miss.
+            if (result != null || local.owns(type)) return result
+        }
+        return loadWeak(type)
     }
 
     private fun loadWeak(type: Class<*>): T {
