@@ -4,6 +4,7 @@ import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.model.Completeness
 import java.util.Collections
 import java.util.StringTokenizer
+import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.markers.*
 import kotlin.reflect.*
@@ -12,6 +13,16 @@ internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     0 -> emptyList()
     1 -> listOf(first())
     else -> Collections.unmodifiableList(ArrayList(this))
+}
+
+/** Avoid initializing Full metadata for ordinary top-level names. Custom mirrors own their names. */
+internal fun KClass<*>.qualifiedIndexName(): String? {
+    if (this is ClassReference || (this as Any).javaClass !== (Any::class as Any).javaClass) return qualifiedName
+    val type = java
+    // A JVM binary name is already usable only if the stdlib agrees with it.
+    // Keep primitives, mapped, nested and anonymous classes on their mirror's own path.
+    val name = type.name
+    return if (!type.isPrimitive && ClassReference.getClassQualifiedName(type) == name) name else qualifiedName
 }
 
 // Skip empty segments without loading the Kotlin line parser for every JVM application.

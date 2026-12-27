@@ -3,6 +3,7 @@ package containers
 import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.Reflekt
+import io.heapy.reflekt.index.ReflektDirectory
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.resolution.callInherited
 import io.heapy.reflekt.index.installReflektIndex
@@ -313,6 +314,49 @@ private fun minimalHost() = urls().filterNot {
     it.path.contains("/kotlin-reflect-") || it.path.contains("/reflekt-fallback-")
 }
 
+class FirstIndexedLookup(private val constructed: Runnable) : Runnable {
+    override fun run() {
+        val sources = ServiceLoader.load(ReflektIndex::class.java, javaClass.classLoader).toList()
+        val keys = mutableListOf<String>()
+        val observer = object : ReflektDirectory(0) {
+            override fun formatVersion() = sources.first().formatVersion()
+            override fun provider(index: Int): ReflektIndex = error("No files")
+            override fun file(name: String): Int {
+                keys += name
+                return -1
+            }
+        }
+        installReflektIndex(*sources.toTypedArray(), observer)
+        val type = javaClass.classLoader.loadClass("demo.Changing").kotlin
+        check(indexedEntry(type)?.type == type)
+        check(type.isInstance(type.constructors.single().call(42)))
+        constructed.run()
+        // Positive control, performed on the same Full mirror after the indexed call.
+        check(type.qualifiedName == "demo.Changing")
+        check(keys == listOf("demo.Changing"))
+        // Full and the stdlib can disagree on JVM void and hidden lambda classes.
+        for (special in listOf(Void.TYPE.kotlin, Runnable {}.javaClass.kotlin, Map.Entry::class, IntArray::class)) {
+            keys.clear()
+            lookup.entry(special)
+            check(keys == listOfNotNull(special.qualifiedName)) { "Directory keys $keys for $special" }
+        }
+    }
+}
+
+private fun firstIndexedLookup(classpath: String): WeakReference<ClassLoader> {
+    val files = minimalHost() + urls(classpath)
+    val loader = object : URLClassLoader(files.toTypedArray(), ClassLoader.getPlatformClassLoader()) {
+        fun hasFullMetadata() = findLoadedClass("kotlin.reflect.jvm.internal.KClassImpl\$Data") != null
+    }
+    loader.use {
+        val afterCall = Runnable { check(!loader.hasFullMetadata()) { "Indexed lookup initialized Full metadata" } }
+        val probe = it.loadClass(FirstIndexedLookup::class.java.name).getDeclaredConstructor(Runnable::class.java)
+        (probe.newInstance(afterCall) as Runnable).run()
+        check(loader.hasFullMetadata()) { "Direct name lookup did not exercise Full" }
+    }
+    return WeakReference(loader)
+}
+
 private fun childFallback(jar: URL, classpath: String): List<WeakReference<ClassLoader>> {
     val dependencies = urls(classpath)
     val full = dependencies.single { it.path.contains("/kotlin-reflect-") }
@@ -375,7 +419,7 @@ fun main(args: Array<String>) {
         discover(plugin)
         check(plugin.scans == scans) { "A live plugin repeated discovery after GC: $scans -> ${plugin.scans}" }
     }
-    val loaders = android + exercise(jar) + discovered + pluginReference() + isolatedRuntime()
+    val loaders = android + exercise(jar) + discovered + pluginReference() + isolatedRuntime() + firstIndexedLookup(args[1])
     awaitCollection(loaders + childFallback(jar, args[1]))
     println("Loader isolation OK")
 }
