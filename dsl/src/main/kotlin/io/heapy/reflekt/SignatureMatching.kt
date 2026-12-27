@@ -9,22 +9,21 @@ internal fun FunctionEntry.matches(expected: KType) = function.matches(expected,
 internal fun KType.matchesSignature(expected: KType): Boolean {
     if (this == expected) return true
     val actual = arguments
-    val wanted = expected.arguments
-    if (wanted.size != actual.size || wanted.isEmpty()) return false
-    return actual.indices.all { i ->
-        val from = actual[i].type ?: return false
-        val to = wanted[i].type ?: return false
-        if (i == actual.lastIndex) from.fits(to) else to.fits(from)
-    }
+    return expected.accepts(actual.size - 1) { actual[it].type }
 }
 
-private fun KType.fits(expected: KType): Boolean {
-    if (this == expected) return true
-    if (isMarkedNullable && !expected.isMarkedNullable) return false
-    val source = classifier as? KClass<*> ?: return false
-    val target = expected.classifier as? KClass<*> ?: return false
-    if (!target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
-    return expected.arguments.isEmpty() || indexedIsSubtypeOf(this, expected)
+// FunctionN is contravariant in its parameters and covariant in its result.
+private inline fun KType.accepts(arity: Int, actualAt: (Int) -> KType?): Boolean {
+    val wanted = arguments
+    if (arity < 0 || wanted.lastIndex != arity) return false
+    for (i in wanted.indices) {
+        val expected = wanted[i].type ?: continue
+        val actual = actualAt(i) ?: return false
+        if (actual == expected) continue
+        val matches = if (i == arity) indexedIsSubtypeOf(actual, expected) else indexedIsSubtypeOf(expected, actual)
+        if (!matches) return false
+    }
+    return true
 }
 
 internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
@@ -34,10 +33,6 @@ internal fun KFunction<*>.matches(signature: KType, indexed: KType? = null): Boo
     // A user-defined subtype of FunctionN can share every type argument without being implemented by this handle.
     if ((signature.classifier as? KClass<*>)?.isInstance(this) != true) return false
     if (indexed != null) return indexed.matchesSignature(signature)
-    val arguments = signature.arguments
-    if (parameters.size + 1 != arguments.size) return false
-    val expected = arguments.last().type ?: return false
-    return indexedIsSubtypeOf(returnType, expected) && parameters.indices.all { i ->
-        arguments[i].type?.let { indexedIsSubtypeOf(it, parameters[i].type) } == true
-    }
+    val inputs = parameters
+    return signature.accepts(inputs.size) { i -> if (i == inputs.size) returnType else inputs[i].type }
 }

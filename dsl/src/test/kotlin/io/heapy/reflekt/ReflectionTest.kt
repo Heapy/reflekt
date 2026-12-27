@@ -39,6 +39,24 @@ class ReflectionTest {
         assertFailsWith<IllegalArgumentException> { Reflekt.constructor<Ambiguous, (Boolean) -> Ambiguous>() }
     }
 
+    @Test fun wildcardAcceptsEitherOverloadButDoesNotResolveAmbiguity() {
+        val expected = typeOf<Function1<*, Ambiguous>>()
+        assertTrue(Ambiguous::class.constructors.all { it.matches(expected) })
+        assertFailsWith<IllegalArgumentException> { Reflekt.constructor<Ambiguous, Function1<*, Ambiguous>>() }
+        assertFalse(Ambiguous::class.constructors.any { it.matches(typeOf<Function1<*, String>>()) })
+    }
+
+    @Test fun wildcardsStillRequireMatchingArity() {
+        assertTrue(typeOf<(Int) -> String>().matchesSignature(typeOf<Function1<*, *>>()))
+        assertFalse(typeOf<(Int) -> String>().matchesSignature(typeOf<Function0<*>>()))
+    }
+
+    @Test fun bottomTypesUseKotlinSubtyping() {
+        assertTrue(typeOf<() -> Nothing>().matchesSignature(typeOf<() -> String>()))
+        assertTrue(typeOf<() -> Nothing?>().matchesSignature(typeOf<() -> String?>()))
+        assertFalse(typeOf<() -> Nothing?>().matchesSignature(typeOf<() -> String>()))
+    }
+
     interface Maker<in I, out R> : (I) -> R
 
     @Test fun fullFallbackRejectsCustomFunctionSubtypesBeforeCasting() {

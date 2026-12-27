@@ -19,6 +19,29 @@ class SecretApi private constructor(val value: String) {
     val deferred by lazy { value.uppercase() }
 }
 
+interface SingleInput
+class SingleConstructor(val label: String) : SingleInput
+annotation class BottomResult
+@BottomResult fun alwaysFails(): Nothing = error("stopped")
+@BottomResult fun absent(): Nothing? = null
+
+private fun verifyProjections() {
+    val factory: Function1<*, SingleConstructor> = ::SingleConstructor
+    val direct = Reflekt.constructor<SingleConstructor, Function1<*, SingleConstructor>>()
+    val fromCatalog = Reflekt.classes().withSuperType<SingleInput>().constructors<Function1<*, SingleConstructor>>()
+    check(direct == factory && fromCatalog.single() == factory)
+    val products = Reflekt.functions().withAnnotations<Function0<*>>(Produces::class).toList()
+    check(products.single()() is Product)
+    val failure: () -> String = ::alwaysFails
+    val nullable: () -> String? = ::absent
+    val required = Reflekt.functions().withAnnotations<() -> String>(BottomResult::class).toList()
+    val optional = Reflekt.functions().withAnnotations<() -> String?>(BottomResult::class).toSet()
+    val smart = SmartReflekt.functions<() -> String?>().filter { it.name in setOf("alwaysFails", "absent") }.resolve()
+    check(required.single() == failure && optional == setOf(failure, nullable) && smart.toSet() == optional)
+    check(optional.single { it == nullable }() == null)
+    check(runCatching { required.single()() }.exceptionOrNull()?.message == "stopped")
+}
+
 interface CustomFactory<T> : () -> T
 interface Manufactured
 class Product : Manufactured
@@ -90,6 +113,7 @@ private fun checkNames(type: KClass<*>) {
 @Suppress("UNCHECKED_CAST")
 fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
     verifyFunctionKinds()
+    verifyProjections()
     val types = Reflekt.classes().withSuperType<FactoryTest>()
     val number = types.constructors<(Int) -> FactoryTest>().single()
     check((number(7) as Overloaded).size == 7)
