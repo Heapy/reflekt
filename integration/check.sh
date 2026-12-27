@@ -142,6 +142,7 @@ integration/mixed.sh "$version"
 integration/index-compatibility.sh "$version"
 integration/dependency-update.sh "$version"
 integration/query-history.sh "$version"
+integration/constructor-history.sh "$version"
 integration/modes.sh "$version"
 if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then
     echo "The compiler accepted an incompatible index format" >&2

@@ -60,7 +60,7 @@ internal class LiteralAnalyzer(
         val constructor = when {
             type.typeParameters.isNotEmpty() || type.modifierBits() and CLASS_CONCRETE == 0 -> null
             rule == Rule.Intrinsic.CONSTRUCTOR -> factory(type, call)
-            rule is Rule.ClassQuery && rule.operation == ClassOperation.CREATE_INSTANCE && !type.isInner ->
+            rule is Rule.ClassQuery && rule.operation == ClassOperation.CREATE_INSTANCE && !type.isInner && !hidden.creator ->
                 type.constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null

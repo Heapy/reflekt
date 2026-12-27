@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
@@ -22,7 +23,7 @@ internal data class Replacement(val expression: IrExpression, val decision: Reso
 
 /** A failed emission leaves the original tree untouched and keeps its resolved route. */
 internal class LiteralCallGenerator(
-    private val context: IrPluginContext, symbols: CompilerSymbols, private val lookups: IncrementalLookups,
+    private val context: IrPluginContext, private val symbols: CompilerSymbols, private val lookups: IncrementalLookups,
 ) {
     private val members = MemberGenerator(context, symbols)
     private val failure by lazy { symbols.helper("invocationFailure") }
@@ -48,9 +49,12 @@ internal class LiteralCallGenerator(
                     this@LiteralCallGenerator.context.ancestry(type, file)
                     members.parents.live(this, parent, type, requireNotNull(target.query))
                 }
-                CONSTRUCT -> invocationBoundary(
-                    parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
-                )
+                CONSTRUCT, DEPENDENCY_CONSTRUCT -> {
+                    val direct = invocationBoundary(
+                        parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
+                    )
+                    if (plan == CONSTRUCT) direct else dependencyInstance(type, direct)
+                }
                 FACTORY -> callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor))
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
                 IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
@@ -59,7 +63,21 @@ internal class LiteralCallGenerator(
                 SINGLETON -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
             }
         } ?: return null
-        val route = if (plan is Constant) Resolution.Constant else Resolution.Direct
+        val route = when (plan) {
+            is Constant -> Resolution.Constant
+            DEPENDENCY_CONSTRUCT -> Resolution.Indexed(mayFallback = false)
+            else -> Resolution.Direct
+        }
         return Replacement(result, decision.copy(resolution = route))
     }
+
+    // The dependency can replace its default-argument constructor without recompiling the caller.
+    private fun IrBuilderWithScope.dependencyInstance(owner: IrClass, direct: IrExpression): IrExpression =
+        irBlock(resultType = direct.type) {
+            val token = irTemporary(IrClassReferenceImpl(startOffset, endOffset,
+                context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType))
+            val entry = irCall(symbols.helper("indexedEntry")).apply { arguments[0] = irGet(token) }
+            val indexed = indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, direct.type)
+            +irIfNull(direct.type, entry, direct, indexed)
+        }
 }

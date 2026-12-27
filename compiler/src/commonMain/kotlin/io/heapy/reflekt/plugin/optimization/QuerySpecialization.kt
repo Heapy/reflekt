@@ -15,6 +15,7 @@ internal sealed interface Specialization {
     }
     data object MEMBERS : Specialization
     data object CONSTRUCT : Specialization
+    data object DEPENDENCY_CONSTRUCT : Specialization
     data object FACTORY : Specialization
     data object CLASS_OF : Specialization
     data object IS_INSTANCE : Specialization
@@ -32,12 +33,22 @@ internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specializati
     val query = query
     if (Optimization.CONSTANT_FOLDING !in skip) foldConstant()?.let { return it }
     if (lite) return null
-    if (type.isFromJava() && rule is Rule.ClassQuery && query != ClassOperation.CREATE_INSTANCE) return null
+    if (query == ClassOperation.CREATE_INSTANCE) return creation(skip)
+    if (type.isFromJava() && rule is Rule.ClassQuery) return null
     if (query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip) {
         return if (query.transitive) Specialization.LIVE_PARENTS else Specialization.MEMBERS
     }
     if (Optimization.DIRECT_INVOCATION in skip && !type.isFromJava()) return null
     return invocation()
+}
+
+private fun LiteralTarget.creation(skip: Set<Optimization>): Specialization? = when {
+    constructor == null -> null
+    type.isFromJava() -> Specialization.CONSTRUCT
+    // A plain Kotlin dependency may have no index, so its direct fallback is mandatory.
+    origin == IndexOrigin.DEPENDENCY -> Specialization.DEPENDENCY_CONSTRUCT
+    Optimization.DIRECT_INVOCATION in skip -> null
+    else -> Specialization.CONSTRUCT
 }
 
 private val ClassOperation.transitive: Boolean
@@ -64,10 +75,6 @@ private fun LiteralTarget.invocation(): Specialization? = when (rule) {
         LiteralOperation.SAFE_CAST -> Specialization.SAFE_CAST
         LiteralOperation.LITE_CLASS, null -> null
     }
-    is Rule.ClassQuery -> when (rule.operation) {
-        ClassOperation.CREATE_INSTANCE -> if (constructor == null) null else Specialization.CONSTRUCT
-        ClassOperation.OBJECT_INSTANCE -> Specialization.SINGLETON
-        else -> null
-    }
+    is Rule.ClassQuery -> if (rule.operation == ClassOperation.OBJECT_INSTANCE) Specialization.SINGLETON else null
     else -> null
 }

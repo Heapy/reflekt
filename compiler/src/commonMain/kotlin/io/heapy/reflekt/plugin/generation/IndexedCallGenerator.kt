@@ -15,6 +15,16 @@ import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
+internal fun IrBuilderWithScope.indexedClassValue(
+    symbols: CompilerSymbols, receiver: IrExpression, operation: ClassOperation, result: IrType,
+): IrExpression {
+    val value = irCall(symbols.helper("indexedClassValue")).apply {
+        arguments[0] = receiver
+        arguments[1] = enumValue(symbol.owner.parameters.last().type, operation)
+    }
+    return irAs(value, result)
+}
+
 internal class IndexedCallGenerator(
     private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val directInvocation: Boolean,
 ) {
@@ -53,11 +63,7 @@ internal class IndexedCallGenerator(
                 arguments[1] = irInt(operation.modifier)
             }
         }
-        val value = irCall(helper("indexedClassValue")).apply {
-            arguments[0] = call.arguments[0]
-            arguments[1] = enumValue(symbol.owner.parameters.last().type, operation)
-        }
-        return irAs(value, call.type)
+        return indexedClassValue(symbols, requireNotNull(call.arguments[0]), operation, call.type)
     }
 
     private fun IrBuilderWithScope.emitHelper(call: IrCall, rule: Rule.Helper): IrExpression {
