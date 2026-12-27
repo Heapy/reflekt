@@ -58,21 +58,30 @@ public fun indexedCatalog(anchor: Class<*>): Catalog = Registry.of(anchor).looku
 
 private val local = AtomicReferenceArray<Any?>(128)
 
-private object InstalledClasses : ClassCache<TypeEntry?>() {
-    override fun compute(type: Class<*>): TypeEntry? = Registry.of(type).lookup.entry(type.kotlin)
+// The defining registry already owns positive entries. A JDK WeakReference, unlike
+// the entry itself, cannot retain a plugin loader from a bootstrap ClassValue.
+private object InstalledClasses : ClassCache<WeakReference<TypeEntry>?>() {
+    override val bootstrapSafe: Boolean get() = true
+
+    override fun compute(type: Class<*>): WeakReference<TypeEntry>? {
+        val entry = Registry.of(type).lookup.entry(type.kotlin) ?: return null
+        return WeakReference(entry)
+    }
+
+    fun find(type: Class<*>): TypeEntry? = get(type)?.get()
 }
 
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
     // Foreign misses keep the class cache's retry policy. Even local hidden classes can unload.
-    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
+    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.find(source)
     val slot = source.hashCode() and (local.length() - 1)
     val hit = local[slot]
-    if (hit is TypeEntry) return if (hit.type.java === source) hit else InstalledClasses.get(source)
+    if (hit is TypeEntry) return if (hit.type.java === source) hit else InstalledClasses.find(source)
     val missing = (hit as? WeakReference<*>)?.get()
     if (missing === source) return null
-    val entry = InstalledClasses.get(source)
+    val entry = InstalledClasses.find(source)
     // Hidden classes and their arrays have a slash in the binary name.
     if ((entry != null || missing == null) && '/' !in source.name)
         local.compareAndSet(slot, hit, entry ?: WeakReference(source))
