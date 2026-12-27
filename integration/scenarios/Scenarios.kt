@@ -101,6 +101,7 @@ suspend fun accessibility() {
 suspend fun main() {
     compareAnnotationDefaults()
     compareTargetErrors()
+    compareArrayArguments()
     compareInitialization()
     compareInitializationEdges()
     compareDelegate()

@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrValueDeclaration
+import org.jetbrains.kotlin.ir.declarations.IrVariable
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrSpreadElementImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
@@ -37,6 +38,20 @@ internal fun IrBuilderWithScope.boundedPayload(
             }
             +helper
             +irCall(helper)
+        }
+
+        // Explicit arguments are evaluated once, before reading any omitted defaults.
+        // Extract their initializers in place, keeping the order and local references intact.
+        override fun visitContainerExpression(expression: IrContainerExpression): IrExpression {
+            super.visitContainerExpression(expression)
+            if (expression.payloadSize() > REGISTRATION_LIMIT) {
+                for (statement in expression.statements) {
+                    if (statement !is IrVariable) continue
+                    val value = statement.initializer ?: continue
+                    if (value.payloadSize() > 1) statement.initializer = part(value)
+                }
+            }
+            return expression
         }
 
         // Several annotation arguments can overflow together even if no individual array needs splitting.

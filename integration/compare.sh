@@ -12,6 +12,14 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+test "$(grep -c '^case borrowed ' "$folder/oracle.txt")" -eq 18
+for operation in method property getter setter; do
+    for cause in IllegalArgumentException NullPointerException ClassCastException IllegalStateException; do
+        grep -Fxq "case borrowed $operation [$cause, InvocationTargetException, true, 1, true]" "$folder/oracle.txt"
+    done
+done
+grep -Fxq 'case borrowed bad-method [IllegalArgumentException, IllegalArgumentException, false, 0, false]' "$folder/oracle.txt"
+grep -Fxq 'case borrowed bad-setter [IllegalArgumentException, IllegalArgumentException, false, 0, true]' "$folder/oracle.txt"
 test "$(grep -c '^case mappedBase ' "$folder/oracle.txt")" -eq 13
 test "$(grep -c '^case jvm' "$folder/oracle.txt")" -eq 11
 if [[ "$version" = "2.5.0" ]]; then

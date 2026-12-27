@@ -16,7 +16,7 @@ public fun isArgumentOmitted(args: Arguments, index: Int): Boolean = args[index]
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(
     args: Arguments, continuation: Continuation<Any?>?, view: InvocationView?,
-): Arguments {
+): Any? {
     val bound = view as? BoundFunction
     val rawSuspend = isSuspend && continuation == null
     val count = (bound?.parameters?.size ?: parameterCount) + if (rawSuspend) 1 else 0
@@ -27,11 +27,11 @@ internal fun GeneratedFunction.positional(
         val completion = args.last()
         require(completion == null || completion is Continuation<*>)
     }
-    if (bound == null && continuation == null) return args
+    if (bound == null && continuation == null) return invoke(args, borrowed = true)
     val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
     if (bound == null) args.copyInto(values) else bound.fill(values, args)
     if (isSuspend) values[parameterCount] = continuation ?: args.last()
-    return values
+    return invoke(values, borrowed = false)
 }
 
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
@@ -42,7 +42,7 @@ internal fun <P> GeneratedFunction.named(
     val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
     val defaults = bindNamed(args, keys, continuation, view, useOverrideDefaults, values)
     // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (defaults && flags.delegatesDefaults) body(values) else invoke(values)
+    return if (defaults && flags.delegatesDefaults) body(values) else invoke(values, borrowed = false)
 }
 
 /** Finish all user map reads and validation before entering the target. Returns whether defaults were omitted. */
@@ -96,9 +96,15 @@ private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolea
     if (!flags.isConstructor && !defaults && receiver.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
 }
 
-/** A bad argument and a target can throw the same exception. Check slots only on this cold path. */
+/** A bad argument and a target can throw the same exception. Only an owned snapshot survives the call. */
 internal fun GeneratedFunction.validateArguments(args: Arguments) {
-    val defaults = parameters.indices.any { args[it] === omittedArgument && parameters[it].isOptional }
+    var defaults = false
+    for (i in 0 until parameterCount) {
+        if (args[i] === omittedArgument && parameters[i].isOptional) {
+            defaults = true
+            break
+        }
+    }
     validateReceiver(args, defaults)
     for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
 }
@@ -107,8 +113,14 @@ internal fun KParameter.erasedClass(): KClass<*>? {
     var classifier = type.classifier
     while (classifier is KTypeParameter) {
         val bounds = classifier.upperBounds
-        val concrete = bounds.firstOrNull { (it.classifier as? KClass<*>)?.java?.isInterface == false }
-        classifier = (concrete ?: bounds.firstOrNull())?.classifier
+        classifier = bounds.firstOrNull()?.classifier
+        for (i in bounds.indices) {
+            val concrete = bounds[i].classifier as? KClass<*> ?: continue
+            if (!concrete.java.isInterface) {
+                classifier = concrete
+                break
+            }
+        }
     }
     return classifier as? KClass<*>
 }
@@ -119,7 +131,7 @@ private fun KParameter.validate(value: Any?, defaults: Boolean) {
     if (this is ErasedParameter) {
         val slot = if (defaults) this.defaults else direct
         if (slot != null) {
-            require(value == null || slot.isInstance(value))
+            require(value == null || slot.javaObjectType.isInstance(value))
             return
         }
     }
@@ -128,14 +140,14 @@ private fun KParameter.validate(value: Any?, defaults: Boolean) {
         if (!type.isMarkedNullable && target.javaPrimitiveType != null) throw IllegalArgumentException()
         return
     }
-    if (target.isInstance(value)) return
+    if (target.javaObjectType.isInstance(value)) return
     if (type.isMarkedNullable) throw IllegalArgumentException()
-    when (target) {
-        Short::class -> shortArgument(value)
-        Int::class -> intArgument(value)
-        Long::class -> longArgument(value)
-        Float::class -> floatArgument(value)
-        Double::class -> doubleArgument(value)
+    when (target.javaPrimitiveType) {
+        Short::class.java -> shortArgument(value)
+        Int::class.java -> intArgument(value)
+        Long::class.java -> longArgument(value)
+        Float::class.java -> floatArgument(value)
+        Double::class.java -> doubleArgument(value)
         else -> throw IllegalArgumentException()
     }
 }

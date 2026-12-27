@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+suite=${2:-all}
+[[ "$suite" == all || "$suite" == consumer || "$suite" == optimizations ]] || exit 2
 folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
 file=$folder/app/src/main/kotlin/Added.kt
@@ -17,6 +19,17 @@ payload=null
 expected=local,remote
 consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
+verify_disabled_optimizations() {
+    # A previous checkout must not supply the current oracles or a removed source.
+    echo 'stale Full results' > "$folder/oracle.txt"
+    echo 'stale Lite results' > "$folder/lite-false.txt"
+    echo 'package cases; val stale = removedFunction()' > "$folder/scenarios/Removed.kt"
+    integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION COMPACT_METADATA SHARED_REFERENCES
+}
+if [[ "$suite" == optimizations ]]; then
+    verify_disabled_optimizations
+    exit 0
+fi
 ./gradlew "${consumer[@]}" --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Runtime without ClassValue OK" "$folder/output.log"
 grep -F "Loader isolation OK" "$folder/output.log"
@@ -175,8 +188,4 @@ grep -F 'Reflekt runtime mismatch' "$folder/adapter.log" | grep -F 'indexedConte
 if grep -E 'Internal compiler error|BackendException|Exception in thread|Exception while analyzing|^e: .*Exception:' "$folder/adapter.log"; then
     exit 1
 fi
-# Simulate a previous checkout. The standalone pass check must refresh both oracles and drop removed sources.
-echo 'stale Full results' > "$folder/oracle.txt"
-echo 'stale Lite results' > "$folder/lite-false.txt"
-echo 'package cases; val stale = removedFunction()' > "$folder/scenarios/Removed.kt"
-integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION COMPACT_METADATA SHARED_REFERENCES
+if [[ "$suite" == all ]]; then verify_disabled_optimizations; fi
