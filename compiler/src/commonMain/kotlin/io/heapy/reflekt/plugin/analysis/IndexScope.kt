@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.outputDirectory
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
@@ -21,9 +22,12 @@ internal class IndexScope(private val includes: Set<String>, configuration: Comp
         return name in includes || prefixes.any(name::startsWith)
     }
 
-    fun origin(type: IrClass, file: IrFile): IndexOrigin = when {
+    fun origin(type: IrClass, file: IrFile, query: ClassOperation?): IndexOrigin = when {
         !local(type) -> IndexOrigin.DEPENDENCY
         !included(type) || !generateSequence(type) { it.parent as? IrClass }.all(::visible) -> IndexOrigin.UNINDEXED
+        // The owner stores the companion's type. Only the companion's own entry supplies the instance.
+        query == ClassOperation.COMPANION_OBJECT_INSTANCE && type.companionDeclaration()?.let(::included) == false ->
+            IndexOrigin.UNINDEXED
         type.fileOrNull === file -> IndexOrigin.FILE
         else -> IndexOrigin.MODULE
     }

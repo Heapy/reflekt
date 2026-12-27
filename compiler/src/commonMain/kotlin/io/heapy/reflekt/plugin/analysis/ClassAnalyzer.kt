@@ -1,9 +1,12 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.*
+import java.lang.annotation.RetentionPolicy
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.ir.declarations.IrClass
@@ -32,6 +35,14 @@ internal fun IrClass.modifierBits(): Int {
     if (isValue) flags = flags or CLASS_VALUE
     return flags
 }
+
+internal fun IrClass.companionDeclaration() = declarations.singleOrNull { it is IrClass && it.isCompanion } as? IrClass
+
+internal fun IrClass.hasClassAnnotationTable() = !isExternal && kind != ClassKind.ANNOTATION_CLASS
+
+internal fun IrClass.isRuntimeAnnotation() = getJvmAnnotationRetention() == RetentionPolicy.RUNTIME
+
+internal fun IrClass.annotationConstructor() = if (visibility == PUBLIC && !isFromJava()) primaryConstructor else null
 
 // Only collapse the exact T::class.java.kotlin chain. A computed Class must still be evaluated.
 internal fun ReflectionRecognizer.liteLiteral(call: IrCall): IrClassReference? {

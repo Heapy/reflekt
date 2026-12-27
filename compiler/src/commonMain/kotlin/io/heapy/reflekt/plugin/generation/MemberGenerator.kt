@@ -3,11 +3,8 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
-import java.lang.annotation.RetentionPolicy
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
-import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
-import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.ir.builders.*
@@ -53,8 +50,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
             ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES,
             ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES ->
                 parents.lower(this, parent, owner, operation, genericToken)
-            ClassOperation.ANNOTATIONS -> if (owner.isExternal || owner.kind == ClassKind.ANNOTATION_CLASS) null
-                else annotations(this, parent, owner)
+            ClassOperation.ANNOTATIONS -> if (owner.hasClassAnnotationTable()) annotations(this, parent, owner) else null
             ClassOperation.NESTED_CLASSES, ClassOperation.SEALED_SUBCLASSES -> {
                 val classes = hierarchy.relatedClasses(owner, operation) ?: return null
                 collection(call, classes.map { reference(it) })
@@ -70,7 +66,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
     private fun IrBuilderWithScope.token(type: IrType) = irCall(typeOf).apply { typeArguments[0] = type }
 
     private fun IrBuilderWithScope.companion(owner: IrClass, call: IrCall?, operation: ClassOperation): IrExpression? {
-        val companion = owner.declarations.filterIsInstance<IrClass>().singleOrNull { it.isCompanion }
+        val companion = owner.companionDeclaration()
             ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
         if (companion.visibility != PUBLIC) return null
         return if (operation == ClassOperation.COMPANION_OBJECT) reference(companion)
@@ -97,8 +93,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         val instances = source.annotations.mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
-            if (type.visibility != PUBLIC || type.isFromJava()) return null
-            val ctor = type.primaryConstructor ?: return null
+            val ctor = type.annotationConstructor() ?: return null
             val call = irCallConstructor(ctor.symbol, emptyList()).apply {
                 ctor.parameters.forEachIndexed { index, parameter ->
                     arguments[index] = annotation.argumentMapping[parameter.name]?.deepCopyWithSymbols(parent)
@@ -180,8 +175,6 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         return literalList(plugin, symbols, element, values)
     }
 }
-
-internal fun IrClass.isRuntimeAnnotation() = getJvmAnnotationRetention() == RetentionPolicy.RUNTIME
 
 internal fun IrClass.mayBeMissing(parent: IrDeclarationParent): Boolean =
     fileOrNull == null || fileOrNull !== (parent as? IrDeclaration)?.fileOrNull

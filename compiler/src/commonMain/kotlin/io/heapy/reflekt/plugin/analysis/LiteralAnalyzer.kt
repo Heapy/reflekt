@@ -33,6 +33,12 @@ internal class LiteralTarget(
         operation.selection?.let { return type.coversMembers(it) }
         return when (operation) {
             ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
+            ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE ->
+                type.companionDeclaration()?.let { it.visibility == PUBLIC } ?: true
+            ClassOperation.ANNOTATIONS -> type.hasClassAnnotationTable() && type.annotations.all {
+                val annotation = it.classSymbol.owner
+                !annotation.isRuntimeAnnotation() || annotation.annotationConstructor() != null
+            }
             ClassOperation.TYPE_PARAMETERS -> type.typeParameters.isEmpty()
             ClassOperation.CREATE_INSTANCE -> constructor != null
             ClassOperation.CONSTRUCTORS, ClassOperation.PRIMARY_CONSTRUCTOR ->
@@ -65,7 +71,8 @@ internal class LiteralAnalyzer(
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
-        return LiteralTarget(type, index.origin(type, file), rule, constructor, lite != null, types, hidden)
+        val origin = index.origin(type, file, (rule as? Rule.ClassQuery)?.operation)
+        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden)
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {

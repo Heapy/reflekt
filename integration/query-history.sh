@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|companion|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/query-history-$version
@@ -25,7 +25,7 @@ reflekt {
     fallback.set(providers.gradleProperty("full").map(String::toBooleanStrict).orElse(false))
     mode.set(providers.gradleProperty("mode").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
-    indexIncludes.set(setOf("api.Changing", "api.Catalog", "api.Catalog.*", "api.Model"))
+    indexIncludes.set(setOf("api.Changing", "api.Catalog", "api.Catalog.*", "api.Model", "query.Outer", "query.Plain"))
 }
 GRADLE
 compile() {
@@ -289,5 +289,60 @@ KOTLIN
         diff -u "$folder/fused-edited.txt" "$folder/unfused.txt"
         bytecode unfused
         grep -q 'iterator:' "$folder/unfused.bytecode"
+        ;;&
+    companion|all)
+        # Outer and Model are included without their companions. Catalog includes its nested classes.
+        echo 'package api; annotation class Tag(val text: String); @Tag("remote") class Model { companion object Named }' > "$src/Model.kt"
+        echo 'package api; class Catalog { companion object }' > "$src/Catalog.kt"
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import io.heapy.reflekt.index.lookup
+import kotlin.reflect.full.*
+
+class Plain
+private var started = false
+class Outer { companion object { init { started = true } } }
+
+fun main() {
+    check(Plain::class.annotations.isEmpty())
+    check(Plain::class.companionObject == null && Plain::class.companionObjectInstance == null)
+    check(Outer::class.companionObject == Outer.Companion::class && !started)
+    check(Outer::class.companionObjectInstance === Outer.Companion && started)
+    check(Model::class.annotations.filterIsInstance<Tag>().single().text == "remote")
+    check(Model::class.companionObject == Model.Named::class)
+    check(Model::class.companionObjectInstance === Model.Named)
+    check(Catalog::class.companionObject == Catalog.Companion::class)
+    check(Catalog::class.companionObjectInstance === Catalog.Companion)
+    check(lookup.find("query.Outer.Companion") == null && lookup.find("api.Model.Named") == null)
+    check(lookup.find("api.Catalog.Companion") == Catalog.Companion::class)
+    println("state OK")
+}
+KOTLIN
+        compile companion-direct :history:clean -Pmode=STRICT
+        compile companion-disabled -PdisabledOptimizations=QUERY_SPECIALIZATION
+        check_edit companion-strict -Pmode=STRICT -PdisabledOptimizations=QUERY_SPECIALIZATION
+        for tag in companion-direct companion-disabled companion-strict-edited; do
+            grep -Fxq 'state OK' "$folder/$tag.txt"
+        done
+        bytecode companion-strict
+        test "$(grep -c 'ClassOperation.COMPANION_OBJECT:' "$folder/companion-strict.bytecode")" -eq 4
+        test "$(grep -c 'ClassOperation.COMPANION_OBJECT_INSTANCE:' "$folder/companion-strict.bytecode")" -eq 2
+        test "$(grep -c 'ClassOperation.ANNOTATIONS:' "$folder/companion-strict.bytecode")" -eq 2
+        if grep -q 'kotlin/reflect/full/' "$folder/companion-strict.bytecode"; then exit 1; fi
+        echo 'package api; private annotation class Secret; @Secret class Model { private companion object }' > "$src/Model.kt"
+        query 'listOf(Model::class.annotations, Model::class.companionObject, Model::class.companionObjectInstance)'
+        for mode in STRICT REPORT; do
+            log="$folder/companion-private-$mode.log"
+            if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode="$mode" -PdisabledOptimizations=QUERY_SPECIALIZATION \
+                --console=plain --info --no-build-cache :history:compileKotlin >"$log" 2>&1; then
+                [[ $mode == REPORT ]]
+            else
+                [[ $mode == STRICT ]]
+            fi
+            for operation in annotations companionObject companionObjectInstance; do
+                grep -Eq "Query.kt.*Reflekt $mode: $operation .indexed operation" "$log"
+            done
+        done
         ;;
 esac
