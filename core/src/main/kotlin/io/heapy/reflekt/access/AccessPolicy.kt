@@ -1,6 +1,7 @@
 package io.heapy.reflekt.access
 
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.InvocationView
 import io.heapy.reflekt.invocation.validateArguments
 import io.heapy.reflekt.invocation.GeneratedFunction
@@ -147,12 +148,16 @@ internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     }
 }
 
-public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference is AccessControlled
+public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference.grant() != null
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =
     if (setter) (reference as? CheckedProperty)?.writer else (reference as? CheckedProperty)?.reader
 
-internal fun KCallable<*>.grant(): AccessGrant? = (this as? AccessControlled)?.grant
+internal fun KCallable<*>.grant(): AccessGrant? = when (this) {
+    is AccessControlled -> grant
+    is BoundFunction -> guard as? AccessGrant
+    else -> null
+}
 
 // Both the indexed setter slot and the checked writer have the JVM return type Unit.
 @Suppress("UNCHECKED_CAST")

@@ -38,7 +38,7 @@ internal abstract class InvocationView(@JvmField val declaration: GeneratedFunct
 @OptIn(ExperimentalContextParameters::class)
 internal class BoundFunction(
     declaration: GeneratedFunction, private val receiver: Any?, private val contexts: Arguments? = null,
-    identity: Any? = receiver, private val guard: ((GeneratedFunction) -> Unit)? = null,
+    identity: Any? = receiver, @JvmField val guard: ((GeneratedFunction) -> Unit)? = null,
 ) : InvocationView(declaration) {
     override fun checkAccess() { guard?.invoke(declaration) }
 

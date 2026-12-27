@@ -1,11 +1,55 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.resolution.publicGrant
+import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.*
+import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.*
+import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class PublicAccessTest {
     private class Receiver {
         fun read() = "ok"
+        private fun hidden() = "hidden"
+        fun bound() = this::hidden
+        companion object {
+            val reference = Receiver::hidden
+        }
+    }
+
+    @Test fun aResolvedBoundReferenceUsesItsInvocationGrantForBothCallForms() {
+        val index = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                sink.addType(Receiver::class, "", "", null, 0, null) { builder ->
+                    builder.add(Receiver.reference, typeOf<(Receiver) -> String>(), FUNCTION_PRIVATE, emptyList()) {
+                        Receiver.reference(it[0] as Receiver)
+                    }
+                    builder.plainParameter(null, PARAMETER_INSTANCE)
+                }
+            }
+        }))
+        val receiver = Receiver()
+        val first = receiver.bound()
+        val other = receiver.bound()
+        assertEquals(first, other)
+        assertNotSame(first, other)
+        fun resolve(call: kotlin.reflect.KFunction<*>) =
+            assertNotNull(index.resolveCallable(call as kotlin.jvm.internal.CallableReference, setter = false))
+        val view = resolve(first)
+        val same = resolve(first)
+        val distinct = resolve(other)
+        assertFalse(indexedAccessible(view))
+        assertFailsWith<IllegalAccessException> { view.call() }
+        setIndexedAccessible(view, true)
+        assertTrue(indexedAccessible(view))
+        assertEquals("hidden", view.call())
+        assertEquals("hidden", same.callBy(emptyMap()))
+        assertFalse(indexedAccessible(distinct))
+        assertFailsWith<IllegalAccessException> { distinct.call() }
+        setIndexedAccessible(same, false)
+        assertFalse(indexedAccessible(view))
+        assertFailsWith<IllegalAccessException> { view.callBy(emptyMap()) }
     }
 
     @Test fun equalReferencesCanHaveIndependentAccessFlags() {
