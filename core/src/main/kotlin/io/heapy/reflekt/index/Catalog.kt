@@ -125,7 +125,8 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
 
     private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
         if (reference is kotlin.jvm.internal.CallableReference) {
-            entries().topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { buildMetadata(details) }
+            val declarations = entries().topLevel.getOrPut(reference.owner, ::mutableMapOf)
+            declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
         }
     }
 }
