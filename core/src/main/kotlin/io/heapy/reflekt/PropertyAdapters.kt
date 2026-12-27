@@ -5,7 +5,14 @@ import io.heapy.reflekt.resolution.lookup
 import kotlin.reflect.*
 
 /** Share KFunction forwarding across the six getter and setter shapes. */
-private abstract class Accessor<R>(function: KFunction<R>) : KFunction<R> by function
+private abstract class Accessor<R>(private val function: KFunction<R>) : KFunction<R> by function {
+    override val annotations: List<Annotation>
+        get() {
+            val target = declarationOf(function) ?: return function.annotations
+            if (target.flags.isSetter) return target.annotations
+            return target.getterAnnotations ?: (target.reference as KProperty<*>).getter.annotations
+        }
+}
 
 @Suppress("UNCHECKED_CAST")
 public fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {

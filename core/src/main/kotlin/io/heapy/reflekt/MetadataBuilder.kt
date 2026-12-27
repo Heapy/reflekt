@@ -182,6 +182,10 @@ public class MetadataBuilder internal constructor() {
 
     public fun addInheritedMethod(name: String, signature: KType, flags: Int): Unit = inherited(name, signature, flags)
 
+    public fun getterAnnotations(values: List<Annotation>?) {
+        requireNotNull(pending).getterAnnotations = values
+    }
+
     public fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
 
     public fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
@@ -196,9 +200,10 @@ public class MetadataBuilder internal constructor() {
         val annotations: List<Annotation>?, val typeParameters: List<KTypeParameter>, val invoke: (Arguments) -> Any?,
     ) {
         val inputs = ArrayList<KParameter>(signature.arguments.size - 1)
+        var getterAnnotations: List<Annotation>? = emptyList()
         var delegate: ((Arguments) -> Any?)? = null
 
         fun build() = GeneratedFunction(reference, signature, flags, annotations?.immutableCopy(), typeParameters,
-            invoke, inputs.immutableCopy(), delegate)
+            invoke, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
     }
 }

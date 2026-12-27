@@ -9,14 +9,15 @@ internal class GeneratedFunction(
     val reference: KCallable<*>, val signature: KType,
     val flags: FunctionModifiers, private val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, internal val body: (Arguments) -> Any?,
-    private val inputs: List<KParameter>, val delegate: ((Arguments) -> Any?)?,
+    private val inputs: List<KParameter>, val getterAnnotations: List<Annotation>?, val delegate: ((Arguments) -> Any?)?,
 ) : IndexedInvoker {
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
     override val companionExtensionClass: KClass<*>? get() = null
     override val container: KDeclarationContainer? get() = (reference as? CallableReference)?.owner
     override val parameters: List<KParameter> get() = inputs
-    override val annotations get() = metadata ?: reference.annotations
+    override val annotations get() = metadata ?:
+        if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
     override val visibility = flags.visibility
     override val isFinal get() = flags.isFinal

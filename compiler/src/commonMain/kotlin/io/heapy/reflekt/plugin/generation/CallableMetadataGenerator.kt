@@ -117,6 +117,7 @@ internal class CallableMetadataGenerator(
             else tokens.token(functionType) ?: return false
         if (function != null && tokens?.declare(function) != true) return false
         register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults)
+        emitGetterAnnotations(parent, sink, target, property)
         for (p in target.parameters) {
             val metadata = members.annotations(this, parent, p)
             +irCall(parameter).apply {
@@ -132,6 +133,17 @@ internal class CallableMetadataGenerator(
         return true
     }
 
+    private fun IrBlockBodyBuilder.emitGetterAnnotations(
+        parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
+    ) {
+        if (property?.getter != target || target.annotations.isEmpty()) return
+        val annotations = members.annotations(this, parent, target)
+        +irCall(symbols.metadataMethod("getterAnnotations")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = annotations ?: irNull()
+        }
+    }
+
     private fun IrBlockBodyBuilder.register(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
         reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments,
@@ -144,7 +156,7 @@ internal class CallableMetadataGenerator(
                 arguments[3] = irInt(flags)
             }
         } else {
-            val annotations = members.annotations(this, parent, property ?: target)
+            val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
             val invoke = invokers.generate(this, parent, target, defaults)
             +irCall(if (target.isSuspend) symbols.metadataMethod("addSuspend") else add).apply {
                 arguments[0] = irGet(sink)
