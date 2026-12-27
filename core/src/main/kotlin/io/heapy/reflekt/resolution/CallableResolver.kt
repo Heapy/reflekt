@@ -49,8 +49,12 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
 private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
     val details = declarations(ref) ?: return null
     val functions = if (setter) details.setters else details.functions
-    if (receiver === CallableReference.NO_RECEIVER) functions[ref]?.let { fn ->
-        return details.grantFor(fn, ref)?.let { CheckedFunction(fn, it) } ?: fn
+    if (receiver === CallableReference.NO_RECEIVER) {
+        val fn = functions[ref]
+        if (fn != null) {
+            val grant = details.grantFor(fn, ref) ?: return fn
+            return CheckedFunction(fn, grant)
+        }
     }
     val contexts = ref.boundContexts()
     if (contexts == null && receiver === CallableReference.NO_RECEIVER) return null
@@ -69,8 +73,8 @@ public fun callableFallback(reference: KCallable<*>): PlatformFallback =
 
 private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
     val target = (reference as? KProperty.Accessor<*>)?.property ?: reference
-    val owner = (declarationReference(target) as? CallableReference)?.owner as? ClassBasedDeclarationContainer
-    return owner?.let { Registry.of(it.jClass).fallback }
+    val owner = (declarationReference(target) as? CallableReference)?.owner as? ClassBasedDeclarationContainer ?: return null
+    return Registry.of(owner.jClass).fallback
 }
 
 private fun Lookup.declarations(ref: CallableReference): ClassMetadata? {
@@ -91,7 +95,7 @@ private fun ClassMetadata.grantFor(fn: GeneratedFunction, ref: CallableReference
 /** Reuse the bound slots. Only an unindexed parent needs Full's own named argument keys. */
 public fun callInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any? {
     // Only the compiler's unbound parent reference may forward an already checked default call.
-    val parent = reference.lookup()?.let(::declarationOf)
+    val parent = declarationOf(reference.lookup())
     // The existing argument array already ends with the original continuation.
     if (parent != null) return parent.dispatch(args, null)
     val full = callableFallback(reference)

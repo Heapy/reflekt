@@ -65,7 +65,11 @@ internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
 internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
     0 -> emptyMap()
     1 -> entries.first().let { Collections.singletonMap(it.key, transform(it.value)) }
-    else -> Collections.unmodifiableMap(mapValues { transform(it.value) })
+    else -> {
+        val copy = LinkedHashMap<K, R>(size, 1f)
+        for (entry in entries) copy[entry.key] = transform(entry.value)
+        Collections.unmodifiableMap(copy)
+    }
 }
 
 internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
@@ -109,8 +113,12 @@ internal fun KType.asNullable(): KType? {
     return reproject(classifier ?: return null, arguments, true)
 }
 
-internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
-    arguments.map { substitute(it, bindings) ?: return null }
+internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? {
+    val source = arguments
+    val result = ArrayList<KTypeProjection>(source.size)
+    for (projection in source) result.add(substitute(projection, bindings) ?: return null)
+    return result
+}
 
 private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
     val type = projection.type ?: return projection

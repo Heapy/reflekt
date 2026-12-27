@@ -51,18 +51,20 @@ private fun TypeEntry.create(): Any? {
     throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
 }
 
-private fun ClassMetadata.fact(operation: ClassOperation): Any? = when {
-    operation == ClassOperation.COMPANION_OBJECT -> if (completeness.companion) companionObject else Unavailable
-    operation == ClassOperation.ANNOTATIONS -> annotations ?: Unavailable
-    operation == ClassOperation.SUPERCLASSES -> superclasses ?: Unavailable
-    operation == ClassOperation.ALL_SUPERCLASSES -> allSuperclasses ?: Unavailable
-    operation == ClassOperation.SUPERTYPES -> supertypes ?: Unavailable
-    operation == ClassOperation.ALL_SUPERTYPES -> allSupertypes ?: Unavailable
-    operation == ClassOperation.STAR_PROJECTED_TYPE -> starProjectedType ?: Unavailable
-    operation == ClassOperation.TYPE_PARAMETERS -> typeParameters ?: Unavailable
-    operation == ClassOperation.NESTED_CLASSES -> nestedClasses ?: Unavailable
-    operation == ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses ?: Unavailable
-    else -> error("No resolver for $operation")
+private fun ClassMetadata.fact(operation: ClassOperation): Any? {
+    if (operation == ClassOperation.COMPANION_OBJECT) return if (completeness.companion) companionObject else Unavailable
+    return when {
+        operation == ClassOperation.ANNOTATIONS -> annotations
+        operation == ClassOperation.SUPERCLASSES -> superclasses
+        operation == ClassOperation.ALL_SUPERCLASSES -> allSuperclasses
+        operation == ClassOperation.SUPERTYPES -> supertypes
+        operation == ClassOperation.ALL_SUPERTYPES -> allSupertypes
+        operation == ClassOperation.STAR_PROJECTED_TYPE -> starProjectedType
+        operation == ClassOperation.TYPE_PARAMETERS -> typeParameters
+        operation == ClassOperation.NESTED_CLASSES -> nestedClasses
+        operation == ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses
+        else -> error("No resolver for $operation")
+    } ?: Unavailable
 }
 
 /** Only unambiguous public declarations can bypass enumeration without a new access grant. */

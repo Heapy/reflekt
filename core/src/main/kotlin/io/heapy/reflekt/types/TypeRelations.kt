@@ -34,11 +34,9 @@ private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
 private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting): Boolean? {
     var result: Boolean? = false
     for (bound in bounds) {
-        when (subtype(bound, expected, visiting)) {
-            true -> return true
-            null -> result = null
-            false -> Unit
-        }
+        val match = subtype(bound, expected, visiting)
+        if (match == true) return true
+        if (match == null) result = null
     }
     return result
 }
@@ -139,11 +137,9 @@ private fun inheritedMatch(
         if (parent.classifier != target) continue
         found = true
         val actual = parent.projectArguments(bindings)
-        when (actual?.let { projectionsMatch(target, it, expected, writable, visiting, null) }) {
-            true -> return true
-            null -> result = null
-            false -> Unit
-        }
+        val match = if (actual == null) null else projectionsMatch(target, actual, expected, writable, visiting, null)
+        if (match == true) return true
+        if (match == null) result = null
     }
     return if (found) result else null
 }
