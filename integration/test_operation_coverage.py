@@ -71,7 +71,8 @@ class CoverageTest(unittest.TestCase):
                 diagnostic_check(REGISTRY[UNKNOWN], *args)
 
     def test_trace_does_not_confuse_a_different_overload_on_the_same_line(self):
-        log = ("i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=1 fallback=0 unsupported=0 \n"
+        log = ("i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=1 fallback=0 unsupported=0 "
+               "supportedCoverage=100.0%\n"
                f"i: file:///src/Fixture.kt:4:22 Reflekt decision 1 {CONTEXT} Indexed risk=true\n"
                "i: file:///src/Fixture.kt:4:22 Reflekt REPORT: contextParameters (indexed operation may require JVM fallback)\n")
         verify_report(log, {"Fixture.kt": {4: CONTEXT}}, {CONTEXT: REGISTRY[CONTEXT]})
