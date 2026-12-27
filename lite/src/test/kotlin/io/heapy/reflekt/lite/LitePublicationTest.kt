@@ -12,6 +12,8 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.reflect.KFunction0
+import kotlin.reflect.KFunction1
 import kotlin.reflect.KProperty1
 import kotlin.reflect.typeOf
 import kotlin.test.*
@@ -23,6 +25,10 @@ class LitePublicationTest {
         companion object { val secret = Members::hidden }
     }
     private class Constructed
+    private class Mixed(val value: Int) {
+        private constructor() : this(42)
+        companion object { val hidden: KFunction0<Mixed> = ::Mixed }
+    }
     private class Named
     class Item(private val read: () -> String?) {
         var calls = 0
@@ -88,6 +94,17 @@ class LitePublicationTest {
             sink.addType(Constructed::class, "", "", null, 0, {
                 constructors.pause()
                 it.add(::Constructed, typeOf<() -> Constructed>(), FUNCTION_CONSTRUCTOR, emptyList()) { Constructed() }
+                it.complete(COMPLETE_CONSTRUCTORS)
+            }) {}
+            sink.addType(Mixed::class, "", "", null, 0, {
+                val visible: KFunction1<Int, Mixed> = ::Mixed
+                it.add(visible, typeOf<(Int) -> Mixed>(), FUNCTION_CONSTRUCTOR or FUNCTION_PUBLIC, emptyList()) { args ->
+                    Mixed(args[0] as Int)
+                }
+                it.plainParameter("value", PARAMETER_VALUE)
+                it.add(Mixed.hidden, typeOf<() -> Mixed>(), FUNCTION_CONSTRUCTOR or FUNCTION_PRIVATE, emptyList()) {
+                    Mixed.hidden()
+                }
                 it.complete(COMPLETE_CONSTRUCTORS)
             }) {}
             sink.addType(Named::class, "", "", null, 0, null) {
@@ -177,6 +194,27 @@ class LitePublicationTest {
 
     @Test fun constructorsPublishOneIdentity() {
         constructors.verify { liteClass(Constructed::class.java).constructors.single() }
+        val type = liteClass(Constructed::class.java)
+        assertSame(type.constructors, type.constructors)
+    }
+
+    @Test fun mixedConstructorsReuseOnlyPublicHandles() {
+        val type = liteClass(Mixed::class.java)
+        val first = type.constructors
+        val granted = first.single { it.parameters.isEmpty() }
+        val visible = first.single { it.parameters.isNotEmpty() }
+        assertFailsWith<IllegalAccessException> { granted.call() }
+        setLiteAccessible(granted, true)
+        assertEquals(42, granted.call().value)
+        val second = type.constructors
+        assertSame(visible, second.single { it.parameters.isNotEmpty() })
+        assertEquals(7, visible.call(7).value)
+        val isolated = second.single { it.parameters.isEmpty() }
+        assertFalse(liteAccessible(isolated))
+        assertFailsWith<IllegalAccessException> { isolated.call() }
+        assertTrue(liteAccessible(granted))
+        setLiteAccessible(granted, false)
+        assertFailsWith<IllegalAccessException> { granted.call() }
     }
 
     @Test fun nameLookupPublishesOneIdentity() {

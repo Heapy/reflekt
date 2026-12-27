@@ -56,7 +56,17 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
         val ctor = indexedClassValue(source, ClassOperation.PRIMARY_CONSTRUCTOR) as KFunction<T>? ?: return null
         return FunctionAdapter(ctor)
     }
-    override val constructors: Collection<LiteFunction<T>> get() = sharedConstructors?.read() ?: native.constructors
+    @Volatile private var publicConstructors: Collection<LiteFunction<T>>? = null
+    override val constructors: Collection<LiteFunction<T>> get() = publicConstructors ?: loadConstructors()
+
+    private fun loadConstructors(): Collection<LiteFunction<T>> {
+        val adapters = sharedConstructors
+        val handles = adapters?.read() ?: return native.constructors
+        // Cache only the published winner, never a private handle created for this read.
+        if (adapters.complete) publicConstructors = handles
+        return handles
+    }
+
     override val members: Collection<LiteCallable<*>> get() = sharedMembers?.read() ?: native.members
 }
 
@@ -77,16 +87,17 @@ private fun adapt(ref: KCallable<*>): LiteCallable<*>? = when (ref) {
 
 // The core selection has stable ordering. Never publish a per-read grant in a shared adapter.
 private class PublicAdapters<T : Any>(
-    private val originals: () -> Collection<KCallable<*>>,
+    originals: () -> Collection<KCallable<*>>,
     private val adapter: (KCallable<*>) -> T?,
 ) {
     private val handles = buildList {
         for (ref in originals()) add(if (hasAccessGrant(ref)) null else adapter(ref))
     }
-    private val complete = null !in handles
+    private val reload = if (null in handles) originals else null
+    val complete get() = reload == null
 
     fun read(): List<T>? {
-        if (complete) return handles as List<T>
+        val originals = reload ?: return handles as List<T>
         return buildList(handles.size) {
             for (ref in originals()) add(handles[size] ?: adapter(ref) ?: return null)
         }
