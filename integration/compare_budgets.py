@@ -143,7 +143,13 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                         data["artifacts"][engine].get("classpath"), data["warm"][engine][name]["bytes"])
                 cases[name] = (fork_means(entry["primaryMetric"], settings),
                                fork_means(entry["secondaryMetrics"]["gc.alloc.rate.norm"], settings))
-            cold = [sample["firstUseMs"] for sample in data["cold"][engine]]
+            launches = data["cold"][engine]
+            cold = [sample["firstUseMs"] for sample in launches]
+            if selection == "startup":
+                wall = [sample.get("wallMs") for sample in launches]
+                if any(type(w) not in (int, float) or not isfinite(w) or w < start for w, start in zip(wall, cold)):
+                    raise ValueError(f"Invalid fresh JVM wall time in {suite}.{engine}")
+                result.setdefault("startupWall", {})[suite, engine] = wall
             if (set(cases) != methods or len(cold) != len(expected["cold"])
                     or any(not isfinite(value) or value <= 0 for value in cold)):
                 raise ValueError(f"Incomplete {suite} results for {engine}")
@@ -362,12 +368,21 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
         rows.append(row)
 
     for suite in (SELECTIONS[selection] if selection else ("api", "dispatch")):
+        if selection == "startup":
+            for engine in API:
+                for key, times in (("process", [run["startupWall"][suite, engine] for run in (before, after)]),
+                                   ("first use", [run[suite][engine][1] for run in (before, after)])):
+                    if key == "first use" and engine in ENGINES:
+                        continue
+                    rows.append(dict(metric=f"{suite} · {engine} {key}", unit="ms",
+                                     before=median(times[0]), after=median(times[1]), budget="monitor",
+                                     interval=None, verdict="unmeasured"))
         for engine in ENGINES:
             (base, a), (head, b) = [item[suite][engine] for item in (before, after)]
             reference = "lite" if engine == "reflektLite" else "full"
             (ref_base, x), (ref_head, y) = [item[suite][reference] for item in (before, after)]
             label = f"{suite} · {engine}"
-            if not selection:
+            if not selection or selection == "startup":
                 timing(f"{label} first use", a, b, [(f"{suite} · {reference} first use", x, y)], cold=True)
             for name in sorted(base.keys() - {"direct"}):
                 (a, a_alloc), (b, b_alloc) = base[name], head[name]
@@ -401,7 +416,10 @@ def summary(rows, outcome, *, verified_classpath=False):
              f"Compared `{outcome['before'][:9]}` with `{outcome['after'][:9]}` on one runner "
              f"using the {outcome['profile']} profile.", "",
              f"**{outcome['scope']}** · {outcome['checked']} budget checks, {counts}.", ""]
-    if focused:
+    if outcome["scope"] == "startup":
+        lines += ["Fresh JVM for each first use. The process measurement also includes launch and exit. "
+                  "Filesystem caches remain warm. Original Full and Lite are controls.", ""]
+    elif focused:
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]
     for row in outcome["blockers"]:

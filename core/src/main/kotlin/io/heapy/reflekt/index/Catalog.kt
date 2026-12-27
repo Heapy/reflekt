@@ -4,6 +4,7 @@ import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.metadata.immutableCopy
+import io.heapy.reflekt.metadata.qualifiedIndexName
 import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
 import io.heapy.reflekt.model.ClassModifiers
@@ -64,7 +65,7 @@ internal class Entries {
             var position = 0
             while (next != null) {
                 val type = next.type
-                val name = type.qualifiedName
+                val name = type.qualifiedIndexName()
                 types[type] = next
                 if (name != null) names[name] = type
                 next = pending?.getOrNull(position++)
@@ -101,7 +102,7 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         single?.takeIf { it.type == type } ?: many?.types?.get(type)
 
     fun find(name: String): TypeEntry? {
-        val data = many ?: return single?.takeIf { it.type.qualifiedName == name }
+        val data = many ?: return single?.takeIf { it.type.qualifiedIndexName() == name }
         return data.names[name]?.let { data.types[it] }
     }
 

@@ -1,5 +1,6 @@
 package io.heapy.reflekt.index
 
+import io.heapy.reflekt.metadata.qualifiedIndexName
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
@@ -42,7 +43,7 @@ public class Lookup internal constructor(
 
     public fun entry(type: KClass<*>): TypeEntry? {
         if (!linked || catalog != null) return all.types[type]
-        val name = type.qualifiedName ?: return null
+        val name = type.qualifiedIndexName() ?: return null
         return resolve(name, type)
     }
 

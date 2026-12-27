@@ -22,6 +22,7 @@ SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
+    "startup": dict.fromkeys(("api", "dispatch"), ()),
     "lookup": dict.fromkeys(("api", "dispatch"), ("findAndInvoke",)),
     "defaults": dict.fromkeys(("api", "dispatch"), ("invokeDefault",)),
     "focus": dict.fromkeys(("api", "dispatch"), ("findAndInvoke", "invokeDefault", "read")),
@@ -48,6 +49,8 @@ def methods_for(suite, selection):
 
 def paired_settings(profile, selection):
     settings = PROFILES[profile]
+    if selection == "startup":
+        return (0, 0, 0, "0s", settings[-1])
     if profile == "standard" and selection in ("lookup", "defaults"):
         # Bimodal dispatch and scalar replacement need more independent JIT decisions.
         return (12, *settings[1:])
@@ -61,7 +64,7 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=Non
     choices = engines(suite)
     if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
-    if selection or suite in MATRICES:
+    if (selection and selection != "startup") or suite in MATRICES:
         starts = 0
     elif startup_protocol == 2 and profile == "standard":
         starts = 120
@@ -187,12 +190,13 @@ def main():
             collect(*arguments, suite, args.profile, audit, selection=args.selection)
     for key, root in roots.items():
         verify_inputs(info[key], root)
-    if args.suite or args.selection:
+    if args.suite or (args.selection and args.selection != "startup"):
         summarize_pair(args.output, args.profile, info, args.suite or args.selection)
     if args.selection:
         from compare_budgets import compare
+        details = "" if args.selection == "startup" else "\n" + (args.output / "summary.md").read_text()
         compare(args.output, info["before"]["revision"], info["after"]["revision"], args.profile,
-                selection=args.selection, details="\n" + (args.output / "summary.md").read_text())
+                selection=args.selection, details=details)
 
 
 def summarize_pair(output, profile, info, suite):
