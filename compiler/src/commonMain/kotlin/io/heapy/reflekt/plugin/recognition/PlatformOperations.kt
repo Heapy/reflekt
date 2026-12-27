@@ -5,6 +5,13 @@ import io.heapy.reflekt.plugin.recognition.Rule.Unsupported
 
 /** Known declarations for which the plugin keeps the platform implementation. */
 internal fun Registration.platformOperations() {
+    // Stdlib declarations are usable without Full. Its higher-priority extensions have different owners.
+    add(Signature(api, "", "typeOf", FUNCTION, "$api.KType", 1), Rule.Standard)
+    for (name in listOf("cast", "safeCast")) {
+        add(Signature(api, CLASS, name, FUNCTION, "*", 1, listOf(ANY)), Rule.Standard)
+    }
+    add(Signature(api, "$api.KType", "javaType", Form.GET, "$JVM.Type"), Rule.Standard)
+
     member("KAnnotatedElement", "annotations", LIST, Unsupported)
     member("KDeclarationContainer", "members", COLLECTION, Unsupported)
     member("KCallable", "companionExtensionClass", CLASS, Unsupported, since = KotlinVersion(2, 5))

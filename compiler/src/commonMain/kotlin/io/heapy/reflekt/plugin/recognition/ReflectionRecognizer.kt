@@ -27,7 +27,8 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
 
     private fun surface(fqName: String): Surface? = when {
         fqName.startsWith("kotlin.reflect.K") || fqName.startsWith("kotlin.reflect.full.") ||
-            fqName.startsWith("kotlin.reflect.jvm.") -> Surface.KOTLIN
+            fqName.startsWith("kotlin.reflect.jvm.") ||
+            fqName.startsWith("kotlin.reflect.") && fqName.substringBeforeLast('.') == Surface.KOTLIN.namespace -> Surface.KOTLIN
         fqName.startsWith("kotlinx.reflect.lite.") -> Surface.LITE
         fqName.startsWith("io.heapy.reflekt.Reflekt.") -> Surface.DSL
         fqName.startsWith("java.lang.reflect.") || fqName.startsWith("java.lang.Class.getDeclared") ||
@@ -42,7 +43,7 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
         OperationRegistry.match(signature)?.let { operation ->
             // Erased signatures cannot distinguish a more specific user extension such as
             // KFunction<String>.javaMethod. Verify the binary that owns the resolved symbol.
-            return operation.takeIf { target.belongsTo(surface) }
+            return operation.takeIf { target.belongsTo(surface, signature.container) }
         }
         if (surface == Surface.DSL) return null
         // Exception accessors live beside reflective APIs but only inspect the caught error.
@@ -55,8 +56,7 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
                 if (inherited != null && inherited.rule != Rule.Unsupported) return inherited
             }
             if (target.parentClassOrNull?.isEnumClass == true && signature.enumOperation(surface.namespace)) return null
-            if (signature.name in setOf("equals", "hashCode", "toString", "invoke") &&
-                signature.container.startsWith(surface.namespace + ".K")) return null
+            if (signature.isOrdinaryMethod(surface.namespace)) return null
         }
         return ReflectionOperation(surface, signature, Rule.Unsupported)
     }
@@ -74,12 +74,12 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
         }
     }
 
-    private fun IrSimpleFunction.belongsTo(surface: Surface): Boolean {
+    private fun IrSimpleFunction.belongsTo(surface: Surface, container: String): Boolean {
         if (parameters.firstOrNull()?.kind != IrParameterKind.ExtensionReceiver) return true
         val owner = containerSource ?: correspondingPropertySymbol?.owner?.containerSource
         val module = (owner as? JvmPackagePartSource)?.moduleName ?: return false
         return when (surface) {
-            Surface.KOTLIN -> module == "kotlin-reflection"
+            Surface.KOTLIN -> module == if (container == surface.namespace) "kotlin-stdlib" else "kotlin-reflection"
             Surface.LITE -> module == "kotlinx.reflect.lite"
             else -> false
         }

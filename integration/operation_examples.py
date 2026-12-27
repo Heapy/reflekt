@@ -28,6 +28,8 @@ def binding(key, platform):
     host = receiver.split(".")[-1]
     if api == "DSL":
         return dsl(name, generic, args)
+    if name == "typeOf":
+        return "Unit", "Unit", "kotlin.reflect.typeOf<Sample>().classifier == type", None
     if host.startswith("KProperty") or host.startswith("KMutableProperty"):
         return property_binding(host, name)
     mapping = {
@@ -183,12 +185,15 @@ private val top get() = file.kotlinPackage.members.single { it.name == "counter"
 """
     else:
         experimental = ", ExperimentalCompanionExtensions::class" if kotlin == "2.5.0" else ""
-        imports = f"""@file:OptIn(ExperimentalContextParameters::class, ExperimentalReflectionOnLambdas::class{experimental})
+        imports = f"""@file:OptIn(ExperimentalStdlibApi::class, ExperimentalContextParameters::class, ExperimentalReflectionOnLambdas::class{experimental})
 
 package specimen
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.reflect.jvm.*
+import kotlin.reflect.cast as stdlibCast
+import kotlin.reflect.safeCast as stdlibSafeCast
+import kotlin.reflect.javaType as stdlibJavaType
 
 private val type = Sample::class
 private val box = Box::class
@@ -213,6 +218,13 @@ def generate(api, registry, kotlin):
         lines.extend(["", f"private suspend fun {identity}(): Any? {{", "    val item = Sample()",
                       f"    val input: {typ} = {value}"])
         cases[len(lines) + 1] = key
+        _, container, _, _, name, *_ = key.split("|")
+        if container == "kotlin.reflect":
+            if name == "typeOf":
+                # A reified intrinsic takes no receiver. Guard its call with the same throwing precondition.
+                expr = "let { " + expr + " }"
+            else:
+                expr = "stdlib" + expr[0].upper() + expr[1:]
         access = f"observe(input, EPOCH).{expr}"
         if post is None:
             lines.append("    return " + access)

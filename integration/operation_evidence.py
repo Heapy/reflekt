@@ -142,6 +142,10 @@ def bytecode_check(spec, code, original):
                     "Reflection.getOrCreateKotlinClass" if name == "classOf" else
                     ".preferredConstructor" if path == "Index" else
                     ".constructorFor" if name == "constructor" else ".indexedClassValue")
+    elif api == "KOTLIN" and name == "typeOf":
+        if "Reflection.typeOf:" not in original or "Reflection.typeOf:" not in code:
+            raise ValueError(f"Missing reified type token for {spec['operation']}")
+        return
     elif target[0].islower():
         required = "." + inline.get(target, target)
     elif api == "KOTLIN" and path in ("Index", "Literal or index"):

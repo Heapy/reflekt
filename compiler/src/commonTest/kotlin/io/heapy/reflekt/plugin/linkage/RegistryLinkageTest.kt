@@ -11,6 +11,19 @@ class RegistryLinkageTest {
     private val parameter = type("kotlin/reflect/KParameter")
     private val array = type("kotlin/Array", any).apply { arguments.single().variance = KmVariance.OUT }
 
+    @Test fun newTopLevelOperationsInTheRootPackagesRequireARegistryDecision() {
+        for (api in listOf(Surface.KOTLIN, Surface.LITE)) {
+            val root = api.namespace
+            for (name in listOf("newOperation", "invoke", "toString")) {
+                val surface = ApiSurface()
+                surface.members(KmPackage().apply { functions += function(name, string) }, root)
+                val operation = Signature(root, "", name, Form.FUNCTION, STRING)
+                assertEquals(listOf(operation), surface.unregistered(emptySet()))
+                assertTrue(surface.unregistered(setOf(operation)).isEmpty())
+            }
+        }
+    }
+
     @Test fun anInheritedMemberDoesNotMaskANewOverload() {
         val surface = ApiSurface()
         val parent = "kotlin.reflect.KCallable"

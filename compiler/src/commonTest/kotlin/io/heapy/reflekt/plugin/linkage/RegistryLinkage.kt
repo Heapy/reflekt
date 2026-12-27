@@ -9,10 +9,9 @@ private val namespaces = listOf(Surface.KOTLIN.namespace, Surface.LITE.namespace
 
 private fun Signature.inScope(): Boolean {
     if (container == Surface.DSL.namespace) return true
-    if (name in setOf("equals", "hashCode", "toString", "invoke")) return false
     return namespaces.any { pkg ->
-        container == "$pkg.full" || container == "$pkg.jvm" ||
-            container.startsWith("$pkg.K") && receiver == container
+        container == pkg || container == "$pkg.full" || container == "$pkg.jvm" ||
+            container.startsWith("$pkg.K") && receiver == container && !isOrdinaryMethod(pkg)
     }
 }
 

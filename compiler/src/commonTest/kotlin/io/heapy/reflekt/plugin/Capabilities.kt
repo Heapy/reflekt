@@ -17,9 +17,11 @@ private fun String.shortType(): String = when (this) {
 private fun Signature.display(): String = buildString {
     if (suspending) append("suspend ")
     if (form == Form.SET) append("set ")
-    append(receiver.shortType()).append('.').append(name)
+    if (receiver.isNotEmpty()) append(receiver.shortType()).append('.')
+    append(name)
     if (typeParameters > 0) append((1..typeParameters).joinToString(", ", "&lt;", "&gt;") { if (it == 1) "T" else "F" })
     if (form != Form.GET) append(parameters.joinToString(", ", "(", ")") { it.shortType() })
+    if (container == Surface.KOTLIN.namespace) append(" · stdlib")
 }
 
 internal fun ReflectionOperation.path() = when (rule) {

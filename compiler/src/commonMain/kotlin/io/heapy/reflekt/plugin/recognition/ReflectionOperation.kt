@@ -24,6 +24,13 @@ internal data class Signature(
     val suspending: Boolean = false,
 )
 
+// Only K* dispatch methods have this exemption. A package extension may share the same name.
+internal fun Signature.isOrdinaryMethod(api: String): Boolean =
+    form == Form.FUNCTION && container.startsWith("$api.K") && when (name) {
+        "equals", "hashCode", "toString", "invoke" -> true
+        else -> false
+    }
+
 internal data class ReflectionOperation(
     val surface: Surface, val signature: Signature, val rule: Rule, val since: KotlinVersion? = null,
 )

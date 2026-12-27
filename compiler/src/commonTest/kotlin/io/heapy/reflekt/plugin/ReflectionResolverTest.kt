@@ -49,11 +49,21 @@ class ReflectionResolverTest {
 
     @Test fun hierarchyChecksUseTheInstalledClassesWithoutReflectionFallback() {
         for (name in listOf("cast", "safeCast", "isSubclassOf", "isSuperclassOf")) {
-            val operation = registry.single { it.surface == Surface.KOTLIN && it.signature.name == name }
+            val operation = registry.single { it.signature.container == "kotlin.reflect.full" && it.signature.name == name }
             val enabled = ReflectionResolver(true).resolve(operation, classReceiver = true)
             assertEquals(Resolution.Indexed(mayFallback = false), enabled.resolution)
             assertNull(enabled.resolution.risk)
             assertIs<Resolution.Fallback>(ReflectionResolver(false).resolve(operation, classReceiver = true).resolution)
+        }
+    }
+
+    @Test fun stdlibOperationsStayAvailableWithoutFullOrRewriting() {
+        val standard = registry.filter { it.signature.container == Surface.KOTLIN.namespace }
+        assertEquals(listOf("cast", "javaType", "safeCast", "typeOf"), standard.map { it.signature.name }.sorted())
+        for (rewriting in listOf(false, true)) for (operation in standard) {
+            val result = ReflectionResolver(rewriting).resolve(operation, classReceiver = false)
+            assertEquals(Resolution.Standard, result.resolution)
+            assertFalse(result.needsBridge)
         }
     }
 
