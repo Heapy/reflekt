@@ -1,8 +1,8 @@
 """Compare all risky REPORT decisions with their source diagnostics in both modes."""
+import argparse
 from collections import Counter
 from pathlib import Path
 import re
-import sys
 from urllib.parse import unquote
 
 from decision_trace import read_trace
@@ -16,7 +16,7 @@ def diagnostics(log, mode):
     rows = []
     for line in log.splitlines():
         # Gradle repeats the first error without its source position in the failure summary.
-        if not line.startswith(("e: ", "i: ", "w: ")) or not re.search(r"Reflekt (REPORT|STRICT):", line):
+        if not line.startswith("e: ") and not re.match(r"[iw]: .*Reflekt (REPORT|STRICT):", line):
             continue
         match = SOURCE.fullmatch(line)
         if not match or match[1] != severity or match[5] != mode:
@@ -33,6 +33,17 @@ def require_same(label, expected, actual):
         raise ValueError(f"{label} mismatch. Missing {missing.most_common(5)}, extra {extra.most_common(5)}")
 
 
+def verify_query(mode, log, requested):
+    source = "history/src/main/kotlin/Query.kt"
+    expected = Counter()
+    for location in requested:
+        op, line, column = location.rsplit(":", 2)
+        expected[source, int(line), int(column), op, "indexed operation may require JVM fallback"] += 1
+    actual = Counter(("/".join(path.split("/")[-5:]), line, column, op, reason)
+                     for path, line, column, op, reason in diagnostics(log, mode))
+    require_same(mode, expected, actual)
+
+
 def compare_modes(report, strict):
     risks = Counter((d.source, d.line, d.column, unquote(d.operation.split("|")[4])) for d in read_trace(report) if d.risk)
     rows = diagnostics(report, "REPORT")
@@ -43,6 +54,15 @@ def compare_modes(report, strict):
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1])
-    total = compare_modes((folder / "REPORT.log").read_text(), (folder / "STRICT.log").read_text())
-    print(f"Verified {total} source diagnostics across REPORT and STRICT")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--query", choices=["STRICT", "REPORT"])
+    parser.add_argument("--expect", nargs="+", metavar="OPERATION:LINE:COLUMN")
+    args = parser.parse_args()
+    if bool(args.query) != bool(args.expect):
+        parser.error("--query and --expect must be used together")
+    if args.query:
+        verify_query(args.query, args.path.read_text(), args.expect)
+    else:
+        total = compare_modes((args.path / "REPORT.log").read_text(), (args.path / "STRICT.log").read_text())
+        print(f"Verified {total} source diagnostics across REPORT and STRICT")

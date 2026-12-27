@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from mode_diagnostics import compare_modes
+from mode_diagnostics import compare_modes, verify_query
 
 
 KEY = "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|isFinal|0||kotlin.Boolean|false"
@@ -13,6 +13,25 @@ STRICT = REPORT.replace("i: ", "e: ").replace("REPORT", "STRICT")
 
 
 class ModeDiagnosticsTest(TestCase):
+    def test_history_requires_exact_operations_locations_and_reasons(self):
+        source = "file:///some path/history/src/main/kotlin/Query.kt"
+        row = STRICT.replace("file:///some path/src.kt", source).replace("isFinal", "members")
+        verify_query("STRICT", row, ["members:12:34"])
+        verify_query("REPORT", REPORT.replace("file:///some path/src.kt", source), ["isFinal:12:34"])
+        for bad in (row * 2, row + "e: fatal error", row.replace("Query.kt", "Other.kt"),
+                    row.replace("12:34", "12:35"), row.replace("members", "functions"),
+                    row.replace("require", "skip"), row.replace("STRICT", "REPORT")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify_query("STRICT", bad, ["members:12:34"])
+
+    def test_reflekt_messages_cannot_hide_other_compiler_errors(self):
+        for error in ("e: java.lang.IllegalStateException: internal compiler error",
+                      "e: file:///some path/src.kt:12:34 Unresolved reference",
+                      "e: file:///some path/src.kt:12:34 Backend Internal error: Exception during IR lowering"):
+            for report, strict in ((TRACE + REPORT, STRICT + error), (TRACE + REPORT + error, STRICT)):
+                with self.subTest(report=report, strict=strict), self.assertRaisesRegex(ValueError, "Unexpected"):
+                    compare_modes(report, strict)
+
     def test_compares_source_diagnostics_and_ignores_gradles_nested_failure_summary(self):
         self.assertEqual(1, compare_modes(TRACE + REPORT, STRICT + "     Reflekt STRICT: isFinal (indexed operation)"))
 

@@ -119,7 +119,8 @@ test "$(grep -Ec '^case mutable [a-z-]+ (true|false)$' "$folder/oracle.txt")" -e
 test "$(grep -c '^case bottom ' "$folder/oracle.txt")" -eq 4
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TargetFailuresKt,TypeShapesKt,TypeArityKt,SuspendAccessKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,GeneratedKt,TargetFailuresKt,TypeShapesKt,TypeArityKt,SuspendAccessKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
+if [[ "$version" = "2.5.0" ]]; then cat "$folder/capture.txt" >> "$folder/probe-bytecode.txt"; fi
 grep -q 'PropertyAdaptersKt.indexedDelegate:' "$folder/probe-bytecode.txt"
 for method in indexedGetter indexedSetter indexedContextParameters; do
     grep -Fq ".$method:" "$folder/probe-bytecode.txt"

@@ -75,6 +75,7 @@ strict_edit() {
     echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
     query 'Model::class.members.size'
     compile "$tag-base" :history:clean -Pmode=STRICT
+    grep -Fxq 'state 4' "$folder/$tag-base.txt"
     echo "package api; class Model(val n: Int) { $visibility inline fun <reified T> matches(x: Any) = x is T }" > "$src/Model.kt"
     local -a accepted=() extra
     for state in changed clean; do
@@ -85,7 +86,7 @@ strict_edit() {
             -Pmode=STRICT "${extra[@]}" :history:compileKotlin >"$folder/$tag-$state.log" 2>&1; then
             accepted+=("$state")
         else
-            grep -E 'Query.kt.*Reflekt STRICT: members .indexed operation' "$folder/$tag-$state.log"
+            python3 integration/mode_diagnostics.py "$folder/$tag-$state.log" --query STRICT --expect members:4:47
         fi
         if [[ $state == changed ]]; then assert_recompiled Model Query; fi
     done
@@ -189,13 +190,15 @@ KOTLIN
         echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
         query 'Model::class.members.size'
         compile report-before :history:clean -Pmode=REPORT -Pfull=true --info
+        grep -Fxq 'state 4' "$folder/report-before.txt"
         echo 'package api; class Model(val n: Int) { private inline fun <reified T> test(x: Any) = x is T }' > "$src/Model.kt"
         compile report-private -Pmode=REPORT -Pfull=true --info
+        grep -Fxq 'state 5' "$folder/report-private.txt"
         assert_recompiled Model Query
         check_edit report -Pmode=REPORT -Pfull=true --info
         diff -u "$folder/report-private.txt" "$folder/report-initial.txt"
         for phase in report-private report-initial report-edited; do
-            grep -E 'Query.kt.*Reflekt REPORT: members .indexed operation' "$folder/$phase.log"
+            python3 integration/mode_diagnostics.py "$folder/$phase.log" --query REPORT --expect members:4:47
         done
         ;;&
     private-excluded|all)
@@ -250,6 +253,7 @@ KOTLIN
         bytecode metadata-private
         compile metadata-private-clean :history:clean -Pfull=true
         bytecode metadata-private-clean
+        grep -Fxq 'state [after, [Entry]]' "$folder/metadata-private-clean.txt"
         diff -u "$folder/metadata-private-clean.txt" "$folder/metadata-private.txt"
         diff -u "$folder/metadata-private-clean.bytecode" "$folder/metadata-private.bytecode"
         ;;&
@@ -259,6 +263,7 @@ KOTLIN
         check_edit named-before
         grep -Fxq 'state value' "$folder/named-before-edited.txt"
         compile named-index :history:clean -Pfull=true
+        grep -Fxq 'state value' "$folder/named-index.txt"
         echo 'package api; class Excluded(val value: Int) { private fun value() = 0 }' > "$src/Model.kt"
         compile named-overload -Pfull=true
         assert_recompiled Model Query
@@ -344,9 +349,8 @@ KOTLIN
             else
                 [[ $mode == STRICT ]]
             fi
-            for operation in annotations companionObject companionObjectInstance; do
-                grep -Eq "Query.kt.*Reflekt $mode: $operation .indexed operation" "$log"
-            done
+            python3 integration/mode_diagnostics.py "$log" --query "$mode" --expect \
+                annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;
 esac
