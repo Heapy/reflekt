@@ -20,11 +20,21 @@ from mode_diagnostics import diagnostics
 
 FIXTURES = ROOT / "integration/compiler_oracles"
 FALLBACK = ROOT / "fallback/src/main"
+OUTER = ROOT / "integration/app/src/main/kotlin/OuterDefaults.kt"
 CATALOG = ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt"
 ADAPTER = FALLBACK / "kotlin/io/heapy/reflekt/fallback/FullFallback.kt"
 SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.PlatformFallback"
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "enums": ("Enums", None, "boundary.EnumsKt", "enum.operations|PUBLIC|1|OUT|0|true"),
+    "outer": ("OuterArguments", None, "boundary.OuterArgumentsKt",
+              "outer.defaults|true|Ar1|C?|[r2, B, BC?, D]|AAr1Cr3|[1, 2, 3]"),
+    "selectors": ("Selectors", None, "boundary.SelectorsKt", "selector.name|left|1|[left, right]|no match"),
+    "partitions": ("Parts", "PartitionCaller", "boundary.PartitionCallerKt",
+                   "index.parts|[First, Last]|97|4656|true"),
+    "related": ("Related", None, "boundary.RelatedKt",
+                "index.related|[written]|true|[Named, Nested]|Named|[code]|8|4"),
+    "masks": ("Masks", None, "boundary.MasksKt", "mask.inherited|31|47|55"),
     "classes": ("Library", "Consumer", "boundary.ConsumerKt", "binary.descendants|1|[boundary.Draft, boundary.Ready]"),
     "arguments": ("Functions", "FunctionCaller", "boundary.FunctionCallerKt", "binary.arguments|[join[parts], keep[value]]"),
     "diagnostics": ("Diagnostics", None, "kotlinx.reflect.lite.foreign.DiagnosticsKt", "diagnostic.values|15"),
@@ -37,7 +47,7 @@ PROFILES = {
     "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[hidden, visible]|visible|1"),
     "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
 }
-WARNINGS = {"hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"], "lite": []}
+WARNINGS = {"hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"], "lite": [], "related": ["call"]}
 PARTIAL = {"hidden", "inherited"}
 WIRE = ["%7C", "%25", "%2C", "été"]
 
@@ -77,6 +87,36 @@ def risks(log):
     return sorted(m[3] for m in messages)
 
 
+def enum_warnings(log):
+    rows = read_trace(log)
+    messages = diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else []
+    sites = set()
+    anchors = 0
+    source = (FIXTURES / "Enums.kt").read_text().splitlines()
+    for row in rows:
+        api, owner, _, _, name, *_ = row.operation.split("|")
+        if (row.file != "Enums.kt" or api != "KOTLIN" or not 1 <= row.line <= len(source)
+                or row.column < 1 or not source[row.line - 1][row.column - 1:].startswith(name)):
+            raise ValueError("Unexpected enum source or position")
+        if owner == "kotlin.reflect.KClass" and name == "isFinal" and not row.risk and row.route == "Constant":
+            anchors += 1
+            continue
+        if (owner not in {"kotlin.reflect.KVisibility", "kotlin.reflect.KVariance", "kotlin.reflect.KParameter.Kind"}
+                or name not in {"ordinal", "name", "entries", "values", "valueOf", "compareTo"}
+                or not row.risk or row.route != "Unsupported"):
+            raise ValueError("Unexpected enum decision")
+        sites.add((row.source, row.line, row.column, name, "unsupported operation requires JVM reflection"))
+    if anchors != 1 or len(rows) != len(sites) + 1 or Counter(messages) != Counter(sites):
+        raise ValueError("Enum diagnostic and decision sites disagree")
+    return sorted(f"{row}:{col} {name}" for _, row, col, name, _ in messages)
+
+
+def partition_source():
+    # Cross the 96 declarations per provider limit with all three declaration kinds.
+    header = "package boundary\nclass First\nclass Last\nval flag = true\n"
+    return header + "".join(f"fun entry{i}() = {i}\n" for i in range(97))
+
+
 def sample(log, expected):
     lines = [line for line in log.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")]
     if (len(lines) != 1 or lines[0].count("|") != expected.count("|")
@@ -109,7 +149,8 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False):
         args.append("-Xplugin=" + cp["encoder"])
         if plugin:
             args.append("-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization>io.heapy.reflekt")
-    sources = [CATALOG, src] if src.name == "Local.kt" else [src]
+    auxiliary = {"Local.kt": [CATALOG], "OuterArguments.kt": [OUTER]}
+    sources = [*auxiliary.get(src.name, []), src]
     return execute([*args, "-classpath", os.pathsep.join(map(str, paths)), *sources], log, 90)
 
 
@@ -165,7 +206,11 @@ def observe(cp, path, name, plugin, extra):
     sources = [source, "Lookup"] if name == "hidden" else [source]
     for i, unit in enumerate(sources):
         log = path / (unit + ".log")
-        status = compile_source(cp, FIXTURES / (unit + ".kt"), target, log, plugin,
+        src = FIXTURES / (unit + ".kt")
+        if unit == "Parts":
+            src = path / src.name
+            src.write_text(partition_source())
+        status = compile_source(cp, src, target, log, plugin,
                                 [target] if i else extra, name in ("hidden", "literals"))
         logs[unit] = log.read_text()
         if status:
@@ -202,6 +247,8 @@ def observe(cp, path, name, plugin, extra):
     if plugin:
         output = normalize(logs[sources[-1]])
         try:
+            if name == "enums":
+                values["REPORT.enums"] = enum_warnings(output)
             if name in WARNINGS:
                 values["REPORT.fallback"] = risks(output)
             if name == "diagnostics":
@@ -234,6 +281,8 @@ def baseline(name, oracle, control, coverage, count):
         raise ValueError(f"{name} control execution failed")
     if oracle.get("values") != expected or oracle.get("caller") != control.get("caller"):
         raise ValueError(f"{name} Full oracle or unmodified caller mismatch")
+    if name == "enums":
+        expected["REPORT.enums"] = []
     if name == "diagnostics":
         expected["REPORT.encodedNames"] = WIRE
     if name in WARNINGS:
@@ -360,9 +409,11 @@ def main():
         plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
         groups = requests(plan, args.cases, args.map_only)
         sources = [Path(__file__).resolve(), ROOT / "integration/compiler_observability.py",
-                   *FIXTURES.glob("*.kt"), ADAPTER, SERVICE]
+                   *FIXTURES.glob("*.kt"), ADAPTER, SERVICE, OUTER]
         save(out / "audit.json", dict(purpose="reachability-only" if args.map_only else "targeted-no-score",
                                       plan=digest(plan), groups=groups,
+                                      generated={"Parts.kt": sha256(partition_source().encode()).hexdigest()}
+                                      if "partitions" in groups else {},
                                       sources={str(p.relative_to(ROOT)): file_hash(p) for p in sorted(sources)}))
         keys = {slot for group in groups.values() for slot, owner in group.values()}
         selection = work / "selection.tsv"

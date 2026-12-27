@@ -13,6 +13,12 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 
 | Profile | Observable contract |
 | --- | --- |
+| enums | Visibility, variance and parameter-kind enums retain ordinary Kotlin behavior and issue zero reflection warnings alongside a real reflection call. |
+| outer | An inner constructor, method and deferred lambda share the correct enclosing instance. A colliding JVM getter tests synthetic accessor naming. |
+| selectors | A custom predicate visits both candidates and a predicate capturing a different receiver preserves the missing-member exception. |
+| partitions | A frozen caller discovers both class names and invokes 97 functions from one file with classes, a property and functions. |
+| related | Annotations, parents, nested types, a companion, properties and both constructor lookups resolve statically. Only dynamic invocation reports fallback. |
+| masks | An inherited suspend method handles defaults at both ends of a 32-argument mask and a dependent default after an explicit override. |
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |
 | literals | A class excluded from the index exposes its annotations, companion, nested classes and mutable property shape. |
@@ -23,6 +29,14 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |
 | inherited | An external parent without a provider must preserve the property list and warn about a possible fallback. |
 | diagnostics | Four unsupported functions use separators and Unicode. The opt-in decision keys must retain their canonical spelling. |
+
+The masks profile compares both omissions to ordinary Kotlin calls and checks an explicit 32-argument call against Full. With omitted arguments, kotlin-reflect 2.4.21 and 2.5.0 throw `KotlinReflectionInternalError`. To observe this separately, reuse the unmodified classes from a masks run. Set `out` to the audit directory and `inputs` to its classpath configuration.
+
+```sh
+version=2.5.0
+full=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["full"])' "$inputs" "$version")
+java -Xverify:all -cp "$out/$version/masks/oracle/classes:$full" boundary.MasksKt full-defaults
+```
 
 The lite and serialization profiles also require these optional fixture inputs.
 
@@ -48,7 +62,8 @@ Run the controls alone to plan which profile can exercise each instruction. `sui
 
 ```sh
 python3 integration/compiler_audit.py --jar "$jar" --out build/check-map --map-only \
-    suite classes arguments literals hidden inherited diagnostics portable lite serialization js
+    suite classes arguments literals hidden inherited diagnostics portable lite serialization js \
+    enums outer selectors partitions related masks
 ```
 
 `observability.tsv` keeps every applicable body instruction and the profiles reaching it on each K2 version. A paired candidate requires a shared profile. Empty rows and sites reached only through different profiles remain visible. `observability.json` counts target executions before and after routing on coverage. It excludes control runs and confirmation retries.

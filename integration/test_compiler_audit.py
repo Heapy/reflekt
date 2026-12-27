@@ -4,7 +4,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_audit import PROFILES, VERSIONS, WIRE, baseline, classify, load_adapters, requests, risks, sample, wire
+from compiler_audit import (
+    FIXTURES, PROFILES, VERSIONS, WIRE, baseline, classify, enum_warnings, load_adapters, partition_source,
+    requests, risks, sample, wire,
+)
 
 
 def record(value=PROFILES["classes"][-1], hits=None, caller="fixed", artifact="classes"):
@@ -100,6 +103,38 @@ class CompilerAuditTest(unittest.TestCase):
                     complete.replace("5:9 Reflekt REPORT", "5:8 Reflekt REPORT")):
             with self.assertRaises(ValueError):
                 risks(bad)
+
+    def test_enum_warnings_require_the_exact_call_and_unrelated_control(self):
+        def site(name):
+            lines = (FIXTURES / "Enums.kt").read_text().splitlines()
+            (row, column), = [(row, text.index(name) + 1) for row, text in enumerate(lines, 1) if name in text]
+            return f"Enums.kt:{row}:{column}"
+
+        summary = ("i: Reflekt compilation report: calls=2 constants=1 direct=0 standard=0 "
+                   "indexed=0 fallback=0 unsupported=1 supportedCoverage=50.0%")
+        anchor = (f"i: {site('isFinal')} Reflekt decision 1 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+                  "GET|isFinal|0||kotlin.Boolean|false Constant risk=false")
+        location = site("valueOf")
+        decision = (f"i: {location} Reflekt decision 2 KOTLIN|kotlin.reflect.KVariance||FUNCTION|"
+                    "valueOf|0|kotlin.String|kotlin.reflect.KVariance|false Unsupported risk=true")
+        message = f"i: {location} Reflekt REPORT: valueOf (unsupported operation requires JVM reflection)"
+        log = "\n".join((summary, anchor, decision, message))
+        self.assertEqual(enum_warnings(log), [location.removeprefix("Enums.kt:") + " valueOf"])
+        control = summary.replace("calls=2", "calls=1").replace("unsupported=1", "unsupported=0").replace("50.0", "100.0")
+        self.assertEqual(enum_warnings(control + "\n" + anchor), [])
+        for bad in (log.replace(message, ""), log + "\n" + message,
+                    log.replace("Unsupported", "Indexed"), log.replace("KVariance", "Foreign"),
+                    log.replace(location, site("ordinal")), log.replace("valueOf", "values"),
+                    log.replace("requires JVM reflection", "unrelated reason"),
+                    log.replace("Enums.kt", "Other.kt"), log.replace("risk=false", "risk=true")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                enum_warnings(bad)
+
+    def test_partition_inputs_have_exact_entries_and_both_other_declaration_kinds(self):
+        lines = partition_source().splitlines()
+        self.assertEqual(lines[:4], ["package boundary", "class First", "class Last", "val flag = true"])
+        self.assertEqual(lines[4:], [f"fun entry{i}() = {i}" for i in range(97)])
+        self.assertIn(f"|97|{sum(range(97))}|", PROFILES["partitions"][-1])
 
     def test_adapter_inputs_reject_wrong_plugin_version_and_full_leak(self):
         rows = {v: dict(lite=f"kotlinx.reflect.lite-1.2.0-RC.jar{os.pathsep}kotlin-metadata-jvm-{v}.jar",
