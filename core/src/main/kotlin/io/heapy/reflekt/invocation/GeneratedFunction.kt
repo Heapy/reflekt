@@ -33,7 +33,10 @@ internal class GeneratedFunction(
     internal fun invoke(args: Arguments): Any? = try {
         body(args)
     } catch (cause: Throwable) {
-        throw failure(args, cause)
+        if (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException) {
+            validateArguments(args)
+        }
+        throw invocationFailure(cause)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

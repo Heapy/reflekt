@@ -54,6 +54,11 @@ internal fun <P> GeneratedFunction.named(
         }
     }
     if (isSuspend) values[parameters.size] = continuation
+    return invokeNamed(values, firstDefault, guard)
+}
+
+// A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
+private fun GeneratedFunction.invokeNamed(values: Arguments, firstDefault: Int, guard: InvocationView?): Any? {
     val defaults = firstDefault < parameters.size
     if (guard != null) {
         validateReceiver(values, defaults)
@@ -83,13 +88,10 @@ private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolea
 }
 
 /** A bad argument and a target can throw the same exception. Check slots only on this cold path. */
-internal fun GeneratedFunction.failure(args: Arguments, failure: Throwable): Throwable {
-    if (failure is ClassCastException || failure is NullPointerException || failure is IllegalArgumentException) {
-        val defaults = parameters.indices.any { args[it] === omittedArgument && parameters[it].isOptional }
-        validateReceiver(args, defaults)
-        for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
-    }
-    return invocationFailure(failure)
+internal fun GeneratedFunction.validateArguments(args: Arguments) {
+    val defaults = parameters.indices.any { args[it] === omittedArgument && parameters[it].isOptional }
+    validateReceiver(args, defaults)
+    for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
 }
 
 private fun KParameter.erasedClass(): KClass<*>? {
