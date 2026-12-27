@@ -1,3 +1,4 @@
+import java.nio.file.Files
 import org.jetbrains.kotlin.compiler.plugin.devkit.BetaAndRc
 import org.jetbrains.kotlin.compiler.plugin.devkit.DevKitTarget
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
@@ -15,6 +16,13 @@ pluginDevKit {
     cliVersions(min = supportedKotlin.first(), max = supportedKotlin.last(), betaAndRc = BetaAndRc.NONE)
     componentRegistrar = "io.heapy.reflekt.plugin.Registrar"
     commandLineProcessor = "io.heapy.reflekt.plugin.Options"
+}
+
+// DevKit 0.2.3 writes a package-specific source but caches the entire output tree.
+tasks.named("generateEntryPointSource") {
+    doFirst {
+        outputs.files.asFileTree.matching { include("**/DevKitEntryPoint.kt") }.forEach { Files.delete(it.toPath()) }
+    }
 }
 
 kotlin {

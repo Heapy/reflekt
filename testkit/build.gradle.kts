@@ -23,6 +23,7 @@ tasks.test {
     systemProperty("gradleInstallation", requireNotNull(gradle.gradleHomeDir))
     systemProperty("fixtureRepository", file("../build/repo"))
     systemProperty("fixtures", file("fixtures"))
+    systemProperty("producerSources", file(".."))
     systemProperty("workspace", layout.buildDirectory.dir("consumers").get().asFile)
     testLogging { events("passed", "failed") }
 }
