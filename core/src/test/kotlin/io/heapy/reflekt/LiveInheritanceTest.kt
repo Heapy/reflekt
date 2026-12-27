@@ -1,0 +1,342 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.model.*
+import kotlin.jvm.internal.*
+import kotlin.reflect.*
+import kotlin.test.*
+
+private open class LiveParent<T>(var value: T) {
+    val label: String get() = "value=$value"
+    open fun echo(item: T): T = item
+    fun <U : T> select(other: U): U = other
+    fun pair(a: Int, b: Int) = a + b
+    fun own() = "own"
+}
+
+private interface LiveMarker
+private class LiveLeaf : LiveParent<String>("initial"), LiveMarker, java.io.Serializable {
+    var past = 0
+    fun gone() = "removed"
+}
+
+private annotation class LiveLabel(val text: String)
+
+class LiveInheritanceTest {
+    private val members = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+    private val declared = COMPLETE_DECLARED_FUNCTIONS or COMPLETE_DECLARED_PROPERTIES
+
+    private fun MetadataBuilder.receiver() = plainParameter(null, PARAMETER_INSTANCE)
+    private fun MetadataBuilder.signature(vararg types: KType): KType {
+        val owner = when (types.size) {
+            2 -> Function1::class
+            3 -> Function2::class
+            4 -> Function3::class
+            else -> error("unsupported arity")
+        }
+        return classType(owner, false, *types.map(KTypeProjection::invariant).toTypedArray())
+    }
+
+    private fun parent(mask: Int = members, populate: MetadataBuilder.(KType, KType) -> Unit = { _, _ -> }) =
+        buildMetadata {
+            declare(LiveParent::class, "T", KVariance.INVARIANT)
+            bounds(0, typeOf<Any?>())
+            val slot = parameterType(0, false)
+            val owner = classType(LiveParent::class, false, KTypeProjection.invariant(slot))
+            populate(owner, slot)
+            complete(mask)
+        }
+
+    private fun child(
+        parent: ClassMetadata?, flags: Int = CLASS_LINK_MEMBERS,
+        edges: List<KType> = listOf(typeOf<LiveParent<String>>()), configure: MetadataBuilder.() -> Unit = {},
+    ): ClassMetadata {
+        val builder = MetadataBuilder()
+        builder.supertypes(edges)
+        builder.complete(declared)
+        builder.configure()
+        return builder.buildFor(LiveLeaf::class, ClassModifiers(flags)) { if (it == LiveParent::class) parent else null }
+    }
+
+    private fun MetadataBuilder.stale() {
+        addPlain(LiveLeaf::gone, 0, typeOf<String>(), typeOf<LiveLeaf>(), null) { "old" }
+        receiver()
+        annotationType(LiveLabel::class, "obsolete")
+        addPlain(LiveLeaf::past, 0, typeOf<Int>(), typeOf<LiveLeaf>(), null) { -1 }
+        receiver()
+        annotationType(LiveLabel::class, "obsolete")
+        addPlain(LiveLeaf::past, FUNCTION_SETTER, typeOf<Unit>(), typeOf<LiveLeaf>(), typeOf<Int>()) { error("old") }
+        receiver()
+        plainParameter("value", PARAMETER_VALUE)
+    }
+
+    @Test fun pruningRemovesOnlyTheCategoriesWhoseParentsAreComplete() {
+        val combinations = listOf(0, COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, members)
+        for (mask in combinations) {
+            val result = child(parent(mask)) {
+                stale()
+                addPlain(LiveLeaf::own, FUNCTION_DECLARED, typeOf<String>(), typeOf<LiveLeaf>(), null) { "current" }
+                receiver()
+                addPlain(::LiveLeaf, FUNCTION_CONSTRUCTOR, typeOf<LiveLeaf>(), null, null) { LiveLeaf() }
+                addPlain(LiveLeaf::pair, FUNCTION_STATIC, typeOf<Int>(), typeOf<Int>(), typeOf<Int>()) { 3 }
+            }
+            val functions = mask and COMPLETE_FUNCTIONS == 0
+            val properties = mask and COMPLETE_PROPERTIES == 0
+            assertEquals(!functions, result.completeness.functions)
+            assertEquals(!properties, result.completeness.properties)
+            assertEquals(functions, LiveLeaf::gone in result.functions)
+            assertEquals(functions, LiveLeaf::gone in result.annotationTypes!!)
+            assertEquals(properties, LiveLeaf::past in result.functions)
+            assertEquals(properties, LiveLeaf::past in result.setters)
+            assertEquals(properties, LiveLeaf::past in result.annotationTypes)
+            assertTrue(result.functions.keys.containsAll(listOf(LiveLeaf::own, ::LiveLeaf, LiveLeaf::pair)))
+            assertEquals("current", result.functions.getValue(LiveLeaf::own).call(LiveLeaf()))
+        }
+    }
+
+    @Test fun linksAreConservativeWhenTheAncestryIsIncompleteOrUnexpected() {
+        val installed = parent()
+        for (bad in listOf(typeOf<LiveLeaf>(), typeOf<String>(), typeOf<Any>(), typeOf<LiveMarker>())) {
+            val result = child(installed, edges = listOf(bad)) { stale() }
+            assertFalse(result.completeness.members)
+            assertTrue(LiveLeaf::gone in result.functions)
+        }
+        val parentEdge = typeOf<LiveParent<String>>()
+        assertFalse(child(null).completeness.members)
+        val both = listOf(parentEdge, typeOf<LiveMarker>())
+        val missing = child(installed, edges = both)
+        assertFalse(missing.completeness.members)
+        assertTrue(missing.completeness.bits and UNINDEXED_INTERFACE != 0)
+        val skipped = child(installed, CLASS_MARKER_INTERFACES, both)
+        assertTrue(skipped.completeness.members)
+        assertTrue(skipped.completeness.bits and UNINDEXED_INTERFACE != 0)
+        val bootstrap = child(installed, CLASS_MARKER_INTERFACES, listOf(typeOf<java.io.Serializable>(), parentEdge))
+        assertTrue(bootstrap.completeness.members)
+        assertEquals(0, bootstrap.completeness.bits and UNINDEXED_INTERFACE)
+        val transitive = child(parent(members or UNINDEXED_INTERFACE))
+        assertTrue(transitive.completeness.bits and UNINDEXED_INTERFACE != 0)
+        val unbound = buildMetadata { typeParameters(emptyList()); complete(members) }
+        assertFalse(child(unbound).completeness.members)
+        val missingSlot = buildMetadata { complete(members) }
+        assertFalse(child(missingSlot).completeness.members)
+        val graph = MetadataBuilder()
+        graph.declare(LiveLeaf::class, "Removed", KVariance.INVARIANT)
+        assertFalse(child(installed, edges = listOf(graph.parameterType(0, false))).completeness.members)
+    }
+
+    @Test fun inheritedCallablesBindGenericReceiversAndPreserveInstalledBodies() {
+        val select: (LiveParent<String>, String) -> String = LiveParent<String>::select
+        val reference = select as KFunction<*>
+        val installed = parent { owner, slot ->
+            add(LiveParent<String>::echo, signature(owner, slot, slot), FUNCTION_DECLARED or FUNCTION_OPEN,
+                listOf(LiveLabel("call"))) { it[1] }
+            receiver()
+            parameter("item", PARAMETER_VALUE, listOf(LiveLabel("argument")))
+            annotationType(LiveLabel::class, "api.Mapped\napi.Checked")
+            declare(reference, "U", KVariance.OUT)
+            bounds(1, slot)
+            val methodSlot = parameterType(1, false)
+            add(reference, signature(owner, methodSlot, methodSlot), FUNCTION_DECLARED, emptyList()) { it[1] }
+            receiver()
+            plainParameter("other", PARAMETER_VALUE)
+            add(LiveParent<String>::pair, signature(owner, typeOf<Int>(), typeOf<Int>(), typeOf<Int>()),
+                FUNCTION_DECLARED, emptyList()) { (it[1] as Int) + (it[2] as Int) }
+            receiver()
+            plainParameter("a", PARAMETER_VALUE)
+            plainParameter("b", PARAMETER_VALUE)
+        }
+        val result = child(installed)
+        val echo = result.functions.getValue(LiveLeaf::echo)
+        assertEquals(LiveLeaf::class, echo.container)
+        assertFalse(echo.flags.isDeclared)
+        assertTrue(echo.isOpen)
+        assertEquals(typeOf<(LiveLeaf, String) -> String>(), echo.signature)
+        assertEquals(listOf(typeOf<LiveLeaf>(), typeOf<String>()), echo.parameters.map { it.type })
+        assertEquals(listOf(null, "item"), echo.parameters.map { it.name })
+        assertEquals(listOf(0, 1), echo.parameters.map { it.index })
+        assertEquals(listOf(LiveLabel("call")), echo.annotations)
+        assertEquals(listOf(LiveLabel("argument")), echo.parameters[1].annotations)
+        assertEquals(listOf("api.Mapped", "api.Checked"), result.annotationTypes!!.getValue(LiveLeaf::echo)[LiveLabel::class])
+        assertEquals("live", echo.call(LiveLeaf(), "live"))
+        assertEquals(7, result.functions.getValue(LiveLeaf::pair).call(LiveLeaf(), 3, 4))
+        assertTrue(result.functions.getValue(LiveLeaf::pair).typeParameters.isEmpty())
+        val fresh = result.functions.values.single { it.name == "select" }
+        val parameter = fresh.typeParameters.single()
+        assertNotSame(installed.functions.getValue(reference).typeParameters.single(), parameter)
+        assertEquals(KVariance.OUT, parameter.variance)
+        assertEquals("U", parameter.name)
+        assertEquals(listOf(typeOf<String>()), parameter.upperBounds)
+        assertSame(parameter, fresh.returnType.classifier)
+        assertEquals(fresh.returnType, fresh.parameters.last().type)
+        assertEquals("result", fresh.call(LiveLeaf(), "result"))
+        assertFails { (fresh.parameters as MutableList).clear() }
+    }
+
+    @Test fun linkedPropertiesForwardTheirGetterSetterAndDelegateToTheParent() {
+        val key = LiveParent<String>::value
+        val installed = parent { owner, slot ->
+            add(key, signature(owner, slot), FUNCTION_DECLARED, emptyList()) { key.get(it[0] as LiveLeaf) }
+            receiver()
+            getterAnnotations(listOf(LiveLabel("getter")))
+            annotationType(LiveLabel::class, "api.Field")
+            delegate { it[0] }
+            add(key, signature(owner, slot, typeOf<Unit>()), FUNCTION_SETTER, emptyList()) {
+                key.set(it[0] as LiveLeaf, it[1] as String)
+            }
+            receiver()
+            plainParameter("value", PARAMETER_VALUE)
+            addPlain(LiveParent<String>::label, FUNCTION_DECLARED, typeOf<String>(), owner, null) { (it[0] as LiveLeaf).label }
+            receiver()
+        }
+        val result = child(installed)
+        val row = LiveLeaf()
+        val getter = result.functions.getValue(LiveLeaf::value)
+        val setter = result.setters.getValue(LiveLeaf::value)
+        assertSame(getter.reference, setter.reference)
+        assertEquals(listOf(LiveLabel("getter")), getter.getterAnnotations)
+        assertSame(row, getter.delegate!!(arrayOf(row)))
+        assertEquals(listOf("api.Field"), result.annotationTypes!!.getValue(LiveLeaf::value)[LiveLabel::class])
+        assertEquals("initial", getter.call(row))
+        assertEquals(Unit, setter.call(row, "next"))
+        assertEquals("next", getter.call(row))
+        val property = getter.reference as MutablePropertyReference1Impl
+        assertEquals("next", property.get(row))
+        property.set(row, "third")
+        assertEquals("third", row.value)
+        val read = result.functions.getValue(LiveLeaf::label).reference as PropertyReference1Impl
+        assertEquals("value=third", read.get(row))
+        assertNotEquals(getter.parameters.first(), setter.parameters.first())
+    }
+
+    @Test fun projectedErasedSlotsKeepDifferentDirectAndDefaultChecks() {
+        val installed = parent { owner, slot ->
+            add(LiveParent<String>::echo, signature(owner, slot, slot), FUNCTION_DECLARED, emptyList()) { it[1] }
+            receiver()
+            erasedParameter("item", PARAMETER_VALUE, emptyList(), CharSequence::class, Any::class)
+        }
+        val call = child(installed).functions.getValue(LiveLeaf::echo)
+        val receiver = assertIs<ErasedParameter>(call.parameters[0])
+        val value = assertIs<ErasedParameter>(call.parameters[1])
+        assertEquals(LiveParent::class, receiver.direct)
+        assertEquals(LiveParent::class, receiver.defaults)
+        assertEquals(typeOf<String>(), value.type)
+        assertEquals(CharSequence::class, value.direct)
+        assertEquals(Any::class, value.defaults)
+    }
+
+    @Test fun extensionPropertiesRetainBothTheOwnerAndTheExtensionReceiver() {
+        val read = object : PropertyReference2Impl(LiveParent::class.java, "decorate", "decorate(I)I", 0) {
+            override fun get(owner: Any?, receiver: Any?) = (owner as LiveLeaf).past + receiver as Int
+        }
+        val variable = object : MutablePropertyReference2Impl(LiveParent::class.java, "score", "score(I)I", 0) {
+            override fun get(owner: Any?, receiver: Any?) = (owner as LiveLeaf).past * (receiver as Int)
+            override fun set(owner: Any?, receiver: Any?, value: Any?) {
+                (owner as LiveLeaf).past = (value as Int) / (receiver as Int)
+            }
+        }
+        val installed = parent { owner, _ ->
+            val number = typeOf<Int>()
+            for (ref in listOf<KCallable<*>>(read, variable)) {
+                add(ref, signature(owner, number, number), FUNCTION_EXTENSION, emptyList()) { args ->
+                    if (ref === read) read.get(args[0], args[1]) else variable.get(args[0], args[1])
+                }
+                receiver()
+                plainParameter(null, PARAMETER_EXTENSION)
+            }
+            add(variable, signature(owner, number, number, typeOf<Unit>()),
+                FUNCTION_EXTENSION or FUNCTION_SETTER, emptyList()) { variable.set(it[0], it[1], it[2]) }
+            receiver()
+            plainParameter(null, PARAMETER_EXTENSION)
+            plainParameter("value", PARAMETER_VALUE)
+        }
+        val table = child(installed)
+        val leaf = LiveLeaf()
+        val writer = table.setters.values.single()
+        val score = assertIs<MutablePropertyReference2Impl>(writer.reference)
+        val decorate = assertIs<PropertyReference2Impl>(table.functions.values.single { it.name == "decorate" }.reference)
+        assertEquals(LiveLeaf::class, score.owner)
+        assertEquals(LiveLeaf::class, decorate.owner)
+        assertTrue(writer.flags.isSetter && writer.flags.isExtension)
+        assertEquals(listOf(KParameter.Kind.INSTANCE, KParameter.Kind.EXTENSION_RECEIVER, KParameter.Kind.VALUE),
+            writer.parameters.map { it.kind })
+        score.set(leaf, 2, 14)
+        assertEquals(21, score.get(leaf, 3))
+        assertEquals(11, decorate.get(leaf, 4))
+        writer.call(leaf, 3, 12)
+        assertEquals(4, leaf.past)
+        assertEquals(8, table.functions.getValue(score).call(leaf, 2))
+        assertEquals(6, table.functions.getValue(decorate).call(leaf, 2))
+    }
+
+    @Test fun unprojectableTypeCannotEraseAnOlderUsableTable() {
+        val unknown = MetadataBuilder().apply {
+            declare(LiveLabel::class, "Foreign", KVariance.OUT)
+            bounds(0, typeOf<Any?>())
+        }.parameterType(0, false)
+        val installed = parent { owner, _ ->
+            add(LiveParent<String>::echo, signature(owner, unknown, unknown), FUNCTION_DECLARED, emptyList()) { it[1] }
+            receiver()
+            plainParameter("item", PARAMETER_VALUE)
+        }
+        val partial = child(installed) { stale() }
+        assertFalse(partial.completeness.members)
+        assertEquals("old", partial.functions.getValue(LiveLeaf::gone).call(LiveLeaf()))
+        assertFalse(partial.functions.containsKey(LiveLeaf::echo))
+    }
+
+    @Test fun projectedSourceKeysKeepAnUnchangedHandleAndDiscardStaleAnnotations() {
+        val installed = parent { owner, _ ->
+            addPlain(LiveParent<String>::own, FUNCTION_FINAL or FUNCTION_DECLARED, typeOf<String>(), owner, null) { "new" }
+            receiver()
+        }
+        val ref = LiveLeaf::own
+        val updated = child(installed) {
+            addPlain(ref, 0, typeOf<String>(), typeOf<LiveLeaf>(), null) { "old" }
+            receiver()
+            annotationType(LiveLabel::class, "old.Annotation")
+        }
+        val row = updated.functions.getValue(ref)
+        assertSame(ref, row.reference)
+        assertEquals("new", row.call(LiveLeaf()))
+        assertEquals(emptyMap(), updated.annotationTypes)
+        val shadowed = child(installed) {
+            addPlain(ref, FUNCTION_DECLARED, typeOf<String>(), typeOf<LiveLeaf>(), null) { "local" }
+            receiver()
+        }
+        assertEquals("local", shadowed.functions.getValue(ref).call(LiveLeaf()))
+    }
+
+    @Test fun missingSuperclassesRemainRequiredEvenWhenInterfacesAreMarkers() {
+        val table = child(null, flags = CLASS_LINK_MEMBERS or CLASS_MARKER_INTERFACES)
+        assertEquals(0, table.completeness.bits and UNINDEXED_INTERFACE)
+        assertFalse(table.completeness.members)
+    }
+
+    @Test fun anUnlinkedParentAndAMalformedEdgeNeverTriggerLookup() {
+        fun builder() = MetadataBuilder().apply { supertypes(listOf(typeOf<LiveParent<String>>())) }
+        val table = builder().buildFor(LiveLeaf::class, ClassModifiers(0)) { error("Unexpected lookup of $it") }
+        assertFalse(table.completeness.members)
+        for (edge in listOf(typeOf<LiveLeaf>(), typeOf<Any>())) {
+            val child = MetadataBuilder().apply {
+                complete(declared)
+                supertypes(listOf(edge))
+            }
+            val result = child.buildFor(LiveLeaf::class, ClassModifiers(CLASS_LINK_MEMBERS)) {
+                error("Unexpected lookup of $it")
+            }
+            assertFalse(result.completeness.members)
+        }
+    }
+
+    @Test fun aForeignCallableCannotBeReboundByGuessingItsOwner() {
+        val foreign = object : KFunction<String> by LiveParent<String>::own {}
+        val original = parent { owner, _ ->
+            addPlain(foreign, FUNCTION_PUBLIC or FUNCTION_DECLARED, typeOf<String>(), owner, null) { "new" }
+            receiver()
+        }
+        val result = child(original) { stale() }
+        assertFalse(result.completeness.members)
+        assertEquals("old", result.functions.getValue(LiveLeaf::gone).call(LiveLeaf()))
+    }
+}
