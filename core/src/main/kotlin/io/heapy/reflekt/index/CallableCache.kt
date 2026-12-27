@@ -4,21 +4,44 @@ import io.heapy.reflekt.invocation.GeneratedFunction
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.CallableReference
 
-/** Per-index hint for canonical unbound handles. Collisions evict a hint and never alter resolution. */
+/** Only canonical unbound handles already owned by this index may enter the table. */
 internal class CallableCache {
-    private val slots = AtomicReferenceArray<GeneratedFunction?>(256)
+    @Volatile private var slots = AtomicReferenceArray<GeneratedFunction?>(8)
+    private var size = 0
 
-    private fun slot(reference: CallableReference): Int =
-        System.identityHashCode(reference) and (slots.length() - 1)
+    operator fun get(reference: CallableReference): GeneratedFunction? = probe(slots, reference, null)
 
-    operator fun get(reference: CallableReference): GeneratedFunction? {
-        val candidate = slots[slot(reference)]
-        return candidate?.takeIf { it.reference === reference }
+    fun remember(reference: CallableReference, target: GeneratedFunction, receiver: Any?) {
+        if (reference === target.reference && receiver === CallableReference.NO_RECEIVER) {
+            add(target)
+        }
     }
 
-    fun remember(reference: CallableReference, target: GeneratedFunction) {
-        if (reference === target.reference && reference.boundReceiver === CallableReference.NO_RECEIVER) {
-            slots.lazySet(slot(reference), target)
+    // Entries never move in a published array. Readers may finish in the old array during growth.
+    @Synchronized private fun add(target: GeneratedFunction) {
+        val old = slots
+        if (probe(old, target.reference, target) != null) return
+        size++
+        if (size <= old.length() / 2) return
+        val next = AtomicReferenceArray<GeneratedFunction?>(old.length() * 2)
+        for (i in 0 until old.length()) old[i]?.let { probe(next, it.reference, it) }
+        slots = next
+    }
+
+    // A missing key returns null, optionally filling the first empty slot under the writer lock.
+    private fun probe(
+        table: AtomicReferenceArray<GeneratedFunction?>, key: Any, insert: GeneratedFunction?,
+    ): GeneratedFunction? {
+        val mask = table.length() - 1
+        var position = System.identityHashCode(key) and mask
+        while (true) {
+            val value = table[position]
+            if (value == null) {
+                if (insert != null) table.lazySet(position, insert)
+                return null
+            }
+            if (value.reference === key) return value
+            position = (position + 1) and mask
         }
     }
 }

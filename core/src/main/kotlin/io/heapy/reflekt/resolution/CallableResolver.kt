@@ -32,7 +32,7 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     val cacheable = receiver === CallableReference.NO_RECEIVER && !setter && ref !is SharedFunction
     if (cacheable) calls[ref]?.let { return it }
     val target = resolveDeclaration(ref, setter, receiver)
-    if (cacheable && target is GeneratedFunction) calls.remember(ref, target)
+    if (cacheable && target is GeneratedFunction) calls.remember(ref, target, receiver)
     return target
 }
 
