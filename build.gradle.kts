@@ -35,6 +35,8 @@ subprojects {
         }
     }
     apply(plugin = "maven-publish")
+    // Removing the final service can leave empty directories in both resources and their source tree.
+    tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach { includeEmptyDirs = false }
     extensions.configure<PublishingExtension> {
         repositories.maven {
             name = "fixture"

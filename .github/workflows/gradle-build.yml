@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         kotlin: ["2.4.21", "2.5.0"]
-        suite: [consumer, stress, testkit, operations]
+        suite: [consumer, stress, testkit, operations, archives]
     env:
       COMPILER: ${{ matrix.kotlin }}
     steps:
@@ -75,6 +75,9 @@ jobs:
       - name: Launch independent published adapters in a clean Gradle home
         if: matrix.suite == 'testkit'
         run: ./gradlew -p testkit test -Pcompiler="$COMPILER"
+      - name: Check archive equality after removing and restoring the last provider
+        if: matrix.suite == 'archives'
+        run: python3 -m integration.release.spi --kotlin "$COMPILER"
       - name: Exercise large JVM classes and incremental provider removal
         if: matrix.suite == 'stress'
         run: python3 integration/stress.py "$COMPILER"
@@ -104,6 +107,10 @@ jobs:
             build/*-${{ matrix.kotlin }}/*.log
             build/*-${{ matrix.kotlin }}/*.txt
             build/*-failures/
+            build/spi-${{ matrix.kotlin }}-*/*.log
+            build/spi-${{ matrix.kotlin }}-*/last-provider-*/*.log
+            build/spi-${{ matrix.kotlin }}-*/last-provider-*/*.txt
+            build/spi-${{ matrix.kotlin }}-*/last-provider-*/*.jar
             build/*-${{ matrix.kotlin }}/build/reports/kotlin-build/
             integration/mixed/build/reports/kotlin-build/
             testkit/build/reports/tests/

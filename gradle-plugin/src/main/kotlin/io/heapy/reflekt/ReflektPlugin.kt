@@ -151,7 +151,7 @@ public abstract class IndexTask : DefaultTask() {
     @get:OutputDirectory public abstract val output: DirectoryProperty
 
     @get:InputFiles
-    @get:SkipWhenEmpty
+    @get:IgnoreEmptyDirectories
     @get:PathSensitive(PathSensitivity.RELATIVE)
     public val providers: FileTree
         get() = classes.asFileTree.matching { it.include("**/ReflektIndex_????????????????????????.class") }
@@ -163,6 +163,10 @@ public abstract class IndexTask : DefaultTask() {
             .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
         val staging = temporaryDir.resolve("linked")
         files.delete { it.delete(staging) }
+        if (sources.isEmpty()) {
+            files.delete { it.delete(output) }
+            return
+        }
         val names = linkDirectories(sources, staging)
         val file = staging.resolve(IndexFormat.SERVICE)
         file.parentFile.mkdirs()
