@@ -3,7 +3,6 @@ package testkit
 import java.io.File
 import java.nio.file.Files
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import kotlin.test.assertEquals
 
@@ -19,7 +18,10 @@ internal class Consumer(private val fixture: String) {
 
     fun checkout(name: String): File = root.resolve(name).apply {
         source.resolve(fixture).copyRecursively(this)
-        for (file in listOf("gradle.properties", "settings.gradle")) source.resolve(file).copyTo(resolve(file))
+        for (file in listOf("gradle.properties", "settings.gradle")) {
+            source.resolve(file).copyTo(resolve(file))
+            if (resolve("library").isDirectory) source.resolve(file).copyTo(resolve("library/$file"))
+        }
     }
 
     private val ready = mutableSetOf<String>()
@@ -30,38 +32,23 @@ internal class Consumer(private val fixture: String) {
         val project = root.resolve("toolchain-$version")
         source.resolve("toolchain").copyRecursively(project)
         source.resolve("gradle.properties").copyTo(project.resolve("gradle.properties"))
-        resolveKotlinPlugins(version, { attempt ->
-            println("Kotlin $version plugin download failed on attempt $attempt")
-            Thread.sleep(attempt * 2000L)
-        }) { attempt ->
-            val refresh = if (attempt > 1) arrayOf("--refresh-dependencies") else emptyArray()
-            build("toolchain-$version-$attempt", project, "-Pcompiler=$version", "--info", *refresh, "help")
-        }
+        preparePlugins(home, project, version)
         ready += version
     }
 
     fun run(label: String, vararg args: String, dir: File = project, version: String = compiler): BuildResult {
         check(repo.isDirectory) { "Run ./gradlew publishAllPublicationsToFixtureRepository first" }
-        if ("--offline" !in args) prepare(version)
+        if ("--offline" !in args) {
+            prepare(version)
+            args.singleOrNull { it.startsWith("-PlibraryCompiler=") }?.let { prepare(it.substringAfter('=')) }
+        }
         return build(label, dir, "-Pcompiler=$version", "-PreflektVersion=" + System.getProperty("reflektVersion"),
-            "-PfixtureRepository=$repo", *args)
+            "-PfixtureRepository=$repo", "-PfixtureCache=$root/cache", *args)
     }
 
     private fun build(label: String, dir: File, vararg args: String): BuildResult {
         val log = root.resolve("$label.log")
-        println("TestKit log: $log")
-        val env = System.getenv().toMutableMap().apply {
-            remove("GRADLE_RO_DEP_CACHE")
-            remove("GRADLE_OPTS")
-            put("GRADLE_USER_HOME", home.absolutePath)
-        }
-        val runner = GradleRunner.create()
-            .withGradleInstallation(File(System.getProperty("gradleInstallation")))
-            .withTestKitDir(home)
-            .withEnvironment(env)
-            .withProjectDir(dir)
-            .withArguments("--console=plain", "--stacktrace", *args)
-        return log.bufferedWriter().use { runner.forwardStdOutput(it).forwardStdError(it).build() }
+        return runInTestKit(home, dir, log, *args)
     }
 }
 
