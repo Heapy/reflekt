@@ -8,6 +8,7 @@ import tarfile
 from benchmark_inputs import ROOT
 
 SOURCES = {"api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
+           "cache": ("main", "full", "lite", "dispatch", "receivers"),
            "generic": ("main", "full", "lite", "calls", "callsFull", "callsLite"),
            "scale": ("main", "full")}
 PROBES = {"main/java/perf/AllocationProbe.java", "dispatch/java/perf/DispatchAllocationProbe.java"}

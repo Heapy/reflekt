@@ -14,15 +14,19 @@ from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, ru
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
 from export_benchmarks import OPERATIONS as BUDGETS
-from benchmark_matrix import ENGINES, arities
+from benchmark_matrix import ENGINES, RECEIVERS, arities
 
 SIDES = ("before", "after")
-CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls", "generic": "perf.CallableFeatures"}
-OPERATIONS = {**BUDGETS, "generic": ("generic",)}
+CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls",
+           "generic": "perf.CallableFeatures", "cache": "perf.Receivers"}
+MATRICES = {"generic": "calls", "cache": "receivers"}
+CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
+         for count in RECEIVERS for threads in (1, 4, 16)}
+OPERATIONS = {**BUDGETS, "generic": ("generic",), "cache": tuple(CASES)}
 
 
 def engines(suite):
-    return ENGINES if suite == "generic" else API
+    return ENGINES if suite in MATRICES else API
 
 
 def schedule(suite, profile):
@@ -30,7 +34,7 @@ def schedule(suite, profile):
     rng = random.Random(42)
     forks, _, _, _, starts = PROFILES[profile]
     choices = engines(suite)
-    if suite == "generic":
+    if suite in MATRICES:
         starts = 0
 
     def rounds(names, count):
@@ -50,6 +54,9 @@ def prepare(projects, folders, suite):
     if suite == "dispatch":
         for project in projects.values():
             endpoints(project)
+    if suite == "cache":
+        for project in projects.values():
+            endpoints(project, max(RECEIVERS), pair=True)
     if suite == "generic":
         for project in projects.values():
             arities(project)
@@ -59,19 +66,21 @@ def prepare(projects, folders, suite):
         folders[key].mkdir(parents=True, exist_ok=True)
         for engine in engines(suite):
             paths[key][engine], artifacts[key][engine] = prepare_api(
-                project, engine, dispatch=suite == "dispatch", output=folders[key],
-                matrix="calls" if suite == "generic" else None, allow_legacy=key == "before")
+                project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
+                matrix=MATRICES.get(suite), allow_legacy=key == "before")
     for engine in engines(suite):
         require_same({key: dependencies(work, data[engine]["jars"]) for key, data in artifacts.items()})
     return work, paths, artifacts
 
 
-def validate_entry(entry, benchmark, settings):
+def validate_entry(entry, benchmark, settings, *, threads=1, count=None):
     forks, warmups, iterations, duration, _ = settings
     duration = duration.replace("ms", " ms") if duration.endswith("ms") else duration.replace("s", " s")
-    expected = dict(benchmark=benchmark, jmhVersion="1.37", mode="avgt", forks=forks, threads=1, jvmArgs=JAVA[1:],
+    expected = dict(benchmark=benchmark, jmhVersion="1.37", mode="avgt", forks=forks, threads=threads, jvmArgs=JAVA[1:],
                     warmupIterations=warmups, measurementIterations=iterations, warmupBatchSize=1, measurementBatchSize=1,
                     warmupTime=duration, measurementTime=duration)
+    if count is not None:
+        expected["params"] = {"count": str(count)}
     if any(entry.get(k) != v for k, v in expected.items()):
         raise ValueError(f"Unexpected JMH settings in {benchmark}")
     for metric, unit in ((entry["primaryMetric"], "ns/op"), (entry["secondaryMetrics"]["gc.alloc.rate.norm"], "B/op")):
@@ -84,11 +93,11 @@ def validate_entry(entry, benchmark, settings):
 def aggregate(folder, engine, suite, name, profile):
     """Keep the original JMH files intact. Combine only raw samples and their arithmetic means."""
     settings = PROFILES[profile]
-    benchmark = f"{CLASSES[suite]}.{name}"
+    benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
     entries = []
     for i in range(settings[0]):
         entry, = json.loads((folder / "forks" / str(i) / f"{engine}-{name}.json").read_text())
-        validate_entry(entry, benchmark, (1, *settings[1:]))
+        validate_entry(entry, benchmark, (1, *settings[1:]), **CASES.get(name, {}))
         entries.append(entry)
     headers = [{k: v for k, v in entry.items() if k not in ("primaryMetric", "secondaryMetrics")} for entry in entries]
     if any(header != headers[0] for header in headers):
@@ -126,9 +135,10 @@ def collect(paths, folders, reports, suite, profile, audit):
                     else:
                         destination = folders[key] / "forks" / str(i)
                         destination.mkdir(parents=True, exist_ok=True)
-                        benchmark = f"{CLASSES[suite]}.{name}"
-                        entry, = run_jmh(cp, benchmark, destination / f"{engine}-{name}.json", settings)
-                        validate_entry(entry, benchmark, settings)
+                        benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
+                        case = CASES.get(name, {})
+                        entry, = run_jmh(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
+                        validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
         for engine in engines(suite):
             combined = {name: aggregate(folder, engine, suite, name, profile) for name in sorted(OPERATIONS[suite])}
@@ -145,7 +155,9 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
-    parser.add_argument("--generic", action="store_true", help="Pair generic metadata reads on both adapters")
+    group = parser.add_mutually_exclusive_group()
+    for suite in MATRICES:
+        group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
@@ -156,7 +168,7 @@ def main():
     audit = uuid4().hex
     with ExitStack() as stack:
         prepared = {}
-        for suite in (("generic",) if args.generic else ("api", "dispatch")):
+        for suite in ((args.suite,) if args.suite else ("api", "dispatch")):
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
             work, paths, artifacts = prepare(projects, folders, suite)
@@ -169,28 +181,33 @@ def main():
             collect(*arguments, suite, args.profile, audit)
     for key, root in roots.items():
         verify_inputs(info[key], root)
-    if args.generic:
-        summarize_generic(args.output, args.profile, info)
+    if args.suite:
+        summarize_pair(args.output, args.profile, info, args.suite)
 
 
-def summarize_generic(output, profile, info):
+def summarize_pair(output, profile, info, suite):
     from compare_budgets import margin
-    lines = ["# Paired generic metadata reads", "",
+    title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers"}[suite]
+    lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
-             "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", "",
-             "| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
-             "| --- | ---: | ---: | ---: | ---: | ---: |"]
-    for engine in engines("generic"):
-        before, after = [aggregate(output / side / "generic", engine, "generic", "generic", profile)
-                         for side in SIDES]
-        a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
-        x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
-        interval = "n/a"
-        if profile == "standard":
-            low, high = margin(a, b, 1, paired=True)
-            interval = f"[{low:.2f}, {high:.2f}]"
-        lines.append(f"| {engine} | {mean(a):.2f} | {mean(b):.2f} | {interval} | {x:.2f} | {y:.2f} |")
+             "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
+    for name in OPERATIONS[suite]:
+        case = CASES.get(name)
+        if case is not None:
+            lines.extend([f"## {case['count']} receivers, {case['threads']} threads", ""])
+        lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
+                      "| --- | ---: | ---: | ---: | ---: | ---: |"])
+        for engine in engines(suite):
+            before, after = [aggregate(output / side / suite, engine, suite, name, profile) for side in SIDES]
+            a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
+            x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
+            interval = "n/a"
+            if profile == "standard":
+                low, high = margin(a, b, 1, paired=True)
+                interval = f"[{low:.2f}, {high:.2f}]"
+            lines.append(f"| {engine} | {mean(a):.2f} | {mean(b):.2f} | {interval} | {x:.2f} | {y:.2f} |")
+        lines.append("")
     (output / "summary.md").write_text("\n".join(lines) + "\n")
 
 

@@ -9,8 +9,8 @@ on:
         default: standard
       scope:
         type: choice
-        description: Compare the original architecture, builds only, or generic reads since 7ac2e2f
-        options: [all, builds, generic]
+        description: Compare the original architecture, builds only, generic reads or the callable cache
+        options: [all, builds, generic, cache]
         default: all
 
 permissions:
@@ -23,7 +23,9 @@ jobs:
     env:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
-      BASELINE: ${{ inputs.scope == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
+      BASELINE: >-
+        ${{ inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||
+            inputs.scope == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -46,10 +48,10 @@ jobs:
           for revision in before after; do
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
-      - name: Pair generic reads with unchanged Full and Lite controls
-        if: inputs.scope == 'generic'
+      - name: Pair selected workloads with unchanged Full and Lite controls
+        if: inputs.scope == 'generic' || inputs.scope == 'cache'
         run: |
-          python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --generic
+          python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --"$SCOPE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Interleave fresh JVMs and single JMH forks per operation
         if: inputs.scope == 'all'
@@ -60,10 +62,10 @@ jobs:
           python3 -u after/integration/benchmark_allocations.py --baseline before --output results --profile "$PROFILE"
           cat results/allocations/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Interleave clean and incremental builds in dedicated daemons
-        if: inputs.scope != 'generic'
+        if: inputs.scope == 'all' || inputs.scope == 'builds'
         run: python3 -u after/integration/benchmark_pair.py --baseline before --output results --profile "$PROFILE"
       - name: Assess time, allocation and size budgets
-        if: inputs.scope != 'generic'
+        if: inputs.scope == 'all' || inputs.scope == 'builds'
         run: |
           flags=()
           if [[ "$SCOPE" == builds ]]; then flags+=(--builds-only); fi

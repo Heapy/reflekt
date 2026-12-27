@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmark import API, JAVA, PROFILES
-from benchmark_runtime_pair import collect, prepare, schedule, summarize_generic, validate_entry
+from benchmark_runtime_pair import collect, prepare, schedule, summarize_pair, validate_entry
 from benchmark_workload import dependencies, workload
 from compare_budgets import assess_controls, margin, read_run, report
 from export_benchmarks import OPERATIONS
@@ -50,6 +50,50 @@ class RuntimePairTest(unittest.TestCase):
                         for engine, name, first in current:
                             self.assertEqual({"before", "after"}, {first, previous[engine, name]})
 
+    def test_cache_pairs_cover_all_receiver_counts_and_threads_in_each_fork(self):
+        plan = schedule("cache", "standard")
+        self.assertEqual([], plan["cold"])
+        self.assertEqual(3, len(plan["warm"]))
+        for row in plan["warm"]:
+            self.assertCountEqual([(e, n) for e, n, _ in row],
+                [(engine, f"invokePair-{count}-{threads}") for count in (1, 32, 256, 1024)
+                 for threads in (1, 4, 16) for engine in ("full", "lite", "reflekt", "reflektLite")])
+
+    def test_cache_pair_rejects_relabelled_receiver_counts_and_threads(self):
+        name = "perf.Receivers.invokePair"
+        sample = dict(measurement(name), params={"count": "1024"}, threads=4)
+        validate_entry(sample, name, PROFILES["smoke"], count=1024, threads=4)
+        for count, threads in ((1, 4), (1024, 1)):
+            with self.assertRaisesRegex(ValueError, "JMH settings"):
+                validate_entry(sample, name, PROFILES["smoke"], count=count, threads=threads)
+
+    def test_cache_pairs_preserve_parameters_in_raw_forks_and_each_table(self):
+        engines = ("reflekt", "reflektLite", "full", "lite")
+        folders = {key: folder / "cache" for key, folder in self.projects.items()}
+        runs = {key: {"revision": key} for key in folders}
+        paths = {key: {engine: key + engine for engine in engines} for key in folders}
+
+        def launch(path, benchmark, target, settings, *, count, threads):
+            result = [dict(measurement(benchmark), threads=threads, params={"count": str(count)})]
+            target.write_text(json.dumps(result))
+            return result
+
+        with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
+            collect(paths, folders, runs, "cache", "smoke", "audit")
+        self.assertEqual(2 * 4 * 3 * len(engines), jmh.call_count)
+        summarize_pair(self.root, "smoke", runs, "cache")
+        summary = (self.root / "summary.md").read_text()
+        self.assertIn("## 1024 receivers, 16 threads", summary)
+        self.assertEqual(12, summary.count("| reflektLite |"))
+        raw = folders["after"] / "forks/0/full-invokePair-1024-4.json"
+        entry, = json.loads(raw.read_text())
+        self.assertEqual("1024", entry["params"]["count"])
+        self.assertEqual(4, entry["threads"])
+        entry["params"]["count"] = "256"
+        raw.write_text(json.dumps([entry]))
+        with self.assertRaisesRegex(ValueError, "JMH settings"):
+            summarize_pair(self.root, "smoke", runs, "cache")
+
     def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
         plan = schedule("generic", "standard")
         self.assertEqual([], plan["cold"])
@@ -78,12 +122,12 @@ class RuntimePairTest(unittest.TestCase):
                 (trial / f"{name}-generic.json").write_text(json.dumps(data))
         root = self.projects["before"].parent
         versions = {key: {"revision": key} for key in self.projects}
-        summarize_generic(root, "smoke", versions)
+        summarize_pair(root, "smoke", versions, "generic")
         self.assertIn("| reflektLite | 10.00 | 10.00 | n/a |", (root / "summary.md").read_text())
         data[0]["threads"] = 4
         (trial / "reflekt-generic.json").write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "JMH settings"):
-            summarize_generic(root, "smoke", versions)
+            summarize_pair(root, "smoke", versions, "generic")
 
     def test_timing_pairs_keep_correlated_drift_in_one_round(self):
         self.assertEqual((0, 0), margin([100, 200, 300], [105, 210, 315], 1.05, paired=True))
