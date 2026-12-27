@@ -44,6 +44,7 @@ class ModifiersTest {
         }
     }
 
+    @OptIn(ExperimentalContextParameters::class)
     @Test fun parameterShapeAndDefaultAreIndependent() {
         val optional = ParameterModifiers(PARAMETER_VALUE or PARAMETER_OPTIONAL)
         val vararg = ParameterModifiers(PARAMETER_VALUE or PARAMETER_VARARG)
@@ -52,6 +53,6 @@ class ModifiersTest {
         assertTrue(vararg.isVararg && !vararg.isOptional)
         assertEquals(KParameter.Kind.EXTENSION_RECEIVER, ParameterModifiers(PARAMETER_EXTENSION).kind)
         assertEquals(KParameter.Kind.INSTANCE, ParameterModifiers(PARAMETER_INSTANCE).kind)
-        assertFailsWith<IllegalStateException> { ParameterModifiers(3).kind }
+        assertEquals(KParameter.Kind.CONTEXT, ParameterModifiers(PARAMETER_CONTEXT).kind)
     }
 }

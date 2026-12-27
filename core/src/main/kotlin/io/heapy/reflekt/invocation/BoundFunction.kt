@@ -4,11 +4,11 @@ import kotlin.coroutines.Continuation
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 
-private class BoundParameter(private val original: KParameter, private val receiver: Any?) : KParameter by original {
-    override val index get() = original.index - 1
-
+private class BoundParameter(
+    val original: KParameter, private val owner: Any?, override val index: Int,
+) : KParameter by original {
     override fun equals(other: Any?) = this === other ||
-        (other is BoundParameter && original == other.original && receiver == other.receiver)
+        (other is BoundParameter && original == other.original && owner == other.owner)
 
     // Kotlin's named-argument keys never execute a user receiver's hashCode.
     override fun hashCode() = original.hashCode()
@@ -16,24 +16,49 @@ private class BoundParameter(private val original: KParameter, private val recei
 }
 
 /** Bound receivers and access grants belong to a single view. Only its declaration can enter a cache. */
-internal abstract class InvocationView(
-    val declaration: GeneratedFunction, private val receiver: Any?,
-) : IndexedInvoker, KFunction<Any?> by declaration {
-    private val guard get() = if (receiver === kotlin.jvm.internal.CallableReference.NO_RECEIVER) this else null
+internal abstract class InvocationView(val declaration: GeneratedFunction) :
+    IndexedInvoker, KFunction<Any?> by declaration {
     open fun checkAccess() = Unit
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        declaration.invoke(declaration.positional(args, receiver, continuation, guard))
+        declaration.invoke(declaration.positional(args, continuation, this))
 
     override fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? =
-        declaration.named(args, keys, receiver, continuation, guard)
+        declaration.named(args, keys, continuation, this)
 
     override fun call(vararg args: Any?) = dispatch(args)
     override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters)
 }
 
-internal class BoundFunction(declaration: GeneratedFunction, receiver: Any?) : InvocationView(declaration, receiver) {
-    override val parameters: List<KParameter> = buildList {
-        for (i in 1 until declaration.parameters.size) add(BoundParameter(declaration.parameters[i], receiver))
+@OptIn(ExperimentalContextParameters::class)
+internal class BoundFunction(
+    declaration: GeneratedFunction, private val receiver: Any?, private val contexts: Arguments? = null,
+    identity: Any? = receiver,
+) : InvocationView(declaration) {
+    // At the JVM boundary, dispatch precedes captured contexts and an extension follows them.
+    private val contextStart = if (declaration.parameters.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
+    private val receiverSlot = when {
+        receiver === kotlin.jvm.internal.CallableReference.NO_RECEIVER -> -1
+        contextStart == 1 -> 0
+        else -> contexts?.size ?: 0
     }
+    override val parameters: List<KParameter> = buildList {
+        for (parameter in declaration.parameters) {
+            if (parameter.index == receiverSlot) continue
+            if (contexts != null && parameter.kind == KParameter.Kind.CONTEXT) continue
+            add(BoundParameter(parameter, identity, size))
+        }
+    }
+
+    fun fill(values: Array<Any?>, args: Arguments) {
+        fill(values)
+        for (i in parameters.indices) values[physical(i)] = args[i]
+    }
+
+    fun fill(values: Array<Any?>) {
+        if (receiverSlot >= 0) values[receiverSlot] = receiver
+        contexts?.copyInto(values, contextStart)
+    }
+
+    fun physical(index: Int): Int = (parameters[index] as BoundParameter).original.index
 }

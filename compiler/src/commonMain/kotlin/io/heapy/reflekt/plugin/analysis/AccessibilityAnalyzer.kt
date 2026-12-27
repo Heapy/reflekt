@@ -25,18 +25,18 @@ internal fun IrClass.supportsCallableIndex(): Boolean {
 internal fun IrProperty.supportsAccessors(getter: IrSimpleFunction): Boolean {
     if (!canGenerateInvoker(getter) || !getter.hasPropertyShape()) return false
     if (isDelegated && (backingField == null || getter.parameters.size != 1)) return false
-    if (getter.visibility != DescriptorVisibilities.PUBLIC && getter.parameters.size != 1) return false
+    val checkedHandle = getter.parameters.size == 1 || getter.hasContextSlots()
+    if (getter.visibility != DescriptorVisibilities.PUBLIC && !checkedHandle) return false
     if (!isVar) return true
     val setter = setter ?: return false
-    return canGenerateInvoker(setter) && (getter.parameters.size == 1 || setter.visibility == DescriptorVisibilities.PUBLIC)
+    return canGenerateInvoker(setter) && (checkedHandle || setter.visibility == DescriptorVisibilities.PUBLIC)
 }
 
 internal fun IrSimpleFunction.isInstanceMethod(): Boolean =
     correspondingPropertySymbol == null && dispatchReceiverParameter != null
 
 internal fun IrSimpleFunction.supportsMethodIndex(): Boolean =
-    (canGenerateInvoker(this) || isInheritedEnumMethod()) && typeParameters.none { it.isReified } &&
-        hasIndexedParameters()
+    (canGenerateInvoker(this) || isInheritedEnumMethod()) && typeParameters.none { it.isReified }
 
 internal fun IrProperty.supportsPropertyIndex(): Boolean {
     val read = getter ?: return false

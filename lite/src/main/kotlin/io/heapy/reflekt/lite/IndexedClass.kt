@@ -61,8 +61,16 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
 
 private fun adapt(ref: KCallable<*>): LiteCallable<*>? = when (ref) {
     is KFunction<*> -> FunctionAdapter(ref)
-    is KMutableProperty1<*, *> -> MutableAdapter(ref as KMutableProperty1<Any?, Any?>)
-    is KProperty1<*, *> -> PropertyAdapter(ref as KProperty1<Any?, Any?>)
+    is KProperty<*> -> {
+        val extension = when (ref) {
+            is KProperty1<*, *> -> false
+            is KProperty2<*, *, *> -> true
+            else -> ref.parameters.any { it.kind == KParameter.Kind.EXTENSION_RECEIVER }
+        }
+        if (extension) {
+            if (ref is KMutableProperty<*>) MutableExtensionAdapter(ref) else ExtensionAdapter(ref)
+        } else if (ref is KMutableProperty<*>) MutableAdapter(ref) else PropertyAdapter(ref)
+    }
     else -> null
 }
 

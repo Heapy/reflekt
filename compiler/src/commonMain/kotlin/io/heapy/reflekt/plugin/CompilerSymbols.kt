@@ -18,6 +18,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.makeNotNull
+import org.jetbrains.kotlin.ir.util.constructors
 import org.jetbrains.kotlin.ir.util.functions
 import org.jetbrains.kotlin.ir.util.getAnnotation
 import org.jetbrains.kotlin.ir.util.properties
@@ -56,9 +57,16 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 
     fun runtime(name: String): IrClass = requireNotNull(find(name)) { "Missing Reflekt class $name" }
 
+    private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
+    val callableReference by lazy { jvmReference("CallableReference") }
+    private fun keyConstructor(name: String) = jvmReference(name).constructors.single { it.parameters.size == 3 }.symbol
+    private val immutablePropertyKey by lazy { keyConstructor("PropertyReference0Impl") }
+    private val mutablePropertyKey by lazy { keyConstructor("MutablePropertyReference0Impl") }
+    fun propertyKey(mutable: Boolean) = if (mutable) mutablePropertyKey else immutablePropertyKey
+
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
     val mutableCollectionType by lazy {
-        method(requireNotNull(find("Reflection", FqName("kotlin.jvm.internal"))), "mutableCollectionType")
+        method(jvmReference("Reflection"), "mutableCollectionType")
     }
     val emptyList by lazy { function("kotlin.collections", "emptyList") }
     private val listOf by lazy { listFactory("listOf", variadic = true) }

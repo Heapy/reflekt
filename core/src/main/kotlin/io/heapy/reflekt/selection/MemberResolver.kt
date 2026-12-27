@@ -1,6 +1,7 @@
 package io.heapy.reflekt.selection
 
 import io.heapy.reflekt.access.expose
+import io.heapy.reflekt.access.isContextProperty
 import io.heapy.reflekt.access.requiresGrant
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -53,7 +54,7 @@ internal class MemberResolver(val metadata: ClassMetadata) {
             Selection(metadata) { fn ->
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
                     (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
-                    (operation.extensions == null || operation.extensions == fn.flags.isExtension) &&
+                    (operation.extensions == null || operation.extensions == fn.flags.isExtension && !fn.isContextProperty()) &&
                     kind.accepts(fn.reference)
             }
         }.read(metadata)

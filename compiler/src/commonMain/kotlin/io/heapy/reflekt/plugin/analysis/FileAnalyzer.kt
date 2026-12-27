@@ -39,7 +39,7 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =
         scope.included(fn) && fn.visibility == DescriptorVisibilities.PUBLIC && fn.typeParameters.none { it.isReified } &&
-            fn.origin == IrDeclarationOrigin.DEFINED && fn.hasIndexedParameters()
+            fn.origin == IrDeclarationOrigin.DEFINED
 
     private fun indexProperty(property: IrProperty): Boolean {
         val getter = property.getter ?: return false

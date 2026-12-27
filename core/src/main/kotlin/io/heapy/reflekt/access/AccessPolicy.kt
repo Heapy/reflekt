@@ -54,7 +54,7 @@ private interface AccessControlled {
 
 private class CheckedFunction(
     target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
-) : InvocationView(target, CallableReference.NO_RECEIVER), AccessControlled {
+) : InvocationView(target), AccessControlled {
     override val identity get() = declaration.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
@@ -62,20 +62,32 @@ private class CheckedFunction(
 }
 
 private open class CheckedProperty(
-    private val target: GeneratedFunction,
-) : KProperty1<Any?, Any?>, KCallable<Any?> by target, AccessControlled {
+    protected val target: GeneratedFunction, setter: GeneratedFunction?,
+) : KProperty<Any?>, KCallable<Any?> by target, AccessControlled {
     override val identity get() = target.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
     override val grant = AccessGrant(modifiers = target.flags.bits)
     val reader = CheckedFunction(target, grant)
+    val writer = setter?.let { CheckedFunction(it, grant) }
+    protected val checkedWriter get() = checkNotNull(writer).unitResult()
     override val isConst get() = target.flags.isConst
     override val isLateinit get() = target.flags.isLateinit
-    override fun invoke(receiver: Any?) = get(receiver)
-    override fun get(receiver: Any?) = reader.call(receiver)
     override fun call(vararg args: Any?) = reader.call(*args)
     override fun callBy(args: Map<KParameter, Any?>) = reader.callBy(args)
-    override val getter get() = PropertyGetter(this, reader)
+    override val getter: KProperty.Getter<Any?> get() = Getter(this, reader)
+}
+
+private class ContextVariable(read: GeneratedFunction, write: GeneratedFunction) :
+    CheckedProperty(read, write), KMutableProperty<Any?> {
+    override val setter: KMutableProperty.Setter<Any?> get() = Setter(this, checkedWriter)
+}
+
+private open class UnaryProperty(read: GeneratedFunction, write: GeneratedFunction?) :
+    CheckedProperty(read, write), KProperty1<Any?, Any?> {
+    override fun invoke(receiver: Any?) = get(receiver)
+    override fun get(receiver: Any?) = reader.call(receiver)
+    override val getter get() = readMember(this, reader)
     override fun getDelegate(receiver: Any?): Any? {
         val read = target.delegate ?: return null
         if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
@@ -84,10 +96,9 @@ private open class CheckedProperty(
 }
 
 private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFunction) :
-    CheckedProperty(read), KMutableProperty1<Any?, Any?> {
-    val writer = CheckedFunction(write, grant)
-    override val setter get() = PropertySetter(this, writer)
-    override fun set(receiver: Any?, value: Any?) { writer.call(receiver, value) }
+    UnaryProperty(read, write), KMutableProperty1<Any?, Any?> {
+    override val setter get() = writeMember(this, checkedWriter)
+    override fun set(receiver: Any?, value: Any?) { checkedWriter.call(receiver, value) }
 }
 
 /** Metadata lookup never invokes a callable or changes a grant. */
@@ -106,8 +117,12 @@ public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
     return (reference as? CallableReference)?.owner as? KClass<*>
 }
 
+@OptIn(ExperimentalContextParameters::class)
+internal fun GeneratedFunction.isContextProperty(): Boolean =
+    reference is KProperty<*> && parameters.any { it.kind == KParameter.Kind.CONTEXT }
+
 internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean =
-    fn.visibility != KVisibility.PUBLIC || fn.delegate != null ||
+    fn.isContextProperty() || fn.visibility != KVisibility.PUBLIC || fn.delegate != null ||
         setters[fn.reference]?.visibility?.let { it != KVisibility.PUBLIC } == true
 
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
@@ -116,14 +131,25 @@ internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val setter = setters[reference]
     return when {
         reference is KFunction<*> -> CheckedFunction(fn)
+        fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else ContextVariable(fn, setter)
         setter != null -> CheckedMutableProperty(fn, setter)
-        else -> CheckedProperty(fn)
+        else -> UnaryProperty(fn, null)
     }
 }
 
 public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference is AccessControlled
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =
-    if (setter) (reference as? CheckedMutableProperty)?.writer else (reference as? CheckedProperty)?.reader
+    if (setter) (reference as? CheckedProperty)?.writer else (reference as? CheckedProperty)?.reader
 
 internal fun KCallable<*>.grant(): AccessGrant? = (this as? AccessControlled)?.grant
+
+// Both the indexed setter slot and the checked writer have the JVM return type Unit.
+@Suppress("UNCHECKED_CAST")
+internal fun KFunction<*>.unitResult(): KFunction<Unit> = this as KFunction<Unit>
+
+internal fun <T, V> readMember(property: KProperty1<T, V>, function: KFunction<V>): KProperty1.Getter<T, V> =
+    Getter1(property, function)
+
+internal fun <T, V> writeMember(property: KMutableProperty1<T, V>, function: KFunction<Unit>): KMutableProperty1.Setter<T, V> =
+    Setter1(property, function)

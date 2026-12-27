@@ -140,20 +140,37 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         irCall(method)
     }
 
+    // The key carries the backend's owner and JVM signature. The exposed KProperty has no fixed arity.
+    private fun IrBuilderWithScope.contextPropertyKey(
+        parent: IrDeclarationParent, prop: IrProperty, getter: IrSimpleFunction,
+    ): IrExpression = irBlock {
+        val descriptor = symbols.callableReference
+        val key = irTemporary(irAs(callable(plugin, parent, getter), descriptor.defaultType))
+        +irCallConstructor(symbols.propertyKey(prop.isVar), emptyList()).apply {
+            arguments[0] = irCall(symbols.method(descriptor, "getOwner")).apply { arguments[0] = irGet(key) }
+            arguments[1] = irString(prop.name.asString())
+            arguments[2] = irCall(symbols.method(descriptor, "getSignature")).apply { arguments[0] = irGet(key) }
+        }
+    }
+
+    private fun propertyClass(arity: Int, mutable: Boolean) = with(plugin.irBuiltIns) {
+        when (arity) {
+            0 -> if (!mutable) kProperty0Class else kMutableProperty0Class
+            1 -> if (!mutable) kProperty1Class else kMutableProperty1Class
+            2 -> if (!mutable) kProperty2Class else kMutableProperty2Class
+            else -> null
+        }
+    }
+
     fun property(builder: IrBuilderWithScope, parent: IrDeclarationParent, prop: IrProperty): IrExpression? = with(builder) {
         val getter = prop.getter ?: return null
         val setter = prop.setter
         if (prop.isVar && setter == null) return null
-        val ref = with(plugin.irBuiltIns) {
-            when (getter.parameters.size) {
-                0 -> if (setter == null) kProperty0Class else kMutableProperty0Class
-                1 -> if (setter == null) kProperty1Class else kMutableProperty1Class
-                2 -> if (setter == null) kProperty2Class else kMutableProperty2Class
-                else -> return null
-            }
-        }
+        if (getter.hasContextSlots()) return contextPropertyKey(parent, prop, getter)
+        val ref = propertyClass(getter.parameters.size, setter != null) ?: return null
         return IrRichPropertyReferenceImpl(
-            startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()), prop.symbol,
+            startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()),
+            prop.symbol,
             wrapper(plugin, parent, getter, failure, symbols), setter?.let { wrapper(plugin, parent, it, failure, symbols) },
         )
     }

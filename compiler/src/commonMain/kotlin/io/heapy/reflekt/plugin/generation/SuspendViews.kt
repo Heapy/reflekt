@@ -31,21 +31,13 @@ internal class SuspendViews(private val plugin: IrPluginContext, private val com
                 isFakeOverride = false
                 returnType = plugin.irBuiltIns.anyNType
             }.apply {
-                parent = if (source is IrFile) facades.getOrPut(source) { facade(source) } else source
+                parent = if (source is IrFile) facades.getOrPut(source) { plugin.fileOwner(source, IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB) } else source
                 annotations = target.annotations
                 copyTypeParametersFrom(target)
                 copyParametersFrom(target)
                 addValueParameter("continuation", completion)
             }
         }
-    }
-
-    private fun facade(file: IrFile) = plugin.irFactory.buildClass {
-        name = file.getFileClassInfo().fileClassFqName.shortName()
-        origin = IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
-    }.apply {
-        parent = file
-        createThisReceiverParameter()
     }
 
     // A reference to the original private method already needs a Kotlin synthetic accessor.
@@ -68,4 +60,12 @@ internal class SuspendViews(private val plugin: IrPluginContext, private val com
             this.body = DeclarationIrBuilder(plugin, symbol).irBlockBody { body(this@apply, args) }
         }
     }
+}
+
+internal fun IrPluginContext.fileOwner(file: IrFile, origin: IrDeclarationOrigin) = irFactory.buildClass {
+    name = file.getFileClassInfo().fileClassFqName.shortName()
+    this.origin = origin
+}.apply {
+    parent = file
+    createThisReceiverParameter()
 }

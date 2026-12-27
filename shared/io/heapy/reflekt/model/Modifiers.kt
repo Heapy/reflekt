@@ -39,10 +39,12 @@ internal value class FunctionModifiers(val bits: Int) {
 
 @JvmInline
 internal value class ParameterModifiers(val bits: Int) {
+    @OptIn(ExperimentalContextParameters::class)
     val kind get() = when (bits and PARAMETER_KIND_MASK) {
         PARAMETER_INSTANCE -> KParameter.Kind.INSTANCE
         PARAMETER_EXTENSION -> KParameter.Kind.EXTENSION_RECEIVER
         PARAMETER_VALUE -> KParameter.Kind.VALUE
+        PARAMETER_CONTEXT -> KParameter.Kind.CONTEXT
         else -> error("Invalid parameter kind")
     }
     val isOptional get() = bits and PARAMETER_OPTIONAL != 0

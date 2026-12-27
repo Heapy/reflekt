@@ -39,6 +39,7 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     return target
 }
 
+@OptIn(ExperimentalContextParameters::class)
 private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
     val owner = ref.owner
     val details = if (owner is KClass<*>) {
@@ -47,9 +48,12 @@ private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, r
     } else all.topLevel[owner]?.get(ref.signature)?.value
     if (details == null) return null
     val functions = if (setter) details.setters else details.functions
-    if (receiver === CallableReference.NO_RECEIVER) return functions[ref]
+    if (receiver === CallableReference.NO_RECEIVER) functions[ref]?.let { return it }
+    val contexts = if (KotlinVersion.CURRENT.isAtLeast(2, 5)) ref.getBoundContextArguments() else null
+    if (contexts == null && receiver === CallableReference.NO_RECEIVER) return null
     for ((key, fn) in functions) {
-        if (key is CallableReference && key.signature == ref.signature) return BoundFunction(fn, receiver)
+        if (key is CallableReference && key.signature == ref.signature)
+            return if (contexts == null) BoundFunction(fn, receiver) else BoundFunction(fn, receiver, contexts, ref)
     }
     return null
 }

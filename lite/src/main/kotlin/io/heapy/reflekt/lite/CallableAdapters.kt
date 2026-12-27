@@ -6,9 +6,11 @@ import io.heapy.reflekt.invocation.IndexedInvoker
 import io.heapy.reflekt.resolution.indexedAccessible
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.indexedGetter1
+import io.heapy.reflekt.resolution.indexedGetter2
 import io.heapy.reflekt.resolution.indexedIsConst
 import io.heapy.reflekt.resolution.indexedIsLateinit
 import io.heapy.reflekt.resolution.indexedSetter1
+import io.heapy.reflekt.resolution.indexedSetter2
 import io.heapy.reflekt.resolution.setIndexedAccessible
 import io.heapy.reflekt.runtime.*
 import kotlin.jvm.internal.TypeReference
@@ -16,8 +18,10 @@ import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KFunction as LiteFunction
 import kotlinx.reflect.lite.KMutableProperty1 as LiteMutable
+import kotlinx.reflect.lite.KMutableProperty2 as LiteExtensionMutable
 import kotlinx.reflect.lite.KParameter as LiteParameter
 import kotlinx.reflect.lite.KProperty1 as LiteProperty
+import kotlinx.reflect.lite.KProperty2 as LiteExtension
 import kotlinx.reflect.lite.KVisibility as LiteVisibility
 
 internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCallable<R> {
@@ -32,9 +36,15 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     @Volatile private var inputs: List<ParameterAdapter>? = null
     override val parameters: List<ParameterAdapter> get() = inputs ?: loadParameters()
 
+    @OptIn(ExperimentalContextParameters::class)
     private fun loadParameters(): List<ParameterAdapter> {
         val source = target.parameters
-        val view = buildList(source.size) { for (parameter in source) add(ParameterAdapter(parameter)) }
+        // Lite exposes no context kind. JVM positional calls still consume the hidden slots.
+        val view = buildList(source.size) {
+            for (parameter in source) {
+                if (parameter.kind != KParameter.Kind.CONTEXT) add(ParameterAdapter(parameter, size))
+            }
+        }
         return synchronized(publication) { inputs ?: view.also { inputs = it } }
     }
 
@@ -56,6 +66,7 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override fun call(vararg args: Any?): R = target.call(*args)
     override fun callBy(args: Map<LiteParameter, Any?>): R {
         require(!isSuspend) { "Use callSuspend for $name" }
+        require(parameters.size == target.parameters.size) { "Context arguments cannot be supplied by name in Lite" }
         // Lite reads defaults from the declaration itself, unlike Full on an explicit override.
         for (i in parameters.indices) {
             val parameter = parameters[i]
@@ -77,25 +88,64 @@ internal open class FunctionAdapter<R>(source: KFunction<R>, val facade: Class<*
     override val isSuspend get() = fn.isSuspend
 }
 
-internal open class PropertyAdapter(private val read: KProperty1<Any?, Any?>) :
-    CallableAdapter<Any?>(read), LiteProperty<Any?, Any?> {
+internal abstract class PropertyBase(protected val read: KProperty<*>) :
+    CallableAdapter<Any?>(read), kotlinx.reflect.lite.KProperty<Any?> {
     override val isConst get() = indexedIsConst(read)
     override val isLateInit get() = indexedIsLateinit(read)
-    override fun get(receiver: Any?) = read.get(receiver)
+    protected val reader get() = when (read) {
+        is KProperty1<*, *> -> indexedGetter1(read)
+        is KProperty2<*, *, *> -> indexedGetter2(read)
+        else -> read.getter
+    }
+    protected val writer get() = when (read) {
+        is KMutableProperty1<*, *> -> indexedSetter1(read)
+        is KMutableProperty2<*, *, *> -> indexedSetter2(read)
+        else -> (read as KMutableProperty<*>).setter
+    }
+}
+
+internal open class PropertyAdapter(read: KProperty<*>) :
+    PropertyBase(read), LiteProperty<Any?, Any?> {
+    override fun get(receiver: Any?) = if (read is KProperty1<*, *>) (read as KProperty1<Any?, *>).get(receiver)
+        else call(receiver)
     override fun invoke(receiver: Any?) = get(receiver)
     override val getter: LiteProperty.Getter<Any?, Any?> get() =
-        object : FunctionAdapter<Any?>(indexedGetter1(read)), LiteProperty.Getter<Any?, Any?> {
+        object : FunctionAdapter<Any?>(reader), LiteProperty.Getter<Any?, Any?> {
             override val property get() = this@PropertyAdapter
-            override fun invoke(receiver: Any?) = read.get(receiver)
+            override fun invoke(receiver: Any?) = get(receiver)
         }
 }
 
-internal class MutableAdapter(private val write: KMutableProperty1<Any?, Any?>) :
+internal class MutableAdapter(private val write: KMutableProperty<*>) :
     PropertyAdapter(write), LiteMutable<Any?, Any?> {
-    override fun set(receiver: Any?, value: Any?) = write.set(receiver, value)
+    override fun set(receiver: Any?, value: Any?) {
+        if (write is KMutableProperty1<*, *>) (write as KMutableProperty1<Any?, Any?>).set(receiver, value)
+        else writer.call(receiver, value)
+    }
     override val setter: LiteMutable.Setter<Any?, Any?> get() =
-        object : FunctionAdapter<Unit>(indexedSetter1(write)), LiteMutable.Setter<Any?, Any?> {
+        object : FunctionAdapter<Unit>(writer), LiteMutable.Setter<Any?, Any?> {
             override val property get() = this@MutableAdapter
-            override fun invoke(receiver: Any?, value: Any?) = write.set(receiver, value)
+            override fun invoke(receiver: Any?, value: Any?) = set(receiver, value)
+        }
+}
+
+internal open class ExtensionAdapter(read: KProperty<*>) :
+    PropertyBase(read), LiteExtension<Any?, Any?, Any?> {
+    override fun get(receiver1: Any?, receiver2: Any?) = call(receiver1, receiver2)
+    override fun invoke(receiver1: Any?, receiver2: Any?) = get(receiver1, receiver2)
+    override val getter: LiteExtension.Getter<Any?, Any?, Any?> get() =
+        object : FunctionAdapter<Any?>(reader), LiteExtension.Getter<Any?, Any?, Any?> {
+            override val property get() = this@ExtensionAdapter
+            override fun invoke(receiver1: Any?, receiver2: Any?) = get(receiver1, receiver2)
+        }
+}
+
+internal class MutableExtensionAdapter(write: KMutableProperty<*>) :
+    ExtensionAdapter(write), LiteExtensionMutable<Any?, Any?, Any?> {
+    override fun set(receiver1: Any?, receiver2: Any?, value: Any?) { writer.call(receiver1, receiver2, value) }
+    override val setter: LiteExtensionMutable.Setter<Any?, Any?, Any?> get() =
+        object : FunctionAdapter<Unit>(writer), LiteExtensionMutable.Setter<Any?, Any?, Any?> {
+            override val property get() = this@MutableExtensionAdapter
+            override fun invoke(receiver1: Any?, receiver2: Any?, value: Any?) = set(receiver1, receiver2, value)
         }
 }

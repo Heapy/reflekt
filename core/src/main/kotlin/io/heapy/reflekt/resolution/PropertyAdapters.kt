@@ -1,35 +1,27 @@
 package io.heapy.reflekt.resolution
 
-import io.heapy.reflekt.access.Accessor
-import io.heapy.reflekt.access.PropertyGetter
-import io.heapy.reflekt.access.PropertySetter
 import io.heapy.reflekt.access.declarationOf
+import io.heapy.reflekt.access.readMember
+import io.heapy.reflekt.access.unitResult
+import io.heapy.reflekt.access.writeMember
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
 public fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
-    return object : KProperty0.Getter<V>, Accessor<V>(function) {
-        override val property get() = property
-        override val name get() = "<get-${property.name}>"
-        override fun invoke() = property.get()
-    }
+    return Getter0(property, function)
 }
 
 @Suppress("UNCHECKED_CAST")
 public fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<T, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
-    return PropertyGetter(property, function)
+    return readMember(property, function)
 }
 
 @Suppress("UNCHECKED_CAST")
 public fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T, E, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
-    return object : KProperty2.Getter<T, E, V>, Accessor<V>(function) {
-        override val property get() = property
-        override val name get() = "<get-${property.name}>"
-        override fun invoke(receiver: T, extension: E) = property.get(receiver, extension)
-    }
+    return Getter2(property, function)
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =
@@ -38,27 +30,17 @@ public fun indexedIsLateinit(property: KProperty<*>): Boolean =
 public fun indexedIsConst(property: KProperty<*>): Boolean =
     property.lookup()?.let(::declarationOf)?.flags?.isConst ?: property.isConst
 
-@Suppress("UNCHECKED_CAST")
 public fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
-    val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
-    return object : KMutableProperty0.Setter<V>, Accessor<Unit>(function) {
-        override val property get() = property
-        override val name get() = "<set-${property.name}>"
-        override fun invoke(value: V) = property.set(value)
-    }
+    val function = property.lookup(setter = true) ?: return property.setter
+    return Setter0(property, function.unitResult())
 }
 
 public fun <T, V> indexedSetter1(property: KMutableProperty1<T, V>): KMutableProperty1.Setter<T, V> {
     val function = property.lookup(setter = true) ?: return property.setter
-    return PropertySetter(property, function)
+    return writeMember(property, function.unitResult())
 }
 
-@Suppress("UNCHECKED_CAST")
 public fun <T, E, V> indexedSetter2(property: KMutableProperty2<T, E, V>): KMutableProperty2.Setter<T, E, V> {
-    val function = property.lookup(setter = true) as? KFunction<Unit> ?: return property.setter
-    return object : KMutableProperty2.Setter<T, E, V>, Accessor<Unit>(function) {
-        override val property get() = property
-        override val name get() = "<set-${property.name}>"
-        override fun invoke(receiver: T, extension: E, value: V) = property.set(receiver, extension, value)
-    }
+    val function = property.lookup(setter = true) ?: return property.setter
+    return Setter2(property, function.unitResult())
 }

@@ -2,33 +2,49 @@ package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.*
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.fir.backend.FirMetadataSource
+import org.jetbrains.kotlin.fir.generatedContextParameterName
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.FqName
 
-/** A missing mapping prevents both specialization and publication of a partial signature. */
+/** Map physical slots in invocation order. Only named context and value parameters expose names. */
 internal enum class ParameterRole(val bits: Int, val named: Boolean = false) {
     INSTANCE(PARAMETER_INSTANCE),
     EXTENSION(PARAMETER_EXTENSION),
     VALUE(PARAMETER_VALUE, named = true),
+    CONTEXT(PARAMETER_CONTEXT, named = true),
 }
 
-internal val IrParameterKind.indexRole: ParameterRole?
+internal val IrParameterKind.indexRole: ParameterRole
     get() = when (this) {
         IrParameterKind.DispatchReceiver -> ParameterRole.INSTANCE
         IrParameterKind.ExtensionReceiver -> ParameterRole.EXTENSION
         IrParameterKind.Regular -> ParameterRole.VALUE
-        IrParameterKind.Context -> null
+        IrParameterKind.Context -> ParameterRole.CONTEXT
     }
 
-internal fun IrFunction.hasIndexedParameters(): Boolean = parameters.all { it.kind.indexRole != null }
+internal fun IrSimpleFunction.hasContextSlots(): Boolean = parameters.any { it.kind == IrParameterKind.Context }
 
 internal fun IrSimpleFunction.hasPropertyShape(): Boolean =
-    parameters.size <= 2 && hasIndexedParameters() && typeParameters.none { it.isReified }
+    parameters.count { it.kind != IrParameterKind.Context } <= 2 && typeParameters.none { it.isReified }
 
 internal val IrValueParameter.indexName: String?
-    get() = if (requireNotNull(kind.indexRole).named && !name.isSpecial) name.asString() else null
+    get() {
+        if (!kind.indexRole.named || name.isSpecial) return null
+        return if (kind == IrParameterKind.Context && hasGeneratedName()) null else name.asString()
+    }
+
+// A backtick-quoted identifier can have the same spelling as FIR's synthetic name for '_'.
+private fun IrValueParameter.hasGeneratedName(): Boolean {
+    val function = parent as? IrSimpleFunction ?: return false
+    val slots = (function.correspondingPropertySymbol?.owner?.metadata as? FirMetadataSource.Property)?.fir?.contextParameters
+        ?: (function.metadata as? FirMetadataSource.Function)?.fir?.contextParameters
+        ?: return false
+    val slot = slots.getOrNull(indexInParameters - if (function.dispatchReceiverParameter != null) 1 else 0)
+    return slot?.generatedContextParameterName != null
+}
 
 private val jvmStatic = FqName("kotlin.jvm.JvmStatic")
 
@@ -52,7 +68,7 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrCla
 }
 
 internal fun IrValueParameter.modifierBits(): Int {
-    var bits = requireNotNull(kind.indexRole).bits
+    var bits = kind.indexRole.bits
     if (hasDefaultValue()) {
         bits = bits or PARAMETER_OPTIONAL
         if (defaultValue == null && (parent as? IrSimpleFunction)?.isFakeOverride == false) {

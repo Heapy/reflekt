@@ -3,46 +3,45 @@ package io.heapy.reflekt.invocation
 import io.heapy.reflekt.model.ErasedParameter
 import io.heapy.reflekt.model.ParameterMetadata
 import kotlin.coroutines.Continuation
-import kotlin.jvm.internal.CallableReference.NO_RECEIVER
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KTypeParameter
 
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(
-    args: Arguments, receiver: Any?, continuation: Continuation<Any?>?, guard: InvocationView?,
+    args: Arguments, continuation: Continuation<Any?>?, view: InvocationView?,
 ): Arguments {
-    val offset = if (receiver === NO_RECEIVER) 0 else 1
-    val hasContinuation = isSuspend && continuation != null
-    val count = parameters.size - offset + if (isSuspend && !hasContinuation) 1 else 0
+    val bound = view as? BoundFunction
+    val rawSuspend = isSuspend && continuation == null
+    val count = (bound?.parameters ?: parameters).size + if (rawSuspend) 1 else 0
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
-    if (guard != null) {
+    if (view != null && bound == null) {
         validateReceiver(args, defaults = false)
-        guard.checkAccess()
+        view.checkAccess()
     }
-    if (isSuspend && !hasContinuation) {
+    if (rawSuspend) {
         val completion = args.last()
         require(completion == null || completion is Continuation<*>)
     }
-    if (offset == 0 && !hasContinuation) return args
+    if (bound == null && continuation == null) return args
     val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
-    if (offset != 0) values[0] = receiver
-    args.copyInto(values, offset)
-    if (hasContinuation) values[parameters.size] = continuation
+    if (bound == null) args.copyInto(values) else bound.fill(values, args)
+    if (isSuspend) values[parameters.size] = continuation ?: args.last()
     return values
 }
 
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
 internal fun <P> GeneratedFunction.named(
-    args: Map<P, Any?>, keys: List<P>, receiver: Any?, continuation: Continuation<Any?>?, guard: InvocationView?,
+    args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
 ): Any? {
-    val offset = if (receiver === NO_RECEIVER) 0 else 1
+    val bound = view as? BoundFunction
     val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
-    if (offset != 0) values[0] = receiver
+    bound?.fill(values)
     var firstDefault = parameters.size
-    for (index in offset until parameters.size) {
+    for (i in (bound?.parameters ?: parameters).indices) {
+        val index = bound?.physical(i) ?: i
         val parameter = parameters[index]
-        val key = keys[index - offset]
+        val key = keys[i]
         values[index] = when {
             key in args -> args[key]
             parameter.isOptional -> {
@@ -54,7 +53,7 @@ internal fun <P> GeneratedFunction.named(
         }
     }
     if (isSuspend) values[parameters.size] = continuation
-    return invokeNamed(values, firstDefault, guard)
+    return invokeNamed(values, firstDefault, if (bound == null) view else null)
 }
 
 // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.

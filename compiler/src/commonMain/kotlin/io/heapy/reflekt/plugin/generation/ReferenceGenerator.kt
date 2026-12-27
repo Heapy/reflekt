@@ -122,6 +122,41 @@ internal fun IrBuilderWithScope.invocationBoundary(
     return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }
 
+// K2 treats every context slot of a rich reference as captured. The index represents an
+// unbound JVM method instead. Project its descriptor without changing the declaration or its call.
+private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
+    if (parameters.none { it.kind == IrParameterKind.Context }) return this
+    val target = this
+    return plugin.irFactory.buildFun {
+        updateFrom(target)
+        name = target.name
+        origin = IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
+        isFakeOverride = false
+        returnType = target.returnType.eraseTypeParameters()
+    }.apply {
+        val source = target.parent
+        parent = if (source is IrFile) plugin.fileOwner(source, IrDeclarationOrigin.FILE_CLASS) else source
+        annotations = target.annotations
+        copyTypeParametersFrom(target)
+        copyParametersFrom(target)
+        // Keep the accessor relationship so the backend computes getFoo and honors @get:JvmName.
+        val property = (target as? IrSimpleFunction)?.correspondingPropertySymbol?.owner
+        if (property?.getter === target) {
+            val projected = plugin.irFactory.buildProperty {
+                updateFrom(property)
+                name = property.name
+                origin = IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
+            }
+            projected.parent = parent
+            projected.getter = this
+            correspondingPropertySymbol = projected.symbol
+        }
+        for (parameter in parameters) {
+            if (parameter.kind != IrParameterKind.DispatchReceiver) parameter.kind = IrParameterKind.Regular
+        }
+    }
+}
+
 internal fun IrBuilderWithScope.callable(
     plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, checked: CompilerSymbols? = null,
 ): IrExpression {
@@ -132,7 +167,7 @@ internal fun IrBuilderWithScope.callable(
     return irRichFunctionReference(
         invokeFunction = wrapper,
         superType = (if (target.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
-        reflectionTargetSymbol = target.symbol,
+        reflectionTargetSymbol = target.unboundTarget(plugin).symbol,
         overriddenFunctionSymbol = (if (target.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,
         captures = emptyList(),
         origin = null,

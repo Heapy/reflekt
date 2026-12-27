@@ -7,17 +7,19 @@ import kotlin.reflect.KParameter
 import kotlin.test.*
 
 class ParameterLayoutTest {
-    @Test fun onlyEncodableRolesEnterTheIndex() {
+    @OptIn(ExperimentalContextParameters::class)
+    @Test fun everyPhysicalSlotHasADistinctRole() {
         val supported = listOf(
             IrParameterKind.DispatchReceiver to KParameter.Kind.INSTANCE,
             IrParameterKind.ExtensionReceiver to KParameter.Kind.EXTENSION_RECEIVER,
             IrParameterKind.Regular to KParameter.Kind.VALUE,
+            IrParameterKind.Context to KParameter.Kind.CONTEXT,
         )
+        assertEquals(IrParameterKind.entries.toSet(), supported.map { it.first }.toSet())
         for ((input, expected) in supported) {
-            val role = assertNotNull(input.indexRole)
+            val role = input.indexRole
             assertEquals(expected, ParameterModifiers(role.bits).kind)
-            assertEquals(expected == KParameter.Kind.VALUE, role.named)
+            assertEquals(expected == KParameter.Kind.VALUE || expected == KParameter.Kind.CONTEXT, role.named)
         }
-        assertNull(IrParameterKind.Context.indexRole)
     }
 }

@@ -44,6 +44,7 @@ public const val CLASS_ENUM: Int = 1 shl 11
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1
 internal const val PARAMETER_VALUE = 2
+internal const val PARAMETER_CONTEXT = 3
 internal const val PARAMETER_KIND_MASK = 3
 internal const val PARAMETER_OPTIONAL = 1 shl 2
 internal const val PARAMETER_VARARG = 1 shl 3
