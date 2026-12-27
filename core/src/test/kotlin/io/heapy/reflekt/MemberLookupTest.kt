@@ -35,21 +35,24 @@ class MemberLookupTest {
         subject.details
         assertEquals(0, reads.get())
         assertFailsWith<IllegalStateException> { subject.uniqueMember("item", invoke = false) }
+        assertPublicationUnlocked()
         val workers = Executors.newFixedThreadPool(8)
         val ready = CountDownLatch(1)
         try {
             val tasks = List(8) {
                 workers.submit {
                     ready.await()
-                    repeat(128) {
-                        assertSame(handle, subject.uniqueMember("item", invoke = false))
-                        assertEquals(42, subject.uniqueMember("item", invoke = true)?.call())
-                        assertNull(subject.uniqueMember("missing", invoke = true))
+                    checkedPublication {
+                        repeat(128) {
+                            assertSame(handle, subject.uniqueMember("item", invoke = false))
+                            assertEquals(42, subject.uniqueMember("item", invoke = true)?.call())
+                            assertNull(subject.uniqueMember("missing", invoke = true))
+                        }
                     }
                 }
             }
             ready.countDown()
-            tasks.forEach { it.get(30, TimeUnit.SECONDS) }
+            tasks.forEach { it.awaitPublication(30) }
         } finally {
             workers.shutdownNow()
         }
@@ -65,6 +68,7 @@ class MemberLookupTest {
                 override fun hashCode() = 1
                 override val name get(): String {
                     if (first.compareAndSet(true, false)) {
+                        assertPublicationUnlocked()
                         barrier.countDown()
                         check(barrier.await(10, TimeUnit.SECONDS))
                         owners[1 - i]!!.uniqueMember("item", invoke = false)
@@ -80,12 +84,15 @@ class MemberLookupTest {
             }
             owners[i]!!.details
         }
+        assertPublicationUnlocked()
         val pool = Executors.newFixedThreadPool(2) { Thread(it).apply { isDaemon = true } }
         try {
             val attempts = owners.map { owner ->
-                pool.submit<Throwable?> { runCatching { owner!!.uniqueMember("item", false) }.exceptionOrNull() }
+                pool.submit<Throwable?> {
+                    runCatching { checkedPublication { owner!!.uniqueMember("item", false) } }.exceptionOrNull()
+                }
             }
-            val failures = attempts.mapNotNull { it.get(15, TimeUnit.SECONDS) }
+            val failures = attempts.mapNotNull { it.awaitPublication(15) }
             assertEquals(1, failures.size)
             assertIs<IllegalStateException>(failures.single())
             for (i in owners.indices) {

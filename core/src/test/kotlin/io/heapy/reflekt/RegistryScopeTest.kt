@@ -7,9 +7,13 @@ import io.heapy.reflekt.index.*
 import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.platform.PlatformFallback
+import java.lang.management.ManagementFactory
+import java.lang.ref.WeakReference
 import java.net.URL
 import java.util.Collections
 import java.util.Enumeration
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.coroutines.Continuation
 import kotlin.reflect.*
 import kotlin.test.*
@@ -149,6 +153,58 @@ class InstallationProbe(private val first: RegistryScopeTest.First) : Runnable {
 
 class RegistryScopeTest {
     enum class First { PRIMARY, CHILD, INSTALL }
+    private class FreshType
+
+    @Test fun primaryClassesAndPublishedProviderOwnersBypassTheChildScan() {
+        val primary = Registry.of(String::class.java)
+        val child = withContext(ScopeLoader()) { Registry.context() }
+        val anchor = assertNotNull(child.lookup.discoveryAnchor)
+        // A missing anchor would recreate the child under Registry's monitor on the first typed query.
+        val query = FutureTask {
+            assertSame(child, Registry.of(anchor))
+            assertSame(primary, Registry.of(FreshType::class.java))
+            assertSame(primary, withContext(runtimeLoader) { Registry.context() })
+        }
+        val worker = Thread(query).apply { isDaemon = true }
+        val threads = ManagementFactory.getThreadMXBean()
+        synchronized(Registry) {
+            worker.start()
+            val deadline = System.nanoTime() + SECONDS.toNanos(5)
+            while (!query.isDone && System.nanoTime() < deadline) {
+                if (worker.state == Thread.State.BLOCKED) {
+                    val blocked = threads.getThreadInfo(worker.id)
+                    if (blocked?.lockOwnerId == Thread.currentThread().id &&
+                        blocked.lockInfo?.identityHashCode == System.identityHashCode(Registry)) {
+                        fail("A published scope waited for the child registry monitor")
+                    }
+                }
+                Thread.sleep(1)
+            }
+            assertTrue(query.isDone, "Published scope lookup did not finish")
+        }
+        query.get()
+    }
+
+    @Test fun lookupPrunesAClearedChildBeforeReusingALiveSibling() {
+        synchronized(Registry) {
+            val expired = withContext(ScopeLoader()) { Registry.context() }
+            val live = withContext(ScopeLoader()) { Registry.context() }
+            val field = Registry::class.java.getDeclaredField("children")
+            check(field.trySetAccessible())
+            val rows = assertIs<List<*>>(field.get(Registry))
+            val expiredRow = rows.filterIsInstance<WeakReference<*>>().single { it.get() === expired }
+            val liveRow = rows.filterIsInstance<WeakReference<*>>().single { it.get() === live }
+
+            // Drive the same state as weak-reference processing without requiring a GC in the test JVM.
+            expiredRow.clear()
+            assertNull(expiredRow.get())
+            assertTrue(expiredRow in rows)
+            assertSame(live, withContext(live.loader) { Registry.context() })
+            assertFalse(expiredRow in rows)
+            assertTrue(liveRow in rows)
+            assertSame(live, liveRow.get())
+        }
+    }
 
     @Test fun installationIsExclusiveAndMustPrecedeChildDiscovery() {
         for (first in First.entries) {
@@ -166,7 +222,8 @@ class RegistryScopeTest {
         val primary = Registry.of(ReflektIndex::class.java)
         assertSame(primary, Registry.of(String::class.java))
         assertSame(primary, Registry.of(java.sql.Date::class.java))
-        for (loader in listOf(null, runtimeLoader, object : ClassLoader(null) {})) {
+        val unrelated = object : ClassLoader(null) {}
+        for (loader in listOf(null, runtimeLoader, unrelated, object : ClassLoader(unrelated) {})) {
             withContext(loader) {
                 assertSame(primary, Registry.context())
                 assertSame(ReflektIndex::class.java, lookup.discoveryAnchor)

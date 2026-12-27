@@ -1,0 +1,213 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.access.expose
+import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.setIndexedAccessible
+import io.heapy.reflekt.types.resolveSubtype
+import java.lang.reflect.InvocationTargetException
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.reflect.KTypeProjection
+import kotlin.reflect.KVariance
+import kotlin.reflect.typeOf
+import kotlin.test.*
+
+class ArgumentMatrixTest {
+    @Test fun primitiveConversionsFollowJvmWideningOnly() {
+        val byte = (-7).toByte()
+        val short = (-257).toShort()
+        val char = '\uffff'
+        assertEquals((-7).toShort(), shortArgument(byte))
+        assertEquals(short, shortArgument(short))
+        assertEquals(-257, intArgument(short))
+        assertEquals(65535, intArgument(char))
+        assertEquals(-7L, longArgument(byte))
+        assertEquals(65535L, longArgument(char))
+        assertEquals(Long.MAX_VALUE, longArgument(Long.MAX_VALUE))
+        assertEquals(Long.MIN_VALUE.toFloat(), floatArgument(Long.MIN_VALUE))
+        assertEquals(Float.NEGATIVE_INFINITY, floatArgument(Float.NEGATIVE_INFINITY))
+        assertEquals(16777217.0, doubleArgument(16777217))
+        assertEquals(Long.MAX_VALUE.toDouble(), doubleArgument(Long.MAX_VALUE))
+        assertEquals(Float.MIN_VALUE.toDouble(), doubleArgument(Float.MIN_VALUE))
+        assertEquals(-0.0, doubleArgument(-0.0))
+        assertFailsWith<IllegalArgumentException> { shortArgument(char) }
+        assertFailsWith<IllegalArgumentException> { intArgument(1L) }
+        assertFailsWith<IllegalArgumentException> { longArgument(1f) }
+        assertFailsWith<IllegalArgumentException> { floatArgument(1.0) }
+        assertFailsWith<IllegalArgumentException> { doubleArgument(null) }
+    }
+
+    private class Target {
+        var defaults = 0
+        fun numbers(first: Int = ++defaults, a: Short, b: Int, c: Long, d: Float, e: Double, boxed: Int?) =
+            listOf(first, a, b, c, d, e, boxed)
+        fun render(text: String, tag: String? = "unset") = text + tag
+        fun join(vararg items: String) = items.joinToString()
+        suspend fun echo(text: String) = text
+    }
+
+    @Test fun invalidLaterSlotsFailBeforeTheFirstDefaultOrInvocation() {
+        val target = Target()
+        var calls = 0
+        val function = buildMetadata {
+            val signature = typeOf<(Target, Int, Short, Int, Long, Float, Double, Int?) -> List<Number?>>()
+            add(Target::numbers, signature, FUNCTION_PUBLIC, emptyList()) { args ->
+                calls++
+                check(isArgumentOmitted(args, 1))
+                (args[0] as Target).numbers(a = shortArgument(args[2]), b = intArgument(args[3]),
+                    c = longArgument(args[4]), d = floatArgument(args[5]), e = doubleArgument(args[6]),
+                    boxed = args[7] as Int?)
+            }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("first", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+            for (name in listOf("a", "b", "c", "d", "e", "boxed")) parameter(name, PARAMETER_VALUE, emptyList())
+        }.functions.getValue(Target::numbers)
+        val p = function.parameters
+        val valid = mapOf(p[0] to target, p[2] to 2.toByte(), p[3] to 'A', p[4] to 4, p[5] to 5L, p[6] to 6f, p[7] to null)
+        for ((slot, bad) in listOf(2 to 2, 3 to 3L, 4 to 4f, 5 to 5.0, 6 to "6", 7 to 7.toByte(), 2 to null)) {
+            assertFailsWith<IllegalArgumentException>("slot $slot") { function.callBy(valid + (p[slot] to bad)) }
+            assertEquals(0, calls)
+            assertEquals(0, target.defaults)
+        }
+        assertEquals(listOf<Number?>(1, 2.toShort(), 65, 4L, 5f, 6.0, null), function.callBy(valid))
+        assertEquals(1, calls)
+        assertEquals(1, target.defaults)
+        // Lite declines inherited defaults. A default on this declaration must still run once.
+        assertEquals(listOf<Number?>(2, 2.toShort(), 65, 4L, 5f, 6.0, null),
+            function.dispatchBy(valid, p, null, useOverrideDefaults = false))
+        assertEquals(2, calls)
+        assertEquals(2, target.defaults)
+    }
+
+    private open class Parent {
+        val failure = IllegalArgumentException("entered target")
+        open fun read(value: Int = 1): Int = throw failure
+    }
+    private class Child : Parent() {
+        override fun read(value: Int) = super.read(value)
+    }
+
+    @Test fun localDefaultStubUsesItsWiderReceiverWhenClassifyingTargetFailures() {
+        var observed: Arguments? = null
+        val fn = buildMetadata {
+            add(Child::read, typeOf<(Child, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
+                observed = args
+                if (isArgumentOmitted(args, 1)) (args[0] as Parent).read()
+                else (args[0] as Child).read(args[1] as Int)
+            }
+            erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Parent::class)
+            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL or PARAMETER_OVERRIDE_DEFAULT, emptyList())
+        }.functions.getValue(Child::read)
+        val parent = Parent()
+        val child = Child()
+        val receiver = fn.parameters.first()
+        val direct = arrayOf<Any?>(child, 1)
+        assertSame(child.failure, assertFailsWith<InvocationTargetException> { fn.dispatch(direct, null) }.cause)
+        assertTrue(direct === observed)
+        assertFailsWith<IllegalArgumentException> { fn.call(parent, 1) }
+        fun omitted(owner: Any?) = fn.callBy(mapOf(receiver to owner))
+        assertSame(parent.failure, assertFailsWith<InvocationTargetException> { omitted(parent) }.cause)
+        assertIs<NullPointerException>(assertFailsWith<InvocationTargetException> { omitted(null) }.cause)
+        assertFailsWith<IllegalArgumentException> { omitted("foreign") }
+    }
+
+    @Test fun rawAndManagedSuspendCallsUseExactlyOneContinuationSlot() {
+        val target = Target()
+        var calls = 0
+        val function = buildMetadata {
+            add(Target::echo, typeOf<(Target, String) -> String>(), FUNCTION_SUSPEND, emptyList()) { args ->
+                calls++
+                check(args.size == 3 && args[0] === target && args[1] == "value")
+                args[2]
+            }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("text", PARAMETER_VALUE, emptyList())
+        }.functions.getValue(Target::echo)
+        val bound = BoundFunction(function, target)
+        val completion = Continuation<Any?>(EmptyCoroutineContext) { error("Unexpected resume") }
+        assertFailsWith<IllegalArgumentException> { function.call(target, "value") }
+        assertFailsWith<IllegalArgumentException> { bound.call("value", "wrong") }
+        assertFailsWith<IllegalArgumentException> { bound.dispatch(arrayOf("value", completion), completion) }
+        assertEquals(0, calls)
+        assertNull(function.call(target, "value", null))
+        assertSame(completion, bound.call("value", completion))
+        assertSame(completion, function.dispatch(arrayOf(target, "value"), completion))
+        assertSame(completion, bound.dispatchBy(mapOf("text" to "value"), listOf("text"), completion, true))
+        assertEquals(4, calls)
+    }
+
+    private object Settings {
+        fun read(value: Int = 3) = value
+    }
+
+    private class Numeric<T> where T : Comparable<T>, T : Number {
+        fun measure(value: T) = value
+    }
+
+    @Test fun erasureSelectsTheClassBoundButSubtypeQueriesKeepEveryBound() {
+        val method = Numeric<Int>::measure
+        val parameter = buildMetadata {
+            declare(Numeric::class, "T", KVariance.INVARIANT)
+            val type = parameterType(0, false)
+            val comparable = classType(Comparable::class, false, KTypeProjection.invariant(type))
+            bounds(0, comparable, typeOf<Number>())
+            addPlain(method, FUNCTION_PUBLIC, type, typeOf<Numeric<*>>(), type) { it[1] }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE)
+        }.functions.getValue(method).parameters.last()
+        assertEquals(Number::class, parameter.erasedClass())
+        assertEquals(true, resolveSubtype(parameter.type, typeOf<Comparable<*>>()))
+        assertEquals(true, resolveSubtype(parameter.type, typeOf<Number>()))
+        assertEquals(false, resolveSubtype(parameter.type, typeOf<String>()))
+    }
+
+    @Test fun objectReceiversAreCheckedBeforeAccessIncludingNamedOmissions() {
+        val method = buildMetadata {
+            add(Settings::read, typeOf<(Settings, Int) -> Int>(), FUNCTION_PRIVATE, emptyList()) {
+                if (isArgumentOmitted(it, 1)) Settings.read() else Settings.read(it[1] as Int)
+            }
+            parameter(null, PARAMETER_INSTANCE or PARAMETER_OBJECT_RECEIVER, emptyList())
+            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+        }.expose(Settings::read)
+        val key = method.parameters.first()
+        for (invalid in listOf(null, "wrong")) {
+            assertFailsWith<IllegalArgumentException> { method.call(invalid, 1) }
+            assertFailsWith<IllegalArgumentException> { method.callBy(mapOf(key to invalid)) }
+        }
+        assertFailsWith<IllegalAccessException> { method.callBy(mapOf(key to Settings)) }
+        setIndexedAccessible(method, true)
+        assertEquals(3, method.callBy(mapOf(key to Settings)))
+    }
+
+    @Test fun typeAndNullFailuresDuringUnpackingAreClassifiedBeforeTheyReachTheTarget() {
+        val target = Target()
+        val table = buildMetadata {
+            add(Target::render, typeOf<(Target, String, String?) -> String>(), FUNCTION_PUBLIC, emptyList()) { args ->
+                val owner = args[0]!! as Target
+                val text = args[1]!! as String
+                if (isArgumentOmitted(args, 2)) owner.render(text) else owner.render(text, args[2] as String?)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("text", PARAMETER_VALUE)
+            plainParameter("tag", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            add(Target::join, typeOf<(Target, Array<String>) -> String>(), FUNCTION_PUBLIC, emptyList()) {
+                (it[0]!! as Target).join()
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("items", PARAMETER_VALUE or PARAMETER_VARARG)
+        }
+        val render = table.functions.getValue(Target::render)
+        val join = table.functions.getValue(Target::join)
+        val (owner, text) = render.parameters
+        assertEquals("okunset", render.callBy(mapOf(owner to target, text to "ok")))
+        assertFailsWith<IllegalArgumentException> { render.callBy(mapOf(owner to target, text to 7)) }
+        assertFailsWith<IllegalArgumentException> { render.call(target, "x", 1) }
+        assertFailsWith<NullPointerException> { render.call(null, "x", "y") }
+        val thrown = assertFailsWith<InvocationTargetException> { render.callBy(mapOf(owner to null, text to "x")) }
+        assertIs<NullPointerException>(thrown.cause)
+        assertEquals("", join.callBy(mapOf(join.parameters.first() to target)))
+        assertFailsWith<NullPointerException> { join.callBy(mapOf(join.parameters.first() to null)) }
+    }
+}

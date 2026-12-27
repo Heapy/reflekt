@@ -132,20 +132,22 @@ class IndexPublicationTest {
     }
 
     @Test fun aCycleBetweenWorkersFailsOneRequestAndFreesBothFilesForRetry() {
+        assertPublicationUnlocked()
         val started = CountDownLatch(2)
         val workers = Executors.newFixedThreadPool(2) { task -> Thread(task).apply { isDaemon = true } }
         try {
             setup {
                 if (reads[it] == 1) {
                     started.countDown()
+                    assertPublicationUnlocked()
                     assertTrue(started.await(5, TimeUnit.SECONDS))
                     index.entry(types[1 - it])
                 }
             }
             val requests = types.map { type ->
-                workers.submit<Result<TypeEntry?>> { runCatching { index.entry(type) } }
+                workers.submit<Result<TypeEntry?>> { runCatching { checkedPublication { index.entry(type) } } }
             }
-            val results = requests.map { it.get(10, TimeUnit.SECONDS) }
+            val results = requests.map { it.awaitPublication(10) }
             val error = assertIs<IllegalStateException>(results.mapNotNull { it.exceptionOrNull() }.single())
             assertContains(error.message!!, "Recursive Reflekt")
             for (type in types) assertSame(assertNotNull(index.entry(type)), index.all.types[type])
@@ -220,12 +222,13 @@ class IndexPublicationTest {
             var nested: TypeEntry? = null
             setup {
                 if (it == 0) {
+                    assertPublicationUnlocked()
                     val request = workers.submit<TypeEntry?> {
                         started.countDown()
-                        index.entry(B::class)
+                        checkedPublication { index.entry(B::class) }
                     }
                     assertTrue(started.await(5, TimeUnit.SECONDS))
-                    nested = request.get(5, TimeUnit.SECONDS)
+                    nested = request.awaitPublication(5)
                 }
             }
             assertNotNull(if (discover) index.all.types[A::class] else index.entry(A::class))
