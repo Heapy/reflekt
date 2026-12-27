@@ -22,6 +22,9 @@ subprojects {
         extensions.configure<io.heapy.reflekt.ReflektExtension> {
             this.lite.set(lite)
             this.dsl.set(dsl)
+            disabledOptimizations.set(providers.gradleProperty("disabled").map { setting ->
+                setting.split(",").map { io.heapy.reflekt.Optimization.valueOf(it) }.toSet()
+            }.orElse(emptySet()))
             mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
                 .orElse(io.heapy.reflekt.ReflectionMode.REPORT))
         }

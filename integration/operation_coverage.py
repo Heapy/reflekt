@@ -1,5 +1,7 @@
 """Correlate executed API examples with the registry and the compiler's recorded decisions."""
 import argparse
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 import json
 import os
@@ -8,18 +10,51 @@ import shutil
 import subprocess
 import tempfile
 
-from optimization_matrix import PASSES
-from collections import Counter
+from optimization_matrix import PASSES, variants
 from mode_diagnostics import diagnostics, require_same
-from operation_evidence import (CONTEXT, bytecode_check, cell, check_table, matrix, no_gaps, observations, verify_report)
+from operation_evidence import (
+    CONTEXT, ProbeFailure, bytecode_check, cell, check_table, mark_failed, matrix, no_gaps, observations,
+    same_control, verify_report,
+)
 from operation_examples import BASE, VERSIONS, generate, inventory, test_id
 from replay import ROOT, record
 
 APIS = ("KOTLIN", "LITE", "DSL")
 MODULES = ("kotlin", "kotlinOriginal", "lite", "liteOriginal", "dsl")
+CONTROLS = tuple(name for name in variants() if name != "enabled")
+STAGES = ("baseline", "incremental", "clean", *CONTROLS)
 
 
-STAGES = ("baseline", "incremental", "clean")
+def disabled_options(tag):
+    if tag.startswith("without_") and tag not in CONTROLS:
+        raise ValueError(f"Unrecognized control {tag}")
+    if tag not in CONTROLS:
+        return []
+    return [name for name in PASSES if name not in variants()[tag]]
+
+
+def stage(tag, epoch):
+    disabled = disabled_options(tag)
+    return dict(stage=tag, EPOCH=epoch, passes=[name for name in PASSES if name not in disabled])
+
+
+def verify_control(log):
+    changed = re.findall(r"Value of input property 'pluginOptions\.[^']+' has changed for task ':(\w+):compileKotlin'", log)
+    expected = [name for name in MODULES if not name.endswith("Original")]
+    if sorted(changed) != sorted(expected):
+        raise ValueError(f"Expected changed compiler options for {expected}, found {changed}")
+
+
+@dataclass
+class Probe:
+    log: str
+    decisions: dict
+    observed: dict
+    methods: dict
+
+    def evidence(self, key, name):
+        return self.decisions[key], self.observed[key.split("|")[0].lower()].get(name)
+
 
 
 def reset_evidence(project):
@@ -76,6 +111,9 @@ def gradle(project, kotlin, tag, epoch, strict=False, clean=False):
              if not strict or not m.endswith("Original")]
     cmd = ["./gradlew", "-p", str(project), f"-Pcompiler={kotlin}", "--console=plain", "--info",
            "--continue", "--no-build-cache", "--no-parallel", "--max-workers=2"]
+    disabled = disabled_options(tag)
+    if disabled:
+        cmd.append("-Pdisabled=" + ",".join(disabled))
     if strict:
         cmd.append("-Ppolicy=STRICT")
     if clean:
@@ -148,7 +186,9 @@ def check_ic(report):
 def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
     reports = project / "build/reports/kotlin-build"
     before = set(reports.glob("*.txt"))
-    log = gradle(project, kotlin, tag, epoch, clean=tag != "incremental")
+    log = gradle(project, kotlin, tag, epoch, clean=tag in ("baseline", "clean"))
+    if tag in CONTROLS:
+        verify_control(log)
     if tag == "incremental":
         (report,) = set(reports.glob("*.txt")) - before
         shutil.copyfile(report, project / "incremental-report.txt")
@@ -183,33 +223,46 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
             cells["positive"] = cell("failed", details)
             raise ValueError(details)
         if key == CONTEXT and actual != "[label]":
-            raise ValueError(f"Expected a named context parameter, got {actual}")
+            raise ProbeFailure(name, "positive", f"Expected a named context parameter, got {actual}")
         cells["positive"] = cell("passed", f"{tag}-{module}.txt {actual}")
         cells["negative"] = cell("passed", "Throwing receiver evaluated exactly once")
         cells["adapter"] = cell("passed", f"Isolated {module} JVM on Kotlin {kotlin}")
         if module != "dsl":
             cells["differential"] = cell("passed", f"{tag}-{original}.txt {expected}")
-    return log, decisions, observed, methods
+    return Probe(log, decisions, observed, methods)
 
 
-def verify(project, kotlin, files, registry, rows, dependencies):
-    initial = probe(project, kotlin, "baseline", 11, files, registry, rows, dependencies)
-    edited = probe(project, kotlin, "incremental", 23, files, registry, rows, dependencies)
-    clean = probe(project, kotlin, "clean", 23, files, registry, rows, dependencies)
+def verify(project, kotlin, files, registry, rows, dependencies, history):
+    def trial(tag, epoch):
+        history.append(stage(tag, epoch))
+        return probe(project, kotlin, tag, epoch, files, registry, rows, dependencies)
+
+    initial = trial("baseline", 11)
+    edited = trial("incremental", 23)
+    clean = trial("clean", 23)
     for key, row in rows.items():
         name, module = row["id"], key.split("|")[0].lower()
-        if (edited[1][key] != clean[1][key] or edited[2][module].get(name) != clean[2][module].get(name)
-                or edited[3][module][name] != clean[3][module][name]):
+        if (edited.evidence(key, name) != clean.evidence(key, name)
+                or edited.methods[module][name] != clean.methods[module][name]):
             row["cells"]["incremental"] = cell("failed", "IC and clean differ")
             raise ValueError(f"IC and clean differ in {name}")
         row["cells"]["incremental"] = cell("passed", "EPOCH 11 to 23, same decisions, output and method bytecode")
+    for tag in CONTROLS:
+        control = trial(tag, 23)
+        for key, row in rows.items():
+            name = row["id"]
+            same_control(name, tag, clean.evidence(key, name), control.evidence(key, name))
+        print(f"Matched {len(rows)} registry decisions and results on {kotlin} with {tag}")
+    for row in rows.values():
+        row["cells"]["controls"] = cell("passed", ", ".join(CONTROLS))
+    history.append(stage("strict", 23))
     strict = gradle(project, kotlin, "strict", 23, strict=True)
     if any(line.startswith("e: ") and "Reflekt STRICT:" not in line for line in strict.splitlines()):
         raise ValueError("Unexpected STRICT compilation errors")
     for run in (initial, edited, clean):
-        require_same("STRICT vs REPORT", Counter(diagnostics(run[0], "REPORT")), Counter(diagnostics(strict, "STRICT")))
+        require_same("STRICT vs REPORT", Counter(diagnostics(run.log, "REPORT")), Counter(diagnostics(strict, "STRICT")))
     for key, row in rows.items():
-        reason = clean[1][key][1]
+        reason = clean.decisions[key][1]
         row["cells"]["diagnostic"] = cell("passed", reason or "No risk at the observed site")
         if row["path"] == "Platform":
             row["cells"]["negative"] = cell("passed", "STRICT rejected the original call")
@@ -235,17 +288,19 @@ def main():
     files = prepare(project, registry, kotlin)
     if saved:
         shutil.copytree(args.replay.parent / "fixture", project / "src", dirs_exist_ok=True)
-    rows, dependencies = matrix(registry), {}
+    rows, dependencies, history = matrix(registry), {}, []
     try:
-        verify(project, kotlin, files, registry, rows, dependencies)
+        verify(project, kotlin, files, registry, rows, dependencies, history)
     except Exception as error:
+        if isinstance(error, ProbeFailure):
+            mark_failed(rows, error)
         failures = ROOT / "build/operation-failures"
         failures.mkdir(parents=True, exist_ok=True)
         destination = Path(tempfile.mkdtemp(prefix=f"operations-{kotlin}-", dir=failures))
         expected, actual = failure_traces(project, error)
-        record(destination, fixture=project / "src", seed=0, kotlin=kotlin, passes=list(PASSES),
+        record(destination, fixture=project / "src", seed=0, kotlin=kotlin, passes=history[-1]["passes"],
                classpath=[p for cp in dependencies.values() for p in cp],
-               edits=[{"EPOCH": 11}, {"EPOCH": 23}], expected=expected, actual=actual,
+               edits=history, expected=expected, actual=actual,
                command=["python3", "integration/operation_coverage.py", "--replay", "{manifest}"])
         raise
     finally:

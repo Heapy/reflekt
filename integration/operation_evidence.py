@@ -8,8 +8,26 @@ from decision_trace import read_trace
 from mode_diagnostics import diagnostics, require_same
 from operation_examples import test_id
 
-AXES = ("recognition", "diagnostic", "positive", "negative", "differential", "bytecode", "incremental", "adapter")
+AXES = ("recognition", "diagnostic", "positive", "negative", "differential", "bytecode", "incremental", "adapter", "controls")
 CONTEXT = "KOTLIN|kotlin.reflect.full|kotlin.reflect.KCallable|GET|contextParameters|0||kotlin.collections.List|false"
+
+
+class ProbeFailure(ValueError):
+    def __init__(self, identity, axis, detail):
+        self.identity, self.axis = identity, axis
+        super().__init__(detail)
+
+
+def mark_failed(rows, failure):
+    for row in rows.values():
+        if row["id"] == failure.identity:
+            row["cells"][failure.axis] = cell("failed", str(failure))
+            return
+
+
+def same_control(identity, tag, clean, actual):
+    if actual != clean:
+        raise ProbeFailure(identity, "controls", f"{tag} changed {identity} from {clean} to {actual}")
 
 
 def cell(status, evidence):
@@ -82,7 +100,10 @@ def verify_report(log, files, registry):
                 raise ValueError(f"{filename}:{number} expected one decision for {key}, found {len(found)}")
             d = found[0]
             why = by_location.get((d.source, d.line, d.column, unquote(d.operation.split("|")[4])))
-            diagnostic_check(registry[key], d.route, d.risk, why)
+            try:
+                diagnostic_check(registry[key], d.route, d.risk, why)
+            except ValueError as error:
+                raise ProbeFailure(test_id(key), "diagnostic", str(error)) from error
             if key in cases:
                 raise ValueError(f"Duplicate evidence for {key}")
             cases[key] = f"{filename}:{number}:{d.column} {d.route}", why
@@ -97,12 +118,13 @@ def observations(log, epoch, expected):
         if not line.startswith("sample|"):
             continue
         _, name, negative, value, count, result = line.split("|", 5)
+        axis = "negative" if negative == "true" else "positive"
         if name not in expected or value != str(epoch) or count != "1":
-            raise ValueError(f"Unexpected operation or evaluation count in {line}")
+            raise ProbeFailure(name, axis, f"Unexpected operation or evaluation count in {line}")
         if negative not in ("true", "false") or (name, negative) in calls:
-            raise ValueError(f"Duplicate or invalid execution in {line}")
+            raise ProbeFailure(name, axis, f"Duplicate or invalid execution in {line}")
         if negative == "true" and result != "RECEIVER":
-            raise ValueError(f"Lost throwing receiver in {line}")
+            raise ProbeFailure(name, axis, f"Lost throwing receiver in {line}")
         calls[name, negative] = result
     if len(calls) != 2 * len(expected):
         raise ValueError("Incomplete matrix execution")

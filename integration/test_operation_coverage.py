@@ -105,3 +105,47 @@ class CoverageTest(unittest.TestCase):
             self.assertIn("got", actual)
             self.assertNotIn("gradle", actual)
             self.assertIn("bad operation", actual)
+
+    def test_silent_double_receiver_is_a_failure_on_the_corresponding_axis(self):
+        from operation_evidence import ProbeFailure, mark_failed
+        rows = matrix(REGISTRY)
+        name = test_id(CONTEXT)
+        for negative, axis in (("true", "negative"), ("false", "positive")):
+            with self.assertRaises(ProbeFailure) as result:
+                observations(f"sample|{name}|{negative}|23|2|RECEIVER", 23, {name})
+            mark_failed(rows, result.exception)
+            self.assertEqual("failed", rows[CONTEXT]["cells"][axis]["status"])
+            self.assertIn("count", rows[CONTEXT]["cells"][axis]["evidence"])
+        self.assertEqual("missing", rows[UNKNOWN]["cells"]["negative"]["status"])
+
+    def test_disabled_controls_cannot_change_eligibility_diagnostics_or_results(self):
+        from operation_evidence import ProbeFailure, same_control
+        name = test_id(CONTEXT)
+        clean = (("KotlinOperations.kt:5:13 Indexed", "risk"), "[label]")
+        same_control(name, "disabled", clean, clean)
+        for other in [(("KotlinOperations.kt:5:13 Unsupported", "risk"), "[label]"),
+                      ((clean[0][0], None), "[label]"), (clean[0], "[]")]:
+            with self.subTest(other=other), self.assertRaisesRegex(ProbeFailure, "without_DIRECT_INVOCATION"):
+                same_control(name, "without_DIRECT_INVOCATION", clean, other)
+
+    def test_stale_outputs_cannot_claim_a_disabled_control(self):
+        from operation_coverage import disabled_options
+        self.assertEqual([], disabled_options("initial"))
+        self.assertEqual(["MEMBER_LOOKUP_FUSION"], disabled_options("without_MEMBER_LOOKUP_FUSION"))
+        self.assertGreater(len(disabled_options("disabled")), 1)
+        with self.assertRaisesRegex(ValueError, "Unrecognized"):
+            disabled_options("without_REMOVED_PASS")
+
+    def test_control_history_records_only_enabled_passes_and_real_recompilations(self):
+        from operation_coverage import stage, verify_control
+        change = "Value of input property 'pluginOptions.$1.asTaskInputArgs' has changed for task "
+        sources = [change + f"':{module}:compileKotlin'" for module in ("dsl", "lite", "kotlin")]
+        verify_control("\n".join(sources))
+        for bad in (sources[1:], sources + sources, [s.replace("pluginOptions", "sources") for s in sources]):
+            with self.assertRaises(ValueError):
+                verify_control("\n".join(bad))
+        self.assertEqual([], stage("disabled", 23)["passes"])
+        self.assertIn("DIRECT_INVOCATION", stage("baseline", 11)["passes"])
+        trial = stage("without_DIRECT_INVOCATION", 23)
+        self.assertNotIn("DIRECT_INVOCATION", trial["passes"])
+        self.assertEqual(23, trial["EPOCH"])
