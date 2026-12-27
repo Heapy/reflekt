@@ -63,8 +63,7 @@ private fun MutableList<IrDeclaration>.addFunctions(
     owner: IrClass, operation: ClassOperation, name: String?,
 ): Boolean {
     for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
-        if (fn.correspondingPropertySymbol != null || operation.excludes(fn, name)) continue
-        if (fn.dispatchReceiverParameter == null || !operation.accepts(fn)) continue
+        if (!fn.isInstanceMethod() || operation.excludes(fn, name) || !operation.accepts(fn)) continue
         if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend) return false
         add(fn)
     }

@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.invocationTarget
+import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
@@ -91,14 +92,16 @@ internal fun wrapper(
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
     }.apply {
         parent = parentFunction
-        for ((index, parameter) in target.parameters.withIndex()) {
+        for ((index, parameter) in target.reflectionParameters.withIndex()) {
             val type = parameter.type.eraseTypeParameters()
             val erased = failure != null || symbols != null && type.widening() != null
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
             val call = adapterCall(target).apply {
-                for ((i, parameter) in parameters.withIndex()) {
+                val offset = parameters.size - target.parameters.size
+                for (i in target.parameters.indices) {
+                    val parameter = parameters[i + offset]
                     val actual = irGet(parameter)
                     val expected = target.parameters[i].type.eraseTypeParameters()
                     arguments[i] = when {
@@ -170,7 +173,7 @@ internal fun IrBuilderWithScope.callable(
     val builtins = plugin.irBuiltIns
     val wrapper = if (checked == null) wrapper(plugin, parentFunction, target)
         else wrapper(plugin, parentFunction, target.invocationTarget(), checked.helper("invocationFailure"), checked)
-    val arity = target.parameters.size
+    val arity = wrapper.parameters.size
     return irRichFunctionReference(
         invokeFunction = wrapper,
         superType = (if (target.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),

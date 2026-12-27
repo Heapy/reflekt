@@ -71,6 +71,18 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             rewriteReflection.convention(true)
             mode.convention(ReflectionMode.HYBRID)
         }
+        // The JVM index must see serialization's generated constructors and functions.
+        target.pluginManager.withPlugin("org.jetbrains.kotlin.plugin.serialization") {
+            target.tasks.withType(KotlinCompile::class.java).configureEach { task ->
+                // A compilation can exclude a plugin even when it is applied to the project.
+                task.compilerOptions.freeCompilerArgs.addAll(task.pluginClasspath.elements.map { files ->
+                    if (files.any { it.asFile.name.startsWith("kotlin-serialization-compiler-plugin-") } &&
+                        files.any { it.asFile.name.startsWith("${PluginInfo.PLUGIN_ARTIFACT.artifactId}-") })
+                        listOf("-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization>${PluginInfo.PLUGIN_ID}")
+                    else emptyList()
+                })
+            }
+        }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
             target.bootstrap(options, sets.named("main").map { it.runtimeClasspath })

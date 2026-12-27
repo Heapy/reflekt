@@ -56,6 +56,13 @@ internal class CallableMetadataGenerator(
             is DefaultArguments.KotlinDispatch -> defaults.declaration
             is DefaultArguments.Inherited -> defaults.declaration
         }
+        if (target.implicitDispatchReceiver != null) {
+            +irCall(symbols.metadataMethod("plainParameter")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = irNull()
+                arguments[2] = irInt(PARAMETER_INSTANCE or PARAMETER_OBJECT_RECEIVER)
+            }
+        }
         val parameters = target.parameters
         registrationBatches(plugin, parent, sink, "parameters", parameters.size, endOf = { parameters.batchEnd(it) }) {
                 part, input, start, end ->
@@ -149,8 +156,9 @@ internal class CallableMetadataGenerator(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
         generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments,
     ): Boolean {
-        val functionType = builtins.functionN(target.parameters.size)
-            .typeWith(target.parameters.map { parameter ->
+        val parameters = target.reflectionParameters
+        val functionType = builtins.functionN(parameters.size)
+            .typeWith(parameters.map { parameter ->
                 if (parameter.kind == IrParameterKind.DispatchReceiver && target.isFakeOverride)
                     target.parentAsClass.defaultType else parameter.type
             } + target.returnType)

@@ -43,7 +43,8 @@ private fun IrSimpleFunction.methodBits(): Int {
         Modality.FINAL -> FUNCTION_FINAL
         Modality.SEALED -> error("A function cannot be sealed")
     }
-    if (parent is IrClass && dispatchReceiverParameter == null) bits = bits or FUNCTION_STATIC
+    if (parent is IrClass && dispatchReceiverParameter == null && implicitDispatchReceiver == null)
+        bits = bits or FUNCTION_STATIC
     if (!isFakeOverride) bits = bits or FUNCTION_DECLARED
     if (isOperator) bits = bits or FUNCTION_OPERATOR
     if (isInfix) bits = bits or FUNCTION_INFIX

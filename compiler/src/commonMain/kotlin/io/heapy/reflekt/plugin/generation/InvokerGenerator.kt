@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.DefaultArguments
+import io.heapy.reflekt.plugin.analysis.implicitDispatchReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -103,10 +104,18 @@ internal class InvokerGenerator(
     private fun IrBlockBodyBuilder.localCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {
         val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
         val call = adapterCall(projected(target))
+        val receiver = target.implicitDispatchReceiver
+        if (receiver != null) {
+            +irAs(irCall(value.symbol, builtins.anyNType).apply {
+                arguments[0] = irGet(args)
+                arguments[1] = irInt(0)
+            }, receiver.type.eraseTypeParameters())
+        }
+        val offset = if (receiver == null) 0 else 1
         for ((i, p) in target.parameters.withIndex()) {
             fun read(fn: IrSimpleFunctionSymbol, type: IrType) = irCall(fn, type).apply {
                 arguments[0] = irGet(args)
-                arguments[1] = irInt(i)
+                arguments[1] = irInt(i + offset)
             }
             val erased = p.type.eraseTypeParameters()
             val input = read(value.symbol, builtins.anyNType)
