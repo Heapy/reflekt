@@ -17,7 +17,7 @@ class ModifiersTest {
         assertTrue(metadata.completeness.companion)
         assertNull(metadata.companionObject)
         assertEquals(emptyList(), metadata.annotations)
-        assertTrue(metadata.completeness.covers(MemberKind.PROPERTIES))
+        assertTrue(metadata.completeness.covers(ClassOperation.MEMBER_PROPERTIES))
         assertFalse(metadata.completeness.members)
         metadata.complete(COMPLETE_FUNCTIONS)
         assertTrue(metadata.completeness.members)
@@ -31,6 +31,12 @@ class ModifiersTest {
         assertEquals(true, ClassOperation.MEMBER_EXTENSION_FUNCTIONS.extensions)
         assertEquals(false, ClassOperation.MEMBER_PROPERTIES.extensions)
         assertTrue(ClassOperation.DECLARED_MEMBERS.declaredOnly)
+        assertTrue(ClassOperation.MEMBERS.properties && ClassOperation.MEMBERS.functions)
+        assertTrue(ClassOperation.STATIC_PROPERTIES.properties && ClassOperation.STATIC_PROPERTIES.statics)
+        assertFalse(ClassOperation.STATIC_PROPERTIES.selectsMembers)
+        assertFalse(ClassOperation.CONSTRUCTORS.selectsMembers)
+        assertTrue(ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS.functions)
+        assertFalse(ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS.properties)
     }
 
     @Test fun visibilitySurvivesEveryCallableFlag() {

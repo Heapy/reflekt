@@ -6,7 +6,6 @@ import io.heapy.reflekt.access.requiresGrant
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.MemberKind
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 
@@ -46,21 +45,21 @@ internal class MemberResolver(val metadata: ClassMetadata) {
             fn.takeUnless { it.flags.isConstructor || metadata.requiresGrant(it) }
         }
 
-    fun select(operation: ClassOperation, kind: MemberKind): List<KCallable<*>>? {
-        val statics = operation == ClassOperation.STATIC_FUNCTIONS || operation == ClassOperation.STATIC_PROPERTIES
-        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(kind)) return null
+    fun select(operation: ClassOperation): List<KCallable<*>>? {
+        val statics = operation.statics
+        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(operation)) return null
         return selections.getOrPut(operation) {
             Selection(metadata) { fn ->
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
                     (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
                     (operation.extensions == null || operation.extensions == fn.flags.isExtension && !fn.isContextProperty()) &&
-                    kind.accepts(fn.reference)
+                    operation.accepts(fn.reference)
             }
         }.read(metadata)
     }
 }
 
-private fun MemberKind.accepts(reference: KCallable<*>): Boolean =
+private fun ClassOperation.accepts(reference: KCallable<*>): Boolean =
     functions && reference is KFunction<*> || properties && reference is KProperty<*>
 
 // Null also marks an overloaded name. Only a single unambiguous public handle can skip single().

@@ -1,7 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.MemberKind
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
@@ -16,10 +15,10 @@ internal fun analyzeCallables(owner: IrClass, operation: ClassOperation, singleN
         owner.kind != ClassKind.CLASS || owner.visibility != PUBLIC) return null
     if (operation == ClassOperation.PRIMARY_CONSTRUCTOR || operation == ClassOperation.CONSTRUCTORS)
         return owner.constructorsFor(operation, singleName != null)
-    val kind = operation.selection ?: return null
+    if (!operation.selectsMembers) return null
     val values = mutableListOf<IrDeclaration>()
-    if (kind.properties && !values.addProperties(owner, operation, singleName)) return null
-    if (kind.functions && !values.addFunctions(owner, operation, singleName)) return null
+    if (operation.properties && !values.addProperties(owner, operation, singleName)) return null
+    if (operation.functions && !values.addFunctions(owner, operation, singleName)) return null
     if (singleName != null && values.size != 1) return null
     return CallableSelection(values, singleName != null)
 }
@@ -73,12 +72,12 @@ private fun MutableList<IrDeclaration>.addFunctions(
 }
 
 /** A category bit covers every member of that kind, including extension and private declarations. */
-internal fun IrClass.coversMembers(kind: MemberKind): Boolean {
+internal fun IrClass.coversMembers(operation: ClassOperation): Boolean {
     if (!supportsCallableIndex() || typeParameters.isNotEmpty()) return false
     return declarations.all { entry ->
         when (entry) {
-            is IrProperty -> !kind.properties || entry.supportsPropertyIndex()
-            is IrSimpleFunction -> !kind.functions || !entry.isInstanceMethod() ||
+            is IrProperty -> !operation.properties || entry.supportsPropertyIndex()
+            is IrSimpleFunction -> !operation.functions || !entry.isInstanceMethod() ||
                 entry.supportsMethodIndex()
             else -> true
         }

@@ -11,13 +11,9 @@ import kotlin.reflect.KVisibility
 
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
-    operation.selection?.let { return members.select(operation, it) ?: Unavailable }
+    if (operation.statics && !has(CLASS_ENUM)) return emptyList<Nothing>()
+    if (operation.functions || operation.properties) return members.select(operation) ?: Unavailable
     return when (operation) {
-        ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> {
-            if (!has(CLASS_ENUM)) return emptyList<Nothing>()
-            val kind = if (operation == ClassOperation.STATIC_FUNCTIONS) MemberKind.FUNCTIONS else MemberKind.PROPERTIES
-            members.select(operation, kind) ?: Unavailable
-        }
         ClassOperation.VISIBILITY -> KVisibility.PUBLIC
         ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
         ClassOperation.COMPANION_OBJECT_INSTANCE -> {

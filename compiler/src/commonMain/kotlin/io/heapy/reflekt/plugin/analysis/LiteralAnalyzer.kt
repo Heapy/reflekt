@@ -36,7 +36,7 @@ internal class LiteralTarget(
         }
         if (operation.modifier != 0) return true
         if (hidden.blocks(operation)) return false
-        operation.selection?.let { return type.coversMembers(it) }
+        if (operation.selectsMembers) return type.coversMembers(operation)
         return when (operation) {
             ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
             ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE ->

@@ -2,7 +2,6 @@ package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.CLASS_CONCRETE
 import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.MemberKind
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
@@ -42,12 +41,8 @@ internal class HiddenFacts(private val data: ByteArray) {
     }
 
     private fun memberMask(query: ClassOperation): Int {
-        val members = when (query.selection) {
-            MemberKind.FUNCTIONS -> METHODS
-            MemberKind.PROPERTIES -> PROPERTIES
-            MemberKind.MEMBERS -> METHODS or PROPERTIES
-            null -> return 0
-        }
+        if (!query.selectsMembers) return 0
+        val members = (if (query.functions) METHODS else 0) or (if (query.properties) PROPERTIES else 0)
         return when (query.extensions) {
             true -> members and (EXTENSION_METHOD or EXTENSION_PROPERTY)
             false -> members and (METHOD or PROPERTY)
