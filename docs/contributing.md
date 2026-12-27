@@ -51,6 +51,15 @@ See the [portable workflow](../.github/workflows/portable.yml) for Linux and App
 
 ## Checking performance budgets
 
+The `all`, `builds`, `focus`, `construction`, `lookup` and `defaults` artifacts contain a machine-readable `budget-status.json`. A successful workflow means the measurements were collected and validated. For acceptance, replay the unpacked artifact with the original revisions and require every measured budget to pass.
+
+```bash
+python3 integration/compare_budgets.py "$RESULTS" --before "$BASELINE" --after "$CANDIDATE" \
+  --profile standard --output build/replayed --require-met
+```
+
+For a partial run, pass `--builds-only` or `--selection lookup` (substitute the actual selection). Check the scope before using the result. Uncertain intervals, previews and missing evidence never count as a pass. The command writes the report and the list of blockers before exiting with an error for an unmet budget.
+
 Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. The `generic` comparison uses `7ac2e2f`, the pre-change workload for return-type metadata. Choose `cache` for two-argument calls against `7098edc`, immediately before the cache change. It covers 1, 32, 256 and 1,024 receivers across 1, 4 and 16 threads. Both comparisons alternate the first revision in each fork and retain the original JMH files for each engine. Smoke and quick profiles only verify the pipeline.
 
 Use `scope=construction` for cached constructor and method calls and constructor lookup. Use `scope=focus` for member lookup, default calls and property reads on one or 32 receivers. Choose `focusBaseline` in either case. Use `constructors` at `fd3fd64b` after or `prepared` at `f7d13cfa` before the Lite constructor changes, `original` for the pre-migration revision, `control` for the operation control at `90650e89`, `linked` for the baseline before the class-loader cache changes at `a07c3ff4`, `cached` after that change at `00c45b55`, `reader` at `41a30800` before the named argument binder split, `typed` at `b371dd43` before specializing local reads, `binding` at `94b2c7b1` before shortening the named binder, `bridges` at `9bdcfc67` before removing synthetic dispatch defaults, or `keys` at `249cc7ec` before comparing Lite parameter positions first. Both scopes interleave original and transformed Full and Lite calls. They skip startup and build times. Run the separate `all` comparison against the pre-migration baseline to assess the budgets.

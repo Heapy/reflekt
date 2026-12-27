@@ -189,6 +189,10 @@ def main():
         verify_inputs(info[key], root)
     if args.suite or args.selection:
         summarize_pair(args.output, args.profile, info, args.suite or args.selection)
+    if args.selection:
+        from compare_budgets import compare
+        compare(args.output, info["before"]["revision"], info["after"]["revision"], args.profile,
+                selection=args.selection, details="\n" + (args.output / "summary.md").read_text())
 
 
 def summarize_pair(output, profile, info, suite):
