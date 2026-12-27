@@ -36,15 +36,14 @@ private fun emptySupertypeQueries() {
     val classes = Reflekt.classes().withSuperTypes()
     val objects = Reflekt.objects().withSuperTypes()
     check(classes.toList().isEmpty() && objects.toList().isEmpty())
-    check(Reflekt.classes().withSuperType<User>().toList().isNotEmpty())
-    check(Reflekt.objects().withSuperType<Local>().toList().isNotEmpty())
-    val matches = listOf(
-        classes.withSuperType<User>().toList(),
-        classes.withAnnotations<Endpoint>(Registered::class).toSet(),
-        objects.withSuperType<Local>().toList(),
-        objects.withAnnotations<Local>(Registered::class).toSet(),
-    )
-    check(matches.all { it.isEmpty() }) { "Refining an empty supertype query produced $matches" }
+    check(classes.withSuperType<User>().toList().single().kClass == User::class)
+    check(classes.withAnnotations<Endpoint>(Registered::class).toSet().single().kClass == Endpoint::class)
+    check(objects.withSuperType<Local>().toList().single().kClass == Local::class)
+    check(objects.withAnnotations<Local>(Registered::class).toSet().single().kClass == Local::class)
+    check(classes.withAnnotations<User>(Registered::class).toList().isEmpty())
+    check(classes.filter { false }.withSuperType<User>().toList().isEmpty())
+    check(Reflekt.classes().withSuperTypes(User::class).withSuperType<Endpoint>().toList().isEmpty())
+    check(Reflekt.objects().withSuperTypes(shared.Remote::class).withSuperType<Local>().toList().isEmpty())
 }
 
 fun discovery() {

@@ -207,7 +207,8 @@ private fun <T : Any> matching(
     }
     return candidates.asSequence().filter { entry ->
         entry.has(kind) && entry.annotations.matches(annotations) &&
-            constraints.all { group -> group.any { indexedIsSubclassOf(entry.type, it) } }
+            // An empty vararg has no candidates of its own. A later reified call supplies the first base.
+            constraints.all { group -> group.isEmpty() || group.any { indexedIsSubclassOf(entry.type, it) } }
     }.map { it.type as KClass<T> }.distinct().toList()
 }
 
