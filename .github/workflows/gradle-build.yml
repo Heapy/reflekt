@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         kotlin: ["2.4.21", "2.5.0"]
-        suite: [consumer, stress, testkit, operations, archives, serialization]
+        suite: [consumer, stress, testkit, operations, archives, ecosystem]
     env:
       COMPILER: ${{ matrix.kotlin }}
     steps:
@@ -76,8 +76,19 @@ jobs:
         if: matrix.suite == 'testkit'
         run: ./gradlew -p testkit test -Pcompiler="$COMPILER"
       - name: Compare serialization-generated declarations in both plugin orders
-        if: matrix.suite == 'serialization'
+        if: matrix.suite == 'ecosystem'
         run: python3 integration/ktor/serialization.py --kotlin "$COMPILER"
+      - name: Route HTTP requests through isolated handlers on the classpath and module path
+        if: matrix.suite == 'ecosystem'
+        run: python3 integration/ktor.py --kotlin "$COMPILER" --mutate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.suite == 'ecosystem'
+        with:
+          name: ecosystem-${{ matrix.kotlin }}
+          path: |
+            build/ktor-${{ matrix.kotlin }}/summary.json
+            build/serialization-results-${{ matrix.kotlin }}/matrix.log
+          if-no-files-found: error
       - name: Check archive equality after removing and restoring the last provider
         if: matrix.suite == 'archives'
         run: python3 -m integration.release.spi --kotlin "$COMPILER"
