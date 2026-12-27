@@ -51,7 +51,9 @@ See the [portable workflow](../.github/workflows/portable.yml) for Linux and App
 
 ## Checking performance budgets
 
-The `all`, `builds`, `focus`, `construction`, `lookup` and `defaults` artifacts contain a machine-readable `budget-status.json`. A successful workflow means the measurements were collected and validated. For acceptance, replay the unpacked artifact with the original revisions and require every measured budget to pass.
+Use `scope=startup` for fresh JVMs only. The standard profile measures 120 processes for each revision, engine and workload, alternating the starting revision and keeping the filesystem cache warm. `focusBaseline=names` selects `13ea3610` before the directory lookup change. The process includes JVM startup and shutdown. The 5% budget applies to first use inside the JVM.
+
+The `all`, `builds`, `startup`, `focus`, `construction`, `lookup` and `defaults` artifacts contain a machine-readable `budget-status.json`. A successful workflow means the measurements were collected and validated. For acceptance, replay the unpacked artifact with the original revisions and require every measured budget to pass.
 
 ```bash
 python3 integration/compare_budgets.py "$RESULTS" --before "$BASELINE" --after "$CANDIDATE" \

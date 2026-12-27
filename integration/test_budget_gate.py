@@ -16,7 +16,7 @@ class BudgetGateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def record(self, candidate, *, control=100, allocated=16, profile="standard"):
+    def record(self, candidate, *, control=100, allocated=16, profile="standard", selection="defaults"):
         def launch(path, method, target, settings):
             side, engine = path
             time = 100 if side == "before" else (control if engine in ("lite", "full") else candidate)
@@ -41,15 +41,43 @@ class BudgetGateTest(unittest.TestCase):
                                workload=dict(sha256="identical", kotlin="2.5.0", origin="fixture"),
                                artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in API})
                     for side in paths}
-            with patch("benchmark_runtime_pair.run_jmh", side_effect=launch):
-                collect(paths, {side: self.root / side / suite for side in paths}, runs, suite, profile,
-                        "same-audit", selection="defaults")
+            def start(path, _):
+                side, engine = path
+                time = 100 if side == "before" or engine in ("lite", "full") else candidate
+                return dict(firstUseMs=time, wallMs=time + 20)
+            folders = {side: self.root / side / suite for side in paths}
+            for folder in folders.values():
+                folder.mkdir(parents=True, exist_ok=True)
+            with patch("benchmark_runtime_pair.run_jmh", side_effect=launch), \
+                    patch("benchmark_runtime_pair.first_use", side_effect=start):
+                collect(paths, folders, runs, suite, profile, "same-audit", selection=selection)
 
-    def compare(self, *, profile="standard", require=True):
+    def compare(self, *, profile="standard", require=True, selection="defaults"):
         return subprocess.run([sys.executable, Path(__file__).with_name("compare_budgets.py"), self.root,
-                               "--selection", "defaults", "--before", "before", "--after", "after",
+                               "--selection", selection, "--before", "before", "--after", "after",
                                "--profile", profile, *(["--require-met"] if require else [])],
                               text=True, capture_output=True)
+
+    def test_startup_has_independent_fresh_jvms_and_requires_the_control_timings(self):
+        self.record(106, selection="startup")
+        outcome = self.compare(selection="startup")
+        self.assertIn("Unmet startup budgets", outcome.stderr)
+        decision = json.loads((self.root / "budget-status.json").read_text())
+        self.assertEqual({"missed": 6}, decision["counts"])
+        self.assertEqual(0, len(list(self.root.rglob("forks"))))
+        summary = (self.root / "summary.md").read_text()
+        self.assertIn("Fresh JVM", summary)
+        self.assertNotIn("warm calls and JMH GC only", summary)
+        file = self.root / "before" / "api" / "measurements.json"
+        data = json.loads(file.read_text())
+        self.assertEqual(120, len(data["cold"]["full"]))
+        for key in ("firstUseMs", "wallMs"):
+            with self.subTest(key=key):
+                row = data["cold"]["full"][23]
+                row[key], old = 0, row[key]
+                file.write_text(json.dumps(data))
+                self.assertNotEqual(0, self.compare(selection="startup", require=False).returncode)
+                row[key] = old
 
     def test_limit_is_inclusive_and_applies_to_the_selected_workload_only(self):
         self.record(105)

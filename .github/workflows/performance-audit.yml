@@ -10,12 +10,12 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, metadata, memory, generic, cache, misses, focus, construction, lookup, defaults]
+        options: [all, builds, metadata, memory, generic, cache, misses, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
         type: choice
-        options: [original, control, linked, cached, reader, prepared, constructors, typed, binding, bridges, keys, ecosystem]
+        options: [original, control, linked, cached, reader, prepared, constructors, typed, binding, bridges, keys, ecosystem, names]
         default: original
 
 permissions:
@@ -29,7 +29,8 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
       BASELINE: >-
-        ${{ (inputs.scope == 'focus' || inputs.scope == 'construction' || inputs.scope == 'lookup' || inputs.scope == 'defaults') && (
+        ${{ (inputs.scope == 'focus' || inputs.scope == 'construction' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults') && (
+              inputs.focusBaseline == 'names' && '13ea3610f712abe233968754a721627d3ebc5183' ||
               inputs.focusBaseline == 'ecosystem' && '9f80eab8a5d3c12459f9b83e36b0e145e0273ac2' ||
               inputs.focusBaseline == 'keys' && '249cc7ecbb29d8ae7fa33abf2cb47af3aff8adba' ||
               inputs.focusBaseline == 'bridges' && '9bdcfc67ed0685243c2ead0795de3d072bbfc0bd' ||
@@ -88,7 +89,7 @@ jobs:
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Pair selected workloads with unchanged Full and Lite controls
-        if: inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
+        if: inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
         run: |
           python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --"$SCOPE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
