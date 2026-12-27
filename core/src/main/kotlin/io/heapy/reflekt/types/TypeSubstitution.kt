@@ -3,7 +3,36 @@ package io.heapy.reflekt.types
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.immutableCopy
+import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
+
+private fun KClass<*>.token(arguments: List<KTypeProjection>, nullable: Boolean): KType = when {
+    nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
+    arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
+    arguments.size == 2 -> Reflection.typeOf(java, arguments[0], arguments[1])
+    else -> Reflection.typeOf(java, *arguments.toTypedArray())
+}
+
+/** Both candidates share a KClass. A flexible or foreign type may match neither KType. */
+internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
+    val readOnly = owner.token(arguments, isMarkedNullable)
+    return when (this) {
+        readOnly -> false
+        Reflection.mutableCollectionType(readOnly) -> true
+        else -> null
+    }
+}
+
+private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
+    val type = projectType(classifier, arguments, nullable)
+    if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
+    return if (mutableProjection(classifier) ?: return null) Reflection.mutableCollectionType(type) else type
+}
+
+internal fun KType.asNullable(): KType? {
+    if (isMarkedNullable) return this
+    return reproject(classifier ?: return null, arguments, true)
+}
 
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
     if (classifier is KClass<*>) {
@@ -11,13 +40,10 @@ public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>
         if (parameters != null) require(arguments.size == parameters.size) {
             "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
         }
-        val projections = arguments.toTypedArray()
-        return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(classifier.java, *projections)
-            else kotlin.jvm.internal.Reflection.typeOf(classifier.java, *projections)
+        return classifier.token(arguments, nullable)
     }
     require(arguments.isEmpty())
-    return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(classifier)
-        else kotlin.jvm.internal.Reflection.typeOf(classifier)
+    return if (nullable) Reflection.nullableTypeOf(classifier) else Reflection.typeOf(classifier)
 }
 
 internal fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
@@ -27,13 +53,12 @@ internal fun substitute(projection: KTypeProjection, arguments: Map<KTypeParamet
         val replacement = arguments[classifier] ?: return null
         val value = replacement.type ?: return KTypeProjection.STAR
         val variance = if (projection.variance == KVariance.INVARIANT) replacement.variance else projection.variance
-        val result = if (type.isMarkedNullable && !value.isMarkedNullable)
-            projectType(value.classifier ?: return null, value.arguments, true) else value
+        val result = if (type.isMarkedNullable) value.asNullable() ?: return null else value
         return KTypeProjection(variance, result)
     }
     if (type.arguments.isEmpty()) return projection
     val nested = type.arguments.map { substitute(it, arguments) ?: return null }
-    return KTypeProjection(projection.variance, projectType(classifier, nested, type.isMarkedNullable))
+    return KTypeProjection(projection.variance, type.reproject(classifier, nested, type.isMarkedNullable) ?: return null)
 }
 
 /** Generated literal queries supply the direct edges of a class excluded from the runtime index. */

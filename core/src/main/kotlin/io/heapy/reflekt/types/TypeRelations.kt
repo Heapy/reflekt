@@ -1,6 +1,7 @@
 package io.heapy.reflekt.types
 
 import io.heapy.reflekt.index.indexedEntry
+import kotlin.jvm.internal.markers.*
 import kotlin.reflect.*
 
 private typealias Visiting = MutableSet<Pair<KType, KType>>
@@ -14,7 +15,7 @@ private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
     if (from.isMarkedNullable && !to.isMarkedNullable) return false
     val source = from.classifier ?: return null
     val target = to.classifier ?: return null
-    if (source == target && from.arguments == to.arguments) return true
+    if (source == target && source is KTypeParameter) return true
     val key = from to to
     if (!visiting.add(key)) return null
     return try {
@@ -45,22 +46,84 @@ private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: 
     // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
     val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
     if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
-    if (to.arguments.all { it.type == null }) return true
-    if (source == target || arrays ||
-        source in collections && target in collections && from.arguments.size == to.arguments.size
-    ) return projectionsMatch(target, from.arguments, to.arguments, arrays, visiting)
-    return inheritedMatch(source, from.arguments, target, to.arguments, visiting)
+    return projectedSubtype(source, from, target, to, arrays, visiting)
 }
 
+private fun projectedSubtype(
+    source: KClass<*>, from: KType, target: KClass<*>, to: KType, arrays: Boolean, visiting: Visiting,
+): Boolean? {
+    val marker = target.mutableMarker()
+    val mutable = marker != null && (to.mutableProjection(target) ?: return null)
+    if (mutable && !(from.writable(source, marker) ?: return null)) return false
+    if (marker == null && source == target && from.arguments == to.arguments) return true
+    if (to.arguments.all { it.type == null }) return true
+    val writable = arrays || mutable
+    if (source == target || arrays || source.hasDirectArguments() && target.hasDirectArguments())
+        return projectionsMatch(target, from.arguments, to.arguments, writable, visiting, source.takeIf { it.isJavaContainer() })
+    return inheritedMatch(source, from.arguments, target, to.arguments, writable, visiting)
+}
+
+private fun KType.writable(owner: KClass<*>, marker: Class<*>): Boolean? {
+    if (owner.mutableMarker() != null) return mutableProjection(owner)
+    // JVM implementations without Kotlin collection markers are Java platform types.
+    return !KMappedMarker::class.java.isAssignableFrom(owner.java) || marker.isAssignableFrom(owner.java)
+}
+
+internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
+    List::class.java -> KMutableList::class.java
+    Set::class.java -> KMutableSet::class.java
+    Map::class.java -> KMutableMap::class.java
+    Map.Entry::class.java -> KMutableMap.Entry::class.java
+    Collection::class.java -> KMutableCollection::class.java
+    Iterable::class.java -> KMutableIterable::class.java
+    Iterator::class.java -> KMutableIterator::class.java
+    ListIterator::class.java -> KMutableListIterator::class.java
+    else -> null
+}
+
+// Only these known implementations forward every argument in order. Other declarations need their index.
+private fun KClass<*>.hasDirectArguments() = mutableMarker() != null || isJavaContainer() ||
+    java in kotlinViews || java in kotlinWritable
+
+private val kotlinViews = setOf<Class<*>>(
+    AbstractList::class.java, AbstractSet::class.java, AbstractCollection::class.java, AbstractMap::class.java,
+)
+private val kotlinWritable = setOf<Class<*>>(
+    AbstractMutableList::class.java, AbstractMutableSet::class.java, AbstractMutableCollection::class.java,
+    AbstractMutableMap::class.java, ArrayDeque::class.java,
+)
+
+private fun KClass<*>.isJavaContainer() = java in javaContainers || java in enhancedContainers
+
+// Kotlin enhances these Java declarations with an additional precise MutableList<E>, MutableMap<K, V>, etc.
+private val enhancedContainers = setOf<Class<*>>(
+    ArrayList::class.java, java.util.LinkedList::class.java,
+    HashSet::class.java, LinkedHashSet::class.java, java.util.TreeSet::class.java,
+    HashMap::class.java, LinkedHashMap::class.java, java.util.TreeMap::class.java,
+    java.util.concurrent.ConcurrentHashMap::class.java,
+)
+
+private val javaContainers = setOf<Class<*>>(
+    java.util.AbstractCollection::class.java, java.util.AbstractList::class.java, java.util.AbstractSequentialList::class.java,
+    java.util.AbstractMap::class.java, java.util.AbstractSet::class.java,
+    java.util.ArrayDeque::class.java, java.util.Vector::class.java,
+    java.util.AbstractMap.SimpleEntry::class.java, java.util.AbstractMap.SimpleImmutableEntry::class.java,
+)
+
 private fun projectionsMatch(
-    target: KClass<*>, actual: List<KTypeProjection>, expectedTypes: List<KTypeProjection>, arrays: Boolean, visiting: Visiting,
+    target: KClass<*>, actual: List<KTypeProjection>, expectedTypes: List<KTypeProjection>, writable: Boolean, visiting: Visiting,
+    javaSource: KClass<*>?,
 ): Boolean? {
     if (actual.size != expectedTypes.size) return null
     for ((i, wanted) in expectedTypes.withIndex()) {
         val expected = wanted.type ?: continue
-        val variance = if (wanted.variance == KVariance.INVARIANT)
-            target.declaredVariance(i, actual.lastIndex, arrays) else wanted.variance
-        val accepts = projectionMatches(actual[i], target, i, variance ?: return null, expected, visiting)
+        val declaration = target.declaredVariance(i, actual.lastIndex, writable)
+        val variance = when {
+            wanted.variance == KVariance.INVARIANT -> declaration
+            declaration != null && declaration != KVariance.INVARIANT && wanted.variance != declaration -> return false
+            else -> wanted.variance
+        }
+        val accepts = projectionMatches(actual[i], target, i, variance ?: return null, expected, visiting, javaSource)
         if (accepts != true) return accepts
     }
     return true
@@ -68,7 +131,7 @@ private fun projectionsMatch(
 
 private fun inheritedMatch(
     source: KClass<*>, arguments: List<KTypeProjection>, target: KClass<*>,
-    expected: List<KTypeProjection>, visiting: Visiting,
+    expected: List<KTypeProjection>, writable: Boolean, visiting: Visiting,
 ): Boolean? {
     val facts = indexedEntry(source)?.details ?: return null
     val bindings = facts.typeParameters?.bind(arguments) ?: return null
@@ -79,7 +142,7 @@ private fun inheritedMatch(
         if (parent.classifier != target) continue
         found = true
         val actual = parent.projectArguments(bindings)
-        when (actual?.let { projectionsMatch(target, it, expected, false, visiting) }) {
+        when (actual?.let { projectionsMatch(target, it, expected, writable, visiting, null) }) {
             true -> return true
             null -> result = null
             false -> Unit
@@ -91,33 +154,57 @@ private fun inheritedMatch(
 private fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
     arguments.map { substitute(it, bindings) ?: return null }
 
-private fun KClass<*>.declaredVariance(index: Int, last: Int, arrays: Boolean): KVariance? = when {
-    this in collections || this == Pair::class || this == Triple::class -> KVariance.OUT
-    this == Map::class -> if (index == 1) KVariance.OUT else KVariance.INVARIANT
-    this == Comparable::class -> KVariance.IN
-    arrays -> KVariance.INVARIANT
-    qualifiedName == "kotlin.Function$last" -> if (index == last) KVariance.OUT else KVariance.IN
-    else -> parameter(index)?.variance
+private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean): KVariance? {
+    val type = java
+    return when {
+        // The mutable variants of these interfaces still only produce elements.
+        type == Iterable::class.java || type == Iterator::class.java -> KVariance.OUT
+        writable || isJavaContainer() || type in kotlinWritable -> KVariance.INVARIANT
+        type == Map::class.java || type == AbstractMap::class.java -> if (index == 1) KVariance.OUT else KVariance.INVARIANT
+        type in kotlinViews || mutableMarker() != null -> KVariance.OUT
+        type == Sequence::class.java || type == Pair::class.java || type == Triple::class.java -> KVariance.OUT
+        type == Comparable::class.java -> KVariance.IN
+        qualifiedName == "kotlin.Function$last" -> if (index == last) KVariance.OUT else KVariance.IN
+        else -> parameter(index)?.variance
+    }
 }
 
 private fun projectionMatches(
     given: KTypeProjection, target: KClass<*>, index: Int, variance: KVariance, expected: KType, visiting: Visiting,
+    javaSource: KClass<*>?,
 ): Boolean? {
-    val value = given.type
-    if (value == null || given.variance == KVariance.IN && variance == KVariance.OUT) {
-        if (variance != KVariance.OUT) return false
-        // A star can be read as its declared upper bound, or Any? for an unbounded parameter.
-        val bounds = target.parameter(index)?.upperBounds ?: listOf(typeOf<Any?>())
-        return boundsMatch(bounds, expected, visiting)
+    val platform = javaSource != null
+    if (variance == KVariance.OUT) return given.readableAs(target, index, expected, visiting, platform)
+    val argument = given.type ?: return false
+    if (given.variance == KVariance.OUT) return false
+    val value = argument.writeBound(javaSource, target, expected) ?: return null
+    if (variance == KVariance.IN) return subtype(expected, value, visiting)
+    if (given.variance == KVariance.INVARIANT) return value == expected
+    // A lower-bounded projection is exact only when its upper bound also fits.
+    val reads = given.readableAs(target, index, expected, visiting, platform)
+    return if (reads == true) subtype(expected, value, visiting) else reads
+}
+
+private fun KType.writeBound(javaSource: KClass<*>?, target: KClass<*>, expected: KType): KType? {
+    // In a Java supertype such as AbstractList<E!>, reading keeps E but writing accepts E?.
+    if (javaSource == null || javaSource == target || !expected.isMarkedNullable) return this
+    if (javaSource.java in enhancedContainers && target.mutableMarker() != null) return this
+    return asNullable()
+}
+
+private fun KTypeProjection.readableAs(
+    target: KClass<*>, index: Int, expected: KType, visiting: Visiting, platform: Boolean,
+): Boolean? {
+    val value = type
+    if (value != null && variance != KVariance.IN) {
+        val direct = subtype(value, expected, visiting)
+        if (direct != false || !platform || variance != KVariance.OUT) return direct
     }
-    return when (variance) {
-        KVariance.OUT -> subtype(value, expected, visiting)
-        KVariance.IN -> if (given.variance == KVariance.OUT) false else subtype(expected, value, visiting)
-        KVariance.INVARIANT -> given.variance == KVariance.INVARIANT && value == expected
-    }
+    // The upper bound of a captured Java argument is Any!, whereas Kotlin defaults to Any?.
+    if (platform) return subtype(typeOf<Any>(), expected, visiting)
+    val bounds = target.parameter(index)?.upperBounds ?: return subtype(typeOf<Any?>(), expected, visiting)
+    return boundsMatch(bounds, expected, visiting)
 }
 
 private fun KClass<*>.parameter(index: Int): KTypeParameter? =
     indexedEntry(this)?.details?.typeParameters?.getOrNull(index)
-
-private val collections = setOf(Iterable::class, Collection::class, List::class, Set::class, Sequence::class, Iterator::class)

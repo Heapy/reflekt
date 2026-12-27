@@ -99,6 +99,7 @@ suspend fun accessibility() {
 }
 
 suspend fun main() {
+    compareMutableTypes()
     compareDirectConstruction()
     compareContainerTypes(Containers::class)
     compareJvmTypes()
