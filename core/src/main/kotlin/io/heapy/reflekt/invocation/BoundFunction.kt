@@ -19,7 +19,7 @@ internal class ViewParameter(
 }
 
 /** Bound receivers and access grants belong to a single view. Only its declaration can enter a cache. */
-internal abstract class InvocationView(val declaration: GeneratedFunction) :
+internal abstract class InvocationView(@JvmField val declaration: GeneratedFunction) :
     IndexedInvoker, KFunction<Any?> by declaration {
     open fun checkAccess() = Unit
 

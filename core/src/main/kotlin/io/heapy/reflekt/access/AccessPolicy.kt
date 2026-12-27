@@ -92,15 +92,17 @@ private open class UnaryProperty(read: GeneratedFunction, write: GeneratedFuncti
     override fun invoke(receiver: Any?) = get(receiver)
     override fun get(receiver: Any?) = reader.call(receiver)
     override val getter get() = readMember(this, reader)
-    override fun getDelegate(receiver: Any?): Any? {
-        val read = target.delegate ?: return null
-        // Field.get checks a missing instance before access, but a foreign instance after it.
-        if (receiver == null) throw NullPointerException()
-        if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
-        val arguments = arrayOf(receiver)
-        target.validateArguments(arguments)
-        return read(arguments)
-    }
+    override fun getDelegate(receiver: Any?) = target.readDelegate(receiver, grant)
+}
+
+internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant): Any? {
+    val read = delegate ?: return null
+    // Field.get checks a missing instance before access, but a foreign instance after it.
+    if (receiver == null) throw NullPointerException()
+    if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
+    val arguments = arrayOf(receiver)
+    validateArguments(arguments)
+    return read(arguments)
 }
 
 private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFunction) :

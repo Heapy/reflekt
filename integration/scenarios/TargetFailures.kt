@@ -56,7 +56,29 @@ fun compareInitialization() {
     }
 }
 
+class DelegateShape {
+    var value = 7
+    val token by lazy { "result" }
+}
+
 fun compareDelegate() {
+    val subject = DelegateShape()
+    val found = DelegateShape::class.declaredMemberProperties.single { it.name == "value" }
+    for (plain in listOf(found, DelegateShape::value)) {
+        println("case no-delegate " + runCatching { plain.getDelegate(subject) }.fold({ it }, { it.javaClass.name }))
+    }
+    val custom = object : KProperty1<DelegateShape, Int> by DelegateShape::value {
+        override fun getDelegate(receiver: DelegateShape) = receiver
+    }
+    val handle: KProperty1<DelegateShape, Int> = custom
+    check(handle.getDelegate(subject) === subject)
+    val token = DelegateShape::token
+    for (enabled in listOf(false, true, false)) {
+        token.isAccessible = enabled
+        val observed = runCatching { (token.getDelegate(subject) as Lazy<*>).isInitialized() }
+        println("case referenced-delegate $enabled " + observed.fold({ it }, { (it.cause ?: it).javaClass.name }))
+    }
+
     val owner = Access.create()
     val property = Access::class.declaredMemberProperties.single { it.name == "deferred" } as KProperty1<Any?, *>
     for (enable in listOf(false, true, false)) {

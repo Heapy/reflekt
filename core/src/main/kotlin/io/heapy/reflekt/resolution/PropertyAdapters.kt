@@ -1,6 +1,7 @@
 package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.access.declarationOf
+import io.heapy.reflekt.access.readDelegate
 import io.heapy.reflekt.access.readMember
 import io.heapy.reflekt.access.unitResult
 import io.heapy.reflekt.access.writeMember
@@ -37,6 +38,13 @@ public fun <T, V> indexedGetter1(property: KProperty1<T, V>): KProperty1.Getter<
 public fun <T, E, V> indexedGetter2(property: KProperty2<T, E, V>): KProperty2.Getter<T, E, V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
     return Getter2(property, function)
+}
+
+public fun <T, V> indexedDelegate(property: KProperty1<T, V>, receiver: T): Any? {
+    if (property !is kotlin.jvm.internal.CallableReference) return property.getDelegate(receiver)
+    val target = property.lookup()?.let(::declarationOf) ?: return property.getDelegate(receiver)
+    if (target.delegate == null) return null
+    return target.readDelegate(receiver, publicGrant(property, target.flags.bits))
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =

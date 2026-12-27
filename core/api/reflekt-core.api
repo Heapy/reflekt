@@ -272,6 +272,7 @@ public final class io/heapy/reflekt/resolution/ClassResolverKt {
 }
 
 public final class io/heapy/reflekt/resolution/PropertyAdaptersKt {
+	public static final fun indexedDelegate (Lkotlin/reflect/KProperty1;Ljava/lang/Object;)Ljava/lang/Object;
 	public static final fun indexedGetter (Lkotlin/reflect/KProperty;)Lkotlin/reflect/KProperty$Getter;
 	public static final fun indexedGetter0 (Lkotlin/reflect/KProperty0;)Lkotlin/reflect/KProperty0$Getter;
 	public static final fun indexedGetter1 (Lkotlin/reflect/KProperty1;)Lkotlin/reflect/KProperty1$Getter;

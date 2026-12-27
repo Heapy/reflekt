@@ -40,7 +40,9 @@ private fun Registration.accessors(arity: Int) {
         if (lite) Adapter else Helper("indexedSetter$arity", TypeArguments.RECEIVER))
     member(property, "get", "*", standard, FUNCTION, List(arity) { "*" })
     member(mutable, "set", UNIT, standard, FUNCTION, List(arity + 1) { "*" })
-    if (!lite && arity == 1) member(property, "getDelegate", ANY, Adapter, FUNCTION, listOf("*"))
+    if (!lite && arity == 1) {
+        member(property, "getDelegate", ANY, Helper("indexedDelegate", TypeArguments.RECEIVER), FUNCTION, listOf("*"))
+    }
 }
 
 internal fun Registration.types() {

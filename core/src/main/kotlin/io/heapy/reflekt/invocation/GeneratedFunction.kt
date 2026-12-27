@@ -6,10 +6,10 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
-    val reference: KCallable<*>, val signature: KType,
+    @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     val flags: FunctionModifiers, @JvmField val metadata: List<Annotation>?,
-    override val typeParameters: List<KTypeParameter>, internal val body: (Arguments) -> Any?,
-    private val inputs: List<KParameter>, val getterAnnotations: List<Annotation>?, val delegate: ((Arguments) -> Any?)?,
+    override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
+    private val inputs: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : IndexedInvoker {
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
@@ -17,7 +17,7 @@ internal class GeneratedFunction(
     override val container: KDeclarationContainer? get() = (reference as? CallableReference)?.owner
     override val parameters: List<KParameter> get() = inputs
     // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
-    val parameterCount = inputs.size
+    @JvmField val parameterCount = inputs.size
     override val annotations get() = metadata ?:
         if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
