@@ -59,6 +59,7 @@ case "$version" in
         exit 1 ;;
 esac
 if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
+python3 integration/mode_diagnostics.py "$folder"
 grep -E 'Unrelated.kt.*Reflekt STRICT: kotlinFunction .*unsupported operation' "$folder/STRICT.log"
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"
 for policy in REPORT STRICT; do

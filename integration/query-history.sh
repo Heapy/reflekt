@@ -80,12 +80,14 @@ strict_edit() {
     for state in changed clean; do
         extra=()
         if [[ $state == clean ]]; then extra+=(:history:clean); fi
+        touch "$folder/started"
         if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain \
             -Pmode=STRICT "${extra[@]}" :history:compileKotlin >"$folder/$tag-$state.log" 2>&1; then
             accepted+=("$state")
         else
             grep -E 'Query.kt.*Reflekt STRICT: members .indexed operation' "$folder/$tag-$state.log"
         fi
+        if [[ $state == changed ]]; then assert_recompiled Model Query; fi
     done
     if (( ${#accepted[@]} )); then echo "STRICT accepted $visibility reified after ${accepted[*]}" >&2; exit 1; fi
     echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
@@ -238,11 +240,13 @@ KOTLIN
         grep -Fxq 'state [before, [Entry]]' "$folder/metadata-before.txt"
         annotated after ''
         compile metadata-argument -Pfull=true
+        assert_recompiled Model Query
         compile metadata-argument-clean :history:clean -Pfull=true
         grep -Fxq 'state [after, [Entry]]' "$folder/metadata-argument-clean.txt"
         diff -u "$folder/metadata-argument-clean.txt" "$folder/metadata-argument.txt"
         annotated after private
         compile metadata-private -Pfull=true
+        assert_recompiled Model Query
         bytecode metadata-private
         compile metadata-private-clean :history:clean -Pfull=true
         bytecode metadata-private-clean

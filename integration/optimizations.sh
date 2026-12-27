@@ -22,7 +22,8 @@ for pass in "${@:2}"; do
     grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$log"
     grep -Fxq 'Static reflection OK' "$log"
     classes=$folder/app/build/classes/kotlin/main
-    javap -p -c "$classes/demo/LookupKt.class" "$classes/perf/LiteralsKt.class" > "$folder/no-$pass.txt"
+    javap -p -c "$classes/demo/LookupKt.class" "$classes/perf/LiteralsKt.class" "$classes/demo/FastPathKt.class" \
+        "$folder/probe/build/classes/kotlin/main/cases/DirectConstructionKt.class" > "$folder/no-$pass.txt"
     python3 integration/benchmark_passes.py --verify-consumer "$folder" "$pass"
     echo "Full and Lite agree without $pass on $version"
 done

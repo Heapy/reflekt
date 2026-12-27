@@ -33,16 +33,22 @@ def operations(disabled):
     return {(name, None) for name in selected}
 
 
-def verify_code(disabled, text, providers):
+def verify_code(disabled, text, providers, *, consumer=False):
     """Reject controls in which the compiled workload did not take the intended path."""
     if disabled not in {CONTROL, "all", *PASSES}:
         raise ValueError(f"Unknown optimization {disabled}")
+    if consumer:
+        text, _, fast = text.partition("class demo.FastPathKt")
+        fast, _, construction = fast.partition("class cases.DirectConstructionKt")
+        if not fast.strip() or not construction.strip():
+            raise ValueError(f"{disabled} missing literal invocation fixtures")
     _, separator, literals = text.partition("class perf.LiteralsKt")
     if not separator or not providers:
         raise ValueError(f"{disabled} missing test inputs")
     off = set(PASSES) if disabled == "all" else {disabled}
     fused = "MEMBER_LOOKUP_FUSION" not in off
-    direct = fused and "DIRECT_INVOCATION" not in off
+    literal = "DIRECT_INVOCATION" not in off
+    direct = fused and literal
     compact = "COMPACT_METADATA" not in off
     shared = "SHARED_REFERENCES" not in off
     checks = [
@@ -56,7 +62,21 @@ def verify_code(disabled, text, providers):
         (b"sharedFunction", providers, shared),
         (b"addPlain", providers, compact),
         (b"addShared", providers, compact and shared),
+        (b"plainClass", providers, compact),
+        (b"addAnyMethod", providers, compact),
     ]
+    if consumer:
+        # Literal construction, factory and type operations are independent of lookup fusion.
+        checks.extend([
+            ('cases/WorkingDefault."<init>":', construction, literal),
+            ("ClassOperation.CREATE_INSTANCE:", construction, not literal),
+            ('demo/Empty."<init>":', fast, literal),
+            ("ClassOperation.CREATE_INSTANCE:", fast, not literal),
+            ("ReflektKt.constructorFor:", fast, not literal),
+            ("ClassOperation.OBJECT_INSTANCE:", fast, not literal),
+            ("KClass.isInstance:", fast, not literal),
+            ("indexedSafeCast:", fast, not literal),
+        ])
     for token, code, present in checks:
         if (token in code) != present:
             raise ValueError(f"{disabled} expected {token!r} presence={present}")
@@ -144,7 +164,7 @@ def main():
         project, disabled = args.verify_consumer
         classes = Path(project) / "app/build/classes/kotlin/main/demo"
         providers = b"".join(p.read_bytes() for p in classes.glob("ReflektIndex_*.class"))
-        verify_code(disabled, (Path(project) / f"no-{disabled}.txt").read_text(), providers)
+        verify_code(disabled, (Path(project) / f"no-{disabled}.txt").read_text(), providers, consumer=True)
         return
     profile = args.profile
     report = dict(**inputs(), profile=profile, settings=PROFILES[profile], artifacts={}, results=[])

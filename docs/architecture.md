@@ -11,7 +11,7 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 | Phase | Acceptance check | Evidence |
 |---|---|---|
 | 0 · Behavior | Reproduce the baseline and compare identical programs with Full and Lite | [Scenarios below](#behavioral-baseline), [public ABI](../core/api), [baseline measurements](#performance-gates) |
-| 1 · Contract | Reject a stale format before dispatch. Isolate immutable tables from their builders. | [Metadata tests](../core/src/test/kotlin/io/heapy/reflekt/MetadataTest.kt), [incompatible runtime](../integration/incompatible-runtime) |
+| 1 · Contract | Reject a stale format before dispatch. Isolate immutable tables from their builders. | [Provider format](../core/src/test/kotlin/io/heapy/reflekt/DirectoryTest.kt), [legacy service detection](../core/src/test/kotlin/io/heapy/reflekt/RegistryPublicationTest.kt), [immutable tables](../core/src/test/kotlin/io/heapy/reflekt/MetadataTest.kt), [compiler compatibility](../integration/incompatible-runtime) |
 | 2 · Decisions | Check the registry against both compiler distributions and verify STRICT and REPORT use the same decisions | [Registry checker](../compiler/src/commonTest/kotlin/io/heapy/reflekt/plugin/linkage), [diagnostic cases](../integration/modes.sh), [generated reference](https://heapy.github.io/reflekt/operations.html) |
 | 3 · Transformations | Preserve results, exceptions and evaluation order with each pass disabled. Recheck cross-file decisions after edits. | [Pass isolation](../integration/optimizations.sh), [incremental history](../integration/query-history.sh), [constructors](../integration/scenarios/DirectConstruction.kt) |
 | 4 · Runtime | Exercise hand-built metadata, competing publication, access grants, bound calls, defaults and generic graphs | [Core tests](../core/src/test/kotlin/io/heapy/reflekt), [frozen dependency consumer](../integration/dependency-update.sh) |
@@ -69,7 +69,7 @@ The published [operation table](https://heapy.github.io/reflekt/operations.html)
 
 1. Register the source signature and resolution rule in [recognition](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/recognition). Preserve the distinction between getters, setters, extension receivers, generic arity, varargs and suspend calls. Inherited methods use the overridden declaration.
 2. Select an existing emission strategy when possible. A helper accepts the receiver once, followed by value arguments in Kotlin order. Put shared semantics in the runtime. Only adapter conversions belong in Lite.
-3. Exercise the operation against the original implementation, including invalid input. Check REPORT and STRICT with `integration/modes.sh`. Both consume the same resolution as code generation.
+3. Exercise the operation against the original implementation, including invalid input. Run `integration/modes.sh`. The [diagnostic check](../integration/mode_diagnostics.py) matches each risky decision to a REPORT location and operation, then compares every source position, operation and reason with STRICT.
 4. Run `./gradlew build site`. The [capability table](https://heapy.github.io/reflekt/operations.html) is generated for the guide and the versioned snapshot. No separate list of supported symbols is maintained.
 
 ### Control change · KCallable.contextParameters
@@ -94,7 +94,7 @@ reflekt {
 }
 ```
 
-`integration/optimizations.sh 2.5.0 all` compares the unoptimized program with the original Full and Lite programs. The verification matrix also disables each pass separately. Lookup fusion requires an exact single-statement predicate comparing its parameter’s name with a string literal. Computed receivers must be evaluated once before any call arguments.
+`integration/optimizations.sh 2.5.0 all` compares the unoptimized program with the original Full and Lite programs. The verification matrix also disables each pass separately. The [bytecode checks](../integration/benchmark_passes.py) distinguish literal invocations from fused lookup targets and inspect compact class, method and callable records in generated providers. Lookup fusion requires an exact single-statement predicate comparing its parameter’s name with a string literal. Computed receivers must be evaluated once before any call arguments.
 
 ## Behavioral baseline
 
