@@ -3,6 +3,8 @@ package io.heapy.reflekt
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.indexedAccessible
+import io.heapy.reflekt.resolution.setIndexedAccessible
 import io.heapy.reflekt.resolution.uniqueMember
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -95,24 +97,45 @@ class MemberLookupTest {
         }
     }
 
-    @Test fun onlyCompleteUnambiguousPublicNamesCanSkipEnumeration() {
+    @Test fun onlyCompleteUnambiguousNamesCanSkipEnumerationWithIsolatedAccess() {
         val first = FunctionReferenceImpl(0, javaClass, "item", "item()I", 0)
         val second = FunctionReferenceImpl(1, javaClass, "item", "item(I)I", 0)
         val secret = FunctionReferenceImpl(0, javaClass, "secret", "secret()I", 0)
+        val shadow = FunctionReferenceImpl(0, javaClass, "shadow", "shadow()I", 0)
+        val overload = FunctionReferenceImpl(1, javaClass, "shadow", "shadow(I)I", 0)
         val complete = entry {
             it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
             it.add(first, typeOf<() -> Int>(), FUNCTION_PUBLIC, emptyList()) { 1 }
             it.add(second, typeOf<(Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { 2 }
             it.add(secret, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 3 }
+            it.add(shadow, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 4 }
+            it.add(overload, typeOf<(Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { 5 }
         }
         val partial = entry {
             it.complete(COMPLETE_FUNCTIONS)
             it.add(first, typeOf<() -> Int>(), FUNCTION_PUBLIC, emptyList()) { 1 }
+            it.add(secret, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 3 }
         }
         for (immediate in listOf(false, true)) {
             assertNull(complete.uniqueMember("item", immediate))
-            assertNull(complete.uniqueMember("secret", immediate))
+            assertNull(complete.uniqueMember("shadow", immediate))
             assertNull(partial.uniqueMember("item", immediate))
+            assertNull(partial.uniqueMember("secret", immediate))
+            assertNull(complete.unique("secret"))
+            val read = assertNotNull(complete.uniqueMember("secret", immediate))
+            assertNotSame(secret, read)
+            assertFalse(indexedAccessible(read))
+            assertFailsWith<IllegalAccessException> { read.call() }
+            setIndexedAccessible(read, true)
+            assertEquals(3, read.call())
+            for (invoke in listOf(false, true)) {
+                val other = assertNotNull(complete.uniqueMember("secret", invoke))
+                assertNotSame(read, other)
+                assertFalse(indexedAccessible(other))
+                assertFailsWith<IllegalAccessException> { other.call() }
+            }
+            setIndexedAccessible(read, false)
+            assertFailsWith<IllegalAccessException> { read.call() }
         }
     }
 }

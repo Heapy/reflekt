@@ -20,7 +20,8 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
             for (fn in metadata.functions.values) {
                 if (!include(fn)) continue
                 if (metadata.requiresGrant(fn)) {
-                    (positions ?: mutableListOf<Int>().also { positions = it }).add(size)
+                    if (positions == null) positions = ArrayList()
+                    positions.add(size)
                 }
                 add(fn.reference)
             }
@@ -39,11 +40,29 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
 
 internal class MemberResolver(val metadata: ClassMetadata, private val fallback: Boolean) {
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
-    fun uniqueNames(): Map<String, GeneratedFunction?> =
-        if (fallback || !metadata.completeness.members) emptyMap()
-        else uniqueNames(metadata.functions.values, { it.name }) { fn ->
-            fn.takeUnless { it.flags.isConstructor || metadata.requiresGrant(it) }
+    // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
+    private var restricted: Map<String, KCallable<*>>? = null
+
+    fun uniqueNames(): Map<String, GeneratedFunction?> {
+        if (fallback || !metadata.completeness.members) return emptyMap()
+        val names = uniqueNames(metadata.functions.values, { it.name }) { it.takeUnless { it.flags.isConstructor } }
+        var guarded: MutableMap<String, KCallable<*>>? = null
+        for (entry in names.entries) {
+            val fn = entry.value ?: continue
+            if (metadata.requiresGrant(fn)) {
+                if (guarded == null) guarded = HashMap()
+                guarded[entry.key] = fn.reference
+                entry.setValue(null)
+            }
         }
+        restricted = guarded
+        return names
+    }
+
+    fun restricted(name: String): KCallable<*>? {
+        val reference = restricted?.get(name) ?: return null
+        return metadata.expose(reference)
+    }
 
     fun select(operation: ClassOperation): List<KCallable<*>>? {
         val statics = operation.statics
@@ -65,7 +84,7 @@ private fun ClassOperation.accepts(reference: KCallable<*>): Boolean =
 // Null also marks an overloaded name. Only a single unambiguous public handle can skip single().
 public inline fun <T, R : Any> uniqueNames(
     items: Collection<T>, name: (T) -> String, share: (T) -> R?,
-): Map<String, R?> {
+): MutableMap<String, R?> {
     val result = HashMap<String, R?>(items.size)
     for (item in items) {
         val key = name(item)

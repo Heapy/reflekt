@@ -5,6 +5,7 @@ package io.heapy.reflekt.lite
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.runtime.*
 import io.heapy.reflekt.selection.uniqueNames
 import kotlin.reflect.*
@@ -26,11 +27,14 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
         if (!details.completeness.members) null
         else PublicAdapters({ indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>> }, ::adapt)
     }
-    val byName by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val byName by lazy(LazyThreadSafetyMode.PUBLICATION) {
         uniqueNames(members, { it.name }) { member ->
             member.takeIf { it is CallableAdapter<*> && !hasAccessGrant(it.original) }
         }
     }
+    fun named(name: String): LiteCallable<*>? =
+        byName[name] ?: entry.uniqueMember(name, invoke = false)?.let(::adapt)
+
     private val native get() = source.java.originalClass
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName

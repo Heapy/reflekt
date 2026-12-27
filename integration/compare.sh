@@ -75,6 +75,18 @@ else
     grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/oracle.log"
 fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
+for name in hidden secret; do
+    grep -Fxq "case checked-identity $name [true, true, true, 2, 1, true, true, false, false]" "$folder/oracle.txt"
+done
+./gradlew -p "$folder" -Pcompiler="$version" --console=plain :probe:runWithFull > "$folder/probe-full.log" 2>&1 ||
+    { cat "$folder/probe-full.log"; exit 1; }
+grep '^case ' "$folder/probe-full.log" > "$folder/probe-full.txt"
+diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
+# A Full implementation on the classpath must not cause equal handles to share access.
+for module in probe probe-full; do
+    grep -Fxq 'checked-grant hidden [true, false, false, 1, IllegalAccessException, IllegalAccessException, 1]' "$folder/$module.log"
+    grep -Fxq 'checked-grant secret [true, false, false, 7, IllegalAccessException, IllegalAccessException, 0]' "$folder/$module.log"
+done
 grep -q '^case simpleFacts ' "$folder/oracle.txt"
 grep -q '^case simpleHandles ' "$folder/oracle.txt"
 test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 484
