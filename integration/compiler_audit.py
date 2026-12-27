@@ -159,7 +159,7 @@ def sample(log, expected):
     return lines[0]
 
 
-def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False, profile=None):
+def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False, profile=None, launch=execute):
     args = [*JVM, "-Xmx1536m", "-cp", cp["compiler"], "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
             "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xverify-ir=error", "-d", dest]
     if plugin:
@@ -187,7 +187,7 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False, p
             args.append("-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization>io.heapy.reflekt")
     auxiliary = {"Local.kt": [CATALOG], "OuterArguments.kt": [OUTER]}
     sources = [*auxiliary.get(src.name, []), src]
-    return execute([*args, "-classpath", os.pathsep.join(map(str, paths)), *sources], log, 90)
+    return launch([*args, "-classpath", os.pathsep.join(map(str, paths)), *sources], log, 90)
 
 
 def support(root, name, cp):
@@ -206,24 +206,24 @@ def support(root, name, cp):
     return [external]
 
 
-def observe_js(cp, path, plugin):
+def observe_js(cp, path, plugin, launch):
     source, _, node, expected = PROFILES["js"]
     klib, target = path / "klib", path / "classes"
     args = [*JVM, "-Xmx1536m", "-cp", cp["compiler"], "org.jetbrains.kotlin.cli.js.K2JSCompiler",
             "-libraries", cp["js"], "-ir-output-name", source]
     flags = [f"-Xplugin={plugin}", "-P", "plugin:io.heapy.reflekt:portable=true"] if plugin else []
     log = path / (source + ".log")
-    status = execute([*args, "-ir-output-dir", klib, "-Xverify-ir=error", *flags,
+    status = launch([*args, "-ir-output-dir", klib, "-Xverify-ir=error", *flags,
                       CATALOG, FIXTURES / (source + ".kt")], log, 120)
     if status:
         return dict(status="compiler_error", exit=status, unit=source)
     archive = klib / (source + ".klib")
-    status = execute([*args, "-Xir-produce-js", f"-Xinclude={archive}", "-ir-output-dir", target, "-main", "call"],
+    status = launch([*args, "-Xir-produce-js", f"-Xinclude={archive}", "-ir-output-dir", target, "-main", "call"],
                      path / "link.log", 180)
     if status:
         return dict(status="compiler_error", exit=status, unit="link")
     runtime = path / "application.log"
-    status = execute([node, target / (source + ".js"), "plugin" if plugin else "oracle"], runtime, 30)
+    status = launch([node, target / (source + ".js"), "plugin" if plugin else "oracle"], runtime, 30)
     if status:
         return dict(status="application_error", exit=status)
     with ZipFile(archive) as entries:
@@ -232,14 +232,14 @@ def observe_js(cp, path, plugin):
                 hits={source: sorted(map(int, MARKER.findall(log.read_text())))}, artifact=artifact(target), klib=contents)
 
 
-def observe(cp, path, name, plugin, extra):
-    source, caller, entrypoint, expected = PROFILES[name]
+def observe(cp, path, name, plugin, extra, launch, controls):
+    _, caller, entrypoint, _ = PROFILES[name]
     path.mkdir()
     if name == "js":
-        return observe_js(cp, path, plugin)
+        return observe_js(cp, path, plugin, launch)
     target = path / "classes"
     logs = {}
-    sources = [source, "Lookup"] if name == "hidden" else [source]
+    sources = units(name)
     for i, unit in enumerate(sources):
         log = path / (unit + ".log")
         src = FIXTURES / (unit + ".kt")
@@ -247,18 +247,19 @@ def observe(cp, path, name, plugin, extra):
             src = path / src.name
             src.write_text(partition_source())
         status = compile_source(cp, src, target, log, plugin,
-                                [target] if i else extra, name in ("hidden", "literals"), name)
+                                [target] if i else extra, name in ("hidden", "literals"), name, launch)
         logs[unit] = log.read_text()
         if status:
             return dict(status="compiler_error", exit=status, unit=unit)
     paths = [target, cp["runtime"], cp["dsl"], *extra]
     if caller:
-        frozen = path.parent / "caller"
-        if not plugin and compile_source(cp, FIXTURES / (caller + ".kt"), frozen, path / "caller.log", extra=[target]):
+        frozen = controls / name / "caller"
+        if not plugin and compile_source(cp, FIXTURES / (caller + ".kt"), frozen, path / "caller.log",
+                                         extra=[target], launch=launch):
             raise ValueError("Unmodified binary caller failed to compile")
         paths.insert(0, frozen)
     if plugin and name in PARTIAL:
-        paths.extend([path.parents[1] / "adapter", FALLBACK / "resources"])
+        paths.extend([controls / "adapter", FALLBACK / "resources"])
     if name == "lite":
         paths.append(cp["lite"])
         if plugin:
@@ -275,13 +276,25 @@ def observe(cp, path, name, plugin, extra):
             service.parent.mkdir(parents=True, exist_ok=True)
             service.write_text("".join(p + "\n" for p in providers))
     runtime = path / "application.log"
-    status = execute([*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(map(str, paths)),
+    status = launch([*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(map(str, paths)),
                       entrypoint, "plugin" if plugin else "oracle"], runtime, 30)
     if status:
         return dict(status="application_error", exit=status)
-    values = {"application": sample(runtime.read_text(), expected)}
+    result = observations(name, runtime.read_text(), logs, plugin)
+    if result["status"] == "ok":
+        result.update(artifact=artifact(target), caller=artifact(frozen) if caller else None)
+    return result
+
+
+def units(name):
+    source = PROFILES[name][0]
+    return [source, "Lookup"] if name == "hidden" else [source]
+
+
+def observations(name, runtime, logs, plugin):
+    values = {"application": sample(runtime, PROFILES[name][-1])}
     if plugin:
-        output = normalize(logs[sources[-1]])
+        output = normalize(logs[units(name)[-1]])
         try:
             if name in ENUM_WARNINGS:
                 values["REPORT.enums"] = enum_warnings(output, name)
@@ -292,13 +305,12 @@ def observe(cp, path, name, plugin, extra):
         except ValueError as failure:
             return dict(status="report_error", reason=str(failure))
     hits = {key: sorted(map(int, MARKER.findall(text))) for key, text in logs.items()}
-    return dict(status="ok", values=values, hits=hits, artifact=artifact(target),
-                caller=artifact(frozen) if caller else None)
+    return dict(status="ok", values=values, hits=hits)
 
 
-def attempt(cp, path, name, plugin, extra):
+def attempt(cp, path, name, plugin, extra, *, launch=execute, controls=None):
     try:
-        row = observe(cp, path, name, plugin, extra)
+        row = observe(cp, path, name, plugin, extra, launch, controls or path.parents[1])
     except subprocess.TimeoutExpired:
         row = dict(status="timed_out")
     except SampleError as failure:

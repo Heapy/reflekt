@@ -1,5 +1,7 @@
 # Targeted compiler audit
 
+For automatic selection from the current compiler inventory, see [sharding alternative inputs](alternatives.md).
+
 Use this supplement to investigate a crash or a missing observation in the [paired campaign](../compiler_mutation/README.md). It recomputes the full inventory for the control JAR. Select exact IDs from its body rows. Numeric positions can move between builds.
 
 Prepare `mutationInputs` and the compiler JAR as described in the paired campaign. Supply a fresh output directory for each run. The two example requests use ABI 27 IDs. Look up replacements in the current inventory when an ID changes.
