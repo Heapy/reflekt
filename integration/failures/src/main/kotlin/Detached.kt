@@ -1,0 +1,3 @@
+package injected
+
+class Detached

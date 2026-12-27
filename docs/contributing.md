@@ -31,6 +31,12 @@ Unpack the complete failure directory, including `fixture/`, `expected.txt` and 
 
 The manifest records compiler, JDK, Gradle and Python versions, seed, edit order, passes and ordered classpath digests. The replay driver checks the saved sources and outputs before launching the specified test. It uses the current checkout's compiler and runtime so the same fixture can verify a fix.
 
+## Checking provider failures
+
+After publishing the fixtures, run `python3 integration/failure_injection.py --kotlin 2.5.0` and repeat with `2.4.21`. Compare `build/failures-<version>/outcomes.json` with the corresponding CI artifact. Each process has its own modified JAR and logs under its policy name. The application has no Full or Lite runtime.
+
+The compiler knows about the [unknown receiver](../integration/failures/risk/Dynamic.kt). STRICT rejects that site, REPORT identifies exactly the same risk and HYBRID accepts it silently. All three accept the six safe operations. The test then changes service discovery and provider classes after compilation. A missing descriptor yields an empty catalog. A missing listed provider fails discovery. Duplicate descriptors must not register the same provider twice. File failures leave unrelated providers usable. [Executable expectations](../integration/failures/src/main/kotlin/Main.kt) check cause identity, retries, class initialization and isolation of partial data.
+
 ## Checking portable artifacts
 
 After publishing the root fixture, select the same Kotlin version in both commands. Run once per supported compiler. The first step verifies the JVM and KLIB ABI and publishes the catalog variants available on this host. The second runs the [sample](../portable/consumer) against those binaries. Without `-Ppublished` the sample uses the local catalog project.
