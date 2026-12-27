@@ -10,10 +10,12 @@ from benchmark_workload import require_same
 MISS_TARGETS = ("jdk", "kotlin")
 
 
-def install_misses(project):
+def install_misses(project, source=Path(__file__).parent / "api-benchmarks/src/misses"):
     # Older revisions have no misses source set. Keep their build scripts and API aliases intact.
-    source = Path(__file__).parent / "api-benchmarks/src/misses"
-    shutil.copytree(source, project / "api-benchmarks/src/main", dirs_exist_ok=True)
+    target = project / "api-benchmarks/src/main"
+    if any((target / path.relative_to(source)).exists() for path in source.rglob("*") if path.is_file()):
+        raise ValueError("Refusing to overwrite an existing misses workload")
+    shutil.copytree(source, target, dirs_exist_ok=True)
 
 
 def verify_miss_controls(classpaths):
@@ -22,43 +24,63 @@ def verify_miss_controls(classpaths):
                   for side, entries in classpaths.items()})
 
 
-def without_fallback(classpath):
+def without_fallback(classpath, *, legacy=False):
     paths = classpath.split(os.pathsep)
+    if legacy:
+        # The monolith contains the fallback itself. Remove only Full and check its actual call stack.
+        names = [Path(p).name for p in paths]
+        if (sum(n.startswith("runtime-") for n in names) != 1
+                or sum(n.startswith("kotlin-reflect-") for n in names) != 1
+                or any(n.startswith("reflekt-") for n in names)):
+            raise ValueError("Expected the original runtime alongside kotlin-reflect")
+        return os.pathsep.join(p for p in paths if not Path(p).name.startswith("kotlin-reflect-"))
     remaining = [path for path in paths if not Path(path).name.startswith("reflekt-fallback-")]
     if len(remaining) != len(paths) - 1 or not any(Path(p).name.startswith("kotlin-reflect-") for p in remaining):
         raise ValueError("Expected one Reflekt fallback provider alongside kotlin-reflect")
     return os.pathsep.join(remaining)
 
 
-def verify_misses(classpath, engine, folder):
+def verify_misses(classpath, engine, folder, *, legacy=False):
     code = subprocess.check_output(
         ["javap", "-c", "-p", "-classpath", classpath, "perf.ClassMisses", "perf.ApiKt", "perf.MissesKt"],
         text=True)
     (folder / f"{engine}.misses.bytecode.txt").write_text(code)
+    calls = code.partition("class perf.MissesKt")[2]
+    bridge = code.partition("class perf.ApiKt")[2].partition("class perf.MissesKt")[0]
     markers = {
         "full": ("kotlin/reflect/KClass.getConstructors:",),
         "reflektFull": ("ClassOperation.CONSTRUCTORS:", "ClassOperationsKt.indexedClassValue:"),
-        "lite": ("getLiteKClass:", "kotlinx/reflect/lite/KClass.getConstructors:"),
-        "reflektLite": ("LiteKt.liteClass:", "kotlinx/reflect/lite/KClass.getConstructors:"),
+        "lite": ("kotlinx/reflect/lite/KClass.getConstructors:",),
+        "reflektLite": ("kotlinx/reflect/lite/KClass.getConstructors:",),
     }
+    if legacy:
+        markers["reflektFull"] = ("String constructors", "io/heapy/reflekt/ClassOperationsKt.indexedClassValue:"
+                                  "(Lkotlin/reflect/KClass;Ljava/lang/String;)")
     if (code.count("perf/MissesKt.constructorCount:") != len(MISS_TARGETS)
-            or "perf/ApiKt.mirror:" not in code.partition("class perf.MissesKt")[2]
-            or not all(token in code for token in markers[engine])):
+            or "perf/ApiKt.mirror:" not in calls
+            or (engine == "lite" and "getLiteKClass:" not in bridge)
+            or (engine == "reflektLite" and "LiteKt.liteClass:" not in bridge)
+            or not all(token in calls for token in markers[engine])):
         raise ValueError(f"Unexpected miss call sites for {engine}")
 
     implementation = "kotlinx.reflect.lite." if engine in ("lite", "reflektLite") else "kotlin.reflect.jvm."
     for target in MISS_TARGETS:
         command = ["perf.ClassMisses", engine, target]
+        if legacy:
+            command.append("b3")
         result = subprocess.check_output([*JAVA, "-cp", classpath, *command], text=True)
         (folder / f"{engine}-{target}.mirror.txt").write_text(result)
         if not result.startswith(implementation):
             raise ValueError(f"Unexpected {engine} mirror for {target}: {result}")
         if engine == "reflektFull":
-            # Keep kotlin-reflect. A direct, untransformed call would still succeed.
-            failed = subprocess.run([*JAVA, "-cp", without_fallback(classpath), *command],
+            failed = subprocess.run([*JAVA, "-cp", without_fallback(classpath, legacy=legacy), *command],
                                     text=True, capture_output=True)
-            (folder / f"{engine}-{target}.without-provider.txt").write_text(failed.stderr)
-            expected = ("java.lang.UnsupportedOperationException: No Reflekt metadata", "IndexKt.getFallback(",
-                        "ClassOperationsKt.indexedClassValue(", f"perf.ClassMisses.{target}(")
+            removed = "full" if legacy else "provider"
+            (folder / f"{engine}-{target}.without-{removed}.txt").write_text(failed.stderr)
+            expected = (("kotlin.jvm.KotlinReflectionNotSupportedError", "ClassReference.getConstructors(",
+                         "ClassOperationsKt.platformClassValue(") if legacy else
+                        ("java.lang.UnsupportedOperationException: No Reflekt metadata", "IndexKt.getFallback("))
+            expected += ("ClassOperationsKt.indexedClassValue(", "perf.MissesKt.constructorCount(",
+                         f"perf.ClassMisses.{target}(")
             if not failed.returncode or not all(frame in failed.stderr for frame in expected):
                 raise ValueError(f"Missing proof of Full fallback for {target}: {failed.stderr}")

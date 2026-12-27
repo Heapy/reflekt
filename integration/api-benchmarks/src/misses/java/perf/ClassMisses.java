@@ -25,9 +25,15 @@ public class ClassMisses {
         boolean jdk = args[1].equals("jdk");
         Class<?> type = jdk ? probe.foreign : probe.local;
         if (args[0].startsWith("reflekt")) {
-            Object entry = Class.forName("io.heapy.reflekt.index.IndexKt")
-                .getMethod("indexedEntry", kotlin.reflect.KClass.class)
-                .invoke(null, kotlin.jvm.JvmClassMappingKt.getKotlinClass(type));
+            kotlin.reflect.KClass<?> key = kotlin.jvm.JvmClassMappingKt.getKotlinClass(type);
+            Object entry;
+            if (args.length == 3 && args[2].equals("b3")) {
+                Object lookup = Class.forName("io.heapy.reflekt.IndexKt").getMethod("getLookup").invoke(null);
+                entry = lookup.getClass().getMethod("entry", kotlin.reflect.KClass.class).invoke(lookup, key);
+            } else {
+                entry = Class.forName("io.heapy.reflekt.index.IndexKt")
+                    .getMethod("indexedEntry", kotlin.reflect.KClass.class).invoke(null, key);
+            }
             if (entry != null) throw new AssertionError("Unexpected index entry for " + type);
         }
         if (jdk ? probe.jdk() != 2 : probe.kotlin() != 1) throw new AssertionError(type);

@@ -1,12 +1,19 @@
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from benchmark import API, JAVA, PROFILES
-from benchmark_misses import install_misses, verify_miss_controls, without_fallback
+import benchmark_runtime_pair as pairs
+from benchmark_inputs import CLASSPATH_PROTOCOL, resolved_jars
+from benchmark_misses import install_misses, verify_miss_controls, verify_misses, without_fallback
 from benchmark_runtime_pair import collect, prepare, schedule, summarize_pair, validate_entry
 from benchmark_workload import dependencies, workload
 from compare_budgets import assess_controls, margin, read_run, report
@@ -63,6 +70,35 @@ class RuntimePairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "protocol"):
                 schedule(suite, "standard", -1)
 
+    def test_direct_and_every_dispatch_target_share_revision_order_in_each_fork(self):
+        for count in (3, 12):
+            with self.subTest(forks=count), patch.dict(PROFILES, standard=(count, *PROFILES["standard"][1:])):
+                plan = schedule("dispatch", "standard")
+                for engine in API:
+                    first = []
+                    for row in plan["warm"]:
+                        order = {name: side for key, name, side in row if key == engine}
+                        self.assertEqual({order["direct"]}, set(order.values()), order)
+                        first.append(order["direct"])
+                    self.assertEqual(count, len(first))
+                    self.assertLessEqual(abs(first.count("before") - first.count("after")), count % 2)
+
+    def test_historical_direct_order_and_unaffected_workloads_replay_unchanged(self):
+        current = schedule("dispatch", "standard")
+        previous = schedule("dispatch", "standard", 2)
+        self.assertEqual(current["cold"], previous["cold"])
+        self.assertNotEqual(current["warm"], previous["warm"])
+        for old in (1, 2):
+            for row in schedule("dispatch", "standard", old)["warm"]:
+                order = {name: side for _, name, side in row}
+                for name in ("findAndInvoke", "invokeDefault"):
+                    self.assertNotEqual(order["direct"], order[name])
+        for suite in ("api", "generic", "cache", "misses"):
+            self.assertEqual(schedule(suite, "standard", 2), schedule(suite, "standard"))
+        for selection in ("focus", "lookup", "defaults"):
+            self.assertEqual(schedule("dispatch", "standard", 2, selection=selection),
+                             schedule("dispatch", "standard", selection=selection))
+
     def test_cache_pairs_cover_all_receiver_counts_and_threads_in_each_fork(self):
         plan = schedule("cache", "standard")
         self.assertEqual([], plan["cold"])
@@ -71,6 +107,138 @@ class RuntimePairTest(unittest.TestCase):
             self.assertCountEqual([(e, n) for e, n, _ in row],
                 [(engine, f"invokePair-{count}-{threads}") for count in (1, 32, 256, 1024)
                  for threads in (1, 4, 16) for engine in ("full", "lite", "reflekt", "reflektLite")])
+
+    def historical(self, folder):
+        projects = {side: folder / side for side in self.projects}
+        for side, root in projects.items():
+            shutil.copytree(self.projects[side], root)
+            (root / "api-benchmarks/build.gradle.kts").write_text("val lite = false\n")
+        for name in ("calls", "callsLite", "callsFull", "receivers", "misses"):
+            path = projects["after"] / "api-benchmarks/src" / name / "kotlin/perf"
+            path.mkdir(parents=True)
+            (path / "Target.kt").write_text(f"class {name}")
+        info = {"before": {"revision": "b3aed5fc5fbef38a8e649a47406a275f5816a08d", "published": {"runtime": {}}},
+                "after": {"revision": "candidate", "published": {"reflekt-core": {}}}}
+        return projects, info
+
+    def test_cumulative_matrix_adds_only_missing_workloads_and_records_provenance(self):
+        for suite, variants in (("cache", ["receivers"]), ("generic", ["calls", "callsFull", "callsLite"])):
+            with self.subTest(suite=suite):
+                projects, info = self.historical(self.root / suite)
+                base, head = projects.values()
+                original = workload(base, suite)
+                target = workload(head, suite)
+                self.assertNotEqual(original, target)
+                evidence = pairs.install_cumulative(projects, suite, info)
+                self.assertEqual(original["sha256"], evidence["original"])
+                self.assertEqual(variants, evidence["sourceSets"])
+                self.assertEqual(target, workload(base, suite))
+                self.assertEqual(target, workload(head, suite))
+                self.assertEqual("val lite = false\n", (head / "api-benchmarks/build.gradle.kts").read_text())
+                script = (base / "api-benchmarks/build.gradle.kts").read_text()
+                self.assertTrue(script.startswith("val lite = false\n"))
+                for name in variants:
+                    self.assertIn(name, script)
+                self.assertFalse((base / "api-benchmarks/src/misses").exists())
+
+    def test_pre_split_matrix_requires_explicit_cumulative_scope(self):
+        projects, info = self.historical(self.root / "isolated")
+        for suite in ("cache", "generic", "misses"):
+            with self.subTest(suite=suite), patch.object(pairs, "prepare_api") as compile_api:
+                with self.assertRaisesRegex(ValueError, "--cumulative"):
+                    prepare(projects, {}, suite, info)
+                compile_api.assert_not_called()
+        for additional in ([], ["--lookup"], ["--startup"]):
+            command = ["runtime-pair", "--baseline", "base", "--output", "out", "--cumulative", *additional]
+            with patch("sys.argv", command), redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                pairs.main()
+            self.assertIn("--cumulative requires", errors.getvalue())
+
+    def test_cumulative_never_overwrites_divergent_or_unknown_baselines(self):
+        for problem in ("changed", "present", "missing", "unknown", "layout"):
+            projects, info = self.historical(self.root / problem)
+            before, after = projects.values()
+            if problem == "changed":
+                self.source(before).write_text("fun invoke() = 2")
+            elif problem == "present":
+                (before / "api-benchmarks/src/calls").mkdir()
+            elif problem == "missing":
+                (after / "api-benchmarks/src/callsLite").rename(after / "detached")
+            elif problem == "unknown":
+                info["before"]["revision"] = "7098edc4599237222bde93e12f2e5daade248e0d"
+            else:
+                info["before"]["published"] = {"reflekt-runtime": {}}
+            with self.subTest(problem=problem), self.assertRaises(ValueError):
+                pairs.install_cumulative(projects, "generic", info)
+            self.assertFalse((before / "api-benchmarks/src/callsFull").exists())
+            self.assertEqual("val lite = false\n", (before / "api-benchmarks/build.gradle.kts").read_text())
+
+    def test_cumulative_pins_harness_and_controls_but_allows_reflekt_lowerings_to_differ(self):
+        for suite, target in (("cache", "Receivers"), ("generic", "CallableFeatures"), ("misses", "ClassMisses")):
+            harness = f"perf/{target}.class"
+            tests = {f"perf/jmh_generated/{target}_{op.partition('-')[0]}_jmhTest.class"
+                     for op in pairs.OPERATIONS[suite]}
+            classes = {harness, *tests, "perf/ApiKt.class"}
+            jar = self.root / "api-benchmarks.jar"
+
+            def proof(engine, *, missing=None, changed=None):
+                with ZipFile(jar, "w") as archive:
+                    for entry in classes - {missing}:
+                        archive.writestr(entry, b"edited" if entry == changed else b"original")
+                return pairs.matrix_bytecode(str(jar), suite, engine)
+
+            for engine in pairs.engines(suite):
+                with self.subTest(suite=suite, engine=engine):
+                    source = proof(engine)
+                    for entry in sorted({harness, *tests}):
+                        with self.assertRaisesRegex(ValueError, "missing"):
+                            proof(engine, missing=entry)
+                        self.assertNotEqual(source, proof(engine, changed=entry))
+                    self.assertEqual(engine.startswith("reflekt"), source == proof(engine, changed="perf/ApiKt.class"))
+
+    def test_miss_backport_rejects_replacing_existing_sources(self):
+        before, _ = self.projects.values()
+        source = self.source(before).with_name("Misses.kt")
+        source.write_text("fun historical() = 0")
+        with self.assertRaisesRegex(ValueError, "overwrite"):
+            install_misses(before)
+        self.assertEqual("fun historical() = 0", source.read_text())
+        self.assertFalse((before / "api-benchmarks/src/main/java/perf/ClassMisses.java").exists())
+
+    def test_cumulative_miss_preparation_checks_real_jars_and_uses_legacy_only_for_baseline(self):
+        def preflight(change):
+            projects, info = self.historical(self.root / change)
+            for record in info.values():
+                record["classpathProtocol"] = CLASSPATH_PROTOCOL
+            folders = {key: folder / "output" for key, folder in projects.items()}
+
+            def compiled(project, engine, **kwargs):
+                path = project / "api-benchmarks/src/main/kotlin/perf/Target.kt"
+                self.assertTrue(path.is_file(), path)
+                self.assertEqual("class misses", path.read_text())
+                self.assertEqual("val lite = false\n", (project / "api-benchmarks/build.gradle.kts").read_text())
+                output = project / engine
+                output.mkdir()
+                application, stdlib = output / "api-benchmarks.jar", output / "kotlin-stdlib-2.5.0.jar"
+                altered = project == projects["after"] and engine == "reflektLite"
+                with ZipFile(application, "w") as jar:
+                    jar.writestr("perf/ClassMisses.class", b"x" if altered and change == "driver" else b"y")
+                    for target in ("jdk", "kotlin"):
+                        jar.writestr(f"perf/jmh_generated/ClassMisses_{target}_jmhTest.class", b"test")
+                stdlib.write_bytes(b"x" if altered and change == "stdlib" else b"y")
+                cp = os.pathsep.join(map(str, (application, stdlib)))
+                entries = resolved_jars(cp)
+                return cp, dict(classpath=entries, jars={entry["name"]: entry["bytes"] for entry in entries})
+
+            with patch.object(pairs, "prepare_api", side_effect=compiled), patch.object(pairs, "verify_misses") as verify:
+                work, _, _ = prepare(projects, folders, "misses", info, cumulative=True)
+            self.assertEqual([True] * 4 + [False] * 4, [call.kwargs["legacy"] for call in verify.call_args_list])
+            self.assertCountEqual(pairs.engines("misses"), work["cumulative"]["bytecode"])
+
+        preflight("same")
+        for change in ("driver", "stdlib"):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Different workload"):
+                preflight(change)
 
     def test_miss_pairs_preserve_both_fallback_targets_and_unchanged_controls(self):
         engines = ("full", "reflektFull", "lite", "reflektLite")
@@ -98,6 +266,12 @@ class RuntimePairTest(unittest.TestCase):
         self.assertIn("## jdk, 16 threads", summary)
         self.assertIn("## kotlin, 1 thread", summary)
         self.assertEqual(4, summary.count("| reflektFull |"))
+        self.assertNotIn("Cumulative comparison", summary)
+        summarize_pair(self.root, "smoke", runs, "misses", cumulative=True)
+        cumulative = (self.root / "summary.md").read_text()
+        self.assertIn("Cumulative comparison", cumulative)
+        self.assertIn("monolith", cumulative)
+        self.assertNotIn("ClassValue", cumulative)
         raw = folders["after"] / "forks/0/reflektFull-jdk-16.json"
         entry, = json.loads(raw.read_text())
         self.assertEqual("perf.ClassMisses.jdk", entry["benchmark"])
@@ -128,6 +302,46 @@ class RuntimePairTest(unittest.TestCase):
         for invalid in (cp, [*cp, provider, provider], [*cp[:2], provider]):
             with self.assertRaisesRegex(ValueError, "provider"):
                 without_fallback(os.pathsep.join(invalid))
+
+    def test_pre_split_negative_control_keeps_runtime_and_proves_indexed_fallback(self):
+        jars = ["app.jar", "runtime-2.jar", "/lib/kotlin-reflect-2.jar"]
+        cp = os.pathsep.join(jars)
+        expected = os.pathsep.join(jars[:2])
+        self.assertEqual(expected, without_fallback(cp, legacy=True))
+        for invalid in (jars[1:] + jars[1:], jars[:2], jars[::2], [*jars, "reflekt-fallback-2.jar"]):
+            with self.assertRaises(ValueError):
+                without_fallback(os.pathsep.join(invalid), legacy=True)
+
+        route = ("perf/MissesKt.constructorCount:\n" * 2 + "class perf.MissesKt\n"
+                 "perf/ApiKt.mirror:\nString constructors\n"
+                 "io/heapy/reflekt/ClassOperationsKt.indexedClassValue:(Lkotlin/reflect/KClass;Ljava/lang/String;)")
+        frames = ("kotlin.jvm.KotlinReflectionNotSupportedError", "ClassReference.getConstructors(",
+                  "ClassOperationsKt.platformClassValue(", "ClassOperationsKt.indexedClassValue(",
+                  "perf.MissesKt.constructorCount(", "perf.ClassMisses.jdk(")
+
+        def verify(bytecode=route, absent=None, exit_code=1, legacy=True):
+            def invoke(args, **kwargs):
+                self.assertEqual([*JAVA, "-cp", expected, "perf.ClassMisses", "reflektFull"], args[:-2])
+                self.assertEqual("b3", args[-1])
+                stderr = "\n".join(line for line in frames if line != absent).replace(".jdk(", f".{args[-2]}(")
+                return subprocess.CompletedProcess(args, exit_code, stderr=stderr)
+
+            with patch("benchmark_misses.subprocess.check_output",
+                       side_effect=[bytecode, "kotlin.reflect.jvm.KClassImpl", "kotlin.reflect.jvm.KClassImpl"]), \
+                    patch("benchmark_misses.subprocess.run", side_effect=invoke) as failure:
+                verify_misses(cp, "reflektFull", self.root, legacy=legacy)
+                self.assertEqual(["jdk", "kotlin"], [call.args[0][-2] for call in failure.call_args_list])
+
+        verify()
+        for frame in frames:
+            with self.subTest(frame=frame), self.assertRaisesRegex(ValueError, "Full fallback"):
+                verify(absent=frame)
+        with self.assertRaisesRegex(ValueError, "Full fallback"):
+            verify(exit_code=0)
+        with self.assertRaisesRegex(ValueError, "call sites"):
+            verify(legacy=False)
+        with self.assertRaisesRegex(ValueError, "call sites"):
+            verify(bytecode=route.replace("String constructors", "String members"))
 
     def test_miss_pairs_allow_only_the_core_jar_to_change(self):
         def paths(changed):

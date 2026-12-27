@@ -1,13 +1,17 @@
 """Interleave baseline and candidate processes for each cold start and each JMH method."""
 import argparse
 from contextlib import ExitStack
+import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import random
+import shutil
 from statistics import mean
 import subprocess
 from uuid import uuid4
+from zipfile import ZipFile
 
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
@@ -16,8 +20,8 @@ from benchmark_forks import CLASSES as BASE_CLASSES, OPERATIONS as BUDGETS, merg
 from benchmark_matrix import ENGINES, RECEIVERS, arities
 from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls, verify_misses
 
-# Paired starts are independent of JMH warm-up. Use equal numbers of both launch orders.
-STARTUP_PROTOCOL = 2
+# Replay protocols 1 and 2 exactly. Protocol 3 also pairs direct dispatch with every target.
+STARTUP_PROTOCOL = 3
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
@@ -29,6 +33,8 @@ SELECTIONS = {
     "construction": {"api": ("construct", "findAndConstruct", "invoke")},
 }
 MATRICES = {"generic": "calls", "cache": "receivers", "misses": None}
+ORIGINAL = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
+ADDED_SOURCES = {"cache": ("receivers",), "generic": ("calls", "callsFull", "callsLite"), "misses": ("misses",)}
 CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
                for count in RECEIVERS for threads in (1, 4, 16)}
 MISS_CASES = {f"{target}-{threads}": dict(threads=threads)
@@ -62,27 +68,80 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=Non
     rng = random.Random(42)
     forks, _, _, _, starts = paired_settings(profile, selection)
     choices = engines(suite)
-    if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
+    if type(startup_protocol) is not int or startup_protocol not in (1, 2, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
     if (selection and selection != "startup") or suite in MATRICES:
         starts = 0
-    elif startup_protocol == 2 and profile == "standard":
+    elif startup_protocol >= 2 and profile == "standard":
         starts = 120
 
     def rounds(names, count):
         cases = list(enumerate(names))
+        shared_control = startup_protocol >= 3 and "direct" in names
         for i in range(count):
             # Keep each unchanged control near its target, with the same revision order.
             order = []
             rng.shuffle(cases)
             for j, name in cases:
+                # Direct is shared across methods. Reverse the entire cohort between successive JVM pairs.
+                first = SIDES[i % 2 if shared_control else (i + j) % 2]
                 for engine in rng.sample(choices, len(choices)):
-                    order.append([engine, name, SIDES[(i + j) % 2]])
+                    order.append([engine, name, first])
             yield order
     return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(methods_for(suite, selection), forks)))
 
 
-def prepare(projects, folders, suite, info):
+def install_cumulative(projects, suite, info):
+    """Backport only missing workload sources to the temporary copy of the pre-split baseline."""
+    if (suite not in ADDED_SOURCES or info["before"]["revision"] != ORIGINAL
+            or "runtime" not in info["before"]["published"] or "reflekt-core" not in info["after"]["published"]):
+        raise ValueError(f"Cumulative matrices require the original {ORIGINAL} and a post-split candidate")
+    shared = "dispatch" if suite == "cache" else "api"
+    original = require_same({key: workload(project, shared) for key, project in projects.items()})
+    before, after = [projects[key] / "api-benchmarks" for key in SIDES]
+    variants = ADDED_SOURCES[suite]
+    for name in variants:
+        if (before / "src" / name).exists() or not (after / "src" / name).is_dir():
+            raise ValueError(f"Expected new workload source set {name} only on the candidate")
+    if suite != "misses":
+        for name in variants:
+            shutil.copytree(after / "src" / name, before / "src" / name)
+        sources = 'listOf("receivers")' if suite == "cache" else 'listOf("calls", if (lite) "callsLite" else "callsFull")'
+        with (before / "build.gradle.kts").open("a") as script:
+            script.write(f'\nfor (variant in {sources}) {{\n'
+                         '    kotlin.sourceSets.main { kotlin.srcDir("src/$variant/kotlin") }\n'
+                         '    sourceSets.main { java.srcDir("src/$variant/java") }\n'
+                         '}\n')
+    return dict(original=original["sha256"], sourceSets=list(variants), sourceRevision=info["after"]["revision"])
+
+
+def matrix_bytecode(classpath, suite, engine):
+    """Pin the JMH harness for every engine and the Kotlin workload for unchanged Full/Lite controls."""
+    target = CLASSES[suite].split(".")[-1]
+    required = {f"perf/{target}.class"} | {
+        f"perf/jmh_generated/{target}_{op.partition('-')[0]}_jmhTest.class" for op in OPERATIONS[suite]}
+    digest = hashlib.sha256()
+    with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
+        missing = required.difference(jar.namelist())
+        if missing:
+            raise ValueError(f"{engine} missing matrix bytecode {sorted(missing)}")
+        for name in sorted(jar.namelist()):
+            if not name.startswith("perf/") or not name.endswith(".class"):
+                continue
+            if engine.startswith("reflekt"):
+                if not name.startswith((f"perf/{target}.", f"perf/{target}$", f"perf/jmh_generated/{target}_")):
+                    continue
+            elif name in ("perf/Workload.class", "perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
+                # Not used by any matrix. Workload.checkHandles verifies the relocated adapter before JMH.
+                continue
+            digest.update(name.encode() + b"\0" + hashlib.sha256(jar.read(name)).digest())
+    return digest.hexdigest()
+
+
+def prepare(projects, folders, suite, info, *, cumulative=False):
+    if suite in MATRICES and not cumulative and info["before"]["revision"] == ORIGINAL:
+        raise ValueError(f"{suite} was absent from the pre-split baseline, pass --cumulative to backport the fixture")
+    provenance = install_cumulative(projects, suite, info) if cumulative else None
     if suite == "dispatch":
         for project in projects.values():
             endpoints(project)
@@ -94,8 +153,10 @@ def prepare(projects, folders, suite, info):
             arities(project)
     if suite == "misses":
         for project in projects.values():
-            install_misses(project)
+            install_misses(project, projects["after"] / "api-benchmarks/src/misses")
     work = require_same({key: workload(project, suite) for key, project in projects.items()})
+    if cumulative:
+        work["cumulative"] = dict(provenance, bytecode={})
     paths, artifacts = {key: {} for key in projects}, {key: {} for key in projects}
     for key, project in projects.items():
         folders[key].mkdir(parents=True, exist_ok=True)
@@ -104,10 +165,13 @@ def prepare(projects, folders, suite, info):
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
                 matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
             if suite == "misses":
-                verify_misses(paths[key][engine], engine, folders[key])
+                verify_misses(paths[key][engine], engine, folders[key], legacy=cumulative and key == "before")
     for engine in engines(suite):
         require_same({key: dependencies(work, data[engine], info[key]) for key, data in artifacts.items()})
-        if suite == "misses":
+        if cumulative:
+            work["cumulative"]["bytecode"][engine] = require_same(
+                {key: matrix_bytecode(paths[key][engine], suite, engine) for key in projects})
+        elif suite == "misses":
             verify_miss_controls({key: data[engine]["classpath"] for key, data in artifacts.items()})
     return work, paths, artifacts
 
@@ -161,12 +225,16 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--cumulative", action="store_true",
+                        help="Backport the selected --cache, --generic or --misses fixture to the original b3 baseline")
     group = parser.add_mutually_exclusive_group()
     for selection in SELECTIONS:
         group.add_argument(f"--{selection}", action="store_const", const=selection, dest="selection")
     for suite in MATRICES:
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
+    if args.cumulative and not args.suite:
+        parser.error("--cumulative requires exactly one of --cache, --generic or --misses")
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
     if any(identity["dirty"] for identity in info.values()):
@@ -180,7 +248,7 @@ def main():
         for suite in suites:
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
-            work, paths, artifacts = prepare(projects, folders, suite, info)
+            work, paths, artifacts = prepare(projects, folders, suite, info, cumulative=args.cumulative)
             reports = {key: dict(**info[key], **env, suite=suite, workload=work, artifacts=artifacts[key])
                        for key in roots}
             prepared[suite] = paths, folders, reports
@@ -191,7 +259,7 @@ def main():
     for key, root in roots.items():
         verify_inputs(info[key], root)
     if args.suite or (args.selection and args.selection != "startup"):
-        summarize_pair(args.output, args.profile, info, args.suite or args.selection)
+        summarize_pair(args.output, args.profile, info, args.suite or args.selection, cumulative=args.cumulative)
     if args.selection:
         from compare_budgets import compare
         details = "" if args.selection == "startup" else "\n" + (args.output / "summary.md").read_text()
@@ -199,7 +267,7 @@ def main():
                 selection=args.selection, details=details)
 
 
-def summarize_pair(output, profile, info, suite):
+def summarize_pair(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
     title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
@@ -210,7 +278,14 @@ def summarize_pair(output, profile, info, suite):
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
              "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
-    if suite == "misses":
+    if cumulative:
+        lines += ["Cumulative comparison with the pre-split baseline. Both revisions use the candidate’s "
+                  f"previously absent {', '.join(ADDED_SOURCES[suite])} sources. Changes include the compiler, "
+                  "runtime and adapters. This comparison cannot isolate a single optimization.", ""]
+    if suite == "misses" and cumulative:
+        lines += ["Both receivers miss the index. The old runtime falls back to Full inside the monolith. "
+                  "The candidate loads a separate Full provider. Both Lite bridges return native Lite mirrors.", ""]
+    elif suite == "misses":
         lines += ["Each call converts a dynamic class and counts its constructors. "
                   "The bootstrap class AtomicBoolean retries the weak cache on each miss. "
                   "The internal Kotlin class Unindexed can cache the miss in ClassValue. "
