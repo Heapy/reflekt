@@ -62,6 +62,11 @@ internal fun IrClass.companionDeclaration() = declarations.singleOrNull { it is 
 internal fun IrClass.hasClassAnnotationTable() = !isExternal && kind != ClassKind.ANNOTATION_CLASS
 
 // A class literal copied out of its declaring file can fail IR validation or JVM access checks.
+internal fun IrClass.hasPrivateDefault(): Boolean =
+    kind == ClassKind.ANNOTATION_CLASS && annotationConstructor()?.parameters?.any {
+        it.defaultValue?.expression?.containsPrivateType() == true
+    } == true
+
 internal fun IrClass.needsAnnotationAccessor(): Boolean {
     if (!hasClassAnnotationTable()) return false
     var required = false

@@ -1,10 +1,15 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.analysis.IndexScope
+import io.heapy.reflekt.plugin.analysis.hiddenFacts
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.Name
@@ -12,38 +17,79 @@ import org.jetbrains.kotlin.name.Name
 /** Emit in the declaring file, even if only a future incremental round will compile a query.
  * A separate holder avoids running the annotated class's initializer on a metadata read. */
 internal class AnnotationAccessors(
-    private val plugin: IrPluginContext, private val members: MemberGenerator, owners: List<IrClass>,
+    private val plugin: IrPluginContext, symbols: CompilerSymbols, index: IndexScope,
+    private val members: MemberGenerator, owners: List<IrClass>,
 ) {
-    private val origin = IrDeclarationOriginImpl("REFLEKT_ANNOTATIONS", isSynthetic = true)
-    private val readers = owners.associateWithTo(mutableMapOf(), ::build)
+    private val readers = mutableMapOf<IrClass, IrSimpleFunction?>()
+
+    init {
+        // A default can itself use another annotation's private default in a different file.
+        // Declare all readers first so their bodies never depend on source file order.
+        val (defaults, annotated) = owners.partition { it.kind == ClassKind.ANNOTATION_CLASS }
+        for (type in defaults) symbols.annotationDefaults[type] = plugin.defaultMethods(type)
+        for (type in defaults) {
+            for ((parameter, method) in symbols.annotationDefaults.getValue(type)) {
+                val value = requireNotNull(parameter.defaultValue).expression
+                val builder = DeclarationIrBuilder(plugin, method.symbol)
+                val generator = AnnotationGenerator(plugin, symbols, index, method, null)
+                method.body = builder.irBlockBody { +irReturn(generator.copyValue(builder, value, parameter.type)) }
+            }
+        }
+        for (type in annotated) readers[type] = build(type)
+    }
 
     fun reader(owner: IrClass, fromBinary: Boolean): IrSimpleFunction? =
         if (fromBinary) readers.getOrPut(owner) { build(owner) } else readers[owner]
 
     private fun build(owner: IrClass): IrSimpleFunction? {
-        val file = owner.fileOrNull
-        val id = owner.fqNameWhenAvailable?.asString() ?: return null
-        val suffix = generatedSuffix(id)
-        val holder = plugin.irFactory.buildClass {
-            name = Name.identifier("ReflektAnnotations_$suffix")
-            origin = if (file == null) IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB else this@AnnotationAccessors.origin
-        }.apply {
-            parent = owner.getPackageFragment()
-            superTypes = listOf(plugin.irBuiltIns.anyType)
-            createThisReceiverParameter()
-        }
-        val method = plugin.irFactory.buildFun {
-            name = Name.identifier("read")
-            returnType = plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)
-            origin = if (file == null) IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB else this@AnnotationAccessors.origin
-        }.apply { parent = holder }
-        holder.declarations += method
-        if (file != null) {
-            val builder = DeclarationIrBuilder(plugin, method.symbol)
-            val value = members.annotations(builder, method, owner) ?: return null
-            method.body = builder.irBlockBody { +irReturn(value) }
-            file.declarations += holder
-        }
+        val holder = plugin.annotationHolder(owner)
+        val method = plugin.reader(holder, "read", plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType))
+        val file = owner.fileOrNull ?: return method
+        val builder = DeclarationIrBuilder(plugin, method.symbol)
+        val value = members.annotations(builder, method, owner) ?: return null
+        method.body = builder.irBlockBody { +irReturn(value) }
+        file.declarations += holder
         return method
     }
 }
+
+internal fun IrPluginContext.defaultReader(
+    symbols: CompilerSymbols, owner: IrClass, parameter: IrValueParameter,
+): IrSimpleFunction? {
+    val methods = symbols.annotationDefaults[owner]
+    if (methods != null) return methods[parameter]
+    if (!hiddenFacts(owner).annotationAccessor) return null
+    return symbols.annotationDefaults.getOrPut(owner) { defaultMethods(owner) }[parameter]
+}
+
+private fun IrPluginContext.defaultMethods(owner: IrClass): Map<IrValueParameter, IrSimpleFunction> {
+    val holder = annotationHolder(owner)
+    owner.fileOrNull?.declarations?.add(holder)
+    return requireNotNull(owner.primaryConstructor).parameters.filter { it.hasDefaultValue() }.associateWith {
+        reader(holder, "read_" + it.name.asString(), it.type)
+    }
+}
+
+private val annotationOrigin = IrDeclarationOriginImpl("REFLEKT_ANNOTATIONS", isSynthetic = true)
+
+private fun IrPluginContext.annotationHolder(owner: IrClass): IrClass {
+    val suffix = generatedSuffix(requireNotNull(owner.fqNameWhenAvailable).asString())
+    return irFactory.buildClass {
+        name = Name.identifier("ReflektAnnotations_$suffix")
+        origin = if (owner.fileOrNull == null) IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB else annotationOrigin
+    }.apply {
+        parent = owner.getPackageFragment()
+        superTypes = listOf(irBuiltIns.anyType)
+        createThisReceiverParameter()
+    }
+}
+
+private fun IrPluginContext.reader(holder: IrClass, label: String, result: IrType): IrSimpleFunction =
+    irFactory.buildFun {
+        name = Name.identifier(label)
+        returnType = result
+        origin = holder.origin
+    }.apply {
+        parent = holder
+        holder.declarations += this
+    }

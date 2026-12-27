@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.MessageCollectorAccess
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
+import org.jetbrains.kotlin.ir.util.file
 
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
     @OptIn(MessageCollectorAccess::class)
@@ -42,5 +43,7 @@ internal class Discovery(private val configuration: CompilerConfiguration) : IrG
         val disabled = configuration.get(disabledOptimizations, emptySet())
         val generator = IndexGenerator(pluginContext, symbols, scope, disabled, lowering.references)
         for (plan in plans) generator.generate(plan, moduleFragment.name.asString())
+        // A provider and a literal use in the same file can share the same implementation.
+        for (type in symbols.generatedAnnotations()) type.file.declarations.add(type)
     }
 }

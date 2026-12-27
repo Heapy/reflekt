@@ -40,10 +40,10 @@ internal class AnnotationGenerator(
 ) : IrTransformer<IrBuilderWithScope>() {
     // A declaration's source offsets point into an unrelated file at a literal query site.
     override fun visitExpression(expression: IrExpression, data: IrBuilderWithScope): IrExpression {
-        if (callSite != null) {
-            expression.startOffset = callSite.startOffset
-            expression.endOffset = callSite.endOffset
-        }
+        // A provider has no source call. Keep its synthetic offsets even in a clean build
+        // where the declaration's default still carries locations from another Kotlin file.
+        expression.startOffset = callSite?.startOffset ?: data.startOffset
+        expression.endOffset = callSite?.endOffset ?: data.endOffset
         if (expression is IrConstructorCall) {
             val type = expression.type.classOrNull?.owner
             if (type?.kind == ClassKind.ANNOTATION_CLASS) {
@@ -148,34 +148,24 @@ internal class AnnotationGenerator(
         }
     }
 
-    private fun IrBuilderWithScope.required(reader: IrVariable, parameter: IrValueParameter) =
-        irBlock(resultType = parameter.type) {
-            val value = irTemporary(read(reader, parameter))
-            val missing = irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {
-                arguments[0] = irString(parameter.name.asString())
-            }
-            +irIfNull(parameter.type, irGet(value), missing, irAs(irGet(value), parameter.type))
-        }
+    private fun IrBuilderWithScope.fallback(parameter: IrValueParameter): IrExpression =
+        plugin.defaultReader(symbols, (parameter.parent as IrConstructor).parentAsClass, parameter)?.let { irCall(it) }
+            ?: nestedArgument(parameter)
+            ?: copyArgument(this, requireNotNull(parameter.defaultValue).expression, parameter.type)
 
     // JVM annotations resolve declaration defaults even for an explicitly supplied empty array.
     // If the default was removed after the caller was compiled, the explicit value remains valid.
     private fun IrBuilderWithScope.initialize(reader: IrVariable?, parameter: IrValueParameter): IrExpression {
-        val fallback = parameter.defaultValue?.expression?.let { copyArgument(this, it, parameter.type) } ?: irUnit()
+        val fallback = if (parameter.defaultValue == null) irUnit() else fallback(parameter)
         return if (reader == null) fallback else irIfNull(context.irBuiltIns.unitType, irGet(reader),
             irBlock { +fallback; +irUnit() }, irBlock { +read(reader, parameter); +irUnit() })
     }
 
     private inline fun IrBuilderWithScope.construct(
-        ctor: IrConstructor, reader: IrVariable? = null, argument: (Int) -> IrExpression?,
+        ctor: IrConstructor, argument: (Int) -> IrExpression?,
     ) = irCallConstructor(ctor.symbol, emptyList()).apply {
         ctor.parameters.forEachIndexed { index, parameter ->
-            val value = argument(index)
-            arguments[index] = when {
-                value != null -> value
-                reader != null && parameter.hasDefaultValue() -> required(reader, parameter)
-                // Without a provider, follow nested defaults for both IC and live inner providers.
-                else -> nestedArgument(parameter)
-            }
+            arguments[index] = argument(index) ?: nestedArgument(parameter)
         }
     }
 
@@ -195,19 +185,26 @@ internal class AnnotationGenerator(
             val parameter = ctor.parameters[position]
             return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
         }
-        if (!live && hidden.isEmpty()) return construct(ctor, argument = ::copy)
+        val generated = hidden.isNotEmpty() || ctor.parameters.any {
+            it.hasDefaultValue() || it.type.isArray() || it.type.classOrNull in plugin.irBuiltIns.primitiveArrayElementTypes
+        }
+        if (!generated) return construct(ctor, argument = ::copy)
         return irBlock(resultType = type.defaultType) {
-            val reader = if (index.inCurrentModule(type)) null else irTemporary(
+            val reader = if (!live && hidden.isEmpty() || index.inCurrentModule(type)) null else irTemporary(
                 irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }
             )
             for (parameter in hidden) +initialize(reader, parameter)
-            if (live) {
-                requireNotNull(reader)
-                // Never duplicate explicit argument evaluation across the two provider branches.
-                val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
-                fun get(position: Int) = saved[position]?.let { irGet(it) }
-                +irIfNull(type.defaultType, irGet(reader), construct(ctor, argument = ::get), construct(ctor, reader, ::get))
-            } else +construct(ctor, argument = ::copy)
+            val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
+            val values = ctor.parameters.mapIndexed { i, parameter ->
+                val explicit = saved[i]
+                when {
+                    explicit != null -> irGet(explicit)
+                    reader == null -> fallback(parameter)
+                    else -> irIfNull(plugin.irBuiltIns.anyNType, irGet(reader),
+                        irImplicitCast(fallback(parameter), plugin.irBuiltIns.anyNType), read(reader, parameter))
+                }
+            }
+            +annotationInstance(plugin, symbols, parent, ctor, values)
         }
     }
 }

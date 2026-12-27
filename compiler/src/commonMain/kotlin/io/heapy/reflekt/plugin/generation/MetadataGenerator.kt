@@ -100,8 +100,7 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitDefaults(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
         val parameters = owner.primaryConstructor?.parameters.orEmpty()
         val defaults = parameters.filter { it.defaultValue != null }
-        // An empty reader distinguishes a removed enum-array default from an unindexed dependency.
-        if (defaults.isEmpty() && parameters.none { it.type.containsEnumArray() }) return
+        if (defaults.isEmpty()) return
         val read = lambda(plugin, initializer, builtins.stringType, builtins.anyNType) { parent, name ->
             val annotations = AnnotationGenerator(plugin, symbols, index, parent, null)
             for (parameter in defaults) {

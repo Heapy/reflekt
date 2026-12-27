@@ -11,11 +11,14 @@ import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
+import org.jetbrains.kotlin.ir.types.classOrFail
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.util.constructors
@@ -38,6 +41,7 @@ internal val bridgePackages = listOf(
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
+    val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
     private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
     private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
@@ -67,6 +71,50 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     private val mutablePropertyKey by lazy { keyConstructor("MutablePropertyReference0Impl") }
     fun propertyKey(mutable: Boolean) = if (mutable) mutablePropertyKey else immutablePropertyKey
 
+    private val annotationClasses = mutableMapOf<Pair<IrFile, IrClass>, IrClass>()
+    fun annotationClass(file: IrFile, annotation: IrClass, create: () -> IrClass): IrClass =
+        annotationClasses.getOrPut(file to annotation, create)
+
+    fun generatedAnnotations(): Collection<IrClass> = annotationClasses.values
+
+    private fun jdkUtil(name: String) = requireNotNull(find(name, FqName("java.util")))
+    val deepEquals by lazy { method(jdkUtil("Objects"), "deepEquals").symbol }
+    val arrayHashes by lazy {
+        jdkUtil("Arrays").functions
+            .filter { it.name.asString() == "hashCode" && it.dispatchReceiverParameter == null }
+            .associate { it.parameters.single().type.classOrFail to it.symbol }
+    }
+    val joiner by lazy { jdkUtil("StringJoiner") }
+    val joinerConstructor by lazy { joiner.constructors.single { it.parameters.size == 3 }.symbol }
+    val joinerAdd by lazy { method(joiner, "add").symbol }
+    val joinerText by lazy { method(joiner, "toString").symbol }
+    val javaTypeName by lazy { method(javaClassGetter.owner.returnType.classOrFail.owner, "getTypeName").symbol }
+    val stringFormat by lazy {
+        plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.text"), Name.identifier("format"))).single {
+            val parameters = it.owner.parameters
+            parameters.size == 2 && parameters.first().type.classOrNull == plugin.irBuiltIns.stringClass &&
+                parameters.last().varargElementType != null
+        }
+    }
+    val stringLength by lazy {
+        requireNotNull(plugin.irBuiltIns.stringClass.owner.properties.single { it.name.asString() == "length" }.getter)
+    }
+    private val stringBuilder by lazy { requireNotNull(find("StringBuilder", FqName("java.lang"))) }
+    val builderConstructor by lazy { stringBuilder.constructors.single { it.parameters.isEmpty() }.symbol }
+    val builderText by lazy { method(stringBuilder, "toString").symbol }
+    private fun append(type: IrType) = stringBuilder.functions.single {
+        it.name.asString() == "append" && it.parameters.size == 2 &&
+            it.parameters.last().type.classOrNull == type.classOrNull && it.returnType.classOrNull == stringBuilder.symbol
+    }.symbol
+    val appendString by lazy { append(plugin.irBuiltIns.stringType) }
+    val appendChar by lazy { append(plugin.irBuiltIns.charType) }
+    val arrayConstructor by lazy { plugin.irBuiltIns.arrayClass.owner.constructors.single { it.parameters.size == 2 } }
+    val arraySize by lazy {
+        requireNotNull(plugin.irBuiltIns.arrayClass.owner.properties.single { it.name.asString() == "size" }.getter)
+    }
+    val incompleteAnnotation by lazy {
+        requireNotNull(find("IncompleteAnnotationException", FqName("java.lang.annotation"))).constructors.single().symbol
+    }
     val javaClassGetter by lazy {
         val id = CallableId(FqName("kotlin.jvm"), Name.identifier("java"))
         // Kotlin 2.5 also ships an inline, hidden overload for older language levels.
