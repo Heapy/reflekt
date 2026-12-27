@@ -21,7 +21,10 @@ STARTUP_PROTOCOL = 2
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
-FOCUS = ("findAndInvoke", "invokeDefault", "read")
+SELECTIONS = {
+    "focus": dict.fromkeys(("api", "dispatch"), ("findAndInvoke", "invokeDefault", "read")),
+    "construction": {"api": ("construct", "findAndConstruct", "invoke")},
+}
 MATRICES = {"generic": "calls", "cache": "receivers", "misses": None}
 CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
                for count in RECEIVERS for threads in (1, 4, 16)}
@@ -37,14 +40,18 @@ def engines(suite):
     return ENGINES if suite in MATRICES else API
 
 
-def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, focus=False):
+def methods_for(suite, selection):
+    return SELECTIONS[selection][suite] if selection else sorted(OPERATIONS[suite])
+
+
+def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
     forks, _, _, _, starts = PROFILES[profile]
     choices = engines(suite)
     if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
-    if focus or suite in MATRICES:
+    if selection or suite in MATRICES:
         starts = 0
     elif startup_protocol == 2 and profile == "standard":
         starts = 120
@@ -59,7 +66,7 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, focus=False):
                 for engine in rng.sample(choices, len(choices)):
                     order.append([engine, name, SIDES[(i + j) % 2]])
             yield order
-    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(FOCUS if focus else sorted(OPERATIONS[suite]), forks)))
+    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(methods_for(suite, selection), forks)))
 
 
 def prepare(projects, folders, suite, info):
@@ -101,8 +108,8 @@ def write(target, data):
     target.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
-def collect(paths, folders, reports, suite, profile, audit, *, focus=False):
-    plan = schedule(suite, profile, focus=focus)
+def collect(paths, folders, reports, suite, profile, audit, *, selection=None):
+    plan = schedule(suite, profile, selection=selection)
     settings = (1, *PROFILES[profile][1:])
     for report in reports.values():
         report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
@@ -125,7 +132,7 @@ def collect(paths, folders, reports, suite, profile, audit, *, focus=False):
                         validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
         for engine in engines(suite):
-            methods = FOCUS if focus else sorted(OPERATIONS[suite])
+            methods = methods_for(suite, selection)
             combined = {name: aggregate(folder, engine, suite, name, profile) for name in methods}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
             reports[key]["warm"][engine] = {
@@ -141,7 +148,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--focus", action="store_true")
+    for selection in SELECTIONS:
+        group.add_argument(f"--{selection}", action="store_const", const=selection, dest="selection")
     for suite in MATRICES:
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
@@ -154,7 +162,8 @@ def main():
     audit = uuid4().hex
     with ExitStack() as stack:
         prepared = {}
-        for suite in ((args.suite,) if args.suite else ("api", "dispatch")):
+        suites = (args.suite,) if args.suite else SELECTIONS.get(args.selection, ("api", "dispatch"))
+        for suite in suites:
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
             work, paths, artifacts = prepare(projects, folders, suite, info)
@@ -164,17 +173,18 @@ def main():
         for suite, arguments in prepared.items():
             for key, root in roots.items():
                 verify_inputs(info[key], root)
-            collect(*arguments, suite, args.profile, audit, focus=args.focus)
+            collect(*arguments, suite, args.profile, audit, selection=args.selection)
     for key, root in roots.items():
         verify_inputs(info[key], root)
-    if args.suite or args.focus:
-        summarize_pair(args.output, args.profile, info, args.suite or "focus")
+    if args.suite or args.selection:
+        summarize_pair(args.output, args.profile, info, args.suite or args.selection)
 
 
 def summarize_pair(output, profile, info, suite):
     from compare_budgets import margin
     title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
+             "construction": "constructor lookup, construction and invocation",
              "focus": "member lookup, default arguments and property reads"}[suite]
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
@@ -185,10 +195,10 @@ def summarize_pair(output, profile, info, suite):
                   "The bootstrap class AtomicBoolean retries the weak cache on each miss. "
                   "The internal Kotlin class Unindexed can cache the miss in ClassValue. "
                   "reflektFull invokes the Full provider and reflektLite returns a native Lite mirror.", ""]
-    workloads = ([(work, name) for work in ("api", "dispatch") for name in FOCUS] if suite == "focus"
+    workloads = ([(work, name) for work, names in SELECTIONS[suite].items() for name in names] if suite in SELECTIONS
                  else [(suite, name) for name in OPERATIONS[suite]])
     for work, name in workloads:
-        if suite == "focus":
+        if suite in SELECTIONS:
             lines.extend([f"## {work} · {name}", ""])
         case = CASES.get(name)
         if suite == "misses":

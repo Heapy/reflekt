@@ -186,13 +186,13 @@ class RuntimePairTest(unittest.TestCase):
             return result
 
         for suite in ("api", "dispatch"):
-            plan = schedule(suite, "standard", focus=True)
+            plan = schedule(suite, "standard", selection="focus")
             self.assertEqual([], plan["cold"])
             for round_ in plan["warm"]:
                 self.assertCountEqual([(e, n) for e, n, _ in round_], [(e, n) for e in API for n in operations])
             folders = {side: root / suite for side, root in self.projects.items()}
             with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
-                collect(paths, folders, runs, suite, "smoke", "audit", focus=True)
+                collect(paths, folders, runs, suite, "smoke", "audit", selection="focus")
             self.assertEqual(2 * len(operations) * len(API), jmh.call_count)
         summarize_pair(self.root, "smoke", runs, "focus")
         summary = (self.root / "summary.md").read_text()
@@ -205,6 +205,35 @@ class RuntimePairTest(unittest.TestCase):
         raw.write_text(json.dumps([entry]))
         with self.assertRaisesRegex(ValueError, "JMH settings"):
             summarize_pair(self.root, "smoke", runs, "focus")
+
+    def test_construction_pairs_cover_lookup_and_cached_calls(self):
+        plan = schedule("api", "standard", selection="construction")
+        self.assertEqual([], plan["cold"])
+        methods = ("construct", "findAndConstruct", "invoke")
+        for group in plan["warm"]:
+            self.assertCountEqual([(e, n) for e, n, _ in group], [(e, n) for e in API for n in methods])
+        with self.assertRaises((KeyError, ValueError)):
+            schedule("dispatch", "standard", selection="construction")
+
+        paths = {side: {engine: engine for engine in API} for side in self.projects}
+        runs = {side: {"revision": side} for side in self.projects}
+        folders = {side: root / "api" for side, root in self.projects.items()}
+
+        def launch(cp, benchmark, target, settings):
+            result = [measurement(benchmark)]
+            target.write_text(json.dumps(result))
+            return result
+
+        with patch("benchmark_runtime_pair.run_jmh", side_effect=launch):
+            collect(paths, folders, runs, "api", "smoke", "audit", selection="construction")
+        summarize_pair(self.root, "smoke", runs, "construction")
+        summary = (self.root / "summary.md").read_text()
+        self.assertIn("## api · findAndConstruct", summary)
+        self.assertEqual(len(methods), summary.count("| reflektLite |"))
+        raw = folders["after"] / "forks/0/full-construct.json"
+        raw.write_text(raw.read_text().replace("ApiCalls.construct", "ApiCalls.findAndConstruct"))
+        with self.assertRaisesRegex(ValueError, "JMH settings"):
+            summarize_pair(self.root, "smoke", runs, "construction")
 
     def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
         plan = schedule("generic", "standard")
