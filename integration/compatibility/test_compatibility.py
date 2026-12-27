@@ -1,13 +1,16 @@
 """Keep the coverage claim independent of the planner and reject overbroad skips."""
+from hashlib import sha256
 import itertools
 import json
 import os
+import runpy
 import subprocess
 import sys
 import re
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from gradle_distribution import CHECKSUMS, wrapper
@@ -137,3 +140,75 @@ class CoverageTest(unittest.TestCase):
             self.assertIn(str(row["jdk"]) + ".", row["release"])
             self.assertIn("aarch64" if row["arch"] == "arm64" else "x64", row["url"])
             self.assertIn("mac" if row["os"] == "macos" else row["os"], row["url"])
+
+
+class JdkArchiveTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.output = self.root / "output"
+        self.case = dict(plan()["stable"][0], sha256=sha256(b"valid").hexdigest())
+        self.archive = runpy.run_path(str(ROOT / "integration/compatibility.py"))["archive"]
+
+    def fetch(self, *outcomes):
+        self.calls = []
+
+        def curl(command, **options):
+            target = Path(command[command.index("--output") + 1])
+            self.assertFalse(target.exists(), "A partial archive was reused")
+            self.calls.append((command, options.get("timeout")))
+            code, http, data = outcomes[len(self.calls) - 1]
+            target.write_bytes(data)
+            if code is None:
+                raise subprocess.TimeoutExpired(command, options.get("timeout"))
+            result = subprocess.CompletedProcess(command, code, stdout=str(http))
+            if options.get("check"):
+                result.check_returncode()
+            return result
+
+        with patch.dict(os.environ, {"RUNNER_TEMP": str(self.root), "GITHUB_OUTPUT": str(self.output)}), \
+                patch.object(subprocess, "run", curl), patch("time.sleep"):
+            self.archive(self.case)
+
+    def test_slow_truncated_and_unresponsive_downloads_can_recover(self):
+        for fault in ((28, 200, b"slow"), (18, 200, b"part"), (None, 0, b""), (22, 429, b"")):
+            with self.subTest(fault=fault):
+                self.fetch(fault, (0, 200, b"valid"))
+                self.assertEqual(len(self.calls), 2)
+                for command, timeout in self.calls:
+                    self.assertEqual(command[0], "curl")
+                    self.assertNotIn("--retry", command)
+                    self.assertEqual(command[command.index("--proto") + 1], "=https")
+                    self.assertEqual(command[command.index("--proto-redir") + 1], "=https")
+                    self.assertNotIn("--insecure", command)
+                    self.assertTrue(0 < int(command[command.index("--connect-timeout") + 1]) <= 20)
+                    self.assertTrue(0 < int(command[command.index("--speed-time") + 1]) <= 30)
+                    self.assertGreater(int(command[command.index("--speed-limit") + 1]), 0)
+                    self.assertTrue(0 < int(command[command.index("--max-time") + 1]) <= timeout <= 200)
+                [line] = self.output.read_text().splitlines()
+                self.assertTrue(line.startswith("archive="))
+                target = Path(line.removeprefix("archive="))
+                self.assertEqual(target.name, self.case["url"].split("/")[-1])
+                self.assertEqual(target.read_bytes(), b"valid")
+                self.output.unlink()
+
+    def test_corrupt_content_is_rejected_by_sha_without_another_request(self):
+        with self.assertRaisesRegex(AssertionError, "Wrong SHA-256"):
+            self.fetch((0, 200, b"wrong"), (0, 200, b"valid"))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_permanent_failures_never_publish_or_retry(self):
+        for fault in ((22, 404, b"missing"), (60, 0, b"tls"), (0, 404, b"valid")):
+            with self.subTest(fault=fault):
+                with self.assertRaisesRegex(RuntimeError, "JDK download failed"):
+                    self.fetch(fault, (0, 200, b"valid"))
+                self.assertEqual(len(self.calls), 1)
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_repeated_truncation_has_a_finite_budget(self):
+        with self.assertRaisesRegex(RuntimeError, "curl exit 18"):
+            self.fetch(*[(18, 200, b"truncated")] * 4)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(list(self.root.iterdir()), [])
