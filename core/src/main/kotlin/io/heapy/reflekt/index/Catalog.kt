@@ -69,9 +69,11 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
     }
 
     private fun entries(): Entries = many ?: Entries().also { data ->
-        single?.let(data::add)
+        // A KClass callback can register another declaration while adding the first entry.
+        val first = single
         single = null
         many = data
+        first?.let(data::add)
     }
 
     fun find(type: KClass<*>): TypeEntry? =
