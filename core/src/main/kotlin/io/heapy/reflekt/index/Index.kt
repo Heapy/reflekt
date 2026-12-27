@@ -64,13 +64,13 @@ private object InstalledClasses : ClassCache<TypeEntry?>() {
 /** A typed lookup follows the declaring loader even when the caller uses its own context loader. */
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
-    // Foreign misses keep the class cache's retry policy. Even local hidden classes can unload.
-    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
     val slot = source.hashCode() and (local.length() - 1)
     val previous = local[slot]
     val hit = previous?.get()
     if (hit === source) return null
     if (hit is TypeEntry && hit.type.java === source) return hit
+    // Foreign misses keep the class cache's retry policy. Even local hidden classes can unload.
+    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
     val entry = InstalledClasses.get(source)
     // A positive may displace a miss. Equal-priority collisions never churn slots.
     if (hit == null || entry != null && hit is Class<*>)
