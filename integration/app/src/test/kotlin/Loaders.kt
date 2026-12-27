@@ -14,7 +14,12 @@ import java.lang.ref.WeakReference
 import java.net.URL
 import java.net.URLClassLoader
 import java.util.ServiceLoader
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.reflect.full.callSuspend
+import kotlin.reflect.full.callSuspendBy
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.full.createType
@@ -277,6 +282,21 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
         check(type.createType(annotations = listOf(Deprecated("test"))).classifier == type)
         val item = type.primaryConstructor!!.call(21)
         check(callInherited(method, arrayOf(item), null) == 42)
+        val parent = target.classLoader.loadClass("minimal.FallbackHostKt")
+        val top = FunctionReferenceImpl(1, parent, "unindexedIncrement", "unindexedIncrement(I)I", 1)
+        val probe: suspend () -> Unit = {
+            for ((function, value) in listOf(method to item, top to 41)) {
+                function.isAccessible = true
+                check(function.isAccessible)
+                check(function.callSuspend(value) == 42)
+                check(function.callSuspendBy(mapOf(function.parameters.single() to value)) == 42)
+                function.isAccessible = false
+                check(!function.isAccessible)
+            }
+        }
+        var result: Result<Unit>? = null
+        probe.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
+        checkNotNull(result).getOrThrow()
         check(type.members.single { it.name == "doubled" }.call(item) == 42)
     }
 }

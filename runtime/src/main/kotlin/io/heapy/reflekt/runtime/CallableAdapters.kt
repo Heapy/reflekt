@@ -1,10 +1,9 @@
 package io.heapy.reflekt.runtime
 
-import io.heapy.reflekt.access.declarationOwner
-import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.invocation.invokeSuspending
 import io.heapy.reflekt.invocation.invokeSuspendingBy
+import io.heapy.reflekt.resolution.callableFallback
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.invoker
 import kotlin.coroutines.Continuation
@@ -31,13 +30,13 @@ public fun indexedFindParameterByName(reference: KCallable<*>, name: String): KP
 
 @Suppress("UNCHECKED_CAST")
 public suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: Any?): R {
-    val function = reference.invoker() ?: return fallback.callSuspend(reference, args)
+    val function = reference.invoker() ?: return callableFallback(reference).callSuspend(reference, args)
     return function.invokeSuspending(args) as R
 }
 
 @Suppress("UNCHECKED_CAST")
 public suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R {
-    val function = reference.invoker() ?: return fallback.callSuspendBy(reference, args)
+    val function = reference.invoker() ?: return callableFallback(reference).callSuspendBy(reference, args)
     return function.invokeSuspendingBy(args) as R
 }
 
@@ -46,6 +45,6 @@ public fun callInherited(reference: KFunction<*>, args: Arguments, completion: C
     val parent = reference.invoker()
     // The existing argument array already ends with the original continuation.
     if (parent != null) return parent.dispatch(args, null)
-    val full = fallback(requireNotNull(declarationOwner(reference)))
+    val full = callableFallback(reference)
     return full.invokeInherited(reference, args, completion)
 }

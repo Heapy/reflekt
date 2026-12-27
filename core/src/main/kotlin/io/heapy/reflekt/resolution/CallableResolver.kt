@@ -4,6 +4,8 @@ import io.heapy.reflekt.access.*
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
+import io.heapy.reflekt.index.fallback
+import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -56,6 +58,13 @@ private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, r
             return if (contexts == null) BoundFunction(fn, receiver) else BoundFunction(fn, receiver, contexts, ref)
     }
     return null
+}
+
+/** A shared stdlib may own the reference object while its declaration and provider live in a plugin. */
+public fun callableFallback(reference: KCallable<*>): PlatformFallback {
+    val target = (reference as? KProperty.Accessor<*>)?.property ?: reference
+    val owner = (declarationReference(target) as? CallableReference)?.owner as? ClassBasedDeclarationContainer
+    return owner?.let { Registry.of(it.jClass).fallback } ?: fallback
 }
 
 public fun KCallable<*>.invoker(): IndexedInvoker? = this as? IndexedInvoker ?: lookup() as? IndexedInvoker

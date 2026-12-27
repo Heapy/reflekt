@@ -272,6 +272,7 @@ public final class io/heapy/reflekt/resolution/AccessKt {
 }
 
 public final class io/heapy/reflekt/resolution/CallableResolverKt {
+	public static final fun callableFallback (Lkotlin/reflect/KCallable;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
 	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
 	public static final fun invoker (Lkotlin/reflect/KCallable;)Lio/heapy/reflekt/invocation/IndexedInvoker;

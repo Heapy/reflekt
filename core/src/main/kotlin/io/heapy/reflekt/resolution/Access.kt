@@ -1,7 +1,6 @@
 package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.access.*
-import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.invocation.IndexedInvoker
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
@@ -15,11 +14,11 @@ private fun KCallable<*>.accessGrant(): AccessGrant? {
 }
 
 public fun indexedAccessible(reference: KCallable<*>): Boolean =
-    reference.accessGrant()?.get(reference) ?: fallback.accessible(reference)
+    reference.accessGrant()?.get(reference) ?: callableFallback(reference).accessible(reference)
 
 public fun setIndexedAccessible(reference: KCallable<*>, value: Boolean) {
     val grant = reference.accessGrant()
-    if (grant == null) fallback.setAccessible(reference, value) else grant[reference] = value
+    if (grant == null) callableFallback(reference).setAccessible(reference, value) else grant[reference] = value
 }
 
 // Public flags never authorize a restricted call or retain a bound receiver.
