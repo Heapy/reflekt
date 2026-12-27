@@ -7,7 +7,7 @@ import kotlin.reflect.*
 
 internal class GeneratedFunction(
     val reference: KCallable<*>, val signature: KType,
-    val flags: FunctionModifiers, private val metadata: List<Annotation>?,
+    val flags: FunctionModifiers, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, internal val body: (Arguments) -> Any?,
     private val inputs: List<KParameter>, val getterAnnotations: List<Annotation>?, val delegate: ((Arguments) -> Any?)?,
 ) : IndexedInvoker {

@@ -16,7 +16,8 @@ import org.jetbrains.kotlin.metadata.jvm.deserialization.JvmProtoBufUtil
 internal class LiteralTarget(
     val type: IrClass, val origin: IndexOrigin, val rule: Rule,
     val constructor: IrConstructor?, val lite: Boolean, private val types: TypeAnalyzer,
-    val hidden: HiddenFacts, val invalidDependency: Boolean,
+    val hidden: HiddenFacts, val linksMembers: Boolean, val invalidDependency: Boolean,
+    private val missingInterface: Boolean,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
     val needsMembers get() = query?.emittedByMembers == true || constructor != null || invalidDependency
@@ -39,7 +40,7 @@ internal class LiteralTarget(
         }
         if (operation.modifier != 0) return true
         if (hidden.blocks(operation)) return false
-        if (operation.selectsMembers) return type.coversMembers(operation)
+        if (operation.selectsMembers) return !missingInterface && type.coversMembers(operation)
         return when (operation) {
             ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
             ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE ->
@@ -75,7 +76,8 @@ internal class LiteralAnalyzer(
         val hidden = context.hiddenFacts(type)
         val concrete = type.typeParameters.isEmpty() && type.modifierBits() and CLASS_CONCRETE != 0
         val create = concrete && !type.isInner && (rule as? Rule.ClassQuery)?.operation == ClassOperation.CREATE_INSTANCE
-        val origin = index.origin(type, file, (rule as? Rule.ClassQuery)?.operation)
+        val query = (rule as? Rule.ClassQuery)?.operation
+        val origin = index.origin(type, file, query)
         val invalid = create && origin == IndexOrigin.DEPENDENCY &&
             rejectedCreators.getOrPut(type) { type.rejectDependencyCreation() }
         val constructor = when {
@@ -86,7 +88,11 @@ internal class LiteralAnalyzer(
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
-        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, invalid)
+        val inherited = query?.selectsMembers == true && !query.declaredOnly &&
+            (origin == IndexOrigin.FILE || origin == IndexOrigin.MODULE)
+        val linked = inherited && index.linksMembers(type)
+        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, linked, invalid,
+            linked && index.mayMissInterface(type))
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {

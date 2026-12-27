@@ -37,17 +37,17 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
     }
 }
 
-internal class MemberResolver(val metadata: ClassMetadata) {
+internal class MemberResolver(val metadata: ClassMetadata, private val fallback: Boolean) {
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
     fun uniqueNames(): Map<String, GeneratedFunction?> =
-        if (!metadata.completeness.members) emptyMap()
+        if (fallback || !metadata.completeness.members) emptyMap()
         else uniqueNames(metadata.functions.values, { it.name }) { fn ->
             fn.takeUnless { it.flags.isConstructor || metadata.requiresGrant(it) }
         }
 
     fun select(operation: ClassOperation): List<KCallable<*>>? {
         val statics = operation.statics
-        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(operation)) return null
+        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(operation, fallback)) return null
         return selections.getOrPut(operation) {
             Selection(metadata) { fn ->
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&

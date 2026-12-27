@@ -31,6 +31,7 @@ public final class io/heapy/reflekt/index/IndexKt {
 	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
 	public static final fun indexedFacade (Ljava/lang/Class;)Ljava/util/List;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/index/ReflektIndex;)V
+	public static final fun registerInherited (Lio/heapy/reflekt/metadata/MetadataBuilder;Ljava/lang/String;Lkotlin/reflect/KType;I)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
 }
 
@@ -38,10 +39,6 @@ public abstract interface class io/heapy/reflekt/index/IndexSink {
 	public abstract fun addFunction (Lkotlin/reflect/KFunction;Ljava/lang/String;Lkotlin/reflect/KType;Lkotlin/jvm/functions/Function1;ZZ)V
 	public abstract fun addProperty (Lkotlin/reflect/KProperty;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun addType (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
-}
-
-public final class io/heapy/reflekt/index/InheritedRegistrationKt {
-	public static final fun registerInherited (Lio/heapy/reflekt/metadata/MetadataBuilder;Ljava/lang/String;Lkotlin/reflect/KType;I)V
 }
 
 public final class io/heapy/reflekt/index/Lookup {
@@ -81,12 +78,9 @@ public final class io/heapy/reflekt/index/TypeEntry {
 }
 
 public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
-	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
-}
-
-public final class io/heapy/reflekt/invocation/ArgumentsKt {
 	public static final fun doubleArgument (Ljava/lang/Object;)D
 	public static final fun floatArgument (Ljava/lang/Object;)F
+	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
 	public static final fun intArgument (Ljava/lang/Object;)I
 	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
 	public static final fun longArgument (Ljava/lang/Object;)J

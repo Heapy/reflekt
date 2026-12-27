@@ -1,7 +1,8 @@
 package io.heapy.reflekt.types
 
 import io.heapy.reflekt.index.indexedEntry
-import kotlin.jvm.internal.markers.*
+import io.heapy.reflekt.metadata.*
+import kotlin.jvm.internal.markers.KMappedMarker
 import kotlin.reflect.*
 
 private typealias Visiting = MutableSet<Pair<KType, KType>>
@@ -67,18 +68,6 @@ private fun KType.writable(owner: KClass<*>, marker: Class<*>): Boolean? {
     if (owner.mutableMarker() != null) return mutableProjection(owner)
     // JVM implementations without Kotlin collection markers are Java platform types.
     return !KMappedMarker::class.java.isAssignableFrom(owner.java) || marker.isAssignableFrom(owner.java)
-}
-
-internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
-    List::class.java -> KMutableList::class.java
-    Set::class.java -> KMutableSet::class.java
-    Map::class.java -> KMutableMap::class.java
-    Map.Entry::class.java -> KMutableMap.Entry::class.java
-    Collection::class.java -> KMutableCollection::class.java
-    Iterable::class.java -> KMutableIterable::class.java
-    Iterator::class.java -> KMutableIterator::class.java
-    ListIterator::class.java -> KMutableListIterator::class.java
-    else -> null
 }
 
 // Only these known implementations forward every argument in order. Other declarations need their index.

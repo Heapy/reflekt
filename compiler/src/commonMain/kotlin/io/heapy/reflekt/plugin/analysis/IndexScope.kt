@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.model.CLASS_LINK_MEMBERS
+import io.heapy.reflekt.model.CLASS_MARKER_INTERFACES
 import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.outputDirectory
@@ -7,6 +9,8 @@ import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.isAny
 import org.jetbrains.kotlin.ir.util.*
 
 internal enum class IndexOrigin { FILE, MODULE, UNINDEXED, DEPENDENCY }
@@ -30,6 +34,43 @@ internal class IndexScope(private val includes: Set<String>, configuration: Comp
             IndexOrigin.UNINDEXED
         type.fileOrNull === file -> IndexOrigin.FILE
         else -> IndexOrigin.MODULE
+    }
+
+    private val linked = mutableMapOf<IrClass, Boolean>()
+
+    fun classModifiers(type: IrClass): Int {
+        var bits = type.modifierBits()
+        if (linksMembers(type)) bits = bits or CLASS_LINK_MEMBERS
+        if (type.superTypes.size > 1 && type.superTypes.all { it.classOrNull?.owner?.markerOrClass() == true }) {
+            bits = bits or CLASS_MARKER_INTERFACES
+        }
+        return bits
+    }
+
+    // Without a fallback, a compiled marker lets indexed siblings refresh their own rows.
+    private fun IrClass.markerOrClass(): Boolean =
+        kind != ClassKind.INTERFACE || superTypes.all { it.isAny() } && declarations.none {
+            it is IrProperty || it is IrSimpleFunction && !it.isFakeOverride && it.isInstanceMethod()
+        }
+
+    /** A local intermediate class does not make the methods of its external ancestors stable. */
+    fun linksMembers(type: IrClass): Boolean = linked.getOrPut(type) {
+        type.superTypes.any { edge ->
+            val owner = edge.classOrNull?.owner ?: return@any false
+            !edge.isAny() && !owner.isFromJava() && (!local(owner) || linksMembers(owner))
+        }
+    }
+
+    private val externalInterfaces = mutableMapOf<IrClass, Boolean>()
+
+    /** A dependency symbol does not prove that the installed JAR indexes this interface. */
+    fun mayMissInterface(type: IrClass): Boolean = externalInterfaces.getOrPut(type) {
+        type.superTypes.any { edge ->
+            val owner = edge.classOrNull?.owner ?: return@any false
+            if (edge.isAny() || owner.isFromJava()) return@any false
+            owner.kind == ClassKind.INTERFACE && (!local(owner) || !included(owner) || !visible(owner)) ||
+                mayMissInterface(owner)
+        }
     }
 
     private fun local(type: IrClass): Boolean {

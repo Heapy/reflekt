@@ -3,6 +3,8 @@ package io.heapy.reflekt.metadata
 import io.heapy.reflekt.model.Completeness
 import java.util.Collections
 import java.util.StringTokenizer
+import kotlin.jvm.internal.Reflection
+import kotlin.jvm.internal.markers.*
 import kotlin.reflect.*
 
 internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
@@ -56,3 +58,78 @@ internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when
 
 internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
     MetadataBuilder().apply(initialize).build()
+
+/** Reproject validated metadata without re-entering the index while a class table is being built. */
+internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boolean): KType = when {
+    this !is KClass<*> -> {
+        require(arguments.isEmpty())
+        if (nullable) Reflection.nullableTypeOf(this) else Reflection.typeOf(this)
+    }
+    nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
+    arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
+    arguments.size == 2 -> Reflection.typeOf(java, arguments[0], arguments[1])
+    else -> Reflection.typeOf(java, *arguments.toTypedArray())
+}
+
+/** Both candidates share a KClass. A flexible or foreign type may match neither KType. */
+internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
+    val readOnly = owner.token(arguments, isMarkedNullable)
+    return when (this) {
+        readOnly -> false
+        Reflection.mutableCollectionType(readOnly) -> true
+        else -> null
+    }
+}
+
+private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
+    val type = classifier.token(arguments, nullable)
+    if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
+    return if (mutableProjection(classifier) ?: return null) Reflection.mutableCollectionType(type) else type
+}
+
+internal fun KType.asNullable(): KType? {
+    if (isMarkedNullable) return this
+    return reproject(classifier ?: return null, arguments, true)
+}
+
+internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
+    arguments.map { substitute(it, bindings) ?: return null }
+
+private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
+    val type = projection.type ?: return projection
+    val classifier = type.classifier ?: return null
+    if (classifier is KTypeParameter) {
+        val replacement = arguments[classifier] ?: return null
+        val value = replacement.type ?: return KTypeProjection.STAR
+        val variance = if (projection.variance == KVariance.INVARIANT) replacement.variance else projection.variance
+        val result = if (type.isMarkedNullable) value.asNullable() ?: return null else value
+        return KTypeProjection(variance, result)
+    }
+    if (type.arguments.isEmpty()) return projection
+    val nested = type.projectArguments(arguments) ?: return null
+    return KTypeProjection(projection.variance, type.reproject(classifier, nested, type.isMarkedNullable) ?: return null)
+}
+
+internal fun KType.project(bindings: Map<KTypeParameter, KTypeProjection>): KType? =
+    if (bindings.isEmpty()) this else substitute(KTypeProjection.invariant(this), bindings)?.type
+
+internal fun List<KTypeParameter>.bind(arguments: List<KTypeProjection>): Map<KTypeParameter, KTypeProjection>? {
+    if (size != arguments.size) return null
+    return when (size) {
+        0 -> emptyMap()
+        1 -> java.util.Collections.singletonMap(this[0], arguments[0])
+        else -> zip(arguments).toMap()
+    }
+}
+
+internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
+    List::class.java -> KMutableList::class.java
+    Set::class.java -> KMutableSet::class.java
+    Map::class.java -> KMutableMap::class.java
+    Map.Entry::class.java -> KMutableMap.Entry::class.java
+    Collection::class.java -> KMutableCollection::class.java
+    Iterable::class.java -> KMutableIterable::class.java
+    Iterator::class.java -> KMutableIterator::class.java
+    ListIterator::class.java -> KMutableListIterator::class.java
+    else -> null
+}

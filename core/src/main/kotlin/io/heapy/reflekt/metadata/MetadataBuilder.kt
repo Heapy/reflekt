@@ -1,12 +1,8 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.model.*
-import io.heapy.reflekt.invocation.invokeAny
-import io.heapy.reflekt.invocation.sharedBody
-import io.heapy.reflekt.invocation.sharedFunction
-import io.heapy.reflekt.invocation.Arguments
-import io.heapy.reflekt.invocation.GeneratedFunction
-import kotlin.jvm.internal.Reflection
+import io.heapy.reflekt.invocation.*
+import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
 /** The generated provider owns this builder only while registering one metadata table. */
@@ -245,5 +241,163 @@ public class MetadataBuilder internal constructor() {
         inputs += if (direct == null && defaults == null)
             ParameterMetadata(index, name, type, parameter, metadata, reference, modifiers.isSetter)
         else ErasedParameter(index, name, type, parameter, metadata, reference, modifiers.isSetter, direct, defaults)
+    }
+
+    /** A compiled fake override describes the dependency as it was at compile time. Reuse its
+     * typed handle, but select the installed declaration and call body before publishing the table. */
+    internal fun buildFor(
+        type: KClass<*>, modifiers: ClassModifiers, lookup: (KClass<*>) -> ClassMetadata?,
+    ): ClassMetadata {
+        val declared = completeness.bits ushr DECLARED_SHIFT and (COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+        if (!modifiers.has(CLASS_LINK_MEMBERS) && declared == 0) return build()
+        finishCallable()
+        val slots = ArrayList<KTypeProjection>()
+        for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
+        val child = type.token(slots, false)
+        val linked = mutableSetOf<KCallable<*>>()
+        var complete = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+        var resolved = false
+        for (edge in supertypes.orEmpty()) {
+            val base = edge.classifier as? KClass<*> ?: return build()
+            if (base == Any::class) continue
+            if (base == type || !base.java.isAssignableFrom(type.java)) return build()
+            val parent = lookup(base)
+            if (skipInterface(base, modifiers, parent)) continue
+            resolved = true
+            complete = complete and link(parent, child, edge, linked)
+        }
+        if (resolved && complete != 0) {
+            complete(complete and declared)
+            prune(complete, linked)
+        }
+        return build()
+    }
+
+    // A marker can gain members when an unindexed dependency is replaced. Propagate that
+    // uncertainty through intermediate classes. Bootstrap interfaces cannot be replaced this way.
+    private fun skipInterface(base: KClass<*>, modifiers: ClassModifiers, parent: ClassMetadata?): Boolean {
+        if (parent != null) {
+            complete(parent.completeness.bits and UNINDEXED_INTERFACE)
+            return false
+        }
+        if (!base.java.isInterface) return false
+        if (base.java.classLoader != null) complete(UNINDEXED_INTERFACE)
+        return modifiers.has(CLASS_MARKER_INTERFACES)
+    }
+
+    private fun link(
+        parent: ClassMetadata?, child: KType, edge: KType, linked: MutableSet<KCallable<*>>,
+    ): Int {
+        val arguments = parent?.typeParameters?.bind(edge.arguments) ?: return 0
+        var mask = parent.completeness.bits
+        for (fn in parent.functions.values) {
+            if (fn.flags.isConstructor || fn.flags.isStatic || fn.visibility == KVisibility.PRIVATE) continue
+            if (!inherit(parent, fn, child, arguments, linked)) mask = 0
+        }
+        return mask
+    }
+
+    private fun prune(complete: Int, linked: Set<KCallable<*>>) {
+        val rows = functions.iterator()
+        while (rows.hasNext()) {
+            val (key, fn) = rows.next()
+            val category = if (key is KProperty<*>) COMPLETE_PROPERTIES else COMPLETE_FUNCTIONS
+            if (complete and category == 0) continue
+            if (fn.flags.isDeclared || fn.flags.isConstructor || fn.flags.isStatic || key in linked) continue
+            rows.remove()
+            setters.remove(key)
+            annotationTypes?.remove(key)
+        }
+    }
+
+    private fun inherit(
+        parent: ClassMetadata, source: GeneratedFunction, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
+        linked: MutableSet<KCallable<*>>,
+    ): Boolean {
+        val ref = source.reference as? CallableReference ?: return false
+        val setter = parent.setters[ref]
+        val token = ref.forOwner(child.classifier as KClass<*>)
+        val compiled = functions[token]
+        if (compiled?.flags?.isDeclared == true || !linked.add(token) && keepFirst(compiled, source)) return true
+        // A val and a var can have exactly the same getter descriptor.
+        val previous = compiled?.reference
+        val key = if (previous != null && (previous is KMutableProperty<*>) == (ref is KMutableProperty<*>)) previous else token
+        val rebound = source.inherit(key, child, arguments) ?: return false
+        if (compiled == null) for (fn in functions.values) {
+            if (fn.flags.isDeclared && fn.overrides(rebound)) return true
+        }
+        functions[key] = rebound
+        val writer = setter?.inherit(key, child, arguments)
+        if (writer != null) setters[key] = writer else setters.remove(key)
+        val markers = parent.annotationTypes?.get(ref)
+        if (markers != null) {
+            if (annotationTypes == null) annotationTypes = mutableMapOf()
+            annotationTypes!![key] = markers.toMutableMap()
+        } else annotationTypes?.remove(key)
+        return true
+    }
+
+    // Full 2.4 merges modality into the first declaration. Full 2.5 selects a concrete
+    // superclass method but preserves interface order for properties and interface diamonds.
+    private fun keepFirst(first: GeneratedFunction?, next: GeneratedFunction): Boolean {
+        if (first == null || !first.isAbstract || next.isAbstract) return true
+        if (KotlinVersion.CURRENT.isAtLeast(2, 5))
+            return next.reference is KProperty<*> || (next.container as KClass<*>).java.isInterface
+        val bits = (first.flags.bits and FUNCTION_ABSTRACT.inv()) or (next.flags.bits and (FUNCTION_OPEN or FUNCTION_FINAL))
+        functions[first.reference] = GeneratedFunction(first.reference, first.signature, FunctionModifiers(bits),
+            first.metadata, first.typeParameters, first.body, first.parameters, first.getterAnnotations, first.delegate)
+        return true
+    }
+
+    private fun GeneratedFunction.overrides(parent: GeneratedFunction): Boolean {
+        if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
+        if (parameters.size != parent.parameters.size) return false
+        for (slot in parameters) if (slot.type != parent.parameters[slot.index].type) return false
+        return true
+    }
+
+    private fun CallableReference.forOwner(type: KClass<*>): KCallable<*> = when (this) {
+        is MutablePropertyReference1Impl -> InheritedVariable(type.java, this)
+        is KProperty1<*, *> -> sharedProperty(type, name, signature, sharedReader(this) ?: this)
+        is MutablePropertyReference2Impl -> InheritedMutableExtension(type.java, this)
+        is PropertyReference2Impl -> InheritedExtension(type.java, this)
+        is Function1<*, *>, is Function2<*, *, *> -> sharedFunction(type, name, signature, this as Function<*>)
+        else -> FunctionReferenceImpl((this as FunctionBase<*>).arity, type.java, name, signature, 0)
+    }
+
+    private fun GeneratedFunction.inherit(
+        key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
+    ): GeneratedFunction? {
+        var method = emptyList<KTypeParameter>()
+        val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
+            val currentParameters = ArrayList<KTypeParameter>(typeParameters.size)
+            // Declare every projected parameter before translating any recursive bounds.
+            for (old in typeParameters) {
+                val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
+                currentParameters.add(current)
+                put(old, KTypeProjection.invariant(Reflection.typeOf(current)))
+            }
+            for (i in currentParameters.indices) {
+                val old = typeParameters[i].upperBounds
+                val bounds = Array(old.size) { old[it].project(this) ?: return null }
+                Reflection.setUpperBounds(currentParameters[i], *bounds)
+            }
+            method = currentParameters.immutableCopy()
+        }
+        val inputs = ArrayList<KParameter>(parameters.size)
+        val types = ArrayList<KTypeProjection>(parameters.size + 1)
+        for (input in parameters) {
+            val type = if (input.index == 0) child else input.type.project(bindings) ?: return null
+            val slot = input as ParameterMetadata
+            val erased = if (slot.type != type) slot.erasedClass() else null
+            val original = input as? ErasedParameter
+            inputs.add(ErasedParameter(slot.index, slot.name, type, slot.modifiers, slot.metadata, key, flags.isSetter,
+                original?.direct ?: erased, original?.defaults ?: erased))
+            types.add(KTypeProjection.invariant(type))
+        }
+        types.add(KTypeProjection.invariant(returnType.project(bindings) ?: return null))
+        val signature = (signature.classifier as KClass<*>).token(types, false)
+        return GeneratedFunction(key, signature, FunctionModifiers(flags.bits and FUNCTION_DECLARED.inv()), metadata,
+            method, body, inputs.immutableCopy(), getterAnnotations, delegate)
     }
 }

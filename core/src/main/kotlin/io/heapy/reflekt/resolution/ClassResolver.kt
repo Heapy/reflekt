@@ -13,32 +13,32 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
     if (operation.statics && !has(CLASS_ENUM)) return emptyList<Nothing>()
     if (operation.functions || operation.properties) return members.select(operation) ?: Unavailable
-    return when (operation) {
-        ClassOperation.VISIBILITY -> KVisibility.PUBLIC
-        ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
-        ClassOperation.COMPANION_OBJECT_INSTANCE -> {
+    return when {
+        operation == ClassOperation.VISIBILITY -> KVisibility.PUBLIC
+        operation == ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
+        operation == ClassOperation.COMPANION_OBJECT_INSTANCE -> {
             if (!details.completeness.companion) return Unavailable
             val companion = details.companionObject ?: return null
             val entry = indexedEntry(companion) ?: return Unavailable
             entry.instance?.invoke()
         }
-        ClassOperation.CREATE_INSTANCE -> constructors.create(type)
-        ClassOperation.PRIMARY_CONSTRUCTOR -> constructors.primary()
-        ClassOperation.CONSTRUCTORS -> constructors.all()
+        operation == ClassOperation.CREATE_INSTANCE -> constructors.create(type)
+        operation == ClassOperation.PRIMARY_CONSTRUCTOR -> constructors.primary()
+        operation == ClassOperation.CONSTRUCTORS -> constructors.all()
         else -> details.fact(operation)
     }
 }
 
-private fun ClassMetadata.fact(operation: ClassOperation): Any? = when (operation) {
-    ClassOperation.COMPANION_OBJECT -> if (completeness.companion) companionObject else Unavailable
-    ClassOperation.ANNOTATIONS -> annotations ?: Unavailable
-    ClassOperation.SUPERCLASSES -> superclasses ?: Unavailable
-    ClassOperation.ALL_SUPERCLASSES -> allSuperclasses ?: Unavailable
-    ClassOperation.SUPERTYPES -> supertypes ?: Unavailable
-    ClassOperation.ALL_SUPERTYPES -> allSupertypes ?: Unavailable
-    ClassOperation.STAR_PROJECTED_TYPE -> starProjectedType ?: Unavailable
-    ClassOperation.TYPE_PARAMETERS -> typeParameters ?: Unavailable
-    ClassOperation.NESTED_CLASSES -> nestedClasses ?: Unavailable
-    ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses ?: Unavailable
+private fun ClassMetadata.fact(operation: ClassOperation): Any? = when {
+    operation == ClassOperation.COMPANION_OBJECT -> if (completeness.companion) companionObject else Unavailable
+    operation == ClassOperation.ANNOTATIONS -> annotations ?: Unavailable
+    operation == ClassOperation.SUPERCLASSES -> superclasses ?: Unavailable
+    operation == ClassOperation.ALL_SUPERCLASSES -> allSuperclasses ?: Unavailable
+    operation == ClassOperation.SUPERTYPES -> supertypes ?: Unavailable
+    operation == ClassOperation.ALL_SUPERTYPES -> allSupertypes ?: Unavailable
+    operation == ClassOperation.STAR_PROJECTED_TYPE -> starProjectedType ?: Unavailable
+    operation == ClassOperation.TYPE_PARAMETERS -> typeParameters ?: Unavailable
+    operation == ClassOperation.NESTED_CLASSES -> nestedClasses ?: Unavailable
+    operation == ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses ?: Unavailable
     else -> error("No resolver for $operation")
 }

@@ -131,20 +131,23 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitMembers(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?, allowInline: Boolean,
     ) {
+        var declaredFunctions = true
+        var declaredProperties = true
         val functionsComplete = emitRows(initializer, sink, generic, allowInline, "methods",
             owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
-            when {
-                !fn.isInstanceMethod() -> true
-                !fn.supportsMethodIndex() -> false
-                else -> emit(enclosing, input, fn, generic = tokens)
-            }
+            val emitted = !fn.isInstanceMethod() ||
+                fn.supportsMethodIndex() && emit(enclosing, input, fn, generic = tokens)
+            if (!emitted && !fn.isFakeOverride) declaredFunctions = false
+            emitted
         }
         val propertiesComplete = emitRows(initializer, sink, generic, allowInline, "properties",
             owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
-            emitProperty(enclosing, input, tokens, property)
+            val emitted = emitProperty(enclosing, input, tokens, property)
+            if (!emitted && !property.isFakeOverride) declaredProperties = false
+            emitted
         }
-        val functions = if (functionsComplete) COMPLETE_FUNCTIONS else 0
-        val properties = if (propertiesComplete) COMPLETE_PROPERTIES else 0
+        val functions = if (functionsComplete) COMPLETE_FUNCTIONS else if (declaredFunctions) COMPLETE_DECLARED_FUNCTIONS else 0
+        val properties = if (propertiesComplete) COMPLETE_PROPERTIES else if (declaredProperties) COMPLETE_DECLARED_PROPERTIES else 0
         markComplete(sink, functions or properties)
     }
     private fun IrBlockBodyBuilder.emitProperty(

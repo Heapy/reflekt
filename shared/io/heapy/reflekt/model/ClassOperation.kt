@@ -66,8 +66,9 @@ public value class Completeness internal constructor(internal val bits: Int = 0)
     public val properties: Boolean get() = has(COMPLETE_PROPERTIES)
     public val statics: Boolean get() = has(COMPLETE_STATICS)
     public val members: Boolean get() = functions && properties
-    internal fun covers(selection: ClassOperation) =
-        (!selection.functions || functions) && (!selection.properties || properties)
+    internal fun covers(selection: ClassOperation, fallback: Boolean) =
+        (!fallback || selection.declaredOnly) &&
+            (!selection.functions || functions) && (!selection.properties || properties)
 
     private fun has(mask: Int) = bits and mask != 0
 }

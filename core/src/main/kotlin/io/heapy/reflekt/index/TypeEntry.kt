@@ -1,10 +1,8 @@
 package io.heapy.reflekt.index
 
 import io.heapy.reflekt.invocation.GeneratedFunction
-import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.metadata.MetadataBuilder
-import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.model.ClassModifiers
+import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.selection.ConstructorResolver
 import io.heapy.reflekt.selection.MemberResolver
 import kotlin.reflect.*
@@ -20,7 +18,11 @@ public class TypeEntry internal constructor(
 ) {
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
-    internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) { MemberResolver(buildMetadata(initialize)) }
+    internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val table = MetadataBuilder().apply(initialize).buildFor(type, modifiers) { indexedEntry(it)?.details }
+        val unindexed = table.completeness.bits and UNINDEXED_INTERFACE != 0
+        MemberResolver(table, unindexed && Registry.of(type.java).fallback != null)
+    }
     // Generic constructors share their owner's type parameters. Each initializer captures only its source.
     internal val constructors by if (constructors == null)
         lazy(LazyThreadSafetyMode.PUBLICATION) { ConstructorResolver(details) }

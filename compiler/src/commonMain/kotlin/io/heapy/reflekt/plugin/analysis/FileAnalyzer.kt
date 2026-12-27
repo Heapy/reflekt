@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.ir.util.*
 
 internal data class FileIndex(
     val file: IrFile, val classes: List<IrClass>, val functions: List<IrSimpleFunction>,
-    val properties: List<IrProperty>, val completeFacade: Boolean,
+    val properties: List<IrProperty>, val completeFacade: Boolean, val modifiers: Map<IrClass, Int>,
 )
 
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
@@ -34,7 +34,7 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
         val completeFacade = declared.size == functions.size && file.declarations.none { it is IrProperty } &&
             file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
 
-        return FileIndex(file, classes, functions, properties, completeFacade)
+        return FileIndex(file, classes, functions, properties, completeFacade, classes.associateWith(scope::classModifiers))
     }
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =

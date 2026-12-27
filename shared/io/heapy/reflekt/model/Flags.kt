@@ -40,6 +40,8 @@ public const val CLASS_FUN: Int = 1 shl 8
 public const val CLASS_CONCRETE: Int = 1 shl 9
 public const val CLASS_OBJECT: Int = 1 shl 10
 public const val CLASS_ENUM: Int = 1 shl 11
+internal const val CLASS_LINK_MEMBERS = 1 shl 12
+internal const val CLASS_MARKER_INTERFACES = 1 shl 13
 
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1
@@ -58,3 +60,9 @@ internal const val COMPLETE_COMPANION = 1 shl 2
 internal const val COMPLETE_FUNCTIONS = 1 shl 3
 internal const val COMPLETE_PROPERTIES = 1 shl 4
 internal const val COMPLETE_STATICS = 1 shl 5
+// A backend can generate all declarations yet need inherited invokers from a parent's table.
+internal const val DECLARED_SHIFT = 3
+internal const val COMPLETE_DECLARED_FUNCTIONS = COMPLETE_FUNCTIONS shl DECLARED_SHIFT
+internal const val COMPLETE_DECLARED_PROPERTIES = COMPLETE_PROPERTIES shl DECLARED_SHIFT
+// Runtime-only. The compiler cannot see which interface providers will be installed.
+internal const val UNINDEXED_INTERFACE = 1 shl 8

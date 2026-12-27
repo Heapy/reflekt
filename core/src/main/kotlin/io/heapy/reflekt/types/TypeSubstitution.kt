@@ -1,38 +1,8 @@
 package io.heapy.reflekt.types
 
 import io.heapy.reflekt.index.indexedEntry
-import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.metadata.immutableCopy
-import kotlin.jvm.internal.Reflection
+import io.heapy.reflekt.metadata.*
 import kotlin.reflect.*
-
-private fun KClass<*>.token(arguments: List<KTypeProjection>, nullable: Boolean): KType = when {
-    nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
-    arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
-    arguments.size == 2 -> Reflection.typeOf(java, arguments[0], arguments[1])
-    else -> Reflection.typeOf(java, *arguments.toTypedArray())
-}
-
-/** Both candidates share a KClass. A flexible or foreign type may match neither KType. */
-internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
-    val readOnly = owner.token(arguments, isMarkedNullable)
-    return when (this) {
-        readOnly -> false
-        Reflection.mutableCollectionType(readOnly) -> true
-        else -> null
-    }
-}
-
-private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
-    val type = projectType(classifier, arguments, nullable)
-    if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
-    return if (mutableProjection(classifier) ?: return null) Reflection.mutableCollectionType(type) else type
-}
-
-internal fun KType.asNullable(): KType? {
-    if (isMarkedNullable) return this
-    return reproject(classifier ?: return null, arguments, true)
-}
 
 // Unindexed JVM signatures include the type parameters of a non-static owner's enclosing classes.
 private fun unindexedArity(type: Class<*>): Int {
@@ -50,28 +20,8 @@ public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>
         require(arguments.size == arity) {
             "$classifier expects $arity type arguments, got ${arguments.size}"
         }
-        return classifier.token(arguments, nullable)
     }
-    require(arguments.isEmpty())
-    return if (nullable) Reflection.nullableTypeOf(classifier) else Reflection.typeOf(classifier)
-}
-
-internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
-    arguments.map { substitute(it, bindings) ?: return null }
-
-private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
-    val type = projection.type ?: return projection
-    val classifier = type.classifier ?: return null
-    if (classifier is KTypeParameter) {
-        val replacement = arguments[classifier] ?: return null
-        val value = replacement.type ?: return KTypeProjection.STAR
-        val variance = if (projection.variance == KVariance.INVARIANT) replacement.variance else projection.variance
-        val result = if (type.isMarkedNullable) value.asNullable() ?: return null else value
-        return KTypeProjection(variance, result)
-    }
-    if (type.arguments.isEmpty()) return projection
-    val nested = type.projectArguments(arguments) ?: return null
-    return KTypeProjection(projection.variance, type.reproject(classifier, nested, type.isMarkedNullable) ?: return null)
+    return classifier.token(arguments, nullable)
 }
 
 /** Generated literal queries supply the direct edges of a class excluded from the runtime index. */
@@ -140,18 +90,6 @@ private fun MutableMap<KType, Boolean>.addCompiled(
         if (projected !in this) this[projected] = false
     }
     return true
-}
-
-private fun KType.project(bindings: Map<KTypeParameter, KTypeProjection>): KType? =
-    if (bindings.isEmpty()) this else substitute(KTypeProjection.invariant(this), bindings)?.type
-
-internal fun List<KTypeParameter>.bind(arguments: List<KTypeProjection>): Map<KTypeParameter, KTypeProjection>? {
-    if (size != arguments.size) return null
-    return when (size) {
-        0 -> emptyMap()
-        1 -> java.util.Collections.singletonMap(this[0], arguments[0])
-        else -> zip(arguments).toMap()
-    }
 }
 
 public val ClassMetadata.allSuperclasses: List<KClass<*>>? get() =

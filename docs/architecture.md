@@ -92,6 +92,12 @@ A Kotlin classpath snapshot omits private constructors. The [Gradle transform](.
 
 For an indexed annotation, the declaring library supplies omitted arguments by name. Explicit arguments stay in the consumer. The [classpath tests](../integration/constructor-history.sh) compare frozen JAR replacement, rollback and recompilation. Rebuild consumers of unindexed libraries when constructor choices or annotation defaults change.
 
+[Binary member tests](../integration/binary-members.sh) swap indexed parents in both directions. Their children read inherited methods and properties from the installed providers. A marker interface can gain members. If a replaceable interface lacks a provider, the optional Full adapter handles inherited queries, including queries on a descendant. STRICT reports the fallback risk when the compiler cannot verify the interface provider. Declared-only queries still use the child's own rows.
+
+Without Full, rebuild consumers after changing the members of an unindexed interface. Rebuild them in either mode when a change requires different JVM default-method bridges. A frozen child can contain an explicit call to the original interface and a copy of the original method annotations. Even Full can then differ from a clean build.
+
+For competing inherited declarations Reflekt targets the Full behavior of the installed Kotlin stdlib version. Full 2.4 merges modality into the first declaration. Full 2.5 favors concrete superclass methods over abstract interface methods and keeps interface order for properties. Align the stdlib and Full versions when comparing their results.
+
 ## Compiler pipeline
 
 `FileAnalyzer` snapshots declarations before the first IR change. `ReflectionRecognizer` matches declaration signatures, including inherited callable members. `ReflectionResolver` selects the safe path. A specialization can replace that decision together with its emitted expression. `CoverageReport` consumes the resulting decision. `CompilerSymbols` owns the symbol cache for one invocation. Both supported K2 versions use the same source through Compiler Plugin DevKit.

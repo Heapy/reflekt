@@ -71,7 +71,7 @@ private fun LiteralTarget.stable(): Boolean {
         // Private members and nested visibility are invisible to Kotlin ABI tracking.
         IndexOrigin.MODULE -> !operation.emittedByMembers
         // A local class can inherit from a replaceable dependency.
-        IndexOrigin.FILE -> !operation.transitive
+        IndexOrigin.FILE -> !operation.transitive && !linksMembers
         IndexOrigin.UNINDEXED -> true
     }
 }

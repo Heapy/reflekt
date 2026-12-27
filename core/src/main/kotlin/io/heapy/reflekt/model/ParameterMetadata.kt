@@ -4,8 +4,8 @@ import kotlin.reflect.*
 
 internal open class ParameterMetadata(
     override val index: Int, override val name: String?, override val type: KType,
-    private val modifiers: ParameterModifiers,
-    private val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
+    val modifiers: ParameterModifiers,
+    @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
 ) : KParameter {
     override val kind get() = modifiers.kind
     override val isOptional get() = modifiers.isOptional

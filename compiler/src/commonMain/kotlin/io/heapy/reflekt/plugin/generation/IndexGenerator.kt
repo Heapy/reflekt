@@ -91,7 +91,7 @@ internal class IndexGenerator(
                     arguments[4] = if (type.kind == ClassKind.OBJECT) {
                         supplier(this@IndexGenerator.context, method) { irGetObjectValue(type.defaultType, type.symbol) }
                     } else irNull(addType.parameters[4].type)
-                    arguments[5] = irInt(type.modifierBits())
+                    arguments[5] = irInt(plan.modifiers.getValue(type))
                     val constructors = details.constructors(this@irBlockBody, method, type)
                     arguments[6] = constructors ?: irNull(addType.parameters[6].type)
                     arguments[7] = details.generate(this@irBlockBody, method, type, constructors != null)
