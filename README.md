@@ -30,6 +30,6 @@ integration/check.sh 2.5.0
 
 For Kotlin Multiplatform, [publish the portable catalog](https://heapy.github.io/reflekt/#portable) separately with the Kotlin version used by your application. The JVM build does not require Kotlin/Native.
 
-[Setup for a separate project](https://heapy.github.io/reflekt/#start) · [Migration guide](https://heapy.github.io/reflekt/migration.html) · [Architecture](docs/architecture.md) · [Contributing](docs/contributing.md)
+[Setup for a separate project](https://heapy.github.io/reflekt/#start) · [Migration guide](https://heapy.github.io/reflekt/migration.html) · [Architecture](docs/architecture.md) · [Quality and reliability](docs/quality-and-reliability.md) · [Contributing](docs/contributing.md)
 
 This fork builds on the work of JetBrains Research and Kotless. The [Kotlin 1.8 build](legacy/) is preserved separately for historical tests and migration reference.

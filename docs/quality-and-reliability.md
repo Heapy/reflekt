@@ -146,17 +146,25 @@ Use the published fixture artifacts and an isolated Gradle user home. Assert tas
 
 ### 14. Architecture checks
 
-- [ ] Extend [module boundaries](../gradle/architecture.gradle.kts) with package cycle detection and negative fixtures that prove forbidden dependencies fail.
-- [ ] Verify recognition cannot emit IR, analysis does not mutate source IR, diagnostics consume resolution decisions and optimizations preserve eligibility.
-- [ ] Keep argument binding in core. Check that Full and Lite use the same invocation semantics.
-- [ ] Require each optional pass to have a disabled control. Require an explicit index format compatibility decision for every generated ABI change.
+[Enforcement and limitations](architecture.md#enforcing-boundaries) · [CI](https://github.com/Heapy/reflekt/actions/runs/52063204715) · [Negative bytecode fixtures](../gradle/architecture/ArchitectureFixtures.java)
+
+The build checks both DevKit outputs and the published runtime graph. Local alias tracking detects IR collection writes inside a method. For semantic equivalence, run `integration/check.sh` separately on both Kotlin versions. Removing an optimization from the controls, bypassing the binder or changing a provider signature without a decision must fail.
+
+- [x] Extend [module boundaries](../gradle/architecture.gradle.kts) with package cycle detection and negative fixtures that prove forbidden dependencies fail.
+- [x] Verify recognition cannot emit IR, analysis does not mutate source IR, diagnostics consume resolution decisions and optimizations preserve eligibility.
+- [x] Keep argument binding in core. Check that Full and Lite use the same invocation semantics.
+- [x] Require each optional pass to have a disabled control. Require an explicit index format compatibility decision for every generated ABI change.
 
 ### 15. Operation coverage
 
-- [ ] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
-- [ ] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
-- [ ] Fail a PR when a newly supported operation lacks required cases, a linked test disappears or an unsupported operation loses its diagnostic checks.
-- [ ] Use `KCallable.contextParameters` as the first end-to-end example. Verify that recognition, lowering, diagnostics and the generated capability table agree.
+[Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices](https://github.com/Heapy/reflekt/actions/runs/52063857051)
+
+At `145070c81`, Linux CI and local macOS produced identical rows for 242 signatures on Kotlin 2.4.21 and 244 on 2.5.0. The counts include 20 and 21 platform-only signatures respectively. As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
+
+- [x] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
+- [x] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
+- [x] Fail a PR when a newly supported operation lacks required cases, a linked test disappears or an unsupported operation loses its diagnostic checks.
+- [x] Use `KCallable.contextParameters` as the first end-to-end example. Verify that recognition, lowering, diagnostics and the generated capability table agree.
 
 ## P2 · Release verification
 
