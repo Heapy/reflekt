@@ -22,17 +22,31 @@ class Decision:
 
 TRACE = re.compile(r"^i: (.+\.kts?):(\d+):(\d+)\s+Reflekt decision (\d+) (\S+) (\w+) risk=(true|false)$")
 TOTAL = re.compile(r"Reflekt compilation report: calls=(\d+) constants=(\d+) direct=(\d+) "
-                   r"standard=(\d+) indexed=(\d+) fallback=(\d+) unsupported=(\d+) ")
+                   r"standard=(\d+) indexed=(\d+) fallback=(\d+) unsupported=(\d+) supportedCoverage=(\S+)$")
 ROUTES = ("Constant", "Direct", "Standard", "Indexed", "Fallback", "Unsupported")
+
+
+def supported_coverage(routes):
+    eligible = sum(routes.values()) - routes["Standard"]
+    if eligible == 0:
+        return "n/a"
+    selected = routes["Constant"] + routes["Direct"] + routes["Indexed"]
+    # The JVM formatter rounds positive half-tenths up, including 1/16 = 6.25%.
+    tenths = (1000 * selected + eligible // 2) // eligible
+    return f"{tenths // 10}.{tenths % 10}%"
 
 
 def read_trace(log):
     """Refuse partial logs, merged invocations and disagreement with the aggregate report."""
-    reports = TOTAL.findall(log)
+    lines = log.splitlines()
+    reports = [line for line in lines if "Reflekt compilation report:" in line]
     if len(reports) != 1:
         raise ValueError(f"Expected one compilation report, got {len(reports)}")
+    summary = TOTAL.search(reports[0].rstrip())
+    if not summary:
+        raise ValueError(f"Invalid compilation report: {reports[0]}")
     rows = {}
-    for line in log.splitlines():
+    for line in lines:
         if "Reflekt decision " not in line:
             continue
         match = TRACE.search(line)
@@ -45,13 +59,17 @@ def read_trace(log):
         if index in rows:
             raise ValueError(f"Duplicate decision {index}")
         rows[index] = Decision(name, int(number), int(offset), operation, route, risk == "true")
-    calls, *counts = map(int, reports[0])
+    *fields, coverage = summary.groups()
+    calls, *counts = map(int, fields)
     expected = Counter(dict(zip(ROUTES, counts)))
     if sorted(rows) != list(range(1, calls + 1)):
         raise ValueError(f"Incomplete decision sequence for {calls} calls")
     actual = Counter("Unsupported" if r.route == "Invalid" else r.route for r in rows.values())
     if any(actual[key] != expected[key] for key in ROUTES):
         raise ValueError(f"Trace contains {len(rows)}/{calls} decisions. Expected {expected}, got {actual}")
+    computed = supported_coverage(actual)
+    if coverage != computed:
+        raise ValueError(f"Expected supportedCoverage={computed}, got {coverage}")
     return [rows[i] for i in range(1, calls + 1)]
 
 
