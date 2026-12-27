@@ -1,0 +1,40 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' apply false
+    id 'io.heapy.reflekt' apply false
+}
+
+configure(subprojects.findAll { it.name in ['app', 'api', 'first', 'second'] }) {
+    apply plugin: 'org.jetbrains.kotlin.jvm'
+    apply plugin: 'io.heapy.reflekt'
+    kotlin.compilerOptions.moduleName.set("stateful_${project.name}".toString())
+    kotlin.compilerOptions.freeCompilerArgs.add('-Xverify-ir=error')
+    def disabled = providers.gradleProperty('disabled').getOrElse('').tokenize(',')
+    reflekt { disabledOptimizations.set(disabled.collect { io.heapy.reflekt.Optimization.valueOf(it) }) }
+}
+
+configure([project(':ic:app'), project(':fresh:app')]) { p ->
+    apply plugin: 'application'
+    dependencies {
+        implementation project("${p.parent.path}:api".toString())
+        implementation fileTree('vendor') { include '*.jar' }
+    }
+    application { mainClass = 'app.MainKt' }
+    tasks.named('run') { args p.parent.name }
+    if (providers.gradleProperty('keepDeleted').isPresent()) {
+        // Negative control. A stale compiler output must be visible to the normal index task.
+        def orphans = fileTree('orphans')
+        tasks.named('compileKotlin') { task ->
+            doLast {
+                orphans.visit { entry ->
+                    if (!entry.directory) entry.copyTo(task.destinationDirectory.file(entry.path).get().asFile)
+                }
+            }
+        }
+    }
+    reflekt { dsl.set(true) }
+    tasks.register('classpath') {
+        inputs.files(rootProject.buildscript.configurations.classpath, configurations.kotlinCompilerClasspath,
+            configurations.kotlinCompilerPluginClasspathMain, configurations.compileClasspath, configurations.runtimeClasspath)
+        doLast { inputs.files.files.findAll { it.name.endsWith('.jar') }.each { println "CLASSPATH $it" } }
+    }
+}
