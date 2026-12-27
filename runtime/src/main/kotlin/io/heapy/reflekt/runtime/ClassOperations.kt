@@ -3,6 +3,7 @@ package io.heapy.reflekt.runtime
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.annotationMatches
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
@@ -85,13 +86,8 @@ public fun indexedCreateType(
 public inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnnotatedElement): List<A> =
     indexedAnnotationsOf(element, A::class)
 
-@Suppress("UNCHECKED_CAST")
-public fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
-    if (element is KClass<*> && indexedEntry(element)?.details?.annotations == null) {
-        return fallback(element).annotations(element, annotation)
-    }
-    return indexedAnnotations(element).filter { annotation.isInstance(it) } as List<A>
-}
+public fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> =
+    annotationMatches(element, annotation)
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

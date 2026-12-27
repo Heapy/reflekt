@@ -5,6 +5,8 @@ import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
+import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.model.ParameterMetadata
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -100,3 +102,18 @@ public fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =
 @Suppress("UNCHECKED_CAST")
 public fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
     reference.lookup() as? KCallable<T> ?: reference
+
+/** Generated annotations are already expanded. Full also knows how to open a JVM repeatable container. */
+public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
+    val table = when (element) {
+        is KClass<*> -> indexedEntry(element)?.details?.annotations
+            ?: return fallback(element).annotations(element, annotation)
+        is IndexedInvoker, is ViewParameter -> element.annotations
+        is ParameterMetadata -> element.metadata
+        is KCallable<*> -> element.lookup()?.annotations
+        else -> null
+    }
+    if (table != null) return table.filterIsInstance(annotation.java)
+    val full = Registry.context().fallback
+    return full?.annotations(element, annotation) ?: element.annotations.filterIsInstance(annotation.java)
+}
