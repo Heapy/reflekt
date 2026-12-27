@@ -65,10 +65,13 @@ private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, r
 }
 
 /** A shared stdlib may own the reference object while its declaration and provider live in a plugin. */
-public fun callableFallback(reference: KCallable<*>): PlatformFallback {
+public fun callableFallback(reference: KCallable<*>): PlatformFallback =
+    declarationFallback(reference) ?: fallback
+
+private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
     val target = (reference as? KProperty.Accessor<*>)?.property ?: reference
     val owner = (declarationReference(target) as? CallableReference)?.owner as? ClassBasedDeclarationContainer
-    return owner?.let { Registry.of(it.jClass).fallback } ?: fallback
+    return owner?.let { Registry.of(it.jClass).fallback }
 }
 
 private fun Lookup.declarations(ref: CallableReference): ClassMetadata? {
@@ -115,7 +118,7 @@ public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annota
         else -> null
     }
     if (table != null) return table.filterIsInstance(annotation.java)
-    val full = Registry.context().fallback
+    val full = (element as? KCallable<*>)?.let(::declarationFallback) ?: Registry.context().fallback
     return full?.annotations(element, annotation) ?: element.annotations.filterIsInstance(annotation.java)
 }
 

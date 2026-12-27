@@ -19,6 +19,12 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.jvm.internal.Reflection
+import kotlin.reflect.KTypeProjection
+import kotlin.reflect.full.isSubtypeOf
+import kotlin.reflect.full.isSupertypeOf
+import kotlin.reflect.typeOf
+import io.heapy.reflekt.resolution.annotationMatches
 import kotlin.reflect.full.callSuspend
 import kotlin.reflect.full.callSuspendBy
 import kotlin.reflect.KClass
@@ -292,6 +298,19 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
         val item = type.primaryConstructor!!.call(21)
         check(callInherited(method, arrayOf(item), null) == 42)
         val parent = target.classLoader.loadClass("minimal.FallbackHostKt")
+        val labels = FunctionReferenceImpl(0, parent, "unindexedLabels", "unindexedLabels()V", 1)
+        val label = target.classLoader.loadClass("minimal.Label").asSubclass(Annotation::class.java)
+        val child = Reflection.typeOf(target.classLoader.loadClass("minimal.TextContainer"))
+        fun base(argument: kotlin.reflect.KType) = Reflection.typeOf(
+            target.classLoader.loadClass("minimal.Container"), KTypeProjection.invariant(argument),
+        )
+        val found = runCatching { annotationMatches(labels, label.kotlin).map { label.getMethod("value").invoke(it) } }
+        val subtype = runCatching { child.isSubtypeOf(base(typeOf<String>())) }
+        check(found.getOrNull() == listOf("before", "after") && subtype.getOrNull() == true) {
+            "Child fallback provider failed for annotations=$found subtype=$subtype"
+        }
+        check(base(typeOf<String>()).isSupertypeOf(child))
+        check(!child.isSubtypeOf(base(typeOf<Int>())))
         val top = FunctionReferenceImpl(1, parent, "unindexedIncrement", "unindexedIncrement(I)I", 1)
         val probe: suspend () -> Unit = {
             for ((function, value) in listOf(method to item, top to 41)) {

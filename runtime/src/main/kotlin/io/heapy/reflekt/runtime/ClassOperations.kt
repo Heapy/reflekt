@@ -100,4 +100,4 @@ public fun <T : Any> checkedCast(type: KClass<T>, value: Any?): T {
 public fun indexedIsSupertypeOf(type: KType, other: KType): Boolean = indexedIsSubtypeOf(other, type)
 
 public fun indexedIsSubtypeOf(type: KType, other: KType): Boolean =
-    resolveSubtype(type, other) ?: fallback.isSubtype(type, other)
+    resolveSubtype(type, other) ?: (type.classifier?.let(::fallback) ?: fallback).isSubtype(type, other)
