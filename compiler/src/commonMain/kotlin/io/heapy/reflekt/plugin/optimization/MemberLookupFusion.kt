@@ -8,7 +8,8 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 
 internal data class MemberLookup(
-    val access: IrCall, val operation: ReflectionOperation, val receiver: IrExpression, val name: String?,
+    val access: IrCall, val operation: ReflectionOperation, val receiver: IrExpression,
+    val name: String? = null, val read: IrCall? = null,
 ) {
     val lite get() = operation.surface == Surface.LITE
 }
@@ -34,16 +35,16 @@ internal class MemberLookupFusion(private val context: IrPluginContext, private 
         val receiver = access.arguments.singleOrNull() ?: return null
         val api = operation.surface.namespace + "."
         if (receiver.type.classOrNull?.owner?.fqNameWhenAvailable?.asString() != api + "KClass") return null
-        val name = when {
-            query == ClassOperation.CONSTRUCTORS && call.arguments.size == 1 && operation.surface == Surface.KOTLIN -> null
-            query == ClassOperation.MEMBERS && call.arguments.size == 2 -> memberName(call, api) ?: return null
-            else -> return null
-        }
-        return MemberLookup(access, operation, receiver, name)
+        if (query == ClassOperation.CONSTRUCTORS && call.arguments.size == 1 && operation.surface == Surface.KOTLIN)
+            return MemberLookup(access, operation, receiver)
+        if (query != ClassOperation.MEMBERS || call.arguments.size != 2) return null
+        return named(call, access, operation, receiver)
     }
 
     // Fuse only the exact, side-effect-free predicate { it.name == "constant" }.
-    private fun memberName(call: IrCall, api: String): String? {
+    private fun named(
+        call: IrCall, access: IrCall, operation: ReflectionOperation, receiver: IrExpression,
+    ): MemberLookup? {
         val lambda = (call.arguments[1] as? IrFunctionExpression)?.function ?: return null
         val result = (lambda.body as? IrBlockBody)?.statements?.singleOrNull() as? IrReturn ?: return null
         if (result.returnTargetSymbol != lambda.symbol) return null
@@ -52,9 +53,9 @@ internal class MemberLookupFusion(private val context: IrPluginContext, private 
         val constant = comparison.arguments.filterIsInstance<IrConst>().singleOrNull()?.value as? String ?: return null
         val read = comparison.arguments.filterIsInstance<IrCall>().singleOrNull() ?: return null
         val name = read.symbol.owner.correspondingPropertySymbol?.owner ?: return null
-        if (name.fqNameWhenAvailable?.asString() != "${api}KCallable.name") return null
+        if (name.fqNameWhenAvailable?.asString() != operation.surface.namespace + ".KCallable.name") return null
         val parameter = read.arguments.singleOrNull() as? IrGetValue ?: return null
         if (parameter.symbol != lambda.parameters.singleOrNull()?.symbol) return null
-        return constant
+        return MemberLookup(access, operation, receiver, constant, read)
     }
 }

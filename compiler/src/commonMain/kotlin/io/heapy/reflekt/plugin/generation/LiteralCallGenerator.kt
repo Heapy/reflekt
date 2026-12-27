@@ -69,7 +69,6 @@ internal class LiteralCallGenerator(
                 }
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
                 IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
-                CAST -> members.cast(this, type, call)
                 SAFE_CAST -> typeOperator(call.type, call.arguments[1]!!, IrTypeOperator.SAFE_CAST, symbol.starProjectedType)
                 SINGLETON -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
             }

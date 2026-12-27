@@ -39,6 +39,12 @@ done
 diff -u "$folder/lite-false.txt" "$folder/lite-true.txt"
 grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |
     grep -F "kotlin-stdlib-$version.jar" | grep -F "kotlin-metadata-jvm-$version.jar"
+disabled=$folder/lite-disabled.log
+./gradlew -p "$folder" -Pcompiler="$version" -PtraceDecisions -PdisabledOptimizations=all --console=plain --info \
+    --no-build-cache :lite:compileKotlin --rerun :lite:run >"$disabled" 2>&1 || { tail -60 "$disabled"; exit 1; }
+grep '^lite ' "$disabled" > "$folder/lite-disabled.txt"
+diff -u "$folder/lite-true.txt" "$folder/lite-disabled.txt"
+python3 integration/decision_trace.py "$folder/lite-true.log" --disabled "$disabled" --lite
 native=$folder/lite-native.log
 ./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
     { cat "$native"; exit 1; }

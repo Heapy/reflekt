@@ -21,21 +21,29 @@ cat > "$file" <<'KOTLIN'
 package cases
 
 import kotlin.reflect.jvm.javaMethod
+import kotlin.reflect.full.cast
 import kotlin.reflect.full.contextParameters
 @OptIn(ExperimentalContextParameters::class)
 fun contexts(callable: kotlin.reflect.KCallable<*>) = callable.contextParameters
 fun forbidden() = Root::toString.javaMethod
 fun direct() = Root::class.isFinal
+class Local
+fun castLiteral(value: Any?) = Local::class.cast(value)
+fun fusedLiteral() = Local::class.members.single { it.name == "toString" }
+fun fusedDynamic(type: kotlin.reflect.KClass<*>) = type.members.single { "toString" == it.name }
 fun escaped(types: List<kotlin.reflect.KClass<*>>) = types.filter(kotlin.reflect.KClass<*>::isData)
 fun escapedCall() = kotlin.reflect.KCallable<*>::call
 KOTLIN
 python3 integration/generate.py "$folder" "$version"
 compile() {
-    ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy="$1" -PtraceDecisions --no-build-cache --console=plain --info \
-        :probe:compileKotlin --rerun >"$folder/$1.log" 2>&1
+    local policy=$1 log=$2
+    shift 2
+    ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy="$policy" "$@" -PtraceDecisions --no-build-cache --console=plain --info \
+        :probe:compileKotlin --rerun >"$folder/$log.log" 2>&1
 }
-compile REPORT || { tail -60 "$folder/REPORT.log"; exit 1; }
-python3 integration/decision_trace.py "$folder/REPORT.log"
+compile REPORT disabled -PdisabledOptimizations=all || { tail -60 "$folder/disabled.log"; exit 1; }
+compile REPORT REPORT || { tail -60 "$folder/REPORT.log"; exit 1; }
+python3 integration/decision_trace.py "$folder/REPORT.log" --disabled "$folder/disabled.log"
 grep -E 'Reflekt compilation report: .*constants=[1-9][0-9]* .*unsupported=3 ' "$folder/REPORT.log"
 grep -F 'Reflekt REPORT: foreign | 20%  (unsupported operation' "$folder/REPORT.log"
 grep -E 'Unrelated.kt.*Reflekt REPORT: kotlinFunction .*unsupported operation' "$folder/REPORT.log"
@@ -45,6 +53,7 @@ grep -E 'Unsupported.kt.*Reflekt REPORT: javaMethod' "$folder/REPORT.log"
 # K2.4 exposes a symbol-only reference. K2.5 gives the plugin an editable body.
 javap -c -p "$folder/probe/build/classes/kotlin/main/cases/UnsupportedKt"*.class > "$folder/reference.txt"
 grep -q 'kotlin/reflect/KCallable.call:' "$folder/reference.txt"
+grep -Fq 'checkedCast:' "$folder/reference.txt"
 grep -Fq 'indexedContextParameters:' "$folder/reference.txt"
 if grep -q 'kotlin/reflect/full/KCallables.getContextParameters' "$folder/reference.txt"; then exit 1; fi
 case "$version" in
@@ -61,7 +70,7 @@ case "$version" in
         echo "No callable-reference expectations for Kotlin $version" >&2
         exit 1 ;;
 esac
-if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
+if compile STRICT STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; fi
 python3 integration/mode_diagnostics.py "$folder"
 grep -E 'Unrelated.kt.*Reflekt STRICT: kotlinFunction .*unsupported operation' "$folder/STRICT.log"
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"

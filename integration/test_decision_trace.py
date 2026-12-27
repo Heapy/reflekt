@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from decision_trace import read_trace
+from decision_trace import read_trace, same_sites
 
 KEY = "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|isFinal|0||kotlin.Boolean|false"
 LOG = f"""i: file:///some path/src.kt:12:34 Reflekt decision 2 {KEY} Indexed risk=true
@@ -20,6 +20,20 @@ def trace(routes, coverage):
 
 
 class DecisionTraceTest(TestCase):
+    def test_sites_keep_positions_overloads_and_multiplicity_but_can_change_routes(self):
+        rows = read_trace(LOG)
+        changed = LOG.replace("Constant", "Direct").replace("constants=1 direct=0", "constants=0 direct=1")
+        same_sites(rows, list(reversed(read_trace(changed))))
+        for mutation in (LOG.replace(":14:2 ", ":12:34 "), LOG.replace("src.kt", "other/src.kt"),
+                         LOG.replace(":12:34 ", ":12:33 "), LOG.replace("|isFinal|", "|isData|"),
+                         LOG.replace("risk=false", "risk=true")):
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                same_sites(rows, read_trace(mutation))
+        with self.assertRaises(ValueError):
+            same_sites([], [])
+        with self.assertRaises(ValueError):
+            same_sites(rows, rows + rows[:1])
+
     def test_orders_by_visitation_even_if_diagnostics_are_grouped_by_location(self):
         decisions = read_trace(LOG)
         self.assertEqual([(d.line, d.column, d.route, d.risk) for d in decisions],

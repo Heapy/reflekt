@@ -61,15 +61,17 @@ internal class ReflectionLowering(
         if (rewriteStandard && operation.rule == Rule.Standard && operation.signature.name == "get") {
             references?.read(expression, currentFile)
         }
-        val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
         val target = analyzeLiteral(expression, operation)
-        val decision = resolve(operation, classReceiver, target)
+        val decision = resolve(expression, operation, target)
         val plan = if (decision.resolution is Resolution.Indexed || decision.resolution == Resolution.Standard)
             target?.specialize(disabled) else null
         // Only the exact Lite class literal chain can be folded without visiting children.
         if (target != null && target.lite && plan != null) {
             literalCalls.generate(expression, decision, target, plan, currentFile, scope, parent)
-                ?.let { return emit(expression, it) }
+                ?.let {
+                    recordConsumed(expression.arguments.firstOrNull() as? IrCall)
+                    return emit(expression, it)
+                }
         }
         // Every remaining argument can contain arbitrary user code. Visit it exactly once.
         super.visitCall(expression)
@@ -81,7 +83,16 @@ internal class ReflectionLowering(
         return generator.lower(expression, scope, decision)
     }
 
-    private fun resolve(operation: ReflectionOperation, classReceiver: Boolean, target: LiteralTarget?): ResolvedCall {
+    // A matched predicate or Lite conversion disappears from IR. Retain its own source decision
+    // without transforming or re-evaluating the receiver.
+    private fun recordConsumed(call: IrCall?) {
+        if (call == null || !diagnosticLookups) return
+        val operation = recognizer.recognize(call) ?: return
+        coverage.record(currentFile, call, resolve(call, operation, analyzeLiteral(call, operation)))
+    }
+
+    private fun resolve(call: IrCall, operation: ReflectionOperation, target: LiteralTarget?): ResolvedCall {
+        val classReceiver = call.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
         val decision = resolver.resolve(operation, classReceiver, target)
         // The coverage proof can depend on members even when no optimized code was emitted.
         if (diagnosticLookups && target?.origin == IndexOrigin.MODULE && target.needsMembers &&
@@ -103,8 +114,9 @@ internal class ReflectionLowering(
         expression: IrCall, lookup: MemberLookup, scope: IrSymbol, parent: IrDeclarationParent,
     ): IrExpression? {
         val target = analyzeLiteral(lookup.access, lookup.operation)
-        val decision = resolve(lookup.operation, classReceiver = true, target)
+        val decision = resolve(lookup.access, lookup.operation, target)
         if (decision.resolution !is Resolution.Indexed) return null
+        recordConsumed(lookup.read)
         if (lookup.receiver is IrClassReference && !lookup.lite) {
             target?.specialize(disabled)?.let { plan ->
                 // A suspend or generic member may need the index even when its name is known.

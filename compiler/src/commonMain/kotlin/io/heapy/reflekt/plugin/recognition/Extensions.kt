@@ -10,7 +10,7 @@ private fun Registration.access(pkg: String, get: String, set: String) {
 
 internal fun Registration.kotlinExtensions() {
     access("jvm", "indexedAccessible", "setIndexedAccessible")
-    extension("KClass", "cast", "*", Helper("checkedCast", TypeArguments.ERASED_CAST, LiteralOperation.CAST, mayFallback = false), FUNCTION, 1, listOf(ANY))
+    extension("KClass", "cast", "*", Helper("checkedCast", TypeArguments.ERASED_CAST, mayFallback = false), FUNCTION, 1, listOf(ANY))
     extension("KClass", "safeCast", "*", Helper("indexedSafeCast", TypeArguments.NARROW_RESULT, LiteralOperation.SAFE_CAST, mayFallback = false), FUNCTION, 1, listOf(ANY))
     extension("KClass", "isSubclassOf", BOOLEAN, Helper("indexedIsSubclassOf", mayFallback = false), FUNCTION, parameters = listOf(CLASS))
     extension("KClass", "isSuperclassOf", BOOLEAN, Helper("indexedIsSuperclassOf", mayFallback = false), FUNCTION, parameters = listOf(CLASS))

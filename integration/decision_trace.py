@@ -1,8 +1,8 @@
 """Read the opt-in Reflekt compiler trace for one Kotlin compilation."""
 from collections import Counter
 from dataclasses import dataclass
+import argparse
 import re
-import sys
 from pathlib import Path
 
 
@@ -87,10 +87,19 @@ def read_trace(log, *, source_modules=None, empty_compilations=0):
     return ordered
 
 
-if __name__ == "__main__":
-    decisions = read_trace(Path(sys.argv[1]).read_text())
+def same_sites(optimized, disabled):
+    def sites(rows):
+        return Counter((r.source, r.line, r.column, r.operation, r.risk) for r in rows)
+
+    left, right = sites(optimized), sites(disabled)
+    if not left or left != right:
+        raise ValueError(f"Different source operations. Optimized only {left - right}, disabled only {right - left}")
+
+
+def check_controls(decisions):
     controls = {(row.operation, row.route, row.risk) for row in decisions if row.file == "Unsupported.kt"}
     required = {
+        ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|FUNCTION|cast|1|kotlin.Any|*|false", "Indexed", False),
         ("KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|isFinal|0||kotlin.Boolean|false", "Constant", False),
         ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KCallable|GET|contextParameters|0||kotlin.collections.List|false",
          "Indexed", True),
@@ -100,3 +109,16 @@ if __name__ == "__main__":
     if required - controls:
         raise ValueError(f"Missing REPORT controls: {required - controls}")
     print(f"Verified {len(decisions)} individual compiler decisions")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("optimized", type=Path)
+    parser.add_argument("--disabled", type=Path)
+    parser.add_argument("--lite", action="store_true")
+    args = parser.parse_args()
+    decisions = read_trace(args.optimized.read_text())
+    if args.disabled:
+        same_sites(decisions, read_trace(args.disabled.read_text()))
+    if not args.lite:
+        check_controls(decisions)

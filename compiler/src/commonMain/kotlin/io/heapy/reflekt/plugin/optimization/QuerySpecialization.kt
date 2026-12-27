@@ -20,7 +20,6 @@ internal sealed interface Specialization {
     data object DEPENDENCY_FACTORY : Specialization
     data object CLASS_OF : Specialization
     data object IS_INSTANCE : Specialization
-    data object CAST : Specialization
     data object SAFE_CAST : Specialization
     data object SINGLETON : Specialization
     data object LIVE_PARENTS : Specialization
@@ -80,7 +79,6 @@ private fun LiteralTarget.invocation(): Specialization? = when (rule) {
     Rule.Intrinsic.CLASS_OF -> Specialization.CLASS_OF
     Rule.Intrinsic.IS_INSTANCE -> Specialization.IS_INSTANCE
     is Rule.Helper -> when (rule.literal) {
-        LiteralOperation.CAST -> Specialization.CAST
         LiteralOperation.SAFE_CAST -> Specialization.SAFE_CAST
         LiteralOperation.LITE_CLASS, null -> null
     }

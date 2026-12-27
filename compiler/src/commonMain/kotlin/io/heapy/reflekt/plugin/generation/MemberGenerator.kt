@@ -22,18 +22,9 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
     private val hierarchy = TypeAnalyzer(plugin)
     private val typeOf = symbols.typeOf
     val parents = ParentGenerator(plugin, symbols, hierarchy)
-    private val checkedCast by lazy { symbols.helper("checkedCast") }
     private val failure by lazy { symbols.helper("invocationFailure") }
     private val provider by lazy { symbols.runtime("ReflektIndex").symbol }
     private val guards = mutableMapOf<Triple<IrClass, IrClass, IrType>, IrSimpleFunction>()
-
-    fun cast(builder: IrBuilderWithScope, owner: IrClass, call: IrCall): IrExpression = with(builder) {
-        irCall(checkedCast, call.type).apply {
-            typeArguments[0] = owner.symbol.starProjectedType
-            arguments[0] = call.arguments[0]
-            arguments[1] = call.arguments[1]
-        }
-    }
 
     fun lower(
         builder: IrBuilderWithScope,

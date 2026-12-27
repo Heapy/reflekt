@@ -62,7 +62,7 @@ internal sealed interface Rule {
     data object Unsupported : Rule
 }
 
-internal enum class LiteralOperation { CAST, SAFE_CAST, LITE_CLASS }
+internal enum class LiteralOperation { SAFE_CAST, LITE_CLASS }
 
 internal enum class TypeArguments { COPY, RECEIVER, ERASED_CAST, NARROW_RESULT }
 
