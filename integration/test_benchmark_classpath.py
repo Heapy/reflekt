@@ -142,6 +142,28 @@ class ClasspathTest(unittest.TestCase):
         self.assertAlmostEqual(-300 + 4.3026527299 * 200, high)
         self.assertEqual(row["interval"], row["controls"][0]["adjustedInterval"])
 
+    def test_edit_observations_carry_paired_uncertainty_without_changing_acceptance(self):
+        before, after = self.series(), self.series(candidate=True, overheads=(1000, 1000, 1000))
+        for run, delta in zip(after["series"], (33, 1, 44)):
+            for trial in run["results"]["500"]["reflekt"]["incremental"]:
+                trial["kotlinMs"] = 3000 + delta
+                trial["wallMs"] = 3100 + delta
+        rows = self.compare_series(before, after)
+        by_name = {r["metric"]: r for r in rows}
+        for key in ("One-file Kotlin edit", "One-file build wall time"):
+            row = by_name[key]
+            self.assertEqual("monitor", row["budget"])
+            self.assertIsNone(row["interval"])
+            self.assertEqual([33, 1, 44], row["daemonChanges"])
+            lo, hi = row["changeInterval"]
+            self.assertAlmostEqual(-29.49, lo, places=2)
+            self.assertAlmostEqual(81.49, hi, places=2)
+        self.assertEqual([0, 0, 0], by_name["full one-file Kotlin edit"]["daemonChanges"])
+        outcome = decision(rows, "a", "b", "standard", "builds")
+        self.assertTrue(outcome["met"])
+        self.assertEqual(3, outcome["checked"])
+        self.assertIn("Paired build changes", summary(rows, outcome))
+
     def test_daemon_contrasts_preserve_pairing_and_exact_boundary(self):
         rows = self.compare_series(self.series(overheads=(90, 300, 2100)),
                                    self.series(candidate=True, overheads=(63, 210, 1470)))
@@ -389,6 +411,12 @@ class ClasspathTest(unittest.TestCase):
         status = self.project / "budget-status.json"
         replay("--adapter-builds", left, right)
         self.assertEqual("adapters", json.loads(status.read_text())["scope"])
+        summary = (self.project / "summary.md").read_text()
+        self.assertEqual(1, summary.count("independent daemon pairs"))
+        self.assertIn("Only build controls are shown.", summary)
+        self.assertNotIn("Historical independent forks", summary)
+        self.assertNotIn("Warm intervals", summary)
+        self.assertNotIn("Fresh starts", summary)
         with self.assertRaisesRegex(ValueError, "scope"):
             replay("--builds-only", left, right)
         self.assertFalse(status.exists())

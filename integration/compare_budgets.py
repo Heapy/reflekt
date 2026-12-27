@@ -426,6 +426,20 @@ def build_rows(before, after, profile):
         rows.append(dict(metric=label, unit="KiB", before=a / 1024, after=b / 1024, budget=goal, interval=interval,
                          verdict=status(interval) if profile == "standard" else "preview"))
 
+    def observe_times(engine):
+        for phase, metric, name in (("incremental", "kotlinMs", "One-file Kotlin edit"),
+                                    ("clean", "wallMs", "Clean build wall time"),
+                                    ("incremental", "wallMs", "One-file build wall time")):
+            samples = [[run[engine][phase] for run in side] for side in series]
+            if any(metric not in trial for side in samples for run in side for trial in run):
+                continue
+            medians = [[median(trial[metric] for trial in run) for run in side] for side in samples]
+            label = name if engine == "reflekt" else f"{engine} " + name[0].lower() + name[1:]
+            observe(label, "ms", *map(mean, medians))
+            if profile == "standard" and "series" in before:
+                changes = [b - a for a, b in zip(*medians, strict=True)]
+                rows[-1].update(daemonChanges=changes, changeInterval=paired_interval(changes))
+
     for engine in models:
         main = engine == "reflekt"
         sizes = [side[0][engine].get("size", {}) for side in series]
@@ -439,6 +453,8 @@ def build_rows(before, after, profile):
         if engine not in ENGINES:
             controls = [mean(median(t["kotlinMs"] for t in run[engine]["clean"]) for run in side) for side in series]
             observe(f"{engine.title()} clean control", "ms", *controls)
+            if "series" in before:
+                observe_times(engine)
             continue
         a, b = map(runtime, sizes)
         if main:
@@ -462,15 +478,7 @@ def build_rows(before, after, profile):
             comparison = build_comparison(clean[0][0], clean[1][0], paired=before.get("daemon") is not None, profile=profile)
         label = "Clean Kotlin overhead" if main else f"{engine} clean Kotlin overhead"
         rows.append(dict(metric=label, unit="ms", before=mean(a), after=mean(b), budget="−30%", **comparison))
-        for phase, metric, label in (("incremental", "kotlinMs", "One-file Kotlin edit"),
-                                     ("clean", "wallMs", "Clean build wall time"),
-                                     ("incremental", "wallMs", "One-file build wall time")):
-            samples = [[run[engine][phase] for run in side] for side in series]
-            if all(metric in trial for side in samples for run in side for trial in run):
-                values = [mean(median(trial[metric] for trial in run) for run in side) for side in samples]
-                if not main:
-                    label = f"{engine} " + label[0].lower() + label[1:]
-                observe(label, "ms", *values)
+        observe_times(engine)
     return rows
 
 
@@ -580,18 +588,21 @@ def summary(rows, outcome, *, verified_classpath=False):
                   "same +0 B/op limit. Inspect disagreements and inlining before attributing a regression.", ""]
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
-              "", "Warm intervals use JVM fork means. Interleaved measurements use paired fork differences."]
+              ""]
+    builds_only = outcome["scope"] in ("builds", "adapters")
+    if not builds_only and outcome["scope"] != "startup":
+        lines.append("Warm intervals use JVM fork means. Interleaved measurements use paired fork differences.")
+    if not focused and not builds_only:
+        lines.append("Fresh starts resample complete rounds. Historical sequential runs use independent draws per revision.")
     if not focused:
-        lines += ["Fresh starts resample complete rounds. Historical sequential runs use independent draws "
-                  "per revision. Clean overhead subtracts the matching Full or Lite build median. "
-                  "A ratio above 1.25 between the larger and smaller clean control medians invalidates that comparison. "
-                  "Sizes are exact."]
+        lines.append("Clean overhead subtracts the matching Full or Lite build median. A ratio above 1.25 between "
+                     "the larger and smaller clean control medians invalidates that comparison. Sizes are exact.")
+        for pairs in sorted({row["daemonPairs"] for row in rows if "daemonPairs" in row}):
+            lines += ["", f"Build times average within-daemon medians from {pairs} independent daemon pairs. "
+                      "The clean excess interval uses Student’s t on the paired overhead contrasts, one per pair. "
+                      "The adjusted contrast scales candidate overhead by its pair’s control before/after ratio. "
+                      "With few pairs this assumes roughly normal contrasts and has limited power."]
         for row in rows:
-            if "daemonPairs" in row:
-                lines += ["", f"Build times average within-daemon medians from {row['daemonPairs']} independent daemon pairs. "
-                          "The clean excess interval uses Student’s t on the paired overhead contrasts, one per pair. "
-                          "The adjusted contrast scales candidate overhead by its pair’s control before/after ratio. "
-                          "With few pairs this assumes roughly normal contrasts and has limited power."]
             if "legacyVerdict" in row:
                 lines += ["", f"Historical build interval and original verdict **{row['legacyVerdict']}** apply "
                           "only to these JVMs. Resampling rounds cannot establish variation across independent "
@@ -604,8 +615,17 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines.append(f"| {row['metric']}{source} | {row['unit']} | "
                      f"{row['before']:{precision}} | {row['after']:{precision}} | "
                      f"{row['budget']} | {bounds(row['interval'])} | {row['verdict']} |")
+    paired_builds = [row for row in rows if "daemonChanges" in row]
+    if paired_builds:
+        lines += ["", "## Paired build changes", "",
+                  "Each value is the candidate median minus the baseline median for one daemon pair. "
+                  "Intervals use Student’s t across pairs. These measurements have no acceptance threshold.", "",
+                  "| Metric | Changes (ms) | 95% change interval (ms) |", "|---|---:|---:|"]
+        for row in paired_builds:
+            changes = ", ".join(f"{change:+.5g}" for change in row["daemonChanges"])
+            lines.append(f"| {row['metric']} | {changes} | {bounds(row['changeInterval'])} |")
     if any("controls" in row for row in rows):
-        protocol = ("Only build controls are shown." if outcome["scope"] == "builds" else
+        protocol = ("Only build controls are shown." if builds_only else
                     "Interleaved forks. Source checks include generated fixtures."
                     if any(row.get("paired") and row["budget"] == "≤ +5%" for row in rows) else
                     "Historical independent forks and cold starts. Only checked-in workload sources can be verified.")
