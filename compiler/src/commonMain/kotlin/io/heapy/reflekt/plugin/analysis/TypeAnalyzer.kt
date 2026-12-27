@@ -35,10 +35,8 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
         val types = when (operation) {
             ClassOperation.NESTED_CLASSES ->
                 owner.declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
-            ClassOperation.SEALED_SUBCLASSES -> {
-                if (owner.modality != Modality.SEALED) return null
-                owner.sealedSubclasses.map { it.owner }
-            }
+            ClassOperation.SEALED_SUBCLASSES ->
+                if (owner.modality == Modality.SEALED) owner.sealedSubclasses.map { it.owner } else emptyList()
             ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES -> superclasses(owner, operation)
             else -> error("Unexpected class query $operation")
         }

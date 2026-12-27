@@ -81,7 +81,7 @@ internal class ReflectionLowering(
         // The coverage proof can depend on members even when no optimized code was emitted.
         if (diagnosticLookups && target?.origin == IndexOrigin.MODULE && target.needsMembers &&
             decision.resolution is Resolution.Indexed) {
-            lookups.record(target.type, currentFile, members = true)
+            lookups.record(target, currentFile)
         }
         return decision
     }

@@ -36,7 +36,7 @@ internal class LiteralCallGenerator(
         val type = target.type
         val symbol = type.symbol
         // Removing the member that prevented specialization must invalidate this call too.
-        lookups.record(type, file, target.needsMembers)
+        lookups.record(target, file)
         val result = with(builder) {
             when (plan) {
                 is Constant -> emitConstant(call, plan)

@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# A related class can change the answer without changing the ABI of the class in the query.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export LC_ALL=C
+version=${1:-2.5.0}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+dir=build/visibility-$version
+clean=build/visibility-clean-$version
+src=src/main/kotlin
+for project in "$dir" "$clean"; do
+    mkdir -p "$project/$src"
+    cp integration/gradle.properties "$project/"
+    sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$project/settings.gradle.kts"
+    echo 'rootProject.name = "visibility"' >> "$project/settings.gradle.kts"
+    cat > "$project/build.gradle.kts" <<'GRADLE'
+plugins {
+    kotlin("jvm")
+    id("io.heapy.reflekt")
+    application
+}
+application { mainClass = "query.MainKt" }
+kotlin.compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")
+reflekt {
+    val policy = providers.gradleProperty("policy").get()
+    mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
+    if (policy == "HYBRID") indexIncludes.set(setOf("api.State", "api.Loading"))
+}
+GRADLE
+done
+
+model() {
+    local visibility=$1 retention=$2
+    echo "package api; $visibility object Loading : State" > "$dir/$src/Loading.kt"
+    echo "package api; class Catalog { $visibility class Entry }" > "$dir/$src/Catalog.kt"
+    echo "package api; class Owner { $visibility companion object Named }" > "$dir/$src/Owner.kt"
+    echo "package api; @Retention(AnnotationRetention.$retention) $visibility annotation class Tag" > "$dir/$src/Tag.kt"
+}
+
+query() {
+    cat > "$dir/$src/$1.kt" <<KOTLIN
+package query
+import api.*
+import kotlin.reflect.full.*
+fun $1() = try { ($2).toString() } catch (_: UnsupportedOperationException) { "unavailable" }
+KOTLIN
+}
+
+echo 'package api; sealed interface State' > "$dir/$src/State.kt"
+echo 'package api; @Tag class Model' > "$dir/$src/Model.kt"
+query sealedQuery 'State::class.sealedSubclasses.size'
+query nestedQuery 'Catalog::class.nestedClasses.size'
+query companionQuery 'Owner::class.companionObject != null'
+query annotationsQuery 'Model::class.annotations.size'
+cat > "$dir/$src/Main.kt" <<'KOTLIN'
+package query
+fun main() {
+    println("state " + listOf(sealedQuery(), nestedQuery(), companionQuery(), annotationsQuery()))
+}
+KOTLIN
+
+run() {
+    local project=$1 tag=$2
+    shift 2
+    touch "$project/started"
+    if ./gradlew -p "$project" -Pcompiler="$version" -Ppolicy="$policy" -Pkotlin.incremental=true \
+        --no-build-cache --console=plain "$@" run > "$project/$tag.log" 2>&1; then
+        grep '^state ' "$project/$tag.log" > "$project/$tag.txt"
+        javap -p -c "$project"/build/classes/kotlin/main/api/ReflektIndex_*.class \
+            "$project"/build/classes/kotlin/main/query/*QueryKt.class > "$project/$tag.bytecode"
+    else
+        local expected='^e: .*/([^/]+\.kt:[0-9]+:[0-9]+) Reflekt STRICT: ([^ ]+) \(indexed operation may require JVM fallback\)$'
+        if grep '^e:' "$project/$tag.log" | grep -Ev "$expected"; then exit 1; fi
+        sed -En "s#$expected#\\1 \\2#p" "$project/$tag.log" | sort > "$project/$tag.txt"
+        test -s "$project/$tag.txt" || { tail -50 "$project/$tag.log"; exit 1; }
+    fi
+}
+
+# Sealed parents appear in a Kotlin compile iteration without a dirty-member reason.
+check_sources() {
+    local tag=$1
+    shift
+    local reports=("$dir"/build/reports/kotlin-build/*.txt)
+    local report=${reports[${#reports[@]}-1]}
+    if [[ ! "$report" -nt "$dir/started" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
+        echo "Expected a fresh incremental report at $report" >&2
+        exit 1
+    fi
+    sed -En 's|^    src/main/kotlin/([^ ]+)\.kt( <-.*)?$|\1|p' "$report" | sort -u > "$dir/$tag.sources"
+    printf '%s\n' "$@" | sort -u | diff -u - "$dir/$tag.sources" || failed=1
+}
+
+failed=0
+trial() {
+    local tag=$1 expected=$2
+    shift 2
+    cp "$dir/$src"/*.kt "$clean/$src/"
+    run "$dir" "$tag" "$@"
+    run "$clean" "$tag" clean
+    printf '%s\n' "$expected" > "$dir/$tag.expected"
+    echo "Comparing $version $tag"
+    sed -E 's/^[^ ]+\.kt:[0-9]+:[0-9]+ //' "$clean/$tag.txt" | diff -u "$dir/$tag.expected" - || failed=1
+    diff -u "$clean/$tag.txt" "$dir/$tag.txt" || failed=1
+    if grep -q '^state ' "$clean/$tag.txt" && grep -q '^state ' "$dir/$tag.txt"; then
+        diff -u "$clean/$tag.bytecode" "$dir/$tag.bytecode" > "$dir/$tag.diff" || {
+            head -24 "$dir/$tag.diff"
+            failed=1
+        }
+    fi
+}
+
+visible='state [1, 1, true, 1]'
+for policy in HYBRID STRICT; do
+    model public RUNTIME
+    trial "$policy-public" "$visible" clean
+    model internal RUNTIME
+    if [[ $policy == STRICT ]]; then
+        trial "$policy-internal" $'annotations\ncompanionObject\nnestedClasses\nsealedSubclasses'
+    else
+        trial "$policy-internal" 'state [unavailable, unavailable, unavailable, unavailable]'
+    fi
+    affected=(Catalog Loading Owner State Tag Model annotationsQuery companionQuery nestedQuery)
+    if [[ $policy == STRICT ]]; then affected+=(sealedQuery); fi
+    check_sources "$policy-internal" "${affected[@]}"
+    model public RUNTIME
+    trial "$policy-restored" "$visible"
+    # Kotlin performs a clean compilation after the expected STRICT compilation failure.
+    if [[ $policy == HYBRID ]]; then check_sources "$policy-restored" "${affected[@]}"; fi
+    model public BINARY
+    trial "$policy-binary" 'state [1, 1, true, 0]'
+    check_sources "$policy-binary" Tag Model annotationsQuery
+    model public RUNTIME
+    trial "$policy-runtime" "$visible"
+    check_sources "$policy-runtime" Tag Model annotationsQuery
+done
+# Prove both the local specialization and a cross-file lookup through the index.
+echo 'package api; open class Root; fun localCount() = Root::class.sealedSubclasses.size' > "$dir/$src/State.kt"
+echo 'package api; object Loading : Root()' > "$dir/$src/Loading.kt"
+query sealedQuery 'listOf(Root::class.sealedSubclasses.size, localCount())'
+trial nonsealed 'state [[0, 0], 1, true, 1]'
+exit "$failed"

@@ -104,9 +104,7 @@ internal class MetadataGenerator(
                 arguments[1] = ownerToken(owner)
             }
         } else for (operation in storedOperations) {
-            val value = if (operation == ClassOperation.SEALED_SUBCLASSES && owner.modality != Modality.SEALED)
-                emptyListExpression()
-            else members.lower(this, initializer, owner, null, operation, generic?.let { it::token })
+            val value = members.lower(this, initializer, owner, null, operation, generic?.let { it::token })
             if (value != null) store(sink, operation, value)
         }
     }
@@ -166,10 +164,6 @@ internal class MetadataGenerator(
         val getter = entries.getter ?: return
         if (functions.size != 2 || !functions.all { emit(initializer, sink, it) }) return
         if (emit(initializer, sink, getter, entries)) markComplete(sink, COMPLETE_STATICS)
-    }
-
-    private fun IrBuilderWithScope.emptyListExpression() = irCall(symbols.emptyList, builtins.listClass.typeWith(builtins.anyType)).apply {
-        typeArguments[0] = builtins.anyType
     }
 }
 
