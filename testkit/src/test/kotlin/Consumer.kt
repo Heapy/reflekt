@@ -19,7 +19,10 @@ internal class Consumer(private val fixture: String) {
 
     fun checkout(name: String): File = root.resolve(name).apply {
         source.resolve(fixture).copyRecursively(this)
-        for (file in listOf("gradle.properties", "settings.gradle")) source.resolve(file).copyTo(resolve(file))
+        for (file in listOf("gradle.properties", "settings.gradle")) {
+            source.resolve(file).copyTo(resolve(file))
+            if (resolve("library").isDirectory) source.resolve(file).copyTo(resolve("library/$file"))
+        }
     }
 
     private val ready = mutableSetOf<String>()
@@ -42,9 +45,12 @@ internal class Consumer(private val fixture: String) {
 
     fun run(label: String, vararg args: String, dir: File = project, version: String = compiler): BuildResult {
         check(repo.isDirectory) { "Run ./gradlew publishAllPublicationsToFixtureRepository first" }
-        if ("--offline" !in args) prepare(version)
+        if ("--offline" !in args) {
+            prepare(version)
+            args.singleOrNull { it.startsWith("-PlibraryCompiler=") }?.let { prepare(it.substringAfter('=')) }
+        }
         return build(label, dir, "-Pcompiler=$version", "-PreflektVersion=" + System.getProperty("reflektVersion"),
-            "-PfixtureRepository=$repo", *args)
+            "-PfixtureRepository=$repo", "-PfixtureCache=$root/cache", *args)
     }
 
     private fun build(label: String, dir: File, vararg args: String): BuildResult {

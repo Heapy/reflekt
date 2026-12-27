@@ -9,6 +9,7 @@ pluginManagement {
     }
     plugins {
         id 'org.jetbrains.kotlin.jvm' version providers.gradleProperty('compiler').get()
+        id 'org.jetbrains.kotlin.multiplatform' version providers.gradleProperty('libraryCompiler').orElse(providers.gradleProperty('compiler')).get()
         id 'io.heapy.reflekt' version providers.gradleProperty('reflektVersion').get()
     }
 }
@@ -24,4 +25,15 @@ dependencyResolutionManagement {
 }
 
 assert gradle.gradleUserHomeDir.canonicalFile == file(System.getenv('GRADLE_USER_HOME')).canonicalFile
-rootProject.name = 'published-consumer'
+buildCache {
+    local { directory = file(providers.gradleProperty('fixtureCache').get()) }
+}
+
+if (file('app').isDirectory()) {
+    rootProject.name = 'published-consumer'
+    include 'app'
+    if (providers.gradleProperty('composite').isPresent()) includeBuild 'library'
+    else include 'library'
+} else {
+    rootProject.name = file('src/commonMain').isDirectory() ? 'library' : 'adapters'
+}
