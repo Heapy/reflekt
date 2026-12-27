@@ -40,12 +40,11 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
 
 internal class MemberResolver(val metadata: ClassMetadata) {
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
-    val byName by lazy {
+    fun uniqueNames(): Map<String, GeneratedFunction?> =
         if (!metadata.completeness.members) emptyMap()
         else uniqueNames(metadata.functions.values, { it.name }) { fn ->
             fn.takeUnless { it.flags.isConstructor || metadata.requiresGrant(it) }
         }
-    }
 
     fun select(operation: ClassOperation, kind: MemberKind): List<KCallable<*>>? {
         val statics = operation == ClassOperation.STATIC_FUNCTIONS || operation == ClassOperation.STATIC_PROPERTIES

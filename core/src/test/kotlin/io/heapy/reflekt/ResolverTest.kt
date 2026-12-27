@@ -69,8 +69,8 @@ class ResolverTest {
                 assertFailsWith<IllegalAccessException> { (list.last() as KFunction<*>).call(value) }
             }
             assertSame(entry.resolve(ClassOperation.MEMBER_PROPERTIES), entry.resolve(ClassOperation.MEMBER_PROPERTIES))
-            assertNull(entry.members.byName["secret"])
-            assertSame(results.first().first(), entry.members.byName.getValue("id")!!.reference)
+            assertNull(entry.unique("secret"))
+            assertSame(results.first().first(), entry.unique("id")!!.reference)
         } finally {
             workers.shutdownNow()
         }

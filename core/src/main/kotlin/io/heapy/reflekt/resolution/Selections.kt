@@ -8,7 +8,7 @@ import kotlin.reflect.*
 
 /** Only unambiguous public declarations can bypass enumeration without a new access grant. */
 public fun TypeEntry.uniqueMember(name: String, invoke: Boolean): KCallable<*>? {
-    val result = members.byName[name] ?: return null
+    val result = unique(name) ?: return null
     return if (invoke) result else result.reference
 }
 

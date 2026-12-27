@@ -41,21 +41,21 @@ internal object Registry {
 
     private val publication = ReentrantLock()
     private val finished = publication.newCondition()
-    private val owners = IdentityHashMap<Lazy<*>, Thread>()
-    private val waiting = IdentityHashMap<Thread, Lazy<*>>()
+    private val owners = IdentityHashMap<Any, Thread>()
+    private val waiting = IdentityHashMap<Thread, Any>()
 
     // Serialize only competing requests for the same file or service. Provider callbacks can load others.
-    fun <T> publish(target: Lazy<T>): T = if (target.isInitialized()) target.value else initialize(target)
+    fun <T> publish(target: Lazy<T>): T = if (target.isInitialized()) target.value else serialize(target) { target.value }
 
-    private fun <T> initialize(target: Lazy<T>): T {
+    // The operation must recheck the published value after a wait. Never execute provider code under the lock.
+    fun <T> serialize(target: Any, operation: () -> T): T {
         val current = Thread.currentThread()
         publication.withLock {
             while (target in owners) await(target, current)
-            if (target.isInitialized()) return target.value
             owners[target] = current
         }
         try {
-            return target.value
+            return operation()
         } finally {
             publication.withLock {
                 owners.remove(target)
@@ -65,7 +65,7 @@ internal object Registry {
         }
     }
 
-    private fun await(target: Lazy<*>, current: Thread) {
+    private fun await(target: Any, current: Thread) {
         var owner = owners[target]
         while (owner != null) {
             check(owner !== current) { "Recursive Reflekt initialization" }
