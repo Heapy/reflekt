@@ -22,6 +22,18 @@ import kotlin.reflect.full.memberProperties
 import shared.*
 
 class Child : Parent()
+class DiamondChild : Branch<String>()
+class SplitChild : ChangingParent(), ChosenSide
+
+private fun diamond(type: KClass<*>) = type.allSupertypes.let { parents ->
+    val argument = parents.single { it.classifier == DiamondRoot::class }.arguments.single().type!!
+    val nested = argument.arguments.single().type!!
+    listOf(parents.size, type.allSuperclasses.map { it.simpleName }.sortedBy { it },
+        (argument.classifier as KClass<*>).simpleName, nested.classifier == String::class, nested.isMarkedNullable,
+        typeOf<DiamondChild>().isSubtypeOf(typeOf<DiamondRoot<List<String?>>>()),
+        typeOf<DiamondChild>().isSubtypeOf(typeOf<DiamondRoot<Set<String?>>>()),
+        typeOf<DiamondChild>().isSubtypeOf(typeOf<Knot<Branch<String>>>()))
+}
 
 private fun transitive(child: KClass<*>) = listOf(
     child.allSuperclasses.map { it.simpleName }.sortedBy { it },
@@ -29,7 +41,17 @@ private fun transitive(child: KClass<*>) = listOf(
     child.allSupertypes.first { it.classifier == Trait::class }.arguments.single().type?.classifier == String::class,
 )
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.singleOrNull() == "split") {
+        val roots = SplitChild::class.allSupertypes.filter { it.classifier == Trait::class }
+        println(listOf(roots.map { (it.arguments.single().type!!.classifier as KClass<*>).simpleName }.sortedBy { it },
+            SplitChild::class.allSuperclasses.count { it == Trait::class },
+            typeOf<SplitChild>().isSubtypeOf(typeOf<Trait<Int>>()),
+            typeOf<SplitChild>().isSubtypeOf(typeOf<Trait<String>>()),
+            typeOf<SplitChild>().isSubtypeOf(typeOf<Trait<Long>>())))
+        return
+    }
+    println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
     println("literal=" + listOf(
         Child::class.allSuperclasses.map { it.simpleName }.sortedBy { it },
@@ -55,13 +77,28 @@ package shared
 class Dependency(val first: Int)
 interface Marker
 interface Trait<T>
+interface DiamondRoot<T>
+interface DiamondLeft<T> : DiamondRoot<List<T?>>
+interface DiamondRight<T> : DiamondRoot<List<T?>>
+interface Knot<T : Knot<T>>
+open class Branch<T> : DiamondLeft<T>, DiamondRight<T>, Knot<Branch<T>>
+interface Side<T> : Trait<T>
+typealias ChosenSide = Side<Int>
+open class ChangingParent : Trait<Int>
 open class Parent : Trait<Int>
 class Candidate
 KOTLIN
 build :app:installDist
 installed="$folder/app/build/install/app"
 cp "$installed/lib/lib.jar" "$folder/before.jar"
+# The frozen class file keeps the old alias expansion. A changed parent can add another projection.
+check_split() {
+    "$installed/bin/app" split > "$folder/split.txt"
+    diff -u <(printf '%s\n' "$1") "$folder/split.txt"
+}
+check_split '[[Int], 1, true, false, false]'
 "$installed/bin/app" > "$folder/before.txt"
+grep -Fx 'diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], List, true, true, true, false, true]' "$folder/before.txt"
 grep -Fx 'transitive=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
 grep -Fx 'literal=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
 grep -Fx 'fields=[first]' "$folder/before.txt"
@@ -74,14 +111,24 @@ package shared
 open class Dependency(val first: Int) { val extra get() = 0 }
 interface Marker
 interface Trait<T>
+interface DiamondRoot<T>
+interface DiamondLeft<T> : DiamondRoot<Set<T?>>
+interface DiamondRight<T> : DiamondRoot<Set<T?>>
+interface Knot<T : Knot<T>>
+open class Branch<T> : DiamondLeft<T>, DiamondRight<T>, Knot<Branch<T>>
+interface Side<T> : Trait<T>
+typealias ChosenSide = Side<String>
+open class ChangingParent : Trait<String>
 open class Parent : Trait<String>, Marker
 object Candidate
 KOTLIN
 # Keep the application's bytecode frozen. Only the dependency is rebuilt.
 build :lib:jar
 cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
+check_split '[[Int, String], 2, true, true, false]'
 "$installed/bin/app" > "$folder/after.txt"
 cat > "$folder/expected.txt" <<'EXPECTED'
+diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], Set, true, true, false, true, true]
 transitive=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 literal=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 fields=[extra, first]
@@ -97,9 +144,11 @@ for variant in default disabled; do
     flags=()
     if [[ $variant == disabled ]]; then flags+=(-PdisabledOptimizations=all); fi
     build :app:installDist "${flags[@]}"
+    check_split '[[String], 1, false, true, false]'
     "$installed/bin/app" > "$folder/$variant-expanded.txt"
     diff -u "$folder/expected.txt" "$folder/$variant-expanded.txt"
     cp "$folder/before.jar" "$installed/lib/lib.jar"
+    check_split '[[Int, String], 2, true, true, false]'
     "$installed/bin/app" > "$folder/$variant-downgrade.txt"
     diff -u "$folder/before.txt" "$folder/$variant-downgrade.txt"
 done

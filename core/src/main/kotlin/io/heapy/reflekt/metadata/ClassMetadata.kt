@@ -21,7 +21,7 @@ public class ClassMetadata internal constructor(source: MetadataBuilder) {
         if (superclasses?.singleOrNull() == Any::class) superclasses
         else allSupertypes?.map { it.classifier as KClass<*> }?.immutableCopy() ?: inheritedClasses
     public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
-    private val inheritedTypes = source.allSupertypes?.immutableCopy()
+    internal val inheritedTypes = source.allSupertypes?.immutableCopy()
     public val allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)
     public val starProjectedType: KType? = source.starProjectedType
     public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()

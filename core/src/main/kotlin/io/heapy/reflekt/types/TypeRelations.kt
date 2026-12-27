@@ -46,12 +46,10 @@ private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: 
     val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
     if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false
     if (to.arguments.all { it.type == null }) return true
-    val actual = when {
-        source == target || arrays -> from.arguments
-        source in collections && target in collections && from.arguments.size == to.arguments.size -> from.arguments
-        else -> inheritedArguments(source, from.arguments, target) ?: return null
-    }
-    return projectionsMatch(target, actual, to.arguments, arrays, visiting)
+    if (source == target || arrays ||
+        source in collections && target in collections && from.arguments.size == to.arguments.size
+    ) return projectionsMatch(target, from.arguments, to.arguments, arrays, visiting)
+    return inheritedMatch(source, from.arguments, target, to.arguments, visiting)
 }
 
 private fun projectionsMatch(
@@ -68,15 +66,30 @@ private fun projectionsMatch(
     return true
 }
 
-private fun inheritedArguments(
+private fun inheritedMatch(
     source: KClass<*>, arguments: List<KTypeProjection>, target: KClass<*>,
-): List<KTypeProjection>? {
+    expected: List<KTypeProjection>, visiting: Visiting,
+): Boolean? {
     val facts = indexedEntry(source)?.details ?: return null
-    val parent = facts.allSupertypes?.firstOrNull { it.classifier == target } ?: return null
-    val parameters = facts.typeParameters ?: return null
-    val bindings = parameters.zip(arguments).toMap()
-    return parent.arguments.map { substitute(it, bindings) ?: return null }
+    val bindings = facts.typeParameters?.bind(arguments) ?: return null
+    var found = false
+    var result: Boolean? = false
+    // Replacing a dependency can leave two different projections of the same ancestor in a frozen child.
+    for (parent in facts.allSupertypes ?: return null) {
+        if (parent.classifier != target) continue
+        found = true
+        val actual = parent.projectArguments(bindings)
+        when (actual?.let { projectionsMatch(target, it, expected, false, visiting) }) {
+            true -> return true
+            null -> result = null
+            false -> Unit
+        }
+    }
+    return if (found) result else null
 }
+
+private fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
+    arguments.map { substitute(it, bindings) ?: return null }
 
 private fun KClass<*>.declaredVariance(index: Int, last: Int, arrays: Boolean): KVariance? = when {
     this in collections || this == Pair::class || this == Triple::class -> KVariance.OUT
