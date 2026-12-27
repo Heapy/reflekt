@@ -149,3 +149,25 @@ class PairTest(unittest.TestCase):
             with patch("subprocess.check_output", side_effect=["revision", ""]):
                 identity = inputs(self.root)
             self.assertEqual(set(modules), set(identity["published"]))
+
+    def test_adapter_schedule_covers_the_ten_conditions_with_alternating_order(self):
+        for i in range(10):
+            engines = ("full", "reflekt", "reflektFull", "lite", "reflektLite")
+            row = trial_order(i, engines)
+            self.assertCountEqual(row, [(r, e) for r in ("before", "after") for e in engines])
+            self.assertEqual(row[0][0], "before" if i % 2 == 0 else "after")
+            self.assertEqual(row[0][1], engines[i // 2])
+
+    def test_adapter_input_digest_includes_lite_source(self):
+        from benchmark_workload import workload
+        for name in ("full", "lite", "main"):
+            d = self.root / "scale/src" / name
+            d.mkdir(parents=True)
+            (d / "Api.kt").write_text("class Api")
+        (self.root / "settings.gradle.kts").write_text(
+            'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
+        baseline = workload(self.root, "scale")
+        with_lite = workload(self.root, "adapters")
+        (self.root / "scale/src/lite/Api.kt").write_text("class Changed")
+        self.assertEqual(baseline, workload(self.root, "scale"))
+        self.assertNotEqual(with_lite, workload(self.root, "adapters"))

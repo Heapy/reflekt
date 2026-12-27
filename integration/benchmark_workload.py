@@ -11,7 +11,7 @@ SOURCES = {"api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite",
            "misses": ("main", "full", "lite"),
            "cache": ("main", "full", "lite", "dispatch", "receivers"),
            "generic": ("main", "full", "lite", "calls", "callsFull", "callsLite"),
-           "scale": ("main", "full")}
+           "scale": ("main", "full"), "adapters": ("main", "full", "lite")}
 PROBES = {"main/java/perf/AllocationProbe.java", "dispatch/java/perf/DispatchAllocationProbe.java"}
 
 
@@ -24,7 +24,7 @@ def compiler(settings):
 
 
 def source_root(suite):
-    return "scale/src" if suite == "scale" else "api-benchmarks/src"
+    return "scale/src" if suite in ("scale", "adapters") else "api-benchmarks/src"
 
 
 def identity(settings, files, suite, origin):

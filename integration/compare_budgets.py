@@ -12,7 +12,7 @@ from statistics import mean, median, variance
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
-from benchmark_pair import DAEMON_PAIRS, PROFILES as BUILD_PROFILES
+from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
 from benchmark_runtime_pair import CLASSES, SELECTIONS, aggregate, methods_for, paired_settings, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
 
@@ -52,11 +52,15 @@ def validate_builds(data, work, profile):
                 or type(data.get("warmups")) is not int or data["warmups"] != warmups):
             raise ValueError("Invalid daemon or warmup count for paired builds")
     scale = data["results"][str(count)]
-    work["jars"] = {name: checked_dependencies(work, name, scale[name], data)
-                    for name in ("full", "reflekt")}
-    for engine in ("full", "reflekt"):
+    adapters = data.get("adapterBuilds", False)
+    engines = ADAPTER_ENGINES if adapters is True else BUILD_ENGINES
+    if (type(adapters) is not bool or set(scale) != set(engines)
+            or (adapters and not (verified and "series" in data))):
+        raise ValueError("Incomplete or unexpected build engines")
+    work["jars"] = {name: checked_dependencies(work, name, scale[name], data) for name in engines}
+    for engine in engines:
         size = scale[engine]["size"]
-        indexed = engine == "reflekt"
+        indexed = engine in ENGINES
         index, directories, jar = (size.get(k) for k in ("indexCompressedBytes", "directories", "jarBytes"))
         if (not all(type(n) is int for n in (index, directories, jar, size.get("providers")))
                 or not 0 <= index < jar or directories < 0
@@ -85,8 +89,10 @@ def validate_builds(data, work, profile):
             if apps["clean"] == apps["incremental"]:
                 raise ValueError(f"Source edit did not change the {engine} application")
             if not indexed:
-                # The unchanged Full control must also match between the two revisions.
-                work["controlApplications"] = apps
+                # Both the Full and Lite controls must match between revisions and across JVMs.
+                controls = work.setdefault("controlApplications", {})
+                if controls.setdefault(engine, apps) != apps:
+                    raise ValueError(f"Unstable {engine} control")
     return scale
 
 
@@ -317,8 +323,8 @@ def assess_controls(row, a, b, controls, *, paired, cold=False):
         assess_control(row, metric, statistic(x), statistic(y), movement, adjusted)
 
 
-def build_pairs(scale, phase):
-    return [(x["kotlinMs"], y["kotlinMs"]) for x, y in zip(scale["reflekt"][phase], scale["full"][phase])]
+def build_pairs(scale, phase, engine="reflekt", control="full"):
+    return [(x["kotlinMs"], y["kotlinMs"]) for x, y in zip(scale[engine][phase], scale[control][phase])]
 
 
 def overhead(pairs):
@@ -352,19 +358,19 @@ def build_comparison(a, b, *, paired=False, profile="standard"):
     return result
 
 
-def daemon_comparison(old, new, x, y, profile):
+def daemon_comparison(old, new, x, y, profile, *, control="Full"):
     pairs = list(zip(old, new, x, y))
     if not all(len(values) == DAEMON_PAIRS for values in (old, new, x, y)):
         raise ValueError("Incomplete independent daemon pairs")
     if any(invalid_control(a, b) for a, b in zip(x, y)):
         return dict(verdict="incomparable" if profile == "standard" else "preview", interval=None,
-                    daemonPairs=len(pairs), reason="Clean Full control ratio exceeds 1.25 in a daemon pair")
+                    daemonPairs=len(pairs), reason=f"Clean {control} control ratio exceeds 1.25 in a daemon pair")
     raw = [(10 * b - 7 * a) / 10 for a, b, _, _ in pairs]
     corrected = [adjusted_overhead(*pair) for pair in pairs]
     interval = paired_interval(raw)
     result = dict(verdict=status(interval) if profile == "standard" else "preview", interval=interval, paired=True,
                   daemonPairs=len(pairs), margins=raw, adjustedMargins=corrected)
-    assess_control(result, "Full clean control", mean(x), mean(y), margin(x, y, 1, paired=True),
+    assess_control(result, f"{control} clean control", mean(x), mean(y), margin(x, y, 1, paired=True),
                    paired_interval(corrected))
     return result
 
@@ -406,45 +412,75 @@ def allocation_rows(key, a, b, profile, paired, trials):
     return [dict(metric=label, unit="B/op", budget="+0", source="ThreadMXBean", **thread), gc]
 
 
+def build_rows(before, after, profile):
+    series = build_series(before, after)
+    models = series[0][0]
+    rows = []
+
+    def observe(label, unit, a, b):
+        rows.append(dict(metric=label, unit=unit, before=a, after=b, budget="monitor", interval=None,
+                         verdict="observed" if profile == "standard" else "preview"))
+
+    def size_check(label, a, b, goal, excess):
+        interval = [excess / 1024] * 2
+        rows.append(dict(metric=label, unit="KiB", before=a / 1024, after=b / 1024, budget=goal, interval=interval,
+                         verdict=status(interval) if profile == "standard" else "preview"))
+
+    for engine in models:
+        main = engine == "reflekt"
+        sizes = [side[0][engine].get("size", {}) for side in series]
+        if all("jarBytes" in item for item in sizes):
+            label = "Application JAR" if main else f"{engine} application JAR"
+            observe(label, "KiB", *(item["jarBytes"] / 1024 for item in sizes))
+        if all("dependencies" in item for item in sizes):
+            own = [runtime(item) if engine in ENGINES else 0 for item in sizes]
+            observe(f"{engine} external JARs", "KiB",
+                    *((sum(s["dependencies"].values()) - local) / 1024 for s, local in zip(sizes, own)))
+        if engine not in ENGINES:
+            controls = [mean(median(t["kotlinMs"] for t in run[engine]["clean"]) for run in side) for side in series]
+            observe(f"{engine.title()} clean control", "ms", *controls)
+            continue
+        a, b = map(runtime, sizes)
+        if main:
+            size_check("Minimal runtime", a, b, "≤ 200 KiB", b - 204800)
+        else:
+            observe(f"{engine} runtime", "KiB", a / 1024, b / 1024)
+        a, b = [item["indexCompressedBytes"] for item in sizes]
+        if main:
+            size_check("Compressed full index", a, b, "−50%", b - a / 2)
+        else:
+            observe(f"{engine} compressed index", "KiB", a / 1024, b / 1024)
+        control = "lite" if engine == "reflektLite" else "full"
+        clean = [[build_pairs(run, "clean", engine, control) for run in side] for side in series]
+        a, b = [[overhead(samples) for samples in side] for side in clean]
+        x, y = [[median(ref for _, ref in samples) for samples in side] for side in clean]
+        if profile == "standard" and min(a) <= 0:
+            raise ValueError(f"Baseline overhead must be positive to compare reductions for {engine}")
+        if "series" in before:
+            comparison = daemon_comparison(a, b, x, y, profile, control=control.title())
+        else:
+            comparison = build_comparison(clean[0][0], clean[1][0], paired=before.get("daemon") is not None, profile=profile)
+        label = "Clean Kotlin overhead" if main else f"{engine} clean Kotlin overhead"
+        rows.append(dict(metric=label, unit="ms", before=mean(a), after=mean(b), budget="−30%", **comparison))
+        for phase, metric, label in (("incremental", "kotlinMs", "One-file Kotlin edit"),
+                                     ("clean", "wallMs", "Clean build wall time"),
+                                     ("incremental", "wallMs", "One-file build wall time")):
+            samples = [[run[engine][phase] for run in side] for side in series]
+            if all(metric in trial for side in samples for run in side for trial in run):
+                values = [mean(median(trial[metric] for trial in run) for run in side) for side in samples]
+                if not main:
+                    label = f"{engine} " + label[0].lower() + label[1:]
+                observe(label, "ms", *values)
+    return rows
+
+
 def report(before, after, profile, builds_only=False, *, trials=None, selection=None):
     if before["platform"] != after["platform"] or before["java"] != after["java"]:
         raise ValueError("Compare only runs collected on the same host and JVM")
     require_same({"before": before.get("workloads"), "after": after.get("workloads")})
     if selection:
         return runtime_rows(before, after, profile, selection=selection)
-    series = build_series(before, after)
-    rows = []
-
-    def add(label, unit, a, b, budget, interval=None):
-        rows.append(dict(metric=label, unit=unit, before=a, after=b, budget=budget, interval=interval,
-                         verdict=status(interval) if profile == "standard" else "preview"))
-
-    sizes = [side[0]["reflekt"]["size"] for side in series]
-    a, b = map(runtime, sizes)
-    add("Minimal runtime", "KiB", a / 1024, b / 1024, "≤ 200 KiB", [(b / 1024) - 200] * 2)
-    if all("jarBytes" in item for item in sizes):
-        add("Application JAR", "KiB", *(item["jarBytes"] / 1024 for item in sizes), "monitor")
-    a, b = [item["indexCompressedBytes"] for item in sizes]
-    add("Compressed full index", "KiB", a / 1024, b / 1024, "−50%", [(b - a * 0.5) / 1024] * 2)
-    clean = [[build_pairs(run, "clean") for run in side] for side in series]
-    a, b = [[overhead(samples) for samples in side] for side in clean]
-    x, y = [[median(full for _, full in samples) for samples in side] for side in clean]
-    if profile == "standard" and min(a) <= 0:
-        raise ValueError("Baseline overhead must be positive to compare reductions")
-    add("Full clean control", "ms", mean(x), mean(y), "monitor")
-    if "series" in before:
-        comparison = daemon_comparison(a, b, x, y, profile)
-    else:
-        comparison = build_comparison(clean[0][0], clean[1][0], paired=before.get("daemon") is not None, profile=profile)
-    rows.append(dict(metric="Clean Kotlin overhead", unit="ms", before=mean(a), after=mean(b),
-                     budget="−30%", **comparison))
-    for phase, metric, label in (("incremental", "kotlinMs", "One-file Kotlin edit"),
-                                 ("clean", "wallMs", "Clean build wall time"),
-                                 ("incremental", "wallMs", "One-file build wall time")):
-        samples = [[run["reflekt"][phase] for run in side] for side in series]
-        if all(metric in trial for side in samples for run in side for trial in run):
-            values = [mean(median(trial[metric] for trial in run) for run in side) for side in samples]
-            add(label, "ms", *values, "monitor")
+    rows = build_rows(before, after, profile)
     if not builds_only:
         rows.extend(runtime_rows(before, after, profile, trials=trials))
     return rows
@@ -477,7 +513,7 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
                         continue
                     rows.append(dict(metric=f"{suite} · {engine} {key}", unit="ms",
                                      before=median(times[0]), after=median(times[1]), budget="monitor",
-                                     interval=None, verdict="unmeasured"))
+                                     interval=None, verdict="observed" if profile == "standard" else "preview"))
         for engine in ENGINES:
             (base, a), (head, b) = [item[suite][engine] for item in (before, after)]
             reference = "lite" if engine == "reflektLite" else "full"
@@ -547,14 +583,14 @@ def summary(rows, outcome, *, verified_classpath=False):
               "", "Warm intervals use JVM fork means. Interleaved measurements use paired fork differences."]
     if not focused:
         lines += ["Fresh starts resample complete rounds. Historical sequential runs use independent draws "
-                  "per revision. Clean overhead subtracts the matching Full build median. "
+                  "per revision. Clean overhead subtracts the matching Full or Lite build median. "
                   "A ratio above 1.25 between the larger and smaller clean control medians invalidates that comparison. "
                   "Sizes are exact."]
         for row in rows:
             if "daemonPairs" in row:
                 lines += ["", f"Build times average within-daemon medians from {row['daemonPairs']} independent daemon pairs. "
                           "The clean excess interval uses Student’s t on the paired overhead contrasts, one per pair. "
-                          "The adjusted contrast scales candidate overhead by its pair’s Full before/after ratio. "
+                          "The adjusted contrast scales candidate overhead by its pair’s control before/after ratio. "
                           "With few pairs this assumes roughly normal contrasts and has limited power."]
             if "legacyVerdict" in row:
                 lines += ["", f"Historical build interval and original verdict **{row['legacyVerdict']}** apply "
@@ -590,20 +626,26 @@ def summary(rows, outcome, *, verified_classpath=False):
     return "\n".join(lines) + "\n"
 
 
-def compare(folder, before, after, profile, *, builds_only=False, selection=None, output=None, details=""):
+def compare(folder, before, after, profile, *, builds_only=False, adapters=False, selection=None, output=None, details=""):
     output = output or folder
     output.mkdir(parents=True, exist_ok=True)
     # A failed replay must not leave the green decision of a previous run.
     result = output / "budget-status.json"
     result.unlink(missing_ok=True)
+    if adapters and (not builds_only or selection):
+        raise ValueError("Adapter build scope must be requested independently")
     base = read_run(folder / "before", before, profile, builds_only, selection=selection)
     head = read_run(folder / "after", after, profile, builds_only, selection=selection)
+    for side in (base, head):
+        if adapters != ("series" in side and "reflektFull" in side["series"][0]):
+            raise ValueError("Build measurements do not match the requested scope")
     trials = None
     samples = folder / "allocations" / "measurements.json"
     if not builds_only and not selection and (samples.exists() or base["classpathProtocol"] is not None):
         trials = read_allocations(measured(samples), {"before": base, "after": head}, profile)
     rows = report(base, head, profile, builds_only, trials=trials, selection=selection)
-    outcome = decision(rows, before, after, profile, selection or ("builds" if builds_only else "all"))
+    scope = "adapters" if adapters else "builds" if builds_only else "all"
+    outcome = decision(rows, before, after, profile, selection or scope)
     (output / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
     text = summary(rows, outcome, verified_classpath=bool(base["classpathProtocol"]))
     (output / "summary.md").write_text(text + details)
@@ -619,13 +661,14 @@ def main():
     parser.add_argument("--profile", required=True, choices=PROFILES)
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--builds-only", action="store_true")
+    scope.add_argument("--adapter-builds", action="store_true")
     scope.add_argument("--selection", choices=SELECTIONS)
     parser.add_argument("--output", type=Path, help="Write replay results separately from the source artifact")
     parser.add_argument("--require-met", action="store_true",
                         help="Fail after writing the report unless every budget in the measured scope is met")
     args = parser.parse_args()
-    outcome = compare(args.folder, args.before, args.after, args.profile, builds_only=args.builds_only,
-                      selection=args.selection, output=args.output)
+    outcome = compare(args.folder, args.before, args.after, args.profile, builds_only=args.builds_only or args.adapter_builds,
+                      adapters=args.adapter_builds, selection=args.selection, output=args.output)
     if args.require_met and not outcome["met"]:
         raise SystemExit(f"Unmet {outcome['scope']} budgets. See budget-status.json.")
 

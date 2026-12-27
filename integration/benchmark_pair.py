@@ -14,12 +14,13 @@ from benchmark_workload import dependencies, require_same, workload
 # Classes, excluded warm-up rounds, measured rounds
 PROFILES = {"standard": (500, 5, 11), "quick": (500, 2, 3), "smoke": (3, 1, 1)}
 ENGINES = ("full", "reflekt")
+ADAPTER_ENGINES = (*ENGINES, "reflektFull", "lite", "reflektLite")
 DAEMON_PAIRS = 3
 
 
-def trial_order(trial):
+def trial_order(trial, engines=ENGINES):
     # Rotate the first condition. Reverse every other pair to balance which revision runs first.
-    cycle = (("before", "full"), ("after", "full"), ("before", "reflekt"), ("after", "reflekt"))
+    cycle = [(side, engine) for engine in engines for side in ("before", "after")]
     return [cycle[(trial + (-step if trial % 2 else step)) % len(cycle)] for step in range(len(cycle))]
 
 
@@ -52,20 +53,21 @@ def record_daemon(project, pids, key, sample):
     sample["daemon"] = pid
 
 
-def measure(projects, folders, profile, info, *, offset=0):
+def measure(projects, folders, profile, info, *, offset=0, adapters=False):
     count, warmups, repeats = PROFILES[profile]
+    engines = ADAPTER_ENGINES if adapters else ENGINES
     pids, results = {}, {}
     for key, project in projects.items():
         folders[key].mkdir(parents=True, exist_ok=True)
         configure(project, folders[key], count)
-        results[key] = {engine: {"clean": [], "incremental": []} for engine in ENGINES}
-    work = require_same({key: workload(project, "scale") for key, project in projects.items()})
+        results[key] = {engine: {"clean": [], "incremental": []} for engine in engines}
+    work = require_same({key: workload(project, "adapters" if adapters else "scale") for key, project in projects.items()})
     for trial in range(-warmups, repeats):
         if trial == 0:
-            for engine in ENGINES:
+            for engine in engines:
                 require_same({key: dependencies(work, result[engine], info[key])
                               for key, result in results.items()})
-        for key, engine in trial_order(trial + offset):
+        for key, engine in trial_order(trial + offset, engines):
             project, row = projects[key], results[key][engine]
             source = project / "scale/src/main/kotlin"
             write_model(source, "Sample")
@@ -85,7 +87,7 @@ def measure(projects, folders, profile, info, *, offset=0):
     return results, pids, work
 
 
-def collect(roots, folders, profile, info):
+def collect(roots, folders, profile, info, *, adapters=False):
     count, warmups, _ = PROFILES[profile]
     pair = uuid4().hex
     reports = {key: dict(buildPair=pair, profile=profile, series=[]) for key in roots}
@@ -94,7 +96,7 @@ def collect(roots, folders, profile, info):
         destinations = {key: path / pair / str(i) for key, path in folders.items()}
         with ExitStack() as stack:
             projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}
-            results, pids, work = measure(projects, destinations, profile, info, offset=i)
+            results, pids, work = measure(projects, destinations, profile, info, offset=i, adapters=adapters)
         for key, pid in pids.items():
             if pid in seen:
                 raise ValueError(f"Gradle daemon {pid} reused between build series")
@@ -102,6 +104,8 @@ def collect(roots, folders, profile, info):
             if not (destinations[key] / f"codecache-{pid}.txt").is_file():
                 raise ValueError(f"Gradle ignored daemon selection for {key} series {i}")
             report = reports[key]
+            if adapters:
+                report["adapterBuilds"] = True
             if report.setdefault("workload", work) != work:
                 raise ValueError("Workload changed between build series")
             report["series"].append(dict(id=i, daemon=pid, warmups=warmups, results={count: results[key]}))
@@ -113,13 +117,14 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--adapters", action="store_true", help="Include Lite and both optional adapters")
     args = parser.parse_args()
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     folders = {key: args.output.resolve() / key / "scale" for key in roots}
     info = {key: inputs(root) for key, root in roots.items()}
     env = dict(java=subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
                platform=f"{platform.system()} {platform.machine()}")
-    reports = collect(roots, folders, args.profile, info)
+    reports = collect(roots, folders, args.profile, info, adapters=args.adapters)
     for key, root in roots.items():
         verify_inputs(info[key], root)
     for key, path in folders.items():

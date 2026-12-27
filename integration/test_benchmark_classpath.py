@@ -320,3 +320,108 @@ class ClasspathTest(unittest.TestCase):
         full.write_bytes(b"abd")
         with self.subTest("byte"), self.assertRaises(ValueError):
             verify(full, stdlib)
+
+    def with_adapters(self, candidate=False):
+        data = self.series(candidate=candidate, overheads=(1000 if candidate else 2000,) * 3)
+        data["adapterBuilds"] = True
+        modules = {name: record(name + "-1.jar", name.encode()) for name in ("reflekt-fallback", "reflekt-lite")}
+        for name, jar in modules.items():
+            data["published"][name] = dict(bytes=jar["bytes"], sha256=jar["sha256"])
+        for entry in data["series"]:
+            models = entry["results"]["500"]
+            kotlin = models["full"]["runtimeJars"]
+            lite = [record("kotlinx.reflect.lite-1.2.0-RC.jar", b"lite"), kotlin[-1]]
+            own = models["reflekt"]["runtimeJars"][:-1]
+            for name, model, jars, base, extra in (
+                    ("lite", "full", lite, 500, 0),
+                    ("reflektLite", "reflekt", [*own, modules["reflekt-lite"], *lite], 500, 2400),
+                    ("reflektFull", "reflekt", [*own, modules["reflekt-fallback"], *kotlin], 1000, 1800)):
+                value = models[name] = copy.deepcopy(models[model])
+                value["runtimeJars"] = jars
+                value["size"]["dependencies"] = {j["name"]: j["bytes"] for j in jars}
+                for phase in ("clean", "incremental"):
+                    for sample in value[phase]:
+                        ms = base + (extra // 2 if candidate else extra)
+                        sample.update(kotlinMs=ms, wallMs=ms + 200)
+        return data
+
+    def test_build_report_measures_application_and_third_party_jars_separately(self):
+        rows = {r["metric"]: r for r in self.compare_series(self.series(), self.series(candidate=True))}
+        self.assertEqual(5 / 1024, rows["full application JAR"]["before"])
+        self.assertEqual(10 / 1024, rows["full external JARs"]["before"])
+        self.assertEqual(6 / 1024, rows["reflekt external JARs"]["before"])
+        self.assertEqual(6 / 1024, rows["Minimal runtime"]["before"])
+        for row in rows.values():
+            if row["budget"] == "monitor":
+                self.assertEqual("observed", row["verdict"], row["metric"])
+
+    def test_each_adapter_uses_its_own_control_and_keeps_external_libraries_separate(self):
+        before, after = self.with_adapters(), self.with_adapters(True)
+        rows = {r["metric"]: r for r in self.compare_series(before, after)}
+        self.assertEqual(5 / 1024, rows["lite application JAR"]["before"])
+        self.assertEqual(10 / 1024, rows["reflektFull external JARs"]["after"])
+        self.assertEqual((6 + len("reflekt-fallback")) / 1024, rows["reflektFull runtime"]["after"])
+        for name, control, amount in (("reflektLite", "Lite", 2400), ("reflektFull", "Full", 1800)):
+            cost = rows[f"{name} clean Kotlin overhead"]
+            self.assertEqual((amount, amount // 2), (cost["before"], cost["after"]))
+            self.assertEqual("met", cost["verdict"])
+            self.assertEqual(f"{control} clean control", cost["controls"][0]["metric"])
+            self.assertEqual(1 / 1024, rows[f"{name} compressed index"]["after"])
+            self.assertEqual("observed", rows[f"{name} one-file Kotlin edit"]["verdict"])
+        for entry in after["series"]:
+            for item in entry["results"]["500"]["reflektLite"]["clean"]:
+                item.update(kotlinMs=2700, wallMs=2800)
+        outcome = decision(self.compare_series(before, after), "a", "b", "standard", "adapters")
+        self.assertFalse(outcome["met"])
+        self.assertEqual(["reflektLite clean Kotlin overhead"], [r["metric"] for r in outcome["blockers"]])
+
+    def test_command_distinguishes_adapter_evidence_from_minimal_builds(self):
+        def replay(option, left, right):
+            for side, data in (("before", left), ("after", right)):
+                folder = self.project / side / "scale"
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "measurements.json").write_text(json.dumps(data))
+            with patch("sys.argv", ["compare_budgets.py", str(self.project), option, "--require-met",
+                                    "--before", "sample", "--after", "sample", "--profile", "standard"]):
+                compare_budgets()
+
+        left, right = self.with_adapters(), self.with_adapters(True)
+        status = self.project / "budget-status.json"
+        replay("--adapter-builds", left, right)
+        self.assertEqual("adapters", json.loads(status.read_text())["scope"])
+        with self.assertRaisesRegex(ValueError, "scope"):
+            replay("--builds-only", left, right)
+        self.assertFalse(status.exists())
+        for sides in ((self.series(), right), (left, self.series(candidate=True)), (self.series(), self.series(candidate=True))):
+            with self.assertRaisesRegex(ValueError, "scope"):
+                replay("--adapter-builds", *sides)
+            self.assertFalse(status.exists())
+
+    def test_adapter_inventory_is_exact_and_verifies_both_unmodified_controls(self):
+        for name in ("lite", "full", "reflektLite", "reflektFull"):
+            for defect in ("missing", "foreign", "bad_digest"):
+                with self.subTest(name=name, defect=defect), self.assertRaises(ValueError):
+                    report_data = self.with_adapters()
+                    row = report_data["series"][1]["results"]["500"]
+                    if defect == "missing":
+                        del row[name]
+                    elif defect == "foreign":
+                        row[name] = row["reflekt"]
+                    else:
+                        row[name]["runtimeJars"][0]["sha256"] = "0" * 64
+                    self.replay(report_data)
+        for name in ("lite", "full"):
+            after = self.with_adapters(True)
+            for entry in after["series"]:
+                for sample in entry["results"]["500"][name]["clean"]:
+                    sample["application"]["sha256"] = "a" * 64
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.compare_series(self.with_adapters(), after)
+        unknown = self.with_adapters()
+        unknown.pop("adapterBuilds")
+        with self.assertRaises(ValueError):
+            self.replay(unknown)
+        missing = self.series()
+        missing["adapterBuilds"] = True
+        with self.assertRaises(ValueError):
+            self.replay(missing)
