@@ -1,0 +1,10 @@
+# Kotlin class literals and generated metadata use these exact stdlib entry points.
+kotlin/jvm/internal/Reflection.getOrCreateKotlinClass(Ljava/lang/Class;)Lkotlin/reflect/KClass;
+kotlin/jvm/internal/Reflection.typeOf(Ljava/lang/Class;)Lkotlin/reflect/KType;
+kotlin/jvm/internal/Reflection.typeOf(Ljava/lang/Class;Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
+kotlin/jvm/internal/Reflection.typeOf(Ljava/lang/Class;Lkotlin/reflect/KTypeProjection;Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
+kotlin/reflect/KTypeProjection.invariant(Lkotlin/reflect/KType;)Lkotlin/reflect/KTypeProjection;
+
+# A statically selected callable exposes its name through the standard interface.
+kotlin/reflect/KCallable.getName()Ljava/lang/String;
+kotlin/reflect/KProperty1.getName()Ljava/lang/String;
