@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 import os
@@ -78,39 +79,87 @@ class ClasspathTest(unittest.TestCase):
                 with self.subTest(module=module, other=other), self.assertRaisesRegex(ValueError, "workload"):
                     require_same({"before": legacy, "after": identify(split, other)})
 
-    def test_saved_scale_reports_cannot_drop_hashes_or_invent_a_published_runtime(self):
-        path = self.project / "scale/measurements.json"
-        path.parent.mkdir()
+    def scale(self):
         stdlib = record("kotlin-stdlib-2.5.0.jar", b"stdlib")
-        runtime = record("runtime-1.jar", b"v1")
+        runtime = record("reflekt-runtime-1.jar", b"v1")
+        core = record("reflekt-core-1.jar", b"core")
 
-        def engine(*jars):
-            size = dict(providers=3, indexCompressedBytes=1, dependencies={jar["name"]: jar["bytes"] for jar in jars})
-            return dict(size=size, clean=[{"kotlinMs": 1}], incremental=[{"kotlinMs": 1}], runtimeJars=jars)
+        def engine(indexed, *jars):
+            size = dict(providers=500 if indexed else 0, indexCompressedBytes=int(indexed),
+                        directories=int(indexed), jarBytes=5, dependencies={jar["name"]: jar["bytes"] for jar in jars})
 
-        scale = {"full": engine(record("kotlin-reflect-2.5.0.jar", b"full"), stdlib),
-                 "reflekt": engine(runtime, stdlib)}
-        data = dict(revision="sample", java="jdk", platform="host", workload={"sha256": "abc", "kotlin": "2.5.0"},
-                    published={"runtime": {"bytes": 2, "sha256": runtime["sha256"]}}, results={"3": scale},
-                    classpathProtocol=1)
+            def trials(content):
+                return [dict(kotlinMs=2 if indexed else 1, wallMs=4, application=record("scale.jar", content))
+                        for _ in range(11)]
 
-        def replay():
-            path.write_text(json.dumps(data))
-            return read_run(self.project, "sample", "smoke", builds_only=True)
+            return dict(size=size, clean=trials(b"clean"), incremental=trials(b"edit"), runtimeJars=[*jars])
 
-        checked = replay()
+        scale = {"full": engine(False, record("kotlin-reflect-2.5.0.jar", b"full"), stdlib),
+                 "reflekt": engine(True, runtime, core, stdlib)}
+        manifest = {j["name"].removesuffix("-1.jar"): dict(bytes=j["bytes"], sha256=j["sha256"])
+                    for j in (runtime, core)}
+        return dict(revision="sample", java="jdk", platform="host", workload={"sha256": "abc", "kotlin": "2.5.0"},
+                    published=manifest, daemon=13, warmups=5, results={"500": scale}, classpathProtocol=1)
+
+    def replay(self, data):
+        path = self.project / "scale/measurements.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(data))
+        return read_run(self.project, "sample", "standard", builds_only=True)
+
+    def test_saved_scale_reports_cannot_drop_hashes_or_invent_a_published_runtime(self):
+        data = self.scale()
+        scale = data["results"]["500"]
+        runtime = scale["reflekt"]["runtimeJars"][0]
+        checked = self.replay(data)
         runtime["sha256"] = hashlib.sha256(b"v2").hexdigest()
         with self.assertRaisesRegex(ValueError, "published"):
-            replay()
+            self.replay(data)
         for row in scale.values():
             del row["runtimeJars"]
         with self.assertRaisesRegex(ValueError, "protocol"):
-            replay()
+            self.replay(data)
         del data["classpathProtocol"]
-        archived = replay()
-        report(archived, archived, "smoke", builds_only=True)
+        del data["daemon"], data["warmups"]
+        archived = self.replay(data)
+        report(archived, archived, "standard", builds_only=True)
         with self.assertRaisesRegex(ValueError, "workload"):
-            report(archived, checked, "smoke", builds_only=True)
+            report(archived, checked, "standard", builds_only=True)
+
+    def test_saved_build_evidence_is_required_for_every_paired_trial(self):
+        original = self.scale()
+        self.replay(original)
+        changes = {
+            "zero index": lambda d, f, r: r["size"].update(indexCompressedBytes=0),
+            "inflated index": lambda d, f, r: r["size"].update(indexCompressedBytes=8),
+            "indexed control": lambda d, f, r: f["size"].update(providers=500),
+            "empty directory": lambda d, f, r: r["size"].update(directories=0),
+            "zero compilation": lambda d, f, r: r["clean"][3].update(kotlinMs=0),
+            "nonfinite compilation": lambda d, f, r: f["clean"][0].update(kotlinMs=float("nan")),
+            "short wall": lambda d, f, r: r["incremental"][-1].update(wallMs=1),
+            "missing app": lambda d, f, r: r["clean"][1].pop("application"),
+            "jar drift": lambda d, f, r: r["clean"][1]["application"].update(sha256="2"*64),
+            "wrong size": lambda d, f, r: r["size"].update(jarBytes=42),
+            "missing edit": lambda d, f, r: r.update(incremental=r["clean"]),
+            "warmups": lambda d, f, r: d.update(warmups=0),
+            "missing daemon": lambda d, f, r: d.pop("daemon"),
+            "core omitted": lambda d, f, r: r["size"]["dependencies"].pop(r["runtimeJars"].pop(1)["name"]),
+        }
+        for label, change in changes.items():
+            trial = copy.deepcopy(original)
+            scale = trial["results"]["500"]
+            change(trial, scale["full"], scale["reflekt"])
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                self.replay(trial)
+
+    def test_paired_builds_require_an_unchanged_control(self):
+        data = self.scale()
+        before = self.replay(data)
+        data["daemon"] += 1
+        for trial in data["results"]["500"]["full"]["clean"]:
+            trial["application"]["sha256"] = "2" * 64
+        with self.assertRaisesRegex(ValueError, "workload"):
+            report(before, self.replay(data), "standard", builds_only=True)
 
     def test_allocation_probe_rejects_replaced_repeated_and_reordered_jars(self):
         # Never launch a benchmark. Only dependency verification runs for real.

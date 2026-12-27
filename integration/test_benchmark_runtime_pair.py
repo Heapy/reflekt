@@ -344,11 +344,13 @@ class RuntimePairTest(unittest.TestCase):
         cp = {key: {engine: key + engine for engine in API} for key in self.projects}
         for key, folder in self.projects.items():
             (folder / "scale").mkdir()
-            metrics = {"clean": [{"kotlinMs": 1}], "incremental": [{"kotlinMs": 1}],
-                       "size": {"providers": 3, "indexCompressedBytes": 1,
+            metrics = {"clean": [{"kotlinMs": 1, "wallMs": 2}], "incremental": [{"kotlinMs": 1, "wallMs": 2}],
+                       "size": {"providers": 3, "indexCompressedBytes": 1, "directories": 1, "jarBytes": 2,
                                 "dependencies": {"reflekt-runtime-1.jar": 1, "kotlin-stdlib-2.5.0.jar": 1}}}
+            control = dict(metrics, size=dict(metrics["size"], providers=0, directories=0, indexCompressedBytes=0))
             scale = dict(revision="same", platform="host", java="jdk", published={"core": "same"},
-                         workload=workload(folder, "api"), results={"3": {"full": metrics, "reflekt": metrics}})
+                         warmups=1, daemon=1 if key == "before" else 2, workload=workload(folder, "api"),
+                         results={"3": {"full": control, "reflekt": metrics}})
             (folder / "scale/measurements.json").write_text(json.dumps(scale))
 
         def launch(path, benchmark, target, settings):

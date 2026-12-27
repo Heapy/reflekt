@@ -8,7 +8,9 @@ import random
 from statistics import mean, median, variance
 
 from allocation_samples import read_allocations
-from benchmark import API, PROFILES
+from benchmark import API, PROFILES, check_dependencies
+from benchmark_inputs import verified_sizes
+from benchmark_pair import PROFILES as BUILD_PROFILES
 from benchmark_runtime_pair import CLASSES, aggregate, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
 from export_benchmarks import OPERATIONS
@@ -27,6 +29,61 @@ def fork_means(metric, settings):
     if len(samples) != forks or any(len(group) != iterations for group in samples):
         raise ValueError("Incomplete fork data")
     return [mean(group) for group in samples]
+
+
+def checked_dependencies(work, engine, artifact, data):
+    jars = dependencies(work, artifact, data)
+    if "classpathProtocol" in data:
+        # A valid fingerprint for each remaining jar cannot prove that none were dropped.
+        sizes = artifact["size"]["dependencies"] if "size" in artifact else artifact["jars"]
+        try:
+            check_dependencies(engine, sizes, allow_legacy="runtime" in data["published"])
+        except RuntimeError as error:
+            raise ValueError(str(error)) from error
+    return jars
+
+
+def validate_builds(data, work, profile):
+    count, warmups, trials = BUILD_PROFILES[profile]
+    verified = "classpathProtocol" in data
+    if verified or work.get("origin") == "fixture" or "warmups" in data or "daemon" in data:
+        if type(data.get("daemon")) is not int or data["daemon"] <= 0 or data.get("warmups") != warmups:
+            raise ValueError("Invalid daemon or warmup count for paired builds")
+    scale = data["results"][str(count)]
+    work["jars"] = {name: checked_dependencies(work, name, scale[name], data)
+                    for name in ("full", "reflekt")}
+    for engine in ("full", "reflekt"):
+        size = scale[engine]["size"]
+        indexed = engine == "reflekt"
+        index, directories, jar = (size.get(k) for k in ("indexCompressedBytes", "directories", "jarBytes"))
+        if (not all(type(n) is int for n in (index, directories, jar, size.get("providers")))
+                or not 0 <= index < jar or directories < 0
+                or (index > 0) != indexed or (directories > 0) != indexed
+                or size["providers"] != (count if indexed else 0)):
+            raise ValueError(f"Invalid full-index or control size for {engine}")
+        apps = {}
+        for phase in ("clean", "incremental"):
+            samples = scale[engine][phase]
+            if len(samples) != trials:
+                raise ValueError("Incomplete build measurements")
+            for sample in samples:
+                times = [sample.get(k) for k in ("kotlinMs", "wallMs")]
+                if (any(type(x) not in (int, float) or not isfinite(x) or x <= 0 for x in times)
+                        or times[0] > times[1]):
+                    raise ValueError(f"Invalid {engine} {phase} compilation time")
+                if verified:
+                    app = sample.get("application", {})
+                    if (app.get("name") != "scale.jar" or verified_sizes([app], {})["scale.jar"] <= 0
+                            or (phase == "clean" and app["bytes"] != jar)
+                            or apps.setdefault(phase, app["sha256"]) != app["sha256"]):
+                        raise ValueError(f"Missing or inconsistent {engine} {phase} application")
+        if verified:
+            if apps["clean"] == apps["incremental"]:
+                raise ValueError(f"Source edit did not change the {engine} application")
+            if not indexed:
+                # The unchanged Full control must also match between the two revisions.
+                work["controlApplications"] = apps
+    return scale
 
 
 def read_run(folder, revision, profile, builds_only=False):
@@ -49,17 +106,7 @@ def read_run(folder, revision, profile, builds_only=False):
             raise ValueError(f"Incomplete workload identity for {suite}")
         result["workloads"][suite] = work
         if suite == "scale":
-            count, trials = {"smoke": (3, 1), "quick": (500, 3), "standard": (500, 11)}[profile]
-            scale = data["results"][str(count)]
-            work["jars"] = {name: dependencies(work, scale[name], data)
-                            for name in ("full", "reflekt")}
-            if scale["reflekt"]["size"]["providers"] != count:
-                raise ValueError("A narrow index cannot be used to meet full-index budgets")
-            for engine in ("full", "reflekt"):
-                for phase in ("clean", "incremental"):
-                    if len(scale[engine][phase]) != trials:
-                        raise ValueError("Incomplete build measurements")
-            result[suite] = scale
+            result[suite] = validate_builds(data, work, profile)
             result["daemon"] = data.get("daemon")
             continue
         pair = data.get("runtimePair")
@@ -73,7 +120,7 @@ def read_run(folder, revision, profile, builds_only=False):
         if (result.setdefault("runtimePair", pair) != pair or (work["origin"] == "fixture" and not pair)
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
-        work["jars"] = {engine: dependencies(work, data["artifacts"][engine], data) for engine in API}
+        work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in API}
         result[suite] = {}
         for engine in API:
             cases = {}
