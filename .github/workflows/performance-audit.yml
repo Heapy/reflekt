@@ -18,7 +18,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, adapters, metadata, memory, generic, cache, misses, focus, construction, lookup, defaults, startup]
+        options: [all, builds, adapters, metadata, memory, generic, cache, misses, handles, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
@@ -37,7 +37,8 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
       BASELINE: >-
-        ${{ (inputs.scope == 'focus' || inputs.scope == 'construction' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults') && (
+        ${{ inputs.scope == 'handles' && 'a1495e8b65b66ce2243652df64cd1d2541a31a57' ||
+            (inputs.scope == 'focus' || inputs.scope == 'construction' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults') && (
               inputs.focusBaseline == 'names' && '13ea3610f712abe233968754a721627d3ebc5183' ||
               inputs.focusBaseline == 'ecosystem' && '9f80eab8a5d3c12459f9b83e36b0e145e0273ac2' ||
               inputs.focusBaseline == 'keys' && '249cc7ecbb29d8ae7fa33abf2cb47af3aff8adba' ||
@@ -113,7 +114,7 @@ jobs:
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Pair selected workloads with unchanged Full and Lite controls
-        if: inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
+        if: inputs.scope == 'handles' || inputs.scope == 'startup' || inputs.scope == 'lookup' || inputs.scope == 'defaults' || inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
         run: |
           flags=()
           if [[ "${{ inputs.cumulative }}" == true ]]; then flags+=(--cumulative); fi

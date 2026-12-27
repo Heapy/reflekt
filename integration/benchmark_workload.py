@@ -7,7 +7,7 @@ import tarfile
 
 from benchmark_inputs import CLASSPATH_PROTOCOL, ROOT, verified_sizes
 
-SOURCES = {"api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
+SOURCES = {"handles": ("main", "full", "lite"), "api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
            "misses": ("main", "full", "lite"),
            "cache": ("main", "full", "lite", "dispatch", "receivers"),
            "generic": ("main", "full", "lite", "calls", "callsFull", "callsLite"),
