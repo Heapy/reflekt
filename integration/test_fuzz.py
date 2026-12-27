@@ -1,5 +1,10 @@
 from dataclasses import replace
 import json
+import subprocess
+from unittest.mock import patch
+
+from replay import arguments
+from fuzz import runner
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -79,6 +84,36 @@ class GeneratorTest(Scratch):
 
 
 class ReductionTest(Scratch):
+    def test_bad_candidates_are_replayable_and_do_not_discard_progress(self):
+        programs = tuple(seeded(32, i) for i in range(5))
+        case = Fixture(programs)
+        mismatch = Difference("p1", "nested", "expected", "actual")
+        initial = runner.Result("full", "enabled", "expected", "actual", [mismatch], [])
+        runner.write_sources(self.root, case)
+        out = self.root / "failure"
+        faults = [RuntimeError("VerifyError"), ValueError("oracle"),
+                  subprocess.CalledProcessError(2, ["java"]), subprocess.TimeoutExpired(["java"], 1)]
+        pending = iter(faults)
+
+        def evaluate(*_):
+            error = next(pending, None)
+            if error is not None:
+                raise error
+            yield initial
+
+        with patch.object(runner, "failure_folder", return_value=out), patch.object(runner, "evaluate", evaluate):
+            runner.reduce_failure(self.root, case, 32, "2.5.0", initial)
+        rejected = sorted(out.glob("rejected/*/manifest.json"))
+        self.assertEqual(len(faults), len(rejected))
+        for error, path in zip(faults, rejected):
+            self.assertEqual(arguments(path)[1], "integration/fuzz.py")
+            self.assertIn(str(error), (path.parent / "actual.txt").read_text())
+            self.assertEqual("execution", json.loads(path.read_text())["edits"][0]["kind"])
+        for path in (out / "original/manifest.json", out / "manifest.json"):
+            self.assertEqual(arguments(path)[1], "integration/fuzz.py")
+        self.assertGreater(len(json.loads((out / "manifest.json").read_text())["edits"]), 1)
+
+
     def test_drop_declarations_arguments_and_calls_but_preserve_the_exact_witness(self):
         wide = replace(seeded(731, 15), supplied=(0, 2, 30, 31, 32))
         case = Fixture((seeded(731, 0), wide, seeded(731, 16)), tuple(FIXED))

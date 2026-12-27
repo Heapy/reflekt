@@ -3,6 +3,7 @@ import argparse
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 
 from gradle_preflight import kotlin_toolchain
@@ -21,7 +22,8 @@ class Failure:
 
     @property
     def signature(self):
-        return (self.edits[-1]["op"] if self.edits else "initial"), self.difference.check
+        trigger = self.edits[-1] if self.edits else {"op": "initial"}
+        return trigger, self.difference.check, self.difference.witness
 
 
 def run(work, fixture, kotlin, passes, edits):
@@ -77,7 +79,18 @@ def main():
     work = Path(tempfile.mkdtemp(prefix=f"stateful-{version}-{seed}-", dir=ROOT / "build"))
     print(f"Evidence: {work}", flush=True)
     kotlin_toolchain(work, version)
-    failure = run(work / "history", fixture, version, passes, edits)
+    def preserve(out, history, expected, actual, files):
+        record(out, fixture=fixture, seed=seed, kotlin=version, passes=passes, classpath=files,
+               edits=history, expected=expected, actual=actual,
+               command=["python3", "integration/stateful.py", "--replay", "{manifest}"])
+
+    replay = work / "replay"
+    try:
+        failure = run(work / "history", fixture, version, passes, edits)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        if not options.replay:
+            preserve(replay / "original", edits, "Completed history", f"{type(error).__name__}: {error}", [])
+        raise
     if not failure:
         if options.prove:
             raise SystemExit("Retained provider escaped detection")
@@ -86,6 +99,7 @@ def main():
     if options.replay:
         raise SystemExit(1)
 
+    preserve(replay / "original", failure.edits, failure.difference.expected, failure.difference.actual, failure.classpath)
     attempts = 0
 
     def reproduces(candidate):
@@ -98,9 +112,7 @@ def main():
         return True
 
     reduced = minimize(failure.edits, reproduces)
-    record(work / "replay", fixture=fixture, seed=seed, kotlin=version, passes=passes, classpath=failure.classpath,
-           edits=reduced, expected=failure.difference.expected, actual=failure.difference.actual,
-           command=["python3", "integration/stateful.py", "--replay", "{manifest}"])
+    preserve(replay, reduced, failure.difference.expected, failure.difference.actual, failure.classpath)
     if options.prove and failure.difference.check == "retained provider" and [e["op"] for e in reduced] == ["add", "delete"]:
         print("Detected retained provider and reduced to add/delete")
         return

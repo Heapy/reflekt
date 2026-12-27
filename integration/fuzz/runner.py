@@ -94,7 +94,23 @@ def reduce_failure(project, case, seed, version, failure):
 
     # Preserve the first failure even if reducing it exposes flakiness.
     save(out / "original", failure, [])
-    smallest, edits = minimize(case, surface, target, lambda trial: evaluate_trial(trial).mismatches)
+    rejected = 0
+
+    def compare_trial(trial):
+        nonlocal rejected
+        try:
+            return evaluate_trial(trial).mismatches
+        except ERRORS as error:
+            rejected += 1
+            metadata = {"kind": "execution", "programs": [p.number for p in trial.programs],
+                        "modes": [mode], "surface": surface}
+            record(out / "rejected" / str(rejected), fixture=project / "fixture", seed=seed, kotlin=version,
+                   passes=variants()[mode], classpath=sorted(project.glob("*/build/bundle/*.jar")),
+                   edits=[metadata], expected="Successful compilation and complete oracle output",
+                   actual=f"{type(error).__name__}: {error}", command=COMMAND)
+            return []
+
+    smallest, edits = minimize(case, surface, target, compare_trial)
     reduced = evaluate_trial(smallest)
     if target not in reduced.mismatches:
         raise RuntimeError(f"Unstable failure for {target.key}.{target.operation}, original saved in {out}")
@@ -121,7 +137,7 @@ def replay(path: Path) -> int:
         raise ValueError(f"Unsupported Kotlin {original}")
     semantic = options["kind"] == "comparison"
     modes = [options["mode"]] if semantic else options["modes"]
-    surfaces = [options["surface"]] if semantic else SURFACES
+    surfaces = [options["surface"]] if "surface" in options else SURFACES
     if not all(name in variants() for name in modes) or data["passes"] != variants()[modes[0]]:
         raise ValueError("The recorded optimizer configuration is unavailable")
     if not all(surface in SURFACES for surface in surfaces):

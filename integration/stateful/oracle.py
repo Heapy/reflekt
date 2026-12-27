@@ -1,4 +1,5 @@
 """Check the compiler's own invalidation evidence as well as application semantics and outputs."""
+from collections import Counter
 from dataclasses import dataclass
 from difflib import unified_diff
 from hashlib import sha256
@@ -34,6 +35,13 @@ def render(value):
 class Difference(AssertionError):
     def __init__(self, check, expected, actual):
         self.check, self.expected, self.actual = check, render(expected), render(actual)
+        # Ignore matching entries that disappear when a history is shortened.
+        if isinstance(expected, dict) and isinstance(actual, dict):
+            keys = {k for k in expected.keys() | actual.keys()
+                    if k not in actual or k not in expected or expected[k] != actual[k]}
+            self.witness = tuple(render({k: table[k] for k in keys if k in table}) for table in (expected, actual))
+        else:
+            self.witness = self.expected, self.actual
         self.diff = "".join(unified_diff(self.expected.splitlines(True), self.actual.splitlines(True),
                                          fromfile="expected", tofile="actual"))
         super().__init__(f"{check}\n{self.diff[:2000]}")
@@ -41,16 +49,19 @@ class Difference(AssertionError):
 
 def save_diff(folder, error):
     (folder / "difference.patch").write_text(error.diff)
-    clean, ic = contents(folder, "fresh"), contents(folder, "ic")
+    clean, ic = entries(folder, "fresh"), entries(folder, "ic")
 
     def blocks(data):
-        return [data[i:i + 32].hex() + "\n" for i in range(0, len(data), 32)]
+        if data is None:
+            return []
+        return [f"{len(data)} bytes\n", *(data[i:i + 32].hex() + "\n" for i in range(0, len(data), 32))]
 
     with (folder / "raw.patch").open("w") as stream:
         for key in sorted(clean.keys() | ic.keys()):
             if clean.get(key) != ic.get(key):
-                stream.writelines(unified_diff(blocks(clean.get(key, b"")), blocks(ic.get(key, b"")),
-                                               fromfile="fresh/" + key, tofile="ic/" + key))
+                label = f"{key[0]} [{key[1]}]"
+                stream.writelines(unified_diff(blocks(clean.get(key)), blocks(ic.get(key)),
+                                               fromfile="fresh/" + label, tofile="ic/" + label))
 
 
 def equal(check, expected, actual):
@@ -111,11 +122,21 @@ def diagnostics(folder, log):
     return by_side["fresh"]
 
 
-def contents(folder, side):
+def entries(folder, side):
+    # ZipFile.read(name) resolves all occurrences to the last entry.
+    counts = Counter()
+    result = {}
     with ZipFile(folder / (side + ".zip")) as archive:
-        names = archive.namelist()
-        equal("duplicate output", len(names), len(set(names)))
-        return {key: archive.read(key) for key in names}
+        for item in archive.infolist():
+            counts[item.filename] += 1
+            result[item.filename, counts[item.filename]] = archive.read(item)
+    return result
+
+
+def contents(folder, side):
+    items = entries(folder, side)
+    equal("duplicate output", {}, {name: n for name, n in items if n > 1})
+    return {name: data for (name, _), data in items.items()}
 
 
 @dataclass
