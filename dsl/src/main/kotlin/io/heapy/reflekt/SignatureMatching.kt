@@ -15,12 +15,16 @@ internal fun KType.matchesSignature(expected: KType): Boolean {
 // FunctionN is contravariant in its parameters and covariant in its result.
 private inline fun KType.accepts(arity: Int, actualAt: (Int) -> KType?): Boolean {
     val wanted = arguments
-    if (arity < 0 || wanted.lastIndex != arity) return false
+    if (arity < 0) return false
+    // Function<R> and KFunction<R> constrain only the result. Their single projection does not mean Function0.
+    val resultOnly = classifier == Function::class || classifier == KFunction::class
+    if (wanted.lastIndex != (if (resultOnly) 0 else arity)) return false
     for (i in wanted.indices) {
         val expected = wanted[i].type ?: continue
-        val actual = actualAt(i) ?: return false
+        val slot = if (resultOnly) arity else i
+        val actual = actualAt(slot) ?: return false
         if (actual == expected) continue
-        val matches = if (i == arity) indexedIsSubtypeOf(actual, expected) else indexedIsSubtypeOf(expected, actual)
+        val matches = if (slot == arity) indexedIsSubtypeOf(actual, expected) else indexedIsSubtypeOf(expected, actual)
         if (!matches) return false
     }
     return true
