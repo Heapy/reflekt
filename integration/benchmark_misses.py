@@ -40,6 +40,27 @@ def without_fallback(classpath, *, legacy=False):
     return os.pathsep.join(remaining)
 
 
+def fallback_failed(result, target, legacy):
+    """The removed component must fail on the measured call path, in the expected order."""
+    lines = [line for line in result.stderr.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")]
+    if result.returncode != 1 or not lines:
+        return False
+    tail = ("perf.MissesKt.constructorCount", f"perf.ClassMisses.{target}", "perf.ClassMisses.main")
+    if legacy:
+        error = "kotlin.jvm.KotlinReflectionNotSupportedError:"
+        paths = [("kotlin.jvm.internal.ClassReference.error", "kotlin.jvm.internal.ClassReference.getConstructors",
+                  "io.heapy.reflekt.ClassOperationsKt.platformClassValue",
+                  "io.heapy.reflekt.ClassOperationsKt.indexedClassValue", *tail)]
+    else:
+        error = "java.lang.UnsupportedOperationException: No Reflekt metadata for this operation."
+        index = "io.heapy.reflekt.index.IndexKt."
+        paths = [(index + method, index + "fallback", "io.heapy.reflekt.runtime.ClassOperationsKt.indexedClassValue", *tail)
+                 for method in ("getFallback", "missingFallback")]
+    frames = tuple(line.strip().partition("(")[0] for line in lines[1:])
+    return (lines[0].startswith(f'Exception in thread "main" {error}') and
+            any(frames == tuple("at " + method for method in path) for path in paths))
+
+
 def verify_misses(classpath, engine, folder, *, legacy=False):
     code = subprocess.check_output(
         ["javap", "-c", "-p", "-classpath", classpath, "perf.ClassMisses", "perf.ApiKt", "perf.MissesKt"],
@@ -77,10 +98,5 @@ def verify_misses(classpath, engine, folder, *, legacy=False):
                                     text=True, capture_output=True)
             removed = "full" if legacy else "provider"
             (folder / f"{engine}-{target}.without-{removed}.txt").write_text(failed.stderr)
-            expected = (("kotlin.jvm.KotlinReflectionNotSupportedError", "ClassReference.getConstructors(",
-                         "ClassOperationsKt.platformClassValue(") if legacy else
-                        ("java.lang.UnsupportedOperationException: No Reflekt metadata", "IndexKt.getFallback("))
-            expected += ("ClassOperationsKt.indexedClassValue(", "perf.MissesKt.constructorCount(",
-                         f"perf.ClassMisses.{target}(")
-            if not failed.returncode or not all(frame in failed.stderr for frame in expected):
+            if not fallback_failed(failed, target, legacy):
                 raise ValueError(f"Missing proof of Full fallback for {target}: {failed.stderr}")

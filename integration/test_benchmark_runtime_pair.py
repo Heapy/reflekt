@@ -368,9 +368,13 @@ class RuntimePairTest(unittest.TestCase):
         route = ("perf/MissesKt.constructorCount:\n" * 2 + "class perf.MissesKt\n"
                  "perf/ApiKt.mirror:\nString constructors\n"
                  "io/heapy/reflekt/ClassOperationsKt.indexedClassValue:(Lkotlin/reflect/KClass;Ljava/lang/String;)")
-        frames = ("kotlin.jvm.KotlinReflectionNotSupportedError", "ClassReference.getConstructors(",
-                  "ClassOperationsKt.platformClassValue(", "ClassOperationsKt.indexedClassValue(",
-                  "perf.MissesKt.constructorCount(", "perf.ClassMisses.jdk(")
+        frames = ('Exception in thread "main" kotlin.jvm.KotlinReflectionNotSupportedError: Missing Full',
+                  "at kotlin.jvm.internal.ClassReference.error(ClassReference.kt:89)",
+                  "at kotlin.jvm.internal.ClassReference.getConstructors(ClassReference.kt:22)",
+                  "at io.heapy.reflekt.ClassOperationsKt.platformClassValue(ClassOperations.kt:141)",
+                  "at io.heapy.reflekt.ClassOperationsKt.indexedClassValue(ClassOperations.kt:111)",
+                  "at perf.MissesKt.constructorCount(Misses.kt:7)", "at perf.ClassMisses.jdk(ClassMisses.java:14)",
+                  "at perf.ClassMisses.main(ClassMisses.java:39)")
 
         def verify(bytecode=route, absent=None, exit_code=1, legacy=True):
             def invoke(args, **kwargs):
@@ -395,6 +399,43 @@ class RuntimePairTest(unittest.TestCase):
             verify(legacy=False)
         with self.assertRaisesRegex(ValueError, "call sites"):
             verify(bytecode=route.replace("String constructors", "String members"))
+
+    def test_split_negative_control_requires_the_actual_ordered_provider_failure(self):
+        route = ("perf/MissesKt.constructorCount:\n" * 2 + "class perf.MissesKt\n"
+                 "perf/ApiKt.mirror:\nClassOperation.CONSTRUCTORS:\nClassOperationsKt.indexedClassValue:")
+        jars = ["app.jar", "reflekt-runtime-2.jar", "kotlin-reflect-2.jar", "reflekt-fallback-2.jar"]
+        index = "io.heapy.reflekt.index.IndexKt."
+        stack = [index + "missingFallback", index + "fallback",
+                 "io.heapy.reflekt.runtime.ClassOperationsKt.indexedClassValue", "perf.MissesKt.constructorCount",
+                 "perf.ClassMisses.jdk", "perf.ClassMisses.main"]
+        error = 'Exception in thread "main" java.lang.UnsupportedOperationException: No Reflekt metadata for this operation.'
+
+        def verify(frames, header=error, exit_code=1):
+            def invoke(args, **kwargs):
+                self.assertEqual(os.pathsep.join(jars[:-1]), args[args.index("-cp") + 1])
+                lines = [header, *(f"\tat {name}(File.kt:7)" for name in frames)]
+                message = "\n".join(lines).replace(".jdk(", f".{args[-1]}(")
+                return subprocess.CompletedProcess(args, exit_code, stderr=message)
+
+            with patch("benchmark_misses.subprocess.check_output", side_effect=[route, *["kotlin.reflect.jvm.KClassImpl"] * 2]), \
+                    patch("benchmark_misses.subprocess.run", side_effect=invoke):
+                verify_misses(os.pathsep.join(jars), "reflektFull", self.root)
+
+        for method in ("missingFallback", "getFallback"):
+            path = [index + method, *stack[1:]]
+            with self.subTest(method=method):
+                verify(path)
+            for i, frame in enumerate(path):
+                with self.subTest(method=method, dropped=frame), self.assertRaisesRegex(ValueError, "Full fallback"):
+                    verify(path[:i] + path[i + 1:])
+        for path in ([stack[1], stack[0], *stack[2:]], ["fake." + stack[0], *stack[1:]],
+                     [*stack, *stack], [index + "getFallback", *stack]):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Full fallback"):
+                verify(path)
+        with self.assertRaisesRegex(ValueError, "Full fallback"):
+            verify(stack, header=error.replace("UnsupportedOperationException", "IllegalStateException"))
+        with self.assertRaisesRegex(ValueError, "Full fallback"):
+            verify(stack, exit_code=0)
 
     def test_miss_pairs_allow_only_the_core_jar_to_change(self):
         def paths(changed):
