@@ -2,14 +2,17 @@ name: Portable catalogs
 on:
   push:
     branches: [master]
-    paths:
+    paths: &portable_paths
       - 'portable/**'
       - 'compiler/**'
       - 'gradle-plugin/**'
       - 'shared/**'
       - '*.gradle.kts'
       - 'gradle.properties'
+      - 'gradle/**'
       - '.github/workflows/portable.yml'
+  pull_request:
+    paths: *portable_paths
   workflow_dispatch:
     inputs:
       apple:
@@ -38,12 +41,13 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew publishAllPublicationsToFixtureRepository
-      - run: ./gradlew -p portable -Pcompiler="$COMPILER" :catalog:checkKotlinAbi
+      - name: Check the catalog API and publish host variants to the local repository
+        run: ./gradlew -p portable -Pcompiler="$COMPILER" :catalog:checkKotlinAbi :catalog:publishAllPublicationsToFixtureRepository
       - if: runner.os == 'macOS'
-        run: ./gradlew -p portable -Pcompiler="$COMPILER" :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64 --continue
+        run: ./gradlew -p portable -Pcompiler="$COMPILER" -Ppublished :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64 --continue
       - if: runner.os == 'Linux'
-        run: ./gradlew -p portable -Pcompiler="$COMPILER" :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest --continue
+        run: ./gradlew -p portable -Pcompiler="$COMPILER" -Ppublished :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest --continue
       - if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
-        run: ./gradlew -p portable -Pcompiler="$COMPILER" :consumer:linuxX64Test
+        run: ./gradlew -p portable -Pcompiler="$COMPILER" -Ppublished :consumer:linuxX64Test
       - if: runner.os == 'Linux'
         run: portable/bytecode.sh

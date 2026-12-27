@@ -9,8 +9,13 @@ mkdir -p "$(dirname "$log")"
 build() {
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain "$@"
 }
+# Keep the JVM-only test publication separate from complete multiplatform metadata.
+./gradlew -p portable -Pcompiler="$version" --console=plain :catalog:publishJvmPublicationToMixedRepository
 build clean :plain:run :multi:jvmJar :multi:jvmTest :provider:run
 jar=("$folder"/multi/build/libs/*.jar)
+mapped=$(javap -c -p "$folder/multi/build/classes/kotlin/jvm/test/mixed/CombinedTest.class")
+test "$(grep -c 'CatalogKt.generatedSelection:' <<<"$mapped")" -eq 4
+test "$(grep -c 'Catalog.subtypesOf:' <<<"$mapped")" -eq 2
 service=META-INF/services/io.heapy.reflekt.index.ReflektIndex
 unzip -p "${jar[0]}" "$service" | grep -F 'ReflektDirectory_'
 code=$(javap -c -p -classpath "${jar[0]}" mixed.PlatformKt)

@@ -7,7 +7,7 @@ plugins {
 kotlin {
     jvm()
     sourceSets {
-        commonMain { kotlin.srcDir("../../../portable/catalog/src/commonMain/kotlin") }
+        commonMain.dependencies { implementation("io.heapy.reflekt:reflekt-portable-jvm:2.0.0-SNAPSHOT") }
         jvmTest.dependencies { implementation(kotlin("test")) }
     }
 }

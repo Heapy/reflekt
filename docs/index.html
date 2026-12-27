@@ -394,14 +394,28 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <p>Use <code>closedWorldMain</code> only when the application classpath is complete at build time. Run <code>compileReflektBootstrap</code> and launch <code>ReflektBootstrap</code> with its output and the main runtime classpath. The generated entry point registers the providers before calling the chosen JVM main. See the <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/build.gradle.kts">closedRun task</a>.</p>
 <p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. Use a shrinker that understands the consumer’s Kotlin metadata. The <a href="https://github.com/Heapy/reflekt/actions/workflows/closed.yml">closed application workflow</a> runs the shrunk DEX on an API 26 emulator.</p>
 <h3 id="portable">Multiplatform catalogs</h3>
-<p>Apply <code>io.heapy.reflekt.portable</code> to the module declaring the roots. Depend on the common <a href="https://github.com/Heapy/reflekt/tree/master/portable">catalog library</a> as in the sample. Pass class literals directly.</p>
+<p>After the <a href="#snapshot">snapshot setup</a>, build the catalog with your app’s Kotlin version. This adds the variants supported on your host to the same <code>build/repo</code>. Use macOS with Xcode for Apple targets.</p>
+<pre><code>./gradlew -p portable -Pcompiler=2.5.0 :catalog:publishAllPublicationsToFixtureRepository</code></pre>
+<p>Apply the portable plugin to the module declaring the roots. Put the catalog dependency in <code>commonMain</code>.</p>
+<pre><code>plugins {
+    kotlin(<em>"multiplatform"</em>) version <em>"2.5.0"</em>
+    id(<em>"io.heapy.reflekt.portable"</em>) version <em>"2.0.0-SNAPSHOT"</em>
+}
+kotlin {
+    jvm()
+    js { nodejs() }
+    sourceSets.commonMain.dependencies {
+        implementation(<em>"io.heapy.reflekt:reflekt-portable:2.0.0-SNAPSHOT"</em>)
+    }
+}</code></pre>
+<p>Pass class literals directly, as in the <a href="https://github.com/Heapy/reflekt/tree/master/portable/consumer">sample</a>.</p>
 <pre><code><b>import</b> io.heapy.reflekt.portable.catalogOf
 
 <b>interface</b> Service
 <b>object</b> Local : Service
 <b>val</b> catalog = catalogOf(Service::<b>class</b>, Local::<b>class</b>)
 check(catalog.subtypesOf(Service::<b>class</b>).single().create() === Local)</code></pre>
-<p>Direct expressions such as <code>catalogOf(Local::class).subtypesOf(Service::class)</code> and <code>catalogOf(Local::class).annotatedWith(Registered::class)</code> are filtered during compilation. A query on a stored catalog filters its entries at runtime.</p>
+<p>Direct expressions such as <code>catalogOf(Local::class).subtypesOf(Service::class)</code> and <code>catalogOf(Local::class).annotatedWith(Registered::class)</code> are filtered during compilation. A query on a stored catalog filters its entries at runtime. Both use platform class identity. On the JVM, <code>List::class</code> and <code>MutableList::class</code> denote the same class.</p>
 <p>The portable API supplies class names, ancestry, annotations, singleton instances and factories for types with an unambiguous default constructor. For JVM reflection, also apply <code>io.heapy.reflekt</code>. In a Multiplatform module it indexes the <code>jvm()</code> compilation, including shared sources, and adds dependencies only to JVM source sets. Both plugins can be applied in either order.</p>
 <h3>Verification</h3>
 <p>Run <code>./gradlew -p integration -Pfallback=false :app:examples</code> to test <a href="https://github.com/Heapy/reflekt/blob/master/integration/app/src/main/kotlin/Examples.kt">dependency injection, suspend routing, event delivery and serialization</a> without kotlin-reflect.</p>

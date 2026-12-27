@@ -9,6 +9,18 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
 
+## Checking portable artifacts
+
+After publishing the root fixture, select the same Kotlin version in both commands. Run once per supported compiler. The first step verifies the JVM and KLIB ABI and publishes the catalog variants available on this host. The second runs the [sample](../portable/consumer) against those binaries. Without `-Ppublished` the sample uses the local catalog project.
+
+```sh
+./gradlew -p portable -Pcompiler=2.5.0 :catalog:checkKotlinAbi :catalog:publishAllPublicationsToFixtureRepository
+./gradlew -p portable -Pcompiler=2.5.0 -Ppublished :consumer:jvmTest :consumer:jsNodeTest :consumer:wasmJsNodeTest
+portable/bytecode.sh
+```
+
+See the [portable workflow](../.github/workflows/portable.yml) for Linux and Apple targets. `integration/mixed.sh` publishes just the JVM variant into `portable/build/mixed` to test both plugin orders without a Native toolchain.
+
 ## Checking performance budgets
 
 Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. The `generic` comparison uses `7ac2e2f`, the pre-change workload for return-type metadata. Choose `cache` for two-argument calls against `7098edc`, immediately before the cache change. It covers 1, 32, 256 and 1,024 receivers across 1, 4 and 16 threads. Both comparisons alternate the first revision in each fork and retain the original JMH files for each engine. Smoke and quick profiles only verify the pipeline.

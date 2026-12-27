@@ -5,5 +5,5 @@ plugins {
     application
 }
 
-kotlin.sourceSets.main { kotlin.srcDir("../../../portable/catalog/src/commonMain/kotlin") }
+dependencies { implementation("io.heapy.reflekt:reflekt-portable-jvm:2.0.0-SNAPSHOT") }
 application { mainClass = "joint.PlainKt" }

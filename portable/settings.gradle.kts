@@ -16,4 +16,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "reflekt-portable"
-include("catalog", "consumer")
+include("consumer")
+// The artifact test must fail if it accidentally falls back to local catalog sources.
+if (!providers.gradleProperty("published").isPresent) include("catalog")

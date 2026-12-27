@@ -6,6 +6,7 @@ import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -21,6 +22,7 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.platform.jvm.isJvm
 
 private const val PACKAGE = "io.heapy.reflekt.portable"
 
@@ -71,11 +73,19 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         val parents = plugin.ancestry(root, currentFile) - root
         val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
         val keep = when (operation) {
-            "$PACKAGE.Catalog.subtypesOf" -> filter in parents && root != filter
+            "$PACKAGE.Catalog.subtypesOf" -> matchesSubtype(root, parents, requireNotNull(filter))
             "$PACKAGE.Catalog.annotatedWith" -> filter in annotations
             else -> true
         }
         return if (keep) describe(root, parents, annotations) else null
+    }
+
+    private fun matchesSubtype(root: IrClass, parents: Set<IrClass>, base: IrClass): Boolean {
+        if (!plugin.platform.isJvm()) return root !== base && base in parents
+        // Stored catalogs compare KClass tokens. List and MutableList share one JVM class.
+        fun IrClass.jvmId() = classId?.let { JavaToKotlinClassMap.mapKotlinToJava(it.asSingleFqName().toUnsafe()) ?: it }
+        val wanted = base.jvmId() ?: return false
+        return root.jvmId() != wanted && parents.any { it.jvmId() == wanted }
     }
 
     private fun IrBuilderWithScope.describe(root: IrClass, parents: Set<IrClass>, annotations: List<IrClass>): IrExpression {

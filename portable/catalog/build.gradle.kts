@@ -12,3 +12,14 @@ kotlin {
     @OptIn(ExperimentalAbiValidation::class)
     abiValidation()
 }
+
+publishing {
+    repositories {
+        maven { name = "fixture"; url = uri("../../build/repo") }
+        maven { name = "staging"; url = uri("../../build/staging") }
+        maven { name = "mixed"; url = uri("../build/mixed") }
+    }
+    publications.withType<MavenPublication>().configureEach {
+        artifactId = "reflekt-portable" + artifactId.removePrefix(project.name)
+    }
+}

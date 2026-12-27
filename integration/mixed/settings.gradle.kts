@@ -14,6 +14,10 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri("../../portable/build/mixed") } }
+            filter { includeModule("io.heapy.reflekt", "reflekt-portable-jvm") }
+        }
         maven { url = uri("../../build/repo") }
         mavenCentral()
     }
