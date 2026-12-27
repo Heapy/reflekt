@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from benchmark import API, JAVA
-from benchmark_runtime_pair import collect, schedule
+from benchmark import JAVA
+from benchmark_runtime_pair import collect, engines, schedule
 
 
 class BudgetGateTest(unittest.TestCase):
@@ -33,15 +33,19 @@ class BudgetGateTest(unittest.TestCase):
                          secondaryMetrics={"gc.alloc.rate.norm": {"rawData": [[count] * iterations],
                                                                   "scoreUnit": "B/op"}})
             if case:
-                entry.update(threads=case["threads"], params={"count": str(case["count"])})
+                entry["threads"] = case["threads"]
+                if "count" in case:
+                    entry["params"] = {"count": str(case["count"])}
             target.write_text(json.dumps([entry]))
             return [entry]
 
-        paths = {side: {engine: (side, engine) for engine in API} for side in ("before", "after")}
-        for suite in (("cache",) if selection.startswith("cache-") else ("api", "dispatch")):
+        suites = (selection,) if selection in ("misses", "generic", "handles") else ("api", "dispatch")
+        for suite in (("cache",) if selection.startswith("cache-") else suites):
+            tested = engines(suite, selection)
+            paths = {side: {engine: (side, engine) for engine in tested} for side in ("before", "after")}
             runs = {side: dict(revision=side, suite=suite, profile=profile, platform="Linux", java="jdk",
                                workload=dict(sha256="identical", kotlin="2.5.0", origin="fixture"),
-                               artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in API})
+                               artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in tested})
                     for side in paths}
             def start(path, _):
                 side, engine = path
@@ -86,6 +90,28 @@ class BudgetGateTest(unittest.TestCase):
             for threads in (1, 4, 16):
                 self.assertIn(f"cache · {engine} invokePair-1-{threads}",
                               {item["metric"] for item in data["blockers"]})
+
+    def test_unindexed_lookup_regression_is_a_blocking_result_for_each_adapter(self):
+        self.record(100 * 46.71 / 15.70, selection="misses")
+        result = self.compare(selection="misses")
+        self.assertIn("Unmet misses budgets", result.stderr)
+        output = (self.root / "summary.md").read_text()
+        for engine in ("reflektFull", "reflektLite"):
+            for name in ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16"):
+                self.assertIn(f"misses · {engine} {name}", output)
+        self.assertNotIn("misses · reflekt jdk", output)
+        self.assertFalse((self.root / "after" / "misses" / "jmh-reflekt.json").exists())
+
+    def test_isolated_handle_and_generic_regressions_cannot_hide_behind_faster_cold_starts(self):
+        for suite in ("generic", "handles", "misses"):
+            with self.subTest(suite=suite):
+                self.record(100, selection=suite)
+                passing = self.compare(selection=suite)
+                self.assertEqual(0, passing.returncode, passing.stderr)
+                self.record(106, selection=suite)
+                blocked = self.compare(selection=suite)
+                self.assertNotEqual(0, blocked.returncode)
+                self.assertIn(f"Unmet {suite} budgets", blocked.stderr)
 
     def test_cache_count_is_required_in_the_forks_and_combined_entries(self):
         self.record(101, selection="cache-32")

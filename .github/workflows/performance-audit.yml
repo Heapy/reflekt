@@ -38,7 +38,7 @@ jobs:
       matrix:
         # Keep each before/after pair and its controls on one runner, including every fork.
         selection: >-
-          ${{ fromJSON(inputs.scope == 'all' && '["all","adapters","focus","cache-1","cache-32","cache-256","cache-1024"]' ||
+          ${{ fromJSON(inputs.scope == 'all' && '["all","adapters","focus","generic","misses","handles","cache-1","cache-32","cache-256","cache-1024"]' ||
               inputs.scope == 'cache' && '["cache-1","cache-32","cache-256","cache-1024"]' ||
               format('["{0}"]', inputs.scope)) }}
     env:
@@ -76,7 +76,7 @@ jobs:
         run: |
           [[ "$PROFILE" == standard ]]
           case "$SCOPE" in
-            all|builds|adapters|startup|focus|construction|lookup|defaults|cache-*) ;;
+            all|builds|adapters|startup|focus|construction|lookup|defaults|cache-*|generic|misses|handles) ;;
             *) echo "::error::This scope is diagnostic only" && exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -125,7 +125,7 @@ jobs:
         if: matrix.selection == 'handles' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults' || matrix.selection == 'generic' || startsWith(matrix.selection, 'cache-') || matrix.selection == 'misses' || matrix.selection == 'focus' || matrix.selection == 'construction'
         run: |
           flags=()
-          if [[ "${{ inputs.cumulative }}" == true || ( "${{ inputs.scope }}" == all && "$SCOPE" == cache-* ) ]]; then
+          if [[ "${{ inputs.cumulative }}" == true || ( "${{ inputs.scope }}" == all && ( "$SCOPE" == cache-* || "$SCOPE" == generic || "$SCOPE" == misses ) ) ]]; then
             flags+=(--cumulative)
           fi
           python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --"$SCOPE" "${flags[@]}"

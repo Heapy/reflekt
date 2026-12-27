@@ -13,7 +13,7 @@ from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
 from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
-from benchmark_runtime_pair import CASES, CLASSES, SELECTIONS, aggregate, methods_for, paired_settings, schedule, validate_entry
+from benchmark_runtime_pair import CASES, CLASSES, SELECTIONS, aggregate, engines, methods_for, paired_settings, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
@@ -160,9 +160,10 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
         if (result.setdefault("runtimePair", pair) != pair or ((selection or work["origin"] == "fixture") and not pair)
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
-        work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in API}
+        tested = engines(suite, selection)
+        work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in tested}
         result[suite] = {}
-        for engine in API:
+        for engine in tested:
             cases = {}
             for entry in measured(folder / suite / f"jmh-{engine}.json"):
                 name = entry["benchmark"].split(".")[-1]
@@ -170,6 +171,8 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                 if suite == "cache":
                     count = entry.get("params", {}).get("count")
                     name = f"{name}-{count}-{entry.get('threads')}"
+                elif suite == "misses":
+                    name = f"{name}-{entry.get('threads')}"
                 if name in cases or name not in methods:
                     raise ValueError(f"Unexpected JMH operation in {engine}.{name}")
                 validate_entry(entry, benchmark, settings, **CASES.get(name, {}))
@@ -526,7 +529,9 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
                     rows.append(dict(metric=f"{suite} · {engine} {key}", unit="ms",
                                      before=median(times[0]), after=median(times[1]), budget="monitor",
                                      interval=None, verdict="observed" if profile == "standard" else "preview"))
-        for engine in ENGINES:
+        for engine in engines(suite, selection):
+            if engine not in ENGINES:
+                continue
             (base, a), (head, b) = [item[suite][engine] for item in (before, after)]
             reference = "lite" if engine == "reflektLite" else "full"
             (ref_base, x), (ref_head, y) = [item[suite][reference] for item in (before, after)]

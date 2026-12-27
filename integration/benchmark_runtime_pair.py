@@ -49,6 +49,11 @@ OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
+# Keep the recorded order of the original diagnostic schedules for exact replay.
+for suite in ("generic", "handles", "misses"):
+    SELECTIONS[suite] = {suite: tuple(sorted(OPERATIONS[suite]))}
+
+
 def engines(suite, selection=None):
     if suite == "handles" or (suite == "cache" and selection in CACHE_SHARDS):
         return API
@@ -293,10 +298,10 @@ def main():
     group = parser.add_mutually_exclusive_group()
     for selection in SELECTIONS:
         group.add_argument(f"--{selection}", action="store_const", const=selection, dest="selection")
-    for suite in MATRICES:
+    for suite in MATRICES.keys() - SELECTIONS.keys():
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
-    if args.cumulative and args.suite not in ADDED_SOURCES and args.selection not in CACHE_SHARDS:
+    if args.cumulative and (args.suite or args.selection) not in ADDED_SOURCES and args.selection not in CACHE_SHARDS:
         parser.error("--cumulative requires cache, a cache shard, generic or misses")
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
@@ -352,13 +357,12 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
                   "The candidate loads a separate Full provider. Both Lite bridges return native Lite mirrors.", ""]
     elif suite == "misses":
         lines += ["Each call converts a dynamic class and counts its constructors. "
-                  "The bootstrap class AtomicBoolean retries the weak cache on each miss. "
-                  "The internal Kotlin class Unindexed can cache the miss in ClassValue. "
+                  "AtomicBoolean is defined by the bootstrap loader and Unindexed by the application loader. "
                   "reflektFull invokes the Full provider and reflektLite returns a native Lite mirror.", ""]
     workloads = ([(work, name) for work, names in SELECTIONS[suite].items() for name in names] if suite in SELECTIONS
                  else [(suite, name) for name in OPERATIONS[suite]])
     for work, name in workloads:
-        if suite in SELECTIONS or suite == "handles":
+        if suite in SELECTIONS and name not in CASES:
             lines.extend([f"## {work} · {name}", ""])
         case = CASES.get(name)
         if suite == "misses":
