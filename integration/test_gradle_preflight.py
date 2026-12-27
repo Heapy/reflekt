@@ -7,15 +7,26 @@ import sys
 import tempfile
 import unittest
 
-from gradle_preflight import help_only, throttled_classpath
+from gradle_preflight import help_only, missing_marker, throttled_classpath
 
 
 def failed(details):
     return f"FAILURE: Build failed with an exception.\n\n* What went wrong:\n{details}\n\n* Try:\n> Run with --info.\n"
 
 
+def marker(version="2.4.21", plugin="org.jetbrains.kotlin.jvm"):
+    return failed(f"""Plugin [id: '{plugin}', version: '{version}', apply: false] was not found in any of the following sources:
+
+- Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
+- Included Builds (No included builds contain this plugin)
+- Plugin Repositories (could not resolve plugin artifact '{plugin}:{plugin}.gradle.plugin:{version}')
+  Searched in the following repositories:
+    MavenRepo
+    Gradle Central Plugin Repository""")
+
+
 class PreflightTest(unittest.TestCase):
-    def attempts(self, output, retryable, *, failures=1):
+    def attempts(self, output, retryable, *, failures=1, compiler=None):
         script = """
 import sys
 from pathlib import Path
@@ -32,7 +43,7 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
             (root / "failures").write_text(str(failures))
             outcome = 0
             try:
-                help_only([sys.executable, "-c", script], root, retryable, waits=(0, 0))
+                help_only([sys.executable, "-c", script], root, retryable, waits=(0, 0), compiler=compiler)
             except subprocess.CalledProcessError as error:
                 outcome = error.returncode
             calls = (root / "attempts").read_text().splitlines()
@@ -61,4 +72,22 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
                         transfer.replace("Too Many Requests", "Checksum mismatch")):
             with self.subTest(failure=failure[:75]):
                 status, calls = self.attempts(failure, throttled_classpath)
+                self.assertEqual((24, 1), (status, len(calls)))
+
+    def test_isolated_kotlin_download_has_a_finite_budget(self):
+        def retryable(problem):
+            return missing_marker(problem, "2.4.21")
+
+        status, calls = self.attempts(marker(), retryable, compiler="2.4.21")
+        self.assertEqual((0, 2), (status, len(calls)))
+        self.assertNotIn("--refresh-dependencies", calls[0])
+        self.assertIn("--refresh-dependencies", calls[1])
+        status, calls = self.attempts(marker(plugin="org.jetbrains.kotlin.multiplatform"), retryable, failures=4, compiler="2.4.21")
+        self.assertEqual((24, 3), (status, len(calls)))
+        for failure in (marker("2.5.0"), marker(plugin="io.heapy.reflekt"), "e: bad source\n" + marker(),
+                        "> Task :compileKotlin FAILED\n" + marker(), failed("Unexpected plugin repository"),
+                        marker().replace("MavenRepo", "maven(file:/build/repo/)"),
+                        marker().replace("    MavenRepo", "    maven(file:/build/repo/)\n    MavenRepo")):
+            with self.subTest(failure=failure[:75]):
+                status, calls = self.attempts(failure, retryable, compiler="2.4.21")
                 self.assertEqual((24, 1), (status, len(calls)))
