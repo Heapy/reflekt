@@ -1,5 +1,6 @@
 package io.heapy.reflekt.invocation
 
+import java.lang.invoke.MethodHandles
 import java.lang.reflect.InvocationTargetException
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
@@ -74,9 +75,14 @@ public fun invocationFailure(failure: Throwable, constructor: KClass<*>? = null)
 }
 
 // Generated constructor calls evaluate defaults after new. If <clinit> failed, the JVM has
-// already marked this owner erroneous. Checking the same ClassLoader never retries initialization.
+// already marked this owner erroneous. Native Image has no general name lookup, and Android
+// lacks Lookup.ensureInitialized. Both paths reuse the loaded class and never retry <clinit>.
 private fun failedInitialization(owner: Class<*>): Boolean = try {
-    Class.forName(owner.name, true, owner.classLoader)
+    if (System.getProperty("org.graalvm.nativeimage.imagecode") == "runtime") {
+        MethodHandles.privateLookupIn(owner, MethodHandles.lookup()).ensureInitialized(owner)
+    } else {
+        Class.forName(owner.name, true, owner.classLoader)
+    }
     false
 } catch (_: NoClassDefFoundError) {
     true

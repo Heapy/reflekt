@@ -2,6 +2,7 @@ package demo
 
 import io.heapy.reflekt.*
 import io.heapy.reflekt.index.installReflektIndex
+import kotlin.reflect.KClass
 import kotlin.reflect.full.createInstance
 
 object Closed {
@@ -17,6 +18,11 @@ object Closed {
         check(body is java.lang.reflect.InvocationTargetException && body.targetException === silent)
         check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() === silent)
         check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() is NoClassDefFoundError)
+        fun indexed(type: KClass<*>) = runCatching { type.constructors.single().call() }.exceptionOrNull()
+        val viaHandle = indexed(ClosedBody::class)
+        check(viaHandle is java.lang.reflect.InvocationTargetException && viaHandle.targetException === silent)
+        check(indexed(ClosedIndexedFailure::class) === silent)
+        check(indexed(ClosedIndexedFailure::class) is NoClassDefFoundError)
         println("Linked registry OK")
     }
 }
@@ -28,5 +34,9 @@ class ClosedBody {
 }
 
 class ClosedFailure {
+    companion object { init { throw silent } }
+}
+
+class ClosedIndexedFailure {
     companion object { init { throw silent } }
 }
