@@ -33,6 +33,7 @@ internal fun GeneratedFunction.positional(
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
 internal fun <P> GeneratedFunction.named(
     args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
+    useOverrideDefaults: Boolean,
 ): Any? {
     val bound = view as? BoundFunction
     val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
@@ -44,7 +45,7 @@ internal fun <P> GeneratedFunction.named(
         val key = keys[i]
         values[index] = when {
             key in args -> args[key]
-            parameter.isOptional -> {
+            parameter.canOmit(useOverrideDefaults) -> {
                 if (index < firstDefault) firstDefault = index
                 omittedArgument
             }
@@ -55,6 +56,10 @@ internal fun <P> GeneratedFunction.named(
     if (isSuspend) values[parameters.size] = continuation
     return invokeNamed(values, firstDefault, if (bound == null) view else null)
 }
+
+// Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
+private fun KParameter.canOmit(useOverrideDefaults: Boolean) =
+    isOptional && (useOverrideDefaults || !hasOverrideDefault())
 
 // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
 private fun GeneratedFunction.invokeNamed(values: Arguments, firstDefault: Int, guard: InvocationView?): Any? {

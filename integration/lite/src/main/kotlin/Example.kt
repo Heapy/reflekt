@@ -39,6 +39,7 @@ fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 @Suppress("UNCHECKED_CAST")
 suspend fun main() {
     compareLiteContexts()
+    compareArgumentReads()
     compareCollectionWrites()
     val jars = System.getProperty("java.class.path").split(java.io.File.pathSeparator).map { java.io.File(it).name }
     check(jars.none { it.startsWith("kotlin-reflect-") || it.startsWith("reflekt-fallback-") })

@@ -42,8 +42,10 @@ internal class GeneratedFunction(
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
         invoke(positional(args, continuation, null))
 
-    override fun <P> dispatchBy(args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?): Any? =
-        named(args, keys, continuation, null)
+    override fun <P> dispatchBy(
+        args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,
+    ): Any? =
+        named(args, keys, continuation, null, useOverrideDefaults)
 
     override fun call(vararg args: Any?): Any? = dispatch(args)
     override fun callBy(args: Map<KParameter, Any?>): Any? = dispatchBy(args, parameters)

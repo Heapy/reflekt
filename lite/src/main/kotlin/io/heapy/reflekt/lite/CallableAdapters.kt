@@ -69,13 +69,9 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override fun call(vararg args: Any?): R = target.call(*args)
     override fun callBy(args: Map<LiteParameter, Any?>): R {
         require(!isSuspend) { "Use callSuspend for $name" }
-        require(parameters.size == target.parameters.size) { "Context arguments cannot be supplied by name in Lite" }
-        // Lite reads defaults from the declaration itself, unlike Full on an explicit override.
-        for (i in parameters.indices) {
-            val parameter = parameters[i]
-            if (parameter.overrideDefault) require(parameter in args)
-        }
-        if (target is IndexedInvoker) return target.dispatchBy(args, parameters, null) as R
+        val keys = parameters
+        require(keys.size == target.parameters.size) { "Context arguments cannot be supplied by name in Lite" }
+        if (target is IndexedInvoker) return target.dispatchBy(args, keys, useOverrideDefaults = false) as R
         return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
     }
     override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original

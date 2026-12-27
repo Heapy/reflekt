@@ -262,3 +262,37 @@ suspend fun liteInvocationErrors(indexed: Boolean) {
     waiting = null
     check(completed == 1)
 }
+
+// Each read of a user-supplied argument map can throw, change state or revoke access.
+fun compareArgumentReads() {
+    val subject = FailingInvoke("ok")
+    val type = FailingInvoke::class.java.asLite
+    for (name in listOf("primitive", "wide", "unchanged", "inherited")) {
+        val fn = type.members.single { it.name == name }
+        val slots = fn.parameters
+        val supplied = slots.associateWith { key ->
+            when {
+                key.index == 0 -> subject
+                key.type.classifier == String::class.java.asLite -> "ok"
+                else -> key.index
+            }
+        }
+        for (missing in listOf(-1, 0, 1)) {
+            val trace = mutableListOf<String>()
+            val values = supplied.filterKeys { it.index != missing }
+            val arguments = object : Map<KParameter, Any?> by values {
+                override fun containsKey(key: KParameter): Boolean {
+                    trace += "in${key.index}"
+                    return key in values
+                }
+                override fun get(key: KParameter): Any? {
+                    trace += "get${key.index}"
+                    return values[key]
+                }
+            }
+            val result = runCatching { fn.callBy(arguments) }.fold({ it }) { it.javaClass.simpleName }
+            println("lite argument-reads $name $missing $result $trace $calls")
+            calls = 0
+        }
+    }
+}

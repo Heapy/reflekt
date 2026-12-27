@@ -100,8 +100,8 @@ public final class io/heapy/reflekt/invocation/ArgumentsKt {
 public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kotlin/reflect/KFunction {
 	public abstract fun dispatch ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun dispatch$default (Lio/heapy/reflekt/invocation/IndexedInvoker;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun dispatchBy (Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun dispatchBy$default (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun dispatchBy (Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;Z)Ljava/lang/Object;
+	public static synthetic fun dispatchBy$default (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;ZILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/heapy/reflekt/invocation/SharedReferencesKt {
