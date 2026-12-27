@@ -27,6 +27,9 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
+internal class RuntimeMismatch(symbol: String) :
+    IllegalStateException("Reflekt runtime mismatch. Missing or ambiguous $symbol. Align Reflekt compiler and runtime artifacts.")
+
 internal const val LITE_BRIDGE = "io.heapy.reflekt.lite"
 internal val bridgePackages = listOf(
     IndexFormat.NAMESPACE, "io.heapy.reflekt.invocation", "io.heapy.reflekt.resolution",
@@ -55,7 +58,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         return false
     }
 
-    fun runtime(name: String): IrClass = requireNotNull(find(name)) { "Missing Reflekt class $name" }
+    fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
     val callableReference by lazy { jvmReference("CallableReference") }
@@ -94,7 +97,9 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
                 (argument.varargElementType != null) == variadic
             }
 
-    val metadataBuilder by lazy { requireNotNull(find("MetadataBuilder", FqName("io.heapy.reflekt.metadata"))) }
+    val metadataBuilder by lazy {
+        find("MetadataBuilder", FqName("io.heapy.reflekt.metadata")) ?: throw RuntimeMismatch("MetadataBuilder")
+    }
     fun metadataMethod(name: String) = method(metadataBuilder, name)
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
@@ -107,9 +112,9 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     fun helper(name: String): IrSimpleFunctionSymbol = helpers.getOrPut(name) {
         val finder = plugin.finderForBuiltins()
         val identifier = Name.identifier(name)
-        requireNotNull(bridgePackages.flatMap { pkg ->
+        bridgePackages.flatMap { pkg ->
             finder.findFunctions(CallableId(FqName(pkg), identifier))
-        }.singleOrNull()) { "Missing or ambiguous Reflekt helper $name" }
+        }.singleOrNull() ?: throw RuntimeMismatch("helper $name")
     }
 
     fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
@@ -122,9 +127,8 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     }
 
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {
-        requireNotNull(owner.functions.singleOrNull { it.name.asString() == name }) {
-            "Missing or ambiguous method ${owner.name}.$name in the compiler contract"
-        }
+        owner.functions.singleOrNull { it.name.asString() == name }
+            ?: throw RuntimeMismatch("method ${owner.name}.$name")
     }
 
     fun callable(owner: IrClass, signature: Signature): IrSimpleFunction = when (signature.form) {

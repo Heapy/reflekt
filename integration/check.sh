@@ -149,6 +149,15 @@ if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin
     exit 1
 fi
 grep -F 'Reflekt index format mismatch' "$folder/format.log" | grep -F 'found -1'
+# Core has the correct format, but the selected standard adapter lacks a required bridge.
+if ./gradlew -p "$folder" -Pcompiler="$version" -PmissingAdapter :probe:compileKotlin >"$folder/adapter.log" 2>&1; then
+    echo "The compiler accepted a missing runtime adapter" >&2
+    exit 1
+fi
+grep -F 'Reflekt runtime mismatch' "$folder/adapter.log" | grep -F 'indexedContextParameters'
+if grep -E 'Internal compiler error|BackendException|Exception in thread|Exception while analyzing|^e: .*Exception:' "$folder/adapter.log"; then
+    exit 1
+fi
 # Simulate a previous checkout. The standalone pass check must refresh both oracles and drop removed sources.
 echo 'stale Full results' > "$folder/oracle.txt"
 echo 'stale Lite results' > "$folder/lite-false.txt"

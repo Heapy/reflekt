@@ -6,13 +6,27 @@ import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.generation.IndexGenerator
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.MessageCollectorAccess
+import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
+    @OptIn(MessageCollectorAccess::class)
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         val symbols = CompilerSymbols(pluginContext)
         if (!symbols.compatible(configuration)) return
+        try {
+            generate(moduleFragment, pluginContext, symbols)
+        } catch (failure: RuntimeMismatch) {
+            configuration.messageCollector.report(CompilerMessageSeverity.ERROR, failure.message.orEmpty())
+        }
+    }
+
+    private fun generate(
+        moduleFragment: IrModuleFragment, pluginContext: IrPluginContext, symbols: CompilerSymbols,
+    ) {
         val scope = IndexScope(configuration.get(includesKey, emptySet()), configuration)
         val facts = IncrementalFacts(pluginContext, configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID)
         val files = FileAnalyzer(scope, facts)

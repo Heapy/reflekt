@@ -14,6 +14,12 @@ if (providers.gradleProperty("badFormat").isPresent) {
     }
 }
 
+if (providers.gradleProperty("missingAdapter").isPresent) {
+    kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../incompatible-runtime/adapter")) }
+    configurations.compileClasspath { exclude(group = "io.heapy.reflekt", module = "reflekt-runtime") }
+    dependencies { implementation("io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT") }
+}
+
 reflekt {
     mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
