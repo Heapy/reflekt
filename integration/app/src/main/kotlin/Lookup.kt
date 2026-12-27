@@ -12,6 +12,15 @@ class PublicApi(var number: Int) {
     fun plus(delta: Int = 7) = number + delta
 }
 
+class LateResolution {
+    suspend fun delayed() = 41
+    fun <T> echo(value: T) = value
+}
+
+fun lateLookup() = LateResolution::class.members.single { it.name == "delayed" }
+fun lateCall(receiver: LateResolution) =
+    LateResolution::class.members.single { it.name == "echo" }.call(receiver, "OK")
+
 class SecretApi private constructor(val value: String) {
     var count: Int = 0
         private set
@@ -127,6 +136,7 @@ private fun checkNames(type: KClass<*>) {
 @Suppress("UNCHECKED_CAST")
 fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
     verifyFunctionKinds()
+    check(lateLookup().isSuspend && lateCall(LateResolution()) == "OK")
     verifyProjections()
     val types = Reflekt.classes().withSuperType<FactoryTest>()
     val number = types.constructors<(Int) -> FactoryTest>().single()

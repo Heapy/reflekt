@@ -111,6 +111,13 @@ grep -q 'indexedSingleMember:' "$folder/lookup.txt"
 grep -q 'indexedSingleConstructor:' "$folder/lookup.txt"
 grep -q 'indexedMemberTarget:' "$folder/lookup.txt"
 grep -q 'indexedConstructorTarget:' "$folder/lookup.txt"
+sed -n '/ lateLookup();/,/ alwaysFails();/p' "$folder/lookup.txt" > "$folder/late.txt"
+grep -q 'indexedSingleMember:' "$folder/late.txt"
+grep -q 'indexedMemberTarget:' "$folder/late.txt"
+if grep -Eq 'indexedClassValue:|iterator:' "$folder/late.txt"; then
+    echo "Expected fused lookup after declining direct member emission" >&2
+    exit 1
+fi
 sed -n '/ literalMember();/,/ dynamicMember(/p' "$folder/lookup.txt" > "$folder/literal.txt"
 grep -q ' literalMember();' "$folder/literal.txt"
 if grep -Eq 'listOf:|iterator:|indexedSingleMember:' "$folder/literal.txt"; then
