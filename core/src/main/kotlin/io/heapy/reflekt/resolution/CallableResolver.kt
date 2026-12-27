@@ -28,9 +28,15 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
 }
 
 internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
-    val unbound = ref.boundReceiver === CallableReference.NO_RECEIVER
-    val cacheable = unbound && !setter && ref !is SharedFunction
+    val receiver = ref.boundReceiver
+    val cacheable = receiver === CallableReference.NO_RECEIVER && !setter && ref !is SharedFunction
     if (cacheable) calls[ref]?.let { return it }
+    val target = resolveDeclaration(ref, setter, receiver)
+    if (cacheable && target is GeneratedFunction) calls.remember(ref, target)
+    return target
+}
+
+private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
     val owner = ref.owner
     val details = if (owner is KClass<*>) {
         val entry = entry(owner) ?: return null
@@ -38,15 +44,11 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     } else all.topLevel[owner]?.get(ref.signature)?.value
     if (details == null) return null
     val functions = if (setter) details.setters else details.functions
-    if (unbound) {
-        val result = functions[ref] ?: return null
-        if (cacheable) calls.remember(ref, result)
-        return result
+    if (receiver === CallableReference.NO_RECEIVER) return functions[ref]
+    for ((key, fn) in functions) {
+        if (key is CallableReference && key.signature == ref.signature) return BoundFunction(fn, receiver)
     }
-    val function = functions.entries.firstOrNull { (key, _) ->
-        key is CallableReference && key.signature == ref.signature
-    }?.value ?: return null
-    return BoundFunction(function, ref.boundReceiver)
+    return null
 }
 
 public fun KCallable<*>.invoker(): IndexedInvoker? {

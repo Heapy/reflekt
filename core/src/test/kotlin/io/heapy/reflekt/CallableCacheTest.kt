@@ -17,6 +17,37 @@ class CallableCacheTest {
 
     private fun reference(id: Int) = FunctionReferenceImpl(0, Owner::class.java, "item$id", "item$id()I", 0)
 
+    @Test fun warmMetadataReadsSkipDeclarationLookupAndKeepBoundReceiversLocal() {
+        var owners = 0
+        val signature = "read()I"
+        val canonical = object : FunctionReferenceImpl(1, Owner::class.java, "read", signature, 0) {
+            override fun getOwner() = super.getOwner().also { owners++ }
+        }
+        val index = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                sink.addType(Owner::class, "", "", null, 0, null) { builder ->
+                    builder.add(canonical, typeOf<(Owner) -> Int>(), 0, emptyList()) { (it[0] as Owner).read() }
+                    builder.plainParameter(null, ParameterModifiers.INSTANCE)
+                }
+            }
+        }))
+        val target = assertNotNull(index.resolveCallable(canonical))
+        val first = owners
+        assertTrue(first > 0)
+        repeat(5) { assertSame(target.returnType, index.resolveCallable(canonical)?.returnType) }
+        assertEquals(first, owners)
+        assertNull(index.resolveCallable(canonical, setter = true))
+
+        var reads = 0
+        val bound = object : FunctionReferenceImpl(0, Owner(17), Owner::class.java, "read", signature, 0) {
+            override fun getBoundReceiver() = super.getBoundReceiver().also { reads++ }
+        }
+        assertEquals(17, assertNotNull(index.resolveCallable(bound)).call())
+        assertEquals(1, reads)
+        assertNull(index.calls[bound])
+    }
+
     @Test fun collisionsAndConcurrentEvictionsCannotChangeTheResolvedDeclaration() {
         val references = List(1024, ::reference)
         val provider = object : ReflektIndex {
