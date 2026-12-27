@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.CompilerSymbols
+import io.heapy.reflekt.plugin.analysis.invocationTarget
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
@@ -43,7 +44,7 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
 }
 
-private fun IrBlockBodyBuilder.propertyArgument(
+private fun IrBlockBodyBuilder.checkedArgument(
     source: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
 ): IrExpression {
     val type = target.type.eraseTypeParameters()
@@ -83,7 +84,7 @@ internal fun wrapper(
                     val actual = irGet(parameter)
                     val expected = target.parameters[i].type.eraseTypeParameters()
                     arguments[i] = when {
-                        failure != null -> propertyArgument(parameter, target.parameters[i], requireNotNull(symbols))
+                        failure != null -> checkedArgument(parameter, target.parameters[i], requireNotNull(symbols))
                         symbols != null && parameter.type != expected -> argument(actual, expected, symbols)
                         else -> actual
                     }
@@ -104,9 +105,12 @@ internal fun IrBuilderWithScope.invocationBoundary(
     return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }
 
-internal fun IrBuilderWithScope.callable(plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction): IrExpression {
+internal fun IrBuilderWithScope.callable(
+    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, checked: CompilerSymbols? = null,
+): IrExpression {
     val builtins = plugin.irBuiltIns
-    val wrapper = wrapper(plugin, parentFunction, target)
+    val wrapper = if (checked == null) wrapper(plugin, parentFunction, target)
+        else wrapper(plugin, parentFunction, target.invocationTarget(), checked.helper("invocationFailure"), checked)
     val arity = target.parameters.size
     return irRichFunctionReference(
         invokeFunction = wrapper,

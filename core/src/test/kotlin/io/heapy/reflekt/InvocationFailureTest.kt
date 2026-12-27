@@ -15,6 +15,24 @@ class InvocationFailureTest {
         override fun read(value: Int): Int = throw cause
     }
 
+    @Test fun inheritedAnyUsesTheVisibleOwnerOnlyForMetadata() {
+        val function = buildMetadata {
+            addAnyMethod(Child::class, "toString", FunctionModifiers.PUBLIC)
+        }.functions.values.single()
+        val parameter = function.parameters.single()
+        assertEquals(Child::class, parameter.type.classifier)
+        assertEquals("text", function.call("text"))
+        assertFailsWith<NullPointerException> { function.call(null) }
+        val failure = ClassCastException()
+        var calls = 0
+        val target = object {
+            override fun toString(): String { calls++; throw failure }
+        }
+        val error = assertFailsWith<InvocationTargetException> { function.callBy(mapOf(parameter to target)) }
+        assertSame(failure, error.cause)
+        assertEquals(1, calls)
+    }
+
     @Test fun anOverrideAndItsDefaultStubCanHaveDifferentReceiverTypes() {
         val function = buildMetadata {
             add(Child::read, typeOf<(Child, Int) -> Int>(), FunctionModifiers.PUBLIC, emptyList()) { args ->

@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.FunctionModifiers
 import io.heapy.reflekt.Optimization
+import io.heapy.reflekt.ParameterModifiers
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
@@ -60,17 +61,14 @@ internal class CallableMetadataGenerator(
         for ((index, p) in target.parameters.withIndex()) {
             val actual = direct.differentErasure(target, index)
             val omitted = owner.differentErasure(target, index)
-            val erased = actual != null || omitted != null
-            val method = when {
-                erased -> symbols.metadataMethod("erasedParameter")
-                plain -> symbols.metadataMethod("plainParameter")
-                else -> parameter
-            }
+            val any = actual?.symbol == builtins.anyClass && omitted == actual
+            val erased = !any && (actual != null || omitted != null)
+            val method = parameterMethod(erased, plain)
             val annotations = if (erased || !plain) members.annotations(this, parent, p) else null
             +irCall(method).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = parameterName(p)
-                arguments[2] = irInt(p.modifierBits())
+                arguments[2] = irInt(p.modifierBits() or if (any) ParameterModifiers.ANY_ERASURE else 0)
                 if (erased || !plain) arguments[3] = annotations ?: irNull()
                 if (erased) {
                     arguments[4] = actual?.let { ownerToken(it) } ?: irNull()
@@ -78,6 +76,12 @@ internal class CallableMetadataGenerator(
                 }
             }
         }
+    }
+
+    private fun parameterMethod(erased: Boolean, plain: Boolean) = when {
+        erased -> symbols.metadataMethod("erasedParameter")
+        plain -> symbols.metadataMethod("plainParameter")
+        else -> parameter
     }
 
     private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
@@ -91,11 +95,12 @@ internal class CallableMetadataGenerator(
         val inheritedEnum = target.isInheritedEnumMethod()
         var flags = if (inheritedEnum) FunctionModifiers.PROTECTED or FunctionModifiers.FINAL else target.modifierBits(property)
         if (defaults is DefaultArguments.Inherited) flags = flags or FunctionModifiers.DELEGATED_DEFAULTS
-        val inheritedAny = target.inheritsAny()
+        val anyOwner = target.anyMethodOwner()
+        val inheritedAny = anyOwner?.symbol == builtins.anyClass && target.annotations.isEmpty()
         if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true
         val inherited = inheritedAny || inheritedEnum
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
-        val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
+        val reference = if (inherited) null else typed ?: reference(parent, target, property, anyOwner != null) ?: return false
         if (compact && generic == null && reference != null && target.hasPlainSignature(property)) {
             emitPlain(parent, sink, target, reference, flags, defaults, typedReference = typed != null)
             return true
@@ -116,15 +121,20 @@ internal class CallableMetadataGenerator(
         return true
     }
 
-    private fun IrFunction.inheritsAny(): Boolean =
-        this is IrSimpleFunction && isFakeOverride &&
-            overriddenSymbols.singleOrNull()?.owner?.parentClassOrNull?.symbol == builtins.anyClass &&
-            name.asString() in setOf("equals", "hashCode", "toString") && annotations.isEmpty()
+    private fun IrFunction.anyMethodOwner(): IrClass? =
+        if (this is IrSimpleFunction && overridesAny()) invocationTarget().parentClassOrNull else null
+
+    private fun IrSimpleFunction.overridesAny(): Boolean = when (name.asString()) {
+        "equals", "hashCode", "toString" ->
+            overriddenSymbols.any { it.owner.parentClassOrNull?.symbol == builtins.anyClass || it.owner.overridesAny() }
+        else -> false
+    }
 
     private fun IrBuilderWithScope.reference(
-        parent: IrSimpleFunction, target: IrFunction, property: IrProperty?,
+        parent: IrSimpleFunction, target: IrFunction, property: IrProperty?, anyMethod: Boolean,
     ): IrExpression? =
-        if (property == null) callable(plugin, parent, target) else members.property(this, parent, property)
+        if (property == null) callable(plugin, parent, target, if (anyMethod) symbols else null)
+        else members.property(this, parent, property)
 
     private fun IrBlockBodyBuilder.emitFull(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,

@@ -171,7 +171,7 @@ public class MetadataBuilder internal constructor() {
             else -> error("Unknown Any method $name")
         }
         inherited(name, type, flags)
-        plainParameter(null, ParameterModifiers.INSTANCE)
+        plainParameter(null, ParameterModifiers.INSTANCE or ParameterModifiers.ANY_ERASURE)
         if (name == "equals") plainParameter("other", ParameterModifiers.VALUE)
     }
 

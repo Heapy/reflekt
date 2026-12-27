@@ -21,6 +21,12 @@ open class FailureParent {
     open fun unchanged(text: String = failure()) = text
 }
 
+class ThrowsAny {
+    override fun toString(): String = throw ClassCastException()
+    override fun hashCode(): Int = throw IllegalArgumentException()
+    override fun equals(other: Any?): Boolean = throw NullPointerException()
+}
+
 class FailingInvoke(val name: String = failure()) : FailureParent() {
     inner class Nested(val text: String = "default") { init { calls++ } }
     inner class Listed(val values: List<String>)
@@ -58,6 +64,17 @@ private inline fun probe(name: String, block: () -> Any?) = reportFailure(name, 
 
 @Suppress("UNCHECKED_CAST")
 suspend fun liteInvocationErrors(indexed: Boolean) {
+    for (owner in listOf(FailureParent::class.java, FailingInvoke::class.java, ThrowsAny::class.java)) {
+        val members = owner.asLite.members
+        for (name in listOf("toString", "hashCode", "equals")) {
+            val fn = members.single { it.name == name }
+            val key = "${owner.simpleName}.$name"
+            val args = if (name == "equals") arrayOf("other", "other") else arrayOf("other")
+            probe("$key.call") { fn.call(*args) }
+            val values = listOf(ThrowsAny(), "other")
+            probe("$key.by") { fn.callBy(fn.parameters.zip(values).toMap()) }
+        }
+    }
     val instance = FailingInvoke("ok")
     val type = FailingInvoke::class.java.asLite
     val ctor = type.constructors.single()

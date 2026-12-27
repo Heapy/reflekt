@@ -10,21 +10,11 @@ internal interface DeclaredReference {
     val declaringClass: Class<*>
 }
 
-// Keep the owner and JVM signature of a compiler reference. The three virtual calls are shared
-// across classes, including classes whose subclasses provide a more specific implementation.
-private class Equals(declaringClass: Class<*>) :
-    SharedFunction(2, declaringClass, "equals", "equals(Ljava/lang/Object;)Z"), (Any, Any?) -> Any? {
-    override fun invoke(receiver: Any, other: Any?) = declaringClass.cast(receiver).equals(other)
-}
-
-private class HashCode(declaringClass: Class<*>) :
-    SharedFunction(1, declaringClass, "hashCode", "hashCode()I"), (Any) -> Any? {
-    override fun invoke(receiver: Any) = declaringClass.cast(receiver).hashCode()
-}
-
-private class ToString(declaringClass: Class<*>) :
-    SharedFunction(1, declaringClass, "toString", "toString()Ljava/lang/String;"), (Any) -> Any? {
-    override fun invoke(receiver: Any) = declaringClass.cast(receiver).toString()
+// The Kotlin owner identifies the reference, but the JVM methods are declared by Object.
+// FunctionN.invoke bypasses the reflective binder and needs its own target boundary.
+private inline fun invokeAny(receiver: Any?, call: (Any) -> Any?): Any? {
+    val value = receiver ?: throw NullPointerException()
+    return try { call(value) } catch (failure: Throwable) { throw invocationFailure(failure) }
 }
 
 /** These JVM methods are visible to reflection, but java.base normally forbids access. */
@@ -46,22 +36,26 @@ internal class ProtectedEnumMethod(override val declaringClass: Class<*>, name: 
 }
 
 internal fun MetadataBuilder.inherited(name: String, signature: KType, flags: Int) {
-    val owner = (signature.arguments.first().type!!.classifier as KClass<*>).java
+    val owner = signature.arguments.first().type!!.classifier as KClass<*>
     when (name) {
         "equals" -> {
-            val fn = Equals(owner)
-            add(fn, signature, flags, emptyList()) { fn(it[0]!!, it[1]) }
+            val fn = sharedFunction(owner, name, "equals(Ljava/lang/Object;)Z") { value: Any?, other: Any? ->
+                invokeAny(value) { it.equals(other) }
+            }
+            add(fn, signature, flags, emptyList()) { it[0]!!.equals(it[1]) }
         }
         "hashCode" -> {
-            val fn = HashCode(owner)
-            add(fn, signature, flags, emptyList()) { fn(it[0]!!) }
+            val fn = sharedFunction(owner, name, "hashCode()I") { value: Any? -> invokeAny(value) { it.hashCode() } }
+            add(fn, signature, flags, emptyList()) { it[0]!!.hashCode() }
         }
         "toString" -> {
-            val fn = ToString(owner)
-            add(fn, signature, flags, emptyList()) { fn(it[0]!!) }
+            val fn = sharedFunction(owner, name, "toString()Ljava/lang/String;") { value: Any? ->
+                invokeAny(value) { it.toString() }
+            }
+            add(fn, signature, flags, emptyList()) { it[0]!!.toString() }
         }
         "clone", "finalize" -> {
-            val fn = ProtectedEnumMethod(owner, name)
+            val fn = ProtectedEnumMethod(owner.java, name)
             add(fn, signature, flags, emptyList()) { fn.invokeOpened(it[0]!!) }
         }
         else -> error("Unknown inherited method $name")

@@ -77,8 +77,19 @@ internal fun GeneratedFunction.failure(args: Arguments, failure: Throwable): Thr
     return invocationFailure(failure)
 }
 
+private fun KParameter.erasedClass(): KClass<*>? {
+    var classifier = type.classifier
+    while (classifier is KTypeParameter) {
+        val bounds = classifier.upperBounds
+        val concrete = bounds.firstOrNull { (it.classifier as? KClass<*>)?.java?.isInterface == false }
+        classifier = (concrete ?: bounds.firstOrNull())?.classifier
+    }
+    return classifier as? KClass<*>
+}
+
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
 private fun KParameter.validate(value: Any?, defaults: Boolean) {
+    if (this is ParameterMetadata && anyErasure) return
     if (this is ErasedParameter) {
         val slot = if (defaults) this.defaults else direct
         if (slot != null) {
@@ -86,13 +97,7 @@ private fun KParameter.validate(value: Any?, defaults: Boolean) {
             return
         }
     }
-    var classifier = type.classifier
-    while (classifier is KTypeParameter) {
-        val bounds = classifier.upperBounds
-        val concrete = bounds.firstOrNull { (it.classifier as? KClass<*>)?.java?.isInterface == false }
-        classifier = (concrete ?: bounds.firstOrNull())?.classifier
-    }
-    val target = classifier as? KClass<*> ?: return
+    val target = erasedClass() ?: return
     if (value == null) {
         if (!type.isMarkedNullable && target.javaPrimitiveType != null) throw IllegalArgumentException()
         return

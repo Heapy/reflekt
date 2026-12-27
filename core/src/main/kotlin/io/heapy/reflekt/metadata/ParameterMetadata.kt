@@ -12,6 +12,7 @@ internal open class ParameterMetadata(
     override val isOptional get() = modifiers.isOptional
     val overrideDefault get() = modifiers.overrideDefault
     val objectReceiver get() = modifiers.objectReceiver
+    val anyErasure get() = modifiers.anyErasure
     override val isVararg get() = modifiers.isVararg
     override val annotations get() = metadata ?: reference.parameters[index].annotations
     override fun toString() = name ?: kind.name

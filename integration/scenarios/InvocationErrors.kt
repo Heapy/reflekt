@@ -30,6 +30,20 @@ open class SuspendBase<T> {
 
 class StringSuspend : SuspendBase<String>()
 
+open class AnyBase
+class InheritsAny : AnyBase()
+open class OverridesAny : AnyBase() {
+    override fun toString() = "custom"
+    override fun hashCode() = 23
+    override fun equals(other: Any?) = other is OverridesAny
+}
+class InheritsOverride : OverridesAny()
+class ThrowsAny : AnyBase() {
+    override fun toString(): String = throw ClassCastException()
+    override fun hashCode(): Int = throw IllegalArgumentException()
+    override fun equals(other: Any?): Boolean = throw NullPointerException()
+}
+
 object StaticTarget {
     @JvmStatic fun plain(value: String = "default"): String = value.also { events += "plain" }
     @JvmStatic suspend fun async(value: String = "default"): String = value.also { events += "async" }
@@ -154,6 +168,32 @@ private fun resumeFailure(name: String, error: Throwable, block: suspend () -> A
 @Suppress("UNCHECKED_CAST")
 suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class) {
     compareSuspendMasks()
+    val owners = listOf(AnyBase::class, InheritsAny::class, SuspendBase::class, OverridesAny::class, InheritsOverride::class, ThrowsAny::class)
+    for (owner in owners) {
+        for (name in listOf("toString", "hashCode", "equals")) {
+            val fn = owner.members.single { it.name == name }
+            val key = "${owner.simpleName}.$name"
+            for (receiver in listOf("other", OverridesAny(), ThrowsAny(), null)) {
+                val label = "$key.${receiver?.javaClass?.simpleName}"
+                val args = if (name == "equals") arrayOf(receiver, "other") else arrayOf(receiver)
+                probe("$label.call") { fn.call(*args) }
+                probe("$label.by") { fn.callBy(fn.parameters.zip(args).toMap()) }
+                probe("$label.invoke") {
+                    if (name == "equals") (fn as (Any?, Any?) -> Any?)(receiver, "other")
+                    else (fn as (Any?) -> Any?)(receiver)
+                }
+            }
+        }
+    }
+    probe("any.call") { AnyBase::toString.call("other") }
+    probe("any.typed") { (AnyBase::toString as (Any?) -> String).invoke("other") }
+    probe("any.callThrows") { AnyBase::toString.call(ThrowsAny()) }
+    probe("any.typedThrows") { AnyBase::toString.invoke(ThrowsAny()) }
+    probe("any.selected") { InheritsAny::class.members.single { it.name == "toString" }.call("other") }
+    probe("any.selectedOverride") { InheritsOverride::class.members.single { it.name == "toString" }.call(OverridesAny()) }
+    probe("any.by") { AnyBase::toString.callBy(mapOf(AnyBase::toString.parameters.single() to "other")) }
+    probe("any.overrideCall") { ThrowsAny::toString.call(ThrowsAny()) }
+    probe("any.overrideTyped") { ThrowsAny::toString.invoke(ThrowsAny()) }
     val instance = FailingInvoke("ok")
     val ctor = type.constructors.single()
     val method = type.members.single { it.name == "explode" }
