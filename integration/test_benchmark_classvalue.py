@@ -14,7 +14,7 @@ class ClassValueTest(unittest.TestCase):
         variant = classvalue_source(old)
         self.assertEqual(old.count("\n"), variant.count("\n"))
         self.assertIn("?: return lookup.entry(type)", variant)
-        self.assertIn("return InstalledClasses.get(source)", variant)
+        self.assertIn("return InstalledClasses.find(source)", variant)
         self.assertNotIn("private val local =", variant)
         self.assertNotIn("source.hashCode()", variant)
         for mutation in ('(128)', '?: return lookup.entry(type)', 'val slot = source.hashCode()', 'return entry'):
@@ -46,7 +46,7 @@ class ClassValueTest(unittest.TestCase):
         suffix = "\n\nClassCache$Values.get:\nClassCache$Values extends java.lang.ClassValue"
         with tempfile.TemporaryDirectory() as work:
             for local in (True, False):
-                middle = "InstalledClasses.get:\n"
+                middle = "InstalledClasses.find:\n"
                 if local:
                     middle = middle * 3 + "AtomicReferenceArray Class.hashCode:"
                 code = prefix + middle + suffix
@@ -54,7 +54,7 @@ class ClassValueTest(unittest.TestCase):
                     verify_strategy("app", Path(work), local=local)
                     with self.assertRaisesRegex(ValueError, "lookup strategy"):
                         verify_strategy("app", Path(work), local=not local)
-                for marker in ("IndexKt.indexedEntry:", "Lookup.entry:", "InstalledClasses.get:", "ClassCache$Values.get:"):
+                for marker in ("IndexKt.indexedEntry:", "Lookup.entry:", "InstalledClasses.find:", "ClassCache$Values.get:"):
                     with self.subTest(local=local, marker=marker), patch(
                             "benchmark_classvalue.subprocess.check_output", return_value=code.replace(marker, "")):
                         with self.assertRaisesRegex(ValueError, "lookup strategy"):
