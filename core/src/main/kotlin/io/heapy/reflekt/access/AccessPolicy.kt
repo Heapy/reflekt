@@ -8,6 +8,9 @@ import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.ClassReference
+import kotlin.jvm.internal.FunctionReference
+import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
@@ -52,7 +55,11 @@ internal interface AccessControlled {
 
     fun sameDeclaration(other: Any?): Boolean = when (other) {
         is AccessControlled -> identity == other.identity
-        is kotlin.jvm.internal.CallableReference -> identity == other
+        is CallableReference -> identity == other
+        // JVM references compare a custom KCallable to compute(), which may be a Full handle.
+        is KCallable<*> -> (identity as? CallableReference)?.compute()?.let {
+            it !is CallableReference && it == other
+        } == true
         else -> false
     }
 }
@@ -66,34 +73,50 @@ internal class CheckedFunction(
     override fun checkAccess() = grant(declaration)
 }
 
-private open class CheckedProperty(
-    protected val target: GeneratedFunction, setter: GeneratedFunction?,
-) : KProperty<Any?>, KCallable<Any?> by target, AccessControlled {
+// Full recognizes only its own implementations or JVM references in equals().
+internal open class CheckedProperty(
+    read: GeneratedFunction, setter: GeneratedFunction?,
+) : PropertyReference(), AccessControlled {
+    val reader = CheckedFunction(read, AccessGrant(inherited = null, modifiers = read.flags.bits))
+    val writer = if (setter == null) null else CheckedFunction(setter, reader.grant)
+    protected val target get() = reader.declaration
+    override val grant get() = reader.grant
     override val identity get() = target.reference
+    // User-provided properties can have no JVM declaration.
+    private val source get() = identity as? CallableReference
+    override fun getOwner() = source?.owner
+    override fun getSignature() = source?.signature
+    override fun getBoundReceiver(): Any? {
+        val reference = source ?: return NO_RECEIVER
+        return reference.boundReceiver
+    }
+    @OptIn(ExperimentalContextParameters::class)
+    override fun getBoundContextArguments() = source.boundContexts()
+    override fun computeReflected(): KCallable<*> = source?.compute() ?: this
+    override val name get() = target.name
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
-    override val grant = AccessGrant(inherited = null, modifiers = target.flags.bits)
-    val reader = CheckedFunction(target, grant)
-    val writer = if (setter == null) null else CheckedFunction(setter, grant)
     protected val checkedWriter get() = checkNotNull(writer).unitResult()
     override val isConst get() = target.flags.isConst
     override val isLateinit get() = target.flags.isLateinit
-    override fun call(vararg args: Any?) = reader.call(*args)
-    override fun callBy(args: Map<KParameter, Any?>) = reader.callBy(args)
+    override val isFinal get() = target.isFinal
+    override val isAbstract get() = target.isAbstract
+    override val isOpen get() = target.isOpen
+    override val isSuspend get() = target.isSuspend
+    override val visibility get() = target.visibility
+    override val returnType get() = target.returnType
+    override val annotations get() = target.annotations
+    override val parameters get() = target.parameters
+    override val typeParameters get() = target.typeParameters
+    override val container get() = target.container
+    @OptIn(ExperimentalCompanionExtensions::class)
+    override val companionExtensionClass get() = target.companionExtensionClass
+    override fun call(vararg args: Any?) = reader.dispatch(args, null)
+    override fun callBy(args: Map<Any?, Any?>) = reader.dispatchBy(args, parameters, null, true)
     override val getter: KProperty.Getter<Any?> get() = Getter(this, reader)
-}
-
-private class ContextVariable(read: GeneratedFunction, write: GeneratedFunction) :
-    CheckedProperty(read, write), KMutableProperty<Any?> {
-    override val setter: KMutableProperty.Setter<Any?> get() = Setter(this, checkedWriter)
-}
-
-private open class UnaryProperty(read: GeneratedFunction, write: GeneratedFunction?) :
-    CheckedProperty(read, write), KProperty1<Any?, Any?> {
-    override fun invoke(receiver: Any?) = get(receiver)
-    override fun get(receiver: Any?) = reader.call(receiver)
-    override val getter get() = readMember(this, reader)
-    override fun getDelegate(receiver: Any?) = target.readDelegate(receiver, grant)
+    protected fun readHandle() = readMember(this as KProperty1<*, *>, reader)
+    protected fun writeHandle() = writeMember(this as KMutableProperty1<*, *>, checkedWriter)
+    protected fun writeContext() = Setter(this as KMutableProperty<*>, checkedWriter)
 }
 
 internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant): Any? {
@@ -106,12 +129,6 @@ internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant):
     return read(arguments)
 }
 
-private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFunction) :
-    UnaryProperty(read, write), KMutableProperty1<Any?, Any?> {
-    override val setter get() = writeMember(this, checkedWriter)
-    override fun set(receiver: Any?, value: Any?) { checkedWriter.call(receiver, value) }
-}
-
 /** Metadata lookup never invokes a callable or changes a grant. */
 internal fun declarationOf(handle: KFunction<*>?): GeneratedFunction? = when (handle) {
     is GeneratedFunction -> handle
@@ -121,6 +138,11 @@ internal fun declarationOf(handle: KFunction<*>?): GeneratedFunction? = when (ha
 
 internal fun declarationReference(callable: KCallable<*>): KCallable<*> =
     (callable as? AccessControlled)?.identity ?: callable
+
+/** Captured contexts became part of JVM reference equality in Kotlin 2.5. */
+@OptIn(ExperimentalContextParameters::class)
+internal fun CallableReference?.boundContexts(): Array<out Any?>? =
+    if (KotlinVersion.CURRENT.isAtLeast(2, 5)) this?.getBoundContextArguments() else null
 
 /** Read the owner without calling KCallable.container, which was added to stdlib in Kotlin 2.5. */
 public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
@@ -141,22 +163,32 @@ internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean {
     return setter.visibility != KVisibility.PUBLIC
 }
 
+// The stdlib chooses one reflection backend per defining loader.
+private val fullReferences = Any::class !is ClassReference
+
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
     if (!requiresGrant(fn)) return reference
     val setter = setters[reference]
     return when {
-        reference is KFunction<*> -> CheckedFunction(fn, AccessGrant(fn.reference as? ProtectedEnumMethod, modifiers = 0))
-        fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else ContextVariable(fn, setter)
-        setter != null -> CheckedMutableProperty(fn, setter)
-        else -> UnaryProperty(fn, null)
+        reference is KFunction<*> -> {
+            val reader = CheckedFunction(fn, AccessGrant(fn.reference as? ProtectedEnumMethod, modifiers = 0))
+            if (fullReferences && reference is FunctionReference) FunctionHandle(reader, reference) else reader
+        }
+        fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else CheckedContextVariable(fn, setter)
+        setter != null -> CheckedUnaryVariable(fn, setter)
+        else -> CheckedUnaryProperty(fn, null)
     }
 }
 
 public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference.grant() != null
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =
-    if (setter) (reference as? CheckedProperty)?.writer else (reference as? CheckedProperty)?.reader
+    when (reference) {
+        is CheckedProperty -> if (setter) reference.writer else reference.reader
+        is FunctionHandle -> reference.reader
+        else -> null
+    }
 
 internal fun KCallable<*>.grant(): AccessGrant? = when (this) {
     is AccessControlled -> grant

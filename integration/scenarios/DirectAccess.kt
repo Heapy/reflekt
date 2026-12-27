@@ -1,5 +1,6 @@
 package cases
 
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 import kotlin.reflect.full.callSuspend
 import kotlin.reflect.full.callSuspendBy
@@ -41,6 +42,30 @@ open class DirectAccess : RestrictedDefaults() {
 
     suspend fun compare() {
         checkProtectedConstructor()
+        fun compareIdentity(direct: KCallable<*>, bound: KCallable<*>) {
+            val handle = DirectAccess::class.members.single { it.name == direct.name }
+            // An untransformed library can hand the same declaration back as a Full callable.
+            val reflected = (direct as CallableReference).compute()
+            println("case checked-identity " + direct.name + " " + listOf(
+                direct == handle, handle == direct, direct.hashCode() == handle.hashCode(),
+                hashMapOf(handle to 2)[direct], hashMapOf<KCallable<*>, Int>(direct to 1)[handle],
+                reflected == handle, handle == reflected, bound == handle, handle == bound,
+            ))
+            val alias = DirectAccess::class.members.single { it.name == direct.name }
+            val sample = DirectAccess()
+            handle.isAccessible = true
+            val granted = try {
+                listOf(handle.isAccessible, alias.isAccessible, direct.isAccessible,
+                    handle.callBy(mapOf(handle.parameters.single() to sample)),
+                    runCatching { alias.call(sample) }.exceptionOrNull()?.javaClass?.simpleName)
+            } finally {
+                handle.isAccessible = false
+            }
+            val revoked = runCatching { handle.call(sample) }.exceptionOrNull()?.javaClass?.simpleName
+            println("checked-grant ${direct.name} " + (granted + listOf(revoked, sample.calls)))
+        }
+        compareIdentity(DirectAccess::hidden, this::hidden)
+        compareIdentity(DirectAccess::secret, this::secret)
         aliases(DirectAccess::hidden, DirectAccess::hidden)
         aliases(this::hidden, this::hidden)
         aliases(DirectAccess::secret, DirectAccess::secret)

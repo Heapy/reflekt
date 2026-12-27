@@ -1,10 +1,12 @@
 package lite
 
+import kotlinx.reflect.lite.KCallable
 import kotlinx.reflect.lite.KMutableProperty1
 import kotlinx.reflect.lite.full.callSuspend
 import kotlinx.reflect.lite.full.isAccessible
 import kotlinx.reflect.lite.jvm.kotlinFunction
 import kotlinx.reflect.lite.jvm.kotlinProperty
+import kotlinx.reflect.lite.jvm.kotlin as asLite
 
 open class DirectAccess {
     var calls = 0
@@ -22,8 +24,24 @@ open class DirectAccess {
 suspend fun compareDirectAccess() {
     val type = DirectAccess::class.java
     val owner = DirectAccess()
+    fun compareIdentity(name: String, direct: KCallable<*>) {
+        val handle = type.asLite.members.single { it.name == name }
+        println("lite checked-identity $name " + listOf(
+            direct == handle, handle == direct, direct.hashCode() == handle.hashCode(),
+            hashMapOf(handle to 2)[direct], hashMapOf(direct to 1)[handle],
+        ))
+        if (System.getProperty("expectIndexed").toBoolean()) {
+            direct.isAccessible = true
+            try {
+                check(direct.isAccessible && !handle.isAccessible)
+            } finally {
+                direct.isAccessible = false
+            }
+        }
+    }
     for (name in listOf("hidden", "limited", "delayed", "later")) {
         val fn = checkNotNull(type.declaredMethods.single { it.name == name }.kotlinFunction)
+        compareIdentity(name, fn)
         val results = mutableListOf<Any?>()
         repeat(3) { step ->
             if (step > 0) fn.isAccessible = step == 1
@@ -39,6 +57,7 @@ suspend fun compareDirectAccess() {
     }
     for (name in listOf("secret", "custom", "guarded")) {
         val field = type.getDeclaredField(name).kotlinProperty as KMutableProperty1<*, *>
+        compareIdentity(name, field)
         val results = mutableListOf<Any?>()
         repeat(3) { step ->
             if (step > 0) field.isAccessible = step == 1

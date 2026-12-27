@@ -25,7 +25,7 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         if (value is GeneratedFunction) link(value)
         return value
     }
-    if (this !is CallableReference) return checkedAccessor(this, setter)
+    if (this !is CallableReference || this is AccessControlled) return checkedAccessor(this, setter)
     val source = when {
         this is DeclaredReference -> declaringClass
         // A plugin can reference its host, and the shared stdlib can carry a plugin's declaration.
@@ -46,14 +46,13 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
     return target
 }
 
-@OptIn(ExperimentalContextParameters::class)
 private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
     val details = declarations(ref) ?: return null
     val functions = if (setter) details.setters else details.functions
     if (receiver === CallableReference.NO_RECEIVER) functions[ref]?.let { fn ->
         return details.grantFor(fn, ref)?.let { CheckedFunction(fn, it) } ?: fn
     }
-    val contexts = if (KotlinVersion.CURRENT.isAtLeast(2, 5)) ref.getBoundContextArguments() else null
+    val contexts = ref.boundContexts()
     if (contexts == null && receiver === CallableReference.NO_RECEIVER) return null
     for ((key, fn) in functions) {
         if (key is CallableReference && key.matches(ref)) {

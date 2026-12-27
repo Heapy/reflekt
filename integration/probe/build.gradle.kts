@@ -5,6 +5,12 @@ plugins {
 }
 kotlin.sourceSets.main { kotlin.srcDir("../scenarios") }
 application { mainClass = "cases.ScenariosKt" }
+// Exercise the same transformed bytecode when another dependency supplies kotlin-reflect at runtime.
+tasks.register<JavaExec>("runWithFull") {
+    classpath(sourceSets.main.get().runtimeClasspath, configurations.compileClasspath)
+    mainClass.set(application.mainClass)
+    doFirst { check(classpath.files.any { it.name.startsWith("kotlin-reflect-") }) }
+}
 if (providers.gradleProperty("badFormat").isPresent) {
     kotlin.sourceSets.main { kotlin.include("Contracts.kt") }
     configurations.compileClasspath { exclude(group = "io.heapy.reflekt") }
