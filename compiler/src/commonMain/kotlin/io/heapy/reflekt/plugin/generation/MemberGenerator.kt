@@ -106,11 +106,12 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
             if (type.visibility != PUBLIC || type.isFromJava()) return null
             val ctor = type.primaryConstructor ?: return null
-            val instance = irCallConstructor(ctor.symbol, emptyList()).apply {
+            val call = irCallConstructor(ctor.symbol, emptyList()).apply {
                 ctor.parameters.forEachIndexed { index, parameter ->
                     arguments[index] = annotation.argumentMapping[parameter.name]?.deepCopyWithSymbols(parent)
                 }
             }
+            val instance = boundedPayload(plugin, parent, call)
             if (!type.mayBeMissing(parent)) instance else {
                 optional = true
                 optionalValue(this, parent, type, instance, element, share = annotation.argumentMapping.isEmpty())
@@ -118,7 +119,8 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         }
         return irCall(if (optional) symbols.listOfNotNull else listOf, plugin.irBuiltIns.listClass.typeWith(element)).apply {
             typeArguments[0] = element
-            arguments[0] = irVararg(if (optional) element.makeNullable() else element, instances)
+            val values = irVararg(if (optional) element.makeNullable() else element, instances)
+            arguments[0] = boundedPayload(plugin, parent, values)
         }
     }
 
@@ -139,7 +141,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
                 visibility = PRIVATE
             }.apply { this.parent = owner }
             method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
-                +irReturn(isolate(symbols, method, marker, value, fallback))
+                +irReturn(isolate(symbols, method, marker, value.patchDeclarationParents(method), fallback))
             }
             owner.declarations.add(method)
             return method

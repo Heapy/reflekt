@@ -6,11 +6,7 @@ import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
-import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.*
-import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
-import org.jetbrains.kotlin.ir.builders.declarations.buildFun
-import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
@@ -19,25 +15,6 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 private const val ROWS_PER_METHOD = 48
-// An annotation contributes both an instance and a type registration to a member row.
-private const val ANNOTATIONS_PER_METHOD = 1024
-
-private fun IrFunction.annotationCount(): Int = annotations.size + parameters.sumOf { it.annotations.size }
-
-private fun List<IrDeclaration>.batchEnd(start: Int): Int {
-    val end = minOf(start + ROWS_PER_METHOD, size)
-    var annotations = 0
-    for (index in start until end) {
-        val row = get(index)
-        annotations += when (row) {
-            is IrFunction -> row.annotationCount()
-            is IrProperty -> row.annotations.size + (row.getter?.annotationCount() ?: 0) + (row.setter?.annotationCount() ?: 0)
-            else -> row.annotations.size
-        }
-        if (index > start && annotations > ANNOTATIONS_PER_METHOD) return index
-    }
-    return end
-}
 
 private val storedOperations = ClassOperation.entries.filter { it.stored }
 
@@ -74,7 +51,7 @@ internal class MetadataGenerator(
         if (owner.kind != ClassKind.CLASS || owner.modality !in setOf(Modality.OPEN, Modality.FINAL) ||
             owner.isInner || owner.typeParameters.isNotEmpty()) return null
         return builder.lambda(plugin, parent, symbols.metadataBuilder.defaultType, builtins.unitType) { initializer, sink ->
-            emitConstructors(initializer, sink, owner, null)
+            emitConstructors(initializer, sink, owner, null, true)
         }
     }
 
@@ -93,10 +70,10 @@ internal class MetadataGenerator(
     }
 
     private fun IrBlockBodyBuilder.emitConstructors(
-        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?, allowInline: Boolean,
     ) {
         if (owner.primaryConstructor == null) markComplete(sink, COMPLETE_PRIMARY)
-        val complete = emitRows(initializer, sink, generic, "constructors", owner.constructors.toList()) { fn, input, tokens, ctor ->
+        val complete = emitRows(initializer, sink, generic, allowInline, "constructors", owner.constructors.toList()) { fn, input, tokens, ctor ->
             canGenerateInvoker(ctor) && emit(fn, input, ctor, generic = tokens)
         }
         if (complete) markComplete(sink, COMPLETE_CONSTRUCTORS)
@@ -108,13 +85,14 @@ internal class MetadataGenerator(
             val generic = tokens?.takeIf { it.declare() }
             emitClassFacts(initializer, sink, owner, generic)
             if ((tokens != null && generic == null) || !owner.supportsCallableIndex()) return@lambda
+            val allowInline = owner.canInlineTables(separateConstructors)
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
-                if (!separateConstructors) emitConstructors(initializer, sink, owner, generic)
+                if (!separateConstructors) emitConstructors(initializer, sink, owner, generic, allowInline)
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
                 markComplete(sink, COMPLETE_PRIMARY or COMPLETE_CONSTRUCTORS)
             }
             if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
-            emitMembers(initializer, sink, owner, generic)
+            emitMembers(initializer, sink, owner, generic, allowInline)
         }
 
     private fun IrBlockBodyBuilder.emitClassFacts(
@@ -134,9 +112,9 @@ internal class MetadataGenerator(
     }
 
     private fun IrBlockBodyBuilder.emitMembers(
-        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?, allowInline: Boolean,
     ) {
-        val functionsComplete = emitRows(initializer, sink, generic, "methods",
+        val functionsComplete = emitRows(initializer, sink, generic, allowInline, "methods",
             owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
             when {
                 !fn.isInstanceMethod() -> true
@@ -144,7 +122,7 @@ internal class MetadataGenerator(
                 else -> emit(enclosing, input, fn, generic = tokens)
             }
         }
-        val propertiesComplete = emitRows(initializer, sink, generic, "properties",
+        val propertiesComplete = emitRows(initializer, sink, generic, allowInline, "properties",
             owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
             emitProperty(enclosing, input, tokens, property)
         }
@@ -163,35 +141,17 @@ internal class MetadataGenerator(
         return if (setter == null) read else emit(enclosing, sink, setter, property, generic) && read
     }
 
-    /** Split registration methods at row or annotation limits to stay below the JVM code size limit. */
+    /** Keep each method within both the row count and payload limits. */
     private fun <T : IrDeclaration> IrBlockBodyBuilder.emitRows(
-        initializer: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, name: String, rows: List<T>,
+        initializer: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?,
+        allowInline: Boolean, name: String, rows: List<T>,
         emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, GenericTokens?, T) -> Boolean,
     ): Boolean {
         var complete = true
-        var start = 0
-        var index = 0
-        while (start < rows.size) {
-            val end = rows.batchEnd(start)
-            if (start == 0 && end == rows.size) {
-                for (row in rows) if (!emit(initializer, sink, generic, row)) complete = false
-                return complete
-            }
-            val part = plugin.irFactory.buildFun {
-                this.name = Name.identifier("$name$index")
-                returnType = builtins.unitType
-                visibility = DescriptorVisibilities.LOCAL
-                origin = IrDeclarationOrigin.LOCAL_FUNCTION
-            }.apply { parent = initializer }
-            val input = part.addValueParameter("input", sink.type)
-            part.body = DeclarationIrBuilder(plugin, part.symbol).irBlockBody {
-                val tokens = generic?.inScope(this, input)
-                for (i in start until end) if (!emit(part, input, tokens, rows[i])) complete = false
-            }
-            +part
-            +irCall(part).apply { arguments[0] = irGet(sink) }
-            start = end
-            index++
+        registrationBatches(plugin, initializer, sink, name, rows.size, allowInline, { rows.batchEnd(it, ROWS_PER_METHOD) }) {
+                part, input, start, end ->
+            val tokens = if (part === initializer) generic else generic?.inScope(this, input)
+            for (i in start until end) if (!emit(part, input, tokens, rows[i])) complete = false
         }
         return complete
     }

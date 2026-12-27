@@ -57,22 +57,33 @@ internal class CallableMetadataGenerator(
             is DefaultArguments.KotlinDispatch -> defaults.declaration
             is DefaultArguments.Inherited -> defaults.declaration
         }
-        for ((index, p) in target.parameters.withIndex()) {
-            val actual = direct.differentErasure(target, index)
-            val omitted = owner.differentErasure(target, index)
-            val any = actual?.symbol == builtins.anyClass && omitted == actual
-            val erased = !any && (actual != null || omitted != null)
-            val method = parameterMethod(erased, plain)
-            val annotations = if (erased || !plain) members.annotations(this, parent, p) else null
-            +irCall(method).apply {
-                arguments[0] = irGet(sink)
-                arguments[1] = parameterName(p)
-                arguments[2] = irInt(p.modifierBits() or if (any) PARAMETER_ANY_ERASURE else 0)
-                if (erased || !plain) arguments[3] = annotations ?: irNull()
-                if (erased) {
-                    arguments[4] = actual?.let { ownerToken(it) } ?: irNull()
-                    arguments[5] = omitted?.let { ownerToken(it) } ?: irNull()
-                }
+        val parameters = target.parameters
+        registrationBatches(plugin, parent, sink, "parameters", parameters.size, endOf = { parameters.batchEnd(it) }) {
+                part, input, start, end ->
+            for (index in start until end) {
+                val actual = direct.differentErasure(target, index)
+                val omitted = owner.differentErasure(target, index)
+                emitParameter(part, input, parameters[index], plain, actual, omitted)
+            }
+        }
+    }
+
+    private fun IrBlockBodyBuilder.emitParameter(
+        parent: IrSimpleFunction, sink: IrValueParameter, p: IrValueParameter, plain: Boolean,
+        actual: IrClass?, omitted: IrClass?,
+    ) {
+        val any = actual?.symbol == builtins.anyClass && omitted == actual
+        val erased = !any && (actual != null || omitted != null)
+        val method = parameterMethod(erased, plain)
+        val annotations = if (erased || !plain) members.annotations(this, parent, p) else null
+        +irCall(method).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = parameterName(p)
+            arguments[2] = irInt(p.modifierBits() or if (any) PARAMETER_ANY_ERASURE else 0)
+            if (erased || !plain) arguments[3] = annotations ?: irNull()
+            if (erased) {
+                arguments[4] = actual?.let { ownerToken(it) } ?: irNull()
+                arguments[5] = omitted?.let { ownerToken(it) } ?: irNull()
             }
         }
     }
@@ -148,7 +159,10 @@ internal class CallableMetadataGenerator(
             irTemporary(requireNotNull(reference)) else null
         val tokens = if (function == null) generic else GenericTokens(symbols, this, sink, target.parentClassOrNull, target as IrSimpleFunction)
         val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
-            else tokens.token(functionType) ?: return false
+        else {
+            val value = tokens.token(functionType) ?: return false
+            if (target.signatureSize() > REGISTRATION_LIMIT) boundedPayload(plugin, parent, value) else value
+        }
         if (function != null && tokens?.declare(function) != true) return false
         register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults)
         emitGetterAnnotations(parent, sink, target, property)
@@ -201,15 +215,19 @@ internal class CallableMetadataGenerator(
     private fun IrBlockBodyBuilder.emitAnnotationTypes(
         parent: IrSimpleFunction, sink: IrValueParameter, source: IrAnnotationContainer,
     ) {
-        for (annotation in source.annotations) {
-            val type = annotation.classSymbol.owner
-            if (!type.isRuntimeAnnotation()) continue
-            +irCall(symbols.metadataMethod("annotationType")).apply {
-                arguments[0] = irGet(sink)
-                val token = ownerToken(type)
-                arguments[1] = if (type.mayBeMissing(parent))
-                    members.optionalValue(this@emitAnnotationTypes, parent, type, token, token.type) else token
-                arguments[2] = irString(type.annotationNames())
+        val annotations = source.annotations
+        registrationBatches(plugin, parent, sink, "markers", annotations.size,
+            endOf = { minOf(it + REGISTRATION_LIMIT, annotations.size) }) { part, input, start, end ->
+            for (index in start until end) {
+                val type = annotations[index].classSymbol.owner
+                if (!type.isRuntimeAnnotation()) continue
+                +irCall(symbols.metadataMethod("annotationType")).apply {
+                    arguments[0] = irGet(input)
+                    val token = ownerToken(type)
+                    arguments[1] = if (type.mayBeMissing(part))
+                        members.optionalValue(this@registrationBatches, part, type, token, token.type) else token
+                    arguments[2] = irString(type.annotationNames())
+                }
             }
         }
     }

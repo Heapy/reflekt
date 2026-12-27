@@ -131,7 +131,9 @@ annotation class Enabled
 @Enabled annotation class First
 annotation class Second
 KOTLIN
-build :app:installDist
+python3 integration/metadata_width.py "$folder"
+build :app:installDist :width:run
+grep -Fx "Large metadata OK" "$folder/abi.log"
 installed="$folder/app/build/install/app"
 cp "$installed/lib/lib.jar" "$folder/before.jar"
 # The frozen class file keeps the old alias expansion. A changed parent can add another projection.
