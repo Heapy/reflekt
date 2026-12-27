@@ -27,18 +27,18 @@ def build(project, kotlin, portable, catalog_wrapper):
     pages = links(site, project / "links.json")
     require(examples(project, site) == examples(project, site / VERSION) == examples(project),
             "Generated pages differ from the tested code")
-    artifacts = inspect(repo, portable)
+    artifacts, compilers = inspect(repo, portable, kotlin=kotlin)
     compiler_guides(artifacts, site)
     print(f"{project.name}: {pages} local references and {len(artifacts)} publication files", flush=True)
-    return artifacts
+    return artifacts, compilers
 
 
-def check_service_removal(work, repo, portable, publications):
+def check_service_removal(work, repo, portable, kotlin, publications):
     # Re-publishing the normal runtime fixture drops the release-only Javadoc classifier.
     legacy = checkout(work / "legacy")
     shutil.copytree(repo, legacy / "build/repo")
     resource_history(legacy, work)
-    require(inspect(repo, portable) == publications, "SPI probe changed the clean publication")
+    require(inspect(repo, portable, kotlin=kotlin) == publications, "SPI probe changed the clean publication")
 
 
 def check_native_diagnostic(project):
@@ -66,14 +66,19 @@ def main():
     catalog_wrapper = wrapper(work / "catalog-wrapper", PORTABLE_2421) if native_probe else None
     catalog_version = PORTABLE_2421 if native_probe else CURRENT
     toolchain = {"jdk": version.splitlines(), "gradle": (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text(),
-                 "kotlin": args.kotlin, "portable": args.portable}
+                 "requested_kotlin": args.kotlin, "portable": args.portable}
     if args.portable:
         toolchain.update(catalog_gradle=catalog_version, catalog_checksum=CHECKSUMS[catalog_version])
-    (work / "toolchain.json").write_text(json.dumps(toolchain, indent=2) + "\n")
+    evidence = work / "toolchain.json"
+    evidence.write_text(json.dumps(toolchain, indent=2) + "\n")
     first = work / "original"
-    left = build(first, args.kotlin, args.portable, catalog_wrapper)
-    right = build(work / "independent-checkout", args.kotlin, args.portable, catalog_wrapper)
+    left, compilers = build(first, args.kotlin, args.portable, catalog_wrapper)
+    right, independent = build(work / "independent-checkout", args.kotlin, args.portable, catalog_wrapper)
     compare(left, right, work / "payloads.json")
+    require(compilers == independent, "KLIB compiler versions differ between checkouts")
+    if args.portable:
+        toolchain["klib_compilers"] = compilers
+        evidence.write_text(json.dumps(toolchain, indent=2) + "\n")
     if native_probe:
         check_native_diagnostic(first)
     repo = first / "build/repo"
@@ -83,7 +88,7 @@ def main():
         portable_consumer(work, repo, args.kotlin)
     current, old_repo = previous(work)
     migrate(work, args.kotlin, current, old_repo, repo)
-    check_service_removal(work, repo, args.portable, left)
+    check_service_removal(work, repo, args.portable, args.kotlin, (left, compilers))
     print(f"Verified {count} JVM samples and the upgrade from format {current - 1} to {current}")
 
 

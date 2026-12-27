@@ -1,5 +1,7 @@
 """Keep the coverage claim independent of the planner and reject overbroad skips."""
+from contextlib import redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import itertools
 import json
 import os
@@ -16,11 +18,89 @@ from zipfile import ZipFile
 from gradle_distribution import CHECKSUMS, wrapper
 
 from . import consumer
-from .preview import targets
+from .preview import PreviewUnavailable, targets
 from .android import IMAGES, TOOLS, revision
 
 from .consumer import ROOT
 from .matrix import CURRENT, EAP, GRADLE, KOTLIN, MINIMUM, plan
+
+
+class PreviewTest(unittest.TestCase):
+    def setUp(self):
+        self.main = runpy.run_path(ROOT / "integration/compatibility.py")["main"]
+        self.repo = Path("preview-repository")
+        self.called = []
+        self.out = StringIO()
+
+    def probe(self, *failures, publish_error=None, local=False):
+        def publish():
+            if publish_error is not None:
+                raise publish_error
+            return self.repo
+
+        def exercise(version, jdk, gradle, pinned, repo):
+            self.called.append((version, pinned, repo))
+            if version in failures:
+                raise AssertionError("consumer failed")
+
+        args = ["local", "--kotlin", EAP, "--jdk", "17"] if local else ["run", str(len(plan()["stable"]))]
+        with patch.dict(self.main.__globals__, publish=publish, exercise=exercise), \
+                patch.object(sys, "argv", ["compatibility.py", *args]), redirect_stdout(self.out):
+            self.main()
+
+    def check_all(self):
+        [row] = plan()["eap"]
+        self.assertCountEqual([(version, dict(row, kotlin=version), self.repo) for version in (*KOTLIN, EAP)],
+                              self.called)
+
+    def test_preview_consumer_warning_does_not_skip_stable_consumers(self):
+        self.probe(EAP)
+        self.check_all()
+        self.assertIn(f"::warning::Kotlin {EAP} consumer", self.out.getvalue())
+
+    def test_failed_publication_explains_why_consumers_were_skipped(self):
+        self.probe(publish_error=PreviewUnavailable("publication failed"))
+        self.assertEqual(self.called, [])
+        self.assertIn(f"::warning::Kotlin {EAP} publication", self.out.getvalue())
+        self.assertIn("consumers skipped", self.out.getvalue())
+
+    def test_preview_without_a_stable_devkit_target_remains_blocking(self):
+        with tempfile.TemporaryDirectory() as work:
+            jar = Path(work) / "missing-stable.jar"
+            for stable in KOTLIN:
+                with ZipFile(jar, "w") as archive:
+                    archive.writestr("META-INF/kotlin/plugin/io.heapy.reflekt/versions.txt", f"{stable}\n{EAP}")
+                with self.assertRaisesRegex(AssertionError, "DevKit targets") as issue:
+                    targets(jar)
+                with self.assertRaisesRegex(AssertionError, "DevKit targets"):
+                    self.probe(publish_error=issue.exception)
+        self.assertNotIn("::warning::", self.out.getvalue())
+
+    def test_stable_failure_on_preview_is_blocking_and_names_the_consumer(self):
+        for version in KOTLIN:
+            with self.subTest(version=version):
+                self.called.clear()
+                with self.assertRaises(AssertionError) as failure:
+                    self.probe(version)
+                self.assertIn(version, str(failure.exception))
+                self.check_all()
+                self.assertNotIn("::warning::", self.out.getvalue())
+        workflow = (ROOT / ".github/workflows/compatibility.yml").read_text()
+        jvm = workflow.split("\n  jvm:\n")[1].split("\n  android:\n")[0]
+        self.assertIn("python integration/compatibility.py run", jvm)
+        self.assertNotIn("continue-on-error:", jvm)
+
+    def test_eap_warning_cannot_hide_simultaneous_stable_failures(self):
+        with self.assertRaises(AssertionError) as failure:
+            self.probe(*KOTLIN, EAP)
+        for version in KOTLIN:
+            self.assertIn(version, str(failure.exception))
+        self.check_all()
+        self.assertIn(f"::warning::Kotlin {EAP} consumer", self.out.getvalue())
+
+    def test_local_preview_remains_strict(self):
+        with self.assertRaises(AssertionError):
+            self.probe(EAP, local=True)
 
 
 class CoverageTest(unittest.TestCase):

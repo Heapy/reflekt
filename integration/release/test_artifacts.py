@@ -6,7 +6,7 @@ import unittest
 from zipfile import ZipFile
 
 from . import GROUP, KOTLIN, LIBRARIES, VERSION
-from .artifacts import COMPILER, PLUGIN, archive, compare, compiler_guides
+from .artifacts import COMPILER, PLUGIN, PORTABLE, archive, compare, compiler_guides
 from .site import links
 
 
@@ -36,6 +36,29 @@ class ReleaseTest(unittest.TestCase):
         for implementation in ("Missing", "PortablePlugin"):
             with self.assertRaisesRegex(AssertionError, "Broken plugin descriptor"):
                 archive(PLUGIN, self.plugin("broken", implementation), False)
+
+    def test_klib_requires_one_exact_compiler_version(self):
+        files = {".klib": self.root / "catalog.klib", "-sources.jar": self.root / "sources.jar"}
+        with ZipFile(files["-sources.jar"], "w") as jar:
+            jar.writestr("commonMain/Catalog.kt", "class Catalog")
+
+        def verify(manifest, kotlin):
+            with ZipFile(files[".klib"], "w") as lib:
+                lib.writestr("default/manifest", f"abi_version=1.8.0\n{manifest}\n")
+                lib.writestr("default/ir/strings.knt", b"src/commonMain/kotlin/Catalog.kt")
+            return archive(PORTABLE + "-js", files, False, kotlin=kotlin)
+
+        for kotlin in KOTLIN:
+            other = next(version for version in KOTLIN if version != kotlin)
+            entry = f"compiler_version={kotlin}"
+            self.assertEqual(kotlin, verify(entry, kotlin))
+            for value in ("", "other_" + entry, entry + "-RC", f"compiler_version={other}",
+                          entry + "\n" + entry, entry + "\ncompiler_version=" + other,
+                          entry + "\n compiler_version = " + other, entry + "\ncompiler_version:" + other):
+                with self.subTest(entry=value), self.assertRaisesRegex(AssertionError, "compiler_version"):
+                    verify(value, kotlin)
+        with self.assertRaisesRegex(AssertionError, "Missing KLIB"):
+            archive(PORTABLE + "-linuxx64", {"-sources.jar": files["-sources.jar"]}, False, kotlin=KOTLIN[0])
 
     def test_api_publication_needs_the_documentation_classifier(self):
         with self.assertRaisesRegex(AssertionError, "missing Javadoc"):

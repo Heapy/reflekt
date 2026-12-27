@@ -10,7 +10,7 @@ import time
 
 from compatibility.consumer import ROOT, exercise, require
 from compatibility.matrix import CURRENT, EAP, GRADLE, KOTLIN, plan
-from compatibility.preview import publish
+from compatibility.preview import PreviewUnavailable, publish
 
 
 def download(url, target):
@@ -60,14 +60,31 @@ def archive(case):
         print(f"archive={target}", file=out)
 
 
-def run(kotlin, jdk, gradle, pinned=None):
+def run(kotlin, jdk, gradle, pinned=None, *, advisory_preview=False):
     if kotlin != EAP:
         exercise(kotlin, jdk, gradle, pinned)
         return
-    repo = publish()
-    for version in (EAP, *KOTLIN):
+    try:
+        repo = publish()
+    except PreviewUnavailable as error:
+        if not advisory_preview:
+            raise
+        print(f"::warning::Kotlin {EAP} publication failed, preview consumers skipped")
+        print(error)
+        return
+    failures = []
+    for version in (*KOTLIN, EAP):
         host = dict(pinned, kotlin=version) if pinned else None
-        exercise(version, jdk, gradle, host, repo)
+        try:
+            exercise(version, jdk, gradle, host, repo)
+        except AssertionError as error:
+            if version == EAP and advisory_preview:
+                print(f"::warning::Kotlin {EAP} consumer failed on the preview publication")
+                print(error)
+            else:
+                failures.append(f"Kotlin {version} consumer failed on the preview publication\n{error}")
+    if failures:
+        raise AssertionError("\n".join(failures))
 
 
 def main():
@@ -99,7 +116,7 @@ def main():
     if args.action == "archive":
         archive(row)
     else:
-        run(row["kotlin"], row["jdk"], row["gradle"], row)
+        run(row["kotlin"], row["jdk"], row["gradle"], row, advisory_preview=True)
 
 
 if __name__ == "__main__":

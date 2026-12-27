@@ -16,7 +16,8 @@ jobs:
       - id: plan
         run: |
           python3 -m unittest discover -s integration -p 'test_compatibility.py'
-          echo "rows=$(python3 integration/compatibility.py plan)" >> "$GITHUB_OUTPUT"
+          rows=$(python3 integration/compatibility.py plan)
+          echo "rows=$rows" >> "$GITHUB_OUTPUT"
       - id: jdk
         run: python3 integration/compatibility.py archive 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
@@ -44,7 +45,6 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     name: ${{ matrix.vm }} ${{ matrix.jdk }} · ${{ matrix.runner }} · Gradle ${{ matrix.gradle }} · Kotlin ${{ matrix.kotlin }}
-    continue-on-error: ${{ matrix.eap }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -69,8 +69,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - shell: bash
         run: python integration/compatibility.py run ${{ matrix.index }}
-      - if: failure() && matrix.eap
-        run: echo "::warning::Kotlin ${{ matrix.kotlin }} failed the early-access consumer probe"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
