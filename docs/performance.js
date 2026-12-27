@@ -96,7 +96,13 @@ function warmView(data) {
   })
   $('chart').replaceChildren(...bars)
   $('ratios').replaceChildren()
-  if (time && key !== 'direct') {
+  const controls = warm.full.direct ? engines.map(([id]) => warm[id].direct.ns) : []
+  const low = Math.min(...controls)
+  const high = Math.max(...controls)
+  if (time && controls.length && (low <= 0 || high > 1.25 * low)) {
+    $('ratios').textContent = 'The same direct calls took ' + format(low) + ' to ' + format(high) +
+      ' ns across engines. This run is too variable for speed ratios.'
+  } else if (time && key !== 'direct') {
     for (const [numerator, denominator, label] of [
       ['full', 'reflekt', 'Full / Reflekt'], ['lite', 'reflekt', 'Lite / Reflekt'],
       ['lite', 'reflektLite', 'Lite / (Reflekt + Lite)'],

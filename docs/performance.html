@@ -40,7 +40,7 @@
 </div>
 <p id="operation-note"></p>
 <div id="matrix"></div>
-<p class="note">Time is the JMH mean. The 95% Student’s t intervals use three independent JVM fork means. With just three forks the intervals are imprecise. Ratios divide the means. Overlap signals that the comparison needs more samples. Allocation comes from the JMH GC profiler. Very small numbers can reflect JIT inlining and escape analysis.</p>
+<p class="note">Time is the JMH mean. The 95% Student’s t intervals use three independent JVM fork means. With just three forks the intervals are imprecise. Ratios divide the means. Overlap signals that the comparison needs more samples. With 32 handlers, the page withholds ratios when the largest direct-call mean exceeds the smallest by more than 25%. All individual measurements remain visible. Allocation comes from the JMH GC profiler. Very small numbers can reflect JIT inlining and escape analysis.</p>
 <details>
 <summary>What is on each classpath?</summary>
 <dl>
