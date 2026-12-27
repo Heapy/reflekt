@@ -7,7 +7,8 @@ import io.heapy.reflekt.invocation.intArgument
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.invocation.omittedArgument
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.resolution.invoker
+import io.heapy.reflekt.resolution.indexedCallable
+import io.heapy.reflekt.invocation.IndexedInvoker
 import io.heapy.reflekt.resolution.setIndexedAccessible
 import java.lang.reflect.InvocationTargetException
 import kotlin.reflect.KParameter
@@ -183,7 +184,7 @@ class InvocationFailureTest {
         val target = Target(IllegalStateException())
         val restricted = metadata.expose(Target::fail)
         setIndexedAccessible(restricted, true)
-        val invoker = assertNotNull(restricted.invoker(inherited = false))
+        val invoker = assertIs<IndexedInvoker>(indexedCallable(restricted))
         setIndexedAccessible(restricted, false)
         val args = mapOf(restricted.parameters.first() to target)
         assertFailsWith<IllegalAccessException> { invoker.dispatch(arrayOf(target, 1)) }
@@ -196,10 +197,10 @@ class InvocationFailureTest {
         assertEquals(1, target.calls)
     }
 
-    @Test fun virtualMachineAndLinkageErrorsAreNeverTranslated() {
+    @Test fun evenAnErrorFromTheTargetKeepsItsIdentityAsTheCause() {
         for (error in listOf(LinkageError(), object : VirtualMachineError() {})) {
             val target = Target(error)
-            assertSame(error, assertFailsWith<Error> { declaration.call(target, 1) })
+            assertSame(error, assertFailsWith<InvocationTargetException> { declaration.call(target, 1) }.cause)
             assertEquals(1, target.calls)
         }
     }

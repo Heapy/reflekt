@@ -80,6 +80,12 @@ The prerequisite was larger. Format 22 stores a context slot separately from the
 
 Run [compare.sh](../integration/compare.sh), [lite.sh](../integration/lite.sh) and [modes.sh](../integration/modes.sh) with each supported compiler. They cover captured and inherited parameters, missing arguments, annotations, default dispatch, suspend methods, accessors, one receiver evaluation, emitted helpers and the diagnostic on an unknown receiver. [ContextHierarchy](../integration/scenarios/ContextHierarchy.kt) also records the exact Full default-method failures and verifies Reflekt's result and side effects separately.
 
+## Invocation boundaries
+
+Core binds positional and named arguments, including the raw continuation slot. The adapters reuse the same [invoker](../core/src/main/kotlin/io/heapy/reflekt/invocation/IndexedInvoker.kt). A call to a suspended function can throw before suspension or deliver a failure through its continuation. Only the synchronous target boundary wraps a failure in `InvocationTargetException`.
+
+A JVM constructor initializes its owner before evaluating defaults. [Generated arguments](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/InvokerGenerator.kt) preserve this order even when a default catches an exception or captures a previous value. Only after an `Error` on this path does core check the initialization state using the same class and its defining loader. A failed initialization escapes unchanged. Inspecting the exception stack or cause could invoke user code. The [differential tests](../integration/scenarios/TargetFailures.kt) cover both cases and repeated calls.
+
 ## Compiler pipeline
 
 `FileAnalyzer` snapshots declarations before the first IR change. `ReflectionRecognizer` matches declaration signatures, including inherited callable members. `ReflectionResolver` selects the safe path. A specialization can replace that decision together with its emitted expression. `CoverageReport` consumes the resulting decision. `CompilerSymbols` owns the symbol cache for one invocation. Both supported K2 versions use the same source through Compiler Plugin DevKit.

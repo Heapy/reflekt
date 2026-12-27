@@ -4,7 +4,7 @@ import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.Reflekt
 import io.heapy.reflekt.index.ReflektIndex
-import io.heapy.reflekt.runtime.callInherited
+import io.heapy.reflekt.resolution.callInherited
 import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.index.lookup

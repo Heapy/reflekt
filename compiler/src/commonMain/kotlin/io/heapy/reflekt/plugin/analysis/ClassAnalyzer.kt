@@ -5,6 +5,7 @@ import java.lang.annotation.RetentionPolicy
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
 import org.jetbrains.kotlin.ir.declarations.IrFile
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
@@ -16,7 +17,14 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.*
 
 internal fun IrClass.modifierBits(): Int {
-    var flags = when (modality) {
+    // IR describes the implementation. Kotlin metadata declares enums and annotations final,
+    // even if individual entries have bodies or implement abstract members.
+    val effective = when {
+        origin == IrDeclarationOrigin.IR_EXTERNAL_JAVA_DECLARATION_STUB -> modality
+        kind == ClassKind.ENUM_CLASS || kind == ClassKind.ANNOTATION_CLASS -> Modality.FINAL
+        else -> modality
+    }
+    var flags = when (effective) {
         Modality.ABSTRACT -> CLASS_ABSTRACT
         Modality.SEALED -> CLASS_SEALED
         Modality.FINAL -> CLASS_FINAL

@@ -99,6 +99,11 @@ suspend fun accessibility() {
 }
 
 suspend fun main() {
+    compareTargetErrors()
+    compareInitialization()
+    compareInitializationEdges()
+    compareDelegate()
+    modality()
     typeContracts()
     compareSuspendAccessors()
     compareMutableTypes()

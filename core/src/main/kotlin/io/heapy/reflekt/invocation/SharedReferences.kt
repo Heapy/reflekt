@@ -68,9 +68,19 @@ internal inline fun invokeAny(receiver: Any?, call: (Any) -> Any?): Any? {
 }
 
 /** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
-public fun invocationFailure(failure: Throwable): Throwable =
-    if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) failure
-    else InvocationTargetException(failure)
+public fun invocationFailure(failure: Throwable, constructor: KClass<*>? = null): Throwable {
+    if (constructor != null && failure is Error && failedInitialization(constructor.java)) return failure
+    return InvocationTargetException(failure)
+}
+
+// Generated constructor calls evaluate defaults after new. If <clinit> failed, the JVM has
+// already marked this owner erroneous. Checking the same ClassLoader never retries initialization.
+private fun failedInitialization(owner: Class<*>): Boolean = try {
+    Class.forName(owner.name, true, owner.classLoader)
+    false
+} catch (_: NoClassDefFoundError) {
+    true
+}
 
 internal fun KCallable<*>.sharedBody(): (Arguments) -> Any? = when (this) {
     is FunctionZero -> { _ -> invoke() }

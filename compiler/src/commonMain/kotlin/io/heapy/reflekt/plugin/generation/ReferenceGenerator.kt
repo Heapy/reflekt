@@ -11,6 +11,7 @@ import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
@@ -117,7 +118,13 @@ internal fun IrBuilderWithScope.invocationBoundary(
 ): IrExpression {
     val error = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
         Name.identifier("failure"), failure.owner.parameters.first().type)
-    val mapped = irCall(failure).apply { arguments[0] = irGet(error) }
+    val constructed = (call as? IrConstructorCall)?.symbol?.owner?.parentAsClass?.symbol
+    val mapped = irCall(failure).apply {
+        arguments[0] = irGet(error)
+        arguments[1] = if (constructed == null) irNull() else IrClassReferenceImpl(
+            startOffset, endOffset, context.irBuiltIns.kClassClass.starProjectedType, constructed, constructed.starProjectedType,
+        )
+    }
     val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, mapped)
     return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }

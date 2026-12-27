@@ -148,7 +148,7 @@ class LitePublicationTest {
         }
         val unavailable = LinkageError()
         val item = Item { throw unavailable }
-        assertSame(unavailable, assertFailsWith<LinkageError> { handle(item) })
+        assertSame(unavailable, assertFailsWith<InvocationTargetException> { handle(item) }.cause)
         assertEquals(1, item.calls)
     }
 

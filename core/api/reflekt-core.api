@@ -97,19 +97,17 @@ public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kot
 	public static synthetic fun dispatch$default (Lio/heapy/reflekt/invocation/IndexedInvoker;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun dispatchBy (Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;Z)Ljava/lang/Object;
 	public static synthetic fun dispatchBy$default (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;ZILjava/lang/Object;)Ljava/lang/Object;
+	public fun invokeSuspending ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun invokeSuspendingBy (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/heapy/reflekt/invocation/SharedReferencesKt {
-	public static final fun invocationFailure (Ljava/lang/Throwable;)Ljava/lang/Throwable;
+	public static final fun invocationFailure (Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;
+	public static synthetic fun invocationFailure$default (Ljava/lang/Throwable;Lkotlin/reflect/KClass;ILjava/lang/Object;)Ljava/lang/Throwable;
 	public static final fun sharedFunction (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/Function;)Lkotlin/reflect/KFunction;
 	public static final fun sharedProperty (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KProperty1;
 	public static final fun sharedReadFailure (Lkotlin/reflect/KCallable;Ljava/lang/Object;Ljava/lang/Throwable;)Ljava/lang/Throwable;
 	public static final fun sharedReader (Lkotlin/reflect/KCallable;)Lkotlin/jvm/functions/Function1;
-}
-
-public final class io/heapy/reflekt/invocation/SuspendInvokerKt {
-	public static final fun invokeSuspending (Lio/heapy/reflekt/invocation/IndexedInvoker;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun invokeSuspendingBy (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/heapy/reflekt/metadata/ClassMetadata {
@@ -267,10 +265,10 @@ public final class io/heapy/reflekt/resolution/AccessKt {
 }
 
 public final class io/heapy/reflekt/resolution/CallableResolverKt {
+	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun callableFallback (Lkotlin/reflect/KCallable;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun indexedCallable (Lkotlin/reflect/KCallable;)Lkotlin/reflect/KCallable;
 	public static final fun indexedFunction (Lkotlin/reflect/KFunction;)Lkotlin/reflect/KFunction;
-	public static final fun invoker (Lkotlin/reflect/KCallable;Z)Lio/heapy/reflekt/invocation/IndexedInvoker;
 }
 
 public final class io/heapy/reflekt/resolution/ClassResolverKt {

@@ -5,8 +5,10 @@ import io.heapy.reflekt.plugin.analysis.DefaultArguments
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
@@ -14,6 +16,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
+import org.jetbrains.kotlin.name.Name
 
 internal class InvokerGenerator(
     private val plugin: IrPluginContext,
@@ -99,6 +102,7 @@ internal class InvokerGenerator(
 
     private fun IrBlockBodyBuilder.localCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {
         val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
+        val call = adapterCall(projected(target))
         for ((i, p) in target.parameters.withIndex()) {
             fun read(fn: IrSimpleFunctionSymbol, type: IrType) = irCall(fn, type).apply {
                 arguments[0] = irGet(args)
@@ -108,8 +112,17 @@ internal class InvokerGenerator(
             val input = read(value.symbol, builtins.anyNType)
             val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
+            var maySpill = false
             val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
                 object : IrElementTransformerVoid() {
+                    override fun visitTry(aTry: IrTry): IrExpression {
+                        maySpill = true
+                        return super.visitTry(aTry)
+                    }
+                    override fun visitCall(expression: IrCall): IrExpression {
+                        if (expression.symbol.owner.isInline) maySpill = true
+                        return super.visitCall(expression)
+                    }
                     override fun visitGetValue(expression: IrGetValue): IrExpression =
                         locals[expression.symbol.owner]?.let { irGet(it) }
                             ?: receivers.remap(this@localCall, target, locals, expression)
@@ -120,13 +133,46 @@ internal class InvokerGenerator(
                     override fun remapTypeOrNull(type: IrType) = type.eraseTypeParameters()
                 })
             }
-            val argument = if (default == null) supplied
-                else irIfThenElse(erased, read(omitted, builtins.booleanType), default, supplied)
-            locals[p] = irTemporary(argument)
+            // The JVM backend hoists try/catch expressions out of a constructor call, ahead of new.
+            val fallback = if (target is IrConstructor && maySpill && default != null)
+                isolateDefault(wrapper, i, erased, default) else default
+            val argument = if (fallback == null) supplied
+                else irIfThenElse(erased, read(omitted, builtins.booleanType), fallback, supplied)
+            if (target is IrConstructor) {
+                // A JVM new initializes the owner before evaluating defaults. Keep each slot available
+                // to later defaults, but initialize it inside the corresponding constructor argument.
+                val slot = scope.createTemporaryVariableDeclaration(
+                    argument.type, "argument", startOffset = startOffset, endOffset = endOffset,
+                )
+                +slot
+                locals[p] = slot
+                call.arguments[i] = irBlock {
+                    +irSet(slot, argument)
+                    +irGet(slot)
+                }
+            } else {
+                val slot = irTemporary(argument)
+                locals[p] = slot
+                call.arguments[i] = irGet(slot)
+            }
         }
-        +irReturn(adapterCall(projected(target)).apply {
-            target.parameters.forEachIndexed { index, p -> arguments[index] = irGet(locals.getValue(p)) }
-            if (target.isSuspend) arguments[target.parameters.size] = continuation(args, target)
-        })
+        if (target.isSuspend) call.arguments[target.parameters.size] = continuation(args, target)
+        +irReturn(call)
+    }
+
+    private fun IrBlockBodyBuilder.isolateDefault(
+        wrapper: IrSimpleFunction, index: Int, type: IrType, expression: IrExpression,
+    ): IrExpression {
+        val helper = plugin.irFactory.buildFun {
+            name = Name.identifier("default$index")
+            visibility = DescriptorVisibilities.LOCAL
+            returnType = type
+        }.apply {
+            parent = wrapper
+            expression.patchDeclarationParents(this)
+            body = DeclarationIrBuilder(plugin, symbol).irBlockBody { +irReturn(expression) }
+        }
+        +helper
+        return irCall(helper)
     }
 }

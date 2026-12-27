@@ -38,7 +38,7 @@ internal class GeneratedFunction(
         if (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException) {
             validateArguments(args)
         }
-        throw invocationFailure(cause)
+        throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

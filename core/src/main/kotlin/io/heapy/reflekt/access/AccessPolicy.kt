@@ -2,6 +2,7 @@ package io.heapy.reflekt.access
 
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.InvocationView
+import io.heapy.reflekt.invocation.validateArguments
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -93,8 +94,12 @@ private open class UnaryProperty(read: GeneratedFunction, write: GeneratedFuncti
     override val getter get() = readMember(this, reader)
     override fun getDelegate(receiver: Any?): Any? {
         val read = target.delegate ?: return null
+        // Field.get checks a missing instance before access, but a foreign instance after it.
+        if (receiver == null) throw NullPointerException()
         if (!grant.fieldAccessible) throw IllegalAccessException("Enable isAccessible to read the delegate")
-        return read(arrayOf(receiver))
+        val arguments = arrayOf(receiver)
+        target.validateArguments(arguments)
+        return read(arguments)
     }
 }
 

@@ -2,6 +2,7 @@ package demo
 
 import io.heapy.reflekt.*
 import io.heapy.reflekt.index.installReflektIndex
+import kotlin.reflect.full.createInstance
 
 object Closed {
     @JvmStatic fun main(args: Array<String>) {
@@ -12,6 +13,20 @@ object Closed {
         check(indexedObjects() == listOf("local", "remote"))
         check(Reflekt.createInstance<User>(mapOf("name" to "Ada")) == User("Ada"))
         contextualWelcome()
+        val body = runCatching { ClosedBody::class.createInstance() }.exceptionOrNull()
+        check(body is java.lang.reflect.InvocationTargetException && body.targetException === silent)
+        check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() === silent)
+        check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() is NoClassDefFoundError)
         println("Linked registry OK")
     }
+}
+
+private val silent = object : Error("silent", null, false, false) {}
+
+class ClosedBody {
+    init { throw silent }
+}
+
+class ClosedFailure {
+    companion object { init { throw silent } }
 }

@@ -38,6 +38,8 @@ fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 
 @Suppress("UNCHECKED_CAST")
 suspend fun main() {
+    compareTargetErrors()
+    modality()
     compareSuspendAccessors()
     compareLiteContexts()
     compareArgumentReads()

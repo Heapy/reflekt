@@ -8,6 +8,7 @@ import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata
+import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.FunctionReferenceImpl
@@ -82,9 +83,14 @@ private fun CallableReference.matches(other: CallableReference) =
 private fun ClassMetadata.grantFor(fn: GeneratedFunction, ref: CallableReference): AccessGrant? =
     if (fn.restricted) publicGrant(ref, functions.getValue(fn.reference).flags.bits) else null
 
-public fun KCallable<*>.invoker(inherited: Boolean): IndexedInvoker? {
-    val fn = this as? IndexedInvoker ?: lookup() as? IndexedInvoker ?: return null
-    return if (inherited) declarationOf(fn) else fn
+/** Reuse the bound slots. Only an unindexed parent needs Full's own named argument keys. */
+public fun callInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any? {
+    // Only the compiler's unbound parent reference may forward an already checked default call.
+    val parent = reference.lookup()?.let(::declarationOf)
+    // The existing argument array already ends with the original continuation.
+    if (parent != null) return parent.dispatch(args, null)
+    val full = callableFallback(reference)
+    return full.invokeInherited(reference, args, completion)
 }
 
 @Suppress("UNCHECKED_CAST")
