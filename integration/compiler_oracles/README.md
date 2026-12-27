@@ -14,10 +14,13 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | Profile | Observable contract |
 | --- | --- |
 | enums | Visibility, variance and parameter-kind enums retain ordinary Kotlin behavior and issue zero reflection warnings alongside a real reflection call. |
+| foreign | A custom enum in a Lite subpackage still reports its unsupported method. |
 | outer | An inner constructor, method and deferred lambda share the correct enclosing instance. A colliding JVM getter tests synthetic accessor naming. |
+| outer-local | A default lambda reads a local object of the enclosing type. Its result must agree with a direct invocation on the same receiver. |
 | selectors | A custom predicate visits both candidates and a predicate capturing a different receiver preserves the missing-member exception. |
 | partitions | A frozen caller discovers both class names and invokes 97 functions from one file with classes, a property and functions. |
 | related | Annotations, parents, nested types, a companion, properties and both constructor lookups resolve statically. Only dynamic invocation reports fallback. |
+| related-indexed | The same class and calls with only `QUERY_SPECIALIZATION` disabled exercise the indexed fallback analysis. |
 | masks | An inherited suspend method handles defaults at both ends of a 32-argument mask and a dependent default after an explicit override. |
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |
@@ -63,7 +66,7 @@ Run the controls alone to plan which profile can exercise each instruction. `sui
 ```sh
 python3 integration/compiler_audit.py --jar "$jar" --out build/check-map --map-only \
     suite classes arguments literals hidden inherited diagnostics portable lite serialization js \
-    enums outer selectors partitions related masks
+    enums foreign outer outer-local selectors partitions related related-indexed masks
 ```
 
 `observability.tsv` keeps every applicable body instruction and the profiles reaching it on each K2 version. A paired candidate requires a shared profile. Empty rows and sites reached only through different profiles remain visible. `observability.json` counts target executions before and after routing on coverage. It excludes control runs and confirmation retries.

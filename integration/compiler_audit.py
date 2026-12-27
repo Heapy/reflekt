@@ -27,8 +27,10 @@ SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.Plat
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
     "enums": ("Enums", None, "boundary.EnumsKt", "enum.operations|PUBLIC|1|OUT|0|true"),
+    "foreign": ("ForeignEnum", None, "kotlinx.reflect.lite.foreign.ForeignEnumKt", "enum.foreign|7|true"),
     "outer": ("OuterArguments", None, "boundary.OuterArgumentsKt",
               "outer.defaults|true|Ar1|C?|[r2, B, BC?, D]|AAr1Cr3|[1, 2, 3]"),
+    "outer-local": ("OuterLocal", None, "boundary.OuterLocalKt", "outer.local|ABC/local|ABC/local"),
     "selectors": ("Selectors", None, "boundary.SelectorsKt", "selector.name|left|1|[left, right]|no match"),
     "partitions": ("Parts", "PartitionCaller", "boundary.PartitionCallerKt",
                    "index.parts|[First, Last]|97|4656|true"),
@@ -47,7 +49,12 @@ PROFILES = {
     "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[hidden, visible]|visible|1"),
     "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
 }
-WARNINGS = {"hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"], "lite": [], "related": ["call"]}
+PROFILES["related-indexed"] = PROFILES["related"]
+WARNINGS = {
+    "hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"], "lite": [],
+    "related": ["call"], "related-indexed": ["call"],
+}
+ENUM_WARNINGS = {"enums": [], "foreign": ["pigment"]}
 PARTIAL = {"hidden", "inherited"}
 WIRE = ["%7C", "%25", "%2C", "été"]
 
@@ -87,27 +94,35 @@ def risks(log):
     return sorted(m[3] for m in messages)
 
 
-def enum_warnings(log):
+def enum_warnings(log, profile="enums"):
     rows = read_trace(log)
     messages = diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else []
     sites = set()
     anchors = 0
-    source = (FIXTURES / "Enums.kt").read_text().splitlines()
+    filename = PROFILES[profile][0] + ".kt"
+    source = (FIXTURES / filename).read_text().splitlines()
     for row in rows:
         api, owner, _, _, name, *_ = row.operation.split("|")
-        if (row.file != "Enums.kt" or api != "KOTLIN" or not 1 <= row.line <= len(source)
-                or row.column < 1 or not source[row.line - 1][row.column - 1:].startswith(name)):
+        if (row.file != filename or not 1 <= row.line <= len(source)
+                or row.column < 2 or not source[row.line - 1][row.column - 2:].startswith("." + name)):
             raise ValueError("Unexpected enum source or position")
-        if owner == "kotlin.reflect.KClass" and name == "isFinal" and not row.risk and row.route == "Constant":
+        if (api == "KOTLIN" and owner == "kotlin.reflect.KClass" and name == "isFinal"
+                and not row.risk and row.route == "Constant"):
             anchors += 1
             continue
-        if (owner not in {"kotlin.reflect.KVisibility", "kotlin.reflect.KVariance", "kotlin.reflect.KParameter.Kind"}
-                or name not in {"ordinal", "name", "entries", "values", "valueOf", "compareTo"}
-                or not row.risk or row.route != "Unsupported"):
+        if profile == "foreign":
+            expected = api == "LITE" and owner == "kotlinx.reflect.lite.foreign.Shade" and name == "pigment"
+        else:
+            expected = (api == "KOTLIN" and owner in {
+                "kotlin.reflect.KVisibility", "kotlin.reflect.KVariance", "kotlin.reflect.KParameter.Kind",
+            } and name in {"ordinal", "name", "entries", "values", "valueOf", "compareTo"})
+        if not expected or not row.risk or row.route != "Unsupported":
             raise ValueError("Unexpected enum decision")
         sites.add((row.source, row.line, row.column, name, "unsupported operation requires JVM reflection"))
     if anchors != 1 or len(rows) != len(sites) + 1 or Counter(messages) != Counter(sites):
         raise ValueError("Enum diagnostic and decision sites disagree")
+    if profile == "foreign":
+        return sorted(m[3] for m in messages)
     return sorted(f"{row}:{col} {name}" for _, row, col, name, _ in messages)
 
 
@@ -125,12 +140,14 @@ def sample(log, expected):
     return lines[0]
 
 
-def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False):
+def compile_source(cp, src, dest, log, plugin=None, extra=(), unindexed=False, profile=None):
     args = [*JVM, "-Xmx1536m", "-cp", cp["compiler"], "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
             "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xverify-ir=error", "-d", dest]
     if plugin:
         args.append(f"-Xplugin={plugin}")
         flags = ("mode=REPORT", "rewriteReflection=true", "jvmIndex=true", "traceDecisions=true")
+        if profile == "related-indexed":
+            flags += ("disabledOptimizations=QUERY_SPECIALIZATION",)
         if src.name == "Local.kt":
             flags = ("jvmIndex=false", "portable=true")
         for value in flags:
@@ -211,7 +228,7 @@ def observe(cp, path, name, plugin, extra):
             src = path / src.name
             src.write_text(partition_source())
         status = compile_source(cp, src, target, log, plugin,
-                                [target] if i else extra, name in ("hidden", "literals"))
+                                [target] if i else extra, name in ("hidden", "literals"), name)
         logs[unit] = log.read_text()
         if status:
             return dict(status="compiler_error", exit=status, unit=unit)
@@ -247,8 +264,8 @@ def observe(cp, path, name, plugin, extra):
     if plugin:
         output = normalize(logs[sources[-1]])
         try:
-            if name == "enums":
-                values["REPORT.enums"] = enum_warnings(output)
+            if name in ENUM_WARNINGS:
+                values["REPORT.enums"] = enum_warnings(output, name)
             if name in WARNINGS:
                 values["REPORT.fallback"] = risks(output)
             if name == "diagnostics":
@@ -281,8 +298,8 @@ def baseline(name, oracle, control, coverage, count):
         raise ValueError(f"{name} control execution failed")
     if oracle.get("values") != expected or oracle.get("caller") != control.get("caller"):
         raise ValueError(f"{name} Full oracle or unmodified caller mismatch")
-    if name == "enums":
-        expected["REPORT.enums"] = []
+    if name in ENUM_WARNINGS:
+        expected["REPORT.enums"] = ENUM_WARNINGS[name]
     if name == "diagnostics":
         expected["REPORT.encodedNames"] = WIRE
     if name in WARNINGS:

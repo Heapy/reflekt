@@ -130,6 +130,30 @@ class CompilerAuditTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 enum_warnings(bad)
 
+    def test_foreign_enum_requires_a_custom_method_diagnostic_at_its_call(self):
+        def locate(prefix, method):
+            lines = (FIXTURES / "ForeignEnum.kt").read_text().splitlines()
+            (row, column), = [(i, s.index(method) + 1) for i, s in enumerate(lines, 1) if prefix + method in s]
+            return f"ForeignEnum.kt:{row}:{column}"
+
+        owner = "kotlinx.reflect.lite.foreign.Shade"
+        call = locate(".", "pigment")
+        anchor = locate(".", "isFinal")
+        log = "\n".join((
+            "i: Reflekt compilation report: calls=2 constants=1 direct=0 standard=0 "
+            "indexed=0 fallback=0 unsupported=1 supportedCoverage=50.0%",
+            f"i: {call} Reflekt decision 1 LITE|{owner}|{owner}|FUNCTION|pigment|0||kotlin.Int|false "
+            "Unsupported risk=true",
+            f"i: {call} Reflekt REPORT: pigment (unsupported operation requires JVM reflection)",
+            f"i: {anchor} Reflekt decision 2 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+            "GET|isFinal|0||kotlin.Boolean|false Constant risk=false",
+        ))
+        self.assertEqual(enum_warnings(log, "foreign"), ["pigment"])
+        for bad in (log.replace(call, locate("fun ", "pigment")), log.replace("LITE|", "KOTLIN|"),
+                    log.replace("Shade", "Other"), log.replace("pigment", "name")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                enum_warnings(bad, "foreign")
+
     def test_partition_inputs_have_exact_entries_and_both_other_declaration_kinds(self):
         lines = partition_source().splitlines()
         self.assertEqual(lines[:4], ["package boundary", "class First", "class Last", "val flag = true"])
