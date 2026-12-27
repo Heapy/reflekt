@@ -34,11 +34,21 @@ internal fun KType.asNullable(): KType? {
     return reproject(classifier ?: return null, arguments, true)
 }
 
+// Unindexed JVM signatures include the type parameters of a non-static owner's enclosing classes.
+private fun unindexedArity(type: Class<*>): Int {
+    val component = type.componentType
+    if (component != null) return if (component.isPrimitive) 0 else 1
+    val own = type.typeParameters.size
+    val parent = type.declaringClass
+    return if (parent == null || java.lang.reflect.Modifier.isStatic(type.modifiers)) own
+    else own + unindexedArity(parent)
+}
+
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
     if (classifier is KClass<*>) {
-        val parameters = indexedEntry(classifier)?.details?.typeParameters
-        if (parameters != null) require(arguments.size == parameters.size) {
-            "$classifier expects ${parameters.size} type arguments, got ${arguments.size}"
+        val arity = indexedEntry(classifier)?.details?.typeParameters?.size ?: unindexedArity(classifier.java)
+        require(arguments.size == arity) {
+            "$classifier expects $arity type arguments, got ${arguments.size}"
         }
         return classifier.token(arguments, nullable)
     }

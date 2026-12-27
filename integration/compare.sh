@@ -77,6 +77,8 @@ grep -q '^case simpleHandles ' "$folder/oracle.txt"
 test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 484
 test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
+test "$(grep -c '^case arity ' "$folder/oracle.txt")" -eq 18
+test "$(grep -c '^case arrays ' "$folder/oracle.txt")" -eq 18
 test "$(grep -c '^case direct-access ' "$folder/oracle.txt")" -eq 26
 grep -Fxq 'case direct-kind [property, property, function]' "$folder/oracle.txt"
 test "$(grep -c '^case direct-alias ' "$folder/oracle.txt")" -eq 3
@@ -105,7 +107,7 @@ test "$(grep -c '^case container ' "$folder/oracle.txt")" -eq 2
 test "$(grep -Ec '^case mutable [a-z-]+ (true|false)$' "$folder/oracle.txt")" -eq 72
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,TypeArityKt,SuspendAccessKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
 for method in indexedGetter indexedSetter indexedContextParameters; do
     grep -Fq ".$method:" "$folder/probe-bytecode.txt"
 done

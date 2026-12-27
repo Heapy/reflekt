@@ -21,6 +21,27 @@ class StandardAdapterTest {
         assertFalse(indexedIsSupertypeOf(typeOf<List<Int>>(), typeOf<List<Number>>()))
     }
 
+    class Outer<T> {
+        inner class Inner<U>
+        class Nested<V>
+    }
+
+    @Test fun validateTypeArgumentsWithoutAnIndexOrFull() {
+        for ((target, arity) in listOf(
+            IntArray::class to 0, Array<String>::class to 1, Array<IntArray>::class to 1,
+            List::class to 1, Map.Entry::class to 2, Outer.Inner::class to 2, Outer.Nested::class to 1,
+        )) {
+            for (count in 0..3) {
+                val arguments = List(count) { KTypeProjection.STAR }
+                if (arity == count) assertEquals(arguments, indexedCreateType(target, arguments).arguments)
+                else assertFailsWith<IllegalArgumentException> { indexedCreateType(target, arguments) }
+            }
+        }
+        assertFalse(indexedIsSubclassOf(Array<String>::class, Array<Any>::class))
+        assertTrue(indexedIsSubclassOf(Array<String>::class, Cloneable::class))
+        assertTrue(indexedIsSuperclassOf(Array<String>::class, Array<String>::class))
+    }
+
     @Test fun missingMetadataReportsHowToEnableTheProvider() {
         val missing = assertFailsWith<UnsupportedOperationException> {
             indexedClassValue(String::class, ClassOperation.MEMBERS)

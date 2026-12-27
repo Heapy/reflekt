@@ -55,7 +55,7 @@ public fun <T : Any> indexedConstructors(type: KClass<T>): Collection<KFunction<
     indexedClassValue(type, ClassOperation.CONSTRUCTORS) as Collection<KFunction<T>>
 
 public fun indexedIsSubclassOf(type: KClass<*>, base: KClass<*>): Boolean =
-    base.javaObjectType.isAssignableFrom(type.javaObjectType)
+    if (base.java.isArray) type == base else base.javaObjectType.isAssignableFrom(type.javaObjectType)
 
 public fun indexedIsSuperclassOf(type: KClass<*>, child: KClass<*>): Boolean = indexedIsSubclassOf(child, type)
 
