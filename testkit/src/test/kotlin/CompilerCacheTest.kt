@@ -3,7 +3,6 @@ package testkit
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipFile
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome.*
 import kotlin.test.*
 
@@ -26,16 +25,20 @@ class CompilerCacheTest {
         resolve("settings.gradle.kts").appendText("\nbuildCache { local { directory = file(\"../cache\") } }\n")
     }
 
-    private fun build(label: String, project: File, vararg args: String) =
-        root.resolve("$label.log").bufferedWriter().use { writer ->
-            GradleRunner.create()
-                .withGradleInstallation(File(System.getProperty("gradleInstallation")))
-                .withProjectDir(project)
-                .withTestKitDir(home)
-                .withArguments("--stacktrace", "--console=plain", "--max-workers=2", "--build-cache",
-                    "--configuration-cache", "--configuration-cache-problems=fail", *args)
-                .forwardStdOutput(writer).forwardStdError(writer).build()
+    private fun prepare() {
+        val project = root.resolve("compiler-toolchain").apply { mkdirs() }
+        for (script in listOf("settings.gradle.kts", "build.gradle.kts")) {
+            project.resolve(script).writeText(pluginRequests(source.resolve(script).readText()))
         }
+        // Share the producer's daemon limits without its build properties or cache settings.
+        val jvm = source.resolve("gradle.properties").readLines().filter { it.startsWith("org.gradle.jvmargs=") }
+        project.resolve("gradle.properties").writeText(jvm.joinToString("\n"))
+        preparePlugins(home, project)
+    }
+
+    private fun build(label: String, project: File, vararg args: String) =
+        runInTestKit(home, project, root.resolve("$label.log"), "--build-cache",
+            "--configuration-cache", "--configuration-cache-problems=fail", *args)
 
     private fun checkJar(project: File): File {
         val jar = project.resolve("compiler/build/libs").listFiles()!!.single { it.extension == "jar" }
@@ -56,6 +59,7 @@ class CompilerCacheTest {
 
     @Test
     fun pluginIdChangeDoesNotPoisonRelocatedCache() {
+        prepare()
         val project = checkout("original")
         build("previous", project, "-Pkotlin.compiler.plugin.devkit.pluginId=org.jetbrains.reflekt", generate)
             .expect(generate, SUCCESS)

@@ -20,10 +20,10 @@ def classvalue_source(text):
     cache, end, suffix = remainder.partition("    return entry\n}")
     if (prefix.count(local) != 1 or not declaration or not end or
             "val slot = source.hashCode() and (local.length() - 1)" not in cache or
-            cache.count("InstalledClasses.get(source)") != 3):
+            cache.count("InstalledClasses.find(source)") != 3):
         raise ValueError("Review the indexedEntry implementation before comparing its local cache")
     # Keep line tables stable, including the class that implements InstalledClasses.
-    return (prefix.replace(local, "") + declaration + "    return InstalledClasses.get(source)\n" +
+    return (prefix.replace(local, "") + declaration + "    return InstalledClasses.find(source)\n" +
             "\n" * cache.count("\n") + "}" + suffix)
 
 
@@ -46,7 +46,7 @@ def verify_strategy(classpath, folder, *, local):
     lookup = code.partition(" indexedMemberTarget(")[2].partition("\n\n")[0]
     entry = code.partition(" indexedEntry(")[2].partition("\n\n")[0]
     if ("IndexKt.indexedEntry:" not in lookup or "Lookup.entry:" not in entry or
-            entry.count("InstalledClasses.get:") != (3 if local else 1) or
+            entry.count("InstalledClasses.find:") != (3 if local else 1) or
             any((marker in entry) != local for marker in ("AtomicReferenceArray", "Class.hashCode:")) or
             "ClassCache$Values.get:" not in code or "ClassCache$Values extends java.lang.ClassValue" not in code):
         raise ValueError(f"Unverified member lookup strategy, expected local={local}")

@@ -408,8 +408,14 @@ class ParentTypeLookup : Runnable {
         installReflektIndex(object : ReflektIndex by generated {
             override fun register(sink: IndexSink) {
                 sink.addType(java.sql.Date::class, "", "", null, 0, null) {}
+                sink.addType(String::class, "", "", null, 0, null) {}
             }
         })
+        val boot = requireNotNull(indexedEntry(String::class))
+        repeat(3) {
+            check(indexedEntry(String::class) === boot)
+            check(indexedEntry(Thread.State::class) == null)
+        }
         check(java.sql.Timestamp::class.java.classLoader === ClassLoader.getPlatformClassLoader())
         check(indexedEntry(java.sql.Timestamp::class) == null)
         check(indexedEntry(java.sql.Date::class)?.type == java.sql.Date::class)
