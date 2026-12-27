@@ -28,9 +28,9 @@ internal fun String.qualifiedNames(): List<String> {
 public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val annotations: List<Annotation>? = source.annotations?.immutableCopy()
     public val superclasses: List<KClass<*>>? = source.superclasses?.immutableCopy()
-    internal val inheritedClasses = source.allSuperclasses?.immutableCopy()
+    @JvmSynthetic @JvmField internal val inheritedClasses = source.allSuperclasses?.immutableCopy()
     public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
-    internal val inheritedTypes = source.allSupertypes?.immutableCopy()
+    @JvmSynthetic @JvmField internal val inheritedTypes = source.allSupertypes?.immutableCopy()
     public val starProjectedType: KType? = source.starProjectedType
     public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()
     public val nestedClasses: List<KClass<*>>? = source.nestedClasses?.immutableCopy()
@@ -38,10 +38,10 @@ public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val companionObject: KClass<*>? = source.companionObject
     public val primaryConstructor: KFunction<*>? = source.primaryConstructor
     public val completeness: Completeness = source.completeness
-    internal val annotationDefaults = source.annotationDefaults
-    internal val annotationTypes = source.annotationTypes?.snapshot { it.snapshot() }
-    internal val functions = source.functions.snapshot()
-    internal val setters = source.setters.snapshot()
+    @JvmSynthetic @JvmField internal val annotationDefaults = source.annotationDefaults
+    @JvmSynthetic @JvmField internal val annotationTypes = source.annotationTypes?.snapshot { it.snapshot() }
+    @JvmSynthetic @JvmField internal val functions = source.functions.snapshot()
+    @JvmSynthetic @JvmField internal val setters = source.setters.snapshot()
 }
 
 internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
