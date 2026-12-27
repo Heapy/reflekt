@@ -7,9 +7,13 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 
 internal class ConstructorResolver(val metadata: ClassMetadata) {
-    val single = if (metadata.completeness.constructors)
-        metadata.functions.values.singleOrNull { it.flags.isConstructor }?.takeUnless(metadata::requiresGrant)
-    else null
+    private fun candidate(requireDefaults: Boolean) = metadata.functions.values.singleOrNull { fn ->
+        fn.flags.isConstructor && (!requireDefaults || fn.parameters.all(KParameter::isOptional))
+    }
+
+    val single = if (metadata.completeness.constructors) {
+        candidate(requireDefaults = false)?.takeUnless(metadata::requiresGrant)
+    } else null
 
     private val selection by lazy { Selection(metadata) { it.flags.isConstructor } }
 
@@ -20,9 +24,8 @@ internal class ConstructorResolver(val metadata: ClassMetadata) {
 
     fun create(type: KClass<*>): Any? {
         if (!metadata.completeness.constructors) return Unavailable
-        val target = metadata.functions.values.singleOrNull { fn ->
-            fn.flags.isConstructor && fn.parameters.all(KParameter::isOptional)
-        } ?: throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
+        val target = candidate(requireDefaults = true)
+            ?: throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
         val callable = if (metadata.requiresGrant(target)) metadata.expose(target.reference) else target
         return callable.callBy(emptyMap())
     }

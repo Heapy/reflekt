@@ -1,5 +1,6 @@
 package io.heapy.reflekt.index
 
+import java.util.Collections
 import kotlin.reflect.KClass
 
 /** Complete ancestry against the loaded providers. A dependency may have changed since the child was compiled. */
@@ -23,7 +24,9 @@ public class Hierarchy internal constructor(entries: Collection<TypeEntry>) {
             }
             visit(entry)
         }
-        byAncestor = result.mapValues { java.util.Collections.unmodifiableList(it.value) }
+        // This local map has no other owner. Freeze each bucket without copying the entire index.
+        for (group in result.entries) group.setValue(Collections.unmodifiableList(group.value))
+        byAncestor = result
     }
 
     public operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()

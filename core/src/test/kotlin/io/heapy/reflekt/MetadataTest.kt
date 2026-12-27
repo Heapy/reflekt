@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.types.allSupertypes
+import io.heapy.reflekt.index.Catalog
 import io.heapy.reflekt.index.unavailableDeclaration
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.metadata.MetadataBuilder
@@ -47,6 +48,32 @@ class MetadataTest {
         val parameters = methods.getValue("equals").parameters
         assertEquals(listOf(null, "other"), parameters.map { it.name })
         assertEquals(listOf(KParameter.Kind.INSTANCE, KParameter.Kind.VALUE), parameters.map { it.kind })
+    }
+
+    @Test fun inheritedAnyCallablesDoNotCaptureRegistration() {
+        val data = buildMetadata {
+            for (name in listOf("equals", "hashCode", "toString")) addAnyMethod(Model::class, name, FUNCTION_OPEN)
+        }
+        assertEquals(3, data.functions.size)
+        for (fn in data.functions.values) {
+            // A member helper can make the compiler capture the builder in a direct or indexed invoker.
+            val direct = fn.reference.javaClass.declaredFields.single { Function::class.java.isAssignableFrom(it.type) }
+            direct.isAccessible = true
+            for (body in listOf(direct.get(fn.reference), fn.body)) {
+                val fields = body.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
+            }
+        }
+    }
+
+    @Test fun publishedSubtypesPreserveOrderAndRejectWrites() {
+        val catalog = Catalog {
+            addType(Model::class, "", "kotlin.Any", null, 0, null) {}
+            addType(Plain::class, "", "kotlin.Any", null, 0, null) {}
+        }
+        val subtypes = catalog.subtypes[Any::class]
+        assertFailsWith<UnsupportedOperationException> { (subtypes as MutableList).clear() }
+        assertEquals(listOf(Model::class, Plain::class), catalog.subtypes[Any::class].map { it.type })
     }
 
     private class Plain {

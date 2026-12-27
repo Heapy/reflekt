@@ -151,9 +151,6 @@ private fun inheritedMatch(
     return if (found) result else null
 }
 
-private fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
-    arguments.map { substitute(it, bindings) ?: return null }
-
 private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean): KVariance? {
     val type = java
     return when {

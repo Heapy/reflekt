@@ -46,7 +46,10 @@ public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>
     return if (nullable) Reflection.nullableTypeOf(classifier) else Reflection.typeOf(classifier)
 }
 
-internal fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
+internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? =
+    arguments.map { substitute(it, bindings) ?: return null }
+
+private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
     val type = projection.type ?: return projection
     val classifier = type.classifier ?: return null
     if (classifier is KTypeParameter) {
@@ -57,7 +60,7 @@ internal fun substitute(projection: KTypeProjection, arguments: Map<KTypeParamet
         return KTypeProjection(variance, result)
     }
     if (type.arguments.isEmpty()) return projection
-    val nested = type.arguments.map { substitute(it, arguments) ?: return null }
+    val nested = type.projectArguments(arguments) ?: return null
     return KTypeProjection(projection.variance, type.reproject(classifier, nested, type.isMarkedNullable) ?: return null)
 }
 
@@ -66,7 +69,9 @@ public fun linkedSupertypes(direct: List<KType>, compiled: List<KType>): List<KT
     expandParents(direct, compiled) ?: compiled
 
 public fun linkedSuperclasses(direct: List<KType>, compiled: List<KType>): List<KClass<*>> =
-    linkedSupertypes(direct, compiled).map { it.classifier as KClass<*> }
+    linkedSupertypes(direct, compiled).classes()
+
+private fun List<KType>.classes() = map { it.classifier as KClass<*> }
 
 /** Follow installed direct edges in declaration order. Compiled closures only fill branches without metadata. */
 internal fun expandParents(direct: List<KType>?, compiled: List<KType>?): List<KType>? {
@@ -141,6 +146,6 @@ internal fun List<KTypeParameter>.bind(arguments: List<KTypeProjection>): Map<KT
 
 public val ClassMetadata.allSuperclasses: List<KClass<*>>? get() =
     if (superclasses?.singleOrNull() == Any::class) superclasses
-    else allSupertypes?.map { it.classifier as KClass<*> }?.immutableCopy() ?: inheritedClasses
+    else allSupertypes?.classes()?.immutableCopy() ?: inheritedClasses
 
 public val ClassMetadata.allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)

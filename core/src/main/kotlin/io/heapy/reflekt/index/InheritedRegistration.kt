@@ -2,7 +2,6 @@ package io.heapy.reflekt.index
 
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.MetadataBuilder
-import io.heapy.reflekt.metadata.inherited
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 

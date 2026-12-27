@@ -53,6 +53,13 @@ private class ReadOnlyProperty(
     }
 }
 
+// The Kotlin owner identifies the reference, but the JVM methods are declared by Object.
+// FunctionN.invoke bypasses the reflective binder and needs its own target boundary.
+internal inline fun invokeAny(receiver: Any?, call: (Any) -> Any?): Any? {
+    val value = receiver ?: throw NullPointerException()
+    return try { call(value) } catch (failure: Throwable) { throw invocationFailure(failure) }
+}
+
 /** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
 public fun invocationFailure(failure: Throwable): Throwable =
     if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) failure

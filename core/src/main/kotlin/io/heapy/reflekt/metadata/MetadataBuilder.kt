@@ -1,7 +1,9 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.invocation.invokeAny
 import io.heapy.reflekt.invocation.sharedBody
+import io.heapy.reflekt.invocation.sharedFunction
 import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.invocation.GeneratedFunction
 import kotlin.jvm.internal.Reflection
@@ -174,6 +176,29 @@ public class MetadataBuilder internal constructor() {
         if (name == "equals") plainParameter("other", PARAMETER_VALUE)
     }
 
+    internal fun inherited(name: String, signature: KType, flags: Int) {
+        val owner = signature.arguments.first().type!!.classifier as KClass<*>
+        when (name) {
+            "equals" -> {
+                val fn = sharedFunction(owner, name, "equals(Ljava/lang/Object;)Z") { value: Any?, other: Any? ->
+                    invokeAny(value) { it.equals(other) }
+                }
+                add(fn, signature, flags, emptyList()) { it[0]!!.equals(it[1]) }
+            }
+            "hashCode" -> {
+                val fn = sharedFunction(owner, name, "hashCode()I") { value: Any? -> invokeAny(value) { it.hashCode() } }
+                add(fn, signature, flags, emptyList()) { it[0]!!.hashCode() }
+            }
+            "toString" -> {
+                val fn = sharedFunction(owner, name, "toString()Ljava/lang/String;") { value: Any? ->
+                    invokeAny(value) { it.toString() }
+                }
+                add(fn, signature, flags, emptyList()) { it[0]!!.toString() }
+            }
+            else -> error("Unknown inherited method $name")
+        }
+    }
+
     public fun getterAnnotations(values: List<Annotation>?) {
         requireNotNull(pending).getterAnnotations = values
     }
@@ -197,12 +222,13 @@ public class MetadataBuilder internal constructor() {
     }
 
     private class Pending(
-        val reference: KCallable<*>, val signature: KType, val flags: FunctionModifiers,
-        val annotations: List<Annotation>?, val typeParameters: List<KTypeParameter>, val invoke: (Arguments) -> Any?,
+        @JvmField val reference: KCallable<*>, @JvmField val signature: KType, private val flags: FunctionModifiers,
+        private val annotations: List<Annotation>?, private val typeParameters: List<KTypeParameter>,
+        private val invoke: (Arguments) -> Any?,
     ) {
-        val inputs = ArrayList<KParameter>(signature.arguments.size - 1)
-        var getterAnnotations: List<Annotation>? = emptyList()
-        var delegate: ((Arguments) -> Any?)? = null
+        @JvmField val inputs = ArrayList<KParameter>(signature.arguments.size - 1)
+        @JvmField var getterAnnotations: List<Annotation>? = emptyList()
+        @JvmField var delegate: ((Arguments) -> Any?)? = null
 
         fun build() = GeneratedFunction(reference, signature, flags, annotations?.immutableCopy(), typeParameters,
             invoke, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)

@@ -26,7 +26,7 @@ class RegistryPublicationTest {
         }
     }
 
-    private fun exercise(block: (Registry, Services) -> Unit) {
+    private fun exercise(block: (Registry.Scope, Services) -> Unit) {
         val thread = Thread.currentThread()
         val parent = thread.contextClassLoader
         val loader = Services()
