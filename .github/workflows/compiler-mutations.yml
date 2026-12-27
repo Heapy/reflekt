@@ -1,6 +1,8 @@
 name: Compiler mutation census
 
 on:
+  push:
+    branches: [experiments/compiler-census-28]
   workflow_dispatch:
     inputs:
       population:
