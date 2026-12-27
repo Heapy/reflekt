@@ -12,7 +12,16 @@ import kotlin.reflect.*
 /** The generated provider owns this builder only while registering one metadata table. */
 public class MetadataBuilder internal constructor() {
     private var finished = false
-    private var pending: Pending? = null
+    // One active declaration per builder. Every retained list is copied before these slots are reused.
+    private var current: KCallable<*>? = null
+    private lateinit var callableType: KType
+    private lateinit var body: (Arguments) -> Any?
+    private var modifiers = FunctionModifiers(0)
+    private var callableAnnotations: List<Annotation>? = null
+    private var getterAnnotations: List<Annotation>? = emptyList()
+    private var delegate: ((Arguments) -> Any?)? = null
+    private var callableParameters: List<KTypeParameter> = emptyList()
+    private val inputs = ArrayList<KParameter>(2)
     internal var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
         private set
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
@@ -111,13 +120,18 @@ public class MetadataBuilder internal constructor() {
         invoke: (Arguments) -> Any?,
     ) {
         finishCallable()
-        pending = Pending(reference, signature, FunctionModifiers(flags), annotations, methodParameters.immutableCopy(), invoke)
+        current = reference
+        callableType = signature
+        modifiers = FunctionModifiers(flags)
+        callableAnnotations = annotations
+        callableParameters = methodParameters.immutableCopy()
+        body = invoke
         methodParameters.clear()
     }
 
     /** Register marker names even for annotation classes outside the generated index. */
     public fun annotationType(type: KClass<out Annotation>?, metaAnnotations: String) {
-        val reference = checkNotNull(pending).reference
+        val reference = checkNotNull(current)
         if (annotationTypes == null) annotationTypes = mutableMapOf()
         val types = annotationTypes!!.getOrPut(reference) { mutableMapOf() }
         if (type != null) types[type] = metaAnnotations.qualifiedNames()
@@ -125,15 +139,20 @@ public class MetadataBuilder internal constructor() {
 
     private fun finishCallable() {
         check(!finished) { "A metadata builder may only be published once" }
-        val builder = pending ?: return
-        val function = builder.build()
+        val reference = current ?: return
+        val function = GeneratedFunction(reference, callableType, modifiers, callableAnnotations?.immutableCopy(),
+            callableParameters, body, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
         val table = if (function.flags.isSetter) setters else functions
         table[function.reference] = function
         if (function.flags.isPrimary) {
             primaryConstructor = function.reference as KFunction<*>
             complete(COMPLETE_PRIMARY)
         }
-        pending = null
+        inputs.clear()
+        current = null
+        callableAnnotations = null
+        getterAnnotations = emptyList()
+        delegate = null
     }
 
     internal fun build(): ClassMetadata {
@@ -200,10 +219,14 @@ public class MetadataBuilder internal constructor() {
     }
 
     public fun getterAnnotations(values: List<Annotation>?) {
-        requireNotNull(pending).getterAnnotations = values
+        requireNotNull(current)
+        getterAnnotations = values
     }
 
-    public fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
+    public fun delegate(read: (Arguments) -> Any?) {
+        requireNotNull(current)
+        delegate = read
+    }
 
     public fun parameter(name: String?, flags: Int, annotations: List<Annotation>?): Unit =
         erasedParameter(name, flags, annotations, null, null)
@@ -211,26 +234,13 @@ public class MetadataBuilder internal constructor() {
     public fun erasedParameter(
         name: String?, flags: Int, annotations: List<Annotation>?, direct: KClass<*>?, defaults: KClass<*>?,
     ) {
-        val fn = requireNotNull(pending)
-        val index = fn.inputs.size
-        val type = requireNotNull(fn.signature.arguments[index].type)
+        val reference = requireNotNull(current)
+        val index = inputs.size
+        val type = requireNotNull(callableType.arguments[index].type)
         val metadata = annotations?.immutableCopy()
-        val modifiers = ParameterModifiers(flags)
-        fn.inputs += if (direct == null && defaults == null)
-            ParameterMetadata(index, name, type, modifiers, metadata, fn.reference, fn.flags.isSetter)
-        else ErasedParameter(index, name, type, modifiers, metadata, fn.reference, fn.flags.isSetter, direct, defaults)
-    }
-
-    private class Pending(
-        @JvmField val reference: KCallable<*>, @JvmField val signature: KType, val flags: FunctionModifiers,
-        private val annotations: List<Annotation>?, private val typeParameters: List<KTypeParameter>,
-        private val invoke: (Arguments) -> Any?,
-    ) {
-        @JvmField val inputs = ArrayList<KParameter>(signature.arguments.size - 1)
-        @JvmField var getterAnnotations: List<Annotation>? = emptyList()
-        @JvmField var delegate: ((Arguments) -> Any?)? = null
-
-        fun build() = GeneratedFunction(reference, signature, flags, annotations?.immutableCopy(), typeParameters,
-            invoke, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
+        val parameter = ParameterModifiers(flags)
+        inputs += if (direct == null && defaults == null)
+            ParameterMetadata(index, name, type, parameter, metadata, reference, modifiers.isSetter)
+        else ErasedParameter(index, name, type, parameter, metadata, reference, modifiers.isSetter, direct, defaults)
     }
 }

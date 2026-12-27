@@ -99,6 +99,37 @@ class MetadataTest {
         assertNull(echo.call(Plain(), null))
     }
 
+    @Test fun consecutiveCallablesFreezeEachInputsAndDoNotInheritPropertyState() {
+        val tags = mutableListOf<Annotation>(Deprecated("first"))
+        val builder = MetadataBuilder()
+        builder.add(Model::value, typeOf<(Model) -> Int>(), FUNCTION_DECLARED, tags) { (it[0] as Model).value }
+        builder.getterAnnotations(tags)
+        builder.delegate { "delegate" }
+        builder.parameter(null, PARAMETER_INSTANCE, tags)
+        builder.addPlain(::Plain, FUNCTION_CONSTRUCTOR, typeOf<Plain>(), null, null) { Plain() }
+        tags.clear()
+        builder.addPlain(Model::add, 0, typeOf<Int>(), typeOf<Model>(), typeOf<Int>()) { 4 }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.plainParameter("amount", PARAMETER_VALUE)
+        val result = builder.build().functions
+        val initial = result.getValue(Model::value)
+        val getter = assertNotNull(initial.getterAnnotations)
+        assertEquals(1, getter.size)
+        assertEquals(getter, initial.annotations)
+        assertEquals(getter, initial.parameters.single().annotations)
+        assertEquals(9, initial.call(Model(9)))
+        assertEquals("delegate", assertNotNull(initial.delegate)(emptyArray()))
+        val only = result.getValue(::Plain)
+        assertTrue(only.parameters.isEmpty() && only.annotations.isEmpty())
+        assertEquals(emptyList(), only.getterAnnotations)
+        assertNull(only.delegate)
+        assertEquals(listOf(null, "amount"), result.getValue(Model::add).parameters.map { it.name })
+        assertFailsWith<IllegalArgumentException> { builder.delegate { "late" } }
+        assertFailsWith<IllegalArgumentException> { builder.getterAnnotations(emptyList()) }
+        assertFailsWith<IllegalArgumentException> { builder.plainParameter(null, PARAMETER_VALUE) }
+        assertFailsWith<IllegalStateException> { builder.build() }
+    }
+
     @Test fun everyStoredFieldHasASingleRegistrationMethod() {
         val register = MetadataBuilder::class.java.declaredMethods.groupBy { it.name }
         for (operation in ClassOperation.entries.filter { it.stored }) {
