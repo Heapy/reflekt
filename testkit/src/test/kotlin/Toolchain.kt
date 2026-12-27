@@ -1,18 +1,50 @@
 package testkit
 
+internal fun isolatedEnvironment(home: String, environment: Map<String, String>): Map<String, String> =
+    environment.toMutableMap().apply {
+        remove("GRADLE_RO_DEP_CACHE")
+        remove("GRADLE_OPTS")
+        put("GRADLE_USER_HOME", home)
+    }
+
+private val block = Regex("""(?ms)^plugins \{\R(.*?)^}""")
+private val external = Regex("""(?:kotlin\("[\w.-]+"\)|id\("org\.jetbrains\.dokka"\)) version "[\w.-]+"(?: apply false)?""")
+
+/** Reuse the producer's version declarations without evaluating any project or applying its plugins. */
+internal fun pluginRequests(script: String): String {
+    val plugins = requireNotNull(block.find(script)) { "Missing top-level plugins block" }
+    val requests = plugins.groupValues[1].lineSequence().map(String::trim)
+        .filter { it.isNotEmpty() && it != "base" }
+        .map {
+            require(external.matches(it)) { "Unsupported toolchain declaration: $it" }
+            "    " + it.removeSuffix(" apply false") + " apply false"
+        }.toList()
+    require(requests.isNotEmpty()) { "No external plugins to prepare" }
+    return requests.joinToString("\n", "plugins {\n", "\n}\n")
+}
+
 internal fun isKotlinDownloadFailure(version: String, message: String): Boolean =
     listOf("jvm", "multiplatform").any {
         val plugin = "org.jetbrains.kotlin.$it"
         "could not resolve plugin artifact '$plugin:$plugin.gradle.plugin:$version'" in message
     }
 
-internal fun resolveKotlinPlugins(version: String, wait: (Int) -> Unit, resolve: (Int) -> Unit) {
+private fun rateLimited(message: String): Boolean {
+    if ("https://repo.maven.apache.org/maven2/" !in message && "https://plugins.gradle.org/m2/" !in message) return false
+    // Gradle may only show the HTTP response in --info output when the marker itself fails.
+    return "Received status code 429 from server:" in message ||
+        "HTTP 429:" in message && "could not resolve plugin artifact 'org.jetbrains." in message
+}
+
+internal fun resolveKotlinPlugins(version: String?, wait: (Int) -> Unit, resolve: (Int) -> Unit) {
     for (attempt in 1..3) {
         try {
             resolve(attempt)
             return
         } catch (failure: RuntimeException) {
-            if (attempt == 3 || !isKotlinDownloadFailure(version, failure.message.orEmpty())) throw failure
+            val message = failure.message.orEmpty()
+            val marker = version != null && isKotlinDownloadFailure(version, message)
+            if (attempt == 3 || !marker && !rateLimited(message)) throw failure
             wait(attempt)
         }
     }

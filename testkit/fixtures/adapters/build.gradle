@@ -14,4 +14,15 @@ reflekt {
 
 kotlin.sourceSets.main.kotlin.srcDir(useLite ? 'src/lite' : 'src/standard')
 application { mainClass = 'consumer.MainKt' }
-tasks.named('run') { args providers.gradleProperty('compiler').get(), full, useLite }
+def publication = tasks.register('publication') {
+    inputs.files(buildscript.configurations.classpath, configurations.kotlinCompilerPluginClasspathMain, configurations.runtimeClasspath)
+    doLast {
+        inputs.files.files.findAll { it.name.startsWith('reflekt-') && it.name.endsWith('.jar') }.each {
+            println "PUBLISHED $it"
+        }
+    }
+}
+tasks.named('run') {
+    dependsOn publication
+    args providers.gradleProperty('compiler').get(), full, useLite
+}

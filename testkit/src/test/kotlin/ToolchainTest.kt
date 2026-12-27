@@ -27,6 +27,77 @@ class ToolchainTest {
         assertEquals(3, count)
     }
 
+    @Test fun retryPublicRateLimitDuringTransitiveResolution() {
+        val url = "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-tooling-core/"
+        val waits = mutableListOf<Int>()
+        var count = 0
+        resolveKotlinPlugins(compiler, { waits += it }) {
+            if (++count < 3) error("Could not GET '$url'.\n > Received status code 429 from server: Too Many Requests")
+        }
+        assertEquals(3, count)
+        assertEquals(listOf(1, 2), waits)
+    }
+
+    @Test fun retryDoesNotHideScriptErrorsOrOtherRepositories() {
+        val public = "https://repo.maven.apache.org/maven2/"
+        for (message in listOf(
+            "Could not GET 'https://example.invalid/'. Received status code 429 from server: Too Many Requests",
+            "Could not GET '$public'. Received status code 404 from server: Not Found",
+            "Failed to get resource: GET. [HTTP 429: $public]\nCompilation error",
+        )) {
+            val error = IllegalStateException(message)
+            assertSame(error, assertFailsWith<IllegalStateException> {
+                resolveKotlinPlugins(compiler, { fail("Unexpected retry: $message") }) { throw error }
+            })
+        }
+    }
+
+    @Test fun producerMarkerAndTransitiveThrottlingAreBounded() {
+        val url = "https://plugins.gradle.org/m2/org/jetbrains/kotlin/compiler/plugin/devkit/"
+        val plugin = "org.jetbrains.kotlin.compiler.plugin.devkit"
+        val failure = IllegalStateException("HTTP 429: $url\n" + unavailable("$plugin:$plugin.gradle.plugin:1.0"))
+        var calls = 0
+        val waits = mutableListOf<Int>()
+        assertSame(failure, assertFailsWith<IllegalStateException> {
+            resolveKotlinPlugins(null, { waits += it }) { calls++; throw failure }
+        })
+        assertEquals(3, calls)
+        assertEquals(listOf(1, 2), waits)
+    }
+
+    @Test fun producerPreparesOnlyDeclaredExternalPluginVersions() {
+        val script = """
+            plugins {
+                base
+                id("org.jetbrains.dokka") version "1.2.3"
+                kotlin("multiplatform") version "4.5.6-RC" apply false
+            }
+            apply(from = "other.gradle.kts")
+        """.trimIndent()
+        val expected = """
+            plugins {
+                id("org.jetbrains.dokka") version "1.2.3" apply false
+                kotlin("multiplatform") version "4.5.6-RC" apply false
+            }
+        """.trimIndent()
+        assertEquals(expected, pluginRequests(script.replace("\n", "\r\n")).trim())
+        assertEquals(expected.replace("1.2.3", "7.8.9"), pluginRequests(script.replace("1.2.3", "7.8.9")).trim())
+        for (invalid in listOf(
+            script.replace("org.jetbrains.dokka", "io.heapy.reflekt"),
+            script.replace("base", "apply(from = \"local.gradle.kts\")"),
+            "plugins {\n    base\n}",
+            "apply(from = \"other.gradle.kts\")",
+        )) assertFailsWith<IllegalArgumentException> { pluginRequests(invalid) }
+    }
+
+    @Test fun isolatedHomeDoesNotInheritBuildFlagsOrReadOnlyDependencies() {
+        val parent = mapOf("GRADLE_USER_HOME" to "ambient", "GRADLE_RO_DEP_CACHE" to "artifacts",
+            "GRADLE_OPTS" to "-Doverride", "JAVA_HOME" to "jdk")
+        val isolated = isolatedEnvironment("dedicated", parent)
+        assertEquals(mapOf("GRADLE_USER_HOME" to "dedicated", "JAVA_HOME" to "jdk"), isolated)
+        assertEquals("ambient", parent["GRADLE_USER_HOME"])
+    }
+
     @Test fun waitOnlyAfterAFailedDownload() {
         val history = mutableListOf<Int>()
         var count = 0
