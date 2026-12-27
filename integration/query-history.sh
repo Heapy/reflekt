@@ -106,6 +106,13 @@ case ${2:-all} in
         query 'Model::class.isFinal'
         check_edit flag -Pmode=STRICT
         grep -Fxq 'state true' "$folder/flag-edited.txt"
+        compile flag-index -Pmode=STRICT -PdisabledOptimizations=all
+        diff -u "$folder/flag-edited.txt" "$folder/flag-index.txt"
+        query 'Model::class.memberProperties.map { it.name }'
+        check_edit strict-properties -Pmode=STRICT
+        compile properties-index -Pmode=STRICT -PdisabledOptimizations=all
+        grep -Fxq 'state [n]' "$folder/strict-properties-edited.txt"
+        diff -u "$folder/strict-properties-edited.txt" "$folder/properties-index.txt"
         ;;&
     internal|all)
         query 'Settings::class.superclasses.map { it.simpleName }'

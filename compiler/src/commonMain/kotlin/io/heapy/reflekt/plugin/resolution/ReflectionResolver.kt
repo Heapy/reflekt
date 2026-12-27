@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.resolution
 
+import io.heapy.reflekt.plugin.analysis.LiteralTarget
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.recognition.Surface.*
 import io.heapy.reflekt.plugin.resolution.Resolution.*
@@ -12,6 +13,7 @@ internal sealed class Resolution(val risk: String? = null) {
     data class Indexed(val mayFallback: Boolean = true) :
         Resolution(if (mayFallback) "indexed operation may require JVM fallback" else null)
     data class Fallback(val reason: String) : Resolution(reason)
+    data class Invalid(val reason: String) : Resolution(reason)
     data object Unsupported : Resolution("unsupported operation requires JVM reflection")
 }
 
@@ -20,8 +22,18 @@ internal data class ResolvedCall(val operation: ReflectionOperation, val resolut
 internal class ReflectionResolver(
     private val rewriteStandard: Boolean, private val liteAvailable: () -> Boolean = { true },
 ) {
-    fun resolve(operation: ReflectionOperation, classReceiver: Boolean): ResolvedCall =
-        ResolvedCall(operation, resolve(operation.rule, operation.surface, classReceiver))
+    fun resolve(
+        operation: ReflectionOperation, classReceiver: Boolean, literal: LiteralTarget? = null,
+    ): ResolvedCall {
+        val route = resolve(operation.rule, operation.surface, classReceiver)
+        val resolution = when {
+            operation.surface == DSL && literal?.missingConstructor == true ->
+                Invalid("Reflekt requires one public constructor with no required parameters for ${literal.type.name}")
+            route is Indexed && route.mayFallback && literal?.indexCovers() == true -> Indexed(mayFallback = false)
+            else -> route
+        }
+        return ResolvedCall(operation, resolution)
+    }
 
     // A reference without an IR body keeps the original accessor. A rich reference is visited as a call.
     fun reference(operation: ReflectionOperation): ResolvedCall {

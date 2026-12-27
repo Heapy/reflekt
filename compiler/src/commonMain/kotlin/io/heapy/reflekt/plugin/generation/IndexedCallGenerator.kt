@@ -87,7 +87,10 @@ internal class IndexedCallGenerator(
         val lookup = helper(if (rule.functionOnly) "indexedFunction" else "indexedCallable")
         val base = requireNotNull(lookup.owner.returnType.classOrNull)
         val method = symbols.callable(base.owner, signature)
-        val immediate = if (directInvocation && signature.form == Form.FUNCTION) invocationTarget(receiver, symbols) else null
+        val immediate = if (directInvocation && signature.form == Form.FUNCTION && receiver is IrCall)
+            invocationTarget(receiver, symbols)?.let { target ->
+                irCall(target).apply { receiver.arguments.forEachIndexed { index, arg -> arguments[index] = arg } }
+            } else null
         val resolved = immediate ?: irCall(lookup, base.starProjectedType).apply {
             typeArguments[0] = plugin.irBuiltIns.anyNType
             arguments[0] = receiver

@@ -1,15 +1,9 @@
 package io.heapy.reflekt.plugin.optimization
 
-import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.plugin.generation.wrapper
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
-import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
-import org.jetbrains.kotlin.ir.expressions.*
-import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
-import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.util.*
@@ -17,7 +11,7 @@ import org.jetbrains.kotlin.load.java.JvmAbi
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 
 /** Share the reference class only where its JVM signature is unambiguous before backend lowering. */
-internal class SharedReferences(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
+internal class SharedReferences(plugin: IrPluginContext) {
     private val types = plugin.irBuiltIns
 
     private fun descriptor(type: IrType, owner: IrClass): String? {
@@ -52,7 +46,7 @@ internal class SharedReferences(private val plugin: IrPluginContext, private val
         !isVar && !isDelegated && annotations.isEmpty() && backingField?.annotations.isNullOrEmpty() &&
             getter === target && target.parameters.size == 1
 
-    private fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
+    fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
         if (!supported(target, owner) || property != null && !property.isSimpleGetter(target)) return null
         val name = property?.let { JvmAbi.getterName(it.name.asString()) } ?: target.name.asString()
         val result = when {
@@ -66,21 +60,5 @@ internal class SharedReferences(private val plugin: IrPluginContext, private val
             jvm.append(descriptor(parameter.type, owner) ?: return null)
         }
         return jvm.append(')').append(result).toString()
-    }
-
-    fun emit(
-        builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, property: IrProperty?,
-    ): IrExpression? = with(builder) {
-        val owner = target.parent as? IrClass ?: return null
-        val signature = signature(target, owner, property) ?: return null
-        val fn = wrapper(plugin, parent, target, symbols = symbols)
-        val type = types.functionN(fn.parameters.size).typeWith(fn.parameters.map { it.type } + fn.returnType)
-        irCall(symbols.helper(if (property == null) "sharedFunction" else "sharedProperty")).apply {
-            arguments[0] = IrClassReferenceImpl(startOffset, endOffset, types.kClassClass.starProjectedType,
-                owner.symbol, owner.symbol.starProjectedType)
-            arguments[1] = irString((property ?: target).name.asString())
-            arguments[2] = irString(signature)
-            arguments[3] = IrFunctionExpressionImpl(startOffset, endOffset, type, fn, IrStatementOrigin.LAMBDA)
-        }
     }
 }

@@ -24,22 +24,23 @@ internal class CoverageReport(private val configuration: CompilerConfiguration) 
     private var unsupported = 0
 
     fun record(file: IrFile, call: IrExpression, decision: ResolvedCall) {
-        if (mode == Mode.HYBRID || call.startOffset < 0) return
+        val invalid = decision.resolution as? Resolution.Invalid
+        if (invalid == null && (mode == Mode.HYBRID || call.startOffset < 0)) return
         when (decision.resolution) {
             Resolution.Constant -> constants++
             Resolution.Direct -> direct++
             Resolution.Standard -> standard++
             is Resolution.Indexed -> indexed++
             is Resolution.Fallback -> fallback++
-            Resolution.Unsupported -> unsupported++
+            Resolution.Unsupported, is Resolution.Invalid -> unsupported++
         }
         val reason = decision.resolution.risk ?: return
         val entry = file.fileEntry
-        val location = CompilerMessageLocation.create(entry.name, entry.getLineNumber(call.startOffset) + 1,
+        val location = if (call.startOffset < 0) null else CompilerMessageLocation.create(entry.name, entry.getLineNumber(call.startOffset) + 1,
             entry.getColumnNumber(call.startOffset) + 1, null)
         configuration.messageCollector.report(
-            if (mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO,
-            "Reflekt $mode: ${decision.operation.signature.name} ($reason)", location,
+            if (invalid != null || mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO,
+            invalid?.reason ?: "Reflekt $mode: ${decision.operation.signature.name} ($reason)", location,
         )
     }
 

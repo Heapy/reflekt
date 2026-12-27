@@ -1,11 +1,9 @@
 package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.Optimization
-import io.heapy.reflekt.plugin.analysis.IndexScope
-import io.heapy.reflekt.plugin.analysis.IncrementalLookups
-import io.heapy.reflekt.plugin.analysis.liteLiteral
+import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.diagnostics.CoverageReport
-import io.heapy.reflekt.plugin.generation.IndexedCallGenerator
+import io.heapy.reflekt.plugin.generation.*
 import io.heapy.reflekt.plugin.optimization.*
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.resolution.ReflectionResolver
@@ -13,7 +11,9 @@ import io.heapy.reflekt.plugin.resolution.Resolution
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 
@@ -26,9 +26,8 @@ internal class ReflectionLowering(
     private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
     private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
         MemberLookupFusion(context, recognizer) else null
-    private val specialize = QuerySpecialization(
-        context, configuration, symbols, disabled, index, IncrementalLookups(context, configuration),
-    )
+    private val literals = LiteralAnalyzer(context, index)
+    private val literalCalls = LiteralCallGenerator(context, symbols, IncrementalLookups(context, configuration))
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)
 
@@ -51,32 +50,50 @@ internal class ReflectionLowering(
         val scope = currentScope?.scope?.scopeOwnerSymbol ?: return super.visitCall(expression)
         val parent = currentDeclarationParent ?: return super.visitCall(expression)
         fusion?.analyze(expression)?.let { lookup ->
-            val decision = resolver.resolve(lookup.operation, classReceiver = true)
-            if (decision.resolution !is Resolution.Indexed) return@let
-            if (lookup.receiver is IrClassReference && !lookup.lite) {
-                specialize.optimize(lookup.access, lookup.operation, currentFile, scope, parent,
-                    singleName = lookup.name ?: "<init>")?.let { return emit(lookup.access, it) }
-            } else {
-                val receiver = lookup.receiver.transform(this, null)
-                coverage.record(currentFile, lookup.access, decision)
-                return generator.singleMember(expression, receiver, lookup.name, lookup.lite, scope)
-            }
+            fuse(expression, lookup, scope, parent)?.let { return it }
         }
         val operation = recognizer.recognize(expression) ?: return super.visitCall(expression)
         val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
-        val decision = resolver.resolve(operation, classReceiver)
-        if (decision.resolution is Resolution.Indexed && operation.surface == Surface.LITE) {
-            recognizer.liteLiteral(expression)?.let { literal ->
-                specialize.optimize(expression, operation, currentFile, scope, parent, literal)?.let { return emit(expression, it) }
-            }
+        val target = analyzeLiteral(expression, operation)
+        val decision = resolver.resolve(operation, classReceiver, target)
+        val plan = if (decision.resolution is Resolution.Indexed || decision.resolution == Resolution.Standard)
+            target?.specialize(disabled) else null
+        // Only the exact Lite class literal chain can be folded without visiting children.
+        if (target != null && target.lite && plan != null) {
+            literalCalls.generate(expression, decision, target, plan, currentFile, scope, parent)
+                ?.let { return emit(expression, it) }
         }
-        // Every remaining argument can contain arbitrary user code. Transform it exactly once.
+        // Every remaining argument can contain arbitrary user code. Visit it exactly once.
         super.visitCall(expression)
-        if (operation.surface == Surface.DSL || rewriteStandard && operation.surface == Surface.KOTLIN) {
-            specialize.optimize(expression, operation, currentFile, scope, parent)?.let { return emit(expression, it) }
+        if (target != null && !target.lite && plan != null) {
+            literalCalls.generate(expression, decision, target, plan, currentFile, scope, parent)
+                ?.let { return emit(expression, it) }
         }
         coverage.record(currentFile, expression, decision)
         return generator.lower(expression, scope, decision)
+    }
+
+    private fun analyzeLiteral(expression: IrCall, operation: ReflectionOperation): LiteralTarget? {
+        if (operation.surface != Surface.DSL && !rewriteStandard) return null
+        val lite = if (operation.surface == Surface.LITE) recognizer.liteLiteral(expression) ?: return null else null
+        return literals.analyze(expression, operation, currentFile, lite)
+    }
+
+    private fun fuse(
+        expression: IrCall, lookup: MemberLookup, scope: IrSymbol, parent: IrDeclarationParent,
+    ): IrExpression? {
+        val target = analyzeLiteral(lookup.access, lookup.operation)
+        val decision = resolver.resolve(lookup.operation, classReceiver = true, target)
+        if (decision.resolution !is Resolution.Indexed) return null
+        if (lookup.receiver is IrClassReference && !lookup.lite) {
+            val plan = target?.specialize(disabled) ?: return null
+            val result = literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
+                singleName = lookup.name ?: "<init>") ?: return null
+            return emit(lookup.access, result)
+        }
+        val receiver = lookup.receiver.transform(this, null)
+        coverage.record(currentFile, lookup.access, decision)
+        return generator.singleMember(expression, receiver, lookup.name, lookup.lite, scope)
     }
 
     private fun emit(call: IrCall, replacement: Replacement): IrExpression {

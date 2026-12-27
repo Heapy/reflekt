@@ -4,7 +4,6 @@ import io.heapy.reflekt.FunctionModifiers
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
-import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
 import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -21,7 +20,7 @@ internal class CallableMetadataGenerator(
     disabled: Set<Optimization>,
 ) {
     private val builtins = plugin.irBuiltIns
-    private val shared = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferences(plugin, symbols)
+    private val shared = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferenceGenerator(plugin, symbols)
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val add = symbols.metadataMethod("add")
     private val parameter = symbols.metadataMethod("parameter")
