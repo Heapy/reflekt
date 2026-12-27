@@ -63,7 +63,10 @@ jobs:
         run: |
           mkdir -p results/{before,after}
           lscpu > results/cpu.txt
+          # Historical wrappers share this distribution but predate download retries.
+          (cd after && ./gradlew --version)
           for revision in before after; do
+            python3 -u after/integration/gradle_preflight.py "$revision"
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
       - name: Compare first access and retained heap at different catalog densities
