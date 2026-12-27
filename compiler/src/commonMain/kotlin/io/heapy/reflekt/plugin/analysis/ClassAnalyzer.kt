@@ -46,14 +46,18 @@ internal fun ReflectionRecognizer.liteLiteral(call: IrCall): IrClassReference? {
     return literal
 }
 
-internal fun literalClass(
+internal fun ReflectionRecognizer.literalClass(
     call: IrCall, operation: ReflectionOperation, lite: IrClassReference?,
 ): IrClass? {
     val receiver = lite ?: call.arguments.firstOrNull()
-    val dsl = operation.surface == Surface.DSL && receiver is IrGetObjectValue
-    if (!dsl && receiver !is IrClassReference) return null
-    val symbol = if (dsl) call.typeArguments.firstOrNull()?.classOrNull
-        else (receiver as IrClassReference).symbol as? IrClassSymbol
+    val symbol = when {
+        receiver is IrClassReference -> receiver.symbol as? IrClassSymbol
+        operation.surface == Surface.DSL && receiver is IrGetObjectValue -> call.typeArguments.firstOrNull()?.classOrNull
+        // Recognize the original DSL literal without discarding a computed Reflekt receiver.
+        receiver is IrCall && receiver.arguments.singleOrNull() is IrGetObjectValue &&
+            recognize(receiver)?.rule == Rule.Intrinsic.CLASS_OF -> receiver.typeArguments.singleOrNull()?.classOrNull
+        else -> null
+    }
     val type = symbol?.owner ?: return null
     if (type.isLocal || type.fqNameWhenAvailable?.asString()?.startsWith("kotlin.") != false) return null
     return type

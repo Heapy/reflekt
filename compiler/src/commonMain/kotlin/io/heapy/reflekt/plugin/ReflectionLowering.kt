@@ -26,7 +26,7 @@ internal class ReflectionLowering(
     private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
     private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
         MemberLookupFusion(context, recognizer) else null
-    private val literals = LiteralAnalyzer(context, index)
+    private val literals = LiteralAnalyzer(context, index, recognizer)
     private val literalCalls = LiteralCallGenerator(context, symbols, IncrementalLookups(context, configuration))
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)

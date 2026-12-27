@@ -36,11 +36,13 @@ internal class LiteralTarget(
     }
 }
 
-internal class LiteralAnalyzer(private val context: IrPluginContext, private val index: IndexScope) {
+internal class LiteralAnalyzer(
+    private val context: IrPluginContext, private val index: IndexScope, private val recognizer: ReflectionRecognizer,
+) {
     fun analyze(
         call: IrCall, operation: ReflectionOperation, file: IrFile, lite: IrClassReference? = null,
     ): LiteralTarget? {
-        val type = literalClass(call, operation, lite) ?: return null
+        val type = recognizer.literalClass(call, operation, lite) ?: return null
         val rule = operation.rule
         val constructor = when {
             type.typeParameters.isNotEmpty() || type.modifierBits() and ClassModifiers.CONCRETE == 0 -> null

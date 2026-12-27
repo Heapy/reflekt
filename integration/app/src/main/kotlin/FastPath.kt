@@ -67,6 +67,8 @@ fun hierarchy() {
     check(Change::class.companionObject == Change.Companion::class)
     check(Change::class.companionObjectInstance === Change.Companion)
     check(Reflekt.classOf<User>().simpleName == "User")
+    check(Reflekt.classOf<User>().qualifiedName == "demo.User")
+    check(Reflekt.classOf<User>().isData)
     check(Change.Delete::class.qualifiedName == "demo.Change.Delete")
 }
 

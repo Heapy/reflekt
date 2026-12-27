@@ -15,6 +15,9 @@ fun indexedReflection() {
     furtherChecks()
     accessorChecks()
     genericMethodChecks()
+    var evaluations = 0
+    check(Reflekt.also { evaluations++ }.classOf<User>().simpleName == "User")
+    check(evaluations == 1)
     val type: KClass<User> = Reflekt.classOf<User>()
     val ctor = type.constructors.single()
     check(type.isData && type.isFinal && !type.isOpen)
