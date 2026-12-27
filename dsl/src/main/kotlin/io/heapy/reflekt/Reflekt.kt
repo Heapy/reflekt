@@ -219,7 +219,7 @@ private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: 
     val concrete = entry?.has(CLASS_CONCRETE)
         ?: (type.java.modifiers and java.lang.reflect.Modifier.ABSTRACT == 0)
     if (!concrete) return emptyList()
-    entry?.matchingConstructors { it.matchesSignature(signature) }?.let { return it }
+    entry?.matchingConstructors { fn, actual -> fn.matches(signature, actual) }?.let { return it }
     return indexedConstructors(type).filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
 }
 

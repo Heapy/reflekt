@@ -24,11 +24,11 @@ public fun ClassMetadata.annotationTypesOf(member: KCallable<*>): Map<KClass<out
 public fun ClassMetadata.declaredCallables(): Sequence<KCallable<*>> =
     functions.values.asSequence().filter { it.flags.isDeclared && !it.flags.isStatic }.map { expose(it.reference) }
 
-public fun TypeEntry.matchingConstructors(matches: (KType) -> Boolean): List<KFunction<*>>? {
+public fun TypeEntry.matchingConstructors(matches: (KFunction<*>, KType) -> Boolean): List<KFunction<*>>? {
     val details = constructorDetails
     if (!details.completeness.constructors) return null
     return details.functions.values.mapNotNull { fn ->
-        if (fn.flags.isConstructor && fn.visibility == KVisibility.PUBLIC && matches(fn.signature))
-            fn.reference as KFunction<*> else null
+        if (!fn.flags.isConstructor || fn.visibility != KVisibility.PUBLIC) return@mapNotNull null
+        (fn.reference as KFunction<*>).takeIf { matches(it, fn.signature) }
     }
 }

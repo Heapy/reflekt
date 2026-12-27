@@ -39,6 +39,15 @@ class ReflectionTest {
         assertFailsWith<IllegalArgumentException> { Reflekt.constructor<Ambiguous, (Boolean) -> Ambiguous>() }
     }
 
+    interface Maker<in I, out R> : (I) -> R
+
+    @Test fun fullFallbackRejectsCustomFunctionSubtypesBeforeCasting() {
+        val ctor = Ambiguous::class.constructors.single { it.parameters.single().type.classifier == Int::class }
+        assertTrue(ctor.matches(typeOf<(Int) -> Ambiguous>()))
+        assertFalse(ctor.matches(typeOf<Maker<Int, Ambiguous>>()))
+        assertFailsWith<IllegalArgumentException> { Reflekt.constructor<Ambiguous, Maker<Int, Ambiguous>>() }
+    }
+
     @Test fun typeMatchingIsContravariantInInputsAndCovariantInOutput() {
         val signature = typeOf<(Number) -> String>()
         assertTrue(signature.matchesSignature(typeOf<(Int) -> CharSequence?>()))

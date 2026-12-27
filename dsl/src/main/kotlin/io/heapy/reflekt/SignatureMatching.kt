@@ -4,7 +4,7 @@ import io.heapy.reflekt.index.FunctionEntry
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.*
 
-internal fun FunctionEntry.matches(expected: KType) = signature.matchesSignature(expected)
+internal fun FunctionEntry.matches(expected: KType) = function.matches(expected, signature)
 
 internal fun KType.matchesSignature(expected: KType): Boolean {
     if (this == expected) return true
@@ -30,7 +30,10 @@ private fun KType.fits(expected: KType): Boolean {
 internal fun List<String>.matches(requested: Collection<KClass<out Annotation>>) =
     requested.isEmpty() || requested.any { it.qualifiedName in this }
 
-internal fun KFunction<*>.matches(signature: KType): Boolean {
+internal fun KFunction<*>.matches(signature: KType, indexed: KType? = null): Boolean {
+    // A user-defined subtype of FunctionN can share every type argument without being implemented by this handle.
+    if ((signature.classifier as? KClass<*>)?.isInstance(this) != true) return false
+    if (indexed != null) return indexed.matchesSignature(signature)
     val arguments = signature.arguments
     if (parameters.size + 1 != arguments.size) return false
     val expected = arguments.last().type ?: return false

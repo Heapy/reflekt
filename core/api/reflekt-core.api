@@ -295,7 +295,7 @@ public final class io/heapy/reflekt/resolution/PropertyAdaptersKt {
 public final class io/heapy/reflekt/resolution/SelectionsKt {
 	public static final fun annotationTypesOf (Lio/heapy/reflekt/metadata/ClassMetadata;Lkotlin/reflect/KCallable;)Ljava/util/Map;
 	public static final fun declaredCallables (Lio/heapy/reflekt/metadata/ClassMetadata;)Lkotlin/sequences/Sequence;
-	public static final fun matchingConstructors (Lio/heapy/reflekt/index/TypeEntry;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
+	public static final fun matchingConstructors (Lio/heapy/reflekt/index/TypeEntry;Lkotlin/jvm/functions/Function2;)Ljava/util/List;
 	public static final fun uniqueConstructor (Lio/heapy/reflekt/index/TypeEntry;Z)Lkotlin/reflect/KFunction;
 	public static final fun uniqueMember (Lio/heapy/reflekt/index/TypeEntry;Ljava/lang/String;Z)Lkotlin/reflect/KCallable;
 }

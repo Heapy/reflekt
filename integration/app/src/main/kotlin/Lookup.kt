@@ -1,6 +1,7 @@
 package demo
 
 import io.heapy.reflekt.Reflekt
+import io.heapy.reflekt.SmartReflekt
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.reflect.*
@@ -16,6 +17,31 @@ class SecretApi private constructor(val value: String) {
         private set
     private fun read() = value
     val deferred by lazy { value.uppercase() }
+}
+
+interface CustomFactory<T> : () -> T
+interface Manufactured
+class Product : Manufactured
+annotation class Produces
+@Produces fun produce() = Product()
+
+private fun verifyFunctionKinds() {
+    val factory = Reflekt.constructor<Product, () -> Product>()
+    check(Product::class.isInstance(factory()))
+    val products = Reflekt.classes().withSuperType<Manufactured>()
+    check(Product::class.isInstance(products.constructors<() -> Product>().single()()))
+    check(Product::class.isInstance(Reflekt.functions().withAnnotations<() -> Product>(Produces::class).toList().single()()))
+
+    val direct = runCatching { Reflekt.constructor<Product, CustomFactory<Product>>() }.exceptionOrNull()
+    val dynamic = runCatching { typedFactory<Product, CustomFactory<Product>>() }.exceptionOrNull()
+    val ctors = runCatching { products.constructors<CustomFactory<Product>>().size }
+    val top = Reflekt.functions().withAnnotations<CustomFactory<Product>>(Produces::class).toList()
+    var evaluations = 0
+    val smart = SmartReflekt.functions<CustomFactory<Product>>().filter { evaluations++; true }.resolve()
+    check(direct is IllegalArgumentException && dynamic is IllegalArgumentException &&
+        ctors.getOrNull() == 0 && top.isEmpty() && smart.isEmpty() && evaluations == 0) {
+        "Incompatible factory escaped: $direct, $dynamic, $ctors, ${top.size}, ${smart.size}, $evaluations"
+    }
 }
 
 interface FactoryTest
@@ -63,6 +89,7 @@ private fun checkNames(type: KClass<*>) {
 
 @Suppress("UNCHECKED_CAST")
 fun repeatedLookup(public: KClass<PublicApi>, restricted: KClass<SecretApi>) {
+    verifyFunctionKinds()
     val types = Reflekt.classes().withSuperType<FactoryTest>()
     val number = types.constructors<(Int) -> FactoryTest>().single()
     check((number(7) as Overloaded).size == 7)
