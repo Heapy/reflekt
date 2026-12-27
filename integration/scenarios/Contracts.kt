@@ -24,6 +24,15 @@ class Basic(val number: Int) {
 
 class Empty
 class OneProperty(val id: Int)
+annotation class FrontMarker
+annotation class BackMarker
+interface FirstParent
+interface SecondParent
+@FrontMarker @BackMarker
+class HolderWithMarkers : FirstParent, SecondParent {
+    class First
+    class Second
+}
 
 private fun compareLiteralLists() {
     var evaluations = 0
@@ -32,9 +41,17 @@ private fun compareLiteralLists() {
         runCatching { properties.elementAt(index.also { evaluations++ }).name }
             .getOrElse { it.javaClass.simpleName }
     }
-    println("case literalLists " + listOf(
-        Empty::class.memberProperties.size, Basic::class.memberProperties.size, results, evaluations,
-    ))
+    val shapes = listOf(
+        Empty::class.memberProperties, properties, Basic::class.memberProperties, Basic::class.declaredMembers,
+        HolderWithMarkers::class.annotations, HolderWithMarkers::class.supertypes,
+        HolderWithMarkers::class.nestedClasses,
+    )
+    val failures = shapes.map { shape ->
+        listOf(-1, shape.size, Int.MAX_VALUE).map { index ->
+            runCatching { shape.elementAt(index) }.exceptionOrNull()?.javaClass?.simpleName
+        }
+    }
+    println("case literalLists " + listOf(shapes.map { it.size }, results, evaluations, failures))
 }
 
 @Suppress("UNCHECKED_CAST")

@@ -68,8 +68,14 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val mutableCollectionType by lazy {
         method(jvmReference("Reflection"), "mutableCollectionType")
     }
+    val arrayList by lazy { requireNotNull(find("ArrayList", FqName("java.util"))) }
+    val sizedList by lazy {
+        arrayList.constructors.single { it.parameters.singleOrNull()?.type == plugin.irBuiltIns.intType }.symbol
+    }
+    val appendList by lazy {
+        arrayList.functions.single { it.name.asString() == "add" && it.parameters.size == 2 }.symbol
+    }
     val emptyList by lazy { function("kotlin.collections", "emptyList") }
-    private val listOf by lazy { listFactory("listOf", variadic = true) }
     private val listOfNotNull by lazy { listFactory("listOfNotNull", variadic = true) }
     private val singleton by lazy { listFactory("listOf", variadic = false) }
     private val singletonNotNull by lazy { listFactory("listOfNotNull", variadic = false) }
@@ -78,7 +84,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     fun listFactory(size: Int, optional: Boolean) = when (size) {
         0 -> emptyList
         1 -> if (optional) singletonNotNull else singleton
-        else -> if (optional) listOfNotNull else listOf
+        else -> listOfNotNull
     }
 
     private fun listFactory(name: String, variadic: Boolean) =

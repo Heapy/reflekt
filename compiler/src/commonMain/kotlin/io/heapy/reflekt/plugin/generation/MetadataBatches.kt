@@ -73,14 +73,20 @@ internal fun IrBlockBodyBuilder.registrationBatches(
     size: Int, inlineSingle: Boolean = true, endOf: (Int) -> Int,
     emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, Int, Int) -> Unit,
 ) {
+    if (size == 0) return
+    if (inlineSingle && endOf(0) == size) emit(initializer, sink, 0, size)
+    else batchHelpers(plugin, initializer, sink, name, size, endOf, emit)
+}
+
+internal fun IrStatementsBuilder<*>.batchHelpers(
+    plugin: IrPluginContext, initializer: IrDeclarationParent, sink: IrValueDeclaration, name: String,
+    size: Int, endOf: (Int) -> Int,
+    emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, Int, Int) -> Unit,
+) {
     var start = 0
     var index = 0
     while (start < size) {
         val end = endOf(start)
-        if (inlineSingle && start == 0 && end == size) {
-            emit(initializer, sink, 0, end)
-            return
-        }
         val part = plugin.irFactory.buildFun {
             this.name = Name.identifier("$name$index")
             returnType = plugin.irBuiltIns.unitType
