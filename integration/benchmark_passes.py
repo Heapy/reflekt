@@ -24,10 +24,39 @@ def operations(disabled):
     return {(name, None) for name in selected}
 
 
-def verify_code(disabled, text, providers, *, consumer=False):
-    """Reject controls in which the compiled workload did not take the intended path."""
+def disabled_passes(disabled):
     if disabled not in {CONTROL, "all", *PASSES}:
         raise ValueError(f"Unknown optimization {disabled}")
+    if disabled == CONTROL:
+        return set()
+    return set(PASSES) if disabled == "all" else {disabled}
+
+
+def verify_lite(disabled, text):
+    """Verify the indexed Item literal separately from mandatory folds in unrelated code."""
+    off = disabled_passes(disabled)
+    example = text.partition("class lite.ExampleKt {")[2].partition("\n}")[0]
+    literal = example.partition("boolean literal();")[2].partition("\n\n")[0]
+    if "ireturn" not in literal:
+        raise ValueError(f"{disabled} missing Lite literal()")
+    folded = "CONSTANT_FOLDING" not in off
+    fused = "MEMBER_LOOKUP_FUSION" not in off
+    for token, code, present in (
+        ("iconst_1", literal, folded),
+        ("class lite/Item", literal, not folded),
+        ("io/heapy/reflekt/lite/LiteKt.liteClass:", literal, not folded),
+        ("kotlinx/reflect/lite/KClass.isData:", literal, not folded),
+        ("io/heapy/reflekt/lite/LiteKt.liteSingleMember:", example, fused),
+    ):
+        if (token in code) != present:
+            raise ValueError(f"{disabled} Lite expected {token!r} presence={present}")
+    if not fused and "kotlinx/reflect/lite/KClass.getMembers:" not in example:
+        raise ValueError(f"{disabled} missing unfused Lite members lookup")
+
+
+def verify_code(disabled, text, providers, *, consumer=False):
+    """Reject controls in which the compiled workload did not take the intended path."""
+    off = disabled_passes(disabled)
     if consumer:
         text, _, fast = text.partition("class demo.FastPathKt")
         fast, _, construction = fast.partition("class cases.DirectConstructionKt")
@@ -36,7 +65,6 @@ def verify_code(disabled, text, providers, *, consumer=False):
     _, separator, literals = text.partition("class perf.LiteralsKt")
     if not separator or not providers:
         raise ValueError(f"{disabled} missing test inputs")
-    off = set(PASSES) if disabled == "all" else {disabled}
     fused = "MEMBER_LOOKUP_FUSION" not in off
     literal = "DIRECT_INVOCATION" not in off
     direct = fused and literal
@@ -150,12 +178,19 @@ def main():
     mode.add_argument("--profile", choices=PROFILES, default="standard")
     mode.add_argument("--verify-consumer", nargs=2, metavar=("PROJECT", "DISABLED"),
                       help="Check integration bytecode without running benchmarks")
+    mode.add_argument("--verify-lite", type=Path, metavar="PROJECT",
+                      help="Check the optimized and disabled Lite fixture bytecode")
     args = parser.parse_args()
+    if args.verify_lite:
+        verify_lite(CONTROL, (args.verify_lite / "lite-true.bytecode").read_text())
+        verify_lite("all", (args.verify_lite / "lite-disabled.bytecode").read_text())
+        return
     if args.verify_consumer:
         project, disabled = args.verify_consumer
         classes = Path(project) / "app/build/classes/kotlin/main/demo"
         providers = b"".join(p.read_bytes() for p in classes.glob("ReflektIndex_*.class"))
         verify_code(disabled, (Path(project) / f"no-{disabled}.txt").read_text(), providers, consumer=True)
+        verify_lite(disabled, (Path(project) / f"no-{disabled}-lite.bytecode").read_text())
         return
     profile = args.profile
     report = dict(**inputs(), profile=profile, settings=PROFILES[profile], artifacts={}, results=[])

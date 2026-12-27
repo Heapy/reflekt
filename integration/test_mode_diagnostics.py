@@ -1,3 +1,7 @@
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 from unittest import TestCase
 
 from mode_diagnostics import compare_modes, verify_query
@@ -13,6 +17,26 @@ STRICT = REPORT.replace("i: ", "e: ").replace("REPORT", "STRICT")
 
 
 class ModeDiagnosticsTest(TestCase):
+    def test_strict_lite_diagnostics_cannot_omit_a_reference_with_the_same_name(self):
+        key = "LITE|kotlinx.reflect.lite.KClass|kotlinx.reflect.lite.KClass|GET|isData|0||kotlin.Boolean|false"
+        trace = TRACE.replace(KEY, key).replace("Constant risk=false", "Indexed risk=true")
+        trace = trace.replace("constants=1", "constants=0").replace("indexed=1", "indexed=2")
+        first = REPORT.replace("isFinal", "isData")
+        second = first.replace("12:34", "14:2")
+        with tempfile.TemporaryDirectory() as work:
+            report, strict = (Path(work) / f"lite-{name}.log" for name in ("true", "strict"))
+            report.write_text((trace + first + second).replace("src.kt", "ReferenceRoutes.kt"))
+            command = [sys.executable, Path(__file__).with_name("mode_diagnostics.py"), report, "--strict", strict]
+            for rows in (first + second, first, second):
+                strict.write_text(rows.replace("i: ", "e: ").replace("REPORT", "STRICT")
+                                  .replace("src.kt", "ReferenceRoutes.kt"))
+                result = subprocess.run(command, capture_output=True, text=True)
+                if rows == first + second:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                else:
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("STRICT vs REPORT mismatch", result.stderr)
+
     def test_history_requires_exact_operations_locations_and_reasons(self):
         source = "file:///some path/history/src/main/kotlin/Query.kt"
         row = STRICT.replace("file:///some path/src.kt", source).replace("isFinal", "members")

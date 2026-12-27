@@ -61,16 +61,33 @@ assert_incremental() {
         exit 1
     fi
 }
+factory_path() {
+    local tag=$1 expected=$2 actual=unknown
+    javap -p -c "$folder/construction/build/classes/kotlin/main/query/QueryKt"*.class > "$folder/$tag.bytecode"
+    if grep -Fq 'io/heapy/reflekt/ReflektKt.constructorFor:' "$folder/$tag.bytecode"; then
+        actual=lookup
+    fi
+    if grep -Fq 'api/Model."<init>":(I)V' "$folder/$tag.bytecode"; then
+        if [[ $actual == lookup ]]; then actual=mixed; else actual=direct; fi
+    fi
+    if [[ $actual != "$expected" ]]; then
+        echo "$tag expected $expected factory path, got $actual" >&2
+        exit 1
+    fi
+}
 check_disabled() {
-    local tag=$1 expected=$2
-    shift 2
+    local tag=$1 expected=$2 enabled=$3
+    shift 3
+    factory_path "$tag-enabled" "$enabled"
     # Changing the plugin options forces a rebuild. A subsequent source edit must be incremental.
     run "$tag" "$@" -PdisabledOptimizations=DIRECT_INVOCATION
     diff -u "$folder/$expected.txt" "$folder/$tag.txt"
+    factory_path "$tag" lookup
     echo '// Resolve constructors from the existing outputs.' >> "$src/Query.kt"
     run "$tag-edited" "$@" -PdisabledOptimizations=DIRECT_INVOCATION
     assert_incremental Query
     diff -u "$folder/$expected.txt" "$folder/$tag-edited.txt"
+    factory_path "$tag-edited" lookup
 }
 model() {
     cat > "$src/Model.kt" <<KOTLIN
@@ -400,7 +417,7 @@ EXPECTED
         run unique-restored -Pmode=STRICT
         assert_incremental Model Query
         diff -u "$folder/unique.txt" "$folder/unique-restored.txt"
-        check_disabled unique-disabled unique -Pmode=STRICT
+        check_disabled unique-disabled unique direct -Pmode=STRICT
         ;;&
     dependency|all)
         cat > "$src/Query.kt" <<'KOTLIN'
@@ -499,7 +516,8 @@ KOTLIN
         diff -u "$folder/frozen.txt" "$folder/switched.txt"
         run rebuilt :construction:clean
         diff -u "$folder/rebuilt.txt" "$folder/frozen.txt"
-        check_disabled disabled rebuilt
+        # A dependency factory must retain the linked lookup even with direct invocations enabled.
+        check_disabled disabled rebuilt lookup
         ;;&
     plain|all)
         cat >> "$folder/foreign/build.gradle.kts" <<'GRADLE'

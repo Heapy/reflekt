@@ -56,7 +56,9 @@ def compare_modes(report, strict):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
-    parser.add_argument("--query", choices=["STRICT", "REPORT"])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--query", choices=["STRICT", "REPORT"])
+    mode.add_argument("--strict", type=Path, help="Compare the REPORT file at path with this STRICT log")
     parser.add_argument("--expect", nargs="+", metavar="OPERATION:LINE:COLUMN")
     args = parser.parse_args()
     if bool(args.query) != bool(args.expect):
@@ -64,5 +66,7 @@ if __name__ == "__main__":
     if args.query:
         verify_query(args.query, args.path.read_text(), args.expect)
     else:
-        total = compare_modes((args.path / "REPORT.log").read_text(), (args.path / "STRICT.log").read_text())
+        report = args.path if args.strict else args.path / "REPORT.log"
+        strict = args.strict or args.path / "STRICT.log"
+        total = compare_modes(report.read_text(), strict.read_text())
         print(f"Verified {total} source diagnostics across REPORT and STRICT")

@@ -47,13 +47,27 @@ disabled=$folder/lite-disabled.log
 grep '^lite ' "$disabled" > "$folder/lite-disabled.txt"
 diff -u "$folder/lite-true.txt" "$folder/lite-disabled.txt"
 python3 integration/decision_trace.py "$folder/lite-true.log" --disabled "$disabled" --lite
+javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-disabled.bytecode"
+python3 integration/benchmark_passes.py --verify-lite "$folder"
+strict=$folder/lite-strict.log
+if ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy=STRICT --console=plain --info --no-build-cache \
+    :lite:compileKotlin --rerun >"$strict" 2>&1; then
+    echo "STRICT unexpectedly accepted the Lite fallback sites" >&2
+    exit 1
+fi
+grep -Fxq '> Task :lite:compileKotlin FAILED' "$strict"
+python3 integration/mode_diagnostics.py "$folder/lite-true.log" --strict "$strict"
 native=$folder/lite-native.log
 ./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
     { cat "$native"; exit 1; }
-# Symbol-only references on 2.4 and rich references on 2.5 dispatch to the same adapter.
-for property in name parameters isData; do
-    test "$(grep -c "ReferenceRoutes.kt:.*Reflekt decision .*|GET|$property|.* Indexed risk=true$" "$folder/lite-true.log")" -eq 2
-    test "$(grep -c "ReferenceRoutes.kt:.*Reflekt REPORT: $property (Lite adapter is absent" "$native")" -eq 2
+# Each reference and its equivalent lambda must retain its own diagnostic on both K2 versions.
+test "$(grep -c 'ReferenceRoutes[.]kt:.*Reflekt decision ' "$folder/lite-true.log")" -eq 6
+test "$(grep -c 'ReferenceRoutes[.]kt:.*Reflekt REPORT:' "$native")" -eq 6
+for site in name:6:50 name:7:56 isData:8:49 isData:9:52 parameters:10:49 parameters:11:55; do
+    property=${site%%:*}
+    position=${site#*:}
+    test "$(grep -c "ReferenceRoutes[.]kt:$position Reflekt decision .*|GET|$property|.* Indexed risk=true$" "$folder/lite-true.log")" -eq 1
+    test "$(grep -c "ReferenceRoutes[.]kt:$position Reflekt REPORT: $property (Lite adapter is absent" "$native")" -eq 1
 done
 diff -u "$folder/lite-false.txt" <(grep '^lite ' "$native")
 javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-native.bytecode"

@@ -1,11 +1,62 @@
 import unittest
 from pathlib import Path
 import re
+import tempfile
+from unittest.mock import patch
 
-from benchmark_passes import CONTROL, PASSES, operations, verify_code
+from benchmark_passes import CONTROL, PASSES, main, operations, verify_code, verify_lite
+
+
+def lite_fixture(folded, fused):
+    literal = ("0: iconst_1" if folded else
+               "0: ldc #4 // class lite/Item\n"
+               "2: invokestatic #6 // Method io/heapy/reflekt/lite/LiteKt.liteClass:(Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;\n"
+               "5: invokeinterface #8, 1 // InterfaceMethod kotlinx/reflect/lite/KClass.isData:()Z")
+    member = ("3: invokestatic #11 // Method io/heapy/reflekt/lite/LiteKt.liteSingleMember:" if fused else
+              "3: invokeinterface #12, 1 // InterfaceMethod kotlinx/reflect/lite/KClass.getMembers:")
+    return (f"public final class lite.ExampleKt {{\n  public static final boolean literal();\n    Code:\n"
+            f"       {literal}\n      10: ireturn\n\n  public static final void main();\n    Code:\n       {member}\n}}\n")
 
 
 class PassTest(unittest.TestCase):
+    def test_lite_literal_and_member_lookup_can_change_independently(self):
+        for disabled in (CONTROL, *PASSES, "all"):
+            folded = disabled not in ("all", "CONSTANT_FOLDING")
+            fused = disabled not in ("all", "MEMBER_LOOKUP_FUSION")
+            verify_lite(disabled, lite_fixture(folded, fused))
+            for mutant in (lite_fixture(not folded, fused), lite_fixture(folded, not fused)):
+                with self.subTest(disabled=disabled), self.assertRaisesRegex(ValueError, "Lite"):
+                    verify_lite(disabled, mutant)
+
+    def test_other_lite_methods_cannot_supply_missing_literal_operations(self):
+        slow = lite_fixture(False, False)
+        for token in ("liteClass:", "KClass.isData:", "class lite/Item"):
+            unrelated = slow.replace(token, "").replace("void main();", f"void main();\n    {token}")
+            with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Lite"):
+                verify_lite("all", unrelated)
+        verify_lite("all", slow.replace("void main();", "void main();\n  0: iconst_1"))
+        with self.assertRaisesRegex(ValueError, "Lite"):
+            verify_lite("all", slow.replace("KClass.getMembers:", "other:"))
+
+    def test_correct_full_output_does_not_mask_an_ignored_lite_flag(self):
+        with tempfile.TemporaryDirectory() as work:
+            project = Path(work)
+            classes = project / "app/build/classes/kotlin/main/demo"
+            classes.mkdir(parents=True)
+            (classes / "ReflektIndex_fixture.class").write_bytes(b"provider")
+            (project / "no-all.txt").write_text(
+                "class perf.LiteralsKt indexedClassFlag: indexedClassValue: class demo.FastPathKt "
+                "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
+                "KClass.isInstance: indexedSafeCast: class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
+            with patch("sys.argv", ["benchmark_passes.py", "--verify-consumer", work, "all"]):
+                for folded, fused in ((True, False), (False, True), (False, False)):
+                    (project / "no-all-lite.bytecode").write_text(lite_fixture(folded, fused))
+                    if folded or fused:
+                        with self.subTest(folded=folded, fused=fused), self.assertRaisesRegex(ValueError, "Lite"):
+                            main()
+                    else:
+                        main()
+
     def test_literal_invocation_is_independent_of_fusion(self):
         source = "class perf.LiteralsKt class demo.FastPathKt "
         direct = source + 'demo/Empty."<init>": class cases.DirectConstructionKt cases/WorkingDefault."<init>":'
