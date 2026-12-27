@@ -1,5 +1,6 @@
 package containers
 
+import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.Reflekt
 import io.heapy.reflekt.index.ReflektIndex
@@ -8,6 +9,7 @@ import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.index.lookup
 import java.io.File
+import java.lang.ref.Reference
 import java.lang.ref.WeakReference
 import java.net.URL
 import java.net.URLClassLoader
@@ -121,6 +123,15 @@ class WithoutClassValues(
     private val jar: URL, private val pending: MutableList<WeakReference<*>>,
 ) : Runnable {
     override fun run() {
+        var misses = 0
+        val absent = object : ClassCache<Any?>() {
+            override fun compute(type: Class<*>): Any? {
+                misses++
+                return null
+            }
+        }
+        repeat(2) { check(absent[javaClass] == null) }
+        check(misses == 2)
         val type = requireNotNull(Reflekt.findClass("demo.Changing"))
         val instance = type.constructors.single().call(42)
         check(type.members.single { it.name == "initial" }.call(instance) == 42)
@@ -201,9 +212,8 @@ class PluginReference : Runnable {
     }
 }
 
-private fun pluginReference(): WeakReference<ClassLoader> {
-    val probe = PluginReference::class.java
-    val plugin = object : URLClassLoader(arrayOf(probe.protectionDomain.codeSource.location), probe.classLoader) {
+private fun pluginLoader(probe: Class<*>) =
+    object : URLClassLoader(arrayOf(probe.protectionDomain.codeSource.location), probe.classLoader) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
             if (name != probe.name && !name.startsWith(probe.name + "$")) return super.loadClass(name, resolve)
             val type = findLoadedClass(name) ?: findClass(name)
@@ -211,11 +221,37 @@ private fun pluginReference(): WeakReference<ClassLoader> {
             return type
         }
     }
-    plugin.use {
+
+private fun pluginReference(): WeakReference<ClassLoader> {
+    val probe = PluginReference::class.java
+    pluginLoader(probe).use {
         val target = it.loadClass(probe.name).getDeclaredConstructor().newInstance()
         (target as Runnable).run()
         return WeakReference(it)
     }
+}
+
+class ForeignCache : ClassCache<Any>() {
+    override fun compute(type: Class<*>): Any = this to type
+}
+
+private fun cacheOwner(key: Class<*>): WeakReference<ClassLoader> {
+    val probe = ForeignCache::class.java
+    pluginLoader(probe).use {
+        val cache = it.loadClass(probe.name).getDeclaredConstructor().newInstance() as ClassCache<*>
+        val first = checkNotNull(cache[key])
+        check(first === cache[key])
+        return WeakReference(it)
+    }
+}
+
+private fun foreignCaches() {
+    val parent = HostOptions::class.java
+    val sibling = pluginLoader(parent).use { it.loadClass(parent.name) }
+    val keys = listOf(parent, sibling)
+    awaitCollection(keys.map(::cacheOwner))
+    // Both unrelated classes must outlive the cache loaders, even after the sibling loader closed.
+    Reference.reachabilityFence(keys)
 }
 
 class FallbackProbe(private val target: Class<*>, private val split: Boolean) : Runnable {
@@ -302,6 +338,7 @@ private fun isolatedRuntime(): WeakReference<ClassLoader> {
 
 fun main(args: Array<String>) {
     val jar = File(args[0]).toURI().toURL()
+    foreignCaches()
     val android = withoutClassValues(jar)
     val discovered = discovery(jar) { plugin ->
         discover(plugin)
