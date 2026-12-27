@@ -11,9 +11,10 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
-internal class SharedReferenceGenerator(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
+internal class SharedReferenceGenerator(
+    private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val signatures: SharedReferences,
+) {
     private val types = plugin.irBuiltIns
-    private val signatures = SharedReferences(plugin)
 
     fun emit(
         builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, property: IrProperty?,

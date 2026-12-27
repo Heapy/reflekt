@@ -22,13 +22,13 @@ private val storedOperations = ClassOperation.entries.filter { it.stored }
 internal class MetadataGenerator(
     private val plugin: IrPluginContext,
     private val symbols: CompilerSymbols,
-    disabled: Set<Optimization>,
+    disabled: Set<Optimization>, shared: SharedReferenceGenerator?,
 ) {
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val builtins = plugin.irBuiltIns
     private val members = MemberGenerator(plugin, symbols)
     private val complete = symbols.metadataMethod("complete")
-    private val registrations = CallableMetadataGenerator(plugin, symbols, members, disabled)
+    private val registrations = CallableMetadataGenerator(plugin, symbols, members, disabled, shared)
 
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,

@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
 import org.jetbrains.kotlin.ir.types.*
@@ -16,6 +17,28 @@ import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 /** Share the reference class only where its JVM signature is unambiguous before backend lowering. */
 internal class SharedReferences(plugin: IrPluginContext) {
     private val types = plugin.irBuiltIns
+    private val readers = mutableSetOf<IrProperty>()
+    private val properties = mutableMapOf<IrClass, Map<IrType, IrProperty?>>()
+
+    // Keep a typed getter when a read in this file singles it out. A change in another file
+    // must never change this provider, and an ambiguous read must not expand an entire table.
+    fun read(call: IrCall, file: IrFile) {
+        val handle = call.arguments.firstOrNull()?.type as? IrSimpleType ?: return
+        if (handle.classifier != types.kProperty1Class || handle.arguments.size != 2) return
+        val owner = handle.arguments[0].typeOrNull?.classOrNull?.owner ?: return
+        if (owner.fileOrNull !== file) return
+        val result = handle.arguments[1].typeOrNull ?: return
+        val candidates = properties.getOrPut(owner) {
+            buildMap {
+                for (property in owner.properties) {
+                    val type = property.getter?.returnType ?: continue
+                    put(type, if (type in this) null else property)
+                }
+            }
+        }
+        candidates[result]?.let(readers::add)
+    }
+
     private val record = FqName("kotlin.jvm.JvmRecord")
 
     private fun collectionDescriptor(type: IrClassSymbol): String? = when (type) {
@@ -69,7 +92,8 @@ internal class SharedReferences(plugin: IrPluginContext) {
             getter === target && target.parameters.size == 1 && !owner.hasAnnotation(record)
 
     fun signature(target: IrFunction, owner: IrClass, property: IrProperty?): String? {
-        if (!supported(target, owner) || property != null && !property.isSimpleGetter(target, owner)) return null
+        if (!supported(target, owner)) return null
+        if (property != null && (property in readers || !property.isSimpleGetter(target, owner))) return null
         val name = property?.let { JvmAbi.getterName(it.name.asString()) } ?: target.name.asString()
         val result = when {
             target is IrConstructor || (property == null && target.returnType.isUnit()) -> "V"

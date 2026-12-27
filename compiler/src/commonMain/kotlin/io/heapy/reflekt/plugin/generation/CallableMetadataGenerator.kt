@@ -17,10 +17,9 @@ internal class CallableMetadataGenerator(
     private val plugin: IrPluginContext,
     private val symbols: CompilerSymbols,
     private val members: MemberGenerator,
-    disabled: Set<Optimization>,
+    disabled: Set<Optimization>, private val shared: SharedReferenceGenerator?,
 ) {
     private val builtins = plugin.irBuiltIns
-    private val shared = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferenceGenerator(plugin, symbols)
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val add = symbols.metadataMethod("add")
     private val parameter = symbols.metadataMethod("parameter")

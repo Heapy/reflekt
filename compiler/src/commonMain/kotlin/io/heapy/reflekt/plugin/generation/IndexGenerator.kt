@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.contract.IndexFormat
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -22,9 +23,11 @@ import java.security.MessageDigest
 
 internal class IndexGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols, disabled: Set<Optimization>,
+    references: SharedReferences?,
 ) {
     private val builtins = context.irBuiltIns
-    private val details = MetadataGenerator(context, symbols, disabled)
+    private val details = MetadataGenerator(context, symbols, disabled,
+        references?.let { SharedReferenceGenerator(context, symbols, it) })
     private val provider = symbols.runtime("ReflektIndex")
     private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()
     private val sink = symbols.runtime("IndexSink")

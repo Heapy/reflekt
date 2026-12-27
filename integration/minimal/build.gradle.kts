@@ -5,6 +5,10 @@ plugins {
 }
 
 application { mainClass = "minimal.MainKt" }
+tasks.named<JavaExec>("run") {
+    val off = providers.gradleProperty("disabledOptimizations").getOrElse("").split(",")
+    systemProperty("sharedReferences", "all" !in off && "SHARED_REFERENCES" !in off)
+}
 
 if (providers.gradleProperty("fullRuntime").isPresent) {
     reflekt { fallback.set(true) }

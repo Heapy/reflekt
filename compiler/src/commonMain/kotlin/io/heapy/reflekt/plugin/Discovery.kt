@@ -39,7 +39,8 @@ internal class Discovery(private val configuration: CompilerConfiguration) : IrG
         moduleFragment.transformChildren(lowering, null)
         lowering.coverage.finish()
 
-        val generator = IndexGenerator(pluginContext, symbols, configuration.get(disabledOptimizations, emptySet()))
+        val disabled = configuration.get(disabledOptimizations, emptySet())
+        val generator = IndexGenerator(pluginContext, symbols, disabled, lowering.references)
         for (plan in plans) generator.generate(plan, moduleFragment.name.asString())
     }
 }

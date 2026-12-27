@@ -18,6 +18,7 @@ fun main(args: Array<String>) {
     val jars = System.getProperty("java.class.path").split(java.io.File.pathSeparator)
         .map { java.io.File(it).name }.filter { it.endsWith(".jar") }
     check(invoke(Item::class) == 12)
+    verifyCachedReads()
     if (args.singleOrNull() == "full") {
         check(jars.any { it.startsWith("kotlin-reflect-") } && jars.any { it.startsWith("reflekt-fallback-") })
         check(jars.none { it.startsWith("kotlinx.reflect.lite-") || it.startsWith("reflekt-lite-") })

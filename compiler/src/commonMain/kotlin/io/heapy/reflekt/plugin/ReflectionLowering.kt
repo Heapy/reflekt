@@ -34,6 +34,7 @@ internal class ReflectionLowering(
     private val literalCalls = LiteralCallGenerator(context, symbols, lookups)
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)
+    val references = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferences(context)
 
     override fun visitPropertyReference(expression: IrPropertyReference): IrExpression {
         expression.getter?.let(recognizer::recognize)?.let {
@@ -57,6 +58,9 @@ internal class ReflectionLowering(
             fuse(expression, lookup, scope, parent)?.let { return it }
         }
         val operation = recognizer.recognize(expression) ?: return super.visitCall(expression)
+        if (rewriteStandard && operation.rule == Rule.Standard && operation.signature.name == "get") {
+            references?.read(expression, currentFile)
+        }
         val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
         val target = analyzeLiteral(expression, operation)
         val decision = resolve(operation, classReceiver, target)
