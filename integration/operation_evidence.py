@@ -85,9 +85,9 @@ def diagnostic_check(spec, route, risk, reason):
         raise ValueError("contextParameters control lost its fallback diagnostic")
 
 
-def verify_report(log, files, registry):
-    groups = re.split(r"(?m)(?=^i: Reflekt compilation report:)", log)
-    records = [d for group in groups if "Reflekt compilation report:" in group for d in read_trace(group)]
+def verify_report(log, files, registry, *, incremental=False):
+    # The first IC iteration compiles Edit.kt (no operations), the second its dependents.
+    records = read_trace(log, source_modules=files, empty_compilations=len(files) if incremental else 0)
     reasons = diagnostics(log, "REPORT")
     expected = Counter((d.source, d.line, d.column, unquote(d.operation.split("|")[4])) for d in records if d.risk)
     require_same("REPORT vs trace", expected, Counter(row[:4] for row in reasons))

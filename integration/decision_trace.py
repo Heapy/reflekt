@@ -36,17 +36,22 @@ def supported_coverage(routes):
     return f"{tenths // 10}.{tenths % 10}%"
 
 
-def read_trace(log):
-    """Refuse partial logs, merged invocations and disagreement with the aggregate report."""
+def read_trace(log, *, source_modules=None, empty_compilations=0):
+    """Match complete traces to the multiset of summaries, independent of Gradle's output order.
+
+    By default this expects a single compilation with any number of sources. The operation
+    matrix has one distinct traced file per module, so its independent ordinals can interleave.
+    """
     lines = log.splitlines()
-    reports = [line for line in lines if "Reflekt compilation report:" in line]
-    if len(reports) != 1:
-        raise ValueError(f"Expected one compilation report, got {len(reports)}")
-    summary = TOTAL.search(reports[0].rstrip())
-    if not summary:
-        raise ValueError(f"Invalid compilation report: {reports[0]}")
-    rows = {}
+    reports = Counter()
+    groups = {None: {}} if source_modules is None else {name: {} for name in source_modules}
+    origins = {}
     for line in lines:
+        if "Reflekt compilation report:" in line:
+            summary = TOTAL.search(line.rstrip())
+            if not summary:
+                raise ValueError(f"Invalid compilation report: {line}")
+            reports[summary.groups()] += 1
         if "Reflekt decision " not in line:
             continue
         match = TRACE.search(line)
@@ -55,22 +60,31 @@ def read_trace(log):
         name, number, offset, ordinal, operation, route, risk = match.groups()
         if len(operation.split("|")) != 9 or route not in (*ROUTES, "Invalid"):
             raise ValueError(f"Unknown decision: {line}")
+        decision = Decision(name, int(number), int(offset), operation, route, risk == "true")
+        module = None
+        if source_modules is not None:
+            module = decision.file
+            if module not in groups or origins.setdefault(module, name) != name:
+                raise ValueError(f"Unexpected or ambiguous source for {module}: {name}")
+        rows = groups[module]
         index = int(ordinal)
         if index in rows:
-            raise ValueError(f"Duplicate decision {index}")
-        rows[index] = Decision(name, int(number), int(offset), operation, route, risk == "true")
-    *fields, coverage = summary.groups()
-    calls, *counts = map(int, fields)
-    expected = Counter(dict(zip(ROUTES, counts)))
-    if sorted(rows) != list(range(1, calls + 1)):
-        raise ValueError(f"Incomplete decision sequence for {calls} calls")
-    actual = Counter("Unsupported" if r.route == "Invalid" else r.route for r in rows.values())
-    if any(actual[key] != expected[key] for key in ROUTES):
-        raise ValueError(f"Trace contains {len(rows)}/{calls} decisions. Expected {expected}, got {actual}")
-    computed = supported_coverage(actual)
-    if coverage != computed:
-        raise ValueError(f"Expected supportedCoverage={computed}, got {coverage}")
-    return [rows[i] for i in range(1, calls + 1)]
+            raise ValueError(f"Duplicate decision {index} in {module}")
+        rows[index] = decision
+
+    actual, ordered = Counter(), []
+    for module, rows in groups.items():
+        if sorted(rows) != list(range(1, len(rows) + 1)):
+            raise ValueError(f"Incomplete decision sequence for {module}")
+        counts = Counter("Unsupported" if r.route == "Invalid" else r.route for r in rows.values())
+        summary = (str(len(rows)), *(str(counts[key]) for key in ROUTES), supported_coverage(counts))
+        actual[summary] += 1
+        ordered.extend(rows[i] for i in sorted(rows))
+    if empty_compilations:
+        actual[("0", *("0" for _ in ROUTES), "n/a")] += empty_compilations
+    if actual != reports:
+        raise ValueError(f"Trace summaries disagree. Missing {actual - reports}, extra {reports - actual}")
+    return ordered
 
 
 if __name__ == "__main__":

@@ -14,6 +14,48 @@ REGISTRY = {
 
 
 class CoverageTest(unittest.TestCase):
+    def test_ic_requires_two_iterations_for_each_consumer_including_originals(self):
+        from operation_coverage import MODULES, check_ic
+        parts = [
+            f"Task ':{module}:compileKotlin' finished in 1.0 s\n"
+            "Incremental compilation completed\nTotal compiler iteration: 2\n"
+            f"{module.removesuffix('Original').title()}Operations.kt <- dirty member specimen#EPOCH\n"
+            for module in MODULES
+        ]
+        report = "".join(parts)
+        check_ic(report)
+        for bad in (report + parts[0], "".join(parts[1:]), report.replace("iteration: 2", "iteration: 1", 1),
+                    report.replace("iteration: 2", "iteration: 3", 1), report.replace("specimen#EPOCH", "unrelated")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_ic(bad)
+
+    def test_interleaved_module_output_keeps_independent_ordinals_and_summary_counts(self):
+        files = {"One.kt": {4: CONTEXT}, "Two.kt": {5: UNKNOWN}}
+        first = ("i: Reflekt compilation report: calls=2 constants=0 direct=0 standard=1 indexed=1 fallback=0 unsupported=0 "
+                 "supportedCoverage=100.0%")
+        second = ("i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=0 fallback=0 unsupported=1 "
+                  "supportedCoverage=0.0%")
+        tail = f"i: file:///src/One.kt:4:22 Reflekt decision 2 {CONTEXT} Indexed risk=true"
+        log = "\n".join([
+            first, f"i: file:///src/One.kt:3:7 Reflekt decision 1 {CONTEXT} Standard risk=false",
+            second, f"i: file:///src/Two.kt:5:4 Reflekt decision 1 {UNKNOWN} Unsupported risk=true",
+            "i: file:///src/Two.kt:5:4 Reflekt REPORT: annotations (unsupported operation requires JVM reflection)",
+            tail, "i: file:///src/One.kt:4:22 Reflekt REPORT: contextParameters (indexed operation may require JVM fallback)",
+        ])
+        self.assertEqual(set(verify_report(log, files, REGISTRY)), set(REGISTRY))
+        empty = ("i: Reflekt compilation report: calls=0 constants=0 direct=0 standard=0 indexed=0 fallback=0 unsupported=0 "
+                 "supportedCoverage=n/a\n")
+        verify_report(empty * len(files) + log, files, REGISTRY, incremental=True)
+        for extra in ("", empty, empty * 3, empty * 2 + first + "\n", empty + empty.replace("n/a", "0.0%")):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                verify_report(extra + log, files, REGISTRY, incremental=True)
+        for bad in (empty + log, log.replace(tail, ""), log + "\n" + tail, log.replace(second, first),
+                    log.replace("decision 2 ", "decision 3 "), log.replace("file:///src/One.kt:4", "file:///other/One.kt:4"),
+                    log.replace("standard=1 indexed=1", "standard=0 indexed=2"),
+                    log.replace("calls=2", "calls=1"), log.replace("100.0%", "99.9%")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify_report(bad, files, REGISTRY)
+
     def test_examples_are_distinct_at_overload_boundary(self):
         base = "KOTLIN|kotlin.reflect.full|kotlin.reflect.KAnnotatedElement|FUNCTION|findAnnotations|1|"
         keys = [base + argument + "|kotlin.collections.List|false" for argument in ("", "kotlin.reflect.KClass")]

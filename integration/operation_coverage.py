@@ -174,11 +174,12 @@ def bytecode(project, module, tag, epoch):
 def check_ic(report):
     sections = re.split(r"(?m)^Task ':(\w+):compileKotlin' finished in", report)
     compiled = dict(zip(sections[1::2], sections[2::2]))
-    if set(compiled) != set(MODULES):
+    if len(sections[1::2]) != len(MODULES) or set(compiled) != set(MODULES):
         raise ValueError(f"Missing compilation report {compiled.keys()}")
     for module, text in compiled.items():
         api = module.removesuffix("Original").title()
         if ("Incremental compilation completed" not in text or "Non-incremental compilation" in text
+                or re.findall(r"Total compiler iteration: (\d+)", text) != ["2"]
                 or f"{api}Operations.kt <- dirty member specimen#EPOCH" not in text):
             raise ValueError(f"{module} did not recompile the operations incrementally")
 
@@ -193,7 +194,7 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
         (report,) = set(reports.glob("*.txt")) - before
         shutil.copyfile(report, project / "incremental-report.txt")
         check_ic(report.read_text())
-    decisions = verify_report(log, files, registry)
+    decisions = verify_report(log, files, registry, incremental=tag == "incremental")
     observed, methods = {}, {}
     for module in MODULES:
         api = module.removesuffix("Original").upper()
