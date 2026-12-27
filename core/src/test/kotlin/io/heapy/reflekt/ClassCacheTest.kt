@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.index.ClassCache
 import java.net.URLClassLoader
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -43,6 +44,55 @@ class ClassCacheTest {
 
     @Test fun closedSiblingMissesStayWeak() {
         verifyMiss(childOf(local.classLoader.parent), expectedCalls = 3)
+    }
+
+    @Test fun repeatedForeignMissDoesNotWaitForAnEmptyCacheMonitor() {
+        val calls = AtomicInteger()
+        val cache = object : ClassCache<Any?>() {
+            override fun compute(type: Class<*>): Any? {
+                calls.incrementAndGet()
+                return null
+            }
+        }
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            for (key in listOf(Any::class.java, childOf(local.classLoader.parent))) {
+                assertNull(cache[key])
+                val before = calls.get()
+                synchronized(cache) {
+                    val miss = worker.submit<Any?> { cache[key] }
+                    assertNull(miss.get(10, TimeUnit.SECONDS))
+                }
+                assertEquals(before + 1, calls.get())
+            }
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test fun foreignMissSeesAValuePublishedDuringCompute() {
+        val started = CountDownLatch(1)
+        val published = CountDownLatch(1)
+        val cache = object : ClassCache<Any?>() {
+            override fun compute(type: Class<*>): Any? {
+                if (started.count == 0L) return Any()
+                started.countDown()
+                assertTrue(published.await(10, TimeUnit.SECONDS))
+                return null
+            }
+        }
+        val key = Any::class.java
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val miss = worker.submit<Any?> { cache[key] }
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            val value = assertNotNull(cache[key])
+            published.countDown()
+            assertSame(value, miss.get(10, TimeUnit.SECONDS))
+            assertSame(value, cache[key])
+        } finally {
+            worker.shutdownNow()
+        }
     }
 
     @Test fun racingReadersShareOnePublishedValue() {

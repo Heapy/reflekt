@@ -22,7 +22,7 @@ public abstract class ClassCache<T> {
     }
 
     private val values = try { Values() } catch (_: NoClassDefFoundError) { null }
-    private var weak: WeakHashMap<Class<*>, WeakReference<T>>? = null
+    @Volatile private var weak: WeakHashMap<Class<*>, WeakReference<T>>? = null
 
     public operator fun get(type: Class<*>): T {
         val local = values
@@ -35,13 +35,15 @@ public abstract class ClassCache<T> {
     }
 
     private fun loadWeak(type: Class<*>): T {
-        val table = synchronized(this) {
-            weak?.get(type)?.get()?.let { return it }
-            weak ?: WeakHashMap<Class<*>, WeakReference<T>>().also { weak = it }
+        weak?.let { table ->
+            synchronized(this) { table[type]?.get()?.let { return it } }
         }
         // Providers may load other classes. Never run their constructors under the map lock.
         val result = compute(type)
+        // A concurrent computation may have published a value while this one missed.
+        if (result == null && weak == null) return result
         return synchronized(this) {
+            val table = weak ?: WeakHashMap<Class<*>, WeakReference<T>>().also { weak = it }
             table[type]?.get() ?: result.also { if (it != null) table[type] = WeakReference(it) }
         }
     }

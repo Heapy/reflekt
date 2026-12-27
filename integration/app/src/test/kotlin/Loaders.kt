@@ -244,18 +244,25 @@ private fun cacheOwner(key: Class<*>): WeakReference<ClassLoader> {
     val probe = ForeignCache::class.java
     pluginLoader(probe).use {
         val cache = it.loadClass(probe.name).getDeclaredConstructor().newInstance() as ClassCache<*>
-        val first = checkNotNull(cache[key])
-        check(first === cache[key])
+        // Keep both the cache and its key alive while checking their value can be released.
+        awaitCollection(listOf(cachedValue(cache, key)))
+        Reference.reachabilityFence(cache)
         return WeakReference(it)
     }
+}
+
+private fun cachedValue(cache: ClassCache<*>, key: Class<*>): WeakReference<Any> {
+    val value = checkNotNull(cache[key])
+    check(value === cache[key])
+    return WeakReference(value)
 }
 
 private fun foreignCaches() {
     val parent = HostOptions::class.java
     val sibling = pluginLoader(parent).use { it.loadClass(parent.name) }
-    val keys = listOf(parent, sibling)
+    val keys = listOf(parent, sibling, Any::class.java)
     awaitCollection(keys.map(::cacheOwner))
-    // Both unrelated classes must outlive the cache loaders, even after the sibling loader closed.
+    // Foreign classes must outlive the cache loaders, even after the sibling loader closed.
     Reference.reachabilityFence(keys)
 }
 
