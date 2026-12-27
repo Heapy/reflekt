@@ -23,11 +23,17 @@ context(name: String, prefix: String)
 fun welcome(suffix: String = "!") = prefix + name + suffix
 
 @OptIn(ExperimentalContextParameters::class)
-fun discovery() {
+internal fun contextualWelcome() {
     val welcome = Reflekt.topLevelFunctions().single { it.name == "welcome" }
     val ctx = welcome.contextParameters
     check(ctx.map { it.name } == listOf("name", "prefix"))
     check(welcome.callBy(mapOf(ctx[1] to "Hello ", ctx[0] to "Ada")) == "Hello Ada!")
+    val missing = runCatching { welcome.callBy(mapOf(ctx[0] to "Ada")) }.exceptionOrNull()
+    check(missing is IllegalArgumentException)
+}
+
+fun discovery() {
+    contextualWelcome()
     val endpoints = Reflekt.classes().withSuperType<Any>().withAnnotations(Registered::class)
         .inPackage("demo").filter { !it.isAbstract }.toList()
     check(endpoints.single().kClass == Endpoint::class)

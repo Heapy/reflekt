@@ -42,7 +42,7 @@ tasks.register<Sync>("closedClasspath") {
 }
 
 if (providers.gradleProperty("minimal").isPresent) {
-    reflekt { indexIncludes.set(setOf("demo.User", "demo.Local")) }
+    reflekt { indexIncludes.set(setOf("demo.User", "demo.Local", "demo.welcome")) }
 }
 
 val loaderFixture = configurations.create("loaderFixture") {

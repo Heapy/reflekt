@@ -11,6 +11,7 @@ object Closed {
         check(user.isData && user.constructors.single().call("Ada", 42) == User("Ada"))
         check(indexedObjects() == listOf("local", "remote"))
         check(Reflekt.createInstance<User>(mapOf("name" to "Ada")) == User("Ada"))
+        contextualWelcome()
         println("Linked registry OK")
     }
 }
