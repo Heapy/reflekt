@@ -1,11 +1,10 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.catalog
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.index.lookup
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.resolution.indexedFunction
 import io.heapy.reflekt.resolution.matchingConstructors
 import io.heapy.reflekt.runtime.*
@@ -105,15 +104,15 @@ public open class ReflektClass<T : Any> internal constructor(public val kClass: 
     internal val entry = catalog.types.getValue(kClass)
     private fun has(flag: Int) = entry.has(flag)
 
-    public val isData: Boolean get() = has(ClassModifiers.DATA)
-    public val isInner: Boolean get() = has(ClassModifiers.INNER)
-    public val isValue: Boolean get() = has(ClassModifiers.VALUE)
-    public val isCompanion: Boolean get() = has(ClassModifiers.COMPANION)
-    public val isOpen: Boolean get() = has(ClassModifiers.OPEN)
-    public val isFinal: Boolean get() = has(ClassModifiers.FINAL)
-    public val isSealed: Boolean get() = has(ClassModifiers.SEALED)
-    public val isAbstract: Boolean get() = has(ClassModifiers.ABSTRACT)
-    public val isFun: Boolean get() = has(ClassModifiers.FUN)
+    public val isData: Boolean get() = has(CLASS_DATA)
+    public val isInner: Boolean get() = has(CLASS_INNER)
+    public val isValue: Boolean get() = has(CLASS_VALUE)
+    public val isCompanion: Boolean get() = has(CLASS_COMPANION)
+    public val isOpen: Boolean get() = has(CLASS_OPEN)
+    public val isFinal: Boolean get() = has(CLASS_FINAL)
+    public val isSealed: Boolean get() = has(CLASS_SEALED)
+    public val isAbstract: Boolean get() = has(CLASS_ABSTRACT)
+    public val isFun: Boolean get() = has(CLASS_FUN)
     public val visibility: KVisibility get() = KVisibility.PUBLIC
     public val simpleName: String? get() = kClass.simpleName
     public val qualifiedName: String? get() = kClass.qualifiedName
@@ -163,7 +162,7 @@ public class ObjectQuery<T : Any> @PublishedApi internal constructor(
         ObjectQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types))
 
     public fun toList(): List<ReflektObject<T>> =
-        matching<T>(types, constraints, annotations, ClassModifiers.OBJECT).map(::ReflektObject)
+        matching<T>(types, constraints, annotations, CLASS_OBJECT).map(::ReflektObject)
     public fun toSet(): Set<ReflektObject<T>> = toList().toSet()
 }
 
@@ -189,7 +188,7 @@ public class ClassQuery<T : Any> @PublishedApi internal constructor(
         ClassQuery<Q>(listOf(Q::class), annotations + names, constraints + listOf(types)) { @Suppress("UNCHECKED_CAST") selection(it as ReflektClass<T>) }
 
     public fun toList(): List<ReflektClass<T>> =
-        matching<T>(types, constraints, annotations, ClassModifiers.CONCRETE).map(::ReflektClass).filter(selection)
+        matching<T>(types, constraints, annotations, CLASS_CONCRETE).map(::ReflektClass).filter(selection)
     public fun toSet(): Set<ReflektClass<T>> = toList().toSet()
 
     public inline fun <reified F : Function<*>> constructors(): List<F> =
@@ -217,7 +216,7 @@ internal fun matchingConstructors(types: List<ReflektClass<*>>, signature: KType
     types.flatMap { matchingConstructors(it.kClass, it.entry, signature) }
 
 private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: KType): List<KFunction<*>> {
-    val concrete = entry?.has(ClassModifiers.CONCRETE)
+    val concrete = entry?.has(CLASS_CONCRETE)
         ?: (type.java.modifiers and java.lang.reflect.Modifier.ABSTRACT == 0)
     if (!concrete) return emptyList()
     entry?.matchingConstructors { it.matchesSignature(signature) }?.let { return it }

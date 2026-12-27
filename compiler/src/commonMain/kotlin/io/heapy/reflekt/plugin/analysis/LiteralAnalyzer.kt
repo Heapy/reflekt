@@ -1,7 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
@@ -56,7 +55,7 @@ internal class LiteralAnalyzer(
         val type = recognizer.literalClass(call, operation, lite) ?: return null
         val rule = operation.rule
         val constructor = when {
-            type.typeParameters.isNotEmpty() || type.modifierBits() and ClassModifiers.CONCRETE == 0 -> null
+            type.typeParameters.isNotEmpty() || type.modifierBits() and CLASS_CONCRETE == 0 -> null
             rule == Rule.Intrinsic.CONSTRUCTOR -> factory(type, call)
             rule is Rule.ClassQuery && rule.operation == ClassOperation.CREATE_INSTANCE && !type.isInner ->
                 type.constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }

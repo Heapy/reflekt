@@ -2,10 +2,9 @@
 
 package io.heapy.reflekt.lite
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.runtime.*
 import io.heapy.reflekt.selection.uniqueNames
 import kotlin.reflect.*
@@ -35,15 +34,15 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName
     override val visibility get() = LiteVisibility.PUBLIC
-    override val isFinal get() = entry.has(ClassModifiers.FINAL)
-    override val isOpen get() = entry.has(ClassModifiers.OPEN)
-    override val isAbstract get() = entry.has(ClassModifiers.ABSTRACT)
-    override val isSealed get() = entry.has(ClassModifiers.SEALED)
-    override val isData get() = entry.has(ClassModifiers.DATA)
-    override val isInner get() = entry.has(ClassModifiers.INNER)
-    override val isCompanion get() = entry.has(ClassModifiers.COMPANION)
-    override val isFun get() = entry.has(ClassModifiers.FUN)
-    override val isValue get() = entry.has(ClassModifiers.VALUE)
+    override val isFinal get() = entry.has(CLASS_FINAL)
+    override val isOpen get() = entry.has(CLASS_OPEN)
+    override val isAbstract get() = entry.has(CLASS_ABSTRACT)
+    override val isSealed get() = entry.has(CLASS_SEALED)
+    override val isData get() = entry.has(CLASS_DATA)
+    override val isInner get() = entry.has(CLASS_INNER)
+    override val isCompanion get() = entry.has(CLASS_COMPANION)
+    override val isFun get() = entry.has(CLASS_FUN)
+    override val isValue get() = entry.has(CLASS_VALUE)
     override val typeParameters get() = details.typeParameters
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
     override val supertypes get() = details.supertypes?.map(::TypeAdapter) ?: native.supertypes

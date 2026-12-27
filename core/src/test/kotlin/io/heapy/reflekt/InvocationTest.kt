@@ -1,9 +1,8 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.ParameterModifiers
 import java.lang.reflect.InvocationTargetException
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
@@ -17,15 +16,15 @@ class InvocationTest {
     }
 
     private val method = buildMetadata {
-        add(Target::combine, typeOf<(Target?, Int?, IntArray) -> Any?>(), FunctionModifiers.FINAL, emptyList()) { args ->
+        add(Target::combine, typeOf<(Target?, Int?, IntArray) -> Any?>(), FUNCTION_FINAL, emptyList()) { args ->
             val owner = args[0] as Target?
             val value = if (isArgumentOmitted(args, 1)) 9 else args[1] as Int?
             val extras = if (isArgumentOmitted(args, 2)) intArrayOf() else args[2] as IntArray
             if (value == null) null else owner?.combine(value, *extras)
         }
-        parameter(null, ParameterModifiers.INSTANCE, emptyList())
-        parameter("value", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
-        parameter("extras", ParameterModifiers.VALUE or ParameterModifiers.VARARG, emptyList())
+        parameter(null, PARAMETER_INSTANCE, emptyList())
+        parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+        parameter("extras", PARAMETER_VALUE or PARAMETER_VARARG, emptyList())
     }.functions.getValue(Target::combine)
 
     @Test fun bindingRespectsNullOmissionVarargAndCallerKeys() {
@@ -65,7 +64,7 @@ class InvocationTest {
     @Test fun aSuspendedBoundCallResumesOnceAndKeepsItsDefault() {
         lateinit var resume: Continuation<String>
         val declaration = buildMetadata {
-            add(Target::fetch, typeOf<(Target, String) -> String>(), FunctionModifiers.SUSPEND, emptyList()) { args ->
+            add(Target::fetch, typeOf<(Target, String) -> String>(), FUNCTION_SUSPEND, emptyList()) { args ->
                 val owner = args[0] as Target
                 val operation: suspend () -> String = {
                     val name = if (isArgumentOmitted(args, 1)) owner.fetch() else owner.fetch(args[1] as String)
@@ -76,8 +75,8 @@ class InvocationTest {
                 @Suppress("UNCHECKED_CAST")
                 operation.startCoroutineUninterceptedOrReturn(args.last()!! as Continuation<String>)
             }
-            parameter(null, ParameterModifiers.INSTANCE, emptyList())
-            parameter("name", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("name", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
         }.functions.getValue(Target::fetch)
         val bound = BoundFunction(declaration, Target())
         val answers = mutableListOf<Any?>()

@@ -1,8 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.Optimization
-import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
@@ -68,7 +67,7 @@ internal class CallableMetadataGenerator(
             +irCall(method).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = parameterName(p)
-                arguments[2] = irInt(p.modifierBits() or if (any) ParameterModifiers.ANY_ERASURE else 0)
+                arguments[2] = irInt(p.modifierBits() or if (any) PARAMETER_ANY_ERASURE else 0)
                 if (erased || !plain) arguments[3] = annotations ?: irNull()
                 if (erased) {
                     arguments[4] = actual?.let { ownerToken(it) } ?: irNull()
@@ -93,8 +92,8 @@ internal class CallableMetadataGenerator(
     ): Boolean = with(body) {
         val defaults = target.analyzeDefaults()
         val inheritedEnum = target.isInheritedEnumMethod()
-        var flags = if (inheritedEnum) FunctionModifiers.PROTECTED or FunctionModifiers.FINAL else target.modifierBits(property)
-        if (defaults is DefaultArguments.Inherited) flags = flags or FunctionModifiers.DELEGATED_DEFAULTS
+        var flags = if (inheritedEnum) FUNCTION_PROTECTED or FUNCTION_FINAL else target.modifierBits(property)
+        if (defaults is DefaultArguments.Inherited) flags = flags or FUNCTION_DELEGATED_DEFAULTS
         val anyOwner = target.anyMethodOwner()
         val inheritedAny = anyOwner?.symbol == builtins.anyClass && target.annotations.isEmpty()
         if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true

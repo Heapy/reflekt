@@ -1,10 +1,9 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
 import io.heapy.reflekt.plugin.CompilerSymbols
-import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.Completeness
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -96,11 +95,11 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitConstructors(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
     ) {
-        if (owner.primaryConstructor == null) markComplete(sink, Completeness.PRIMARY)
+        if (owner.primaryConstructor == null) markComplete(sink, COMPLETE_PRIMARY)
         val complete = emitRows(initializer, sink, generic, "constructors", owner.constructors.toList()) { fn, input, tokens, ctor ->
             canGenerateInvoker(ctor) && emit(fn, input, ctor, generic = tokens)
         }
-        if (complete) markComplete(sink, Completeness.CONSTRUCTORS)
+        if (complete) markComplete(sink, COMPLETE_CONSTRUCTORS)
     }
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass, separateConstructors: Boolean) =
@@ -112,7 +111,7 @@ internal class MetadataGenerator(
             if (owner.kind == ClassKind.CLASS && owner.modality in setOf(Modality.OPEN, Modality.FINAL)) {
                 if (!separateConstructors) emitConstructors(initializer, sink, owner, generic)
             } else if (owner.kind != ClassKind.CLASS && owner.kind != ClassKind.ENUM_CLASS) {
-                markComplete(sink, Completeness.PRIMARY or Completeness.CONSTRUCTORS)
+                markComplete(sink, COMPLETE_PRIMARY or COMPLETE_CONSTRUCTORS)
             }
             if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
             emitMembers(initializer, sink, owner, generic)
@@ -149,8 +148,8 @@ internal class MetadataGenerator(
             owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
             emitProperty(enclosing, input, tokens, property)
         }
-        val functions = if (functionsComplete) Completeness.FUNCTIONS else 0
-        val properties = if (propertiesComplete) Completeness.PROPERTIES else 0
+        val functions = if (functionsComplete) COMPLETE_FUNCTIONS else 0
+        val properties = if (propertiesComplete) COMPLETE_PROPERTIES else 0
         markComplete(sink, functions or properties)
     }
     private fun IrBlockBodyBuilder.emitProperty(
@@ -206,7 +205,7 @@ internal class MetadataGenerator(
         } ?: return
         val getter = entries.getter ?: return
         if (functions.size != 2 || !functions.all { emit(initializer, sink, it) }) return
-        if (emit(initializer, sink, getter, entries)) markComplete(sink, Completeness.STATICS)
+        if (emit(initializer, sink, getter, entries)) markComplete(sink, COMPLETE_STATICS)
     }
 
     private fun IrBuilderWithScope.emptyListExpression() = irCall(symbols.emptyList, builtins.listClass.typeWith(builtins.anyType)).apply {

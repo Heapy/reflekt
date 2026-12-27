@@ -1,14 +1,11 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.types.allSupertypes
 import io.heapy.reflekt.index.unavailableDeclaration
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.Completeness
-import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -36,9 +33,9 @@ class MetadataTest {
     @Test fun compactMetadataHasTheSameTypesAndParametersAsTheExpandedForm() {
         val data = buildMetadata {
             plainClass(Model::class)
-            addAnyMethod(Model::class, "equals", FunctionModifiers.OPEN or FunctionModifiers.OPERATOR)
-            addAnyMethod(Model::class, "hashCode", FunctionModifiers.OPEN)
-            addAnyMethod(Model::class, "toString", FunctionModifiers.OPEN)
+            addAnyMethod(Model::class, "equals", FUNCTION_OPEN or FUNCTION_OPERATOR)
+            addAnyMethod(Model::class, "hashCode", FUNCTION_OPEN)
+            addAnyMethod(Model::class, "toString", FUNCTION_OPEN)
         }
         assertEquals(typeOf<Model>(), data.starProjectedType)
         assertEquals(listOf(typeOf<Any>()), data.allSupertypes)
@@ -61,10 +58,10 @@ class MetadataTest {
         val data = buildMetadata {
             addPlain(::Plain, 0, typeOf<Plain>(), null, null) { Plain() }
             addPlain(::Model, 0, typeOf<Model>(), typeOf<Int>(), null) { Model(it[0] as Int) }
-            plainParameter("value", ParameterModifiers.VALUE)
+            plainParameter("value", PARAMETER_VALUE)
             addPlain(Plain::echo, 0, token, typeOf<Plain>(), token) { it[1] }
-            plainParameter(null, ParameterModifiers.INSTANCE)
-            plainParameter("values", ParameterModifiers.VALUE)
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("values", PARAMETER_VALUE)
         }
         assertEquals(typeOf<() -> Plain>(), data.functions.getValue(::Plain).signature)
         assertEquals(typeOf<(Int) -> Model>(), data.functions.getValue(::Model).signature)
@@ -113,13 +110,13 @@ class MetadataTest {
         val source = mutableListOf<Annotation>(Deprecated("fixture"))
         val data = buildMetadata {
             annotations(source)
-            add(Model::add, typeOf<(Model, Int) -> Int>(), FunctionModifiers.FINAL, source) { args ->
+            add(Model::add, typeOf<(Model, Int) -> Int>(), FUNCTION_FINAL, source) { args ->
                 val value = args[0] as Model
                 if (isArgumentOmitted(args, 1)) value.add() else value.add(args[1] as Int)
             }
-            parameter(null, ParameterModifiers.INSTANCE, emptyList())
-            parameter("number", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
-            complete(Completeness.FUNCTIONS)
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("number", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+            complete(COMPLETE_FUNCTIONS)
         }
         source.clear()
         val fn = data.functions.getValue(Model::add)

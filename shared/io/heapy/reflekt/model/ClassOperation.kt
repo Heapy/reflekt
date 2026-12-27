@@ -1,6 +1,8 @@
 package io.heapy.reflekt.model
 
-internal enum class MemberKind { MEMBERS, FUNCTIONS, PROPERTIES }
+internal enum class MemberKind(val functions: Boolean, val properties: Boolean) {
+    MEMBERS(true, true), FUNCTIONS(true, false), PROPERTIES(false, true),
+}
 
 /** The same selector determines literal emission, index completeness and dynamic resolution. */
 public enum class ClassOperation(
@@ -14,15 +16,15 @@ public enum class ClassOperation(
 ) {
     STATIC_FUNCTIONS("staticFunctions"),
     STATIC_PROPERTIES("staticProperties"),
-    IS_DATA("isData", modifier = ClassModifiers.DATA),
-    IS_INNER("isInner", modifier = ClassModifiers.INNER),
-    IS_VALUE("isValue", modifier = ClassModifiers.VALUE),
-    IS_COMPANION("isCompanion", modifier = ClassModifiers.COMPANION),
-    IS_OPEN("isOpen", modifier = ClassModifiers.OPEN),
-    IS_FINAL("isFinal", modifier = ClassModifiers.FINAL),
-    IS_SEALED("isSealed", modifier = ClassModifiers.SEALED),
-    IS_ABSTRACT("isAbstract", modifier = ClassModifiers.ABSTRACT),
-    IS_FUN("isFun", modifier = ClassModifiers.FUN),
+    IS_DATA("isData", modifier = CLASS_DATA),
+    IS_INNER("isInner", modifier = CLASS_INNER),
+    IS_VALUE("isValue", modifier = CLASS_VALUE),
+    IS_COMPANION("isCompanion", modifier = CLASS_COMPANION),
+    IS_OPEN("isOpen", modifier = CLASS_OPEN),
+    IS_FINAL("isFinal", modifier = CLASS_FINAL),
+    IS_SEALED("isSealed", modifier = CLASS_SEALED),
+    IS_ABSTRACT("isAbstract", modifier = CLASS_ABSTRACT),
+    IS_FUN("isFun", modifier = CLASS_FUN),
     VISIBILITY("visibility"),
     OBJECT_INSTANCE("objectInstance"),
     ANNOTATIONS("annotations", stored = true),
@@ -58,27 +60,15 @@ public enum class ClassOperation(
 /** Empty collections and null values are valid results. Missing groups must fall back as a whole. */
 @JvmInline
 public value class Completeness internal constructor(internal val bits: Int = 0) {
-    public val constructors: Boolean get() = has(CONSTRUCTORS)
-    public val primary: Boolean get() = has(PRIMARY)
-    public val companion: Boolean get() = has(COMPANION)
-    public val functions: Boolean get() = has(FUNCTIONS)
-    public val properties: Boolean get() = has(PROPERTIES)
-    public val statics: Boolean get() = has(STATICS)
+    public val constructors: Boolean get() = has(COMPLETE_CONSTRUCTORS)
+    public val primary: Boolean get() = has(COMPLETE_PRIMARY)
+    public val companion: Boolean get() = has(COMPLETE_COMPANION)
+    public val functions: Boolean get() = has(COMPLETE_FUNCTIONS)
+    public val properties: Boolean get() = has(COMPLETE_PROPERTIES)
+    public val statics: Boolean get() = has(COMPLETE_STATICS)
     public val members: Boolean get() = functions && properties
-    internal fun covers(selection: MemberKind) = when (selection) {
-        MemberKind.MEMBERS -> members
-        MemberKind.FUNCTIONS -> functions
-        MemberKind.PROPERTIES -> properties
-    }
+    internal fun covers(selection: MemberKind) =
+        (!selection.functions || functions) && (!selection.properties || properties)
 
     private fun has(mask: Int) = bits and mask != 0
-
-    internal companion object {
-        const val CONSTRUCTORS = 1
-        const val PRIMARY = 1 shl 1
-        const val COMPANION = 1 shl 2
-        const val FUNCTIONS = 1 shl 3
-        const val PROPERTIES = 1 shl 4
-        const val STATICS = 1 shl 5
-    }
 }

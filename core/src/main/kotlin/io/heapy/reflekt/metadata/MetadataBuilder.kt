@@ -1,13 +1,9 @@
 package io.heapy.reflekt.metadata
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.sharedBody
 import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.invocation.GeneratedFunction
-import io.heapy.reflekt.model.Completeness
-import io.heapy.reflekt.model.ErasedParameter
-import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.ParameterMetadata
-import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
@@ -74,7 +70,7 @@ public class MetadataBuilder internal constructor() {
     public fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
     public fun companionObject(value: KClass<*>?) {
         companionObject = value
-        complete(Completeness.COMPANION)
+        complete(COMPLETE_COMPANION)
     }
 
     public fun complete(mask: Int) {
@@ -136,7 +132,7 @@ public class MetadataBuilder internal constructor() {
         table[function.reference] = function
         if (function.flags.isPrimary) {
             primaryConstructor = function.reference as KFunction<*>
-            complete(Completeness.PRIMARY)
+            complete(COMPLETE_PRIMARY)
         }
         pending = null
     }
@@ -177,8 +173,8 @@ public class MetadataBuilder internal constructor() {
             else -> error("Unknown Any method $name")
         }
         inherited(name, type, flags)
-        plainParameter(null, ParameterModifiers.INSTANCE or ParameterModifiers.ANY_ERASURE)
-        if (name == "equals") plainParameter("other", ParameterModifiers.VALUE)
+        plainParameter(null, PARAMETER_INSTANCE or PARAMETER_ANY_ERASURE)
+        if (name == "equals") plainParameter("other", PARAMETER_VALUE)
     }
 
     public fun getterAnnotations(values: List<Annotation>?) {

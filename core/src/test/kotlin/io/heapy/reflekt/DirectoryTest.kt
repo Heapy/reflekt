@@ -1,12 +1,12 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektDirectory
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.model.ClassModifiers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.*
@@ -24,7 +24,7 @@ class DirectoryTest {
             override fun formatVersion() = IndexFormat.VERSION
             override fun register(sink: IndexSink) {
                 reads += index
-                sink.addType(models[index], "", "", null, ClassModifiers.CONCRETE, null) {}
+                sink.addType(models[index], "", "", null, CLASS_CONCRETE, null) {}
             }
         }
     }
@@ -121,10 +121,10 @@ class DirectoryTest {
                 }
             }
         }
-        val index = Lookup(listOf(file(models, 0), file(listOf(BB::class), ClassModifiers.FINAL)))
+        val index = Lookup(listOf(file(models, 0), file(listOf(BB::class), CLASS_FINAL)))
         assertNotNull(index.entry(Aa::class))
         val winner = assertNotNull(index.entry(BB::class))
-        assertTrue(winner.has(ClassModifiers.FINAL))
+        assertTrue(winner.has(CLASS_FINAL))
         assertSame(winner, index.all.types[BB::class])
         assertEquals(models, index.all.packages.getValue(Aa::class.java.packageName))
     }

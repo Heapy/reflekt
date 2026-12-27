@@ -1,13 +1,12 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.intArgument
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.invocation.omittedArgument
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.resolution.setIndexedAccessible
 import java.lang.reflect.InvocationTargetException
 import kotlin.reflect.typeOf
@@ -24,7 +23,7 @@ class InvocationFailureTest {
 
     @Test fun inheritedAnyUsesTheVisibleOwnerOnlyForMetadata() {
         val function = buildMetadata {
-            addAnyMethod(Child::class, "toString", FunctionModifiers.PUBLIC)
+            addAnyMethod(Child::class, "toString", FUNCTION_PUBLIC)
         }.functions.values.single()
         val parameter = function.parameters.single()
         assertEquals(Child::class, parameter.type.classifier)
@@ -42,11 +41,11 @@ class InvocationFailureTest {
 
     @Test fun anOverrideAndItsDefaultStubCanHaveDifferentReceiverTypes() {
         val function = buildMetadata {
-            add(Child::read, typeOf<(Child, Int) -> Int>(), FunctionModifiers.PUBLIC, emptyList()) { args ->
+            add(Child::read, typeOf<(Child, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
                 if (isArgumentOmitted(args, 1)) (args[0] as Base).read() else (args[0] as Child).read(args[1] as Int)
             }
-            erasedParameter(null, ParameterModifiers.INSTANCE, emptyList(), null, Base::class)
-            parameter("value", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+            erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Base::class)
+            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
         }.functions.getValue(Child::read)
         val receiver = function.parameters.first()
         val base = Base(ClassCastException())
@@ -66,12 +65,12 @@ class InvocationFailureTest {
     }
 
     private val metadata = buildMetadata {
-        add(Target::fail, typeOf<(Target, Int) -> Int>(), FunctionModifiers.PRIVATE, emptyList()) { args ->
+        add(Target::fail, typeOf<(Target, Int) -> Int>(), FUNCTION_PRIVATE, emptyList()) { args ->
             val owner = args[0] as Target
             if (isArgumentOmitted(args, 1)) owner.fail() else owner.fail(intArgument(args[1]))
         }
-        parameter(null, ParameterModifiers.INSTANCE, emptyList())
-        parameter("input", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+        parameter(null, PARAMETER_INSTANCE, emptyList())
+        parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
     }
     private val declaration = metadata.functions.getValue(Target::fail)
 

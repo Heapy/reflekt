@@ -1,11 +1,9 @@
 package io.heapy.reflekt.resolution
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.MemberKind
 import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.allSuperclasses
 import io.heapy.reflekt.types.allSupertypes
@@ -16,7 +14,7 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     operation.selection?.let { return members.select(operation, it) ?: Unavailable }
     return when (operation) {
         ClassOperation.STATIC_FUNCTIONS, ClassOperation.STATIC_PROPERTIES -> {
-            if (!has(ClassModifiers.ENUM)) return emptyList<Nothing>()
+            if (!has(CLASS_ENUM)) return emptyList<Nothing>()
             val kind = if (operation == ClassOperation.STATIC_FUNCTIONS) MemberKind.FUNCTIONS else MemberKind.PROPERTIES
             members.select(operation, kind) ?: Unavailable
         }

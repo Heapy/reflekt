@@ -1,9 +1,8 @@
 package io.heapy.reflekt.runtime
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
@@ -31,15 +30,15 @@ public fun indexedConstructorTarget(type: KClass<*>): KCallable<*> =
     indexedEntry(type)?.uniqueConstructor(invoke = true) ?: indexedCallable(indexedConstructors(type).single())
 
 public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = indexedEntry(type)?.has(flag) ?: when (flag) {
-    ClassModifiers.FINAL -> type.isFinal
-    ClassModifiers.OPEN -> type.isOpen
-    ClassModifiers.ABSTRACT -> type.isAbstract
-    ClassModifiers.SEALED -> type.isSealed
-    ClassModifiers.INNER -> type.isInner
-    ClassModifiers.COMPANION -> type.isCompanion
-    ClassModifiers.DATA -> type.isData
-    ClassModifiers.FUN -> type.isFun
-    ClassModifiers.VALUE -> type.isValue
+    CLASS_FINAL -> type.isFinal
+    CLASS_OPEN -> type.isOpen
+    CLASS_ABSTRACT -> type.isAbstract
+    CLASS_SEALED -> type.isSealed
+    CLASS_INNER -> type.isInner
+    CLASS_COMPANION -> type.isCompanion
+    CLASS_DATA -> type.isData
+    CLASS_FUN -> type.isFun
+    CLASS_VALUE -> type.isValue
     else -> error("Unknown class flag $flag")
 }
 

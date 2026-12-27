@@ -1,0 +1,59 @@
+package io.heapy.reflekt.model
+
+// Constants are inlined at the registration boundary. Decode through the corresponding typed value.
+internal const val FUNCTION_PUBLIC = 0
+internal const val FUNCTION_PROTECTED = 1
+internal const val FUNCTION_INTERNAL = 2
+internal const val FUNCTION_PRIVATE = 3
+internal const val FUNCTION_VISIBILITY_MASK = 3
+internal const val FUNCTION_FINAL = 1 shl 2
+internal const val FUNCTION_OPEN = 1 shl 3
+internal const val FUNCTION_ABSTRACT = 1 shl 4
+internal const val FUNCTION_CONSTRUCTOR = 1 shl 5
+internal const val FUNCTION_PRIMARY = 1 shl 6
+internal const val FUNCTION_DECLARED = 1 shl 7
+internal const val FUNCTION_SETTER = 1 shl 8
+internal const val FUNCTION_EXTENSION = 1 shl 9
+internal const val FUNCTION_SUSPEND = 1 shl 10
+internal const val FUNCTION_INLINE = 1 shl 11
+internal const val FUNCTION_OPERATOR = 1 shl 12
+internal const val FUNCTION_INFIX = 1 shl 13
+internal const val FUNCTION_EXTERNAL = 1 shl 14
+internal const val FUNCTION_LATEINIT = 1 shl 15
+internal const val FUNCTION_CONST = 1 shl 16
+internal const val FUNCTION_STATIC = 1 shl 17
+internal const val FUNCTION_DELEGATED_DEFAULTS = 1 shl 18
+internal const val FUNCTION_FIELD = 1 shl 19
+internal const val FUNCTION_GETTER_METHOD = 1 shl 20
+internal const val FUNCTION_SETTER_METHOD = 1 shl 21
+internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
+
+public const val CLASS_DATA: Int = 1
+public const val CLASS_INNER: Int = 1 shl 1
+public const val CLASS_VALUE: Int = 1 shl 2
+public const val CLASS_COMPANION: Int = 1 shl 3
+public const val CLASS_OPEN: Int = 1 shl 4
+public const val CLASS_FINAL: Int = 1 shl 5
+public const val CLASS_SEALED: Int = 1 shl 6
+public const val CLASS_ABSTRACT: Int = 1 shl 7
+public const val CLASS_FUN: Int = 1 shl 8
+public const val CLASS_CONCRETE: Int = 1 shl 9
+public const val CLASS_OBJECT: Int = 1 shl 10
+public const val CLASS_ENUM: Int = 1 shl 11
+
+internal const val PARAMETER_INSTANCE = 0
+internal const val PARAMETER_EXTENSION = 1
+internal const val PARAMETER_VALUE = 2
+internal const val PARAMETER_KIND_MASK = 3
+internal const val PARAMETER_OPTIONAL = 1 shl 2
+internal const val PARAMETER_VARARG = 1 shl 3
+internal const val PARAMETER_OVERRIDE_DEFAULT = 1 shl 4
+internal const val PARAMETER_OBJECT_RECEIVER = 1 shl 5
+internal const val PARAMETER_ANY_ERASURE = 1 shl 6
+
+internal const val COMPLETE_CONSTRUCTORS = 1
+internal const val COMPLETE_PRIMARY = 1 shl 1
+internal const val COMPLETE_COMPANION = 1 shl 2
+internal const val COMPLETE_FUNCTIONS = 1 shl 3
+internal const val COMPLETE_PROPERTIES = 1 shl 4
+internal const val COMPLETE_STATICS = 1 shl 5

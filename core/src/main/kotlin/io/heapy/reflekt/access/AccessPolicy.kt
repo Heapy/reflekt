@@ -1,23 +1,23 @@
 package io.heapy.reflekt.access
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
-import io.heapy.reflekt.model.FunctionModifiers as Flag
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
 internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) {
-    private val shape = if (modifiers and Flag.ACCESS_MASK == 0) Flag.FIELD else modifiers and Flag.ACCESS_MASK
+    private val shape = if (modifiers and FUNCTION_ACCESS_MASK == 0) FUNCTION_FIELD else modifiers and FUNCTION_ACCESS_MASK
     @Volatile private var enabled = 0
 
     // Full and Lite update a backing field alongside the selected getter or setter method.
     private fun mask(handle: KCallable<*>) = shape and when (handle) {
-        is KProperty.Getter<*> -> Flag.FIELD or Flag.GETTER_METHOD
-        is KMutableProperty.Setter<*> -> Flag.FIELD or Flag.SETTER_METHOD
-        else -> Flag.ACCESS_MASK
+        is KProperty.Getter<*> -> FUNCTION_FIELD or FUNCTION_GETTER_METHOD
+        is KMutableProperty.Setter<*> -> FUNCTION_FIELD or FUNCTION_SETTER_METHOD
+        else -> FUNCTION_ACCESS_MASK
     }
 
     operator fun get(handle: KCallable<*>): Boolean {
@@ -31,12 +31,12 @@ internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, m
         enabled = if (value) enabled or required else enabled and required.inv()
     }
 
-    val fieldAccessible get() = enabled and Flag.FIELD != 0
+    val fieldAccessible get() = enabled and FUNCTION_FIELD != 0
 
     fun check(function: GeneratedFunction) {
         if (function.visibility != KVisibility.PRIVATE && function.visibility != KVisibility.PROTECTED) return
-        val method = if (function.flags.isSetter) Flag.SETTER_METHOD else Flag.GETTER_METHOD
-        val required = if (shape and method != 0) method else Flag.FIELD
+        val method = if (function.flags.isSetter) FUNCTION_SETTER_METHOD else FUNCTION_GETTER_METHOD
+        val required = if (shape and method != 0) method else FUNCTION_FIELD
         if (enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
     }
 }

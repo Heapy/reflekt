@@ -103,11 +103,6 @@ public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kot
 	public static synthetic fun dispatchBy$default (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class io/heapy/reflekt/invocation/IndexedInvoker$DefaultImpls {
-	public static synthetic fun dispatch$default (Lio/heapy/reflekt/invocation/IndexedInvoker;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun dispatchBy$default (Lio/heapy/reflekt/invocation/IndexedInvoker;Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
 public final class io/heapy/reflekt/invocation/SharedReferencesKt {
 	public static final fun invocationFailure (Ljava/lang/Throwable;)Ljava/lang/Throwable;
 	public static final fun sharedFunction (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Lkotlin/Function;)Lkotlin/reflect/KFunction;
@@ -163,19 +158,6 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 }
 
 public final class io/heapy/reflekt/model/ClassModifiers {
-	public static final field ABSTRACT I
-	public static final field COMPANION I
-	public static final field CONCRETE I
-	public static final field Companion Lio/heapy/reflekt/model/ClassModifiers$Companion;
-	public static final field DATA I
-	public static final field ENUM I
-	public static final field FINAL I
-	public static final field FUN I
-	public static final field INNER I
-	public static final field OBJECT I
-	public static final field OPEN I
-	public static final field SEALED I
-	public static final field VALUE I
 	public static final synthetic fun box-impl (I)Lio/heapy/reflekt/model/ClassModifiers;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (ILjava/lang/Object;)Z
@@ -186,9 +168,6 @@ public final class io/heapy/reflekt/model/ClassModifiers {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
-}
-
-public final class io/heapy/reflekt/model/ClassModifiers$Companion {
 }
 
 public final class io/heapy/reflekt/model/ClassOperation : java/lang/Enum {
@@ -255,6 +234,21 @@ public final class io/heapy/reflekt/model/Completeness {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
+}
+
+public final class io/heapy/reflekt/model/FlagsKt {
+	public static final field CLASS_ABSTRACT I
+	public static final field CLASS_COMPANION I
+	public static final field CLASS_CONCRETE I
+	public static final field CLASS_DATA I
+	public static final field CLASS_ENUM I
+	public static final field CLASS_FINAL I
+	public static final field CLASS_FUN I
+	public static final field CLASS_INNER I
+	public static final field CLASS_OBJECT I
+	public static final field CLASS_OPEN I
+	public static final field CLASS_SEALED I
+	public static final field CLASS_VALUE I
 }
 
 public final class io/heapy/reflekt/model/ParameterMetadataKt {

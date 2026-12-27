@@ -18,8 +18,8 @@ internal fun analyzeCallables(owner: IrClass, operation: ClassOperation, singleN
         return owner.constructorsFor(operation, singleName != null)
     val kind = operation.selection ?: return null
     val values = mutableListOf<IrDeclaration>()
-    if (kind != MemberKind.FUNCTIONS && !values.addProperties(owner, operation, singleName)) return null
-    if (kind != MemberKind.PROPERTIES && !values.addFunctions(owner, operation, singleName)) return null
+    if (kind.properties && !values.addProperties(owner, operation, singleName)) return null
+    if (kind.functions && !values.addFunctions(owner, operation, singleName)) return null
     if (singleName != null && values.size != 1) return null
     return CallableSelection(values, singleName != null)
 }
@@ -73,8 +73,8 @@ internal fun IrClass.coversMembers(kind: MemberKind): Boolean {
     if (!supportsCallableIndex() || typeParameters.isNotEmpty()) return false
     return declarations.all { entry ->
         when (entry) {
-            is IrProperty -> kind == MemberKind.FUNCTIONS || entry.supportsPropertyIndex()
-            is IrSimpleFunction -> kind == MemberKind.PROPERTIES || !entry.isInstanceMethod() ||
+            is IrProperty -> !kind.properties || entry.supportsPropertyIndex()
+            is IrSimpleFunction -> !kind.functions || !entry.isInstanceMethod() ||
                 entry.supportsMethodIndex()
             else -> true
         }

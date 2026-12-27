@@ -5,6 +5,7 @@ plugins {
 }
 
 kotlin {
+    compilerOptions.jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
     sourceSets.main { kotlin.srcDir("../shared") }
 }
 

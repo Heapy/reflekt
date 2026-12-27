@@ -1,12 +1,12 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektDirectory
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.model.ClassModifiers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -36,7 +36,7 @@ class IndexPublicationTest {
                 override fun formatVersion() = IndexFormat.VERSION
                 override fun register(sink: IndexSink) {
                     reads.incrementAndGet(index)
-                    sink.addType(types[index], "", "", null, ClassModifiers.CONCRETE, null) {}
+                    sink.addType(types[index], "", "", null, CLASS_CONCRETE, null) {}
                     onRegister(index)
                 }
             }

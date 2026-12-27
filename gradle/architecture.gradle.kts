@@ -27,6 +27,19 @@ val verifyBoundaries = tasks.register("checkArchitecture") {
 tasks.named("check") { dependsOn(verifyBoundaries) }
 
 val runtimeModules = objects.fileCollection()
+val minimalRuntime = objects.fileCollection()
+val verifyRuntimeSize = tasks.register("checkMinimalRuntime") {
+    group = "verification"
+    description = "Measure the shipped core and standard adapter JARs."
+    val jars = minimalRuntime
+    inputs.files(jars)
+    doLast {
+        val size = jars.sumOf { it.length() }
+        check(jars.files.size == 2) { "Expected both core and runtime, got ${jars.files}" }
+        logger.lifecycle("Minimal Reflekt runtime $size bytes")
+        check(size <= 200 * 1024) { "Minimal runtime $size bytes exceeds 200 KiB" }
+    }
+}
 val verifyModulePath = tasks.register<Exec>("checkRuntimeModules") {
     group = "verification"
     description = "Reject split packages in the JVM application artifacts."
@@ -36,7 +49,7 @@ val verifyModulePath = tasks.register<Exec>("checkRuntimeModules") {
         listOf("--module-path", runtimeModules.asPath, "--add-modules", "ALL-MODULE-PATH", "--validate-modules")
     })
 }
-verifyBoundaries.configure { dependsOn(verifyModulePath) }
+verifyBoundaries.configure { dependsOn(verifyModulePath, verifyRuntimeSize) }
 
 // The order is checked as well as the actual edges, so a change cannot introduce a package cycle.
 val coreLayers = linkedMapOf(
@@ -89,6 +102,7 @@ subprojects {
         val allowed = if (module == "lite") stdlib + liteDependencies else stdlib
         val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
         if (module != "gradle-plugin") runtimeModules.from(jar)
+        if (module in setOf("core", "runtime")) minimalRuntime.from(jar)
         if (module == "core") {
             val layers = coreLayers
             val dependencies = tasks.register("checkCorePackages") {

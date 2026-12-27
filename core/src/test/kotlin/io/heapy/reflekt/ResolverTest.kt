@@ -1,13 +1,9 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.grant
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.metadata.MetadataBuilder
-import io.heapy.reflekt.model.ClassModifiers
-import io.heapy.reflekt.model.ClassOperation
-import io.heapy.reflekt.model.Completeness
-import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.resolution.*
 import io.heapy.reflekt.selection.Unavailable
 import java.util.concurrent.CountDownLatch
@@ -21,11 +17,11 @@ class ResolverTest {
     }
 
     private fun record(metadata: MetadataBuilder.() -> Unit = {}) =
-        TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(ClassModifiers.FINAL), null, metadata)
+        TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_FINAL), null, metadata)
 
     @Test fun anAbsentValueIsDifferentFromAnIncompleteIndex() {
         val known = record {
-            complete(Completeness.PRIMARY or Completeness.COMPANION or Completeness.CONSTRUCTORS)
+            complete(COMPLETE_PRIMARY or COMPLETE_COMPANION or COMPLETE_CONSTRUCTORS)
         }
         val unknown = record()
         for (operation in listOf(ClassOperation.COMPANION_OBJECT, ClassOperation.PRIMARY_CONSTRUCTOR)) {
@@ -37,19 +33,19 @@ class ResolverTest {
     }
 
     @Test fun resolvingAClassFlagOrConstructorDoesNotLoadMembers() {
-        val entry = TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(ClassModifiers.FINAL),
-            { it.complete(Completeness.CONSTRUCTORS) }, { error("Eagerly initialized unrelated metadata") })
+        val entry = TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_FINAL),
+            { it.complete(COMPLETE_CONSTRUCTORS) }, { error("Eagerly initialized unrelated metadata") })
         assertTrue(entry.resolve(ClassOperation.IS_FINAL) as Boolean)
         assertEquals(emptyList<Any>(), entry.resolve(ClassOperation.CONSTRUCTORS))
     }
 
     @Test fun aMixedTableSharesOnlyPublicHandlesAcrossConcurrentQueries() {
         val entry = record {
-            add(Record::id, typeOf<(Record) -> Int>(), FunctionModifiers.PUBLIC, emptyList()) { (it[0] as Record).id }
-            parameter(null, ParameterModifiers.INSTANCE, emptyList())
-            add(Record::secret, typeOf<(Record) -> Int>(), FunctionModifiers.PRIVATE, emptyList()) { (it[0] as Record).secret() }
-            parameter(null, ParameterModifiers.INSTANCE, emptyList())
-            complete(Completeness.FUNCTIONS or Completeness.PROPERTIES)
+            add(Record::id, typeOf<(Record) -> Int>(), FUNCTION_PUBLIC, emptyList()) { (it[0] as Record).id }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            add(Record::secret, typeOf<(Record) -> Int>(), FUNCTION_PRIVATE, emptyList()) { (it[0] as Record).secret() }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
         }
         val ready = CountDownLatch(1)
         val workers = Executors.newFixedThreadPool(8)

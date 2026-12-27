@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
-import io.heapy.reflekt.model.ParameterModifiers
+import io.heapy.reflekt.model.*
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.types.classOrNull
@@ -9,9 +9,9 @@ import org.jetbrains.kotlin.name.FqName
 
 /** A missing mapping prevents both specialization and publication of a partial signature. */
 internal enum class ParameterRole(val bits: Int, val named: Boolean = false) {
-    INSTANCE(ParameterModifiers.INSTANCE),
-    EXTENSION(ParameterModifiers.EXTENSION),
-    VALUE(ParameterModifiers.VALUE, named = true),
+    INSTANCE(PARAMETER_INSTANCE),
+    EXTENSION(PARAMETER_EXTENSION),
+    VALUE(PARAMETER_VALUE, named = true),
 }
 
 internal val IrParameterKind.indexRole: ParameterRole?
@@ -54,12 +54,12 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrCla
 internal fun IrValueParameter.modifierBits(): Int {
     var bits = requireNotNull(kind.indexRole).bits
     if (hasDefaultValue()) {
-        bits = bits or ParameterModifiers.OPTIONAL
+        bits = bits or PARAMETER_OPTIONAL
         if (defaultValue == null && (parent as? IrSimpleFunction)?.isFakeOverride == false) {
-            bits = bits or ParameterModifiers.OVERRIDE_DEFAULT
+            bits = bits or PARAMETER_OVERRIDE_DEFAULT
         }
     }
-    if (varargElementType != null) bits = bits or ParameterModifiers.VARARG
-    if (isObjectReceiver()) bits = bits or ParameterModifiers.OBJECT_RECEIVER
+    if (varargElementType != null) bits = bits or PARAMETER_VARARG
+    if (isObjectReceiver()) bits = bits or PARAMETER_OBJECT_RECEIVER
     return bits
 }

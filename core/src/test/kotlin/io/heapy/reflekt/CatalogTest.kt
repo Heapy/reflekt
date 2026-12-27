@@ -1,7 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.Catalog
-import io.heapy.reflekt.model.ClassModifiers
 import kotlin.test.*
 
 class CatalogTest {
@@ -25,9 +25,9 @@ class CatalogTest {
     @Test fun constructorAndMemberMetadataLoadIndependentlyOnce() {
         val loaded = mutableListOf<String>()
         val index = Catalog {
-            addType(User::class, "", "", null, ClassModifiers.CONCRETE,
+            addType(User::class, "", "", null, CLASS_CONCRETE,
                 constructors = { loaded += "constructors" }, details = { loaded += "members" })
-            addType(Ambiguous::class, "", "", null, ClassModifiers.CONCRETE, constructors = null, details = {})
+            addType(Ambiguous::class, "", "", null, CLASS_CONCRETE, constructors = null, details = {})
         }
         val user = index.types.getValue(User::class)
         assertTrue(loaded.isEmpty())

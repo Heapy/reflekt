@@ -1,9 +1,9 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.*
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.model.ParameterModifiers
 import io.heapy.reflekt.resolution.resolveCallable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -33,7 +33,7 @@ class CallableCacheTest {
             override fun register(sink: IndexSink) {
                 sink.addType(Owner::class, "", "", null, 0, null) { builder ->
                     builder.add(canonical, typeOf<(Owner) -> Int>(), 0, emptyList()) { (it[0] as Owner).read() }
-                    builder.plainParameter(null, ParameterModifiers.INSTANCE)
+                    builder.plainParameter(null, PARAMETER_INSTANCE)
                 }
             }
         }))

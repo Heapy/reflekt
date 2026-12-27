@@ -54,15 +54,14 @@ internal class MemberResolver(val metadata: ClassMetadata) {
                 !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
                     (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
                     (operation.extensions == null || operation.extensions == fn.flags.isExtension) &&
-                    when (kind) {
-                        MemberKind.MEMBERS -> true
-                        MemberKind.FUNCTIONS -> fn.reference is KFunction<*>
-                        MemberKind.PROPERTIES -> fn.reference is KProperty<*>
-                    }
+                    kind.accepts(fn.reference)
             }
         }.read(metadata)
     }
 }
+
+private fun MemberKind.accepts(reference: KCallable<*>): Boolean =
+    functions && reference is KFunction<*> || properties && reference is KProperty<*>
 
 // Null also marks an overloaded name. Only a single unambiguous public handle can skip single().
 public inline fun <T, R : Any> uniqueNames(
