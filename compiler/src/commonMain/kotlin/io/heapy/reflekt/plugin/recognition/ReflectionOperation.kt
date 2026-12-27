@@ -27,6 +27,12 @@ internal data class ReflectionOperation(
     val surface: Surface, val signature: Signature, val rule: Rule, val since: KotlinVersion? = null,
 )
 
+/** Version-independent IR key shared by diagnostics and the verified release inventory. */
+internal fun ReflectionOperation.key(): String = with(signature) {
+    listOf(surface, container, receiver, form, name, typeParameters, parameters.joinToString(","), result, suspending)
+        .joinToString("|")
+}
+
 /** Static capabilities. The resolver chooses one concrete path for a particular call site. */
 internal sealed interface Rule {
     data class ClassQuery(val operation: ClassOperation) : Rule

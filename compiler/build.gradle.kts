@@ -38,7 +38,9 @@ val operationTable = tasks.register<JavaExec>("operationTable") {
     classpath = tasks.named<Test>("k250Test").get().classpath
     dependsOn("k250TestClasses")
     mainClass.set("io.heapy.reflekt.plugin.CapabilitiesKt")
+    inputs.property("versions", supportedKotlin)
     args(template.asFile, page.get().asFile)
+    args(supportedKotlin)
 }
 
 // Inspect release artifacts independently of the compiler and test runner classpaths.
@@ -65,9 +67,13 @@ for (target in supportedKotlin) {
         classpath = tasks.named<Test>("k250Test").get().classpath
         dependsOn("k250TestClasses", libraries)
         inputs.files(libraries)
+        val inventory = layout.buildDirectory.file("capabilities/operations-$target.tsv")
+        outputs.file(inventory)
+        args(target, inventory.get().asFile)
         mainClass.set("io.heapy.reflekt.plugin.linkage.RegistryLinkageKt")
-        argumentProviders.add(CommandLineArgumentProvider { listOf(target) + libraries.files.map { it.absolutePath } })
+        argumentProviders.add(CommandLineArgumentProvider { libraries.files.map { it.absolutePath } })
     }
     verifyOperations.configure { dependsOn(verify) }
 }
-tasks.named("check") { dependsOn(operationTable, verifyOperations) }
+operationTable.configure { dependsOn(verifyOperations) }
+tasks.named("check") { dependsOn(operationTable) }

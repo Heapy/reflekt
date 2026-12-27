@@ -22,7 +22,7 @@ private fun Signature.display(): String = buildString {
     if (form != Form.GET) append(parameters.joinToString(", ", "(", ")") { it.shortType() })
 }
 
-private fun ReflectionOperation.path() = when (rule) {
+internal fun ReflectionOperation.path() = when (rule) {
     is Rule.ClassQuery -> when {
         surface == Surface.LITE -> if (rule.operation.modifier != 0 || rule.operation == ClassOperation.VISIBILITY)
             "Literal or adapter" else "Adapter"
@@ -56,14 +56,17 @@ fun main(args: Array<String>) {
             Surface.JAVA -> "Java"
         }
         val since = entry.since?.let { " · Kotlin ${it.major}.${it.minor}+" }.orEmpty()
-        "<tr><td>$api</td><td><code>${entry.signature.display()}</code></td><td>${entry.path()}$since</td></tr>"
+        "<tr data-operation=\"${entry.key()}\"><td>$api</td><td><code>${entry.signature.display()}</code></td><td>${entry.path()}$since</td></tr>"
     }
     val template = File(args[0]).readText()
     val marker = "<!-- operations -->"
     check(marker in template && rows.isNotEmpty())
     check(rows.distinctBy { it.surface to it.signature.display() }.size == rows.size)
+    val downloads = args.drop(2).joinToString(" · ") { version ->
+        "<a href=\"operations-$version.tsv\" download>Kotlin $version</a>"
+    }
     File(args[1]).apply {
         parentFile.mkdirs()
-        writeText(template.replace(marker, table))
+        writeText(template.replace(marker, table).replace("<!-- versions -->", downloads))
     }
 }

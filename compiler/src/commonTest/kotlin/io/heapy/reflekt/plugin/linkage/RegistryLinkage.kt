@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.linkage
 
 import io.heapy.reflekt.plugin.bridgePackages
+import io.heapy.reflekt.plugin.path
 import io.heapy.reflekt.plugin.recognition.*
 import java.io.File
 
@@ -15,9 +16,12 @@ private fun Signature.inScope(): Boolean {
     }
 }
 
+private fun ApiSurface.declaration(source: Signature): Signature? =
+    source.takeIf { it in signatures } ?: inherited(source).firstOrNull { it in signatures }
+
 internal fun ApiSurface.validate(operation: ReflectionOperation): List<String> = buildList {
     val source = operation.signature
-    val declaration = source.takeIf { it in signatures } ?: inherited(source).firstOrNull { it in signatures }
+    val declaration = declaration(source)
     if (declaration == null) {
         add("Missing operation $source")
         return@buildList
@@ -50,9 +54,24 @@ internal fun ApiSurface.unregistered(registered: Set<Signature>): List<Signature
         source.inScope() && source !in registered && inherited(source).none { it in registered }
     }
 
+private fun ApiSurface.inventory(version: String, entries: List<ReflectionOperation>) = buildString {
+    appendLine("kotlin\toperation\ttypes\tpath\ttarget")
+    for (entry in entries.sortedBy { it.key() }) {
+        val target = when (val rule = entry.rule) {
+            is Rule.Helper -> rule.function
+            is Rule.ClassQuery -> rule.operation.name
+            is Rule.Intrinsic -> rule.name
+            else -> "-"
+        }
+        val contract = types(requireNotNull(declaration(entry.signature))).contract()
+        appendLine(listOf(version, entry.key(), contract, entry.path(), target).joinToString("\t"))
+    }
+}
+
 fun main(args: Array<String>) {
     val version = args.first()
-    val jars = args.drop(1).map(::File)
+    val output = File(args[1])
+    val jars = args.drop(2).map(::File)
     for (name in listOf("kotlin-stdlib", "kotlin-reflect")) {
         check(jars.any { it.name == "$name-$version.jar" }) { "Expected $name $version in $jars" }
     }
@@ -65,5 +84,7 @@ fun main(args: Array<String>) {
     val issues = entries.flatMap { surface.validate(it) }.toMutableList()
     for (source in surface.unregistered(registered)) issues += "Unregistered $source"
     check(issues.isEmpty()) { "Registry violations for Kotlin $version:\n" + issues.joinToString("\n") }
+    output.parentFile.mkdirs()
+    output.writeText(surface.inventory(version, entries))
     println("Verified ${entries.size} operation signatures and their helpers against Kotlin $version and Lite")
 }

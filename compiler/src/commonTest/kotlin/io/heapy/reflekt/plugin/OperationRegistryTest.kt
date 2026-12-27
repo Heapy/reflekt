@@ -7,6 +7,15 @@ import kotlin.test.*
 class OperationRegistryTest {
     private val entries = OperationRegistry.entries
 
+    @Test fun inventoryKeysAreUniqueAndSafeForTablesAndReports() {
+        val keys = entries.map { it.key() }
+        assertEquals(entries.size, keys.toSet().size)
+        for (key in keys) {
+            assertEquals(9, key.split('|').size)
+            assertFalse(key.any { it in "\t\r\n\"<&>" }, key)
+        }
+    }
+
     @Test fun everyClassQueryHasAKotlinSignature() {
         val kotlin = entries.filter { it.surface == Surface.KOTLIN }
         val registered = kotlin.mapNotNull { (it.rule as? Rule.ClassQuery)?.operation }
