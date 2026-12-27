@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        maven { url = uri(providers.gradleProperty('fixtureRepository').get()) }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'org.jetbrains.kotlin.jvm' version providers.gradleProperty('compiler').get()
+        id 'io.heapy.reflekt' version providers.gradleProperty('reflektVersion').get()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri(providers.gradleProperty('fixtureRepository').get()) }
+        mavenCentral()
+    }
+}
+rootProject.name = 'stateful'
+include 'ic:app', 'ic:api', 'fresh:app', 'fresh:api', 'first', 'second'
