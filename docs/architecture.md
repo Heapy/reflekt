@@ -4,6 +4,21 @@
 
 New reflection features are frozen during the migration. Keep the two compiler builds, the generated index and the runtime usable at each commit. The final acceptance test adds one operation through the same analysis path used for diagnostics, documentation and code generation.
 
+## Acceptance audit
+
+Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consumer checks. Repeat each versioned command with `2.4.21` and `2.5.0`. Keep the milestone open until the performance comparison, independent review and control operation have evidence on the final candidate.
+
+| Phase | Acceptance check | Evidence |
+|---|---|---|
+| 0 · Behavior | Reproduce the baseline and compare identical programs with Full and Lite | [Scenarios below](#behavioral-baseline), [public ABI](../core/api), [baseline measurements](#performance-gates) |
+| 1 · Contract | Reject a stale format before dispatch. Isolate immutable tables from their builders. | [Metadata tests](../core/src/test/kotlin/io/heapy/reflekt/MetadataTest.kt), [incompatible runtime](../integration/incompatible-runtime) |
+| 2 · Decisions | Check the registry against both compiler distributions and verify STRICT and REPORT use the same decisions | [Registry checker](../compiler/src/commonTest/kotlin/io/heapy/reflekt/plugin/linkage), [diagnostic cases](../integration/modes.sh), [generated reference](https://heapy.github.io/reflekt/operations.html) |
+| 3 · Transformations | Preserve results, exceptions and evaluation order with each pass disabled. Recheck cross-file decisions after edits. | [Pass isolation](../integration/optimizations.sh), [incremental history](../integration/query-history.sh), [constructors](../integration/scenarios/DirectConstruction.kt) |
+| 4 · Runtime | Exercise hand-built metadata, competing publication, access grants, bound calls, defaults and generic graphs | [Core tests](../core/src/test/kotlin/io/heapy/reflekt), [frozen dependency consumer](../integration/dependency-update.sh) |
+| 5 · Adapters | Launch the minimum application without Full or Lite. Load Full and Lite independently in real consumers. | [Classpath checks](../integration/check.sh), [mixed Gradle projects](../integration/mixed.sh), [class loaders](../integration/app/src/test/kotlin/Loaders.kt) |
+| 6 · Cost | Compare time, allocation and artifact size on one machine. Retain the original workload. | [Measurements and gaps](#measurement-record) |
+| 7 · Enforcement | Validate dependencies, API, compiler signatures, complexity and consumer bytecode in CI | [K2 verification](../.github/workflows/gradle-build.yml), [structural rules](#enforcing-boundaries) |
+
 ## Module boundaries
 
 | Artifact | Responsibility | Reflekt dependencies |
@@ -91,3 +106,17 @@ The [pre-migration run](https://github.com/Heapy/reflekt/actions/runs/5199160493
 | Compressed index, bytes | 0 | 2,332,016 | 5,137 |
 
 Use the same full workload when measuring the index reduction. Narrowing the index changes the workload. For the build target compare the change in clean Kotlin time minus the control on each revision.
+
+### Measurement record
+
+These are intermediate revisions. Compare columns within a run. CPU model, JVM processes, workloads and warm-up differ between runs.
+
+| Experiment | Observation | Decision |
+|---|---|---|
+| [500 files, paired builds](https://github.com/Heapy/reflekt/actions/runs/52020582177) | `b3aed5f` → `fef68c3`. Median clean overhead 2,008 → 934 ms. Full control 974 → 995 ms. Compressed full index 2,277.36 → 1,100.61 KiB. Edit 245 → 233 ms. | Meets the clean build and full index targets on this pair. Repeat after changing the format. |
+| [Pass isolation](https://github.com/Heapy/reflekt/actions/runs/52019870972) | Single-member fusion 13.31 vs 55.64 ns/op disabled. Shared handles 3.47 vs 43.44 ns/op for calls and 1.30 vs 0.96 ns/op for reads. Specializing a literal property cost 24 additional B/op. | Keep call fusion. Track property reads and allocation separately. |
+| [10,000 files](https://github.com/Heapy/reflekt/actions/runs/52011620134) | Full, complete index, one indexed class. Clean builds 9.33 / 29.85 / 9.52 s, edits 404 / 459 / 398 ms, first use 207 / 103 / 73 ms. | Scope `indexIncludes` to the required declarations when the application knows the discovery boundary. |
+| [Two arguments, 1,024 receivers](https://github.com/Heapy/reflekt/actions/runs/52027909369) | One thread. Reflekt 946 ± 71 ns/op, Full 581 ± 72, Lite 557 ± 116, Reflekt with Lite 447 ± 45. | Investigate collisions on unshared handles. Preserve the many-receiver case. |
+| [Generic return type](https://github.com/Heapy/reflekt/actions/runs/52031863986) | Reflekt 41.39 → 41.72 ns/op, paired change +0.13 to +0.53 ns at 95%. Full 3.14 ns/op. Reflekt with Lite allocated 104 B/op. | Resolving the bound receiver once fixes repeated evaluation. The smaller lookup method alone did not improve throughput. |
+
+The full-index requirement includes every generated provider, directory, invoker and service descriptor. Use the paired workflow's unchanged Full and Lite controls to distinguish a product regression from runner drift. Never count an inconclusive interval as a pass.

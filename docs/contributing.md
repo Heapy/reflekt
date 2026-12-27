@@ -11,7 +11,7 @@ For compiler API differences, split the DevKit version hierarchy and keep the sh
 
 ## Checking performance budgets
 
-Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. Smoke and quick profiles only verify the pipeline.
+Use the `Architecture performance budgets` workflow. It checks out the pre-migration revision and the candidate on the same runner. Choose `all` for JMH, startup and compilation or `builds` for compilation and size alone. The `generic` comparison uses `7ac2e2f`, the pre-change workload for return-type metadata. It alternates the first revision in each fork and retains the original JMH files for each engine. Smoke and quick profiles only verify the pipeline.
 
 The standard build comparison rotates all four combinations of revision and engine over 500 classes. Each revision uses its own Gradle daemon and in-process compiler. Five warm-up rounds precede eleven measured rounds of clean builds and single-file edits. The harness checks process identity on every build. Treat clean overhead as incomparable when the larger control median exceeds 1.25 times the smaller one. Inspect the raw trials and code cache logs in the artifact before retrying.
 
