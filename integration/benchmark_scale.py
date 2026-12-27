@@ -12,7 +12,7 @@ import time
 from zipfile import ZipFile
 
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
-from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 
 ENGINES = [*API, "reflektNarrow"]
@@ -27,7 +27,17 @@ def write_model(folder, name, edited=False):
     )
 
 
-def build(project, engine, clean, heap_mib):
+def build(project, engine, clean, heap_mib, row, published):
+    case, timing = compile_model(project, engine, clean, heap_mib)
+    # Only the application changes on an edit. Keep a single ordered dependency list for all trials.
+    application, *jars = resolved_jars(case[0], "scale.jar")
+    verified_sizes(jars, published)
+    if row.setdefault("runtimeJars", jars) != jars:
+        raise ValueError(f"Runtime classpath changed during {engine} builds")
+    return case, dict(timing, application=application)
+
+
+def compile_model(project, engine, clean, heap_mib):
     version = compiler((project / "settings.gradle.kts").read_bytes())
     command = [ROOT / "gradlew", "-p", project, "--console=plain", "--no-build-cache",
                "-Pkotlin.incremental=true", f"-Pcompiler={version}", f"-PscaleEngine={engine}"]
@@ -77,7 +87,7 @@ def footprint(cp, engine, count, *, allow_legacy=False):
             "indexCompressedBytes": sum(entry.compress_size for entry in index)}
 
 
-def measure(project, count, repeats, fresh, engines, heap_mib):
+def measure(project, count, repeats, fresh, engines, heap_mib, published):
     source = project / "scale/src/main/kotlin"
     for i in range(1, count):
         write_model(source, f"Extra{i}")
@@ -89,10 +99,10 @@ def measure(project, count, repeats, fresh, engines, heap_mib):
         shuffle.shuffle(order)
         for engine in order:
             write_model(source, "Sample")
-            baseline, clean = build(project, engine, True, heap_mib)
+            baseline, clean = build(project, engine, True, heap_mib, results[engine], published)
             size = footprint(baseline[0], engine, count)
             write_model(source, "Sample", True)
-            cases[engine], delta = build(project, engine, False, heap_mib)
+            cases[engine], delta = build(project, engine, False, heap_mib, results[engine], published)
             print(f"{count:>4} classes {engine:>13} trial {trial}: Kotlin {clean['kotlinMs']:.0f} ms clean, "
                   f"{delta['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
             if trial:
@@ -139,7 +149,7 @@ def main():
             "platform": f"{platform.system()} {platform.machine()}", "results": {}}
     for count in args.classes:
         with consumer("scale-") as project:
-            results = measure(project, count, args.repeats, args.cold, args.engines, args.heap_mib)
+            results = measure(project, count, args.repeats, args.cold, args.engines, args.heap_mib, data["published"])
         verify_inputs(data)
         data["results"][str(count)] = results
         (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")

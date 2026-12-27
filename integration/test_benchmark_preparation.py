@@ -16,7 +16,7 @@ class PreparationTest(unittest.TestCase):
         engines = ("reflekt", "full", "lite")
         events = []
 
-        def prepare(project, engine, *args):
+        def prepare(project, engine, *args, published):
             events.append(engine)
             if engine == "lite":
                 raise OSError("Unresolved dependency")
@@ -28,7 +28,7 @@ class PreparationTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as path, contextlib.ExitStack() as stack:
             for name, value in {
-                "inputs": lambda: {}, "OUTPUT": Path(path), "arities": lambda project: None,
+                "inputs": lambda: {"published": {}}, "OUTPUT": Path(path), "arities": lambda project: None,
                 "consumer": lambda prefix: contextlib.nullcontext(path), "prepare_api": prepare,
                 "jmh": measure, "verify_inputs": lambda inputs: None, "summary": lambda report: None,
             }.items():

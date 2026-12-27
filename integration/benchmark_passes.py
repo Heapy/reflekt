@@ -62,13 +62,13 @@ def verify_code(disabled, text, providers):
             raise ValueError(f"{disabled} expected {token!r} presence={present}")
 
 
-def prepare(project, disabled):
+def prepare(project, disabled, published):
     directory = OUTPUT / disabled
     directory.mkdir(parents=True, exist_ok=True)
     if disabled != CONTROL:
         with (project / "gradle.properties").open("a") as out:
             out.write(f"\ndisabledOptimizations={disabled}\n")
-    cp, size = prepare_api(project, "reflekt", matrix="passes", output=directory)
+    cp, size = prepare_api(project, "reflekt", matrix="passes", output=directory, published=published)
     text = (directory / "reflekt.bytecode.txt").read_text()
     with ZipFile(cp.split(os.pathsep)[0]) as jar:
         providers = b"".join(jar.read(n) for n in jar.namelist() if n.startswith("perf/ReflektIndex_"))
@@ -76,7 +76,7 @@ def prepare(project, disabled):
     return cp, size
 
 
-def compilation(projects, profile):
+def compilation(projects, profile, published):
     count, repeats = SCALE[profile]
     results = {}
     for key in BUILDS:
@@ -92,10 +92,10 @@ def compilation(projects, profile):
             project = projects[key]
             source = project / "scale/src/main/kotlin"
             write_model(source, "Sample")
-            baseline, clean = build(project, "reflekt", True, None)
+            baseline, clean = build(project, "reflekt", True, None, results[key], published)
             size = footprint(baseline[0], "reflekt", count)
             write_model(source, "Sample", True)
-            _, delta = build(project, "reflekt", False, None)
+            _, delta = build(project, "reflekt", False, None, results[key], published)
             if results[key].setdefault("size", size) != size:
                 raise RuntimeError(f"Unstable build output for {key}")
             print(f"{key} trial {trial}, Kotlin {clean['kotlinMs']:.0f} ms clean, {delta['kotlinMs']:.0f} ms incremental")
@@ -152,9 +152,9 @@ def main():
         projects = {key: stack.enter_context(consumer("opt-")) for key in (CONTROL, *PASSES)}
         paths = {}
         for key, project in projects.items():
-            paths[key], report["artifacts"][key] = prepare(project, key)
+            paths[key], report["artifacts"][key] = prepare(project, key, report["published"])
         report["cold"] = cold({key: (paths[key], "perf.FirstUse") for key in BUILDS}, PROFILES[profile][-1])
-        report["builds"] = compilation(projects, profile)
+        report["builds"] = compilation(projects, profile, report["published"])
         order = list(paths)
         random.Random(42).shuffle(order)
         for key in order:

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from benchmark import SERVICE
-from benchmark_inputs import MODULES, inputs
+from benchmark_inputs import MODULES, fingerprint, inputs
 from benchmark_pair import measure
 from benchmark_scale import footprint
 from compare_budgets import report
@@ -19,7 +19,8 @@ class PairTest(unittest.TestCase):
         self.root = Path(work.name)
 
     def classpath(self, engine, *runtime):
-        jar = self.root / (engine + ".jar")
+        jar = self.root / engine / "scale.jar"
+        jar.parent.mkdir(exist_ok=True)
         with ZipFile(jar, "w") as archive:
             if engine == "reflekt":
                 archive.writestr(SERVICE, "perf.Directory\n")
@@ -44,8 +45,11 @@ class PairTest(unittest.TestCase):
         def compiled(project, engine, clean, heap):
             return (paths[engine],), {"kotlinMs": 1}
 
-        with patch("benchmark_pair.build", side_effect=compiled), patch("builtins.print"):
-            results, _, _ = measure(projects, projects, "smoke")
+        manifest = {module: fingerprint(self.root / f"{module}-2.5.0.jar")
+                    for module in ("reflekt-core", "reflekt-runtime")}
+        info = {key: {"classpathProtocol": 1, "published": manifest} for key in projects}
+        with patch("benchmark_scale.compile_model", side_effect=compiled), patch("builtins.print"):
+            results, _, _ = measure(projects, projects, "smoke", info)
         self.assertEqual(results["before"], results["after"])
 
     def test_incompatible_inputs_cannot_receive_a_budget_verdict(self):

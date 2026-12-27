@@ -5,7 +5,7 @@ import re
 import subprocess
 import tarfile
 
-from benchmark_inputs import ROOT
+from benchmark_inputs import CLASSPATH_PROTOCOL, ROOT, verified_sizes
 
 SOURCES = {"api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
            "cache": ("main", "full", "lite", "dispatch", "receivers"),
@@ -66,13 +66,27 @@ def archived_workload(revision, suite):
         return identity(archive.extractfile(settings).read(), files, suite, "checkout")
 
 
-def dependencies(work, jars):
+def dependencies(work, artifact, report):
+    scale = "size" in artifact
+    jars = artifact["size"]["dependencies"] if scale else artifact["jars"]
     external = {name: size for name, size in jars.items()
                 if not name.startswith(("runtime-", "reflekt-")) and name != "api-benchmarks.jar"}
     stdlib = [name for name in external if name.startswith("kotlin-stdlib-")]
     if stdlib != [f"kotlin-stdlib-{work['kotlin']}.jar"]:
         raise ValueError(f"Kotlin runtime {stdlib} does not match the workload compiler {work['kotlin']}")
-    return external
+    # Historical artifacts only contain name/size maps. Never compare them with verified lists.
+    field = "runtimeJars" if scale else "classpath"
+    if "classpathProtocol" not in report and field not in artifact:
+        return external
+    protocol = report.get("classpathProtocol")
+    if type(protocol) is not int or protocol != CLASSPATH_PROTOCOL or not artifact.get(field):
+        raise ValueError("Missing or unknown runtime classpath protocol")
+    entries = artifact[field]
+    if not scale and entries[0]["name"] != "api-benchmarks.jar":
+        raise ValueError("Missing application at the start of the runtime classpath")
+    if verified_sizes(entries, report["published"]) != jars:
+        raise ValueError("Runtime classpath disagrees with reported JAR sizes")
+    return [entry for entry in entries if entry["name"] in external]
 
 
 def require_same(inputs):

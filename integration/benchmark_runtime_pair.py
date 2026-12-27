@@ -57,7 +57,7 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, focus=False):
     return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(FOCUS if focus else sorted(OPERATIONS[suite]), forks)))
 
 
-def prepare(projects, folders, suite):
+def prepare(projects, folders, suite, info):
     if suite == "dispatch":
         for project in projects.values():
             endpoints(project)
@@ -74,9 +74,9 @@ def prepare(projects, folders, suite):
         for engine in engines(suite):
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
-                matrix=MATRICES.get(suite), allow_legacy=key == "before")
+                matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
     for engine in engines(suite):
-        require_same({key: dependencies(work, data[engine]["jars"]) for key, data in artifacts.items()})
+        require_same({key: dependencies(work, data[engine], info[key]) for key, data in artifacts.items()})
     return work, paths, artifacts
 
 
@@ -182,7 +182,7 @@ def main():
         for suite in ((args.suite,) if args.suite else ("api", "dispatch")):
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
-            work, paths, artifacts = prepare(projects, folders, suite)
+            work, paths, artifacts = prepare(projects, folders, suite, info)
             reports = {key: dict(**info[key], **env, suite=suite, workload=work, artifacts=artifacts[key])
                        for key in roots}
             prepared[suite] = paths, folders, reports

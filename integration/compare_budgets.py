@@ -36,6 +36,9 @@ def read_run(folder, revision, profile, builds_only=False):
         data = measured(folder / suite / "measurements.json")
         if data["revision"] != revision or data.get("dirty", False):
             raise ValueError(f"{folder} has dirty or mismatched {suite} measurements")
+        protocol = data.get("classpathProtocol")
+        if result.setdefault("classpathProtocol", protocol) != protocol:
+            raise ValueError("Mixed runtime classpath protocols")
         environments.add((data["platform"], data["java"], json.dumps(data.get("published"), sort_keys=True)))
         work = data["workload"] if "workload" in data else archived_workload(revision, suite)
         if not work.get("sha256") or not work.get("kotlin"):
@@ -44,7 +47,7 @@ def read_run(folder, revision, profile, builds_only=False):
         if suite == "scale":
             count, trials = {"smoke": (3, 1), "quick": (500, 3), "standard": (500, 11)}[profile]
             scale = data["results"][str(count)]
-            work["jars"] = {name: dependencies(work, scale[name]["size"]["dependencies"])
+            work["jars"] = {name: dependencies(work, scale[name], data)
                             for name in ("full", "reflekt")}
             if scale["reflekt"]["size"]["providers"] != count:
                 raise ValueError("A narrow index cannot be used to meet full-index budgets")
@@ -66,7 +69,7 @@ def read_run(folder, revision, profile, builds_only=False):
         if (result.setdefault("runtimePair", pair) != pair or (work["origin"] == "fixture" and not pair)
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
-        work["jars"] = {engine: dependencies(work, data["artifacts"][engine]["jars"]) for engine in API}
+        work["jars"] = {engine: dependencies(work, data["artifacts"][engine], data) for engine in API}
         result[suite] = {}
         for engine in API:
             cases = {}
@@ -284,9 +287,12 @@ def bounds(values):
     return "–" if values is None else " … ".join(f"{n:+.4g}" for n in dict.fromkeys(values))
 
 
-def summary(rows, args):
+def summary(rows, args, *, verified_classpath=False):
     lines = ["# Reflekt Architecture 2.0", "",
              f"Compared `{args.before[:9]}` with `{args.after[:9]}` on one runner using the {args.profile} profile.", ""]
+    if verified_classpath:
+        lines += ["Resolved Reflekt JARs match their published SHA-256 digests. Both revisions use the same "
+                  "third-party JARs in the same order for each workload and engine.", ""]
     if args.profile != "standard":
         lines += ["Preview only. Use the standard profile to assess budgets.", ""]
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
@@ -334,7 +340,7 @@ def main():
     head = read_run(args.folder / "after", args.after, args.profile, args.builds_only)
     rows = report(base, head, args.profile, args.builds_only)
     (args.folder / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
-    (args.folder / "summary.md").write_text(summary(rows, args))
+    (args.folder / "summary.md").write_text(summary(rows, args, verified_classpath=bool(base["classpathProtocol"])))
 
 
 if __name__ == "__main__":

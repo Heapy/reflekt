@@ -2,7 +2,6 @@
 import argparse
 from contextlib import ExitStack
 import json
-import os
 from pathlib import Path
 import platform
 import shutil
@@ -10,7 +9,8 @@ from statistics import mean
 import subprocess
 
 from benchmark import JAVA, PROFILES, endpoints, gradle
-from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
+from benchmark_workload import dependencies
 from compare_budgets import ENGINES, margin, status
 from export_benchmarks import OPERATIONS
 
@@ -51,18 +51,19 @@ def prepare(project, suite, engine, folder, report):
     dispatch = suite == "dispatch"
     gradle(project, "api-benchmarks", "clean", "benchmarkClasspath", engine=engine, dispatch=dispatch)
     cp = (project / "api-benchmarks/build" / engine / "classpath.txt").read_text()
-    app, *dependencies = map(Path, cp.split(os.pathsep))
-    expected = dict(report["artifacts"][engine]["jars"])
+    entries = resolved_jars(cp)
+    verified_sizes(entries, report["published"])
+    expected = report["artifacts"][engine]
+    dependencies(report["workload"], expected, report)
     # The probe classes are added to the baseline application, outside the measured workload.
-    del expected[app.name]
-    if {p.name: p.stat().st_size for p in dependencies} != expected:
+    if "classpath" not in expected or entries[1:] != expected["classpath"][1:]:
         raise ValueError(f"Dependency mismatch with JMH for {engine} {suite}")
     classes = ["perf.Route"] if dispatch else ["perf.Workload", "perf.WorkloadKt"]
     code = subprocess.check_output(["javap", "-c", "-p", "-classpath", cp, "perf.ApiKt", *classes], text=True)
     if code != (folder / f"{engine}.bytecode.txt").read_text():
         raise ValueError(f"Call sites changed since JMH for {engine} {suite}")
     subprocess.run([*JAVA, "-cp", cp, "perf.ApiCalls", engine], check=True)
-    return cp
+    return cp, entries
 
 
 def probe(classpaths, suite, engine, operation, profile, output):
@@ -121,9 +122,10 @@ def main():
     info = {key: inputs(root) for key, root in roots.items()}
     java = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip()
     host = f"{platform.system()} {platform.machine()}"
-    rows = []
+    rows, artifacts = [], {}
     for suite in DRIVERS:
         with ExitStack() as stack:
+            artifacts[suite] = {}
             projects = {key: stack.enter_context(consumer("alloc-", root)) for key, root in roots.items()}
             for path in ("main/java/perf/AllocationProbe.java", "dispatch/java/perf/DispatchAllocationProbe.java"):
                 source = Path("api-benchmarks/src") / path
@@ -137,8 +139,10 @@ def main():
                 check_inputs(report, info[key], suite, args.profile, java, host)
                 reports[key] = report
             for engine in ENGINES:
-                paths = {key: prepare(project, suite, engine, folders[key], reports[key])
-                         for key, project in projects.items()}
+                paths = {}
+                entries = artifacts[suite][engine] = {}
+                for key, project in projects.items():
+                    paths[key], entries[key] = prepare(project, suite, engine, folders[key], reports[key])
                 for name in sorted(OPERATIONS[suite]):
                     raw = probe(paths, suite, engine, name, args.profile, output)
                     result = compare(raw["before"], raw["after"], args.profile)
@@ -148,7 +152,7 @@ def main():
     for key, root in roots.items():
         verify_inputs(info[key], root)
     report = dict(revisions=info, java=java, platform=host, jvmArgs=JAVA[1:], profile=args.profile,
-                  settings=BATCHES[args.profile], results=rows)
+                  settings=BATCHES[args.profile], results=rows, classpaths=artifacts)
     (output / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     (output / "summary.md").write_text(summary(rows, args.profile))
 

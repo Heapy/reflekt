@@ -41,7 +41,7 @@ def configure(project, output, count):
         write_model(source, f"Extra{i}")
 
 
-def measure(projects, folders, profile):
+def measure(projects, folders, profile, info):
     count, warmups, repeats = PROFILES[profile]
     pids, results = {}, {}
     for key, project in projects.items():
@@ -52,19 +52,19 @@ def measure(projects, folders, profile):
     for trial in range(-warmups, repeats):
         if trial == 0:
             for engine in ENGINES:
-                require_same({key: dependencies(work, result[engine]["size"]["dependencies"])
+                require_same({key: dependencies(work, result[engine], info[key])
                               for key, result in results.items()})
         for key, engine in trial_order(trial):
             project, row = projects[key], results[key][engine]
             source = project / "scale/src/main/kotlin"
             write_model(source, "Sample")
-            baseline, clean = build(project, engine, True, None)
+            baseline, clean = build(project, engine, True, None, row, info[key]["published"])
             check_daemons(pids, key, int((project / "gradle.pid").read_text()))
             size = footprint(baseline[0], engine, count, allow_legacy=key == "before")
             if row.setdefault("size", size) != size:
                 raise RuntimeError(f"Unstable build output for {key} {engine}")
             write_model(source, "Sample", True)
-            _, edit = build(project, engine, False, None)
+            _, edit = build(project, engine, False, None, row, info[key]["published"])
             check_daemons(pids, key, int((project / "gradle.pid").read_text()))
             print(f"{key} PID {pids[key]} {engine} trial {trial}, Kotlin {clean['kotlinMs']:.0f} ms clean, "
                   f"{edit['kotlinMs']:.0f} ms incremental")
@@ -88,7 +88,7 @@ def main():
     count, warmups, _ = PROFILES[args.profile]
     with ExitStack() as stack:
         projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}
-        results, pids, work = measure(projects, folders, args.profile)
+        results, pids, work = measure(projects, folders, args.profile, info)
     for key, root in roots.items():
         verify_inputs(info[key], root)
     for key, path in folders.items():

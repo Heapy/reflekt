@@ -126,7 +126,8 @@ def main():
             # Gradle uses one build directory per engine. Resolve all dependencies before starting JMH.
             classpaths = {}
             for engine in engines:
-                cp, size = prepare_api(project, engine, suite != "calls", matrix, directory)
+                cp, size = prepare_api(project, engine, suite != "calls", matrix, directory,
+                                       published=report["published"])
                 report["artifacts"][f"{suite}-{engine}"] = size
                 classpaths[engine] = cp
             for engine, cp in classpaths.items():

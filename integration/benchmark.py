@@ -2,7 +2,6 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import platform
 import random
 import re
@@ -11,7 +10,7 @@ import subprocess
 import time
 from zipfile import ZipFile
 
-from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 
 REPORT = ROOT / "build/benchmark/results"
@@ -58,7 +57,7 @@ def gradle(project, module, *tasks, engine=None, dispatch=False, matrix=None, pr
     return time.perf_counter() - start
 
 
-def prepare_handles(project):
+def prepare_handles(project, published):
     module = project / "benchmarks"
     gradle(project, "benchmarks", "help")
     clean = gradle(project, "benchmarks", "clean", "jar", "benchmarkClasspath")
@@ -76,7 +75,11 @@ def prepare_handles(project):
     gradle(project, "benchmarks", "jar", "benchmarkClasspath")
     jar = module / "build/libs/benchmarks.jar"
     print(f"Gradle wall clock: clean {clean:.2f}s, incremental {incremental:.2f}s, JAR {jar.stat().st_size} B")
-    return (module / "build/classpath.txt").read_text(), {
+    cp = (module / "build/classpath.txt").read_text()
+    jars = resolved_jars(cp, application=None)
+    verified_sizes(jars, published)
+    return cp, {
+        "runtimeJars": jars,
         "cleanSeconds": clean, "incrementalSeconds": incremental, "jarBytes": jar.stat().st_size,
     }
 
@@ -115,19 +118,19 @@ def check_dependencies(engine, jars, *, matrix=None, allow_legacy=False):
         "reflekt-fallback-": not legacy and engine == "reflektFull",
         "reflekt-dsl-": matrix == "discovery",
     }.items():
-        if any(name.startswith(prefix) for name in jars) != expected:
+        if sum(name.startswith(prefix) for name in jars) != int(expected):
             raise RuntimeError(f"Unexpected {prefix} dependency in {engine}: {list(jars)}")
 
 
-def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, allow_legacy=False):
+def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, published, allow_legacy=False):
     gradle(project, "api-benchmarks", "clean", "benchmarkClasspath",
            engine=engine, dispatch=dispatch, matrix=matrix, prepare=True)
     folder = project / "api-benchmarks/build" / engine
     classpath = (folder / "classpath.txt").read_text()
-    files = [Path(p) for p in classpath.split(os.pathsep)]
-    jars = {p.name: p.stat().st_size for p in files}
+    entries = resolved_jars(classpath)
+    jars = verified_sizes(entries, published)
     check_dependencies(engine, jars, matrix=matrix, allow_legacy=allow_legacy)
-    with ZipFile(folder / "libs/api-benchmarks.jar") as jar:
+    with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
         index = index_entries(jar)
     if bool(index) != engine.startswith("reflekt"):
         raise RuntimeError(f"Unexpected index in {engine}")
@@ -172,7 +175,8 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, 
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
     subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
-    return classpath, {"jars": jars, "indexCompressedBytes": sum(item.compress_size for item in index)}
+    return classpath, {"jars": jars, "classpath": entries,
+                       "indexCompressedBytes": sum(item.compress_size for item in index)}
 
 
 def first_use(cp, *main):
@@ -264,7 +268,7 @@ def measure(project, args):
     }
     classpaths, cases = {}, {}
     if args.suite in ("handles", "all"):
-        classpaths["handles"], report["build"] = prepare_handles(project)
+        classpaths["handles"], report["build"] = prepare_handles(project, report["published"])
         for case in HANDLES:
             cases[f"handles.{case}"] = (classpaths["handles"], "perf.Cold", case)
     dispatch = args.suite == "dispatch"
@@ -272,7 +276,8 @@ def measure(project, args):
         endpoints(project)
     if args.suite in ("api", "all", "dispatch"):
         for engine in API:
-            classpaths[engine], report["artifacts"][engine] = prepare_api(project, engine, dispatch)
+            classpaths[engine], report["artifacts"][engine] = prepare_api(
+                project, engine, dispatch, published=report["published"])
             cases[engine] = (classpaths[engine], "perf.DispatchCalls" if dispatch else "perf.FirstUse")
     verify_inputs(report)
     report["cold"] = cold(cases, PROFILES[args.profile][-1])

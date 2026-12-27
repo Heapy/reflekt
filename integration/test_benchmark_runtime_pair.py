@@ -199,11 +199,11 @@ class RuntimePairTest(unittest.TestCase):
         self.source(self.projects["after"]).write_text("fun invoke() = 2")
         with patch("benchmark_runtime_pair.prepare_api") as compile_api:
             with self.assertRaisesRegex(ValueError, "workload"):
-                prepare(self.projects, folders, "api")
+                prepare(self.projects, folders, "api", {})
             compile_api.assert_not_called()
         work = workload(self.projects["before"], "api")
         with self.assertRaisesRegex(ValueError, "Kotlin"):
-            dependencies(work, {"kotlin-stdlib-2.4.21.jar": 100})
+            dependencies(work, {"jars": {"kotlin-stdlib-2.4.21.jar": 100}}, {})
 
     def test_smoke_round_trip_uses_both_negative_controls_and_raw_forks(self):
         # Exercise the actual on-disk contract, substituting only the two JVM launches.
@@ -248,6 +248,12 @@ class RuntimePairTest(unittest.TestCase):
                          [control["metric"] for control in row["controls"]])
         after = self.projects["after"] / "api/measurements.json"
         data = json.loads(after.read_text())
+        dispatch = self.projects["after"] / "dispatch/measurements.json"
+        old = dispatch.read_text()
+        dispatch.write_text(json.dumps(dict(json.loads(old), classpathProtocol=1)))
+        with self.assertRaisesRegex(ValueError, "Mixed runtime classpath"):
+            read_run(self.projects["after"], "same", "smoke")
+        dispatch.write_text(old)
         with self.assertRaisesRegex(ValueError, "protocol"):
             report(runs[0], dict(runs[1], startupProtocol=1), "smoke")
         after.write_text(json.dumps(dict(data, startupProtocol=99)))
