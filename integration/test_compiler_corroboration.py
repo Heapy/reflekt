@@ -206,6 +206,28 @@ class DiagnosticEvidence(unittest.TestCase):
         with self.assertRaises(ValueError):
             diagnostic_contract("negative_count", self.lines, [*self.lines[:-1], broken.replace("=-1", "=-2")])
 
+    def test_rejected_sites_point_at_the_original_portable_calls(self):
+        source = SOURCES[-1].read_text().splitlines()
+        probes = ("subtypes", "annotation", "create")
+        calls = ("subtypesOf(Base::class)", "annotatedWith(Mark::class)", "catalogOf(Widget::class)")
+        for diagnostic, probe, call in zip(portable_errors(), probes, calls, strict=True):
+            path, row, column, _ = diagnostic.split(":", 3)
+            self.assertEqual(path, "integration/compiler_mutation/Program.kt")
+            location = int(row) - 1
+            header = next(line for line in reversed(source[:location]) if 'probe("' in line)
+            self.assertIn(f'probe("portable.{probe}")', header)
+            self.assertTrue(source[location][int(column) - 1:].startswith(call))
+
+    def test_cli_merges_identical_warnings_only_after_losing_positions(self):
+        duplicate = [line.replace("4:8", "7:1").replace("decision 2", "decision 3")
+                     for line in self.lines[1:3]]
+        summary = self.summary.replace("calls=2", "calls=3").replace("indexed=1", "indexed=2")
+        before = [*self.lines[:-1], *duplicate, summary]
+        after = [line.split(": ", 1)[1] for line in before[:-2]] + [summary]
+        with self.assertRaises(ValueError):
+            diagnostic_contract("missing_positions", before, [*after, self.warning])
+        self.assertEqual(diagnostic_contract("missing_positions", before, after), 2)
+
     def test_public_diagnostic_changes_keep_source_coordinates_and_multiplicity(self):
         message = "i: File.kt:25:6 Reflekt REPORT: memberProperties (indexed operation may require JVM fallback)"
         moved = message.replace("25:6", "25:16")
