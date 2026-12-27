@@ -31,6 +31,14 @@ if build -PentryPoint=mixed.Platform :multi:compileReflektBootstrap >"$invalid" 
     exit 1
 fi
 grep -F 'mixed.Platform needs a public static main' "$invalid"
+roots=build/consumer-$version/joint-invalid-roots.log
+if build -PinvalidRoots :plain:compileKotlin >"$roots" 2>&1; then
+    echo "Local classes passed portable catalog root validation" >&2
+    exit 1
+fi
+test "$(grep -E 'LocalRoots.kt.*Reflekt portable catalogOf requires a globally named class' "$roots" | sort -u | wc -l)" -eq 3
+grep -E 'InvalidRoots.kt.*Reflekt portable catalogOf requires a globally named class. Member has no stable qualified name' "$roots"
+test "$(grep -E 'InvalidRoots.kt.*Reflekt portable catalogOf requires named class literals' "$roots" | sort -u | wc -l)" -eq 2
 if build -Pstrict=true :plain:compileKotlin :multi:compileKotlinJvm --continue >"$log" 2>&1; then
     echo "The portable plugin disabled JVM diagnostics" >&2
     exit 1

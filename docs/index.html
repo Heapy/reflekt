@@ -409,13 +409,14 @@ kotlin {
         implementation(<em>"io.heapy.reflekt:reflekt-portable:2.0.0-SNAPSHOT"</em>)
     }
 }</code></pre>
-<p>Pass class literals directly, as in the <a href="https://github.com/Heapy/reflekt/tree/master/portable/consumer">sample</a>.</p>
+<p>Pass class literals with a stable qualified name, as in the <a href="https://github.com/Heapy/reflekt/tree/master/portable/consumer">sample</a>.</p>
 <pre><code><b>import</b> io.heapy.reflekt.portable.catalogOf
 
 <b>interface</b> Service
 <b>object</b> Local : Service
 <b>val</b> catalog = catalogOf(Service::<b>class</b>, Local::<b>class</b>)
 check(catalog.subtypesOf(Service::<b>class</b>).single().create() === Local)</code></pre>
+<p>Ordinary nested classes are valid catalog roots. The compiler rejects local classes and classes nested inside them as roots, even when it can evaluate the query at compile time. You can still use a local class as a filter.</p>
 <p>Direct expressions such as <code>catalogOf(Local::class).subtypesOf(Service::class)</code> and <code>catalogOf(Local::class).annotatedWith(Registered::class)</code> are filtered during compilation. A query on a stored catalog filters its entries at runtime. Both use platform class identity. On the JVM, <code>List::class</code> and <code>MutableList::class</code> denote the same class.</p>
 <p>The portable API supplies class names, ancestry, annotations, singleton instances and factories for types with an unambiguous default constructor. For JVM reflection, also apply <code>io.heapy.reflekt</code>. In a Multiplatform module it indexes the <code>jvm()</code> compilation, including shared sources, and adds dependencies only to JVM source sets. Both plugins can be applied in either order.</p>
 <h3>Verification</h3>

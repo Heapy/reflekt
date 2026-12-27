@@ -50,15 +50,20 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         if (source?.symbol?.owner?.fqNameWhenAvailable?.asString() != "$PACKAGE.catalogOf" ||
             (literalQuery && filter == null)) return super.visitCall(expression)
         val elements = (source.arguments.singleOrNull() as? IrVararg)?.elements.orEmpty()
-        val roots = elements.mapNotNull { ((it as? IrClassReference)?.symbol as? IrClassSymbol)?.owner }
-        if (roots.size != elements.size || roots.any { it.fqNameWhenAvailable == null }) {
-            val file = currentFile.fileEntry
-            configuration.messageCollector.report(
-                CompilerMessageSeverity.ERROR, "Reflekt portable catalogOf requires named class literals",
-                CompilerMessageLocation.create(file.name, file.getLineNumber(expression.startOffset) + 1,
-                    file.getColumnNumber(expression.startOffset) + 1, null),
-            )
-            return expression
+        val roots = elements.map { argument ->
+            val root = ((argument as? IrClassReference)?.symbol as? IrClassSymbol)?.owner
+            if (root == null || root.isLocal || root.fqNameWhenAvailable == null) {
+                val file = currentFile.fileEntry
+                val offset = argument.startOffset.takeIf { it >= 0 } ?: source.startOffset
+                val reason = if (root == null) "named class literals" else "a globally named class. ${root.name} has no stable qualified name"
+                configuration.messageCollector.report(
+                    CompilerMessageSeverity.ERROR, "Reflekt portable catalogOf requires $reason",
+                    CompilerMessageLocation.create(file.name, file.getLineNumber(offset) + 1,
+                        file.getColumnNumber(offset) + 1, null),
+                )
+                return expression
+            }
+            root
         }
         val builder = DeclarationIrBuilder(plugin, currentScope!!.scope.scopeOwnerSymbol, expression.startOffset, expression.endOffset)
         return with(builder) {
