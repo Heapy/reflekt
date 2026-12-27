@@ -77,29 +77,41 @@ internal class AnnotationGenerator(
             return irBlock(resultType = parameter.type) { +value }.also { firstUse[parameter] = it }
         }
         val helper = helpers.getOrPut(parameter) {
-            val method = plugin.irFactory.buildFun {
-                name = Name.identifier("annotationDefault" + helpers.size)
-                returnType = parameter.type
-                visibility = DescriptorVisibilities.LOCAL
-                origin = IrDeclarationOrigin.LOCAL_FUNCTION
-            }.apply { parent = this@AnnotationGenerator.parent }
-            val initial = first.statements.single() as IrExpression
-            method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
-                +irReturn(initial.patchDeclarationParents(method))
-            }
+            val method = localFunction("annotationDefault" + helpers.size, first.statements.single() as IrExpression)
             first.statements[0] = irCall(method)
             method
         }
         return irCall(helper)
     }
 
+    private fun localFunction(label: String, value: IrExpression): IrSimpleFunction {
+        val method = plugin.irFactory.buildFun {
+            name = Name.identifier(label)
+            returnType = value.type
+            visibility = DescriptorVisibilities.LOCAL
+            origin = IrDeclarationOrigin.LOCAL_FUNCTION
+        }.apply { parent = this@AnnotationGenerator.parent }
+        method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
+            +irReturn(value.patchDeclarationParents(method))
+        }
+        return method
+    }
+
     private fun finish(builder: IrBuilderWithScope, value: IrExpression): IrExpression {
         firstUse.clear()
-        if (helpers.isEmpty()) return value
+        // K2's JVM inliner mistakes annotation implementations for anonymous classes
+        // and rejects their extra default constructor in a downstream compilation.
+        val isolate = callSite != null && generateSequence(parent) { (it as? IrDeclaration)?.parent }
+            .any { it is IrSimpleFunction && it.isInline }
+        if (!isolate && helpers.isEmpty()) return value
         return builder.irBlock(resultType = value.type) {
             helpers.values.forEach { +it }
             helpers.clear()
-            +value
+            if (isolate) {
+                val method = localFunction("annotationValue", value)
+                +method
+                +irCall(method)
+            } else +value
         }
     }
 

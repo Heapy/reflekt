@@ -745,6 +745,10 @@ reflekt {
 GRADLE
         cat > "$folder/outer/src/main/kotlin/Outer.kt" <<'KOTLIN'
 package external
+@Text class InlineOwner
+inline fun inlineDefault(transform: (String) -> String) =
+    transform((InlineOwner::class.annotations.single() as Text).target)
+
 annotation class Unindexed(val cells: Array<Text> = [Text(), Text("fixed")])
 annotation class Outer(
     val text: Text = Text(),
@@ -806,6 +810,8 @@ fun probe(): List<Any?> {
     check(literal == explicit) { "Literal $literal differs from explicit $explicit" }
     check(indexed(Indexed::class) == explicit)
     check(local == explicit.first())
+    // The plain K2 consumer also inlines the library body without any compiler plugin.
+    check(inlineDefault { it } == explicit.first())
     val cells = mixed(MixedLiteral::class.annotations)
     check(cells == explicit.last()) { "Unindexed outer saw $cells instead of ${explicit.last()}" }
     check(mixed(MixedIndexed::class.annotations) == cells)
