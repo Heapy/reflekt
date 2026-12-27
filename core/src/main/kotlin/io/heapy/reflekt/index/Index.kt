@@ -85,9 +85,12 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     if (hit is TypeEntry) return if (hit.type.java === source) hit else InstalledClasses.find(source)
     val missing = (hit as? WeakReference<*>)?.get()
     if (missing === source) return null
-    val entry = InstalledClasses.find(source)
-    // Hidden classes and their arrays have a slash in the binary name.
-    if ((entry != null || missing == null) && '/' !in source.name)
+    // An empty slot has no previous occupant in ClassValue. Fill it from the owning registry.
+    // Hidden classes and their arrays have a slash in the binary name and can unload.
+    val ordinary = '/' !in source.name
+    val entry = if (hit == null && ordinary) Registry.of(source).lookup.entry(source.kotlin)
+        else InstalledClasses.find(source)
+    if ((entry != null || missing == null) && ordinary)
         local.compareAndSet(slot, hit, entry ?: WeakReference(source))
     return entry
 }
