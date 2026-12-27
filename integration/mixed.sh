@@ -16,6 +16,16 @@ unzip -p "${jar[0]}" "$service" | grep -F 'ReflektDirectory_'
 code=$(javap -c -p -classpath "${jar[0]}" mixed.PlatformKt)
 grep -F 'indexedClassValue:' <<<"$code"
 if grep -F 'kotlin/reflect/full/' <<<"$code"; then exit 1; fi
+build :multi:closedRun
+bootstrap=$(javap -c -p -classpath "$folder/multi/build/classes/reflekt/bootstrap" ReflektBootstrap)
+grep -F 'ReflektDirectory_' <<<"$bootstrap"
+grep -F 'installReflektIndex' <<<"$bootstrap"
+invalid=build/consumer-$version/joint-invalid-main.log
+if build -PentryPoint=mixed.Platform :multi:compileReflektBootstrap >"$invalid" 2>&1; then
+    echo "Missing main passed Multiplatform launcher validation" >&2
+    exit 1
+fi
+grep -F 'mixed.Platform needs a public static main' "$invalid"
 if build -Pstrict=true :plain:compileKotlin :multi:compileKotlinJvm --continue >"$log" 2>&1; then
     echo "The portable plugin disabled JVM diagnostics" >&2
     exit 1

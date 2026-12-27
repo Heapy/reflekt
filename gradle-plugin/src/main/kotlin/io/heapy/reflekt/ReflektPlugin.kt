@@ -71,13 +71,7 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
         }
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             val sets = target.extensions.getByType(SourceSetContainer::class.java)
-            val entry = target.extensions.getByType(ReflektExtension::class.java).closedWorldMain
-            val main = sets.named("main")
-            target.tasks.register("compileReflektBootstrap", GenerateBootstrap::class.java) {
-                it.entryPoint.set(entry)
-                it.runtime.from(main.map { source -> source.runtimeClasspath })
-                it.destination.set(target.layout.buildDirectory.dir("classes/reflekt/bootstrap"))
-            }
+            target.bootstrap(options, sets.named("main").map { it.runtimeClasspath })
             sets.configureEach { source ->
                 target.reflektDependencies(options, source.compileOnlyConfigurationName,
                     source.implementationConfigurationName, source.runtimeOnlyConfigurationName)
@@ -89,6 +83,8 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
             val kotlin = target.extensions.getByType(KotlinMultiplatformExtension::class.java)
             kotlin.targets.configureEach { platform ->
                 if (platform.platformType != KotlinPlatformType.jvm) return@configureEach
+                val main = platform.compilations.named(KotlinCompilation.MAIN_COMPILATION_NAME)
+                target.bootstrap(options, main.map { listOf(it.output.allOutputs, it.runtimeDependencyFiles) })
                 platform.compilations.configureEach { compilation ->
                     val source = compilation.defaultSourceSet
                     target.reflektDependencies(options, source.compileOnlyConfigurationName,
@@ -99,6 +95,14 @@ public class ReflektPlugin : DevKitSupportPlugin(PluginInfo.PLUGIN_INFO) {
                 }
             }
         }
+    }
+}
+
+private fun Project.bootstrap(options: ReflektExtension, classpath: Provider<*>) {
+    tasks.register("compileReflektBootstrap", GenerateBootstrap::class.java) {
+        it.entryPoint.set(options.closedWorldMain)
+        it.runtime.from(classpath)
+        it.destination.set(layout.buildDirectory.dir("classes/reflekt/bootstrap"))
     }
 }
 
