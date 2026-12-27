@@ -14,6 +14,7 @@ for pass in "${@:2}"; do
     ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations="$pass" -Pfallback=false \
         --console=plain :probe:run :lite:run :app:withoutReflect > "$log" 2>&1 || { tail -80 "$log"; exit 1; }
     diff -u "$folder/oracle.txt" <(grep '^case ' "$log")
+    diff -u <(grep '^context ' "$folder/probe.log") <(grep '^context ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")
     grep -Fxq 'enum entries [LIGHT, DARK]' "$log"
     grep -Fxq 'suspend masks [7, 7, 7, 7]' "$log"

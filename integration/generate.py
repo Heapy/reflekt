@@ -15,5 +15,8 @@ for i, (base, marked, optional, kind) in enumerate(product(
     fun render(suffix: String = "!") = "$entry$suffix"
 }}''')
     calls.append(f"    exercise(Sample{i}::class, {value})")
+if sys.argv[2] == "2.5.0":
+    (out / "Captured.kt").write_text((out.parent / "context-references/Captured.kt").read_text())
+    calls.append("    compareCaptured()")
 (out / "Generated.kt").write_text("package cases\n" + "\n".join(classes) +
-    "\nfun matrix() {\n" + "\n".join(calls) + "\n}\n")
+    "\nsuspend fun matrix() {\n" + "\n".join(calls) + "\n}\n")

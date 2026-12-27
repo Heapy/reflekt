@@ -19,7 +19,15 @@ class Endpoint {
 fun <T : CharSequence> identity(value: T) = value
 suspend fun request(path: String = "/") = path
 
+context(name: String, prefix: String)
+fun welcome(suffix: String = "!") = prefix + name + suffix
+
+@OptIn(ExperimentalContextParameters::class)
 fun discovery() {
+    val welcome = Reflekt.topLevelFunctions().single { it.name == "welcome" }
+    val ctx = welcome.contextParameters
+    check(ctx.map { it.name } == listOf("name", "prefix"))
+    check(welcome.callBy(mapOf(ctx[1] to "Hello ", ctx[0] to "Ada")) == "Hello Ada!")
     val endpoints = Reflekt.classes().withSuperType<Any>().withAnnotations(Registered::class)
         .inPackage("demo").filter { !it.isAbstract }.toList()
     check(endpoints.single().kClass == Endpoint::class)

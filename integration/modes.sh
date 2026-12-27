@@ -19,12 +19,15 @@ cat > "$file" <<'KOTLIN'
 package cases
 
 import kotlin.reflect.jvm.javaMethod
+import kotlin.reflect.full.contextParameters
+@OptIn(ExperimentalContextParameters::class)
+fun contexts(callable: kotlin.reflect.KCallable<*>) = callable.contextParameters
 fun forbidden() = Root::toString.javaMethod
 fun direct() = Root::class.isFinal
 fun escaped(types: List<kotlin.reflect.KClass<*>>) = types.filter(kotlin.reflect.KClass<*>::isData)
 fun escapedCall() = kotlin.reflect.KCallable<*>::call
 KOTLIN
-python3 integration/generate.py "$folder"
+python3 integration/generate.py "$folder" "$version"
 compile() {
     ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy="$1" --no-build-cache --console=plain --info \
         :probe:compileKotlin --rerun >"$folder/$1.log" 2>&1
@@ -38,6 +41,8 @@ grep -E 'Unsupported.kt.*Reflekt REPORT: javaMethod' "$folder/REPORT.log"
 # K2.4 exposes a symbol-only reference. K2.5 gives the plugin an editable body.
 javap -c -p "$folder/probe/build/classes/kotlin/main/cases/UnsupportedKt"*.class > "$folder/reference.txt"
 grep -q 'kotlin/reflect/KCallable.call:' "$folder/reference.txt"
+grep -Fq 'indexedContextParameters:' "$folder/reference.txt"
+if grep -q 'kotlin/reflect/full/KCallables.getContextParameters' "$folder/reference.txt"; then exit 1; fi
 case "$version" in
     2.4.21)
         reason='callable reference has no body to rewrite'
@@ -56,6 +61,7 @@ if compile STRICT; then echo "STRICT unexpectedly accepted javaMethod"; exit 1; 
 grep -E 'Unrelated.kt.*Reflekt STRICT: kotlinFunction .*unsupported operation' "$folder/STRICT.log"
 grep -E 'Unsupported.kt.*Reflekt STRICT: javaMethod' "$folder/STRICT.log"
 for policy in REPORT STRICT; do
+    test "$(grep -Ec "Unsupported.kt.*Reflekt $policy: contextParameters \(indexed operation may require JVM fallback\)" "$folder/$policy.log")" -eq 1
     for name in isData call; do
         count=$(grep -Ec "Unsupported.kt.*Reflekt $policy: $name " "$folder/$policy.log" || true)
         [[ $count == 1 ]] || { echo "Expected one $policy diagnostic for $name, got $count" >&2; exit 1; }

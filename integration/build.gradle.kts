@@ -14,6 +14,9 @@ subprojects {
     }
     plugins.withId("org.jetbrains.kotlin.jvm") {
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+            if (project.name in setOf("oracle", "probe") && providers.gradleProperty("compiler").getOrElse("2.5.0") == "2.5.0") {
+                compilerOptions.freeCompilerArgs.add("-Xcallable-references-to-contextual")
+            }
             if (project.name != "scale") compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")
         }
     }

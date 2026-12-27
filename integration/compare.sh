@@ -5,13 +5,55 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
-python3 integration/generate.py "$folder"
+python3 integration/generate.py "$folder" "$version"
 for module in oracle probe; do
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" > "$folder/$module.log" 2>&1 ||
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case jvm' "$folder/oracle.txt")" -eq 11
+if [[ "$version" = "2.5.0" ]]; then
+    test "$(grep -c '^case captured ' "$folder/oracle.txt")" -eq 6
+    javap -p -c "$folder/probe/build/classes/kotlin/main/cases/CapturedKt.class" > "$folder/capture.txt"
+    grep -q 'indexedContextParameters' "$folder/capture.txt"
+fi
+test "$(grep -c '^case context ' "$folder/oracle.txt")" -eq 10
+test "$(grep -c '^case inheritedContext ' "$folder/oracle.txt")" -eq 42
+test "$(grep -c '^context dispatch .* invoked$' "$folder/probe.log")" -eq 40
+test "$(grep -Ec '^context flags .* \[false(, false)?\]$' "$folder/probe.log")" -eq 40
+missing='context missing [IllegalArgumentException, []]'
+grep -Fxq "$missing" "$folder/probe.log"
+# Full cannot resolve the erased parent default stubs for these specialized overrides.
+test "$(grep -Ec '^context dispatch (OverridingContext|InheritedOverride)\.(render|delayedContext|wide) KotlinReflectionInternalError$' "$folder/oracle.log")" -eq 6
+if [[ $version == 2.4.21 ]]; then
+    # Full 2.4.21 reads inherited context optionality from the value parameters at the same indices.
+    test "$(grep -c '^context dispatch .* invoked$' "$folder/oracle.log")" -eq 26
+    test "$(grep -Ec '^context dispatch .*\.(unnamed|quotedName) IndexOutOfBoundsException$' "$folder/oracle.log")" -eq 8
+    test "$(grep -Ec '^context flags ContextBase\..* \[false(, false)?\]$' "$folder/oracle.log")" -eq 8
+    test "$(grep -Ec '^context flags .* \[true(, true)?\]$' "$folder/oracle.log")" -eq 24
+    test "$(grep -Ec '^context flags .*\.unnamed \[true, IndexOutOfBoundsException\]$' "$folder/oracle.log")" -eq 4
+    test "$(grep -Ec '^context flags .*\.quotedName \[IndexOutOfBoundsException\]$' "$folder/oracle.log")" -eq 4
+    grep -Fxq 'context missing [base:null:5, [default:null, default:5, render]]' "$folder/oracle.log"
+else
+    test "$(grep -c '^context dispatch .* invoked$' "$folder/oracle.log")" -eq 34
+    test "$(grep -Ec '^context flags .* \[false(, false)?\]$' "$folder/oracle.log")" -eq 40
+    grep -Fxq "$missing" "$folder/oracle.log"
+fi
+test "$(grep -c '^case context-property ' "$folder/oracle.txt")" -eq 8
+test "$(grep -c '^case property-keys ' "$folder/oracle.txt")" -eq 8
+test "$(grep -c '^case context-access ' "$folder/oracle.txt")" -eq 2
+test "$(grep -c '^case erased-accessor ' "$folder/oracle.txt")" -eq 2
+# The stdlib-only runtime reports IllegalAccessException directly. Full wraps it.
+for module in oracle probe; do
+    if [[ $module == oracle ]]; then access=IllegalCallableAccessException; else access=IllegalAccessException; fi
+    grep -Fxq "context-property denied [$access, $access, $access]" "$folder/$module.log"
+    # Reflekt isolates access grants on a fresh lookup. Full reuses the same handle.
+    if [[ $module == oracle ]]; then view='111, true, kotlin.Unit'; else view='000, denied, denied'; fi
+    for name in secret privateExtension; do
+        grep -Fxq "context-access denied $name [$access]" "$folder/$module.log"
+        grep -Fxq "context-access independent $name [$view]" "$folder/$module.log"
+    done
+done
 test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
 test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
 grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
@@ -39,13 +81,18 @@ test "$(grep -c '^case container ' "$folder/oracle.txt")" -eq 2
 test "$(grep -Ec '^case mutable [a-z-]+ (true|false)$' "$folder/oracle.txt")" -eq 72
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
+for method in indexedGetter indexedSetter indexedContextParameters; do
+    grep -Fq ".$method:" "$folder/probe-bytecode.txt"
+done
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1
 fi
 providers=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
 test -f "${providers[0]}" || { echo 'Missing generated providers' >&2; exit 1; }
+grep -aFq 'getDecorated(Ljava/lang/CharSequence;ILjava/lang/String;)Ljava/lang/String;' "${providers[@]}"
+grep -aFq 'contextName(Ljava/lang/String;)Ljava/lang/String;' "${providers[@]}"
 if grep -aFl "access\$clone" "${providers[@]}"; then
     echo "The JDK cannot host generated accessors for Enum.clone" >&2
     exit 1

@@ -21,6 +21,7 @@ internal fun Registration.kotlinExtensions() {
     extension("KCallable", "instanceParameter", "$api.KParameter", Helper("indexedInstanceParameter"))
     extension("KCallable", "extensionReceiverParameter", "$api.KParameter", Helper("indexedExtensionReceiverParameter"))
     extension("KCallable", "valueParameters", LIST, Helper("indexedValueParameters"))
+    extension("KCallable", "contextParameters", LIST, Helper("indexedContextParameters"))
     extension("KCallable", "findParameterByName", "$api.KParameter", Helper("indexedFindParameterByName"), FUNCTION,
         parameters = listOf(STRING))
     extension("KCallable", "callSuspend", "*", Helper("indexedCallSuspend"), FUNCTION, 1, listOf(VARARGS), suspending = true)

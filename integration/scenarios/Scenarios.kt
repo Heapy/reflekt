@@ -101,6 +101,8 @@ suspend fun accessibility() {
 suspend fun main() {
     compareMutableTypes()
     compareDirectConstruction()
+    compareContexts(ContextOwner::class)
+    compareContextInheritance()
     compareContainerTypes(Containers::class)
     compareJvmTypes()
     accessorAnnotations(Sites::class)

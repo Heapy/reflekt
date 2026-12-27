@@ -10,7 +10,6 @@ internal fun Registration.platformOperations() {
     member("KCallable", "companionExtensionClass", CLASS, Unsupported, since = KotlinVersion(2, 5))
     member("KProperty0", "getDelegate", ANY, Unsupported, FUNCTION)
     member("KProperty2", "getDelegate", ANY, Unsupported, FUNCTION, listOf("*", "*"))
-    extension("KCallable", "contextParameters", LIST, Unsupported)
     extension("KClass", "defaultType", "$api.KType", Unsupported)
     extension("KProperty1", "getExtensionDelegate", ANY, Unsupported, FUNCTION)
     extension("KProperty2", "getExtensionDelegate", ANY, Unsupported, FUNCTION, 1, listOf("*"))
