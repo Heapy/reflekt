@@ -39,7 +39,7 @@ class InvocationTest {
         assertNull(BoundFunction(method, null).callBy(emptyMap()))
         assertEquals(5, bound.call(3, intArrayOf(2)))
         assertEquals(5, method.call(target, 3, intArrayOf(2)))
-        assertEquals(5, bound.dispatchBy(mapOf("value" to 3, "extras" to intArrayOf(2)), listOf("value", "extras")))
+        assertEquals(5, bound.dispatchBy(mapOf("value" to 3, "extras" to intArrayOf(2)), listOf("value", "extras"), null, true))
         assertFailsWith<IllegalArgumentException> { bound.call(3) }
         assertFailsWith<IllegalArgumentException> { bound.call(target, 3, intArrayOf(2)) }
         assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
@@ -69,13 +69,13 @@ class InvocationTest {
                 override fun get(key: String) = values[key].also { visits += "get $key" }
             }
             val start = entries
-            assertFailsWith<IllegalArgumentException> { fn.dispatchBy(observed, keys) }
+            assertFailsWith<IllegalArgumentException> { fn.dispatchBy(observed, keys, null, true) }
             assertEquals(start, entries)
             val reads = keys.flatMap { if (it == "value") listOf("has $it") else listOf("has $it", "get $it") }
             assertEquals(reads, visits)
             values["extras"] = intArrayOf(3)
             visits.clear()
-            assertEquals(12, fn.dispatchBy(observed, keys))
+            assertEquals(12, fn.dispatchBy(observed, keys, null, true))
             assertEquals(start + 1, entries)
             assertEquals(reads, visits)
         }

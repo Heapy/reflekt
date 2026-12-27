@@ -26,7 +26,7 @@ internal abstract class Accessor<R, V, P : KProperty<V>>(
     // Only parameter identity changes. The typed accessor returns the same indexed function's result.
     @Suppress("UNCHECKED_CAST")
     override fun callBy(args: Map<KParameter, Any?>): R =
-        (function as IndexedInvoker).dispatchBy(args, parameters) as R
+        (function as IndexedInvoker).dispatchBy(args, parameters, null, useOverrideDefaults = true) as R
 
     override val annotations: List<Annotation>
         get() {

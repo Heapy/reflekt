@@ -73,7 +73,7 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
         require(!isSuspend) { "Use callSuspend for $name" }
         val keys = parameters
         require(keys.size == target.parameters.size) { "Context arguments cannot be supplied by name in Lite" }
-        if (target is IndexedInvoker) return target.dispatchBy(args, keys, useOverrideDefaults = false) as R
+        if (target is IndexedInvoker) return target.dispatchBy(args, keys, null, useOverrideDefaults = false) as R
         return target.callBy(args.mapKeys { (parameter, _) -> (parameter as ParameterAdapter).source })
     }
     override fun equals(other: Any?) = other is CallableAdapter<*> && original == other.original

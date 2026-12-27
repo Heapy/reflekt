@@ -31,8 +31,8 @@ internal abstract class InvocationView(@JvmField val declaration: GeneratedFunct
     ): Any? =
         declaration.named(args, keys, continuation, this, useOverrideDefaults)
 
-    override fun call(vararg args: Any?) = dispatch(args)
-    override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters)
+    override fun call(vararg args: Any?) = dispatch(args, null)
+    override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters, null, useOverrideDefaults = true)
 }
 
 @OptIn(ExperimentalContextParameters::class)

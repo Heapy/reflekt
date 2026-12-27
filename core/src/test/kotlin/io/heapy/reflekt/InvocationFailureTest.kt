@@ -53,7 +53,7 @@ class InvocationFailureTest {
     private fun overriddenMethod() = buildMetadata {
         val flags = FUNCTION_PUBLIC or FUNCTION_DELEGATED_DEFAULTS
         add(Child::read, typeOf<(Child, Int) -> Int>(), flags, emptyList()) { args ->
-            if (isArgumentOmitted(args, 1)) parent.dispatch(args) else (args[0] as Child).read(args[1] as Int)
+            if (isArgumentOmitted(args, 1)) parent.dispatch(args, null) else (args[0] as Child).read(args[1] as Int)
         }
         erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Base::class)
         parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL or PARAMETER_OVERRIDE_DEFAULT, emptyList())
@@ -78,7 +78,7 @@ class InvocationFailureTest {
                 }
             }
             assertFailsWith<IllegalArgumentException> {
-                fn.dispatchBy(arguments, keys, useOverrideDefaults = false)
+                fn.dispatchBy(arguments, keys, null, useOverrideDefaults = false)
             }
             assertEquals(keys, reads)
         }
@@ -187,12 +187,12 @@ class InvocationFailureTest {
         val invoker = assertIs<IndexedInvoker>(indexedCallable(restricted))
         setIndexedAccessible(restricted, false)
         val args = mapOf(restricted.parameters.first() to target)
-        assertFailsWith<IllegalAccessException> { invoker.dispatch(arrayOf(target, 1)) }
-        assertFailsWith<IllegalAccessException> { invoker.dispatchBy(args, restricted.parameters) }
+        assertFailsWith<IllegalAccessException> { invoker.dispatch(arrayOf(target, 1), null) }
+        assertFailsWith<IllegalAccessException> { invoker.dispatchBy(args, restricted.parameters, null, true) }
         assertEquals(0, target.calls)
         setIndexedAccessible(restricted, true)
         assertSame(target.failure, assertFailsWith<InvocationTargetException> {
-            invoker.dispatchBy(args, restricted.parameters)
+            invoker.dispatchBy(args, restricted.parameters, null, true)
         }.cause)
         assertEquals(1, target.calls)
     }
