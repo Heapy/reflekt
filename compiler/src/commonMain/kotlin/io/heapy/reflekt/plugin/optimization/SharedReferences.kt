@@ -4,6 +4,8 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
+import org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.util.*
@@ -14,13 +16,25 @@ import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 internal class SharedReferences(plugin: IrPluginContext) {
     private val types = plugin.irBuiltIns
 
+    private fun collectionDescriptor(type: IrClassSymbol): String? = when (type) {
+        types.listClass, types.mutableListClass -> "Ljava/util/List;"
+        types.collectionClass, types.mutableCollectionClass -> "Ljava/util/Collection;"
+        types.setClass, types.mutableSetClass -> "Ljava/util/Set;"
+        types.mapClass, types.mutableMapClass -> "Ljava/util/Map;"
+        types.iteratorClass, types.mutableIteratorClass -> "Ljava/util/Iterator;"
+        types.listIteratorClass, types.mutableListIteratorClass -> "Ljava/util/ListIterator;"
+        else -> null
+    }
+
     private fun descriptor(type: IrType, owner: IrClass): String? {
+        // Only type parameters erased to Object pass supported(). Keep the full type in GenericTokens.
+        if (type.classifierOrNull is IrTypeParameterSymbol) return "Ljava/lang/Object;"
         val classifier = type.classOrNull ?: return null
         return when {
             classifier == types.stringClass -> "Ljava/lang/String;"
             classifier == types.anyClass -> "Ljava/lang/Object;"
             classifier == owner.symbol -> "L" + JvmClassName.byClassId(owner.classId ?: return null).internalName + ";"
-            type.isNullable() -> null
+            type.isNullable() -> collectionDescriptor(classifier)
             classifier == types.booleanClass -> "Z"
             classifier == types.byteClass -> "B"
             classifier == types.charClass -> "C"
@@ -29,15 +43,20 @@ internal class SharedReferences(plugin: IrPluginContext) {
             classifier == types.longClass -> "J"
             classifier == types.floatClass -> "F"
             classifier == types.doubleClass -> "D"
-            else -> null
+            else -> collectionDescriptor(classifier)
         }
     }
 
+    private fun IrClass.isSimpleOwner(): Boolean =
+        kind == ClassKind.CLASS && visibility == PUBLIC && !isValue && !isInner && typeParameters.isEmpty()
+
     private fun supported(target: IrFunction, owner: IrClass): Boolean {
-        if (owner.kind != ClassKind.CLASS || owner.visibility != PUBLIC || owner.isValue || owner.isInner ||
-            owner.typeParameters.isNotEmpty()) return false
+        if (!owner.isSimpleOwner()) return false
         if (target.parameters.size > 2 || target.visibility != PUBLIC || target.isSuspend || target.isInline ||
-            target.typeParameters.isNotEmpty() || target.annotations.isNotEmpty()) return false
+            target.annotations.isNotEmpty()) return false
+        if (target.typeParameters.any { it.isReified || it.superTypes.singleOrNull()?.classOrNull != types.anyClass }) {
+            return false
+        }
         return target !is IrSimpleFunction ||
             (target.dispatchReceiverParameter != null && !target.isFakeOverride && target.overriddenSymbols.isEmpty())
     }

@@ -31,9 +31,10 @@ grep -q '^case evaluation ' "$folder/oracle.txt"
 grep -q '^case boundKeys ' "$folder/oracle.txt"
 grep -q '^case boundCalls ' "$folder/oracle.txt"
 grep -q '^case boundNull ' "$folder/oracle.txt"
+test "$(grep -c '^case container ' "$folder/oracle.txt")" -eq 2
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContainersKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
 if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$folder/probe-bytecode.txt"; then
     echo "Unexpected reflection in generated program" >&2
     exit 1
@@ -44,4 +45,8 @@ if grep -aFl "access\$clone" "${providers[@]}"; then
     echo "The JDK cannot host generated accessors for Enum.clone" >&2
     exit 1
 fi
+grep -aFl 'items(Ljava/lang/Object;)Ljava/util/List;' "${providers[@]}" | grep -vF '$' > /dev/null || {
+    echo 'Missing shared reference for an unbounded parameter returning a Kotlin List' >&2
+    exit 1
+}
 echo "Differential tests passed on $version"
