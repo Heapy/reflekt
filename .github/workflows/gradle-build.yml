@@ -32,6 +32,12 @@ jobs:
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: operation-inventory
+          path: compiler/build/capabilities/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: build-reports
@@ -49,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         kotlin: ["2.4.21", "2.5.0"]
-        suite: [consumer, stress, testkit]
+        suite: [consumer, stress, testkit, operations]
     env:
       COMPILER: ${{ matrix.kotlin }}
     steps:
@@ -72,6 +78,24 @@ jobs:
       - name: Exercise large JVM classes and incremental provider removal
         if: matrix.suite == 'stress'
         run: python3 integration/stress.py "$COMPILER"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.suite == 'operations'
+        with:
+          name: operation-inventory
+          path: compiler/build/capabilities/
+      - name: Verify the registry against executed operations, diagnostics and bytecode
+        if: matrix.suite == 'operations'
+        run: python3 integration/operation_coverage.py --kotlin "$COMPILER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.suite == 'operations'
+        with:
+          name: operation-coverage-${{ matrix.kotlin }}
+          path: |
+            build/operations-${{ matrix.kotlin }}/matrix.json
+            build/operations-${{ matrix.kotlin }}/src/
+            build/operations-${{ matrix.kotlin }}/*.txt
+            build/operations-${{ matrix.kotlin }}/*.bytecode
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -79,6 +103,7 @@ jobs:
           path: |
             build/*-${{ matrix.kotlin }}/*.log
             build/*-${{ matrix.kotlin }}/*.txt
+            build/*-failures/
             build/*-${{ matrix.kotlin }}/build/reports/kotlin-build/
             integration/mixed/build/reports/kotlin-build/
             testkit/build/reports/tests/

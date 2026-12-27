@@ -10,6 +10,26 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
 
+## Checking coverage by operation
+
+Build the fixture repository and both DevKit inventories. Run each matrix against the corresponding compiler.
+
+```sh
+./gradlew publishAllPublicationsToFixtureRepository :reflekt-compiler:operationTable
+python3 integration/operation_coverage.py --kotlin 2.4.21
+python3 integration/operation_coverage.py --kotlin 2.5.0
+```
+
+Open `build/operations-<version>/matrix.json` or the matching `operation-coverage-<version>` CI artifact. Each row links a complete registry signature to a generated test method. Inspect `src/`, the process outputs and the disassemblies next to the matrix. [Examples](../integration/operation_examples.py) exercise each supported signature with a normal and a throwing receiver. The Kotlin and Lite originals run in separate JVMs. DSL queries use explicit answers. Platform-only operations must retain their bytecode and trigger the same diagnostic in REPORT and STRICT.
+
+For a new operation, add an example if the current generator has no suitable binding. Check that the inferred symbol, generated target, documentation entry and observed result agree. Edit the fixture's shared constant to exercise invalidation. The runner compares the incremental decision, result and method body to a clean compilation after the same edit. A missing row, test, result or unjustified exemption fails verification.
+
+### Replaying a failure
+
+Unpack the complete failure directory, including `fixture/`, `expected.txt` and `actual.txt`. From the checkout under test run `python3 integration/replay.py /path/to/manifest.json`. Use the recorded revision to reproduce the original failure and run again on the proposed fix. Keep a reduced regression in the suite. Only replay trusted fixtures, as the tests compile and run their sources.
+
+The manifest records compiler, JDK, Gradle and Python versions, seed, edit order, passes and ordered classpath digests. The replay driver checks the saved sources and outputs before launching the specified test. It uses the current checkout's compiler and runtime so the same fixture can verify a fix.
+
 ## Checking portable artifacts
 
 After publishing the root fixture, select the same Kotlin version in both commands. Run once per supported compiler. The first step verifies the JVM and KLIB ABI and publishes the catalog variants available on this host. The second runs the [sample](../portable/consumer) against those binaries. Without `-Ppublished` the sample uses the local catalog project.
