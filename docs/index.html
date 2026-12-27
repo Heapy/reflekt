@@ -218,7 +218,7 @@ dependencyResolutionManagement {
     lite.set(<b>true</b>)      <span>// Use the Lite adapter</span>
     dsl.set(<b>true</b>)       <span>// Enable discovery queries</span>
 }</code></pre>
-<p>Each option defaults to <code>false</code>. The <a href="#examples">migration examples</a> show which option to use for each project. Import <code>io.heapy.reflekt.*</code> for DSL helpers.</p>
+<p>Each option defaults to <code>false</code>. See the <a href="#examples">examples</a> for common configurations or follow the <a href="migration.html">migration guide</a> to upgrade an indexed project. Import <code>io.heapy.reflekt.*</code> for DSL helpers.</p>
 <h3>3. Check what the compiler rewrites</h3>
 <p>Add this block to your build, then run a clean compilation for a complete module report.</p>
 <pre><code>reflekt {
@@ -383,7 +383,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 </section>
 <section id="build"><h2>Compilation</h2>
 <p>Keep Kotlin incremental compilation enabled. The K2 plugin emits one provider per source file. Gradle links these into directories listed under <code>META-INF/services</code>. A lookup by qualified name or <code>KClass</code> opens the matching file. Discovery across classes loads the full catalog in service order. Merge service files when building a fat JAR.</p>
-<p>After upgrading an older snapshot, rebuild every indexed library and the application with the same plugin and runtime. Generated providers now register separate constructor metadata and pass argument arrays directly to invokers. Normal source edits remain incremental.</p>
+<p>When the generated format changes, <a href="migration.html#rebuild">rebuild producers and consumers together</a>. A stale service descriptor in a classes directory or JAR can also cause a format mismatch.</p>
 <h3>Control index size</h3>
 <p>By default the JVM index covers every eligible public declaration in the module. To limit generated metadata, select exact Kotlin qualified names or a package and its subpackages. Apply the selection separately in each producer module. A missing declaration cannot be discovered by a consumer.</p>
 <pre><code>reflekt {

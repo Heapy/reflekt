@@ -31,13 +31,21 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 | `reflekt-compiler` | K2 analysis and generation, compiled through DevKit | Shared source contracts only |
 | `reflekt-gradle-plugin` | Compiler selection, dependencies, directory linker and launcher | Shared build contracts only |
 
-Apply `io.heapy.reflekt` to each indexed JVM module and rebuild all contributors together after a format change. The plugin supplies the standard adapter and makes Full extensions available at compile time. Enable `dsl.set(true)`, `lite.set(true)` or `fallback.set(true)` independently inside `reflekt { }` at the point of use. Remove manual exclusions and direct dependencies on the former `runtime` artifact. The Gradle plugin IDs and Kotlin imports stay the same.
+Follow the [migration guide](https://heapy.github.io/reflekt/migration.html) when changing compiler builds. The plugin checks the runtime format before lowering. At startup the registry checks contributors before dispatch. The bootstrap rejects old service files during linking, including files left inside JARs. The format and both descriptor paths live in [IndexFormat](../shared/io/heapy/reflekt/contract/IndexFormat.kt).
 
 Libraries implement the newest supported `KCallable` interface at compile time. Their published stdlib requirement is the oldest supported version. Test the actual consumer classpath on both DevKit targets. In particular, Kotlin 2.4 lacks `KCallable.container`, so Lite resolves owners from indexed references.
 
 ## Enforcing boundaries
 
-Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural checks included in `build`. The [dependency rules](../gradle/architecture.gradle.kts) check production project edges, resolved library classpaths and references in packaged bytecode. The compiler shares source contracts. Only DevKit tests use published adapters. After reviewing an intentional public signature change, run `./gradlew updateKotlinAbi` separately and commit the API diff.
+Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural checks included in `build`. The [dependency rules](../gradle/architecture.gradle.kts) check production project edges, resolved library classpaths and references in packaged bytecode. The compiler shares source contracts. Only DevKit tests use published adapters.
+
+`checkRuntimeModules` resolves the application artifacts together on the Java module path to catch split packages. `checkCorePackages` checks the compiled package graph with `jdeps` against an ordered list of permitted edges. Allowed dependencies always point to earlier packages.
+
+* Metadata builders publish immutable tables. Invocation and the platform SPI depend on the parameter model. They cannot open the registry.
+* Selection holds only public references and positions that require fresh access grants. Resolution combines selected members with type relations and class-loader-specific fallback.
+* The index owns each canonical callable cache. Readers probe by identity without locking. Cold writers grow a table without moving entries in an array visible to other threads. Bound references and equal copies never enter it.
+
+See [the constraints](../gradle/architecture.gradle.kts) for the full edge list. After reviewing an intentional public signature change, run `./gradlew updateKotlinAbi` separately and commit the API diff.
 
 [Detekt](../gradle/detekt.yml) limits branching in a handler (cyclomatic 15, cognitive 22) while allowing flat dispatch tables. Keep nested IR builders within five levels, methods within 75 lines and individual classes within 375 lines. Extract a decision or a stage when a limit is reached. Inspect `build/reports/detekt/results.sarif` for violations.
 
@@ -47,7 +55,9 @@ Typed class operations and callable references use the declaring class loader. I
 
 Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A closed application installs one fixed registry before its first lookup.
 
-[`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue) stores metadata on classes defined by the cache's loader or its descendants. On other classes and systems without this API, weak keys and weak values prevent a longer-lived class from retaining an unloaded application. The [container fixture](../integration/app/src/test/kotlin/Loaders.kt) verifies discovery, access to host declarations, fallback selection and collection of isolated loaders.
+With [`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue), a provider defined by a plugin loader keeps its discovery registry alive. A provider inherited from a parent cannot own the child registry. Without a local provider or `ClassValue`, discovery may repeat after garbage collection.
+
+Reflekt uses weak keys and values for classes that can outlive its caches. The [loader fixture](../integration/app/src/test/kotlin/Loaders.kt) also simulates a JVM without `ClassValue`. With that API hidden, Full 2.4.21 and 2.5.0 can retain a plugin class even for plain `Class.kotlin` until the host unloads. Use the minimal runtime in long-lived hosts that require independent unloading on these systems. The fixture compares Reflekt against the same plain Kotlin operation and checks collection of the lookup, the miss path and the entire host.
 
 ## Adding an operation
 
@@ -119,4 +129,8 @@ These are intermediate revisions. Compare columns within a run. CPU model, JVM p
 | [Two arguments, 1,024 receivers](https://github.com/Heapy/reflekt/actions/runs/52027909369) | One thread. Reflekt 946 ± 71 ns/op, Full 581 ± 72, Lite 557 ± 116, Reflekt with Lite 447 ± 45. | Investigate collisions on unshared handles. Preserve the many-receiver case. |
 | [Generic return type](https://github.com/Heapy/reflekt/actions/runs/52031863986) | Reflekt 41.39 → 41.72 ns/op, paired change +0.13 to +0.53 ns at 95%. Full 3.14 ns/op. Reflekt with Lite allocated 104 B/op. | Resolving the bound receiver once fixes repeated evaluation. The smaller lookup method alone did not improve throughput. |
 
-The full-index requirement includes every generated provider, directory, invoker and service descriptor. Use the paired workflow's unchanged Full and Lite controls to distinguish a product regression from runner drift. Never count an inconclusive interval as a pass.
+The [paired Lite adapter run](https://github.com/Heapy/reflekt/actions/runs/52033957609) measured a drop from 43.59 to 4.38 ns/op and 104 to 0 B/op for generic return types. Ordinary Reflekt still took 42.08 ns/op against Full’s 3.17 on that revision.
+
+[Sharing eligible generic references](https://github.com/Heapy/reflekt/actions/runs/52034994646) reduced the same operation from 39.28 to 6.52 ns/op in Reflekt (95% paired change −32.91 to −32.62 ns). Reflekt with Lite improved from 37.29 to 5.95 ns/op, saving 104 B/op. Both adapters measured 0 B/op. The unchanged Full and Lite controls measured 4.29 and 497.80 ns/op respectively on the candidate.
+
+`./gradlew checkMinimalRuntime` sums both compressed JARs, including metadata and service descriptors, and fails above 204,800 bytes. The full-index requirement includes every generated provider, directory, invoker and service descriptor. Use the paired workflow's unchanged Full and Lite controls to distinguish a product regression from runner drift. Never count an inconclusive interval as a pass.

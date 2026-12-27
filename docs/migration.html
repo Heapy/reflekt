@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Upgrade an indexed Kotlin JVM application, select the Reflekt runtime adapters and diagnose incompatible generated providers.">
+<title>Migration guide · Reflekt</title>
+<link rel="stylesheet" href="style.css">
+<script src="navigation.js" defer></script>
+<header><div><a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 32 32" fill="#7950ed" aria-hidden="true"><path d="M2 2h13v13H2zm0 15h13L2 30zm15-2V2l13 13zm0 2h13v13z"/></svg>Reflekt</a><span>Migration guide</span><a href="./">Documentation</a></div></header>
+<div class="layout">
+<nav aria-label="Upgrade steps">
+<strong>JVM application</strong>
+<a href="#align">Align versions</a>
+<a href="#adapters">Choose adapters</a>
+<a href="#rebuild">Rebuild indexes</a>
+<a href="#verify">Verify the app</a>
+<a href="#troubleshoot">Troubleshooting</a>
+</nav>
+<main>
+<section id="align">
+<small>ARCHITECTURE 2.0</small>
+<h1>Upgrade guide</h1>
+<p class="lead">Rebuild every indexed library and its consumers together. Keep your Kotlin API calls and let the Gradle plugin choose the runtime components.</p>
+<p>For a first installation, follow <a href="./#start">the setup guide</a>. To upgrade an older snapshot, pin one plugin build and one supported Kotlin version in every build, including composite builds. Resolve the plugin marker and Reflekt libraries from the same repository.</p>
+<p>Use the <code>io.heapy.reflekt</code> plugin in modules that publish indexed declarations and in modules that use the rewrites. Remove dependencies on the old <code>runtime</code> artifact and manual exclusions that worked around its transitive reflection dependency. Keep the <code>io.heapy.reflekt.Reflekt</code> import for queries.</p>
+</section>
+<section id="adapters">
+<h2>Choose adapters</h2>
+<p>The default JVM application uses <code>reflekt-core</code> and <code>reflekt-runtime</code>. The plugin supplies Full extensions on the compile classpath. Start with REPORT and retain the runtime libraries your application uses.</p>
+<pre><code>reflekt {
+    mode.set(io.heapy.reflekt.ReflectionMode.REPORT)
+    fallback.set(<b>true</b>)
+}</code></pre>
+<dl>
+<dt>Full</dt><dd><code>fallback.set(true)</code> adds <code>reflekt-fallback</code> and Kotlin reflection at runtime. Keep it for unindexed types or incomplete member lists. A dependency on Full alone does not install the Reflekt provider.</dd>
+<dt>Lite</dt><dd><code>lite.set(true)</code> adds <code>reflekt-lite</code> and its dependencies. Keep existing <code>kotlinx.reflect.lite</code> imports. Lite and Full can be enabled independently.</dd>
+<dt>Discovery</dt><dd><code>dsl.set(true)</code> adds <code>reflekt-dsl</code> to the module using the DSL. Other producer modules can publish indexes with the default configuration.</dd>
+</dl>
+<p>Other dependencies can require Full even when Reflekt does not. A third-party JAR keeps calls that were compiled without the plugin.</p>
+</section>
+<section id="rebuild">
+<h2>Rebuild indexes</h2>
+<p>Publish rebuilt producers to a fresh local repository first. Recompile downstream consumers against those artifacts. Recreate any fat JAR, linked bootstrap, shrunk application or native image from the same outputs.</p>
+<pre><code>./gradlew clean build --refresh-dependencies
+./gradlew :app:dependencies --configuration runtimeClasspath</code></pre>
+<p>Replace <code>:app</code> with your application path. For a merged JAR, preserve all entries from the provider descriptors in <code>META-INF/services/io.heapy.reflekt.index.ReflektIndex</code>. For a closed application, rerun <code>compileReflektBootstrap</code> against the complete classpath. See <a href="./#build">packaging</a>.</p>
+<p>Use incremental compilation for normal source edits. A change to the generated ABI requires the coordinated rebuild above.</p>
+</section>
+<section id="verify">
+<h2>Verify the app</h2>
+<p>Check the REPORT output for each module against the <a href="operations.html">operation registry</a>. Compare a real application flow with reflection rewriting disabled and enabled. Include an indexed dependency, a missing member and a call that throws. Use the same input and compare the result, exceptions and side effects.</p>
+<p>When removing Full, turn off <code>fallback</code> and run the packaged application on its production classpath. A passing test that inherits Full from test dependencies can miss a runtime failure. Use <code>ReflectionMode.STRICT</code> to reject call sites that can require fallback, including dynamic receivers the compiler cannot prove are covered.</p>
+</section>
+<section id="troubleshoot">
+<h2>Troubleshooting</h2>
+<dl>
+<dt>Reflekt index format mismatch</dt><dd>The diagnostic identifies the incompatible provider or service. Rebuild that producer, republish it, then rebuild its consumers. A legacy service descriptor can also come from a stale classes directory. Renaming a descriptor cannot change the calls inside old bytecode.</dd>
+<dt>No Reflekt metadata</dt><dd>Check <code>indexIncludes</code> in the declaring module, the runtime JAR and merged service descriptors. For an external dependency without an index, enable the Full provider.</dd>
+<dt>Plugins loaded from different class loaders</dt><dd>Typed lookups use the declaration’s loader. For discovery, set the thread context loader to the application loader and restore it afterwards. A parent that supplies the Kotlin standard library must see Full if you use it.</dd>
+<dt>Rollback</dt><dd>Restore the prior plugin, runtime, producer JARs and packaged consumer as a set. Verify startup and a representative query before resuming incremental builds.</dd>
+</dl>
+</section>
+<footer><a href="./#coverage">Coverage and limitations</a> · <a href="https://github.com/Heapy/reflekt/blob/master/docs/architecture.md">Architecture decisions</a></footer>
+</main>
+</div>
+</html>
