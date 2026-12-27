@@ -1,0 +1,61 @@
+{
+  "graalvm-17-macos-arm64": {
+    "release": "jdk-17.0.9",
+    "sha256": "3eccc4ffda01818172b7fc7cdf4379bc62ed7129ee30ca854c04da67057249c9",
+    "url": "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-17.0.9/graalvm-community-jdk-17.0.9_macos-aarch64_bin.tar.gz"
+  },
+  "graalvm-21-linux-x64": {
+    "release": "jdk-21.0.2",
+    "sha256": "b048069aaa3a99b84f5b957b162cc181a32a4330cbc35402766363c5be76ae48",
+    "url": "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-21.0.2/graalvm-community-jdk-21.0.2_linux-x64_bin.tar.gz"
+  },
+  "graalvm-25-windows-x64": {
+    "release": "jdk-25.0.2",
+    "sha256": "72edc27ce2dd3c156332144a339c97995745cae291205ed2f9b5cc26aa9cb422",
+    "url": "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-25.0.2/graalvm-community-jdk-25.0.2_windows-x64_bin.zip"
+  },
+  "hotspot-17-linux-x64": {
+    "release": "jdk-17.0.21.1+2",
+    "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz"
+  },
+  "hotspot-17-macos-x64": {
+    "release": "jdk-17.0.21.1+2",
+    "sha256": "63a1469b52a8063a9f70e539f815093f3a33ef71e6f901b5f43545dbe4e72858",
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_mac_hotspot_17.0.21.1_2.tar.gz"
+  },
+  "hotspot-21-windows-x64": {
+    "release": "jdk-21.0.13.1+2",
+    "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip"
+  },
+  "hotspot-25-linux-arm64": {
+    "release": "jdk-25.0.5.1+2",
+    "sha256": "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984",
+    "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz"
+  },
+  "openj9-17-windows-x64": {
+    "release": "jdk-17.0.21.10",
+    "runtime": "17.0.21.1+2",
+    "sha256": "f932ca6a279c9e5bf6702b04ed77d4fb95b71379cd372d13260f3296964c5274",
+    "url": "https://github.com/ibmruntimes/semeru17-binaries/releases/download/jdk-17.0.21.10/ibm-semeru-open-jdk_x64_windows_17.0.21.10.zip"
+  },
+  "openj9-21-linux-x64": {
+    "release": "jdk-21.0.13.10",
+    "runtime": "21.0.13.1+2-LTS",
+    "sha256": "3ddc6fb3f84b55d904bbb05900f264482d3a99d2c33dcdbb9bf3fc548b85a558",
+    "url": "https://github.com/ibmruntimes/semeru21-binaries/releases/download/jdk-21.0.13.10/ibm-semeru-open-jdk_x64_linux_21.0.13.10.tar.gz"
+  },
+  "openj9-21-macos-arm64": {
+    "release": "jdk-21.0.13.10",
+    "runtime": "21.0.13.1+2-LTS",
+    "sha256": "f0eb07cbc944483d6c44531cf6ed23d868f2d4db083265a12597866ced1bb207",
+    "url": "https://github.com/ibmruntimes/semeru21-binaries/releases/download/jdk-21.0.13.10/ibm-semeru-open-jdk_aarch64_mac_21.0.13.10.tar.gz"
+  },
+  "openj9-25-macos-x64": {
+    "release": "jdk-25.0.5.10",
+    "runtime": "25.0.5.1+2-LTS",
+    "sha256": "c760941f0ad5b1047abf246ba5d55792894e7cd11c9d2148704efb076f489f23",
+    "url": "https://github.com/ibmruntimes/semeru25-binaries/releases/download/jdk-25.0.5.10/ibm-semeru-open-jdk_x64_mac_25.0.5.10.tar.gz"
+  }
+}
