@@ -22,11 +22,11 @@ import org.jetbrains.kotlin.name.Name
 import java.security.MessageDigest
 
 internal class IndexGenerator(
-    private val context: IrPluginContext, private val symbols: CompilerSymbols, disabled: Set<Optimization>,
-    references: SharedReferences?,
+    private val context: IrPluginContext, private val symbols: CompilerSymbols, scope: IndexScope,
+    disabled: Set<Optimization>, references: SharedReferences?,
 ) {
     private val builtins = context.irBuiltIns
-    private val details = MetadataGenerator(context, symbols, disabled,
+    private val details = MetadataGenerator(context, symbols, scope, disabled,
         references?.let { SharedReferenceGenerator(context, symbols, it) })
     private val provider = symbols.runtime("ReflektIndex")
     private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()

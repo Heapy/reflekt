@@ -18,7 +18,9 @@ import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.Name
 
 /** Emit complete collections only. Partial accessibility must preserve the original reflection call. */
-internal class MemberGenerator(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
+internal class MemberGenerator(
+    private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val index: IndexScope,
+) {
     private val hierarchy = TypeAnalyzer(plugin)
     private val typeOf = symbols.typeOf
     val parents = ParentGenerator(plugin, symbols, hierarchy)
@@ -41,7 +43,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
             ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES,
             ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES ->
                 parents.lower(this, parent, owner, operation, genericToken)
-            ClassOperation.ANNOTATIONS -> if (owner.hasClassAnnotationTable()) annotations(this, parent, owner) else null
+            ClassOperation.ANNOTATIONS -> if (owner.hasClassAnnotationTable()) annotations(this, parent, owner, call) else null
             ClassOperation.NESTED_CLASSES, ClassOperation.SEALED_SUBCLASSES -> {
                 val classes = hierarchy.relatedClasses(owner, operation) ?: return null
                 collection(call, classes.map { reference(it) })
@@ -78,14 +80,16 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         return if (selection.single) values.single() else collection(call, values)
     }
 
-    fun annotations(builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer): IrExpression? = with(builder) {
+    fun annotations(
+        builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer, callSite: IrCall? = null,
+    ): IrExpression? = with(builder) {
         var optional = false
         val element = plugin.irBuiltIns.annotationType
         val instances = source.annotations.mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
             val ctor = type.annotationConstructor() ?: return null
-            val call = materializeAnnotation(ctor, annotation, parent)
+            val call = AnnotationGenerator(plugin, symbols, index, parent, callSite).materialize(this, ctor, annotation)
             val instance = boundedPayload(plugin, parent, call)
             if (!type.mayBeMissing(parent)) instance else {
                 optional = true
@@ -93,34 +97,6 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
             }
         }
         return literalList(plugin, symbols, element, instances, optional, parent)
-    }
-
-    /** An omitted argument belongs to the defining library, even when the consumer is frozen. */
-    private fun IrBuilderWithScope.materializeAnnotation(
-        ctor: IrConstructor, annotation: IrAnnotation, parent: IrDeclarationParent,
-    ): IrExpression {
-        val provided = annotation.argumentMapping
-        // K2 includes omitted parameters in the map with null values.
-        fun IrValueParameter.omitted() = provided[name] == null && hasDefaultValue()
-        fun create(defaults: IrVariable? = null) = irCallConstructor(ctor.symbol, emptyList()).apply {
-            ctor.parameters.forEachIndexed { index, parameter ->
-                val explicit = provided[parameter.name]
-                if (explicit != null) arguments[index] = explicit.deepCopyWithSymbols(parent)
-                else if (defaults != null && parameter.omitted()) {
-                    val invoke = symbols.method(plugin.irBuiltIns.functionN(1), "invoke")
-                    arguments[index] = irAs(irCall(invoke.symbol, plugin.irBuiltIns.anyType).apply {
-                        arguments[0] = irImplicitCast(irGet(defaults), defaults.type.makeNotNull())
-                        arguments[1] = irString(parameter.name.asString())
-                    }, parameter.type)
-                }
-            }
-        }
-        val type = ctor.parentAsClass
-        if (type.fileOrNull != null || ctor.parameters.none { it.omitted() }) return create()
-        return irBlock(resultType = type.defaultType) {
-            val read = irTemporary(irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) })
-            +irIfNull(type.defaultType, irGet(read), create(), create(read))
-        }
     }
 
     /** Bound stack map growth by isolating optional values outside the caller's vararg and registration code. */

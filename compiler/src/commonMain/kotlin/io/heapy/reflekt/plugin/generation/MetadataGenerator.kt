@@ -21,12 +21,12 @@ private val storedOperations = ClassOperation.entries.filter { it.stored }
 /** Keep reflective operations in a separate lazy initializer for each indexed class. */
 internal class MetadataGenerator(
     private val plugin: IrPluginContext,
-    private val symbols: CompilerSymbols,
+    private val symbols: CompilerSymbols, private val index: IndexScope,
     disabled: Set<Optimization>, shared: SharedReferenceGenerator?,
 ) {
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val builtins = plugin.irBuiltIns
-    private val members = MemberGenerator(plugin, symbols)
+    private val members = MemberGenerator(plugin, symbols, index)
     private val complete = symbols.metadataMethod("complete")
     private val registrations = CallableMetadataGenerator(plugin, symbols, members, disabled, shared)
 
@@ -101,8 +101,9 @@ internal class MetadataGenerator(
         val defaults = owner.primaryConstructor?.parameters?.filter { it.defaultValue != null }.orEmpty()
         if (defaults.isEmpty()) return
         val read = lambda(plugin, initializer, builtins.stringType, builtins.anyType) { parent, name ->
+            val annotations = AnnotationGenerator(plugin, symbols, index, parent, null)
             for (parameter in defaults) {
-                val value = requireNotNull(parameter.defaultValue).expression.deepCopyWithSymbols(parent)
+                val value = annotations.copyValue(this, requireNotNull(parameter.defaultValue).expression, parameter.type)
                 +irIfThen(builtins.unitType, irEquals(irGet(name), irString(parameter.name.asString())),
                     irReturn(irImplicitCast(value, builtins.anyType)))
             }

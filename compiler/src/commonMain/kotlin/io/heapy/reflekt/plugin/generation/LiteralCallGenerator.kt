@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
+import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
 import io.heapy.reflekt.plugin.analysis.ancestry
 import io.heapy.reflekt.plugin.optimization.Specialization
@@ -23,9 +24,10 @@ internal data class Replacement(val expression: IrExpression, val decision: Reso
 
 /** A failed emission leaves the original tree untouched and keeps its resolved route. */
 internal class LiteralCallGenerator(
-    private val context: IrPluginContext, private val symbols: CompilerSymbols, private val lookups: IncrementalLookups,
+    private val context: IrPluginContext, private val symbols: CompilerSymbols,
+    index: IndexScope, private val lookups: IncrementalLookups,
 ) {
-    private val members = MemberGenerator(context, symbols)
+    private val members = MemberGenerator(context, symbols, index)
     private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun generate(
