@@ -40,6 +40,7 @@ open class DirectAccess : RestrictedDefaults() {
     }
 
     suspend fun compare() {
+        checkProtectedConstructor()
         aliases(DirectAccess::hidden, DirectAccess::hidden)
         aliases(this::hidden, this::hidden)
         aliases(DirectAccess::secret, DirectAccess::secret)
@@ -140,4 +141,33 @@ class SameName {
         println("case direct-kind " + listOf(p.call(), p.getter.call(), f.call()))
         p.isAccessible = false
     }
+}
+
+open class GuardedInput protected constructor(
+    val a: Int = next(), val b: Int = next(),
+) {
+    companion object {
+        var count = 0
+        fun next(): Int = ++count
+    }
+    fun value() = a * 10 + b
+}
+
+private suspend fun checkProtectedConstructor() {
+    GuardedInput.count = 0
+    val ctor = GuardedInput::class.constructors.single()
+    val both = ctor.parameters.zip(listOf(4, 5)).toMap()
+    val omitted = mapOf(ctor.parameters.last() to 8)
+    val values = listOf(
+        result { ctor.callBy(emptyMap()).value() },
+        result { ctor.callBy(omitted).value() },
+        result { ctor.callBy(both).value() },
+        result { ctor.call(4, 5).value() },
+        ctor.isAccessible,
+    )
+    ctor.isAccessible = true
+    val opened = listOf(ctor.callBy(both).value(), ctor.call(4, 5).value())
+    ctor.isAccessible = false
+    val closed = listOf(result { ctor.callBy(both).value() }, result { ctor.callBy(emptyMap()).value() })
+    println("case protected-ctor $values $opened $closed " + GuardedInput.count)
 }

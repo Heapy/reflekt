@@ -93,6 +93,7 @@ test "$(grep -c '^case .*modality ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case arity ' "$folder/oracle.txt")" -eq 18
 test "$(grep -c '^case arrays ' "$folder/oracle.txt")" -eq 18
 test "$(grep -c '^case direct-access ' "$folder/oracle.txt")" -eq 26
+grep -Fxq 'case protected-ctor [12, 38, denied, denied, false] [45, 45] [denied, 45] 5' "$folder/oracle.txt"
 grep -Fxq 'case direct-kind [property, property, function]' "$folder/oracle.txt"
 test "$(grep -c '^case direct-alias ' "$folder/oracle.txt")" -eq 3
 for module in oracle probe; do

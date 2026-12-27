@@ -15,6 +15,7 @@ for rewrite in false true; do
     test "$(grep -c '^lite target-error ' "$folder/lite-$rewrite.txt")" -eq 6
     test "$(grep -c '^lite .*modality ' "$folder/lite-$rewrite.txt")" -eq 2
     test "$(grep -c '^lite direct-access ' "$folder/lite-$rewrite.txt")" -eq 7
+    grep -Fxq 'lite protected-ctor [12, 38, denied, denied, false] [45, 45] [denied, 45] 5' "$log"
     grep -Fxq 'lite accessor grants OK' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite jvmSetter ' "$folder/lite-$rewrite.txt")" -eq 5
     test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 155

@@ -6,6 +6,7 @@ import kotlin.coroutines.Continuation
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KTypeParameter
+import kotlin.reflect.KVisibility
 
 // Match KCallable.call directly, including the trailing continuation of a suspend call.
 public typealias Arguments = Array<out Any?>
@@ -71,7 +72,8 @@ private fun <P> GeneratedFunction.bindNamed(
     // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
     val defaults = firstDefault < parameterCount
     if (view != null && bound == null) validateReceiver(values, defaults)
-    view?.checkAccess()
+    // A protected JVM constructor has a public mask stub. Explicit calls still use the protected entry.
+    if (view != null && !(defaults && flags.isConstructor && visibility == KVisibility.PROTECTED)) view.checkAccess()
     if (firstDefault + 1 < parameterCount) validateAfterDefault(values, firstDefault + 1)
     return defaults
 }

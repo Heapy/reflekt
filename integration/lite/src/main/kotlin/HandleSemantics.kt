@@ -17,6 +17,7 @@ class AccessorProbe(val value: Int = 1) {
 }
 
 fun compareAccessorHandles(indexed: Boolean) {
+    checkProtectedConstructor()
     val type = AccessorProbe::class.java.asLite
     if (indexed) checkPublication(type)
     val sample = AccessorProbe()
@@ -82,4 +83,36 @@ private fun checkPublication(type: KClass<*>) {
     } finally {
         pool.shutdownNow()
     }
+}
+
+open class GuardedInput protected constructor(
+    val a: Int = next(), val b: Int = next(),
+) {
+    companion object {
+        var count = 0
+        fun next(): Int = ++count
+    }
+    fun value() = a * 10 + b
+}
+
+private fun checkProtectedConstructor() {
+    fun result(block: () -> Any?): Any? = runCatching(block).getOrElse {
+        if (it is IllegalAccessException || it.cause is IllegalAccessException) "denied" else it.javaClass.name
+    }
+    GuardedInput.count = 0
+    val ctor = GuardedInput::class.java.asLite.constructors.single()
+    val both = ctor.parameters.zip(listOf(4, 5)).toMap()
+    val omitted = mapOf(ctor.parameters.last() to 8)
+    val values = listOf(
+        result { ctor.callBy(emptyMap()).value() },
+        result { ctor.callBy(omitted).value() },
+        result { ctor.callBy(both).value() },
+        result { ctor.call(4, 5).value() },
+        ctor.isAccessible,
+    )
+    ctor.isAccessible = true
+    val opened = listOf(ctor.callBy(both).value(), ctor.call(4, 5).value())
+    ctor.isAccessible = false
+    val closed = listOf(result { ctor.callBy(both).value() }, result { ctor.callBy(emptyMap()).value() })
+    println("lite protected-ctor $values $opened $closed " + GuardedInput.count)
 }
