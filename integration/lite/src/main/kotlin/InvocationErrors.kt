@@ -4,8 +4,10 @@ import java.util.concurrent.CancellationException
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.reflect.lite.KMutableProperty1
+import kotlinx.reflect.lite.KParameter
 import kotlinx.reflect.lite.KProperty1
 import kotlinx.reflect.lite.full.callSuspend
+import kotlinx.reflect.lite.full.isAccessible
 import kotlinx.reflect.lite.jvm.kotlin as asLite
 
 private var calls = 0
@@ -62,8 +64,111 @@ private fun reportFailure(name: String, outcome: Result<Any?>) {
 
 private inline fun probe(name: String, block: () -> Any?) = reportFailure(name, runCatching(block))
 
+object AccessObject {
+    @JvmStatic private fun hidden(value: Int): Int = value.also { calls++ }
+}
+
+class AccessTarget() {
+    private var secret = 0
+        get() = field.also { calls++ }
+        set(value) { calls++; field = value }
+
+    private constructor(n: Int) : this() { calls++ }
+
+    private fun locked(start: Int = 7.also { calls++ }, end: Int): Int {
+        calls++
+        if (end < 0) throw IllegalAccessException("target")
+        return start + end
+    }
+
+    protected suspend fun postponed(n: Int): Int {
+        calls++
+        if (n < 0) throw IllegalArgumentException("target")
+        return suspendCoroutine { continuation -> continuation.resume(n) }
+    }
+}
+
+private suspend fun accessPriority(indexed: Boolean) {
+    val type = AccessTarget::class.java.asLite
+    val owner = AccessTarget()
+    val property = type.members.single { it.name == "secret" } as KMutableProperty1<*, *>
+    val static = AccessObject::class.java.asLite.members.single { it.name == "hidden" }
+    val fn = type.members.single { it.name == "locked" }
+    val ctor = type.constructors.single { it.parameters.size == 1 }
+    val async = type.members.single { it.name == "postponed" }
+    val receiver = fn.parameters.first()
+    val value = fn.parameters.last()
+    for (phase in 0..2) {
+        val key = "access$phase"
+        if (phase != 0) {
+            fn.isAccessible = phase == 1
+            async.isAccessible = phase == 1
+            ctor.isAccessible = phase == 1
+            static.isAccessible = phase == 1
+            property.isAccessible = phase == 1
+        }
+        probe("$key.tooFew") { fn.call(owner, 1) }
+        probe("$key.tooMany") { fn.call(owner, 1, 2, 3) }
+        probe("$key.missingReceiver") { fn.callBy(emptyMap()) }
+        probe("$key.missingRequired") { fn.callBy(mapOf(receiver to owner)) }
+        probe("$key.badType") { fn.call(owner, 1, "bad") }
+        probe("$key.badOwner") { fn.call("bad", 1, 2) }
+        probe("$key.nullOwner") { fn.call(null, 1, 2) }
+        if (phase == 2) {
+            // Both native libraries leave the synthetic default stub accessible after revocation.
+            val bad = runCatching { fn.callBy(mapOf(receiver to owner, value to "bad")) }
+            val good = runCatching { fn.callBy(mapOf(receiver to owner, value to 2)) }
+            if (indexed) {
+                check(bad.exceptionOrNull() is IllegalAccessException && good.exceptionOrNull() is IllegalAccessException && calls == 0)
+            } else {
+                check(bad.exceptionOrNull() is IllegalArgumentException && good.getOrNull() == 9 && calls == 2)
+            }
+            calls = 0
+        } else {
+            probe("$key.badDefault") { fn.callBy(mapOf(receiver to owner, value to "bad")) }
+            probe("$key.default") { fn.callBy(mapOf(receiver to owner, value to 2)) }
+        }
+        probe("$key.target") { fn.call(owner, 1, -1) }
+        probe("$key.staticNull") { static.call(null, 1) }
+        probe("$key.staticBad") { static.call("bad", 1) }
+        probe("$key.staticBy") { static.callBy(static.parameters.zip(listOf("bad", 1)).toMap()) }
+        probe("$key.static") { static.call(AccessObject, 1) }
+        probe("$key.getterFew") { property.getter.call() }
+        probe("$key.getter") { property.getter.call(owner) }
+        probe("$key.setterFew") { property.setter.call(owner) }
+        probe("$key.setterBy") { property.setter.callBy(emptyMap()) }
+        probe("$key.setter") { property.setter.call(owner, 5) }
+        probe("$key.ctorFew") { ctor.call() }
+        probe("$key.ctorBy") { ctor.callBy(emptyMap()) }
+        probe("$key.ctor") { ctor.call(1) is AccessTarget }
+        probe("$key.rawFew") { async.call(owner, 1) }
+        probe("$key.rawContinuation") { async.call(owner, 1, "bad") }
+        probe("$key.suspendFew") { async.callSuspend(owner) }
+        probe("$key.suspendBad") { async.callSuspend(owner, "bad") }
+        probe("$key.suspend") { async.callSuspend(owner, 1) }
+        probe("$key.suspendTarget") { async.callSuspend(owner, -1) }
+        val supplied = mapOf(receiver to owner, fn.parameters[1] to 5, value to 2)
+        val failing = object : Map<KParameter, Any?> by supplied {
+            override fun get(key: KParameter): Any? {
+                calls++
+                throw IllegalStateException("binding")
+            }
+        }
+        probe("$key.bindingError") { fn.callBy(failing) }
+        val editing = object : Map<KParameter, Any?> by supplied {
+            override fun get(key: KParameter): Any? {
+                calls++
+                if (key == value) fn.isAccessible = phase != 1
+                return supplied[key]
+            }
+        }
+        probe("$key.whileBinding") { fn.callBy(editing) }
+    }
+}
+
 @Suppress("UNCHECKED_CAST")
 suspend fun liteInvocationErrors(indexed: Boolean) {
+    accessPriority(indexed)
     for (owner in listOf(FailureParent::class.java, FailingInvoke::class.java, ThrowsAny::class.java)) {
         val members = owner.asLite.members
         for (name in listOf("toString", "hashCode", "equals")) {

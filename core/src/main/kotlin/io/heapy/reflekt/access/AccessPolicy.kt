@@ -1,7 +1,7 @@
 package io.heapy.reflekt.access
 
 import io.heapy.reflekt.model.*
-import io.heapy.reflekt.invocation.BoundFunction
+import io.heapy.reflekt.invocation.InvocationView
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -53,14 +53,12 @@ private interface AccessControlled {
 }
 
 private class CheckedFunction(
-    val target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
-) : KFunction<Any?> by target, AccessControlled {
-    override val identity get() = target.reference
+    target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
+) : InvocationView(target, CallableReference.NO_RECEIVER), AccessControlled {
+    override val identity get() = declaration.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
-    fun permitted(): GeneratedFunction = target.also(grant::check)
-    override fun call(vararg args: Any?): Any? = permitted().call(*args)
-    override fun callBy(args: Map<KParameter, Any?>): Any? = permitted().callBy(args)
+    override fun checkAccess() = grant.check(declaration)
 }
 
 private open class CheckedProperty(
@@ -95,8 +93,7 @@ private class CheckedMutableProperty(read: GeneratedFunction, write: GeneratedFu
 /** Metadata lookup never invokes a callable or changes a grant. */
 internal fun declarationOf(handle: KFunction<*>): GeneratedFunction? = when (handle) {
     is GeneratedFunction -> handle
-    is BoundFunction -> handle.declaration
-    is CheckedFunction -> handle.target
+    is InvocationView -> handle.declaration
     else -> null
 }
 
@@ -124,7 +121,6 @@ internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     }
 }
 
-internal fun checkedInvocation(reference: KCallable<*>) = (reference as? CheckedFunction)?.permitted()
 public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference is AccessControlled
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): KFunction<Any?>? =

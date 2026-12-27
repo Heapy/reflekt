@@ -7,8 +7,10 @@ import io.heapy.reflekt.invocation.intArgument
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.invocation.omittedArgument
 import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.resolution.invoker
 import io.heapy.reflekt.resolution.setIndexedAccessible
 import java.lang.reflect.InvocationTargetException
+import kotlin.reflect.KParameter
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -104,6 +106,11 @@ class InvocationFailureTest {
     @Test fun accessAndArgumentErrorsAreOutsideTheTarget() {
         val target = Target(IllegalStateException())
         val restricted = metadata.expose(Target::fail)
+        assertFailsWith<IllegalArgumentException> { restricted.call(target) }
+        assertFailsWith<IllegalArgumentException> { restricted.call(target, 1, 2) }
+        assertFailsWith<IllegalArgumentException> { restricted.callBy(emptyMap()) }
+        assertFailsWith<NullPointerException> { restricted.call(null, 1) }
+        assertFailsWith<IllegalAccessException> { restricted.call(target, "bad") }
         assertFailsWith<IllegalAccessException> { restricted.call(target, 1) }
         setIndexedAccessible(restricted, true)
         assertFailsWith<IllegalArgumentException> { restricted.call(target) }
@@ -113,6 +120,43 @@ class InvocationFailureTest {
         assertFailsWith<NullPointerException> { restricted.call(null, 1) }
         assertEquals(0, target.calls)
         assertSame(target.failure, assertFailsWith<InvocationTargetException> { restricted.call(target, 1) }.cause)
+        assertEquals(1, target.calls)
+    }
+
+    @Test fun revokingAccessWhileBindingPreventsInvocationAndRereads() {
+        val target = Target(IllegalStateException())
+        val restricted = metadata.expose(Target::fail)
+        val receiver = restricted.parameters.first()
+        val supplied = mapOf(receiver to target)
+        var reads = 0
+        val revoking = object : Map<KParameter, Any?> by supplied {
+            override fun get(key: KParameter): Any? {
+                reads++
+                setIndexedAccessible(restricted, false)
+                return supplied[key]
+            }
+        }
+        setIndexedAccessible(restricted, true)
+        assertFailsWith<IllegalAccessException> { restricted.callBy(revoking) }
+        assertEquals(1, reads)
+        assertFailsWith<IllegalAccessException> { restricted.callBy(supplied) }
+        assertEquals(0, target.calls)
+    }
+
+    @Test fun retainingAnInvokerDoesNotRetainTheGrant() {
+        val target = Target(IllegalStateException())
+        val restricted = metadata.expose(Target::fail)
+        setIndexedAccessible(restricted, true)
+        val invoker = assertNotNull(restricted.invoker())
+        setIndexedAccessible(restricted, false)
+        val args = mapOf(restricted.parameters.first() to target)
+        assertFailsWith<IllegalAccessException> { invoker.dispatch(arrayOf(target, 1)) }
+        assertFailsWith<IllegalAccessException> { invoker.dispatchBy(args, restricted.parameters) }
+        assertEquals(0, target.calls)
+        setIndexedAccessible(restricted, true)
+        assertSame(target.failure, assertFailsWith<InvocationTargetException> {
+            invoker.dispatchBy(args, restricted.parameters)
+        }.cause)
         assertEquals(1, target.calls)
     }
 

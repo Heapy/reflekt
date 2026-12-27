@@ -16,6 +16,8 @@ test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
 test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
 grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
 grep -Fxq 'suspend masks [7, 7, 7, 7]' "$folder/probe.log"
+grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$folder/probe.log"
+grep -Fxq 'revoked defaults [IllegalArgumentException, 9, [default, method]]' "$folder/oracle.log"
 error=KotlinReflectionInternalError
 grep -Fxq "suspend masks [$error, $error, $error, $error]" "$folder/oracle.log"
 if [[ $version == 2.4.21 ]]; then
@@ -26,7 +28,8 @@ fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
 grep -q '^case simpleFacts ' "$folder/oracle.txt"
 grep -q '^case simpleHandles ' "$folder/oracle.txt"
-test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 389
+test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 483
+test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 grep -q '^case evaluation ' "$folder/oracle.txt"
 grep -q '^case boundKeys ' "$folder/oracle.txt"

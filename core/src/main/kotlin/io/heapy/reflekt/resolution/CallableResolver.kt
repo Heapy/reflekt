@@ -54,9 +54,4 @@ private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, r
     return null
 }
 
-public fun KCallable<*>.invoker(): IndexedInvoker? {
-    if (this is IndexedInvoker) return this
-    checkedInvocation(this)?.let { return it }
-    val resolved = lookup() ?: return null
-    return resolved as? IndexedInvoker ?: checkedInvocation(resolved)
-}
+public fun KCallable<*>.invoker(): IndexedInvoker? = this as? IndexedInvoker ?: lookup() as? IndexedInvoker

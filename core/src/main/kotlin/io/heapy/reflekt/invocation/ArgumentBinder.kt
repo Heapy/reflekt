@@ -10,12 +10,16 @@ import kotlin.reflect.KTypeParameter
 
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(
-    args: Arguments, receiver: Any?, continuation: Continuation<Any?>?,
+    args: Arguments, receiver: Any?, continuation: Continuation<Any?>?, guard: InvocationView?,
 ): Arguments {
     val offset = if (receiver === NO_RECEIVER) 0 else 1
     val hasContinuation = isSuspend && continuation != null
     val count = parameters.size - offset + if (isSuspend && !hasContinuation) 1 else 0
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
+    if (guard != null) {
+        validateReceiver(args, defaults = false)
+        guard.checkAccess()
+    }
     if (isSuspend && !hasContinuation) {
         val completion = args.last()
         require(completion == null || completion is Continuation<*>)
@@ -30,23 +34,19 @@ internal fun GeneratedFunction.positional(
 
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
 internal fun <P> GeneratedFunction.named(
-    args: Map<P, Any?>, keys: List<P>, receiver: Any?, continuation: Continuation<Any?>?,
+    args: Map<P, Any?>, keys: List<P>, receiver: Any?, continuation: Continuation<Any?>?, guard: InvocationView?,
 ): Any? {
     val offset = if (receiver === NO_RECEIVER) 0 else 1
     val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
     if (offset != 0) values[0] = receiver
-    var omitted = false
+    var firstDefault = parameters.size
     for (index in offset until parameters.size) {
         val parameter = parameters[index]
         val key = keys[index - offset]
         values[index] = when {
-            key in args -> {
-                val value = args[key]
-                if (omitted) parameter.validate(value, defaults = true)
-                value
-            }
+            key in args -> args[key]
             parameter.isOptional -> {
-                omitted = true
+                if (index < firstDefault) firstDefault = index
                 omittedArgument
             }
             parameter.isVararg -> omittedArgument
@@ -54,20 +54,39 @@ internal fun <P> GeneratedFunction.named(
         }
     }
     if (isSuspend) values[parameters.size] = continuation
-    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (omitted && flags.delegatesDefaults) body(values) else invoke(values)
+    val defaults = firstDefault < parameters.size
+    if (guard != null) {
+        validateReceiver(values, defaults)
+        guard.checkAccess()
+    }
+    if (defaults) {
+        for (index in firstDefault + 1 until parameters.size) {
+            val value = values[index]
+            if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
+        }
+        // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
+        if (flags.delegatesDefaults) return body(values)
+    }
+    return invoke(values)
+}
+
+private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean) {
+    val receiver = parameters.firstOrNull() ?: return
+    val value = args.firstOrNull()
+    // The JVM static method omits its object instance. Full checks that logical slot before access.
+    if (receiver is ParameterMetadata && receiver.objectReceiver) {
+        require(value != null && receiver.erasedClass()?.isInstance(value) == true)
+    }
+    if (value != null) return
+    // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
+    if (!flags.isConstructor && !defaults && receiver.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
 }
 
 /** A bad argument and a target can throw the same exception. Check slots only on this cold path. */
 internal fun GeneratedFunction.failure(args: Arguments, failure: Throwable): Throwable {
     if (failure is ClassCastException || failure is NullPointerException || failure is IllegalArgumentException) {
         val defaults = parameters.indices.any { args[it] === omittedArgument && parameters[it].isOptional }
-        if (args.firstOrNull() == null) {
-            val receiver = parameters.firstOrNull()
-            if (receiver is ParameterMetadata && receiver.objectReceiver) throw IllegalArgumentException()
-            // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
-            if (!flags.isConstructor && !defaults && receiver?.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
-        }
+        validateReceiver(args, defaults)
         for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
     }
     return invocationFailure(failure)

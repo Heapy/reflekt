@@ -5,6 +5,7 @@ import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.*
 import kotlin.reflect.jvm.isAccessible
@@ -165,8 +166,125 @@ private fun resumeFailure(name: String, error: Throwable, block: suspend () -> A
     check(count == 1)
 }
 
+object AccessObject {
+    @JvmStatic private fun hidden(value: Int): Int = value.also { events += "static" }
+}
+
+class AccessTarget() {
+    private var secret = 0
+        get() = field.also { events += "getter" }
+        set(value) { events += "setter"; field = value }
+
+    private constructor(n: Int) : this() { events += "ctor" }
+
+    private fun locked(start: Int = 7.also { events += "default" }, end: Int): Int {
+        events += "method"
+        if (end < 0) throw IllegalAccessException("target")
+        return start + end
+    }
+
+    protected suspend fun postponed(n: Int): Int {
+        events += "suspend"
+        if (n < 0) throw IllegalArgumentException("target")
+        return suspendCoroutine { continuation -> continuation.resume(n) }
+    }
+}
+
+private inline fun priority(name: String, block: () -> Any?) {
+    val outcome = runCatching(block)
+    val error = outcome.exceptionOrNull()
+    // Full wraps access denial. Compare the cause without unwrapping target exceptions.
+    if (error?.javaClass?.name == "kotlin.reflect.full.IllegalCallableAccessException") {
+        val cause = error.cause
+        check(cause is IllegalAccessException)
+        result(name, Result.failure(cause))
+    } else result(name, outcome)
+}
+
+private suspend fun accessPriority() {
+    val type = AccessTarget::class
+    val owner = AccessTarget()
+    val property = type.members.single { it.name == "secret" } as KMutableProperty1<*, *>
+    val static = AccessObject::class.members.single { it.name == "hidden" }
+    val fn = type.members.single { it.name == "locked" }
+    val ctor = type.constructors.single { it.parameters.size == 1 }
+    val async = type.members.single { it.name == "postponed" }
+    val receiver = fn.parameters.first()
+    val value = fn.parameters.last()
+    for (phase in 0..2) {
+        val key = "access$phase"
+        if (phase != 0) {
+            fn.isAccessible = phase == 1
+            async.isAccessible = phase == 1
+            ctor.isAccessible = phase == 1
+            static.isAccessible = phase == 1
+            property.isAccessible = phase == 1
+        }
+        priority("$key.tooFew") { fn.call(owner, 1) }
+        priority("$key.tooMany") { fn.call(owner, 1, 2, 3) }
+        priority("$key.missingReceiver") { fn.callBy(emptyMap()) }
+        priority("$key.missingRequired") { fn.callBy(mapOf(receiver to owner)) }
+        priority("$key.badType") { fn.call(owner, 1, "bad") }
+        priority("$key.badOwner") { fn.call("bad", 1, 2) }
+        priority("$key.nullOwner") { fn.call(null, 1, 2) }
+        if (phase == 2) {
+            // Both native libraries leave the synthetic default stub accessible after revocation.
+            val bad = runCatching { fn.callBy(mapOf(receiver to owner, value to "bad")) }
+            val good = runCatching { fn.callBy(mapOf(receiver to owner, value to 2)) }
+            val outcomes = listOf(
+                bad.exceptionOrNull()?.javaClass?.simpleName,
+                good.exceptionOrNull()?.javaClass?.simpleName ?: good.getOrNull(),
+                events,
+            )
+            println("revoked defaults $outcomes")
+            events.clear()
+        } else {
+            priority("$key.badDefault") { fn.callBy(mapOf(receiver to owner, value to "bad")) }
+            priority("$key.default") { fn.callBy(mapOf(receiver to owner, value to 2)) }
+        }
+        priority("$key.target") { fn.call(owner, 1, -1) }
+        priority("$key.staticNull") { static.call(null, 1) }
+        priority("$key.staticBad") { static.call("bad", 1) }
+        priority("$key.staticBy") { static.callBy(static.parameters.zip(listOf("bad", 1)).toMap()) }
+        priority("$key.static") { static.call(AccessObject, 1) }
+        priority("$key.getterFew") { property.getter.call() }
+        priority("$key.getter") { property.getter.call(owner) }
+        priority("$key.setterFew") { property.setter.call(owner) }
+        priority("$key.setterBy") { property.setter.callBy(emptyMap()) }
+        priority("$key.setter") { property.setter.call(owner, 5) }
+        priority("$key.ctorFew") { ctor.call() }
+        priority("$key.ctorBy") { ctor.callBy(emptyMap()) }
+        priority("$key.ctor") { ctor.call(1) is AccessTarget }
+        priority("$key.rawFew") { async.call(owner, 1) }
+        priority("$key.rawContinuation") { async.call(owner, 1, "bad") }
+        priority("$key.suspendFew") { async.callSuspend(owner) }
+        priority("$key.suspendBad") { async.callSuspend(owner, "bad") }
+        priority("$key.suspend") { async.callSuspend(owner, 1) }
+        priority("$key.suspendTarget") { async.callSuspend(owner, -1) }
+        priority("$key.suspendMissing") { async.callSuspendBy(mapOf(async.parameters.first() to owner)) }
+        priority("$key.suspendBy") { async.callSuspendBy(async.parameters.zip(listOf(owner, 1)).toMap()) }
+        val supplied = mapOf(receiver to owner, fn.parameters[1] to 5, value to 2)
+        val failing = object : Map<KParameter, Any?> by supplied {
+            override fun get(key: KParameter): Any? {
+                events += "read"
+                throw IllegalStateException("binding")
+            }
+        }
+        priority("$key.bindingError") { fn.callBy(failing) }
+        val editing = object : Map<KParameter, Any?> by supplied {
+            override fun get(key: KParameter): Any? {
+                events += "read"
+                if (key == value) fn.isAccessible = phase != 1
+                return supplied[key]
+            }
+        }
+        priority("$key.whileBinding") { fn.callBy(editing) }
+    }
+}
+
 @Suppress("UNCHECKED_CAST")
 suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class) {
+    accessPriority()
     compareSuspendMasks()
     val owners = listOf(AnyBase::class, InheritsAny::class, SuspendBase::class, OverridesAny::class, InheritsOverride::class, ThrowsAny::class)
     for (owner in owners) {
