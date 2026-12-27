@@ -102,9 +102,13 @@ Use the published fixture artifacts and an isolated Gradle user home. Assert tas
 
 ### 8. Failure injection
 
-- [ ] Cover missing and duplicate providers, incompatible formats, partially updated JARs, missing optional types, failed registration, throwing static initializers and recursive resolution.
-- [ ] For each fixture specify which failures are knowable at compile time. Assert the corresponding HYBRID, STRICT and REPORT decisions separately from runtime behavior.
-- [ ] Verify unrelated declarations remain usable where isolation is promised. Preserve the original failure cause and prevent publication of partial entries.
+[Reproduce](contributing.md#checking-provider-failures) · [CI results](https://github.com/Heapy/reflekt/actions/runs/52066946746)
+
+On each K2 target, 11 scenarios run in separate JVMs under each of three policies. Removing the injected provider from the failed-registration case makes the expected `LinkageError` disappear and the test fails. [Core tests](../core/src/test/kotlin/io/heapy/reflekt/IndexPublicationTest.kt) also hold onto the failed registration sink and check that it cannot expose or retain a partial entry.
+
+- [x] Cover missing and duplicate providers, incompatible formats, partially updated JARs, missing optional types, failed registration, throwing static initializers and recursive resolution.
+- [x] For each fixture specify which failures are knowable at compile time. Assert the corresponding HYBRID, STRICT and REPORT decisions separately from runtime behavior.
+- [x] Verify unrelated declarations remain usable where isolation is promised. Preserve the original failure cause and prevent publication of partial entries.
 
 ## P1 · Generated code
 
@@ -158,6 +162,8 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 ### 15. Operation coverage
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices](https://github.com/Heapy/reflekt/actions/runs/52063857051)
+
+The [optimization controls](https://github.com/Heapy/reflekt/actions/runs/52066946746) also passed for every row. Each matrix has nine columns, with 2,099 passes and 79 inapplicable cases on Kotlin 2.4.21 and 2,114 passes and 82 inapplicable cases on 2.5.0.
 
 At `145070c81`, Linux CI and local macOS produced identical rows for 242 signatures on Kotlin 2.4.21 and 244 on 2.5.0. The counts include 20 and 21 platform-only signatures respectively. As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
 
