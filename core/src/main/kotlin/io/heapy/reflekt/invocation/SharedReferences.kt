@@ -68,6 +68,14 @@ internal inline fun invokeAny(receiver: Any?, call: (Any) -> Any?): Any? {
     return try { call(value) } catch (failure: Throwable) { throw invocationFailure(failure) }
 }
 
+private val art = System.getProperty("java.vm.name") == "Dalvik"
+
+// ART can reuse a resolved new-instance instruction even after its owner's initializer threw.
+// Initialize through the defining loader before that instruction can observe a failed owner.
+public fun prepareConstruction(owner: Class<*>) {
+    if (art) Class.forName(owner.name, true, owner.classLoader)
+}
+
 /** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
 public fun invocationFailure(failure: Throwable, constructor: KClass<*>? = null): Throwable {
     if (constructor != null && failure is Error && failedInitialization(constructor.java)) return failure

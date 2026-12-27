@@ -80,9 +80,33 @@ private fun IrBlockBodyBuilder.checkedArgument(
     return irGet(irTemporary(cast))
 }
 
+/** The JVM backend lowers Owner::class.java to a class literal, without allocating a KClass. */
+internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols: CompilerSymbols): IrExpression {
+    val type = ctor.parentAsClass.symbol
+    val token = IrClassReferenceImpl(
+        startOffset, endOffset, context.irBuiltIns.kClassClass.typeWith(type.starProjectedType), type, type.starProjectedType,
+    )
+    val getter = symbols.javaClassGetter
+    val owner = irCall(getter, getter.owner.returnType.classOrFail.typeWith(type.starProjectedType)).apply {
+        typeArguments[0] = type.starProjectedType
+        arguments[0] = token
+    }
+    return irCall(symbols.helper("prepareConstruction")).apply { arguments[0] = owner }
+}
+
+private fun IrBlockBodyBuilder.wrapperArgument(
+    parameter: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
+    checked: Boolean, widenNumbers: Boolean,
+): IrExpression {
+    if (checked) return checkedArgument(parameter, target, symbols)
+    val actual = irGet(parameter)
+    val expected = target.type.eraseTypeParameters()
+    return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
+}
+
 internal fun wrapper(
     plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction,
-    failure: IrSimpleFunctionSymbol? = null, symbols: CompilerSymbols? = null,
+    symbols: CompilerSymbols, failure: IrSimpleFunctionSymbol? = null, widenNumbers: Boolean = true,
 ) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
@@ -94,23 +118,19 @@ internal fun wrapper(
         parent = parentFunction
         for ((index, parameter) in target.reflectionParameters.withIndex()) {
             val type = parameter.type.eraseTypeParameters()
-            val erased = failure != null || symbols != null && type.widening() != null
+            val erased = failure != null || widenNumbers && type.widening() != null
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
             val call = adapterCall(target).apply {
                 val offset = parameters.size - target.parameters.size
                 for (i in target.parameters.indices) {
-                    val parameter = parameters[i + offset]
-                    val actual = irGet(parameter)
-                    val expected = target.parameters[i].type.eraseTypeParameters()
-                    arguments[i] = when {
-                        failure != null -> checkedArgument(parameter, target.parameters[i], requireNotNull(symbols))
-                        symbols != null && parameter.type != expected -> argument(actual, expected, symbols)
-                        else -> actual
-                    }
+                    arguments[i] = wrapperArgument(
+                        parameters[i + offset], target.parameters[i], symbols, failure != null, widenNumbers,
+                    )
                 }
             }
+            if (target is IrConstructor) +prepareConstruction(target, symbols)
             +irReturn(if (failure == null) call else invocationBoundary(this@apply, call, failure))
         }
     }
@@ -168,11 +188,11 @@ private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
 }
 
 internal fun IrBuilderWithScope.callable(
-    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, checked: CompilerSymbols? = null,
+    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, symbols: CompilerSymbols, checked: Boolean = false,
 ): IrExpression {
     val builtins = plugin.irBuiltIns
-    val wrapper = if (checked == null) wrapper(plugin, parentFunction, target)
-        else wrapper(plugin, parentFunction, target.invocationTarget(), checked.helper("invocationFailure"), checked)
+    val wrapper = if (!checked) wrapper(plugin, parentFunction, target, symbols, widenNumbers = false)
+        else wrapper(plugin, parentFunction, target.invocationTarget(), symbols, symbols.helper("invocationFailure"))
     val arity = wrapper.parameters.size
     return irRichFunctionReference(
         invokeFunction = wrapper,

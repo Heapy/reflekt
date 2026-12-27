@@ -54,15 +54,17 @@ internal class LiteralCallGenerator(
                         irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {
                             arguments[0] = irString("Expected one constructor with no required parameters for class ${type.fqNameWhenAvailable}")
                         }
-                    } else invocationBoundary(
-                        parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
-                    )
+                    } else irBlock {
+                        val ctor = requireNotNull(target.constructor)
+                        +prepareConstruction(ctor, symbols)
+                        +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), failure)
+                    }
                     if (plan == CONSTRUCT) direct else dependencyChoice(type, direct, call.type) { token ->
                         indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, call.type)
                     }
                 }
                 FACTORY, DEPENDENCY_FACTORY -> {
-                    val direct = callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor))
+                    val direct = callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor), symbols)
                     if (plan == FACTORY) direct else dependencyChoice(type, direct, call.type) { call }
                 }
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)

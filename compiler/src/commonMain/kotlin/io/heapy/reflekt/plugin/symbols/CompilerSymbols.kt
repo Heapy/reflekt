@@ -67,6 +67,15 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     private val mutablePropertyKey by lazy { keyConstructor("MutablePropertyReference0Impl") }
     fun propertyKey(mutable: Boolean) = if (mutable) mutablePropertyKey else immutablePropertyKey
 
+    val javaClassGetter by lazy {
+        val id = CallableId(FqName("kotlin.jvm"), Name.identifier("java"))
+        // Kotlin 2.5 also ships an inline, hidden overload for older language levels.
+        plugin.finderForBuiltins().findProperties(id).singleOrNull {
+            it.owner.getAnnotation(FqName("kotlin.Deprecated")) == null &&
+                it.owner.getter?.parameters?.singleOrNull()?.type?.classOrNull == plugin.irBuiltIns.kClassClass
+        }?.owner?.getter?.symbol
+            ?: throw RuntimeMismatch("KClass.java")
+    }
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
     val nothingType by lazy { method(jvmReference("Reflection"), "nothingType") }
     val mutableCollectionType by lazy {

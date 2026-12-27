@@ -39,7 +39,7 @@ case "$1" in
         verify_application "$output/shrunk.log" java -Xverify:all -cp "$output/shrunk.jar" ReflektBootstrap
         wc -c "$output/shrunk.jar"
         min_api=26
-        "${r8[@]}" --min-api "$min_api" --lib "$sdk/platforms/android-36/android.jar" --output "$output/app.zip" "${program[@]}" \
+        "${r8[@]}" --min-api "$min_api" --pg-map-output "$output/mapping.txt" --lib "$sdk/platforms/android-36/android.jar" --output "$output/app.zip" "${program[@]}" \
             2>&1 | tee "$output/dex.log"
         if grep -Ei 'malformed kotlin\.metadata|error occurred when parsing kotlin metadata' "$output/dex.log"; then
             echo "R8 cannot read the Kotlin metadata in the closed fixture" >&2

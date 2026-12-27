@@ -35,10 +35,11 @@ internal class InvokerGenerator(
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments): IrExpression {
         if (target.isSuspend && target.visibility == DescriptorVisibilities.PRIVATE) {
             val view = views.privateInvoker(target.parentAsClass, inputs) { wrapper, args -> localCall(target, wrapper, args) }
-            return builder.callable(plugin, parent, view)
+            return builder.callable(plugin, parent, view, symbols)
         }
         val actual = target.invocationTarget()
         return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
+            if (target is IrConstructor) +prepareConstruction(target, symbols)
             when (defaults) {
                 DefaultArguments.Local -> localCall(actual, wrapper, args)
                 is DefaultArguments.KotlinDispatch -> {
@@ -50,7 +51,7 @@ internal class InvokerGenerator(
                         irIfThenElse(builtins.booleanType, left, irTrue(), right)
                     }
                     val bridge = irCall(inherited).apply {
-                        arguments[0] = callable(plugin, wrapper, defaults.declaration)
+                        arguments[0] = callable(plugin, wrapper, defaults.declaration, symbols)
                         arguments[1] = irGet(args)
                         arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
                     }

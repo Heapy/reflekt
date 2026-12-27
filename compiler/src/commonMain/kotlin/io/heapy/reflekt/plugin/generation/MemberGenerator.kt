@@ -80,7 +80,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         val values = selection.declarations.map { declaration ->
             when (declaration) {
                 is IrProperty -> property(this, parent, declaration) ?: return null
-                is IrFunction -> callable(plugin, parent, declaration)
+                is IrFunction -> callable(plugin, parent, declaration, symbols)
                 else -> error("Unsupported declaration in callable selection")
             }
         }
@@ -164,7 +164,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         parent: IrDeclarationParent, prop: IrProperty, getter: IrSimpleFunction,
     ): IrExpression = irBlock {
         val descriptor = symbols.callableReference
-        val key = irTemporary(irAs(callable(plugin, parent, getter), descriptor.defaultType))
+        val key = irTemporary(irAs(callable(plugin, parent, getter, symbols), descriptor.defaultType))
         +irCallConstructor(symbols.propertyKey(prop.isVar), emptyList()).apply {
             arguments[0] = irCall(symbols.method(descriptor, "getOwner")).apply { arguments[0] = irGet(key) }
             arguments[1] = irString(prop.name.asString())
@@ -190,7 +190,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         return IrRichPropertyReferenceImpl(
             startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()),
             prop.symbol,
-            wrapper(plugin, parent, getter, failure, symbols), setter?.let { wrapper(plugin, parent, it, failure, symbols) },
+            wrapper(plugin, parent, getter, symbols, failure), setter?.let { wrapper(plugin, parent, it, symbols, failure) },
         )
     }
 

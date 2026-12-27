@@ -21,8 +21,12 @@ object Closed {
         fun indexed(type: KClass<*>) = runCatching { type.constructors.single().call() }.exceptionOrNull()
         val viaHandle = indexed(ClosedBody::class)
         check(viaHandle is java.lang.reflect.InvocationTargetException && viaHandle.targetException === silent)
-        check(indexed(ClosedIndexedFailure::class) === silent)
-        check(indexed(ClosedIndexedFailure::class) is NoClassDefFoundError)
+        // Repeat at the same DEX instruction. A second allocation site can mask a failed owner.
+        checkInitialization("indexed") { indexed(ClosedIndexedFailure::class) }
+        checkInitialization("literal") { runCatching { ClosedLiteralFailure::class.createInstance() }.exceptionOrNull() }
+        val factory = Reflekt.constructor<ClosedFactoryFailure, () -> ClosedFactoryFailure>()
+        checkInitialization("factory") { runCatching { factory() }.exceptionOrNull() }
+        check(initializations == 3 && defaultCalls == 0 && bodies == 0)
         examples.checkClosedConsumers()
         println("Linked registry OK")
     }
@@ -38,6 +42,35 @@ class ClosedFailure {
     companion object { init { throw silent } }
 }
 
+private var initializations = 0
+private var defaultCalls = 0
+private var bodies = 0
+
+private fun failOwner(): Nothing {
+    initializations++
+    throw silent
+}
+
+private fun checkInitialization(path: String, run: () -> Throwable?) {
+    repeat(4) { number ->
+        val error = run()
+        check(if (number == 0) error === silent else error is NoClassDefFoundError) {
+            "$path attempt ${number + 1} returned $error after $bodies constructor bodies"
+        }
+    }
+}
+
 class ClosedIndexedFailure {
-    companion object { init { throw silent } }
+    companion object { init { failOwner() } }
+    init { bodies++ }
+}
+
+class ClosedLiteralFailure(val number: Int = ++defaultCalls) {
+    companion object { init { failOwner() } }
+    init { bodies++ }
+}
+
+class ClosedFactoryFailure {
+    companion object { init { failOwner() } }
+    init { bodies++ }
 }

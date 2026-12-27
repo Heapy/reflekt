@@ -4,3 +4,4 @@
 27	breaking	fbf4b45faeedf524cb015bb0fb4b47b3c2164b5811869986b13f9ac07081307e	Older generic signatures erase Kotlin Nothing to java.lang.Void. Recompile all producers and consumers to restore the type marker.
 27	compatible	1c38e71ad9fcb2200a0fdf73efa37cfa186604c25c866a68fecb5bc251f9f405	Only adapters call the removed IndexedInvoker default bridges. Providers and generated callers pass all arguments explicitly. Upgrade the runtime modules together.
 27	compatible	4576acae05e8f0a13edcc7bcd6c9fb9916190b2bc1e932f0db1004763975abdc	Removed module-internal builder getters. Generated providers use registration methods only and the runtime now owns the snapshot.
+28	breaking	201a131814f2710636981153a75c9dde75deeea17293860ca3e7c37afaf4144d	Constructor sites require prepareConstruction to preserve failed initialization on ART. Recompile all producers and consumers.

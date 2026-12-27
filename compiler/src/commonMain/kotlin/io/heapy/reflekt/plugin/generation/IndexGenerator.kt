@@ -109,7 +109,7 @@ internal class IndexGenerator(
                 })
             }
             for (function in functions) {
-                val reference = callable(this@IndexGenerator.context, method, function)
+                val reference = callable(this@IndexGenerator.context, method, function, symbols)
                 +isolate(symbols, method, function, irCall(addFunction).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference

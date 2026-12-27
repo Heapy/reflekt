@@ -149,7 +149,7 @@ internal class CallableMetadataGenerator(
     private fun IrBuilderWithScope.reference(
         parent: IrSimpleFunction, target: IrFunction, property: IrProperty?, anyMethod: Boolean,
     ): IrExpression? =
-        if (property == null) callable(plugin, parent, target, if (anyMethod) symbols else null)
+        if (property == null) callable(plugin, parent, target, symbols, checked = anyMethod)
         else members.property(this, parent, property)
 
     private fun IrBlockBodyBuilder.emitFull(

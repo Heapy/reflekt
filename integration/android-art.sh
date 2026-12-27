@@ -30,6 +30,6 @@ timeout 240 "$adb" wait-for-device
 timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
 "$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
 "$adb" push build/closed/app.zip /data/local/tmp/reflekt.jar
-"$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap | tr -d '\r' | tee "$work/runtime.log"
+"$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap 2>&1 | tr -d '\r' | tee "$work/runtime.log"
 grep -Fx "Application paths OK" "$work/runtime.log"
 grep -Fx "Linked registry OK" "$work/runtime.log"
