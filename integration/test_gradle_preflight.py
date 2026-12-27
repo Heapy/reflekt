@@ -98,6 +98,34 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
                 status, calls = self.attempts(failure, throttled_classpath)
                 self.assertEqual((24, 1), (status, len(calls)))
 
+    def test_resolve_compile_dependencies_only_before_running_any_task(self):
+        jar = "kotlin-reflect-2.5.0.jar"
+        path = f"org/jetbrains/kotlin/kotlin-reflect/2.5.0/{jar}"
+        url = f"https://repo.maven.apache.org/maven2/{path}"
+        transfer = failed(f"""A problem occurred configuring project ':lib'.
+> Could not resolve all files for configuration ':lib:compileClasspath'.
+   > Could not download {jar} (org.jetbrains.kotlin:kotlin-reflect:2.5.0)
+      > Could not get resource '{url}'.
+         > Could not GET '{url}'.
+            > Received status code 429 from server: Too Many Requests""")
+        for request in ("GET", "HEAD"):
+            status, calls = self.attempts(transfer.replace("GET", request), throttled_classpath)
+            self.assertEqual((0, 2), (status, len(calls)))
+            self.assertEqual(calls[0], calls[1])
+        for failure in (transfer.replace("429", "500"), transfer.replace(":lib", ":app", 1),
+                        transfer.replace("compileClasspath", "runtimeClasspath"),
+                        transfer.replace("org.jetbrains.kotlin:", "elsewhere:", 1),
+                        transfer.replace(jar, "wrong.jar", 1),
+                        transfer.replace(url, url + ".sha256", 1),
+                        transfer.replace(path, path.replace("2.5.0", "2.4.21")),
+                        transfer.replace("repo.maven.apache.org", "other.invalid"),
+                        transfer.replace("A problem occurred configuring project ':lib'.",
+                                         "Execution failed for task ':lib:compileKotlin'."),
+                        "> Task :lib:compileKotlin\n" + transfer, "e: failed\n" + transfer, transfer + transfer):
+            with self.subTest(failure=failure[:75]):
+                status, calls = self.attempts(failure, throttled_classpath)
+                self.assertEqual((24, 1), (status, len(calls)))
+
     def test_consumer_scripts_never_retry_the_real_task(self):
         source = Path(__file__).resolve().parent
         for script, action, required in (("closed.sh", "android", ":app:closedClasspath"),
@@ -135,7 +163,8 @@ if sys.argv[-1] != "help":
                 self.assertIn("-Pcompiler=2.4.21", properties)
                 cache = Path(setup[setup.index("--project-cache-dir") + 1])
                 self.assertEqual([arg for arg in setup if arg.startswith("-P")],
-                                 [*properties, f"-Pkotlin.build.report.file.output_dir={cache / 'reports'}"])
+                                 [*properties, "-PpreflightCompile=true",
+                                  f"-Pkotlin.build.report.file.output_dir={cache / 'reports'}"])
                 self.assertIn("--no-build-cache", setup)
                 self.assertIn("--no-configuration-cache", setup)
                 self.assertFalse(cache.exists(), cache)

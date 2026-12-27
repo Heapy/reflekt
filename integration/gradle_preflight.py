@@ -15,13 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 def throttled_classpath(problem):
     # Gradle reports an unresolved POM with its dependency chain, a JAR as a direct download.
     lines = problem.splitlines()
-    if len(lines) not in (6, 9) or lines[1] != "> Could not resolve all artifacts for configuration 'classpath'.":
+    if len(lines) not in (6, 9):
+        return False
+    compile_jar = (len(lines) == 6 and lines[0] == "A problem occurred configuring project ':lib'."
+                   and lines[1] == "> Could not resolve all files for configuration ':lib:compileClasspath'.")
+    if not compile_jar and lines[1] != "> Could not resolve all artifacts for configuration 'classpath'.":
         return False
     project = re.fullmatch(r"A problem occurred configuring ((?:root )?project '[^']+')\.", lines[0])
     if not project:
         return False
     indent = "      "
-    pom = None
     if len(lines) == 9:
         module = re.fullmatch(r"   > Could not resolve ([\w.-]+):([\w.+-]+):([\w.+-]+)\.", lines[2])
         chain = re.escape(f"         buildscript of {project[1]}") + r"(?: > [\w.+-]+:[\w.+-]+:[\w.+-]+(?::[\w.+-]+)?)+"
@@ -29,16 +32,21 @@ def throttled_classpath(problem):
                 or lines[5] != "   " + lines[2]):
             return False
         group, name, version = module.groups()
-        pom = f"{group.replace('.', '/')}/{name}/{version}/{name}-{version}.pom"
+        file = f"{name}-{version}.pom"
         indent += "   "
-    elif not re.fullmatch(r"   > Could not download .+", lines[2]):
-        return False
+    else:
+        jar = re.fullmatch(r"   > Could not download ([\w.+-]+\.jar) \(([\w.-]+):([\w.+-]+):([\w.+-]+)\)", lines[2])
+        if not jar:
+            return False
+        file, group, name, version = jar.groups()
+        if file != f"{name}-{version}.jar":
+            return False
 
     # Accept a Plugin Portal redirect only when it resolves the same resource on Maven Central.
     resource, request, status = lines[-3:]
     path = re.fullmatch(indent + r"> Could not get resource 'https://(?:plugins\.gradle\.org/m2|repo\.maven\.apache\.org/maven2)/([\w./+-]+)'\.",
                         resource)
-    if not path or (pom and path[1] != pom):
+    if not path or path[1] != f"{group.replace('.', '/')}/{name}/{version}/{file}":
         return False
     url = f"https://repo.maven.apache.org/maven2/{path[1]}"
     return (request in (f"{indent}   > Could not GET '{url}'.", f"{indent}   > Could not HEAD '{url}'.")
@@ -102,7 +110,7 @@ def consumer_help(gradle, project, properties):
     # Even help emits a Kotlin build report. Keep it and task history out of the clean build.
     with tempfile.TemporaryDirectory(prefix="reflekt-preflight-") as cache:
         command = [*gradle, "--no-build-cache", "--project-cache-dir", cache,
-                   *(f"-P{value}" for value in properties),
+                   *(f"-P{value}" for value in properties), "-PpreflightCompile=true",
                    f"-Pkotlin.build.report.file.output_dir={Path(cache) / 'reports'}"]
         help_only(command, project, throttled_classpath, waits=(30, 90))
     changed = outputs() - before
