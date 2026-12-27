@@ -91,6 +91,7 @@ internal value class ParameterModifiers(val bits: Int) {
     }
     val isOptional get() = bits and OPTIONAL != 0
     val overrideDefault get() = bits and OVERRIDE_DEFAULT != 0
+    val objectReceiver get() = bits and OBJECT_RECEIVER != 0
     val isVararg get() = bits and VARARG != 0
 
     companion object {
@@ -101,5 +102,6 @@ internal value class ParameterModifiers(val bits: Int) {
         const val OPTIONAL = 1 shl 2
         const val VARARG = 1 shl 3
         const val OVERRIDE_DEFAULT = 1 shl 4
+        const val OBJECT_RECEIVER = 1 shl 5
     }
 }

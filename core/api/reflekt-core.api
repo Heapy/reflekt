@@ -144,6 +144,7 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun complete (I)V
 	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Lkotlin/reflect/KVariance;)V
 	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
+	public final fun erasedParameter (Ljava/lang/String;ILjava/util/List;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)V
 	public final fun getterAnnotations (Ljava/util/List;)V
 	public final fun nestedClasses (Ljava/util/List;)V
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V

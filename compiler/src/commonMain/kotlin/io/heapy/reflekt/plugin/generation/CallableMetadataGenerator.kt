@@ -45,11 +45,37 @@ internal class CallableMetadataGenerator(
             arguments[5] = token(target.parameters.getOrNull(1)?.type)
             if (invoke != null) arguments[6] = invoke
         }
-        for (p in target.parameters) {
-            +irCall(symbols.metadataMethod("plainParameter")).apply {
+        emitParameters(parent, sink, target, defaults, plain = true)
+    }
+
+    private fun IrBlockBodyBuilder.emitParameters(
+        parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, defaults: DefaultArguments, plain: Boolean,
+    ) {
+        val direct = target.invocationTarget()
+        val owner = when (defaults) {
+            DefaultArguments.Local -> direct
+            is DefaultArguments.KotlinDispatch -> defaults.declaration
+            is DefaultArguments.Inherited -> defaults.declaration
+        }
+        for ((index, p) in target.parameters.withIndex()) {
+            val actual = direct.differentErasure(target, index)
+            val omitted = owner.differentErasure(target, index)
+            val erased = actual != null || omitted != null
+            val method = when {
+                erased -> symbols.metadataMethod("erasedParameter")
+                plain -> symbols.metadataMethod("plainParameter")
+                else -> parameter
+            }
+            val annotations = if (erased || !plain) members.annotations(this, parent, p) else null
+            +irCall(method).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = parameterName(p)
                 arguments[2] = irInt(p.modifierBits())
+                if (erased || !plain) arguments[3] = annotations ?: irNull()
+                if (erased) {
+                    arguments[4] = actual?.let { ownerToken(it) } ?: irNull()
+                    arguments[5] = omitted?.let { ownerToken(it) } ?: irNull()
+                }
             }
         }
     }
@@ -117,15 +143,7 @@ internal class CallableMetadataGenerator(
         if (function != null && tokens?.declare(function) != true) return false
         register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults)
         emitGetterAnnotations(parent, sink, target, property)
-        for (p in target.parameters) {
-            val metadata = members.annotations(this, parent, p)
-            +irCall(parameter).apply {
-                arguments[0] = irGet(sink)
-                arguments[1] = parameterName(p)
-                arguments[2] = irInt(p.modifierBits())
-                arguments[3] = metadata ?: irNull()
-            }
-        }
+        emitParameters(parent, sink, target, defaults, plain = false)
         if (property?.isDelegated == true && property.getter == target) {
             emitDelegate(parent, sink, target, requireNotNull(property.backingField))
         }

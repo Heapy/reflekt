@@ -2,6 +2,8 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.DefaultArguments
+import io.heapy.reflekt.plugin.analysis.invocationTarget
+import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
@@ -31,16 +33,13 @@ internal class InvokerGenerator(
             val view = views.privateInvoker(target.parentAsClass, inputs) { wrapper, args -> localCall(target, wrapper, args) }
             return builder.callable(plugin, parent, view)
         }
+        val actual = target.invocationTarget()
         return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
             when (defaults) {
-                DefaultArguments.Local -> {
-                    // A fake override has substituted parameter types, but no matching JVM declaration.
-                    val actual = if (target.isSuspend) target.resolveFakeOverrideOrSelf() else target
-                    localCall(actual, wrapper, args)
-                }
+                DefaultArguments.Local -> localCall(actual, wrapper, args)
                 is DefaultArguments.KotlinDispatch -> {
-                    val dispatch = if (target.isSuspend) views.project(defaults.declaration) else target
-                    +irReturn(kotlinCall(dispatch, args, defaults.slots))
+                    val defaultTarget = if (target.isSuspend) views.project(defaults.declaration) else actual
+                    +irReturn(kotlinCall(projected(actual), args, defaults.slots, defaultTarget))
                 }
                 is DefaultArguments.Inherited -> {
                     val missing = defaults.slots.map { missing(args, it) }.reduce { left, right ->
@@ -51,7 +50,6 @@ internal class InvokerGenerator(
                         arguments[1] = irGet(args)
                         arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
                     }
-                    val actual = if (target.isSuspend) target.resolveFakeOverrideOrSelf() else target
                     val direct = kotlinCall(projected(actual), args, emptyList())
                     +irReturn(irIfThenElse(builtins.anyNType, missing, bridge, direct))
                 }
@@ -74,12 +72,13 @@ internal class InvokerGenerator(
 
     /** Leave absent arguments empty so Kotlin generates its own default dispatch in declaration order. */
     private fun IrBuilderWithScope.kotlinCall(
-        target: IrFunction, args: IrValueParameter, slots: List<Int>, depth: Int = 0, mask: Int = 0,
+        target: IrFunction, args: IrValueParameter, slots: List<Int>, defaultTarget: IrFunction = target,
+        depth: Int = 0, mask: Int = 0,
     ): IrExpression {
         if (depth < slots.size) return irIfThenElse(
             target.returnType.eraseTypeParameters(), missing(args, slots[depth]),
-            kotlinCall(target, args, slots, depth + 1, mask or (1 shl depth)),
-            kotlinCall(target, args, slots, depth + 1, mask),
+            kotlinCall(defaultTarget, args, slots, defaultTarget, depth + 1, mask or (1 shl depth)),
+            kotlinCall(target, args, slots, defaultTarget, depth + 1, mask),
         )
         return adapterCall(target).apply {
             for ((i, parameter) in target.parameters.withIndex()) {
@@ -106,7 +105,8 @@ internal class InvokerGenerator(
                 arguments[1] = irInt(i)
             }
             val erased = p.type.eraseTypeParameters()
-            val supplied = argument(read(value.symbol, builtins.anyNType), erased, symbols)
+            val input = read(value.symbol, builtins.anyNType)
+            val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
             val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(
                 object : IrElementTransformerVoid() {

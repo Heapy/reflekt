@@ -17,9 +17,25 @@ suspend fun inspectTop(expected: Any?): Boolean = suspendCoroutineUninterceptedO
 
 open class SuspendBase<T> {
     suspend fun echo(value: T): T = value
+    suspend fun failErased(value: T): T {
+        events += "erased"
+        throw ClassCastException()
+    }
+    fun plain(value: T): T = value
+    fun failPlain(value: T): T {
+        events += "plain"
+        throw IllegalArgumentException()
+    }
 }
 
 class StringSuspend : SuspendBase<String>()
+
+object StaticTarget {
+    @JvmStatic fun plain(value: String = "default"): String = value.also { events += "plain" }
+    @JvmStatic suspend fun async(value: String = "default"): String = value.also { events += "async" }
+    @JvmStatic fun basic(value: String): String = value.also { events += "basic" }
+    fun ordinary(value: String = "default"): String = value.also { events += "ordinary" }
+}
 
 open class SuspendMask {
     open suspend fun word(
@@ -249,6 +265,22 @@ suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class)
     val generic = StringSuspend::class.members.single { it.name == "echo" }
     probe("rawGeneric") { generic.call(StringSuspend(), "text", null) }
     probe("rawErased") { generic.call(StringSuspend(), 42, null) }
+    val genericFailure = StringSuspend::class.members.single { it.name == "failErased" }
+    probe("rawErasedFailure") { genericFailure.call(StringSuspend(), 42, null) }
+    probe("rawErasedOwner") { genericFailure.call(SuspendBase<Int>(), "ok", null) }
+    probe("rawErasedBadOwner") { genericFailure.call("bad", "ok", null) }
+    val plain = StringSuspend::class.members.single { it.name == "plain" }
+    probe("plainErased") { plain.call(StringSuspend(), 42) }
+    val plainFailure = StringSuspend::class.members.single { it.name == "failPlain" }
+    probe("plainErasedFailure") { plainFailure.call(StringSuspend(), 42) }
+    probe("plainErasedOwner") { plainFailure.call(SuspendBase<Int>(), "ok") }
+    for (name in listOf("plain", "async", "basic", "ordinary")) {
+        val fn = StaticTarget::class.members.single { it.name == name }
+        probe("$name.staticNull") { fn.callSuspend(null, "value") }
+        probe("$name.staticOwner") { fn.callSuspend(StaticTarget, "value") }
+        probe("$name.staticWrong") { fn.callSuspend("bad", "value") }
+        probe("$name.staticNullBy") { fn.callSuspendBy(mapOf(fn.parameters.first() to null)) }
+    }
     probe("rawFailure") { async.call(instance, "fail", null) }
     probe("rawBy") { now.callBy(mapOf(now.parameters.first() to "x")) }
     probe("rawByDefault") { now.callBy(emptyMap()) }
@@ -260,6 +292,9 @@ suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class)
     probe("rawIntrinsicBy") { instance::inspecting.callBy(emptyMap()) }
     probe("rawTop") { ::inspectTop.call(completion, completion) }
     probe("rawInherited") { instance::inheritedInspect.call(completion, completion) }
+    val selected = type.members.single { it.name == "inheritedInspect" }
+    probe("rawOverrideOwner") { selected.call(FailureParent(), completion, completion) }
+    probe("rawDefaultOwner") { selected.callBy(mapOf(selected.parameters.first() to FailureParent())) }
     probe("rawInheritedBy") { instance::inheritedInspect.callBy(emptyMap()) }
     probe("rawWideBy") { inheritedAsync.callBy(emptyMap()) }
     val hidden = type.members.single { it.name == "hiddenInspect" }

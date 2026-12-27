@@ -1,6 +1,7 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.*
+import io.heapy.reflekt.metadata.ErasedParameter
 import io.heapy.reflekt.metadata.ParameterMetadata
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference.NO_RECEIVER
@@ -45,7 +46,7 @@ internal fun <P> GeneratedFunction.named(
         values[index] = when {
             key in args -> {
                 val value = args[key]
-                if (omitted) parameter.validate(value)
+                if (omitted) parameter.validate(value, defaults = true)
                 value
             }
             parameter.isOptional -> {
@@ -64,16 +65,27 @@ internal fun <P> GeneratedFunction.named(
 /** A bad argument and a target can throw the same exception. Check slots only on this cold path. */
 internal fun GeneratedFunction.failure(args: Arguments, failure: Throwable): Throwable {
     if (failure is ClassCastException || failure is NullPointerException || failure is IllegalArgumentException) {
-        // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
-        if (!flags.isConstructor && args.firstOrNull() == null && parameters.firstOrNull()?.kind == KParameter.Kind.INSTANCE &&
-            parameters.indices.none { args[it] === omittedArgument && parameters[it].isOptional }) throw NullPointerException()
-        for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i])
+        val defaults = parameters.indices.any { args[it] === omittedArgument && parameters[it].isOptional }
+        if (args.firstOrNull() == null) {
+            val receiver = parameters.firstOrNull()
+            if (receiver is ParameterMetadata && receiver.objectReceiver) throw IllegalArgumentException()
+            // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
+            if (!flags.isConstructor && !defaults && receiver?.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
+        }
+        for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
     }
     return invocationFailure(failure)
 }
 
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
-private fun KParameter.validate(value: Any?) {
+private fun KParameter.validate(value: Any?, defaults: Boolean) {
+    if (this is ErasedParameter) {
+        val slot = if (defaults) this.defaults else direct
+        if (slot != null) {
+            require(value == null || slot.isInstance(value))
+            return
+        }
+    }
     var classifier = type.classifier
     while (classifier is KTypeParameter) {
         val bounds = classifier.upperBounds

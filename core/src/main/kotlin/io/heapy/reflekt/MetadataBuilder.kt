@@ -182,11 +182,20 @@ public class MetadataBuilder internal constructor() {
 
     public fun delegate(read: (Arguments) -> Any?) { requireNotNull(pending).delegate = read }
 
-    public fun parameter(name: String?, flags: Int, annotations: List<Annotation>?) {
+    public fun parameter(name: String?, flags: Int, annotations: List<Annotation>?): Unit =
+        erasedParameter(name, flags, annotations, null, null)
+
+    public fun erasedParameter(
+        name: String?, flags: Int, annotations: List<Annotation>?, direct: KClass<*>?, defaults: KClass<*>?,
+    ) {
         val fn = requireNotNull(pending)
         val index = fn.inputs.size
-        fn.inputs += ParameterMetadata(index, name, requireNotNull(fn.signature.arguments[index].type),
-            ParameterModifiers(flags), annotations?.immutableCopy(), fn.reference)
+        val type = requireNotNull(fn.signature.arguments[index].type)
+        val metadata = annotations?.immutableCopy()
+        val modifiers = ParameterModifiers(flags)
+        fn.inputs += if (direct == null && defaults == null)
+            ParameterMetadata(index, name, type, modifiers, metadata, fn.reference)
+        else ErasedParameter(index, name, type, modifiers, metadata, fn.reference, direct, defaults)
     }
 
     private class Pending(

@@ -7,6 +7,31 @@ import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class InvocationFailureTest {
+    private open class Base(val cause: Throwable) {
+        open fun read(value: Int = 1): Int = throw cause
+    }
+
+    private class Child : Base(IllegalArgumentException()) {
+        override fun read(value: Int): Int = throw cause
+    }
+
+    @Test fun anOverrideAndItsDefaultStubCanHaveDifferentReceiverTypes() {
+        val function = buildMetadata {
+            add(Child::read, typeOf<(Child, Int) -> Int>(), FunctionModifiers.PUBLIC, emptyList()) { args ->
+                if (isArgumentOmitted(args, 1)) (args[0] as Base).read() else (args[0] as Child).read(args[1] as Int)
+            }
+            erasedParameter(null, ParameterModifiers.INSTANCE, emptyList(), null, Base::class)
+            parameter("value", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())
+        }.functions.getValue(Child::read)
+        val receiver = function.parameters.first()
+        val base = Base(ClassCastException())
+        assertEquals(Child::class, receiver.type.classifier)
+        assertFailsWith<IllegalArgumentException> { function.call(base, 1) }
+        val error = assertFailsWith<InvocationTargetException> { function.callBy(mapOf(receiver to base)) }
+        assertSame(base.cause, error.cause)
+        assertFailsWith<IllegalArgumentException> { function.callBy(mapOf(receiver to "bad")) }
+    }
+
     private class Target(val failure: Throwable) {
         var calls = 0
         fun fail(input: Int = 0): Int {
