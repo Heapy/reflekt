@@ -37,6 +37,10 @@ Libraries implement the newest supported `KCallable` interface at compile time. 
 
 ## Enforcing boundaries
 
+Run `./gradlew checkArchitecture` and `integration/architecture-cache.sh` to check compiled artifacts and replay the checks with the configuration cache. [ASM checks](../gradle/architecture) reject package cycles, accidental dependencies between adapters, writes to IR during analysis, independent decisions in diagnostics and argument binding outside core. Negative fixtures exercise the checks in memory. The IR analysis follows local aliases and collection views within one method. A call into an arbitrary helper still requires review. The suite also compares each compiler's optional passes with the disabled integration and performance controls.
+
+When the index contract changes, review `build/reports/architecture/generated-index-abi.txt` against the previous build. It records provider types, wire constants, JVM descriptors, signatures and call targets in the bridge packages. Append the reported SHA-256 and a reason to [the compatibility history](../gradle/generated-index-abi.tsv). Use `compatible` for compatible additions at the current version. For an incompatible change, increase `IndexFormat.VERSION`, use `breaking` and document the rebuild in the migration guide. The checks verify the version and fingerprint. Reviewers must assess compatibility, including changes in meaning that preserve the descriptors.
+
 Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural checks included in `build`. The [dependency rules](../gradle/architecture.gradle.kts) check production project edges, resolved library classpaths and references in packaged bytecode. The compiler shares source contracts. Only DevKit tests use published adapters.
 
 `checkRuntimeModules` resolves the application artifacts together on the Java module path to catch split packages. `checkCorePackages` checks the compiled package graph with `jdeps` against an ordered list of permitted edges. Allowed dependencies always point to earlier packages.

@@ -1,0 +1,94 @@
+package architecture;
+
+import java.util.*;
+import org.objectweb.asm.tree.*;
+import static architecture.Bytecode.*;
+
+final class Boundaries {
+    static void checkPackages(String module, Map<String, Bytecode> classes) {
+        var graph = new TreeMap<String, Set<String>>();
+        for (var file : classes.values()) {
+            String name = file.type.name;
+            String source = pkg(name);
+            var edges = graph.computeIfAbsent(source, key -> new TreeSet<>());
+            for (var ref : file.references) {
+                if (ref.startsWith("kotlinx/reflect/lite/"))
+                    check(name.startsWith(ROOT + "lite/"), "Lite outside its adapter: " + name + " -> " + ref);
+                if (ref.startsWith("kotlin/reflect/full/") || ref.startsWith("kotlin/reflect/jvm/"))
+                    check(name.startsWith(ROOT + "fallback/"), "Full outside fallback: " + name + " -> " + ref);
+                if (ref.startsWith(ROOT)) {
+                    check(classes.containsKey(ref), module + " links another Reflekt artifact: " + name + " -> " + ref);
+                    if (!source.equals(pkg(ref))) edges.add(pkg(ref));
+                }
+                if (!module.equals("compiler") &&
+                    (ref.startsWith("org/jetbrains/kotlin/") || ref.startsWith("com/intellij/"))) {
+                    boolean buildApi = module.equals("gradle-plugin") &&
+                        (ref.startsWith("org/jetbrains/kotlin/gradle/") ||
+                         ref.startsWith("org/jetbrains/kotlin/compiler/plugin/devkit/"));
+                    check(buildApi, module + " links compiler API: " + name + " -> " + ref);
+                }
+            }
+        }
+        var done = new HashSet<String>();
+        for (String root : graph.keySet()) visit(root, graph, new ArrayList<>(), done);
+        System.out.println(module + " packages " + graph.size() + ", classes " + classes.size());
+    }
+
+    private static String pkg(String type) { return type.substring(0, type.lastIndexOf('/') + 1); }
+
+    private static void visit(String current, Map<String, Set<String>> graph, List<String> path, Set<String> done) {
+        if (done.contains(current)) return;
+        int cycle = path.indexOf(current);
+        if (cycle >= 0) throw new IllegalStateException("Package cycle " +
+            String.join(" -> ", path.subList(cycle, path.size())) + " -> " + current);
+        path.add(current);
+        for (String next : graph.get(current)) visit(next, graph, path, done);
+        path.remove(path.size() - 1);
+        done.add(current);
+    }
+
+    static void requireCall(Map<String, Bytecode> files, String caller, String method, String target, String operation) {
+        Bytecode file = files.get(ROOT + caller);
+        check(file != null, "Missing class " + caller);
+        for (var body : file.type.methods) {
+            if (!body.name.equals(method) && !body.name.equals(method + "$suspendImpl")) continue;
+            for (var insn : body.instructions) {
+                if (!(insn instanceof MethodInsnNode call)) continue;
+                if (!call.owner.equals(target) &&
+                    !(call.owner.equals(file.type.name) && file.type.interfaces.contains(target))) continue;
+                if (!call.name.equals(operation) && !call.name.equals(operation + "$default")) continue;
+                var callee = files.get(call.owner);
+                if (callee == null || callee.type.methods.stream()
+                    .anyMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc))) return;
+            }
+        }
+        throw new IllegalStateException(caller + "." + method + " must call " + target + "." + operation);
+    }
+
+    static void invocation(Map<String, Bytecode> files) {
+        String invoker = ROOT + "invocation/IndexedInvoker";
+        String binder = ROOT + "invocation/ArgumentBinderKt";
+        for (String type : List.of("invocation/GeneratedFunction", "invocation/InvocationView")) {
+            requireCall(files, type, "call", invoker, "dispatch");
+            requireCall(files, type, "callBy", invoker, "dispatchBy");
+            requireCall(files, type, "dispatch", binder, "positional");
+            requireCall(files, type, "dispatchBy", binder, "named");
+        }
+        requireCall(files, "invocation/IndexedInvoker", "invokeSuspending", invoker, "dispatch");
+        requireCall(files, "invocation/IndexedInvoker", "invokeSuspendingBy", invoker, "dispatchBy");
+        requireCall(files, "lite/CallableAdapter", "call", "kotlin/reflect/KCallable", "call");
+        requireCall(files, "lite/CallableAdapter", "callBy", invoker, "dispatchBy");
+        String full = "runtime/CallableAdaptersKt";
+        requireCall(files, "lite/LiteKt", "liteCallSuspend", ROOT + full, "indexedCallSuspend");
+        requireCall(files, full, "indexedCallSuspend", invoker, "invokeSuspending");
+        requireCall(files, full, "indexedCallSuspendBy", invoker, "invokeSuspendingBy");
+        for (var file : files.values()) {
+            if (file.type.name.startsWith(ROOT + "invocation/")) continue;
+            for (var call : file.calls) {
+                if (!call.owner().equals(binder)) continue;
+                check(!Set.of("positional", "named", "bindNamed", "getOmittedArgument").contains(call.name()),
+                    "Invocation internals escaped core: " + file.type.name + " -> " + call);
+            }
+        }
+    }
+}

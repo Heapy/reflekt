@@ -43,13 +43,51 @@ val verifyRuntimeSize = tasks.register("checkMinimalRuntime") {
 val verifyModulePath = tasks.register<Exec>("checkRuntimeModules") {
     group = "verification"
     description = "Reject split packages in the JVM application artifacts."
-    inputs.files(runtimeModules).withNormalizer(ClasspathNormalizer::class.java)
+    val modules = runtimeModules
+    inputs.files(modules).withNormalizer(ClasspathNormalizer::class.java)
     executable = File(System.getProperty("java.home"), "bin/java").absolutePath
     argumentProviders.add(CommandLineArgumentProvider {
-        listOf("--module-path", runtimeModules.asPath, "--add-modules", "ALL-MODULE-PATH", "--validate-modules")
+        listOf("--module-path", modules.asPath, "--add-modules", "ALL-MODULE-PATH", "--validate-modules")
     })
 }
 verifyBoundaries.configure { dependsOn(verifyModulePath, verifyRuntimeSize) }
+
+// Keep ASM on a separate tooling classpath. Neither the plugin nor a published application ships it.
+val architectureTools = configurations.create("architectureTools") { isCanBeConsumed = false }
+dependencies.add(architectureTools.name, "org.ow2.asm:asm-commons:9.9.1")
+dependencies.add(architectureTools.name, "org.ow2.asm:asm-analysis:9.9.1")
+val compileRules = tasks.register<JavaCompile>("compileArchitectureRules") {
+    source("gradle/architecture")
+    classpath = architectureTools
+    destinationDirectory.set(layout.buildDirectory.dir("architecture/classes"))
+    sourceCompatibility = "17"
+    targetCompatibility = "17"
+    options.release.set(17)
+}
+val devKitTargets = objects.fileCollection()
+val pluginArtifact = objects.fileCollection()
+val decisions = layout.projectDirectory.file("gradle/generated-index-abi.tsv")
+val reports = layout.buildDirectory.dir("reports/architecture")
+val checkBytecode = tasks.register<JavaExec>("checkArchitectureBytecode") {
+    group = "verification"
+    classpath(compileRules, architectureTools)
+    mainClass.set("architecture.Architecture")
+    val plugin = pluginArtifact
+    val targets = files(runtimeModules, devKitTargets)
+    inputs.files(plugin, targets).withNormalizer(ClasspathNormalizer::class.java)
+    inputs.file(decisions)
+    outputs.dir(reports)
+    args(decisions.asFile, reports.get().asFile)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(plugin.singleFile.absolutePath) + targets.files.map { it.absolutePath }
+    })
+}
+val checkControls = tasks.register<Exec>("checkOptimizationControls") {
+    group = "verification"
+    dependsOn(checkBytecode)
+    commandLine("python3", "integration/architecture_controls.py", reports.get().file("optimizations.txt").asFile)
+}
+verifyBoundaries.configure { dependsOn(checkControls) }
 
 // The order is checked as well as the actual edges, so a change cannot introduce a package cycle.
 val coreLayers = linkedMapOf(
@@ -69,6 +107,14 @@ subprojects {
     val module = name.removePrefix("reflekt-")
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         check(module == "compiler") { "Define production dependency rules for $name" }
+        val targets = tasks.matching { it.name.matches(Regex("compileKotlinK[0-9]+")) }
+        devKitTargets.builtBy(targets)
+        devKitTargets.from(providers.provider {
+            targets.map { task ->
+                val target = task.name.removePrefix("compileKotlin").lowercase()
+                layout.buildDirectory.dir("classes/kotlin/$target/main").get()
+            }
+        })
         // DevKit's defaultTestDataLibraries carries the DSL into box tests only.
         val compilerPaths = providers.provider {
             configurations.filter { it.name.matches(Regex("k[0-9]+(Main|EntryPoint)?(Compile|Runtime)Classpath")) }
@@ -101,7 +147,7 @@ subprojects {
         }
         val allowed = if (module == "lite") stdlib + liteDependencies else stdlib
         val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
-        if (module != "gradle-plugin") runtimeModules.from(jar)
+        if (module == "gradle-plugin") pluginArtifact.from(jar) else runtimeModules.from(jar)
         if (module in setOf("core", "runtime")) minimalRuntime.from(jar)
         if (module == "core") {
             val layers = coreLayers

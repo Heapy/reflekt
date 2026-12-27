@@ -1,0 +1,136 @@
+package architecture;
+
+import java.util.*;
+import java.util.function.Consumer;
+import org.objectweb.asm.*;
+import org.objectweb.asm.tree.*;
+import static architecture.Bytecode.*;
+import static org.objectweb.asm.Opcodes.*;
+
+/** Run the same verifier on tiny class files and mutations of the real, successfully verified artifacts. */
+final class ArchitectureFixtures {
+    private interface Checked { void run() throws Exception; }
+
+    private static void rejects(String reason, Checked mutant) throws Exception {
+        try {
+            mutant.run();
+        } catch (IllegalStateException failure) {
+            if (failure.getMessage().contains(reason)) return;
+            throw failure;
+        }
+        throw new AssertionError("Architecture mutant survived: " + reason);
+    }
+
+    private static Bytecode fixture(String name, String dependency, Consumer<MethodVisitor> body) {
+        var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(V17, ACC_FINAL | ACC_SYNTHETIC, name, null, "java/lang/Object", null);
+        writer.visitField(ACC_PRIVATE, "types", "Ljava/util/List;", "Ljava/util/List<L" + dependency + ";>;", null).visitEnd();
+        var method = writer.visitMethod(ACC_STATIC | ACC_SYNTHETIC, "probe$reflekt_core",
+            "(L" + IR + "expressions/IrCall;)V", null, null);
+        method.visitCode();
+        body.accept(method);
+        method.visitInsn(RETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        return new Bytecode(writer.toByteArray());
+    }
+
+    private static void dependencies() throws Exception {
+        String a = ROOT + "a/A", b = ROOT + "b/B";
+        var first = fixture(a, b, m -> {});
+        var second = fixture(b, "java/lang/String", m -> {
+            m.visitLdcInsn(new Handle(H_INVOKESTATIC, a, "probe$reflekt_core", "(L" + IR + "expressions/IrCall;)V", false));
+            m.visitInsn(POP);
+        });
+        rejects("Package cycle", () -> Boundaries.checkPackages("compiler", Map.of(a, first, b, second)));
+        rejects("another Reflekt artifact", () -> Boundaries.checkPackages("compiler", Map.of(a, first)));
+        rejects("links compiler API", () -> Boundaries.checkPackages("runtime", Map.of(a, fixture(a, IR + "IrElement", m -> {}))));
+        rejects("Full outside", () -> Boundaries.checkPackages("compiler", Map.of(a, fixture(a, "kotlin/reflect/full/KClasses", m -> {}))));
+        rejects("Lite outside", () -> Boundaries.checkPackages("compiler", Map.of(a, fixture(a, "kotlinx/reflect/lite/KClass", m -> {}))));
+    }
+
+    private static Bytecode collection(boolean copy) {
+        return fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
+            if (copy) { m.visitTypeInsn(NEW, "java/util/ArrayList"); m.visitInsn(DUP); }
+            m.visitVarInsn(ALOAD, 0);
+            m.visitMethodInsn(INVOKEVIRTUAL, IR + "expressions/IrCall", "getArguments", "()Ljava/util/List;", false);
+            if (copy) m.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "(Ljava/util/Collection;)V", false);
+            m.visitVarInsn(ASTORE, 1);
+            m.visitVarInsn(ALOAD, 1);
+            m.visitTypeInsn(CHECKCAST, "java/util/List");
+            m.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "clear", "()V", true);
+        });
+    }
+
+    private static void stages(Map<String, Bytecode> compiler) throws Exception {
+        CompilerStages.verify(collection(true));
+        rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false)));
+        rejects("mutates IR through", () -> CompilerStages.verify(fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
+            m.visitVarInsn(ALOAD, 0);
+            m.visitInsn(ACONST_NULL);
+            m.visitMethodInsn(INVOKEVIRTUAL, IR + "expressions/IrCall", "setType", "(L" + IR + "types/IrType;)V", false);
+        })));
+        rejects("emit IR", () -> CompilerStages.verify(fixture(PLUGIN + "recognition/Owner", IR + "builders/IrBuilder", m -> {})));
+        rejects("operation eligibility", () -> CompilerStages.verify(fixture(PLUGIN + "optimization/Owner",
+            PLUGIN + "resolution/ResolvedCall", m -> {})));
+        rejects("repeats analysis", () -> CompilerStages.verify(fixture(PLUGIN + "diagnostics/Owner",
+            PLUGIN + "resolution/ReflectionResolver", m -> {})));
+        var lowering = copy(compiler, "plugin/ReflectionLowering");
+        for (var method : lowering.methods) if (method.name.equals("visitCall")) {
+            for (var insn : method.instructions) if (insn instanceof MethodInsnNode call && call.name.equals("record")) {
+                method.instructions.insertBefore(insn, new InsnNode(POP));
+                method.instructions.insertBefore(insn, new InsnNode(ACONST_NULL));
+            }
+        }
+        rejects("Diverging resolution", () -> CompilerStages.checkDecisions(lowering));
+    }
+
+    private static ClassNode copy(Map<String, Bytecode> files, String name) {
+        var node = new ClassNode();
+        files.get(ROOT + name).type.accept(node);
+        return node;
+    }
+
+    private static Map<String, Bytecode> mutate(Map<String, Bytecode> files, String name, Consumer<ClassNode> edit) {
+        var copy = new TreeMap<>(files);
+        var node = copy(files, name);
+        edit.accept(node);
+        var writer = new ClassWriter(0);
+        node.accept(writer);
+        copy.put(node.name, new Bytecode(writer.toByteArray()));
+        return copy;
+    }
+
+    static void verify(Map<String, Bytecode> runtime, Map<String, Bytecode> compiler) throws Exception {
+        dependencies();
+        stages(compiler);
+        for (var pair : Map.of("lite/CallableAdapter", "dispatchBy", "invocation/InvocationView", "named",
+                "invocation/IndexedInvoker", "dispatch",
+                "runtime/CallableAdaptersKt", "invokeSuspendingBy", "invocation/GeneratedFunction", "positional").entrySet()) {
+            var bypass = mutate(runtime, pair.getKey(), node -> {
+                for (var method : node.methods) for (var insn : method.instructions)
+                    if (insn instanceof MethodInsnNode call && (call.name.equals(pair.getValue()) ||
+                        call.name.equals(pair.getValue() + "$default"))) call.name = "bypass";
+            });
+            rejects("must call", () -> Boundaries.invocation(bypass));
+        }
+        var format = IndexAbi.version(runtime);
+        String signature = IndexAbi.fingerprint(IndexAbi.surface(runtime));
+        String first = format + "\tbaseline\t" + signature + "\ttest";
+        String addition = "\tcompatible\t" + "0".repeat(64) + "\tAdd optional bridge";
+        IndexAbi.decision(List.of(first, format + addition), format, "0".repeat(64));
+        rejects("Invalid index", () -> IndexAbi.decision(List.of(first, (format + 1) + addition), format + 1, "0".repeat(64)));
+        var mask = mutate(runtime, "model/FlagsKt", n -> n.fields.stream()
+            .filter(f -> f.name.equals("FUNCTION_PRIVATE")).findFirst().orElseThrow().value = 0);
+        var registration = mutate(runtime, "metadata/MetadataBuilder", n -> n.methods.removeIf(m -> m.name.equals("add")));
+        for (var mutant : List.of(mask, registration)) {
+            String changed = IndexAbi.fingerprint(IndexAbi.surface(mutant));
+            rejects("Generated ABI changed", () -> IndexAbi.decision(List.of(first), format, changed));
+            String breaking = "\tbreaking\t" + changed + "\tChanged provider";
+            rejects("Invalid index", () -> IndexAbi.decision(List.of(first, format + breaking), format, changed));
+            IndexAbi.decision(List.of(first, (format + 1) + breaking), format + 1, changed);
+        }
+        System.out.println("Verified negative architecture fixtures");
+    }
+}
