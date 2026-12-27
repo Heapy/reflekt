@@ -116,6 +116,7 @@ class DirectoryIdentityTest {
             val index = Lookup(listOf(directory(DirectoryModel::class, "parent"), directory(childType, "child")))
             if (byNameFirst) assertEquals(childType, index.find(name))
             val parent = index.entry(DirectoryModel::class)
+            assertEquals(childType, index.find(name), "A typed parent lookup must not overwrite the name winner")
             val child = index.entry(childType)
             assertEquals(childType, index.find(name))
             assertSame(index.all.types.getValue(DirectoryModel::class), parent)

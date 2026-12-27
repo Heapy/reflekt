@@ -1,0 +1,168 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.*
+import io.heapy.reflekt.invocation.ProtectedEnumMethod
+import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.model.*
+import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
+import kotlin.test.*
+
+class IndexContractTest {
+    private enum class Item { FIRST }
+    private class First
+    private class Second
+
+    private fun provider(
+        version: () -> Int = { IndexFormat.VERSION }, register: (IndexSink) -> Unit,
+    ) = object : ReflektIndex {
+        override fun formatVersion() = version()
+        override fun register(sink: IndexSink) = register(sink)
+    }
+
+    private fun file(position: (String) -> Int, register: (IndexSink) -> Unit) = object : ReflektDirectory(1) {
+        override fun formatVersion() = IndexFormat.VERSION
+        override fun file(name: String) = position(name)
+        override fun provider(index: Int) = provider(register = register)
+    }
+
+    @Test fun directDirectoryRegistrationValidatesAndRegistersExactlyOnceInServiceOrder() {
+        val types = listOf(Second::class, First::class)
+        val calls = mutableListOf<String>()
+        val directory = object : ReflektDirectory(types.size) {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun file(name: String) = error("Mixed contributors must use complete discovery")
+            override fun provider(index: Int) = provider({
+                calls += "check $index"
+                IndexFormat.VERSION
+            }) {
+                calls += "register $index"
+                it.addType(types[index], "", "", null, 0, null) {}
+            }
+        }
+        val index = Lookup(listOf(directory, provider { calls += "plain" }))
+        assertEquals(First::class, index.find(First::class.qualifiedName!!))
+        assertEquals(types, index.all.types.keys.toList())
+        assertEquals(listOf("check 0", "register 0", "check 1", "register 1", "plain"), calls)
+    }
+
+    @Test fun missingVersionMethodReportsTheProviderAndOtherLinkageErrorsPropagate() {
+        val legacy = provider({ throw AbstractMethodError("formatVersion") }) { fail("Unexpected registration") }
+        val message = assertFailsWith<IllegalArgumentException> { Lookup(listOf(legacy)) }.message.orEmpty()
+        assertContains(message, legacy.javaClass.name)
+        assertContains(message, "Expected ${IndexFormat.VERSION}, found unversioned")
+        val problem = NoSuchMethodError("dependency failure")
+        val broken = provider({ throw problem }) { fail("Unexpected registration") }
+        assertSame(problem, assertFailsWith<NoSuchMethodError> { Lookup(listOf(broken)) })
+    }
+
+    @Test fun optionalClassAbsenceIsDistinctFromFormatAndInitializationFailure() {
+        val missing = NoClassDefFoundError("optional/Api").apply { initCause(ClassNotFoundException("optional.Api")) }
+        unavailableDeclaration(missing, "consumer")
+        val broken = NoClassDefFoundError("consumer").apply { initCause(ExceptionInInitializerError("failed")) }
+        for (error in listOf(broken, NoClassDefFoundError("no diagnostic"))) {
+            assertSame(error, assertFailsWith<NoClassDefFoundError> { unavailableDeclaration(error, "consumer") })
+        }
+    }
+
+    @Test fun inheritedEnumBridgesRetainTheOwnerAndTheProtectedJvmSignatures() {
+        val metadata = buildMetadata {
+            registerInherited(this, "toString", typeOf<(Item) -> String>(), FUNCTION_PUBLIC)
+            plainParameter(null, PARAMETER_INSTANCE)
+            registerInherited(this, "clone", typeOf<(Item) -> Any>(), FUNCTION_PROTECTED)
+            plainParameter(null, PARAMETER_INSTANCE)
+            registerInherited(this, "finalize", typeOf<(Item) -> Unit>(), FUNCTION_PROTECTED)
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val functions = metadata.functions.values.associateBy { it.name }
+        assertEquals("FIRST", functions.getValue("toString").call(Item.FIRST))
+        for (signature in listOf("clone()Ljava/lang/Object;", "finalize()V")) {
+            val method = functions.getValue(signature.substringBefore('('))
+            val reference = assertIs<ProtectedEnumMethod>(method.reference)
+            assertSame(Item::class.java, reference.declaringClass)
+            assertEquals(signature, reference.signature)
+            assertEquals(Item::class, method.parameters.single().type.classifier)
+            assertFailsWith<NullPointerException> { method.body(arrayOf(null)) }
+            assertFailsWith<UnsupportedOperationException> { method.body(arrayOf(Item.FIRST)) }
+        }
+    }
+
+    @Test fun warmNamesAndCompleteDiscoveryDoNotRevisitTheDirectorySwitch() {
+        var scans = 0
+        var registrations = 0
+        val first = First::class.qualifiedName!!
+        val second = Second::class.qualifiedName!!
+        val index = Lookup(listOf(file({
+            scans++
+            if (it == first || it == second) 0 else -1
+        }) {
+            registrations++
+            it.addType(First::class, "", "", null, 0, null) {}
+            it.addType(Second::class, "", "", null, 0, null) {}
+        }))
+        class Local
+        assertNull(index.entry(Local::class))
+        assertEquals(0, scans)
+        assertEquals(First::class, index.find(first))
+        val entry = assertNotNull(index.entry(First::class))
+        assertEquals(First::class, index.find(first))
+        assertEquals(1, scans)
+        assertSame(entry, index.all.types.getValue(First::class))
+        assertEquals(Second::class, index.find(second))
+        assertSame(index.all.types.getValue(Second::class), index.entry(Second::class))
+        assertNull(index.find("absent"))
+        assertNull(index.entry(String::class))
+        assertEquals(1, registrations)
+        assertEquals(1, scans)
+    }
+
+    @Test fun publicationDuringFileSelectionDoesNotStartAnotherContribution() {
+        lateinit var index: Lookup
+        var nested: TypeEntry? = null
+        var calls = 0
+        var scans = 0
+        val name = First::class.qualifiedName!!
+        index = Lookup(listOf(file({
+            if (++scans == 1) nested = index.entry(First::class)
+            0
+        }) {
+            calls++
+            it.addType(First::class, "", "", null, 0, null) {}
+        }))
+        assertEquals(First::class, index.find(name))
+        assertSame(assertNotNull(nested), index.all.types.getValue(First::class))
+        assertEquals(2, scans)
+        assertEquals(1, calls)
+    }
+
+    @Test fun aNameQueryCanCompleteDiscoveryBeforeOpeningItsFile() {
+        lateinit var index: Lookup
+        val name = Second::class.qualifiedName!!
+        var calls = 0
+        index = Lookup(listOf(file({
+            index.all
+            0
+        }) {
+            calls++
+            it.addType(Second::class, "", "", null, 0, null) {}
+        }))
+        assertEquals(Second::class, index.find(name))
+        assertEquals(Second::class, index.all.names.getValue(name))
+        assertEquals(1, calls)
+    }
+
+    @Test fun closedAggregateCannotImportAnotherPublishedFile() {
+        val saved = CatalogBuilder()
+        saved.addType(Second::class, "", "", null, 0, null) {}
+        val single = saved.close(true)
+        lateinit var retained: CatalogBuilder
+        val catalog = Catalog {
+            retained = this
+            addType(First::class, "", "", null, 0, null) {}
+        }
+        retained.include(single)
+        assertNull(retained.find(Second::class.qualifiedName!!))
+        assertEquals(setOf<KClass<*>>(First::class), catalog.types.keys)
+    }
+}
