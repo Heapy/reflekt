@@ -25,7 +25,7 @@ internal class ReflectionLowering(
     private val rewriteStandard = configuration.get(rewriteReflection, true)
     private val diagnosticLookups = configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID
     private val disabled = configuration.get(disabledOptimizations, emptySet())
-    private val recognizer = ReflectionRecognizer()
+    private val recognizer = ReflectionRecognizer(context.irBuiltIns.throwableClass.owner)
     private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
     private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
         MemberLookupFusion(context, recognizer) else null

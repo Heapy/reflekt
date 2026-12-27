@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.recognition
 
+import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.expressions.IrCall
@@ -7,11 +8,14 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
+import org.jetbrains.kotlin.ir.util.isEnumClass
+import org.jetbrains.kotlin.ir.util.isSubclassOf
+import org.jetbrains.kotlin.ir.util.parentClassOrNull
 import org.jetbrains.kotlin.load.kotlin.JvmPackagePartSource
 import java.util.IdentityHashMap
 
 /** Recognition depends on the declaration, never on a transformed argument or a source alias. */
-internal class ReflectionRecognizer {
+internal class ReflectionRecognizer(private val throwable: IrClass) {
     private val cache = IdentityHashMap<IrSimpleFunctionSymbol, ReflectionOperation?>()
 
     fun recognize(call: IrCall): ReflectionOperation? = recognize(call.symbol)
@@ -21,17 +25,19 @@ internal class ReflectionRecognizer {
         return recognize(symbol.owner).also { cache[symbol] = it }
     }
 
+    private fun surface(fqName: String): Surface? = when {
+        fqName.startsWith("kotlin.reflect.K") || fqName.startsWith("kotlin.reflect.full.") ||
+            fqName.startsWith("kotlin.reflect.jvm.") -> Surface.KOTLIN
+        fqName.startsWith("kotlinx.reflect.lite.") -> Surface.LITE
+        fqName.startsWith("io.heapy.reflekt.Reflekt.") -> Surface.DSL
+        fqName.startsWith("java.lang.reflect.") || fqName.startsWith("java.lang.Class.getDeclared") ||
+            fqName == "java.lang.Class.forName" -> Surface.JAVA
+        else -> null
+    }
+
     private fun recognize(target: IrSimpleFunction): ReflectionOperation? {
         val fqName = target.fqNameWhenAvailable?.asString() ?: return null
-        val surface = when {
-            fqName.startsWith("kotlin.reflect.K") || fqName.startsWith("kotlin.reflect.full.") ||
-                fqName.startsWith("kotlin.reflect.jvm.") -> Surface.KOTLIN
-            fqName.startsWith("kotlinx.reflect.lite.") -> Surface.LITE
-            fqName.startsWith("io.heapy.reflekt.Reflekt.") -> Surface.DSL
-            fqName.startsWith("java.lang.reflect.") || fqName.startsWith("java.lang.Class.getDeclared") ||
-                fqName == "java.lang.Class.forName" -> Surface.JAVA
-            else -> return null
-        }
+        val surface = surface(fqName) ?: return null
         val signature = target.signature(fqName)
         OperationRegistry.match(signature)?.let { operation ->
             // Erased signatures cannot distinguish a more specific user extension such as
@@ -39,6 +45,8 @@ internal class ReflectionRecognizer {
             return operation.takeIf { target.belongsTo(surface) }
         }
         if (surface == Surface.DSL) return null
+        // Exception accessors live beside reflective APIs but only inspect the caught error.
+        if (surface == Surface.JAVA && target.parentClassOrNull?.isSubclassOf(throwable) == true) return null
         if (surface == Surface.KOTLIN || surface == Surface.LITE) {
             // KFunctionN and property accessors inherit call/callBy from KCallable. K2 can name
             // the derived symbol while retaining the base method's dispatch receiver.
@@ -46,10 +54,24 @@ internal class ReflectionRecognizer {
                 val inherited = recognize(base.owner)
                 if (inherited != null && inherited.rule != Rule.Unsupported) return inherited
             }
+            if (target.parentClassOrNull?.isEnumClass == true && signature.enumOperation(surface.namespace)) return null
             if (signature.name in setOf("equals", "hashCode", "toString", "invoke") &&
                 signature.container.startsWith(surface.namespace + ".K")) return null
         }
         return ReflectionOperation(surface, signature, Rule.Unsupported)
+    }
+
+    // A foreign enum in a Lite subpackage can declare static helpers and inherit other APIs.
+    private fun Signature.enumOperation(api: String): Boolean {
+        if (container != "$api.KVisibility" && container != "$api.KVariance" && container != "$api.KParameter.Kind")
+            return false
+        return when (name) {
+            "name", "ordinal", "entries" -> form == Form.GET
+            "values" -> form == Form.FUNCTION && parameters.isEmpty()
+            "valueOf" -> form == Form.FUNCTION && parameters.singleOrNull() == STRING
+            "compareTo" -> form == Form.FUNCTION && parameters.singleOrNull() == container
+            else -> false
+        }
     }
 
     private fun IrSimpleFunction.belongsTo(surface: Surface): Boolean {
