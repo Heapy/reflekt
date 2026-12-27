@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|plain|parents|all) ;;
+    module|dsl|factory|dependency|plain|eligibility|parents|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -107,6 +107,80 @@ expect_ambiguity() {
 
 ambiguous='private constructor(s: String = "", x: Long = 0) : this(2)'
 case ${2:-all} in
+    eligibility|all)
+        # Both declarations have the same JVM constructor (Lapi/Outer;)V. Only the inner
+        # form captures the generic owner, so a frozen raw result type no longer matches.
+        cat >> "$folder/foreign/build.gradle.kts" <<'GRADLE'
+val reflectOracle = configurations.create("reflectOracle")
+dependencies {
+    compileOnly(kotlin("reflect"))
+    add(reflectOracle.name, kotlin("reflect"))
+}
+tasks.register<Sync>("installOracle") {
+    from(reflectOracle)
+    include("kotlin-reflect-*.jar")
+    into(layout.buildDirectory.dir("oracle"))
+}
+GRADLE
+        cat > "$folder/foreign/src/main/kotlin/OwnerOracle.kt" <<'KOTLIN'
+package oracle
+import kotlin.reflect.full.createInstance
+
+fun main() {
+    val type = Class.forName("api.Outer\$Item").kotlin
+    val error = runCatching { type.createInstance() }.exceptionOrNull()
+    val ctor = type.constructors.single()
+    check(ctor.parameters.size == 1 && ctor.returnType.arguments.size == if (type.isInner) 1 else 0)
+    println("create " + error?.javaClass?.name)
+}
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.Outer
+import api.Calls
+import io.heapy.reflekt.Reflekt
+import kotlin.reflect.full.createInstance
+
+fun main() {
+    check(Thread.currentThread().contextClassLoader.getResource("kotlin/reflect/jvm/internal/KClassImpl.class") == null)
+    val existing = Outer.Item(Outer<Int>())
+    check(Calls.count == 1 && existing.value == 1)
+    val error = runCatching { Outer.Item::class.createInstance() }.exceptionOrNull()
+    println("create " + error?.javaClass?.name)
+    check(Calls.count == 1)
+    val factory = runCatching { Reflekt.constructor<Outer.Item, (Outer<*>) -> Outer.Item>()(Outer<Int>()) }
+    println("factory " + (factory.exceptionOrNull()?.javaClass?.name ?: factory.getOrThrow().value) + "/" + Calls.count)
+}
+KOTLIN
+        owner() {
+            cat > "$lib" <<KOTLIN
+package api
+object Calls { var count = 0 }
+class Outer<T> {
+    $1 { val value = ++Calls.count }
+}
+KOTLIN
+        }
+        check_owner() {
+            "$installed/bin/construction" > "$folder/$1.txt"
+            java -cp "$installed/lib/*:$folder/foreign/build/oracle/*" oracle.OwnerOracleKt > "$folder/$1-full.txt"
+            grep -Fxq 'create java.lang.IllegalArgumentException' "$folder/$1-full.txt"
+            grep '^create ' "$folder/$1.txt" | diff -u "$folder/$1-full.txt" -
+            grep -Fx "factory $2" "$folder/$1.txt"
+        }
+        owner 'class Item(owner: Outer<*>)'
+        build owner-strict :construction:clean :construction:installDist :foreign:installOracle -Pmode=STRICT
+        installed=$folder/construction/build/install/construction
+        check_owner owner-static '2/2'
+        cp "$installed/lib/lib.jar" "$folder/owner.jar"
+        owner 'inner class Item'
+        build owner-swap :lib:jar
+        assert_incremental lib/Payload
+        cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
+        check_owner owner-inner 'java.lang.IllegalArgumentException/1'
+        cp "$folder/owner.jar" "$installed/lib/lib.jar"
+        check_owner owner-restored '2/2'
+        ;;&
     module|all)
         model ''
         query 'Model::class.createInstance()'

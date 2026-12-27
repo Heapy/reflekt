@@ -19,6 +19,19 @@ class ResolverTest {
     private fun record(metadata: MetadataBuilder.() -> Unit = {}) =
         TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_FINAL), null, metadata)
 
+    class Owner<T> {
+        inner class Inner
+    }
+
+    @Test fun anInnerConstructorAlwaysNeedsItsOwnerEvenWhenItsTableIsIncomplete() {
+        val inner = TypeEntry(
+            Owner.Inner::class, emptyList(), emptyList(), null,
+            ClassModifiers(CLASS_CONCRETE or CLASS_INNER), null, { error("Unrelated member table") },
+        )
+        assertFailsWith<IllegalArgumentException> { inner.resolve(ClassOperation.CREATE_INSTANCE) }
+        assertSame(Unavailable, record().resolve(ClassOperation.CREATE_INSTANCE))
+    }
+
     @Test fun anAbsentValueIsDifferentFromAnIncompleteIndex() {
         val known = record {
             complete(COMPLETE_PRIMARY or COMPLETE_COMPANION or COMPLETE_CONSTRUCTORS)

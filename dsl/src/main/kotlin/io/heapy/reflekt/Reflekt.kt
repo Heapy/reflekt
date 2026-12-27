@@ -221,6 +221,13 @@ private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: 
         ?: (type.java.modifiers and java.lang.reflect.Modifier.ABSTRACT == 0)
     if (!concrete) return emptyList()
     entry?.matchingConstructors { fn, actual -> fn.matches(signature, actual) }?.let { return it }
+    // A formerly static nested class can acquire a generic outer receiver without changing
+    // its JVM constructor descriptor. The frozen result type then has the wrong arity.
+    if (entry?.has(CLASS_INNER) == true) {
+        val result = signature.arguments.lastOrNull()?.type
+        val arity = entry.details.starProjectedType?.arguments?.size
+        if (arity != null && result?.classifier == type && result.arguments.size != arity) return emptyList()
+    }
     return indexedConstructors(type).filter { it.visibility == KVisibility.PUBLIC && it.matches(signature) }
 }
 

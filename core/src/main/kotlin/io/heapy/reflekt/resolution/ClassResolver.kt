@@ -22,11 +22,21 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
             val entry = indexedEntry(companion) ?: return Unavailable
             entry.instance?.invoke()
         }
-        operation == ClassOperation.CREATE_INSTANCE -> constructors.create(type)
+        operation == ClassOperation.CREATE_INSTANCE -> create()
         operation == ClassOperation.PRIMARY_CONSTRUCTOR -> constructors.primary()
         operation == ClassOperation.CONSTRUCTORS -> constructors.all()
         else -> details.fact(operation)
     }
+}
+
+private fun TypeEntry.create(): Any? {
+    // Every inner constructor needs an outer instance, even when generic owner metadata is unavailable.
+    if (!has(CLASS_INNER)) {
+        val table = constructors
+        if (!table.metadata.completeness.constructors) return Unavailable
+        table.optionalConstructor()?.let { return it.callBy(emptyMap()) }
+    }
+    throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
 }
 
 private fun ClassMetadata.fact(operation: ClassOperation): Any? = when {
