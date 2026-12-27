@@ -13,16 +13,25 @@ from uuid import uuid4
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
-from export_benchmarks import OPERATIONS
+from export_benchmarks import OPERATIONS as BUDGETS
+from benchmark_matrix import ENGINES, arities
 
 SIDES = ("before", "after")
-CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls"}
+CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls", "generic": "perf.CallableFeatures"}
+OPERATIONS = {**BUDGETS, "generic": ("generic",)}
+
+
+def engines(suite):
+    return ENGINES if suite == "generic" else API
 
 
 def schedule(suite, profile):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
     forks, _, _, _, starts = PROFILES[profile]
+    choices = engines(suite)
+    if suite == "generic":
+        starts = 0
 
     def rounds(names, count):
         cases = list(enumerate(names))
@@ -31,7 +40,7 @@ def schedule(suite, profile):
             order = []
             rng.shuffle(cases)
             for j, name in cases:
-                for engine in rng.sample(API, len(API)):
+                for engine in rng.sample(choices, len(choices)):
                     order.append([engine, name, SIDES[(i + j) % 2]])
             yield order
     return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(sorted(OPERATIONS[suite]), forks)))
@@ -41,14 +50,18 @@ def prepare(projects, folders, suite):
     if suite == "dispatch":
         for project in projects.values():
             endpoints(project)
+    if suite == "generic":
+        for project in projects.values():
+            arities(project)
     work = require_same({key: workload(project, suite) for key, project in projects.items()})
     paths, artifacts = {key: {} for key in projects}, {key: {} for key in projects}
     for key, project in projects.items():
         folders[key].mkdir(parents=True, exist_ok=True)
-        for engine in API:
+        for engine in engines(suite):
             paths[key][engine], artifacts[key][engine] = prepare_api(
-                project, engine, dispatch=suite == "dispatch", output=folders[key], allow_legacy=key == "before")
-    for engine in API:
+                project, engine, dispatch=suite == "dispatch", output=folders[key],
+                matrix="calls" if suite == "generic" else None, allow_legacy=key == "before")
+    for engine in engines(suite):
         require_same({key: dependencies(work, data[engine]["jars"]) for key, data in artifacts.items()})
     return work, paths, artifacts
 
@@ -101,7 +114,7 @@ def collect(paths, folders, reports, suite, profile, audit):
     plan = schedule(suite, profile)
     settings = (1, *PROFILES[profile][1:])
     for report in reports.values():
-        report.update(runtimePair=audit, schedule=plan, cold={engine: [] for engine in API}, warm={})
+        report.update(runtimePair=audit, schedule=plan, cold={engine: [] for engine in engines(suite)}, warm={})
     for phase, rounds in plan.items():
         for i, current in enumerate(rounds):
             for engine, name, first in current:
@@ -117,7 +130,7 @@ def collect(paths, folders, reports, suite, profile, audit):
                         entry, = run_jmh(cp, benchmark, destination / f"{engine}-{name}.json", settings)
                         validate_entry(entry, benchmark, settings)
     for key, folder in folders.items():
-        for engine in API:
+        for engine in engines(suite):
             combined = {name: aggregate(folder, engine, suite, name, profile) for name in sorted(OPERATIONS[suite])}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
             reports[key]["warm"][engine] = {
@@ -132,6 +145,7 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--generic", action="store_true", help="Pair generic metadata reads on both adapters")
     args = parser.parse_args()
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     info = {key: inputs(root) for key, root in roots.items()}
@@ -142,7 +156,7 @@ def main():
     audit = uuid4().hex
     with ExitStack() as stack:
         prepared = {}
-        for suite in CLASSES:
+        for suite in (("generic",) if args.generic else ("api", "dispatch")):
             folders = {key: args.output.resolve() / key / suite for key in roots}
             projects = {key: stack.enter_context(consumer("jmh-pair-", root)) for key, root in roots.items()}
             work, paths, artifacts = prepare(projects, folders, suite)
@@ -155,6 +169,29 @@ def main():
             collect(*arguments, suite, args.profile, audit)
     for key, root in roots.items():
         verify_inputs(info[key], root)
+    if args.generic:
+        summarize_generic(args.output, args.profile, info)
+
+
+def summarize_generic(output, profile, info):
+    from compare_budgets import margin
+    lines = ["# Paired generic metadata reads", "",
+             f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
+             "Intervals show the mean paired change after minus before, across fresh JVM forks. "
+             "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", "",
+             "| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
+             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for engine in engines("generic"):
+        before, after = [aggregate(output / side / "generic", engine, "generic", "generic", profile)
+                         for side in SIDES]
+        a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
+        x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
+        interval = "n/a"
+        if profile == "standard":
+            low, high = margin(a, b, 1, paired=True)
+            interval = f"[{low:.2f}, {high:.2f}]"
+        lines.append(f"| {engine} | {mean(a):.2f} | {mean(b):.2f} | {interval} | {x:.2f} | {y:.2f} |")
+    (output / "summary.md").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

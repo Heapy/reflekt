@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmark import API, JAVA, PROFILES
-from benchmark_runtime_pair import collect, prepare, schedule, validate_entry
+from benchmark_runtime_pair import collect, prepare, schedule, summarize_generic, validate_entry
 from benchmark_workload import dependencies, workload
 from compare_budgets import assess_controls, margin, read_run, report
 from export_benchmarks import OPERATIONS
@@ -49,6 +49,41 @@ class RuntimePairTest(unittest.TestCase):
                         previous = {(e, n): side for e, n, side in rounds[i - 1]}
                         for engine, name, first in current:
                             self.assertEqual({"before", "after"}, {first, previous[engine, name]})
+
+    def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
+        plan = schedule("generic", "standard")
+        self.assertEqual([], plan["cold"])
+        self.assertEqual(3, len(plan["warm"]))
+        for index, row in enumerate(plan["warm"]):
+            first = ("before", "after")[index % 2]
+            self.assertCountEqual(row, [[engine, "generic", first]
+                                        for engine in ("full", "lite", "reflekt", "reflektLite")])
+
+    def test_generic_identity_tracks_both_adapters_and_generated_arity(self):
+        root = self.projects["before"]
+        source = root / "api-benchmarks/src"
+        for variant in ["calls", "callsLite", "callsFull"]:
+            path = source / variant / "kotlin/perf/Target.kt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            original = workload(root, "generic")
+            path.write_text("class Target")
+            self.assertNotEqual(original, workload(root, "generic"))
+
+    def test_generic_report_uses_original_forks_and_rejects_corrupted_results(self):
+        for folder in self.projects.values():
+            trial = folder / "generic/forks/0"
+            trial.mkdir(parents=True)
+            data = [measurement("perf.CallableFeatures.generic")]
+            for name in ("full", "lite", "reflekt", "reflektLite"):
+                (trial / f"{name}-generic.json").write_text(json.dumps(data))
+        root = self.projects["before"].parent
+        versions = {key: {"revision": key} for key in self.projects}
+        summarize_generic(root, "smoke", versions)
+        self.assertIn("| reflektLite | 10.00 | 10.00 | n/a |", (root / "summary.md").read_text())
+        data[0]["threads"] = 4
+        (trial / "reflekt-generic.json").write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "JMH settings"):
+            summarize_generic(root, "smoke", versions)
 
     def test_timing_pairs_keep_correlated_drift_in_one_round(self):
         self.assertEqual((0, 0), margin([100, 200, 300], [105, 210, 315], 1.05, paired=True))
