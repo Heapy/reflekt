@@ -15,7 +15,7 @@ on:
       focusBaseline:
         description: Reference for focus and construction
         type: choice
-        options: [original, control, linked, cached, reader, prepared]
+        options: [original, control, linked, cached, reader, prepared, constructors]
         default: original
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
       SCOPE: ${{ inputs.scope }}
       BASELINE: >-
         ${{ (inputs.scope == 'focus' || inputs.scope == 'construction') && (
+              inputs.focusBaseline == 'constructors' && 'fd3fd64bdc6ca34c6862830257cbe3066d1f3b20' ||
               inputs.focusBaseline == 'prepared' && 'f7d13cfa4e34b5164a99446a8cbf732a5e4ca4d0' ||
               inputs.focusBaseline == 'reader' && '41a30800eb1c785d29ee13b9b54e365747848542' ||
               inputs.focusBaseline == 'cached' && '00c45b55cbeade6b96adea77b08eb79dff6f1510' ||

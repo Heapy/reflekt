@@ -46,6 +46,18 @@ class InvocationTest {
         assertFails { (bound.parameters as MutableList<*>).clear() }
     }
 
+    @Test fun publishedArityIncludesTheReceiverUntilItIsBound() {
+        val target = Target()
+        val bound = BoundFunction(method, target)
+        assertFailsWith<UnsupportedOperationException> { (method.parameters as MutableList<*>).clear() }
+        val short = assertFailsWith<IllegalArgumentException> { method.call(target, 3) }
+        val long = assertFailsWith<IllegalArgumentException> { bound.call(target, 3, intArrayOf()) }
+        assertEquals("combine expects 3 arguments, got 2", short.message)
+        assertEquals("combine expects 2 arguments, got 3", long.message)
+        assertEquals(5, method.call(target, 3, intArrayOf(2)))
+        assertEquals(5, bound.call(3, intArrayOf(2)))
+    }
+
     @Test fun namedKeysIncludeTheBindingAndForeignKeysLeaveDefaultsIntact() {
         val target = Target()
         val first = BoundFunction(method, target)
@@ -79,6 +91,10 @@ class InvocationTest {
             parameter("name", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
         }.functions.getValue(Target::fetch)
         val bound = BoundFunction(declaration, Target())
+        val raw = assertFailsWith<IllegalArgumentException> { declaration.call(Target(), "missing") }
+        val captured = assertFailsWith<IllegalArgumentException> { bound.call("missing") }
+        assertEquals("fetch expects 3 arguments, got 2", raw.message)
+        assertEquals("fetch expects 2 arguments, got 1", captured.message)
         val answers = mutableListOf<Any?>()
         val task: suspend () -> Any? = {
             val first = bound.invokeSuspendingBy(emptyMap())

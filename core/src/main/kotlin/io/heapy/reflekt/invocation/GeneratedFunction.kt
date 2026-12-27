@@ -16,10 +16,12 @@ internal class GeneratedFunction(
     override val companionExtensionClass: KClass<*>? get() = null
     override val container: KDeclarationContainer? get() = (reference as? CallableReference)?.owner
     override val parameters: List<KParameter> get() = inputs
+    // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
+    val parameterCount = inputs.size
     override val annotations get() = metadata ?:
         if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType get() = requireNotNull(signature.arguments.last().type)
-    override val visibility = flags.visibility
+    override val visibility get() = flags.visibility
     override val isFinal get() = flags.isFinal
     override val isOpen get() = flags.isOpen
     override val isAbstract get() = flags.isAbstract

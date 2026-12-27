@@ -13,7 +13,7 @@ internal fun GeneratedFunction.positional(
 ): Arguments {
     val bound = view as? BoundFunction
     val rawSuspend = isSuspend && continuation == null
-    val count = (bound?.parameters ?: parameters).size + if (rawSuspend) 1 else 0
+    val count = (bound?.parameters?.size ?: parameterCount) + if (rawSuspend) 1 else 0
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
     if (view != null && bound == null) validateReceiver(args, defaults = false)
     view?.checkAccess()
@@ -22,9 +22,9 @@ internal fun GeneratedFunction.positional(
         require(completion == null || completion is Continuation<*>)
     }
     if (bound == null && continuation == null) return args
-    val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
+    val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
     if (bound == null) args.copyInto(values) else bound.fill(values, args)
-    if (isSuspend) values[parameters.size] = continuation ?: args.last()
+    if (isSuspend) values[parameterCount] = continuation ?: args.last()
     return values
 }
 
