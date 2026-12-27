@@ -11,6 +11,10 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
 
+## Checking a Kotlin preview
+
+With JDK 17 run `python3 integration/compatibility.py local --jdk 17 --kotlin 2.5.20-Beta1`. The non-blocking preview job publishes an extra DevKit target in a disposable checkout, verifies the exact target list, then runs the preview and both stable compilers against that one fixture. Check `build/compat-preview-*/targets.txt` and `publication.log`. The normal publication contains only the stable targets. To test the minimum Gradle consumer, add `--gradle 8.14`.
+
 ## Checking coverage by operation
 
 Build the fixture repository and both DevKit inventories. Run each matrix against the corresponding compiler.

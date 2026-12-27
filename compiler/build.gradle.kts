@@ -13,6 +13,10 @@ pluginDevKit {
     // Box programs compile against the optional DSL. The consumer plugin adds it only on request.
     companionLibrary(project(":reflekt-dsl"))
     cliVersions(min = supportedKotlin.first(), max = supportedKotlin.last(), betaAndRc = BetaAndRc.NONE)
+    // Inline IR copies must be compiled against the preview's own symbol-remapper ABI.
+    providers.gradleProperty("reflektEapCompiler").orNull?.let { preview ->
+        testAgainst(preview) { main { kotlin.srcDir("src/k250Main/kotlin") } }
+    }
     componentRegistrar = "io.heapy.reflekt.plugin.Registrar"
     commandLineProcessor = "io.heapy.reflekt.plugin.Options"
 }
