@@ -38,8 +38,10 @@ internal abstract class InvocationView(val declaration: GeneratedFunction) :
 @OptIn(ExperimentalContextParameters::class)
 internal class BoundFunction(
     declaration: GeneratedFunction, private val receiver: Any?, private val contexts: Arguments? = null,
-    identity: Any? = receiver,
+    identity: Any? = receiver, private val guard: ((GeneratedFunction) -> Unit)? = null,
 ) : InvocationView(declaration) {
+    override fun checkAccess() { guard?.invoke(declaration) }
+
     // At the JVM boundary, dispatch precedes captured contexts and an extension follows them.
     private val contextStart = if (declaration.parameters.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
     private val receiverSlot = when {

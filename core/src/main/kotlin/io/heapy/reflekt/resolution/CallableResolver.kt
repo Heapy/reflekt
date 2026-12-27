@@ -7,6 +7,7 @@ import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.FunctionReferenceImpl
@@ -43,19 +44,18 @@ internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = fa
 
 @OptIn(ExperimentalContextParameters::class)
 private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
-    val owner = ref.owner
-    val details = if (owner is KClass<*>) {
-        val entry = entry(owner) ?: return null
-        if (ref.name == "<init>") entry.constructorDetails else entry.details
-    } else all.topLevel[owner]?.get(ref.signature)?.value
-    if (details == null) return null
+    val details = declarations(ref) ?: return null
     val functions = if (setter) details.setters else details.functions
-    if (receiver === CallableReference.NO_RECEIVER) functions[ref]?.let { return it }
+    if (receiver === CallableReference.NO_RECEIVER) functions[ref]?.let { fn ->
+        return details.grantFor(fn, ref)?.let { CheckedFunction(fn, it) } ?: fn
+    }
     val contexts = if (KotlinVersion.CURRENT.isAtLeast(2, 5)) ref.getBoundContextArguments() else null
     if (contexts == null && receiver === CallableReference.NO_RECEIVER) return null
     for ((key, fn) in functions) {
-        if (key is CallableReference && key.signature == ref.signature)
-            return if (contexts == null) BoundFunction(fn, receiver) else BoundFunction(fn, receiver, contexts, ref)
+        if (key is CallableReference && key.matches(ref)) {
+            val identity = if (contexts == null) receiver else ref
+            return BoundFunction(fn, receiver, contexts, identity, details.grantFor(fn, ref))
+        }
     }
     return null
 }
@@ -67,7 +67,25 @@ public fun callableFallback(reference: KCallable<*>): PlatformFallback {
     return owner?.let { Registry.of(it.jClass).fallback } ?: fallback
 }
 
-public fun KCallable<*>.invoker(): IndexedInvoker? = this as? IndexedInvoker ?: lookup() as? IndexedInvoker
+private fun Lookup.declarations(ref: CallableReference): ClassMetadata? {
+    val owner = ref.owner
+    if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.signature)?.value
+    val entry = entry(owner) ?: return null
+    return if (ref.name == "<init>") entry.constructorDetails else entry.details
+}
+
+// A private field's nominal getter signature may also belong to a real function.
+private fun CallableReference.matches(other: CallableReference) =
+    name == other.name && (this is PropertyReference) == (other is PropertyReference) && signature == other.signature
+
+// The getter owns both accessor flags, even when the first lookup requests the setter.
+private fun ClassMetadata.grantFor(fn: GeneratedFunction, ref: CallableReference): AccessGrant? =
+    if (fn.restricted) publicGrant(ref, functions.getValue(fn.reference).flags.bits) else null
+
+public fun KCallable<*>.invoker(inherited: Boolean): IndexedInvoker? {
+    val fn = this as? IndexedInvoker ?: lookup() as? IndexedInvoker ?: return null
+    return if (inherited) declarationOf(fn) else fn
+}
 
 @Suppress("UNCHECKED_CAST")
 public fun <T> indexedFunction(reference: KFunction<T>): KFunction<T> =

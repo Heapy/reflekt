@@ -183,7 +183,7 @@ class InvocationFailureTest {
         val target = Target(IllegalStateException())
         val restricted = metadata.expose(Target::fail)
         setIndexedAccessible(restricted, true)
-        val invoker = assertNotNull(restricted.invoker())
+        val invoker = assertNotNull(restricted.invoker(inherited = false))
         setIndexedAccessible(restricted, false)
         val args = mapOf(restricted.parameters.first() to target)
         assertFailsWith<IllegalAccessException> { invoker.dispatch(arrayOf(target, 1)) }

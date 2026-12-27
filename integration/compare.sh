@@ -77,6 +77,26 @@ grep -q '^case simpleHandles ' "$folder/oracle.txt"
 test "$(grep -c '^case errors[.]' "$folder/oracle.txt")" -eq 484
 test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
+test "$(grep -c '^case direct-access ' "$folder/oracle.txt")" -eq 26
+grep -Fxq 'case direct-kind [property, property, function]' "$folder/oracle.txt"
+test "$(grep -c '^case direct-alias ' "$folder/oracle.txt")" -eq 3
+for module in oracle probe; do
+    if [[ $module == oracle && $version == 2.5.0 ]]; then
+        hidden='true, ok'
+        visible=true
+    else
+        hidden='false, denied'
+        visible=false
+    fi
+    grep -Fxq "direct-alias hidden [$hidden]" "$folder/$module.log"
+    grep -Fxq "direct-alias secret [$hidden]" "$folder/$module.log"
+    grep -Fxq "direct-alias getName [$visible, ok]" "$folder/$module.log"
+done
+grep -Fxq 'case direct-shadow [raw, raw, raw, public:raw]' "$folder/oracle.txt"
+grep -Fxq 'case direct-inherited 20' "$folder/oracle.txt"
+grep -Fxq 'case direct-revoke [denied, false]' "$folder/oracle.txt"
+grep -Fxq 'direct-revoked [2, 2]' "$folder/oracle.log"
+grep -Fxq 'direct-revoked [denied, 1]' "$folder/probe.log"
 grep -q '^case evaluation ' "$folder/oracle.txt"
 grep -q '^case boundKeys ' "$folder/oracle.txt"
 grep -q '^case boundCalls ' "$folder/oracle.txt"
@@ -85,7 +105,7 @@ test "$(grep -c '^case container ' "$folder/oracle.txt")" -eq 2
 test "$(grep -Ec '^case mutable [a-z-]+ (true|false)$' "$folder/oracle.txt")" -eq 72
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,TypeShapesKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
 for method in indexedGetter indexedSetter indexedContextParameters; do
     grep -Fq ".$method:" "$folder/probe-bytecode.txt"
 done

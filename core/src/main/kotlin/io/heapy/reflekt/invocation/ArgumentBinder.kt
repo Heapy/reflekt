@@ -15,10 +15,8 @@ internal fun GeneratedFunction.positional(
     val rawSuspend = isSuspend && continuation == null
     val count = (bound?.parameters ?: parameters).size + if (rawSuspend) 1 else 0
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
-    if (view != null && bound == null) {
-        validateReceiver(args, defaults = false)
-        view.checkAccess()
-    }
+    if (view != null && bound == null) validateReceiver(args, defaults = false)
+    view?.checkAccess()
     if (rawSuspend) {
         val completion = args.last()
         require(completion == null || completion is Continuation<*>)
@@ -66,10 +64,8 @@ private fun <P> GeneratedFunction.bindNamed(
     if (isSuspend) values[parameters.size] = continuation
     // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
     val defaults = firstDefault < parameters.size
-    if (view != null && bound == null) {
-        validateReceiver(values, defaults)
-        view.checkAccess()
-    }
+    if (view != null && bound == null) validateReceiver(values, defaults)
+    view?.checkAccess()
     if (defaults) {
         for (index in firstDefault + 1 until parameters.size) {
             val value = values[index]

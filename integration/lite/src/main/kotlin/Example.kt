@@ -50,6 +50,7 @@ suspend fun main() {
     compareReturnTypes(expected)
     liteInvocationErrors(expected)
     compareAccessorHandles(expected)
+    compareDirectAccess()
     compareMethodHandles(expected)
     val public = PublicApi::class.java.asLite
     val instance = PublicApi(2)

@@ -9,7 +9,7 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
-internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) {
+internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, modifiers: Int = 0) : (GeneratedFunction) -> Unit {
     private val shape = if (modifiers and FUNCTION_ACCESS_MASK == 0) FUNCTION_FIELD else modifiers and FUNCTION_ACCESS_MASK
     @Volatile private var enabled = 0
 
@@ -33,15 +33,18 @@ internal class AccessGrant(private val inherited: ProtectedEnumMethod? = null, m
 
     val fieldAccessible get() = enabled and FUNCTION_FIELD != 0
 
-    fun check(function: GeneratedFunction) {
-        if (function.visibility != KVisibility.PRIVATE && function.visibility != KVisibility.PROTECTED) return
+    override fun invoke(function: GeneratedFunction) {
+        if (!function.restricted) return
         val method = if (function.flags.isSetter) FUNCTION_SETTER_METHOD else FUNCTION_GETTER_METHOD
         val required = if (shape and method != 0) method else FUNCTION_FIELD
         if (enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
     }
 }
 
-private interface AccessControlled {
+internal val GeneratedFunction.restricted: Boolean
+    get() = visibility == KVisibility.PRIVATE || visibility == KVisibility.PROTECTED
+
+internal interface AccessControlled {
     val grant: AccessGrant
     val identity: KCallable<*>
 
@@ -52,13 +55,13 @@ private interface AccessControlled {
     }
 }
 
-private class CheckedFunction(
+internal class CheckedFunction(
     target: GeneratedFunction, override val grant: AccessGrant = AccessGrant(target.reference as? ProtectedEnumMethod),
 ) : InvocationView(target), AccessControlled {
     override val identity get() = declaration.reference
     override fun equals(other: Any?) = sameDeclaration(other)
     override fun hashCode() = identity.hashCode()
-    override fun checkAccess() = grant.check(declaration)
+    override fun checkAccess() = grant(declaration)
 }
 
 private open class CheckedProperty(
