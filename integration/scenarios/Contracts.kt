@@ -23,6 +23,19 @@ class Basic(val number: Int) {
 }
 
 class Empty
+class OneProperty(val id: Int)
+
+private fun compareLiteralLists() {
+    var evaluations = 0
+    val properties = OneProperty::class.memberProperties
+    val results = listOf(-1, 0, 1, Int.MAX_VALUE).map { index ->
+        runCatching { properties.elementAt(index.also { evaluations++ }).name }
+            .getOrElse { it.javaClass.simpleName }
+    }
+    println("case literalLists " + listOf(
+        Empty::class.memberProperties.size, Basic::class.memberProperties.size, results, evaluations,
+    ))
+}
 
 @Suppress("UNCHECKED_CAST")
 private fun checkPlainClass(type: KClass<Basic>) {
@@ -78,6 +91,7 @@ fun compareContracts(source: KClass<Contract>) {
     println("case mappedClasses " + listOf(Names::class.isSubclassOf(MutableList::class),
         names.isSubclassOf(MutableList::class), MutableList::class.isSuperclassOf(Names::class)))
     checkPlainClass(Basic::class)
+    compareLiteralLists()
     fun statics(owner: KClass<*>) =
         owner.staticFunctions.map { it.name }.sorted() to owner.staticProperties.map { it.name }.sorted()
     println("case statics " + listOf(statics(source), statics(Shade::class)))

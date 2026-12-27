@@ -61,13 +61,24 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         method(requireNotNull(find("Reflection", FqName("kotlin.jvm.internal"))), "mutableCollectionType")
     }
     val emptyList by lazy { function("kotlin.collections", "emptyList") }
-    val listOf by lazy { varargList("listOf") }
-    val listOfNotNull by lazy { varargList("listOfNotNull") }
+    private val listOf by lazy { listFactory("listOf", variadic = true) }
+    private val listOfNotNull by lazy { listFactory("listOfNotNull", variadic = true) }
+    private val singleton by lazy { listFactory("listOf", variadic = false) }
+    private val singletonNotNull by lazy { listFactory("listOfNotNull", variadic = false) }
     val unavailable by lazy { helper("unavailableDeclaration") }
 
-    private fun varargList(name: String) =
+    fun listFactory(size: Int, optional: Boolean) = when (size) {
+        0 -> emptyList
+        1 -> if (optional) singletonNotNull else singleton
+        else -> if (optional) listOfNotNull else listOf
+    }
+
+    private fun listFactory(name: String, variadic: Boolean) =
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.collections"), Name.identifier(name)))
-            .single { it.owner.parameters.singleOrNull()?.varargElementType != null }
+            .single { symbol ->
+                val argument = symbol.owner.parameters.singleOrNull() ?: return@single false
+                (argument.varargElementType != null) == variadic
+            }
 
     val metadataBuilder by lazy { requireNotNull(find("MetadataBuilder", FqName("io.heapy.reflekt.metadata"))) }
     fun metadataMethod(name: String) = method(metadataBuilder, name)

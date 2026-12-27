@@ -29,6 +29,13 @@ class PassTest(unittest.TestCase):
         verify_code("SHARED_REFERENCES", text, b"addPlain")
         verify_code("COMPACT_METADATA", text, b"sharedFunction")
 
+    def test_literal_property_does_not_allocate_a_single_element_vararg(self):
+        text = ("indexedSingleMember: indexedSingleConstructor: indexedMemberTarget: indexedConstructorTarget:"
+                " class perf.LiteralsKt literalProperty(int);"
+                " 1: anewarray #11 // class kotlin/reflect/KProperty1")
+        with self.assertRaisesRegex(ValueError, "anewarray"):
+            verify_code(CONTROL, text, b"sharedFunction addPlain addShared")
+
     def test_disabling_every_pass_checks_every_transformation(self):
         bytecode = "class perf.LiteralsKt indexedClassFlag: indexedClassValue:"
         verify_code("all", bytecode, b"provider")

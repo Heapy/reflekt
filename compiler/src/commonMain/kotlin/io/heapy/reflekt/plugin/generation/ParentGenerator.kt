@@ -75,9 +75,6 @@ internal class ParentGenerator(
                 isolate(symbols, parent, ancestor, value, irNull(element.makeNullable()))
             }
         }
-        return irCall(if (guarded) symbols.listOfNotNull else symbols.listOf, builtins.listClass.typeWith(element)).apply {
-            typeArguments[0] = element
-            arguments[0] = irVararg(if (guarded) element.makeNullable() else element, rows)
-        }
+        return literalList(plugin, symbols, element, rows, guarded)
     }
 }

@@ -23,7 +23,6 @@ import org.jetbrains.kotlin.name.Name
 /** Emit complete collections only. Partial accessibility must preserve the original reflection call. */
 internal class MemberGenerator(private val plugin: IrPluginContext, private val symbols: CompilerSymbols) {
     private val hierarchy = TypeAnalyzer(plugin)
-    private val listOf = symbols.listOf
     private val typeOf = symbols.typeOf
     val parents = ParentGenerator(plugin, symbols, hierarchy)
     private val checkedCast by lazy { symbols.helper("checkedCast") }
@@ -111,11 +110,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
                 optionalValue(this, parent, type, instance, element, share = annotation.argumentMapping.isEmpty())
             }
         }
-        return irCall(if (optional) symbols.listOfNotNull else listOf, plugin.irBuiltIns.listClass.typeWith(element)).apply {
-            typeArguments[0] = element
-            val values = irVararg(if (optional) element.makeNullable() else element, instances)
-            arguments[0] = boundedPayload(plugin, parent, values)
-        }
+        return literalList(plugin, symbols, element, instances, optional, parent)
     }
 
     /** Bound stack map growth by isolating optional values outside the caller's vararg and registration code. */
@@ -165,10 +160,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
 
     private fun IrBuilderWithScope.collection(call: IrCall?, values: List<IrExpression>): IrExpression? {
         val element = if (call == null) plugin.irBuiltIns.anyNType else (call.type as? IrSimpleType)?.arguments?.singleOrNull()?.typeOrNull ?: return null
-        return irCall(listOf, plugin.irBuiltIns.listClass.typeWith(element)).apply {
-            typeArguments[0] = element
-            arguments[0] = irVararg(element, values)
-        }
+        return literalList(plugin, symbols, element, values)
     }
 }
 

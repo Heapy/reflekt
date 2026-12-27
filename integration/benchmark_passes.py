@@ -52,6 +52,7 @@ def verify_code(disabled, text, providers):
         ("indexedConstructorTarget:", text, direct),
         ("indexedClassFlag:", literals, "CONSTANT_FOLDING" in off),
         ("indexedClassValue:", literals, "QUERY_SPECIALIZATION" in off),
+        ("anewarray", literals, False),
         (b"sharedFunction", providers, shared),
         (b"addPlain", providers, compact),
         (b"addShared", providers, compact and shared),

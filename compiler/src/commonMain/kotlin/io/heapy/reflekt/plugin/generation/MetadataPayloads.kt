@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
@@ -10,6 +11,7 @@ import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrSpreadElementImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
+import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.patchDeclarationParents
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.name.Name
@@ -65,4 +67,15 @@ internal fun IrBuilderWithScope.boundedPayload(
             return array(parts)
         }
     }, null)
+}
+
+internal fun IrBuilderWithScope.literalList(
+    plugin: IrPluginContext, symbols: CompilerSymbols,
+    element: IrType, values: List<IrExpression>, optional: Boolean = false, parent: IrDeclarationParent? = null,
+): IrExpression = irCall(symbols.listFactory(values.size, optional), plugin.irBuiltIns.listClass.typeWith(element)).apply {
+    typeArguments[0] = element
+    if (values.isNotEmpty()) {
+        val payload = values.singleOrNull() ?: irVararg(if (optional) element.makeNullable() else element, values)
+        arguments[0] = if (parent == null) payload else boundedPayload(plugin, parent, payload)
+    }
 }
