@@ -13,14 +13,16 @@ class PublicationInterruptTest {
         val resume = CountDownLatch(1)
         val value = lazy(LazyThreadSafetyMode.PUBLICATION) {
             entered.countDown()
+            assertPublicationUnlocked()
             check(resume.await(10, SECONDS))
             Any()
         }
-        val publisher = FutureTask { Registry.publish(value) }
+        assertPublicationUnlocked()
+        val publisher = FutureTask { checkedPublication { Registry.publish(value) } }
         thread(isDaemon = true) { publisher.run() }
         val result = FutureTask {
             Thread.currentThread().interrupt()
-            Registry.publish(value) to Thread.currentThread().isInterrupted
+            checkedPublication { Registry.publish(value) to Thread.currentThread().isInterrupted }
         }
         try {
             assertTrue(entered.await(5, SECONDS))
@@ -33,8 +35,8 @@ class PublicationInterruptTest {
         } finally {
             resume.countDown()
         }
-        val (seen, interrupted) = result.get(5, SECONDS)
-        assertSame(publisher.get(5, SECONDS), seen)
+        val (seen, interrupted) = result.awaitPublication(5)
+        assertSame(publisher.awaitPublication(5), seen)
         assertTrue(interrupted)
     }
 }

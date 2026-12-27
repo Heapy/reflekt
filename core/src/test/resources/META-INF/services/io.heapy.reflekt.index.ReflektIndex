@@ -1,1 +1,3 @@
 io.heapy.reflekt.TypeGraphProvider
+io.heapy.reflekt.AccessMatrixProvider
+io.heapy.reflekt.ContractProvider

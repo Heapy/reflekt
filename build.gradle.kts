@@ -10,6 +10,7 @@ plugins {
 
 apply(from = "gradle/quality.gradle.kts")
 apply(from = "gradle/architecture.gradle.kts")
+if (providers.gradleProperty("reflekt.pit").isPresent) apply(from = "gradle/mutation.gradle.kts")
 
 val publicLibraries = setOf("reflekt-core", "reflekt-runtime", "reflekt-fallback", "reflekt-lite", "reflekt-dsl")
 
