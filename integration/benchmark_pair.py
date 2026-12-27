@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import platform
 import subprocess
+from uuid import uuid4
 
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_scale import build, footprint, write_model
@@ -13,6 +14,7 @@ from benchmark_workload import dependencies, require_same, workload
 # Classes, excluded warm-up rounds, measured rounds
 PROFILES = {"standard": (500, 5, 11), "quick": (500, 2, 3), "smoke": (3, 1, 1)}
 ENGINES = ("full", "reflekt")
+DAEMON_PAIRS = 3
 
 
 def trial_order(trial):
@@ -31,7 +33,8 @@ def check_daemons(pids, revision, pid):
 def configure(project, output, count):
     # An absolute log destination is also a distinct, verifiable daemon selection argument.
     with (project / "gradle.properties").open("a") as out:
-        out.write('\norg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:ReservedCodeCacheSize=512m '
+        out.write('\norg.gradle.daemon.idletimeout=120000\norg.gradle.configuration-cache=false\n'
+                  'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:ReservedCodeCacheSize=512m '
                   f'"-Xlog:codecache=warning:file={output}/codecache-%p.txt"\n')
     with (project / "settings.gradle.kts").open("a") as out:
         out.write('\nfile("gradle.pid").writeText(ProcessHandle.current().pid().toString())\n')
@@ -41,7 +44,15 @@ def configure(project, output, count):
         write_model(source, f"Extra{i}")
 
 
-def measure(projects, folders, profile, info):
+def record_daemon(project, pids, key, sample):
+    marker = project / "gradle.pid"
+    pid = int(marker.read_text())
+    marker.unlink()  # A skipped settings script must not reuse the previous sample's PID.
+    check_daemons(pids, key, pid)
+    sample["daemon"] = pid
+
+
+def measure(projects, folders, profile, info, *, offset=0):
     count, warmups, repeats = PROFILES[profile]
     pids, results = {}, {}
     for key, project in projects.items():
@@ -54,24 +65,47 @@ def measure(projects, folders, profile, info):
             for engine in ENGINES:
                 require_same({key: dependencies(work, result[engine], info[key])
                               for key, result in results.items()})
-        for key, engine in trial_order(trial):
+        for key, engine in trial_order(trial + offset):
             project, row = projects[key], results[key][engine]
             source = project / "scale/src/main/kotlin"
             write_model(source, "Sample")
             baseline, clean = build(project, engine, True, None, row, info[key]["published"])
-            check_daemons(pids, key, int((project / "gradle.pid").read_text()))
+            record_daemon(project, pids, key, clean)
             size = footprint(baseline[0], engine, count, allow_legacy=key == "before")
             if row.setdefault("size", size) != size:
                 raise RuntimeError(f"Unstable build output for {key} {engine}")
             write_model(source, "Sample", True)
             _, edit = build(project, engine, False, None, row, info[key]["published"])
-            check_daemons(pids, key, int((project / "gradle.pid").read_text()))
+            record_daemon(project, pids, key, edit)
             print(f"{key} PID {pids[key]} {engine} trial {trial}, Kotlin {clean['kotlinMs']:.0f} ms clean, "
                   f"{edit['kotlinMs']:.0f} ms incremental")
             if trial >= 0:
                 row["clean"].append(clean)
                 row["incremental"].append(edit)
     return results, pids, work
+
+
+def collect(roots, folders, profile, info):
+    count, warmups, _ = PROFILES[profile]
+    pair = uuid4().hex
+    reports = {key: dict(buildPair=pair, profile=profile, series=[]) for key in roots}
+    seen = set()
+    for i in range(DAEMON_PAIRS):
+        destinations = {key: path / pair / str(i) for key, path in folders.items()}
+        with ExitStack() as stack:
+            projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}
+            results, pids, work = measure(projects, destinations, profile, info, offset=i)
+        for key, pid in pids.items():
+            if pid in seen:
+                raise ValueError(f"Gradle daemon {pid} reused between build series")
+            seen.add(pid)
+            if not (destinations[key] / f"codecache-{pid}.txt").is_file():
+                raise ValueError(f"Gradle ignored daemon selection for {key} series {i}")
+            report = reports[key]
+            if report.setdefault("workload", work) != work:
+                raise ValueError("Workload changed between build series")
+            report["series"].append(dict(id=i, daemon=pid, warmups=warmups, results={count: results[key]}))
+    return reports
 
 
 def main():
@@ -85,14 +119,11 @@ def main():
     info = {key: inputs(root) for key, root in roots.items()}
     env = dict(java=subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
                platform=f"{platform.system()} {platform.machine()}")
-    count, warmups, _ = PROFILES[args.profile]
-    with ExitStack() as stack:
-        projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}
-        results, pids, work = measure(projects, folders, args.profile, info)
+    reports = collect(roots, folders, args.profile, info)
     for key, root in roots.items():
         verify_inputs(info[key], root)
     for key, path in folders.items():
-        report = dict(**info[key], **env, workload=work, daemon=pids[key], warmups=warmups, results={count: results[key]})
+        report = dict(**info[key], **env, **reports[key])
         (path / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
 

@@ -1,6 +1,6 @@
 import unittest
 
-from compare_budgets import build_comparison, fork_means, margin, median_margin, overhead, report, runtime, status
+from compare_budgets import build_comparison, decision, fork_means, margin, median_margin, overhead, report, runtime, status
 from benchmark_pair import check_daemons, trial_order
 
 
@@ -59,7 +59,12 @@ class BudgetsTest(unittest.TestCase):
             self.assertEqual(rows["One-file build wall time"]["before"], 1855)
             return rows["Clean Kotlin overhead"]
 
-        self.assertEqual((0, 0), clean()["interval"])
+        historical = clean()
+        self.assertEqual((0, 0), historical["interval"])
+        self.assertEqual("met", historical["legacyVerdict"])
+        outcome = decision([historical], "before", "after", "standard", "builds")
+        self.assertFalse(outcome["met"])
+        self.assertIn("independent daemon pairs", outcome["blockers"][0]["reason"])
         after["daemon"] = None
         with self.assertRaisesRegex(ValueError, "paired"):
             clean()
@@ -75,6 +80,27 @@ class BudgetsTest(unittest.TestCase):
         self.assertEqual("incomparable", build_comparison(drift, baseline)["verdict"])
         self.assertEqual("met", build_comparison(baseline, [(1770, 900)] * 11)["verdict"])
         self.assertEqual("missed", build_comparison(baseline, [(2600, 880)] * 11)["verdict"])
+
+    def test_control_drift_below_125_percent_can_hide_a_missed_clean_budget(self):
+        baseline = [(3000, 1000)] * 11
+        candidate = [(2187, 810)] * 11
+        for paired in (False, True):
+            with self.subTest(paired=paired):
+                result = build_comparison(baseline, candidate, paired=paired)
+                self.assertEqual("incomparable", result["verdict"])
+                self.assertEqual("met", result["legacyVerdict"])
+                self.assertEqual((-23, -23), result["interval"])
+                control, = result["controls"]
+                self.assertTrue(control["drift"])
+                self.assertEqual("missed", control["adjustedVerdict"])
+                self.assertEqual((300, 300), control["adjustedInterval"])
+
+    def test_drift_never_turns_a_missed_or_noisy_overhead_into_a_pass(self):
+        baseline = [(3000, 1000)] * 11
+        result = build_comparison(baseline, [(2760, 1200)] * 11, paired=True)
+        self.assertEqual("incomparable", result["verdict"])
+        self.assertEqual("missed", result["legacyVerdict"])
+        self.assertEqual("met", result["controls"][0]["adjustedVerdict"])
 
     def test_paired_runs_rotate_all_conditions_and_isolate_compilers(self):
         trials = [trial_order(i) for i in range(4)]

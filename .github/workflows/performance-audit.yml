@@ -7,6 +7,10 @@ on:
         description: Use standard to assess budgets
         options: [standard, quick, smoke]
         default: standard
+      requireMet:
+        type: boolean
+        description: Require every budget in the selected standard workload to pass
+        default: false
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
@@ -24,7 +28,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 160
+    timeout-minutes: 240
     env:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
@@ -46,6 +50,14 @@ jobs:
             inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||
             inputs.scope == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
     steps:
+      - name: Require a scope with acceptance criteria
+        if: inputs.requireMet
+        run: |
+          [[ "$PROFILE" == standard ]]
+          case "$SCOPE" in
+            all|builds|startup|focus|construction|lookup|defaults) ;;
+            *) echo "::error::This scope is diagnostic only" && exit 1 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.BASELINE }}
@@ -116,3 +128,14 @@ jobs:
         with:
           name: budgets-${{ inputs.scope }}-${{ inputs.profile }}
           path: results/
+      - name: Require every measured budget after preserving the evidence
+        if: success() && inputs.requireMet
+        run: |
+          flags=()
+          case "$SCOPE" in
+            all) ;;
+            builds) flags+=(--builds-only) ;;
+            *) flags+=(--selection "$SCOPE") ;;
+          esac
+          python3 after/integration/compare_budgets.py results --before "$BASELINE" --after "$GITHUB_SHA" \
+            --profile "$PROFILE" "${flags[@]}" --output "$RUNNER_TEMP/acceptance" --require-met

@@ -12,7 +12,7 @@ from benchmark_allocations import prepare
 from benchmark_inputs import resolved_jars, verified_sizes
 from benchmark_scale import build
 from benchmark_workload import dependencies, require_same
-from compare_budgets import read_run, report
+from compare_budgets import decision, main as compare_budgets, read_run, report, summary
 
 
 def record(name, data):
@@ -106,6 +106,136 @@ class ClasspathTest(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(data))
         return read_run(self.project, "sample", "standard", builds_only=True)
+
+    def series(self, *, candidate=False, controls=(1000, 1000, 1000), overheads=(2000, 2000, 2000)):
+        data = self.scale()
+        template = data.pop("results")
+        del data["daemon"], data["warmups"]
+        data.update(profile="standard", buildPair="1" * 32, series=[])
+        for i, (control, cost) in enumerate(zip(controls, overheads)):
+            results = copy.deepcopy(template)
+            pid = (200 if candidate else 100) + i
+            results["500"]["reflekt"]["size"]["indexCompressedBytes"] = 1 if candidate else 2
+            for name, engine in results["500"].items():
+                for phase in ("clean", "incremental"):
+                    for trial in engine[phase]:
+                        time = control + (cost if name == "reflekt" else 0)
+                        trial.update(kotlinMs=time, wallMs=time + 100, daemon=pid)
+            data["series"].append(dict(id=i, daemon=pid, warmups=5, results=results))
+        return data
+
+    def compare_series(self, before, after):
+        return report(self.replay(before), self.replay(after), "standard", builds_only=True)
+
+    def clean_overhead(self, **candidate):
+        rows = self.compare_series(self.series(), self.series(candidate=True, **candidate))
+        return next(r for r in rows if r["metric"] == "Clean Kotlin overhead")
+
+    def test_only_the_daemon_pairs_are_independent_build_observations(self):
+        # 33 apparent observations collapse to three independent values, −500, −500 and +100 ms.
+        row = self.clean_overhead(overheads=(900, 900, 1500))
+        self.assertEqual((2000, 1100), (row["before"], row["after"]))
+        self.assertEqual(3, row["daemonPairs"])
+        self.assertEqual("uncertain", row["verdict"])
+        low, high = row["interval"]
+        self.assertAlmostEqual(-300 - 4.3026527299 * 200, low)
+        self.assertAlmostEqual(-300 + 4.3026527299 * 200, high)
+        self.assertEqual(row["interval"], row["controls"][0]["adjustedInterval"])
+
+    def test_daemon_contrasts_preserve_pairing_and_exact_boundary(self):
+        rows = self.compare_series(self.series(overheads=(90, 300, 2100)),
+                                   self.series(candidate=True, overheads=(63, 210, 1470)))
+        outcome = decision(rows, "a", "b", "standard", "builds")
+        self.assertTrue(outcome["met"])
+        row = next(r for r in rows if r["metric"] == "Clean Kotlin overhead")
+        self.assertEqual((0, 0), row["interval"])
+        self.assertEqual((0, 0), row["controls"][0]["adjustedInterval"])
+        self.assertIn("3 independent daemon pairs", summary(rows, outcome))
+        self.assertEqual("missed", self.clean_overhead(overheads=(1401,) * 3)["verdict"])
+
+    def test_build_gate_requires_replicated_evidence_and_discards_stale_verdicts(self):
+        argv = ["compare_budgets.py", str(self.project), "--builds-only", "--require-met",
+                "--before", "sample", "--after", "sample", "--profile", "standard"]
+        status = self.project / "budget-status.json"
+
+        def replay(left, right):
+            for key, data in (("before", left), ("after", right)):
+                folder = self.project / key / "scale"
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "measurements.json").write_text(json.dumps(data))
+            with patch("sys.argv", argv):
+                compare_budgets()
+
+        left, right = self.series(), self.series(candidate=True, overheads=(1400,) * 3)
+        replay(left, right)
+        self.assertTrue(json.loads(status.read_text())["met"])
+        broken = copy.deepcopy(right)
+        del broken["series"][1]["results"]["500"]["full"]["clean"][1]["daemon"]
+        with self.assertRaisesRegex(ValueError, "daemon"):
+            replay(left, broken)
+        self.assertFalse(status.exists())
+        for data in (left, right):
+            del data["buildPair"]
+            data.update(data.pop("series")[0])
+        with self.assertRaisesRegex(SystemExit, "Unmet builds"):
+            replay(left, right)
+        outcome = json.loads(status.read_text())
+        self.assertFalse(outcome["met"])
+        self.assertEqual({"met": 3}, outcome["counts"])
+        self.assertEqual("ineligible", outcome["blockers"][0]["verdict"])
+        self.assertIn("Historical builds cannot certify", (self.project / "summary.md").read_text())
+
+    def test_per_pair_drift_and_noise_cannot_certify_clean_overhead(self):
+        drift = self.clean_overhead(controls=(810,) * 3, overheads=(1377,) * 3)
+        self.assertEqual(("met", "incomparable"), (drift["rawVerdict"], drift["verdict"]))
+        self.assertEqual((300, 300), drift["controls"][0]["adjustedInterval"])
+        noise = self.clean_overhead(controls=(810, 1000, 1190), overheads=(1377,) * 3)
+        self.assertEqual(("met", "uncertain"), (noise["rawVerdict"], noise["verdict"]))
+        # A median across daemons would conceal the first bad control.
+        bad = self.clean_overhead(controls=(799, 1000, 1000), overheads=(850,) * 3)
+        self.assertEqual("incomparable", bad["verdict"])
+        limit = self.clean_overhead(controls=(800,) * 3, overheads=(850,) * 3)
+        self.assertEqual("met", limit["verdict"])
+
+    def test_build_replay_requires_complete_matching_independent_series(self):
+        def reassign(series, pid):
+            series["daemon"] = pid
+            for engine in series["results"]["500"].values():
+                for phase in ("clean", "incremental"):
+                    for sample in engine[phase]:
+                        sample["daemon"] = pid
+
+        def change_app(engine):
+            for trial in engine["clean"]:
+                trial["application"]["sha256"] = "2" * 64
+
+        changes = {
+            "different run": lambda d, s, r: d.update(buildPair="2" * 32),
+            "missing identity": lambda d, s, r: d.pop("buildPair"),
+            "wrong profile": lambda d, s, r: d.update(profile="smoke"),
+            "missing classpath protocol": lambda d, s, r: d.pop("classpathProtocol"),
+            "too few pairs": lambda d, s, r: d["series"].pop(),
+            "out of order": lambda d, s, r: d["series"].reverse(),
+            "missing warmup": lambda d, s, r: s.update(warmups=4),
+            "reuse in series": lambda d, s, r: reassign(s, 200),
+            "reuse across revisions": lambda d, s, r: reassign(s, 102),
+            "restart on edit": lambda d, s, r: r["incremental"][4].update(daemon=300),
+            "missing sample": lambda d, s, r: r["clean"].pop(),
+            "different output": lambda d, s, r: change_app(r),
+            "different control": lambda d, s, r: change_app(s["results"]["500"]["full"]),
+            "different index": lambda d, s, r: r["size"].update(indexCompressedBytes=3),
+            "legacy payload": lambda d, s, r: d.update(daemon=1, warmups=5, results=s["results"]),
+        }
+        for label, change in changes.items():
+            trial = self.series(candidate=True)
+            entry = trial["series"][1]
+            change(trial, entry, entry["results"]["500"]["reflekt"])
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                self.compare_series(self.series(), trial)
+        with self.assertRaisesRegex(ValueError, "mix"):
+            self.compare_series(self.series(), self.scale())
+        with self.assertRaisesRegex(ValueError, "positive"):
+            self.compare_series(self.series(overheads=(2000, 0, 2000)), self.series(candidate=True))
 
     def test_saved_scale_reports_cannot_drop_hashes_or_invent_a_published_runtime(self):
         data = self.scale()

@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -7,7 +8,8 @@ from zipfile import ZipFile
 
 from benchmark import SERVICE
 from benchmark_inputs import MODULES, fingerprint, inputs
-from benchmark_pair import measure
+import benchmark_pair
+from benchmark_pair import measure, trial_order
 from benchmark_scale import footprint
 from compare_budgets import report
 
@@ -18,14 +20,14 @@ class PairTest(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
 
-    def classpath(self, engine, *runtime):
+    def classpath(self, engine, *runtime, count=3):
         jar = self.root / engine / "scale.jar"
         jar.parent.mkdir(exist_ok=True)
         with ZipFile(jar, "w") as archive:
             if engine == "reflekt":
                 archive.writestr(SERVICE, "perf.Directory\n")
                 archive.writestr("perf/Directory.class", b"")
-                for i in range(3):
+                for i in range(count):
                     archive.writestr(f"perf/ReflektIndex_{i:024x}.class", b"")
         dependencies = ("kotlin-reflect",) if engine == "full" else runtime
         files = [self.root / (name + "-2.5.0.jar") for name in (*dependencies, "kotlin-stdlib")]
@@ -40,9 +42,9 @@ class PairTest(unittest.TestCase):
             (folder / "scale/src/main/kotlin").mkdir(parents=True)
             (folder / "settings.gradle.kts").write_text(
                 'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
-            (folder / "gradle.pid").write_text(str(i + 1))
 
         def compiled(project, engine, clean, heap):
+            (project / "gradle.pid").write_text(str(list(projects.values()).index(project) + 1))
             return (paths[engine],), {"kotlinMs": 1}
 
         manifest = {module: fingerprint(self.root / f"{module}-2.5.0.jar")
@@ -50,7 +52,69 @@ class PairTest(unittest.TestCase):
         info = {key: {"classpathProtocol": 1, "published": manifest} for key in projects}
         with patch("benchmark_scale.compile_model", side_effect=compiled), patch("builtins.print"):
             results, _, _ = measure(projects, projects, "smoke", info)
+        for i, key in enumerate(projects):
+            for row in results[key].values():
+                for phase in ("clean", "incremental"):
+                    self.assertEqual(i + 1, row[phase][0].pop("daemon"))
         self.assertEqual(results["before"], results["after"])
+
+    def test_collector_rotates_fresh_fixtures_and_verifies_actual_daemon_selection(self):
+        roots = {side: self.root / side for side in ("before", "after")}
+        folders = {side: root / "logs" for side, root in roots.items()}
+        for root in roots.values():
+            fixture = root / "integration"
+            (fixture / "scale/src/main/kotlin").mkdir(parents=True)
+            (fixture / "settings.gradle.kts").write_text(
+                'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
+        paths = {e: self.classpath(e, "reflekt-core", "reflekt-runtime", count=500) for e in ("full", "reflekt")}
+        manifest = {module: fingerprint(self.root / f"{module}-2.5.0.jar")
+                    for module in ("reflekt-core", "reflekt-runtime")}
+        info = {key: {"classpathProtocol": 1, "published": manifest} for key in roots}
+        calls, pids, destinations = [], {}, set()
+
+        def compiled(project, engine, clean, heap):
+            pid = pids.setdefault(project, len(pids) + 100)
+            (project / "gradle.pid").write_text(str(pid))
+            args = (project / "gradle.properties").read_text()
+            log = re.search(r'codecache=warning:file=([^"]+)', args).group(1).replace("%p", str(pid))
+            Path(log).touch()
+            destinations.add(Path(log).parent)
+            calls.append((project.parent.parent.name, engine, clean))
+            return (paths[engine],), {"kotlinMs": 1, "wallMs": 2}
+
+        with patch("benchmark_scale.compile_model", side_effect=compiled), patch("builtins.print"):
+            reports = benchmark_pair.collect(roots, folders, "standard", info)
+        self.assertEqual(6, len(pids))
+        self.assertEqual(6, len(destinations))
+        self.assertTrue(all(not project.exists() for project in pids))
+        self.assertEqual(reports["before"]["buildPair"], reports["after"]["buildPair"])
+        expected = [(side, engine, clean) for i in range(3) for trial in range(-5, 11)
+                    for side, engine in trial_order(trial + i) for clean in (True, False)]
+        self.assertEqual(expected, calls)
+        for run in reports.values():
+            self.assertEqual([0, 1, 2], [series["id"] for series in run["series"]])
+            for entry in run["series"]:
+                self.assertEqual(5, entry["warmups"])
+                for row in entry["results"][500].values():
+                    for phase in ("clean", "incremental"):
+                        self.assertEqual([entry["daemon"]] * 11, [s["daemon"] for s in row[phase]])
+
+    def test_collector_rejects_reuse_or_ignored_daemon_selection(self):
+        roots = {side: self.root / side for side in ("before", "after")}
+        for root in roots.values():
+            (root / "integration").mkdir(parents=True)
+
+        def measured(projects, folders, profile, info, **kwargs):
+            for i, folder in enumerate(folders.values()):
+                folder.mkdir(parents=True)
+                if log:
+                    (folder / f"codecache-{i + 1}.txt").touch()
+            return {key: {} for key in roots}, {"before": 1, "after": 2}, {"sha256": "same"}
+
+        for log, reason in ((True, "reused"), (False, "selection")):
+            with self.subTest(log=log), patch("benchmark_pair.measure", side_effect=measured):
+                with self.assertRaisesRegex(ValueError, reason):
+                    benchmark_pair.collect(roots, roots, "standard", {})
 
     def test_incompatible_inputs_cannot_receive_a_budget_verdict(self):
         trial = [{"kotlinMs": 11}]

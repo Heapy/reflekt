@@ -6,12 +6,13 @@ import json
 from math import isfinite, sqrt
 from pathlib import Path
 import random
+import re
 from statistics import mean, median, variance
 
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
-from benchmark_pair import PROFILES as BUILD_PROFILES
+from benchmark_pair import DAEMON_PAIRS, PROFILES as BUILD_PROFILES
 from benchmark_runtime_pair import CLASSES, SELECTIONS, aggregate, methods_for, paired_settings, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
 
@@ -47,7 +48,8 @@ def validate_builds(data, work, profile):
     count, warmups, trials = BUILD_PROFILES[profile]
     verified = "classpathProtocol" in data
     if verified or work.get("origin") == "fixture" or "warmups" in data or "daemon" in data:
-        if type(data.get("daemon")) is not int or data["daemon"] <= 0 or data.get("warmups") != warmups:
+        if (type(data.get("daemon")) is not int or data["daemon"] <= 0
+                or type(data.get("warmups")) is not int or data["warmups"] != warmups):
             raise ValueError("Invalid daemon or warmup count for paired builds")
     scale = data["results"][str(count)]
     work["jars"] = {name: checked_dependencies(work, name, scale[name], data)
@@ -67,6 +69,8 @@ def validate_builds(data, work, profile):
             if len(samples) != trials:
                 raise ValueError("Incomplete build measurements")
             for sample in samples:
+                if "buildPair" in data and (type(sample.get("daemon")) is not int or sample["daemon"] != data["daemon"]):
+                    raise ValueError(f"Different Gradle daemon for {engine} {phase}")
                 times = [sample.get(k) for k in ("kotlinMs", "wallMs")]
                 if (any(type(x) not in (int, float) or not isfinite(x) or x <= 0 for x in times)
                         or times[0] > times[1]):
@@ -84,6 +88,35 @@ def validate_builds(data, work, profile):
                 # The unchanged Full control must also match between the two revisions.
                 work["controlApplications"] = apps
     return scale
+
+
+def read_builds(data, work, profile):
+    if "series" not in data and "buildPair" not in data:
+        return dict(scale=validate_builds(data, work, profile), daemon=data.get("daemon"))
+    pair, entries = data.get("buildPair"), data.get("series")
+    if (not isinstance(pair, str) or not re.fullmatch("[a-f0-9]{32}", pair)
+            or not isinstance(entries, list) or len(entries) != DAEMON_PAIRS
+            or data.get("profile") != profile or "classpathProtocol" not in data
+            or {"daemon", "warmups", "results"}.intersection(data)):
+        raise ValueError("Missing or inconsistent build series")
+    daemons, series = set(), []
+    expected = None
+    for i, entry in enumerate(entries):
+        if (not isinstance(entry, dict) or set(entry) != {"id", "daemon", "warmups", "results"}
+                or type(entry["id"]) is not int or entry["id"] != i):
+            raise ValueError("Incomplete or reordered build series")
+        scale = validate_builds({**data, **entry}, work, profile)
+        if entry["daemon"] in daemons:
+            raise ValueError("Gradle daemon reused between build series")
+        daemons.add(entry["daemon"])
+        # Within a series, validate_builds checks every application against the first of each phase.
+        identity = {engine: (row["size"], row["runtimeJars"], row["clean"][0]["application"],
+                             row["incremental"][0]["application"]) for engine, row in scale.items()}
+        if expected is not None and expected != identity:
+            raise ValueError("Build outputs or dependencies changed between daemon pairs")
+        expected = identity
+        series.append(scale)
+    return dict(buildPair=pair, daemons=daemons, series=series)
 
 
 def read_run(folder, revision, profile, builds_only=False, *, selection=None):
@@ -107,8 +140,7 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
             raise ValueError(f"Incomplete workload identity for {suite}")
         result["workloads"][suite] = work
         if suite == "scale":
-            result[suite] = validate_builds(data, work, profile)
-            result["daemon"] = data.get("daemon")
+            result.update(read_builds(data, work, profile))
             continue
         pair = data.get("runtimePair")
         protocol = data.get("startupProtocol", 1)
@@ -165,6 +197,12 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
     return result
 
 
+def paired_interval(deltas):
+    """Student's t interval over independent JVM pairs, one contrast per pair."""
+    radius = T95[len(deltas)] * sqrt(variance(deltas) / len(deltas))
+    return mean(deltas) - radius, mean(deltas) + radius
+
+
 def margin(a, b, factor, *, paired=False):
     """95% interval for how far the candidate exceeds its budget. The unit is a JVM fork."""
     if paired and len(a) != len(b):
@@ -172,16 +210,14 @@ def margin(a, b, factor, *, paired=False):
     if min(len(a), len(b)) < 2:
         return None
     if paired:
-        deltas = [y - factor * x for x, y in zip(a, b)]
-        radius = T95[len(deltas)] * sqrt(variance(deltas) / len(deltas))
-        return mean(deltas) - radius, mean(deltas) + radius
+        return paired_interval([y - factor * x for x, y in zip(a, b)])
     estimate = mean(b) - factor * mean(a)
     # The smaller of the two degrees of freedom is conservative for independent unequal variances.
     radius = T95[min(len(a), len(b))] * sqrt(variance(b) / len(b) + factor**2 * variance(a) / len(a))
     return estimate - radius, estimate + radius
 
 
-def median_margin(a, b, factor, statistic=median, *, paired=False):
+def bootstrap_interval(a, b, contrast, paired):
     """Resample all conditions in an interleaved round with the same draw."""
     if paired and len(a) != len(b):
         raise ValueError("Incomplete paired measurements")
@@ -191,14 +227,24 @@ def median_margin(a, b, factor, statistic=median, *, paired=False):
     if paired:
         rounds = list(zip(a, b))
         draws = (zip(*rng.choices(rounds, k=len(rounds))) for _ in range(10000))
+    else:
+        # Preserve the draw order of historical sequential runs.
+        reverse = ((rng.choices(b, k=len(b)), rng.choices(a, k=len(a))) for _ in range(10000))
+        draws = ((x, y) for y, x in reverse)
+    samples = sorted(contrast(x, y) for x, y in draws)
+    return samples[249], samples[9750]
+
+
+def median_margin(a, b, factor, statistic=median, *, paired=False):
+    if paired:
         # Cross-multiply so an exact 30% reduction in integer milliseconds stays on the boundary.
         ratio = Fraction(str(factor))
-        samples = sorted((statistic(y) * ratio.denominator - statistic(x) * ratio.numerator) / ratio.denominator
-                         for x, y in draws)
-    else:
-        samples = sorted(statistic(rng.choices(b, k=len(b))) - factor * statistic(rng.choices(a, k=len(a)))
-                         for _ in range(10000))
-    return samples[249], samples[9750]
+
+        def contrast(x, y):
+            return (statistic(y) * ratio.denominator - statistic(x) * ratio.numerator) / ratio.denominator
+
+        return bootstrap_interval(a, b, contrast, True)
+    return bootstrap_interval(a, b, lambda x, y: statistic(y) - factor * statistic(x), False)
 
 
 def status(interval):
@@ -246,26 +292,29 @@ def adjusted_margin(a, b, x, y, *, cold, paired):
     return estimate - radius, estimate + radius
 
 
+def assess_control(row, metric, before, after, movement, adjusted):
+    raw = row.setdefault("rawVerdict", row["verdict"])
+    drift = movement is not None and (movement[0] > 0 or movement[1] < 0)
+    row.setdefault("controls", []).append(dict(metric=metric, before=before, after=after, interval=movement,
+                                              drift=drift, adjustedInterval=adjusted,
+                                              adjustedVerdict="preview" if raw == "preview" else status(adjusted)))
+    if raw == "preview":
+        return
+    if drift and status(adjusted) != raw:
+        row["verdict"] = "incomparable"
+        row["reason"] = f"Control drift changes the conclusion: {metric}"
+    elif row["verdict"] == "met" and status(adjusted) != "met":
+        row["verdict"] = "uncertain"
+        row["reason"] = f"Pass depends on control noise: {metric}"
+
+
 def assess_controls(row, a, b, controls, *, paired, cold=False):
     statistic, interval = (median, median_margin) if cold else (mean, margin)
-    row["rawVerdict"] = row["verdict"]
     row["paired"] = paired
-    row["controls"] = []
     for metric, x, y in controls:
         movement = interval(x, y, 1, paired=paired)
         adjusted = adjusted_margin(a, b, x, y, cold=cold, paired=paired)
-        drift = movement is not None and (movement[0] > 0 or movement[1] < 0)
-        row["controls"].append(dict(metric=metric, before=statistic(x), after=statistic(y), interval=movement,
-                                    drift=drift, adjustedInterval=adjusted,
-                                    adjustedVerdict="preview" if row["rawVerdict"] == "preview" else status(adjusted)))
-        if row["rawVerdict"] == "preview":
-            continue
-        if drift and status(adjusted) != row["rawVerdict"]:
-            row["verdict"] = "incomparable"
-            row["reason"] = f"Control drift changes the conclusion: {metric}"
-        elif row["verdict"] == "met" and status(adjusted) != "met":
-            row["verdict"] = "uncertain"
-            row["reason"] = f"Pass depends on control noise: {metric}"
+        assess_control(row, metric, statistic(x), statistic(y), movement, adjusted)
 
 
 def build_pairs(scale, phase):
@@ -276,12 +325,65 @@ def overhead(pairs):
     return median(x for x, _ in pairs) - median(y for _, y in pairs)
 
 
-def build_comparison(a, b, *, paired=False):
-    controls = [median(full for _, full in samples) for samples in (a, b)]
-    if min(controls) <= 0 or max(controls) > 1.25 * min(controls):
-        return dict(verdict="incomparable", interval=None)
+def invalid_control(x, y):
+    return min(x, y) <= 0 or max(x, y) > 1.25 * min(x, y)
+
+
+def adjusted_overhead(base, candidate, old_control, new_control):
+    return (10 * candidate * old_control - 7 * base * new_control) / (10 * new_control)
+
+
+def build_comparison(a, b, *, paired=False, profile="standard"):
+    """Historical intervals are conditional on a single pair of warmed JVMs."""
+    x, y = [[full for _, full in samples] for samples in (a, b)]
+    if invalid_control(median(x), median(y)):
+        original = "incomparable" if profile == "standard" else "preview"
+        return dict(verdict=original, interval=None, legacyVerdict=original, reason="Clean Full control ratio exceeds 1.25")
     interval = median_margin(a, b, 0.7, overhead, paired=paired)
-    return dict(verdict=status(interval), interval=interval)
+    original = status(interval) if profile == "standard" else "preview"
+    result = dict(verdict=original, interval=interval, legacyVerdict=original, paired=paired)
+
+    # Resample both Full controls jointly with their Reflekt observations.
+    def adjusted_contrast(old, new):
+        return adjusted_overhead(overhead(old), overhead(new), median(y for _, y in old), median(y for _, y in new))
+
+    adjusted = bootstrap_interval(a, b, adjusted_contrast, paired)
+    assess_control(result, "Full clean control", median(x), median(y), median_margin(x, y, 1, paired=paired), adjusted)
+    return result
+
+
+def daemon_comparison(old, new, x, y, profile):
+    pairs = list(zip(old, new, x, y))
+    if not all(len(values) == DAEMON_PAIRS for values in (old, new, x, y)):
+        raise ValueError("Incomplete independent daemon pairs")
+    if any(invalid_control(a, b) for a, b in zip(x, y)):
+        return dict(verdict="incomparable" if profile == "standard" else "preview", interval=None,
+                    daemonPairs=len(pairs), reason="Clean Full control ratio exceeds 1.25 in a daemon pair")
+    raw = [(10 * b - 7 * a) / 10 for a, b, _, _ in pairs]
+    corrected = [adjusted_overhead(*pair) for pair in pairs]
+    interval = paired_interval(raw)
+    result = dict(verdict=status(interval) if profile == "standard" else "preview", interval=interval, paired=True,
+                  daemonPairs=len(pairs), margins=raw, adjustedMargins=corrected)
+    assess_control(result, "Full clean control", mean(x), mean(y), margin(x, y, 1, paired=True),
+                   paired_interval(corrected))
+    return result
+
+
+def build_series(before, after):
+    if ("series" in before) != ("series" in after):
+        raise ValueError("Cannot mix historical and replicated builds")
+    if "series" in before:
+        if before["buildPair"] != after["buildPair"]:
+            raise ValueError("Different paired build runs")
+        if before["daemons"] & after["daemons"]:
+            raise ValueError("A daemon cannot be shared between revisions")
+        return before["series"], after["series"]
+    paired = before.get("daemon") is not None
+    if paired != (after.get("daemon") is not None):
+        raise ValueError("Cannot mix paired and independent builds")
+    if paired and before["daemon"] == after["daemon"]:
+        raise ValueError("A daemon cannot be shared between revisions")
+    return [before["scale"]], [after["scale"]]
 
 
 def runtime(size):
@@ -310,40 +412,39 @@ def report(before, after, profile, builds_only=False, *, trials=None, selection=
     require_same({"before": before.get("workloads"), "after": after.get("workloads")})
     if selection:
         return runtime_rows(before, after, profile, selection=selection)
-    # Only the interleaved harness records a dedicated Gradle daemon per revision.
-    paired = before.get("daemon") is not None
-    if paired != (after.get("daemon") is not None):
-        raise ValueError("Cannot mix paired and independent builds")
-    if paired and before["daemon"] == after["daemon"]:
-        raise ValueError("A daemon cannot be shared between revisions")
+    series = build_series(before, after)
     rows = []
 
     def add(label, unit, a, b, budget, interval=None):
         rows.append(dict(metric=label, unit=unit, before=a, after=b, budget=budget, interval=interval,
                          verdict=status(interval) if profile == "standard" else "preview"))
 
-    sizes = [item["scale"]["reflekt"]["size"] for item in (before, after)]
+    sizes = [side[0]["reflekt"]["size"] for side in series]
     a, b = map(runtime, sizes)
     add("Minimal runtime", "KiB", a / 1024, b / 1024, "≤ 200 KiB", [(b / 1024) - 200] * 2)
     if all("jarBytes" in item for item in sizes):
         add("Application JAR", "KiB", *(item["jarBytes"] / 1024 for item in sizes), "monitor")
     a, b = [item["indexCompressedBytes"] for item in sizes]
     add("Compressed full index", "KiB", a / 1024, b / 1024, "−50%", [(b - a * 0.5) / 1024] * 2)
-    a, b = [build_pairs(item["scale"], "clean") for item in (before, after)]
-    if profile == "standard" and overhead(a) <= 0:
+    clean = [[build_pairs(run, "clean") for run in side] for side in series]
+    a, b = [[overhead(samples) for samples in side] for side in clean]
+    x, y = [[median(full for _, full in samples) for samples in side] for side in clean]
+    if profile == "standard" and min(a) <= 0:
         raise ValueError("Baseline overhead must be positive to compare reductions")
-    add("Full clean control", "ms", median(y for _, y in a), median(y for _, y in b), "monitor")
-    comparison = build_comparison(a, b, paired=paired)
-    add("Clean Kotlin overhead", "ms", overhead(a), overhead(b), "−30%", comparison["interval"])
-    if profile == "standard":
-        rows[-1]["verdict"] = comparison["verdict"]
-    a, b = [[x for x, _ in build_pairs(item["scale"], "incremental")] for item in (before, after)]
-    add("One-file Kotlin edit", "ms", median(a), median(b), "monitor")
-    for phase, label in (("clean", "Clean build"), ("incremental", "One-file build")):
-        samples = [side["scale"]["reflekt"][phase] for side in (before, after)]
-        if all("wallMs" in trial for trials_for_run in samples for trial in trials_for_run):
-            values = [median(trial["wallMs"] for trial in run) for run in samples]
-            add(f"{label} wall time", "ms", *values, "monitor")
+    add("Full clean control", "ms", mean(x), mean(y), "monitor")
+    if "series" in before:
+        comparison = daemon_comparison(a, b, x, y, profile)
+    else:
+        comparison = build_comparison(clean[0][0], clean[1][0], paired=before.get("daemon") is not None, profile=profile)
+    rows.append(dict(metric="Clean Kotlin overhead", unit="ms", before=mean(a), after=mean(b),
+                     budget="−30%", **comparison))
+    for phase, metric, label in (("incremental", "kotlinMs", "One-file Kotlin edit"),
+                                 ("clean", "wallMs", "Clean build wall time"),
+                                 ("incremental", "wallMs", "One-file build wall time")):
+        samples = [[run["reflekt"][phase] for run in side] for side in series]
+        if all(metric in trial for side in samples for run in side for trial in run):
+            values = [mean(median(trial[metric] for trial in run) for run in side) for side in samples]
+            add(label, "ms", *values, "monitor")
     if not builds_only:
         rows.extend(runtime_rows(before, after, profile, trials=trials))
     return rows
@@ -405,6 +506,10 @@ def decision(rows, before, after, profile, scope):
     counts = Counter(row["verdict"] for row in checks)
     blockers = [{key: row[key] for key in ("metric", "unit", "source", "verdict", "reason") if key in row}
                 for row in checks if row["verdict"] != "met"]
+    for row in checks:
+        if "legacyVerdict" in row and row["verdict"] == "met":
+            blockers.append(dict(metric=row["metric"], unit=row["unit"], verdict="ineligible",
+                                 reason="Historical builds lack independent daemon pairs"))
     return dict(before=before, after=after, profile=profile, scope=scope, checked=len(checks),
                 met=profile == "standard" and not blockers, counts=counts, blockers=blockers)
 
@@ -423,9 +528,10 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]
     for row in outcome["blockers"]:
-        if row["verdict"] in ("missed", "incomparable"):
+        if row["verdict"] in ("missed", "incomparable", "ineligible"):
             source = f" ({row['source']})" if "source" in row else ""
-            lines.append(f"- **{row['verdict']}** {row['metric']}{source} · {row['unit']}")
+            reason = " · " + row["reason"] if "reason" in row else ""
+            lines.append(f"- **{row['verdict']}** {row['metric']}{source} · {row['unit']}{reason}")
     lines.append("")
     if verified_classpath:
         lines += ["Resolved Reflekt JARs match their published SHA-256 digests. Both revisions use the same "
@@ -440,10 +546,20 @@ def summary(rows, outcome, *, verified_classpath=False):
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
               "", "Warm intervals use JVM fork means. Interleaved measurements use paired fork differences."]
     if not focused:
-        lines += ["Fresh starts and four-condition builds resample complete rounds. Historical sequential runs "
-                  "use independent draws per revision. Clean overhead subtracts the matching Full build median. "
+        lines += ["Fresh starts resample complete rounds. Historical sequential runs use independent draws "
+                  "per revision. Clean overhead subtracts the matching Full build median. "
                   "A ratio above 1.25 between the larger and smaller clean control medians invalidates that comparison. "
                   "Sizes are exact."]
+        for row in rows:
+            if "daemonPairs" in row:
+                lines += ["", f"Build times average within-daemon medians from {row['daemonPairs']} independent daemon pairs. "
+                          "The clean excess interval uses Student’s t on the paired overhead contrasts, one per pair. "
+                          "The adjusted contrast scales candidate overhead by its pair’s Full before/after ratio. "
+                          "With few pairs this assumes roughly normal contrasts and has limited power."]
+            if "legacyVerdict" in row:
+                lines += ["", f"Historical build interval and original verdict **{row['legacyVerdict']}** apply "
+                          "only to these JVMs. Resampling rounds cannot establish variation across independent "
+                          "daemon pairs. Historical builds cannot certify the clean overhead budget."]
     lines += ["", "| Metric | Unit | Before | After | Budget | Excess | Result |",
               "|---|---|---:|---:|---:|---:|---|"]
     for row in rows:
@@ -453,8 +569,9 @@ def summary(rows, outcome, *, verified_classpath=False):
                      f"{row['before']:{precision}} | {row['after']:{precision}} | "
                      f"{row['budget']} | {bounds(row['interval'])} | {row['verdict']} |")
     if any("controls" in row for row in rows):
-        protocol = ("Interleaved forks. Source checks include generated fixtures."
-                    if any(row.get("paired") for row in rows) else
+        protocol = ("Only build controls are shown." if outcome["scope"] == "builds" else
+                    "Interleaved forks. Source checks include generated fixtures."
+                    if any(row.get("paired") and row["budget"] == "≤ +5%" for row in rows) else
                     "Historical independent forks and cold starts. Only checked-in workload sources can be verified.")
         lines += ["", "## Timing controls", "", protocol,
                   "Controls compare unchanged Full or Lite code and direct dispatch where measured. Drift means the 95% shift "
