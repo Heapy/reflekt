@@ -10,7 +10,7 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty1
 
 /** A public unbound handle can remember its own declaration in the immutable installed registry. */
-internal sealed class SharedFunction(
+internal abstract class SharedFunction protected constructor(
     arity: Int, override val declaringClass: Class<*>, name: String, signature: String,
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0), DeclaredReference {
     @Transient @Volatile
@@ -20,26 +20,6 @@ internal sealed class SharedFunction(
     fun link(target: GeneratedFunction) {
         if (target.reference === this) canonical = target
     }
-}
-
-// One implementation per arity. The generated lambda has the same typed arguments as a Kotlin
-// reference, so direct invocation does not have to allocate an array for the argument binder.
-private class FunctionZero(
-    declaringClass: Class<*>, name: String, signature: String, private val body: () -> Any?,
-) : SharedFunction(0, declaringClass, name, signature), () -> Any? {
-    override fun invoke() = body()
-}
-
-private class FunctionOne(
-    declaringClass: Class<*>, name: String, signature: String, private val body: (Any?) -> Any?,
-) : SharedFunction(1, declaringClass, name, signature), (Any?) -> Any? {
-    override fun invoke(first: Any?) = body(first)
-}
-
-private class FunctionTwo(
-    declaringClass: Class<*>, name: String, signature: String, private val body: (Any?, Any?) -> Any?,
-) : SharedFunction(2, declaringClass, name, signature), (Any?, Any?) -> Any? {
-    override fun invoke(first: Any?, second: Any?) = body(first, second)
 }
 
 private class ReadOnlyProperty(
