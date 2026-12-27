@@ -17,7 +17,11 @@ private fun Signature.inScope(): Boolean {
 
 internal fun ApiSurface.validate(operation: ReflectionOperation): List<String> = buildList {
     val source = operation.signature
-    if (source !in signatures && inherited(source).none { it in signatures }) add("Missing operation $source")
+    val declaration = source.takeIf { it in signatures } ?: inherited(source).firstOrNull { it in signatures }
+    if (declaration == null) {
+        add("Missing operation $source")
+        return@buildList
+    }
     val rule = operation.rule as? Rule.Helper ?: return@buildList
     val bridge = signatures.singleOrNull { it.container in bridgePackages && it.name == rule.function }
     val generics = when (rule.arguments) {
@@ -34,6 +38,10 @@ internal fun ApiSurface.validate(operation: ReflectionOperation): List<String> =
         bridge.parameters != listOf(source.receiver) + source.parameters ||
         bridge.typeParameters != generics || bridge.suspending != source.suspending || bridge.result != result) {
         add("Incompatible helper ${rule.function} for $source -> $bridge")
+    } else {
+        val expected = types(declaration).contract(rule.arguments)
+        val actual = types(bridge).contract()
+        if (expected != actual) add("Incompatible helper ${rule.function} for $source expected $expected, found $actual")
     }
 }
 

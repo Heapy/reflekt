@@ -14,9 +14,12 @@ private val packages = namespaces.flatMap { listOf(it, "$it.full", "$it.jvm") } 
 
 /** Reconstruct the signatures seen by IR from the requested JARs, without loading their classes. */
 internal class ApiSurface {
-    val signatures = mutableSetOf<Signature>()
-    val supertypes = mutableMapOf<String, List<String>>()
+    private val declarations = mutableMapOf<Signature, CallableTypes>()
+    val signatures: Set<Signature> get() = declarations.keys
+    private val supertypes = mutableMapOf<String, List<String>>()
     val genericArity = mutableMapOf<String, Int>()
+
+    fun types(key: Signature) = declarations.getValue(key)
 
     fun read(archive: File) {
         ZipFile(archive).use { zip ->
@@ -30,9 +33,7 @@ internal class ApiSurface {
                         val type = header.kmClass
                         if (type.visibility != Visibility.PUBLIC) continue
                         val owner = type.name.replace('/', '.')
-                        supertypes[owner] = type.supertypes.map { it.classifierName() }
-                        genericArity[owner] = type.typeParameters.size
-                        members(type, owner, owner)
+                        members(type, owner)
                     }
                     is KotlinClassMetadata.FileFacade -> members(header.kmPackage, pkg)
                     is KotlinClassMetadata.MultiFileClassPart -> members(header.kmPackage, pkg)
@@ -42,21 +43,42 @@ internal class ApiSurface {
         }
     }
 
-    private fun members(container: KmDeclarationContainer, owner: String, dispatch: String = "") {
+    private fun add(signature: Signature, types: CallableTypes) {
+        val existing = declarations.putIfAbsent(signature, types)
+        check(existing == null || existing.contract() == types.contract()) {
+            "Different Kotlin declarations share the same IR key $signature. ${existing?.contract()} versus ${types.contract()}"
+        }
+    }
+
+    @OptIn(ExperimentalContextParameters::class)
+    fun members(container: KmDeclarationContainer, owner: String) {
+        val type = container as? KmClass
+        if (type != null) {
+            supertypes[owner] = type.supertypes.map { it.classifierName() }
+            genericArity[owner] = type.typeParameters.size
+        }
+        val dispatch = if (type == null) "" else owner
         for (fn in container.functions) {
             if (fn.visibility != Visibility.PUBLIC || fn.kind == MemberKind.SYNTHESIZED) continue
-            signatures += Signature(owner, fn.receiverParameterType?.classifierName() ?: dispatch, fn.name,
-                Form.FUNCTION, fn.returnType.classifierName(), fn.typeParameters.size, fn.valueParameters.map {
-                    it.type.classifierName() + if (it.varargElementType == null) "" else "..."
-                }, fn.isSuspend)
+            val context = fn.contextParameters.map { it.type }
+            val values = fn.valueParameters.map {
+                it.type.classifierName() + if (it.varargElementType == null) "" else "..."
+            }
+            val signature = Signature(owner, fn.receiverParameterType?.classifierName() ?: dispatch, fn.name,
+                Form.FUNCTION, fn.returnType.classifierName(), fn.typeParameters.size, context.keys() + values, fn.isSuspend)
+            val inputs = context + fn.valueParameters.map { it.type }
+            add(signature, CallableTypes(type, fn.typeParameters, fn.receiverParameterType, inputs, fn.returnType))
         }
         for (prop in container.properties) {
             if (prop.visibility != Visibility.PUBLIC) continue
+            val context = prop.contextParameters.map { it.type }
             val getter = Signature(owner, prop.receiverParameterType?.classifierName() ?: dispatch,
-                prop.name, Form.GET, prop.returnType.classifierName(), prop.typeParameters.size)
-            signatures += getter
+                prop.name, Form.GET, prop.returnType.classifierName(), prop.typeParameters.size, context.keys())
+            add(getter, CallableTypes(type, prop.typeParameters, prop.receiverParameterType, context, prop.returnType))
             if (prop.setter?.visibility == Visibility.PUBLIC) {
-                signatures += getter.copy(form = Form.SET, result = UNIT, parameters = listOf(getter.result))
+                val setter = getter.copy(form = Form.SET, result = UNIT, parameters = getter.parameters + getter.result)
+                val unit = KmType().apply { classifier = KmClassifier.Class("kotlin/Unit") }
+                add(setter, CallableTypes(type, prop.typeParameters, prop.receiverParameterType, context + prop.returnType, unit))
             }
         }
     }
@@ -72,7 +94,9 @@ internal class ApiSurface {
     }
 }
 
-private fun KmType.classifierName() = when (val id = classifier) {
+private fun List<KmType>.keys() = map { "Context:${it.classifierName()}" }
+
+internal fun KmType.classifierName() = when (val id = classifier) {
     is KmClassifier.Class -> id.name.replace('/', '.')
     is KmClassifier.TypeAlias -> id.name.replace('/', '.')
     is KmClassifier.TypeParameter -> "*"
