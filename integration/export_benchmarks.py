@@ -1,23 +1,17 @@
 """Refresh the public performance page from verified standard GitHub Actions runs."""
 import argparse
 import json
-from math import sqrt
-from statistics import mean, stdev
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 
-from benchmark import API, HANDLES, JAVA, PROFILES, ROOT
+from benchmark import API, HANDLES, JAVA, PROFILES, ROOT, fork_ci, fork_order, workload_for
+from benchmark_forks import CLASSES, OPERATIONS, merge_forks
 
 REPO = "Heapy/reflekt"
 TARGET = ROOT / "docs" / "measurements.js"
 ALL = set(API)
-OPERATIONS = {
-    "api": {"invoke", "invokeDefault", "findAndInvoke", "read", "metadata", "construct", "findAndConstruct"},
-    "dispatch": {"direct", "invoke", "invokeDefault", "findAndInvoke", "read"},
-    "handles": {"adapter", "direct", "indexedLite", "javaReflection", "kotlinReflection", "reflectLite", "typed"},
-}
 
 
 def download(run_id, suite, destination):
@@ -62,9 +56,12 @@ def snapshot(folder, suite, metadata):
     if (set(raw["warm"]) != expected or set(raw["cold"]) != fresh
             or any(len(raw["cold"][key]) != 21 for key in fresh)):
         raise ValueError("Incomplete warm or cold results")
+    interleaved = "forkOrder" in raw or (folder / "forks").is_dir()
+    if interleaved and (raw["suite"] != suite or raw.get("forkOrder") != fork_order(suite, "standard")):
+        raise ValueError("Unexpected JMH launch order")
     for engine, measurements in raw["warm"].items():
         benchmarks = json.loads((folder / f"jmh-{engine}.json").read_text())
-        workload = "handles" if engine == "handles" else "dispatch" if suite == "dispatch" else "api"
+        workload = workload_for(engine, suite)
         keys = [b["benchmark"].split(".")[-1] for b in benchmarks]
         if set(keys) != OPERATIONS[workload] or len(keys) != len(set(keys)) or set(measurements) != set(keys):
             raise ValueError(f"Unexpected operations for {suite} on {engine}")
@@ -72,6 +69,11 @@ def snapshot(folder, suite, metadata):
             metric = benchmark["primaryMetric"]
             samples = metric["rawData"]
             key = benchmark["benchmark"].split(".")[-1]
+            if interleaved:
+                method = f"{CLASSES[workload]}.{key}"
+                original = merge_forks(folder, engine, key, method, PROFILES["standard"])
+                if original != benchmark or measurements[key].get("forkCI95") != fork_ci(samples):
+                    raise ValueError(f"Combined data differs from raw forks for {method}")
             if (metric["scoreUnit"] != "ns/op" or len(samples) != 3 or any(len(fork) != 6 for fork in samples)
                     or metric["score"] != measurements[key]["ns"] or benchmark["threads"] != 1
                     or metric["scoreError"] != measurements[key]["error"]
@@ -81,8 +83,7 @@ def snapshot(folder, suite, metadata):
                     or benchmark["jvmArgs"] != JAVA[1:] or benchmark["jmhVersion"] != "1.37"):
                 raise ValueError(f"Unexpected JMH settings or score for {key}")
             # A fork is the independent unit. The six iterations share one JVM and JIT profile.
-            fork_means = [mean(fork) for fork in samples]
-            measurements[key]["forkCI95"] = 4.302652729911275 * stdev(fork_means) / sqrt(3)
+            measurements[key]["forkCI95"] = fork_ci(samples)
             measurements[key]["samples"] = samples
     return {**info, "warm": raw["warm"], "cold": raw["cold"], "artifacts": raw["artifacts"]}
 

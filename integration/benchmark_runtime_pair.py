@@ -2,7 +2,6 @@
 import argparse
 from contextlib import ExitStack
 import json
-from math import isfinite
 from pathlib import Path
 import platform
 import random
@@ -13,14 +12,14 @@ from uuid import uuid4
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
-from export_benchmarks import OPERATIONS as BUDGETS
+from benchmark_forks import CLASSES as BASE_CLASSES, OPERATIONS as BUDGETS, merge_forks, validate_entry
 from benchmark_matrix import ENGINES, RECEIVERS, arities
 from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls, verify_misses
 
 # Paired starts are independent of JMH warm-up. Use equal numbers of both launch orders.
 STARTUP_PROTOCOL = 2
 SIDES = ("before", "after")
-CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls",
+CLASSES = {**BASE_CLASSES,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 FOCUS = ("findAndInvoke", "invokeDefault", "read")
 MATRICES = {"generic": "calls", "cache": "receivers", "misses": None}
@@ -93,46 +92,9 @@ def prepare(projects, folders, suite, info):
     return work, paths, artifacts
 
 
-def validate_entry(entry, benchmark, settings, *, threads=1, count=None):
-    forks, warmups, iterations, duration, _ = settings
-    duration = duration.replace("ms", " ms") if duration.endswith("ms") else duration.replace("s", " s")
-    expected = dict(benchmark=benchmark, jmhVersion="1.37", mode="avgt", forks=forks, threads=threads, jvmArgs=JAVA[1:],
-                    warmupIterations=warmups, measurementIterations=iterations, warmupBatchSize=1, measurementBatchSize=1,
-                    warmupTime=duration, measurementTime=duration)
-    if count is not None:
-        expected["params"] = {"count": str(count)}
-    if any(entry.get(k) != v for k, v in expected.items()):
-        raise ValueError(f"Unexpected JMH settings in {benchmark}")
-    for metric, unit in ((entry["primaryMetric"], "ns/op"), (entry["secondaryMetrics"]["gc.alloc.rate.norm"], "B/op")):
-        data = metric["rawData"]
-        if (metric["scoreUnit"] != unit or len(data) != forks or any(len(fork) != iterations for fork in data)
-                or any(not isfinite(value) or value < 0 for fork in data for value in fork)):
-            raise ValueError(f"Unexpected {unit} samples in {benchmark}")
-
-
 def aggregate(folder, engine, suite, name, profile):
-    """Keep the original JMH files intact. Combine only raw samples and their arithmetic means."""
-    settings = PROFILES[profile]
     benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
-    entries = []
-    for i in range(settings[0]):
-        entry, = json.loads((folder / "forks" / str(i) / f"{engine}-{name}.json").read_text())
-        validate_entry(entry, benchmark, (1, *settings[1:]), **CASES.get(name, {}))
-        entries.append(entry)
-    headers = [{k: v for k, v in entry.items() if k not in ("primaryMetric", "secondaryMetrics")} for entry in entries]
-    if any(header != headers[0] for header in headers):
-        raise ValueError(f"Different fork settings in {benchmark}")
-
-    def combine(metrics):
-        samples = [metric["rawData"][0] for metric in metrics]
-        # JMH did not compute a joint error estimate across these separate single-fork launches.
-        return dict(rawData=samples, scoreUnit=metrics[0]["scoreUnit"], score=mean(map(mean, samples)), scoreError=None)
-
-    result = dict(headers[0], forks=settings[0])
-    result["primaryMetric"] = combine([entry["primaryMetric"] for entry in entries])
-    key = "gc.alloc.rate.norm"
-    result["secondaryMetrics"] = {key: combine([entry["secondaryMetrics"][key] for entry in entries])}
-    return result
+    return merge_forks(folder, engine, name, benchmark, PROFILES[profile], **CASES.get(name, {}))
 
 
 def write(target, data):

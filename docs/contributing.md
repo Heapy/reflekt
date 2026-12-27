@@ -45,7 +45,7 @@ Run `Extended JVM measurements` with `matrix` for calls, receivers and discovery
 
 ## Updating the JVM comparison
 
-Run the `JVM performance` workflow with the `standard` profile and `comparison` suite. This measures all workloads sequentially on one host. The exporter checks the commit, JVM, CPU, fork count, iteration count and units before replacing the snapshot.
+Run the `JVM performance` workflow with the `standard` profile and `comparison` suite. Run one suite at a time on the same host. Each warm round shuffles methods, then runs every engine for a method in adjacent single-fork launches. The exporter verifies the order and reconstructs scores and intervals from individual JMH files before replacing the snapshot. It also checks the commit, JVM, CPU, iteration settings and units.
 
 ```sh
 python3 integration/export_benchmarks.py --run "$RUN_ID"

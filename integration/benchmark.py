@@ -1,6 +1,7 @@
 """Measure Kotlin API usage and pre-resolved constructor handles in forked JVMs."""
 import argparse
 import json
+from math import sqrt
 import os
 import platform
 import random
@@ -10,13 +11,13 @@ import subprocess
 import time
 from zipfile import ZipFile
 
+from benchmark_forks import CLASSES, JAVA, OPERATIONS, merge_forks, validate_entry
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 
 REPORT = ROOT / "build/benchmark/results"
 API = ["full", "lite", "reflekt", "reflektLite", "reflektFull"]
 HANDLES = ["direct", "java", "kotlin", "lite", "indexedLite", "typed", "adapter"]
-JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
 LEGACY_SERVICE = "META-INF/services/io.heapy.reflekt.ReflektIndex"
 SERVICE = "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
 PROFILES = {
@@ -211,16 +212,58 @@ def run_jmh(classpath, benchmark, target, settings, *, threads=1, count=None):
     return json.loads(target.read_text())
 
 
-def jmh(engine, classpath, profile, dispatch=False):
-    benchmark = "perf.DispatchCalls" if dispatch else "perf.Construct" if engine == "handles" else "perf.ApiCalls"
-    results = run_jmh(classpath, benchmark, REPORT / f"jmh-{engine}.json", PROFILES[profile])
-    if len(results) != (5 if dispatch else 7):
-        raise RuntimeError(f"Incomplete JMH results for {engine}")
-    return {entry["benchmark"].split(".")[-1]: {
-        "ns": entry["primaryMetric"]["score"],
-        "error": entry["primaryMetric"]["scoreError"] if profile != "smoke" else None,
-        "bytes": entry["secondaryMetrics"]["gc.alloc.rate.norm"]["score"],
-    } for entry in results}
+def fork_order(suite, profile):
+    """Shuffle whole methods each round. Keep all engines for the same method adjacent."""
+    workloads = ("api", "handles") if suite == "all" else (suite,)
+    groups = [(kind, name) for kind in workloads for name in sorted(OPERATIONS[kind])]
+    rng = random.Random(42)
+    plan = []
+    for _ in range(PROFILES[profile][0]):
+        rng.shuffle(groups)
+        current = []
+        for kind, name in groups:
+            choices = ["handles"] if kind == "handles" else rng.sample(API, len(API))
+            current.extend([engine, f"{CLASSES[kind]}.{name}"] for engine in choices)
+        plan.append(current)
+    return plan
+
+
+def workload_for(engine, suite):
+    return "handles" if engine == "handles" else "dispatch" if suite == "dispatch" else "api"
+
+
+def fork_ci(samples):
+    # Independent observations are JVMs, not iterations sharing one JIT profile.
+    n = len(samples)
+    if n == 1:
+        return None
+    critical = {2: 12.706204736432095, 3: 4.302652729911275}
+    return critical[n] * statistics.stdev(map(statistics.mean, samples)) / sqrt(n)
+
+
+def interleaved(classpaths, suite, profile):
+    plan = fork_order(suite, profile)
+    settings = (1, *PROFILES[profile][1:])
+    for i, current in enumerate(plan):
+        destination = REPORT / "forks" / str(i)
+        destination.mkdir(parents=True, exist_ok=True)
+        for engine, method in current:
+            name = method.split(".")[-1]
+            target = destination / f"{engine}-{name}.json"
+            entry, = run_jmh(classpaths[engine], method, target, settings)
+            validate_entry(entry, method, settings)
+    results = {}
+    for engine in classpaths:
+        kind = workload_for(engine, suite)
+        combined = {name: merge_forks(REPORT, engine, name, f"{CLASSES[kind]}.{name}", PROFILES[profile])
+                    for name in sorted(OPERATIONS[kind])}
+        (REPORT / f"jmh-{engine}.json").write_text(json.dumps(list(combined.values()), allow_nan=False))
+        results[engine] = {
+            name: dict(ns=data["primaryMetric"]["score"], error=None,
+                       forkCI95=fork_ci(data["primaryMetric"]["rawData"]),
+                       bytes=data["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+            for name, data in combined.items()}
+    return plan, results
 
 
 def summary(report):
@@ -232,10 +275,10 @@ def summary(report):
     if report["profile"] == "smoke":
         lines += ["Smoke check only. Do not compare timings.", ""]
     for engine, results in report["warm"].items():
-        lines += [f"### {engine}", "", "| Operation | ns/op | 99.9% error | B/op |",
+        lines += [f"### {engine}", "", "| Operation | ns/op | 95% fork CI | B/op |",
                   "| --- | ---: | ---: | ---: |"]
         for name, result in results.items():
-            error = f"±{result['error']:.2f}" if result['error'] is not None else "n/a"
+            error = f"±{result['forkCI95']:.2f}" if result['forkCI95'] is not None else "n/a"
             lines.append(f"| {name} | {result['ns']:.2f} | {error} | {result['bytes']:.1f} |")
         lines.append("")
     lines += ["### Fresh JVM medians", "", "| Case | First use, ms | Process, ms |",
@@ -282,11 +325,10 @@ def measure(project, args):
     verify_inputs(report)
     report["cold"] = cold(cases, PROFILES[args.profile][-1])
     (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
-    for engine, classpath in classpaths.items():
-        report["warm"][engine] = jmh(engine, classpath, args.profile, dispatch)
-        verify_inputs(report)
-        summary(report)
-        (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
+    report["forkOrder"], report["warm"] = interleaved(classpaths, args.suite, args.profile)
+    verify_inputs(report)
+    summary(report)
+    (REPORT / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
