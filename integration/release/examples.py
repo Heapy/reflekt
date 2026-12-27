@@ -1,10 +1,55 @@
 """Assemble consumers directly from the shipped guide, README and architecture snippets."""
 from pathlib import Path
 import re
+import subprocess
 from textwrap import indent
+
+from decision_trace import TOTAL
 
 from . import GROUP, KOTLIN, LITE, VERSION, gradle, require
 from .site import examples
+
+
+BYTECODE_SAMPLES = ("minimal", "unoptimized", "disabled")
+SELECTED = """package perf
+import io.heapy.reflekt.index.lookup
+
+class Sample
+class Excluded
+
+fun main() {
+    check(lookup.find("perf.Sample") == Sample::class)
+    check(lookup.find("perf.Excluded") == null)
+    check(Sample::class in lookup.all.types && Excluded::class !in lookup.all.types)
+    println(Sample::class.simpleName)
+}
+"""
+
+
+def verify_report(output):
+    task = re.search(r"^> Task :report:compileKotlin\n(.*?)(?=^> Task |\Z)", output, re.M | re.S)
+    require(task, "Missing :report:compileKotlin output")
+    rows = [match.groups() for line in task[1].splitlines() if (match := TOTAL.search(line))]
+    require(len(rows) == 1, f"Expected one compilation report for :report, got {rows}")
+    calls, *counts = map(int, rows[0][:-1])
+    require(calls > 0 and calls == sum(counts) and rows[0][-1] == "100.0%", f"Unexpected :report totals {rows}")
+
+
+def verify_rewrites(name, bytecode):
+    # A member lookup tests fusion. A separate literal isInstance tests direct invocation independently.
+    operations = "io/heapy/reflekt/runtime/ClassOperationsKt."
+    expected = {
+        operations + "indexedSingleMember": name == "minimal",
+        operations + "indexedClassValue": name == "unoptimized",
+        "io/heapy/reflekt/resolution/CallableResolverKt.indexedCallable": name != "disabled",
+        "kotlin/reflect/KClass.getMembers": name == "disabled",
+        "kotlin/reflect/KClass.isInstance": name != "minimal",
+    }
+    calls = set(re.findall(r"^\s*\d+:\s+invoke\w+ .*// (?:Interface)?Method (\S+):", bytecode, re.M))
+    for method, present in expected.items():
+        require((method in calls) == present, f"{name} expected {method} presence={present}, got {sorted(calls)}")
+    direct = re.search(r"^\s*\d+:\s+instanceof\s+#\d+\s+// class Counter$", bytecode, re.M)
+    require(bool(direct) == (name == "minimal"), f"Unexpected {name} literal isInstance lowering")
 
 
 def guide_program(s):
@@ -73,7 +118,7 @@ def consumer(work: Path, repo: Path, kotlin: str):
         "report": (report, counter, "42", ""),
         "unoptimized": (no_opt, counter, "42", ""),
         "disabled": (s["full_after"] + "\n" + s["disable"], counter, "42", "full"),
-        "selected": (plugins + "\n" + s["perf_index"], "package perf\nclass Sample\nfun main() = println(Sample::class.simpleName)", "Sample", ""),
+        "selected": (plugins + "\n" + s["perf_index"], SELECTED, "Sample", ""),
         "closed": (plugins + "\n" + s["closed"], "package demo\n" + s["user"].split("\n\n")[0] +
                    '\nfun main() = println(User("Ada").age)', "42", ""),
     }
@@ -85,6 +130,8 @@ def consumer(work: Path, repo: Path, kotlin: str):
         folder = project if name == "minimal" else project / name
         source = folder / "src/main/kotlin/Main.kt"
         source.parent.mkdir(parents=True)
+        if name in BYTECODE_SAMPLES:
+            sample += "\nfun direct(value: Any) = Counter::class.isInstance(value)"
         source.write_text(sample + "\n")
         package = re.search(r"^package (\S+)", sample, re.M)
         main = (package[1] + "." if package else "") + "MainKt"
@@ -103,7 +150,15 @@ tasks.register<JavaExec>("runDoc") {{
         (folder / "build.gradle.kts").write_text(script)
         expected.append((name, answer, flags.split()))
     # Release the samples' Kotlin DSL and compiler classes before loading the old plugin during migration.
-    output = gradle(project, work / f"examples-{kotlin}.log", "runDoc", "--continue", "--no-parallel", "--no-daemon")
+    output = gradle(project, work / f"examples-{kotlin}.log", "runDoc", "--continue", "--no-parallel",
+                    "--no-daemon", "--info")
+    verify_report(output)
+    for name in BYTECODE_SAMPLES:
+        folder = project if name == "minimal" else project / name
+        jar = folder / "build/libs" / f"{name}.jar"
+        bytecode = subprocess.check_output(["javap", "-c", "-p", "-classpath", jar, "MainKt"], text=True)
+        (work / f"examples-{kotlin}-{name}.log").write_text(bytecode)
+        verify_rewrites(name, bytecode)
     for name, answer, flags in expected:
         match = re.search(rf"^JARS\[{name}\] ([^\n]+)\n(.*?)^DONE\[{name}\]$", output, re.M | re.S)
         require(match and answer in match[2].splitlines(), f"Wrong output for {name}: expected {answer}")

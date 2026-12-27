@@ -67,6 +67,8 @@ def previous(work):
 
 
 def executions(output, marker, failed=False):
+    if failed:
+        require("migration OK" not in output, "An incompatible producer escaped a runtime path")
     for task in ("run", "linked"):
         header = f"> Task :{task}" + (" FAILED" if failed else "")
         result = re.search(rf"^{header}\n(.*?)(?=^> Task |^FAILURE:|\Z)", output, re.M | re.S)
@@ -156,11 +158,14 @@ tasks.register('linked', JavaExec) {
                     "clean", "compileKotlin", failure=mismatch)
     require("> Task :compileKotlin FAILED" in result and "Reflekt index format mismatch" in result and
             "Internal compiler error" not in result, "The compiler must diagnose the old runtime")
-    result = gradle(app, area / "mixed-producer.log", new[0], old[1], "clean", *normal, failure=mismatch)
-    executions(result, mismatch, failed=True)
-    require("migration OK" not in result, "A stale producer escaped a runtime path")
 
+    def reject_producer(log, consumer, producer, reason):
+        output = gradle(app, area / log, consumer[0], producer[1], "clean", *normal, failure=reason)
+        executions(output, reason, failed=True)
+
+    reject_producer("mixed-producer.log", new, old, mismatch)
     gradle(lib, area / "new-library.log", *new, "clean", "publishSamplePublicationToTestRepository")
+    reject_producer("old-app-new-producer.log", old, new, f"Expected {current - 1}, found {current}.")
     rebuild, dependencies = [shlex.split(line)[1:] for line in examples()["upgrade"].splitlines()]
     result = gradle(app, area / "upgrade.log", *new, *rebuild, *normal)
     executions(result, expected)

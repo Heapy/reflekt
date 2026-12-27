@@ -3,6 +3,7 @@ from difflib import unified_diff
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from xml.etree import ElementTree
 from zipfile import ZipFile, is_zipfile
 
@@ -13,6 +14,8 @@ MARKERS = {name + ".gradle.plugin": name for name in (GROUP, GROUP + ".portable"
 PLUGIN = "reflekt-gradle-plugin"
 COMPILER = "reflekt-compiler"
 PORTABLE = "reflekt-portable"
+KLIBS = {f"{PORTABLE}-{target}" for target in
+         ("js", "wasm-js", "linuxx64", "macosarm64", "iosarm64", "iossimulatorarm64")}
 RUNTIME_EDGES = {
     "reflekt-core": set(), "reflekt-runtime": {"reflekt-core"}, "reflekt-lite": {"reflekt-runtime"},
     "reflekt-dsl": {"reflekt-runtime"}, "reflekt-fallback": {"reflekt-core"},
@@ -46,8 +49,7 @@ def snapshot(repo, portable):
             artifacts[suffix] = path
     required = JVM | set(MARKERS) | {COMPILER, PLUGIN}
     if portable:
-        variants = ("jvm", "js", "wasm-js", "linuxx64", "macosarm64", "iosarm64", "iossimulatorarm64")
-        required |= {PORTABLE, *(f"{PORTABLE}-{p}" for p in variants)}
+        required |= {PORTABLE, PORTABLE + "-jvm", *KLIBS}
     require(required <= selected.keys(), f"Missing publications {required - selected.keys()}")
     require(any(module.startswith(COMPILER + "-k") for module in selected), "No DevKit compiler binary")
     return selected
@@ -153,7 +155,7 @@ def compiler_inputs():
             yield source_set + "/" + path.relative_to(root).as_posix(), path
 
 
-def archive(module, files, api):
+def archive(module, files, api, *, kotlin=None):
     with ZipFile(files["-sources.jar"]) as sources:
         names = {Path(key).name for key in sources.namelist() if key.endswith(".kt")}
         entry = SOURCES.get(module, "Registrar.kt" if module.startswith(COMPILER) else "Catalog.kt")
@@ -169,14 +171,19 @@ def archive(module, files, api):
             if module in JVM | {PLUGIN}:
                 require(any(key.startswith(module + "/io.heapy.reflekt") and key.endswith("/index.html")
                             for key in docs.namelist()), f"Missing Dokka package pages for {module}")
-    if ".klib" in files:
+    if module in KLIBS or ".klib" in files:
+        require(".klib" in files, f"Missing KLIB for {module}")
         with ZipFile(files[".klib"]) as lib:
-            require(b"compiler_version=" in lib.read("default/manifest") and any(
-                n.startswith("default/ir/") for n in lib.namelist()), f"Incomplete KLIB for {module}")
+            require(lib.namelist().count("default/manifest") == 1 and
+                    "default/ir/strings.knt" in lib.namelist(), f"Incomplete KLIB for {module}")
+            manifest = lib.read("default/manifest").decode().splitlines()
+            compilers = [line for line in manifest if re.match(r"\s*compiler_version(?:[\s:=]|$)", line)]
+            require(kotlin in KOTLIN and compilers == [f"compiler_version={kotlin}"],
+                    f"{module} compiler_version must be {kotlin}, found {compilers}")
             strings = lib.read("default/ir/strings.knt")
             require(b"src/commonMain/kotlin/Catalog.kt" in strings and b"/catalog/src/commonMain" not in strings,
                     f"Unexpected source path in {module}")
-        return
+        return compilers[0].removeprefix("compiler_version=")
     with ZipFile(files[".jar"]) as jar:
         names = jar.namelist()
         require(len(names) == len(set(names)) and not jar.testzip(), f"Malformed JAR for {module}")
@@ -215,14 +222,18 @@ def archive(module, files, api):
                     f"Broken SPI {module} {path}")
 
 
-def inspect(repo, portable=True, api=True):
+def inspect(repo, portable=True, api=True, *, kotlin):
     selected = snapshot(repo, portable)
+    compilers = {}
     for module, files in selected.items():
         deps = pom(module, files)
         if module not in MARKERS:
             metadata(module, files, selected, deps)
-            archive(module, files, api)
-    return {module + suffix: path for module, files in selected.items() for suffix, path in files.items()}
+            compiler = archive(module, files, api, kotlin=kotlin)
+            if compiler is not None:
+                compilers[module] = compiler
+    artifacts = {module + suffix: path for module, files in selected.items() for suffix, path in files.items()}
+    return artifacts, compilers
 
 
 def compiler_guides(artifacts, site):
