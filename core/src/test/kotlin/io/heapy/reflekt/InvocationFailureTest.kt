@@ -41,14 +41,50 @@ class InvocationFailureTest {
         assertEquals(1, calls)
     }
 
-    @Test fun anOverrideAndItsDefaultStubCanHaveDifferentReceiverTypes() {
-        val function = buildMetadata {
-            add(Child::read, typeOf<(Child, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
-                if (isArgumentOmitted(args, 1)) (args[0] as Base).read() else (args[0] as Child).read(args[1] as Int)
+    private val parent = buildMetadata {
+        add(Base::read, typeOf<(Base, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
+            (args[0] as Base).read()
+        }
+        parameter(null, PARAMETER_INSTANCE, emptyList())
+        parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+    }.functions.getValue(Base::read)
+
+    private fun overriddenMethod() = buildMetadata {
+        val flags = FUNCTION_PUBLIC or FUNCTION_DELEGATED_DEFAULTS
+        add(Child::read, typeOf<(Child, Int) -> Int>(), flags, emptyList()) { args ->
+            if (isArgumentOmitted(args, 1)) parent.dispatch(args) else (args[0] as Child).read(args[1] as Int)
+        }
+        erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Base::class)
+        parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL or PARAMETER_OVERRIDE_DEFAULT, emptyList())
+    }.functions.getValue(Child::read)
+
+    @Test fun inheritedDefaultsFollowTheCallerPolicyAtTheFirstOmission() {
+        val target = Child()
+        val method = overriddenMethod()
+        for (fn in listOf(method, BoundFunction(method, target))) {
+            val inputs = fn.parameters.dropLast(1).associateWith { target }
+            val error = assertFailsWith<InvocationTargetException> { fn.callBy(inputs) }
+            assertSame(target.cause, error.cause)
+            val named = inputs + (fn.parameters.last() to 2)
+            assertSame(target.cause, assertFailsWith<InvocationTargetException> { fn.callBy(named) }.cause)
+            val keys = fn.parameters.indices.toList()
+            val reads = mutableListOf<Int>()
+            val supplied = keys.dropLast(1).associateWith { target }
+            val arguments = object : Map<Int, Any?> by supplied {
+                override fun containsKey(key: Int): Boolean {
+                    reads += key
+                    return key in supplied
+                }
             }
-            erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Base::class)
-            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
-        }.functions.getValue(Child::read)
+            assertFailsWith<IllegalArgumentException> {
+                fn.dispatchBy(arguments, keys, useOverrideDefaults = false)
+            }
+            assertEquals(keys, reads)
+        }
+    }
+
+    @Test fun anOverrideAndItsDefaultStubCanHaveDifferentReceiverTypes() {
+        val function = overriddenMethod()
         val receiver = function.parameters.first()
         val base = Base(ClassCastException())
         assertEquals(Child::class, receiver.type.classifier)

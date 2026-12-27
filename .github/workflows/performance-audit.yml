@@ -15,7 +15,7 @@ on:
       focusBaseline:
         description: Reference for focus only
         type: choice
-        options: [original, control, linked, cached]
+        options: [original, control, linked, cached, reader]
         default: original
 
 permissions:
@@ -29,7 +29,8 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
       BASELINE: >-
-        ${{ inputs.scope == 'focus' && inputs.focusBaseline == 'cached' && '00c45b55cbeade6b96adea77b08eb79dff6f1510' ||
+        ${{ inputs.scope == 'focus' && inputs.focusBaseline == 'reader' && '41a30800eb1c785d29ee13b9b54e365747848542' ||
+            inputs.scope == 'focus' && inputs.focusBaseline == 'cached' && '00c45b55cbeade6b96adea77b08eb79dff6f1510' ||
             inputs.scope == 'focus' && inputs.focusBaseline == 'linked' && 'a07c3ff4d0ac4f02606075ffe7253216376ff036' ||
             inputs.scope == 'focus' && inputs.focusBaseline == 'control' && '90650e89b940331677a5a83b9898ec7936077342' ||
             inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||

@@ -35,8 +35,18 @@ internal fun <P> GeneratedFunction.named(
     args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
     useOverrideDefaults: Boolean,
 ): Any? {
-    val bound = view as? BoundFunction
     val values = arrayOfNulls<Any?>(parameters.size + if (isSuspend) 1 else 0)
+    val defaults = bindNamed(args, keys, continuation, view, useOverrideDefaults, values)
+    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
+    return if (defaults && flags.delegatesDefaults) body(values) else invoke(values)
+}
+
+/** Finish all user map reads and validation before entering the target. Returns whether defaults were omitted. */
+private fun <P> GeneratedFunction.bindNamed(
+    args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
+    useOverrideDefaults: Boolean, values: Array<Any?>,
+): Boolean {
+    val bound = view as? BoundFunction
     bound?.fill(values)
     var firstDefault = parameters.size
     for (i in (bound?.parameters ?: parameters).indices) {
@@ -54,30 +64,24 @@ internal fun <P> GeneratedFunction.named(
         }
     }
     if (isSuspend) values[parameters.size] = continuation
-    return invokeNamed(values, firstDefault, if (bound == null) view else null)
-}
-
-// Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
-private fun KParameter.canOmit(useOverrideDefaults: Boolean) =
-    isOptional && (useOverrideDefaults || !hasOverrideDefault())
-
-// A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
-private fun GeneratedFunction.invokeNamed(values: Arguments, firstDefault: Int, guard: InvocationView?): Any? {
+    // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
     val defaults = firstDefault < parameters.size
-    if (guard != null) {
+    if (view != null && bound == null) {
         validateReceiver(values, defaults)
-        guard.checkAccess()
+        view.checkAccess()
     }
     if (defaults) {
         for (index in firstDefault + 1 until parameters.size) {
             val value = values[index]
             if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
         }
-        // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-        if (flags.delegatesDefaults) return body(values)
     }
-    return invoke(values)
+    return defaults
 }
+
+// Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
+private fun KParameter.canOmit(useOverrideDefaults: Boolean) =
+    isOptional && (useOverrideDefaults || !hasOverrideDefault())
 
 private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean) {
     val receiver = parameters.firstOrNull() ?: return
