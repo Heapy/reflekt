@@ -29,13 +29,28 @@ class DirectoryTest {
         }
     }
 
+    private val old = object : ReflektIndex {
+        override fun formatVersion() = -1
+        override fun register(sink: IndexSink) = error("Must not register an incompatible index")
+    }
+
     @Test fun incompatibleProvidersFailBeforeRegistration() {
-        val old = object : ReflektIndex {
-            override fun formatVersion() = -1
-            override fun register(sink: IndexSink) = error("Must not register an incompatible index")
-        }
         val failure = assertFailsWith<IllegalArgumentException> { Lookup(listOf(old)) }
         assertContains(failure.message!!, "found -1")
+    }
+
+    @Test fun currentDirectoryCannotHideAnIncompatibleProvider() {
+        val wrapper = object : ReflektDirectory(1) {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun file(name: String) = if (name == Aa::class.qualifiedName) 0 else -1
+            override fun provider(index: Int) = old
+        }
+        val linked = Lookup(listOf(wrapper))
+        val mixed = Lookup(listOf(wrapper, directory.provider(0)))
+        for (index in listOf(linked, mixed)) {
+            val failure = assertFailsWith<IllegalArgumentException> { index.entry(Aa::class) }
+            assertContains(failure.message!!, "found -1")
+        }
     }
 
     @Test fun lookupLoadsOnlyTheMatchingFile() {
