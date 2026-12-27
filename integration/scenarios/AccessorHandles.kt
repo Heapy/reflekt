@@ -23,8 +23,25 @@ class AccessorProbe {
 private fun accessFlags(property: KMutableProperty1<*, *>): String =
     listOf(property, property.getter, property.setter).joinToString("") { if (it.isAccessible) "1" else "0" }
 
+private fun accessErased(property: KMutableProperty<*>, vararg receivers: Any?) {
+    var count = 0
+    fun evaluate() = property.also { count++ }
+    val read = evaluate().getter
+    val write = evaluate().setter
+    val old = read.call(*receivers)
+    write.call(*receivers, 99)
+    val updated = read.call(*receivers)
+    write.call(*receivers, old)
+    check(count == 2 && updated == 99 && old == read.call(*receivers))
+    println("case erased-accessor " + listOf(
+        read.name, write.name, count, receivers.size, read.property == property, write.property == property, old, updated,
+    ))
+}
+
 fun compareAccessorHandles(type: KClass<AccessorProbe>) {
     val sample = AccessorProbe()
+    accessErased(sample::editable)
+    accessErased(AccessorProbe::editable, sample)
     for (name in listOf("editable", "secret", "partially", "custom", "derived", "exposed")) {
         val p = type.members.first { it.name == name } as KMutableProperty1<*, *>
         val g = p.getter

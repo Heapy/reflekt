@@ -280,11 +280,13 @@ public final class io/heapy/reflekt/resolution/ClassResolverKt {
 }
 
 public final class io/heapy/reflekt/resolution/PropertyAdaptersKt {
+	public static final fun indexedGetter (Lkotlin/reflect/KProperty;)Lkotlin/reflect/KProperty$Getter;
 	public static final fun indexedGetter0 (Lkotlin/reflect/KProperty0;)Lkotlin/reflect/KProperty0$Getter;
 	public static final fun indexedGetter1 (Lkotlin/reflect/KProperty1;)Lkotlin/reflect/KProperty1$Getter;
 	public static final fun indexedGetter2 (Lkotlin/reflect/KProperty2;)Lkotlin/reflect/KProperty2$Getter;
 	public static final fun indexedIsConst (Lkotlin/reflect/KProperty;)Z
 	public static final fun indexedIsLateinit (Lkotlin/reflect/KProperty;)Z
+	public static final fun indexedSetter (Lkotlin/reflect/KMutableProperty;)Lkotlin/reflect/KMutableProperty$Setter;
 	public static final fun indexedSetter0 (Lkotlin/reflect/KMutableProperty0;)Lkotlin/reflect/KMutableProperty0$Setter;
 	public static final fun indexedSetter1 (Lkotlin/reflect/KMutableProperty1;)Lkotlin/reflect/KMutableProperty1$Setter;
 	public static final fun indexedSetter2 (Lkotlin/reflect/KMutableProperty2;)Lkotlin/reflect/KMutableProperty2$Setter;

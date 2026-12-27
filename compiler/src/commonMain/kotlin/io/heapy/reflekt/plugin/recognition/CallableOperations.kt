@@ -26,10 +26,8 @@ internal fun Registration.callables() {
     if (lite) member("KProperty", "isLateInit", BOOLEAN, Adapter)
     else member("KProperty", "isLateinit", BOOLEAN, Helper("indexedIsLateinit"))
     member("KProperty.Accessor", "property", "$api.KProperty", Adapter)
-    if (lite) {
-        member("KProperty", "getter", "$api.KProperty.Getter", Adapter)
-        member("KMutableProperty", "setter", "$api.KMutableProperty.Setter", Adapter)
-    }
+    member("KProperty", "getter", "$api.KProperty.Getter", if (lite) Adapter else Helper("indexedGetter"))
+    member("KMutableProperty", "setter", "$api.KMutableProperty.Setter", if (lite) Adapter else Helper("indexedSetter"))
     for (arity in 0..2) accessors(arity)
 }
 

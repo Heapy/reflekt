@@ -8,8 +8,6 @@ internal fun Registration.platformOperations() {
     member("KAnnotatedElement", "annotations", LIST, Unsupported)
     member("KDeclarationContainer", "members", COLLECTION, Unsupported)
     member("KCallable", "companionExtensionClass", CLASS, Unsupported, since = KotlinVersion(2, 5))
-    member("KProperty", "getter", "$api.KProperty.Getter", Unsupported)
-    member("KMutableProperty", "setter", "$api.KMutableProperty.Setter", Unsupported)
     member("KProperty0", "getDelegate", ANY, Unsupported, FUNCTION)
     member("KProperty2", "getDelegate", ANY, Unsupported, FUNCTION, listOf("*", "*"))
     extension("KCallable", "contextParameters", LIST, Unsupported)

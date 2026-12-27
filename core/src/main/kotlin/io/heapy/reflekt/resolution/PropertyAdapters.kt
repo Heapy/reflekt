@@ -6,6 +6,21 @@ import io.heapy.reflekt.access.unitResult
 import io.heapy.reflekt.access.writeMember
 import kotlin.reflect.*
 
+// The base interface erases arity. Context properties expose their own accessor directly.
+public fun indexedGetter(property: KProperty<*>): KProperty.Getter<*> = when (property) {
+    is KProperty0<*> -> indexedGetter0(property)
+    is KProperty1<*, *> -> indexedGetter1(property)
+    is KProperty2<*, *, *> -> indexedGetter2(property)
+    else -> property.getter
+}
+
+public fun indexedSetter(property: KMutableProperty<*>): KMutableProperty.Setter<*> = when (property) {
+    is KMutableProperty0<*> -> indexedSetter0(property)
+    is KMutableProperty1<*, *> -> indexedSetter1(property)
+    is KMutableProperty2<*, *, *> -> indexedSetter2(property)
+    else -> property.setter
+}
+
 @Suppress("UNCHECKED_CAST")
 public fun <V> indexedGetter0(property: KProperty0<V>): KProperty0.Getter<V> {
     val function = property.lookup() as? KFunction<V> ?: return property.getter
