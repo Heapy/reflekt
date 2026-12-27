@@ -95,7 +95,7 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
     fun annotations(builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer): IrExpression? = with(builder) {
         val instances = source.annotations.mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
-            if (type.getJvmAnnotationRetention() != RetentionPolicy.RUNTIME) return@mapNotNull null
+            if (!type.isRuntimeAnnotation()) return@mapNotNull null
             if (type.visibility != PUBLIC || type.isFromJava()) return null
             val ctor = type.primaryConstructor ?: return null
             irCallConstructor(ctor.symbol, emptyList()).apply {
@@ -136,3 +136,5 @@ internal class MemberGenerator(private val plugin: IrPluginContext, private val 
         }
     }
 }
+
+internal fun IrClass.isRuntimeAnnotation() = getJvmAnnotationRetention() == RetentionPolicy.RUNTIME

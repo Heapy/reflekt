@@ -14,6 +14,8 @@ internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadat
 public class MetadataBuilder internal constructor() {
     private var finished = false
     private var pending: Pending? = null
+    internal var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
+        private set
     internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
     internal var annotations: List<Annotation>? = null
@@ -112,6 +114,13 @@ public class MetadataBuilder internal constructor() {
         finishCallable()
         pending = Pending(reference, signature, FunctionModifiers(flags), annotations, methodParameters.immutableCopy(), invoke)
         methodParameters.clear()
+    }
+
+    /** Register marker names even for annotation classes outside the generated index. */
+    public fun annotationType(type: KClass<out Annotation>, metaAnnotations: String) {
+        val reference = checkNotNull(pending).reference
+        if (annotationTypes == null) annotationTypes = mutableMapOf()
+        annotationTypes!!.getOrPut(reference) { mutableMapOf() }[type] = metaAnnotations.qualifiedNames()
     }
 
     private fun finishCallable() {

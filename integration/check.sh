@@ -70,6 +70,12 @@ expected=local,remote
 run
 changing=$folder/app/src/main/kotlin/Changing.kt
 grep -Fx "annotation=initial" "$folder/output.log"
+grep -Fx "markers=remote,unrelated" "$folder/output.log"
+# Change only the annotation declaration in a dependency built without Reflekt.
+routes=foreign/src/main/kotlin/ForeignRoutes.kt
+sed '/^@Toggle$/d' "integration/$routes" > "$folder/$routes"
+run
+grep -Fx "markers=" "$folder/output.log"
 # The class ABI stays the same when only the argument of an annotation changes.
 sed 's/@Info("initial")/@Info("changed")/' integration/app/src/main/kotlin/Changing.kt > "$changing"
 run
@@ -80,7 +86,7 @@ run
 grep -Fx "annotation=null" "$folder/output.log"
 # Compare observable results and the packaged providers, independent of bytecode timestamps.
 snapshot() {
-    grep -E '^(handlers|payload|properties|annotation)=' "$folder/output.log"
+    grep -E '^(handlers|payload|properties|annotation|markers)=' "$folder/output.log"
     for module in app lib; do
         cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.ReflektIndex"
         shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*/*.class
@@ -111,8 +117,10 @@ if grep -Eq 'listOf:|iterator:|indexedSingleMember:' "$folder/literal.txt"; then
     echo "Expected a unique literal member to lower to its reference" >&2
     exit 1
 fi
+cp "integration/$routes" "$folder/$routes"
 cp integration/app/src/main/kotlin/Changing.kt "$changing"
 run
+grep -Fx "markers=remote,unrelated" "$folder/output.log"
 grep -Fx "annotation=initial" "$folder/output.log"
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/static.txt"
 if grep -E 'kotlin/reflect/(full/|KClass\.)|io/heapy/reflekt/Reflekt\.(createInstance|constructor)' "$folder/static.txt"; then

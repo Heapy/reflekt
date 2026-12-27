@@ -3,9 +3,9 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.*
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.immutableCopy
+import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
 import java.util.Collections
-import java.util.StringTokenizer
 import kotlin.reflect.*
 
 /** Registration closes before the maps become visible, even if a provider retains its sink. */
@@ -87,7 +87,7 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         modifiers: Int, constructors: ((MetadataBuilder) -> Unit)?, details: (MetadataBuilder) -> Unit,
     ) {
         if (done) return
-        val entry = TypeEntry(type, annotations.names(), ancestors.names(),
+        val entry = TypeEntry(type, annotations.qualifiedNames(), ancestors.qualifiedNames(),
             instance, ClassModifiers(modifiers), constructors, details)
         if (single == null && many == null) single = entry else entries().add(entry)
     }
@@ -113,7 +113,7 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
             data.facades.getOrPut(function.owner, ::mutableListOf).add(function)
         }
         data.declarations += function
-        if (typed) data.functions += FunctionEntry(function, annotations.names(), signature)
+        if (typed) data.functions += FunctionEntry(function, annotations.qualifiedNames(), signature)
     }
 
     @Synchronized
@@ -124,17 +124,6 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
     private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
         if (reference is kotlin.jvm.internal.CallableReference) {
             entries().topLevel.getOrPut(reference.owner, ::mutableMapOf)[reference.signature] = lazy { buildMetadata(details) }
-        }
-    }
-
-    // Skip empty segments without loading the Kotlin line parser for every JVM application.
-    private fun String.names(): List<String> {
-        if (isEmpty()) return emptyList()
-        val tokens = StringTokenizer(this, "\r\n")
-        return when (val size = tokens.countTokens()) {
-            0 -> emptyList()
-            1 -> listOf(tokens.nextToken())
-            else -> Collections.unmodifiableList(List(size) { tokens.nextToken() })
         }
     }
 }

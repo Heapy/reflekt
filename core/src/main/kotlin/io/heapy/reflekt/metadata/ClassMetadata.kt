@@ -4,12 +4,24 @@ import io.heapy.reflekt.Completeness
 import io.heapy.reflekt.MetadataBuilder
 import io.heapy.reflekt.types.expandParents
 import java.util.Collections
+import java.util.StringTokenizer
 import kotlin.reflect.*
 
 internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     0 -> emptyList()
     1 -> listOf(first())
     else -> Collections.unmodifiableList(ArrayList(this))
+}
+
+// Skip empty segments without loading the Kotlin line parser for every JVM application.
+internal fun String.qualifiedNames(): List<String> {
+    if (isEmpty()) return emptyList()
+    val tokens = StringTokenizer(this, "\r\n")
+    return when (val size = tokens.countTokens()) {
+        0 -> emptyList()
+        1 -> listOf(tokens.nextToken())
+        else -> Collections.unmodifiableList(List(size) { tokens.nextToken() })
+    }
 }
 
 /** No references to the mutable registration state escape publication. */
@@ -30,6 +42,7 @@ public class ClassMetadata internal constructor(source: MetadataBuilder) {
     public val companionObject: KClass<*>? = source.companionObject
     public val primaryConstructor: KFunction<*>? = source.primaryConstructor
     public val completeness: Completeness = source.completeness
+    internal val annotationTypes = source.annotationTypes?.snapshot { it.snapshot() }
     internal val functions = source.functions.snapshot()
     internal val setters = source.setters.snapshot()
 }

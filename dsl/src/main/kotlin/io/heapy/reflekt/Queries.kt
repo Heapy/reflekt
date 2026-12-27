@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.resolution.declaredCallables
+import io.heapy.reflekt.resolution.annotationTypesOf
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.*
 
@@ -17,13 +18,22 @@ public class CallableQuery<C : KCallable<*>> internal constructor(
     public fun filter(test: (C) -> Boolean): CallableQuery<C> = CallableQuery(declarations, owners) { predicate(it) && test(it) }
     public fun named(name: String): CallableQuery<C> = filter { it.name == name }
     public inline fun <reified A : Annotation> withAnnotation(): CallableQuery<C> = withAnnotation(A::class)
-    public fun withAnnotation(type: KClass<out Annotation>): CallableQuery<C> = filter { c ->
-        indexedAnnotations(c).any { it.annotationClass == type }
+    public fun withAnnotation(type: KClass<out Annotation>): CallableQuery<C> = whereAnnotated { details, member ->
+        details.annotationTypesOf(member)?.containsKey(type) ?: indexedAnnotations(member).any { it.annotationClass == type }
     }
     public inline fun <reified A : Annotation> withMetaAnnotation(): CallableQuery<C> = withMetaAnnotation(A::class)
-    public fun withMetaAnnotation(type: KClass<out Annotation>): CallableQuery<C> = filter { c ->
-        indexedAnnotations(c).any { type.qualifiedName in indexedEntry(it.annotationClass)?.annotations.orEmpty() }
+    public fun withMetaAnnotation(type: KClass<out Annotation>): CallableQuery<C> = whereAnnotated { details, member ->
+        // An indexed dependency may have changed since this caller was compiled.
+        details.annotationTypesOf(member)?.any { (marker, names) ->
+            type.qualifiedName in (indexedEntry(marker)?.annotations ?: names)
+        } ?: indexedAnnotations(member).hasMetaAnnotation(type)
     }
+
+    private fun whereAnnotated(test: (ClassMetadata, C) -> Boolean) = CallableQuery(
+        declarations = { details -> declarations(details).filter { predicate(it) && test(details, it) } },
+        owners = owners,
+    )
+
     public inline fun <reified R> returning(): CallableQuery<C> = returning(typeOf<R>())
     public fun returning(type: KType): CallableQuery<C> = filter { indexedCallable(it).returnType == type }
     public fun withParameters(vararg types: KType): CallableQuery<C> =
@@ -31,6 +41,27 @@ public class CallableQuery<C : KCallable<*>> internal constructor(
     public fun toList(): List<C> = catalog.types.values.asSequence().filter(owners)
         .flatMap { declarations(it.details) }.filter(predicate).toList()
     public fun toSet(): Set<C> = toList().toSet()
+}
+
+private fun List<Annotation>.hasMetaAnnotation(type: KClass<out Annotation>): Boolean {
+    var external = false
+    for (annotation in this) {
+        val entry = indexedEntry(annotation.annotationClass)
+        if (entry == null) external = true
+        else if (type.qualifiedName in entry.annotations) return true
+    }
+    // A known match wins regardless of annotation order. Consult Full only for unresolved types.
+    return external && any {
+        val owner = it.annotationClass
+        indexedEntry(owner) == null && try {
+            indexedAnnotationsOf(owner, type).isNotEmpty()
+        } catch (missing: UnsupportedOperationException) {
+            throw UnsupportedOperationException(
+                "Index ${owner.qualifiedName} to read its meta-annotations or enable reflekt { fallback.set(true) }.",
+                missing,
+            )
+        }
+    }
 }
 
 public inline fun <reified T> CallableQuery<KProperty<*>>.ofType(): CallableQuery<KProperty<*>> = returning(typeOf<T>())

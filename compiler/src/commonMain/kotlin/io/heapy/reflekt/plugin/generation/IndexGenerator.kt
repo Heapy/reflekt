@@ -133,8 +133,7 @@ internal class IndexGenerator(
         return irTry(builtins.unitType, registration,
             listOf(IrCatchImpl(startOffset, endOffset, missing, report)), null)
     }
-
-    private fun IrAnnotationContainer.annotationNames() =
-        annotations.mapNotNull { it.type.classOrNull?.owner?.fqNameWhenAvailable?.asString() }.joinToString("\n")
-
 }
+
+internal fun IrAnnotationContainer.annotationNames() =
+    annotations.mapNotNull { it.type.classOrNull?.owner?.fqNameWhenAvailable?.asString() }.joinToString("\n")

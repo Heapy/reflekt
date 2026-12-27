@@ -14,6 +14,7 @@ open class OpenService
 class ChildService : OpenService()
 
 fun rejectedCalls(type: KClass<ReifiedProperty>, full: Boolean) {
+    external.checkMetaAnnotations()
     val incompatible = runCatching { Reflekt.constructor<OpenService, () -> ChildService>() }
     check(incompatible.exceptionOrNull() is IllegalArgumentException) { "Incorrect return type $incompatible" }
     val factory = runCatching { Reflekt.constructor<AbstractService, () -> AbstractService>() }

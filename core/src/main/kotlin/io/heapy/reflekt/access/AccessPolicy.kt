@@ -102,9 +102,12 @@ internal fun declarationOf(handle: KFunction<*>): GeneratedFunction? = when (han
     else -> null
 }
 
+internal fun declarationReference(callable: KCallable<*>): KCallable<*> =
+    (callable as? AccessControlled)?.identity ?: callable
+
 /** Read the owner without calling KCallable.container, which was added to stdlib in Kotlin 2.5. */
 public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
-    val reference = (callable as? AccessControlled)?.identity ?: callable
+    val reference = declarationReference(callable)
     return (reference as? CallableReference)?.owner as? KClass<*>
 }
 

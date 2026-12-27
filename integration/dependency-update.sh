@@ -25,6 +25,21 @@ class Child : Parent()
 class DiamondChild : Branch<String>()
 class SplitChild : ChangingParent(), ChosenSide
 
+class Routes {
+    @First fun route() = Unit
+    @Second fun route(value: Int) = value
+    @Second val enabled = true
+}
+
+private fun routes(): List<Boolean> {
+    val methods = Reflekt.methods().declaredIn(Routes::class).withMetaAnnotation<Enabled>()
+    return listOf(
+        methods.withParameters().toList().isNotEmpty(),
+        methods.withParameters(typeOf<Int>()).toList().isNotEmpty(),
+        Reflekt.properties().declaredIn(Routes::class).withMetaAnnotation<Enabled>().toList().isNotEmpty(),
+    )
+}
+
 private fun diamond(type: KClass<*>) = type.allSupertypes.let { parents ->
     val argument = parents.single { it.classifier == DiamondRoot::class }.arguments.single().type!!
     val nested = argument.arguments.single().type!!
@@ -51,6 +66,10 @@ fun main(args: Array<String>) {
             typeOf<SplitChild>().isSubtypeOf(typeOf<Trait<Long>>())))
         return
     }
+    check(Reflekt.methods().declaredIn(Dense::class).withMetaAnnotation<wide.Route>().toList().size == 48)
+    val dense = Reflekt.methods().declaredIn(DenseParameters::class).toList()
+    check(dense.size == 48)
+    check(io.heapy.reflekt.indexedValueParameters(dense.first()).map { it.annotations.size } == listOf(96, 96))
     println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
     println("literal=" + listOf(
@@ -65,8 +84,29 @@ fun main(args: Array<String>) {
         Parent::class.isSubclassOf(Marker::class), Marker::class.isSuperclassOf(Child::class)))
     println("modifiers=" + listOf(Dependency::class.isFinal, Dependency::class.isOpen))
     println("singleton=" + (Candidate::class.objectInstance != null))
+    println("routes=" + routes())
 }
 KOTLIN
+# One old fixed-size batch of 48 members with 96 markers each exceeded the JVM's 64 KiB method limit.
+python3 - "$folder" "$app" <<'PYTHON'
+from pathlib import Path
+import sys
+
+declarations = Path(sys.argv[1]) / "foreign/src/main/kotlin/Markers.kt"
+markers = [f"Marker{i}" for i in range(96)]
+declarations.write_text("package wide\nannotation class Route\n" +
+                        "".join(f"annotation class {name}\n" for name in markers[:-1]) +
+                        f"@Route annotation class {markers[-1]}\n")
+with Path(sys.argv[2]).open("a") as source:
+    names = " ".join(f"@wide.{name}" for name in markers)
+    source.write("class Dense {\n")
+    for number in range(48):
+        source.write(f"    {names} fun item{number}() = {number}\n")
+    source.write("}\nclass DenseParameters {\n")
+    for number in range(48):
+        source.write(f"    fun item{number}({names} a: Int, {names} b: Int) = a + b\n")
+    source.write("}\n")
+PYTHON
 echo 'application { mainClass = "frozen.FrozenKt" }' >> "$folder/app/build.gradle.kts"
 build() {
     ./gradlew -p "$folder" -Pcompiler="$version" -Pfallback=false --console=plain "$@" >"$folder/abi.log" 2>&1 ||
@@ -87,6 +127,9 @@ typealias ChosenSide = Side<Int>
 open class ChangingParent : Trait<Int>
 open class Parent : Trait<Int>
 class Candidate
+annotation class Enabled
+@Enabled annotation class First
+annotation class Second
 KOTLIN
 build :app:installDist
 installed="$folder/app/build/install/app"
@@ -106,6 +149,7 @@ grep -Fx 'children=[]' "$folder/before.txt"
 grep -Fx 'relations=[false, false, false]' "$folder/before.txt"
 grep -Fx 'modifiers=[true, false]' "$folder/before.txt"
 grep -Fx 'singleton=false' "$folder/before.txt"
+grep -Fx 'routes=[true, false, false]' "$folder/before.txt"
 cat > "$lib" <<'KOTLIN'
 package shared
 open class Dependency(val first: Int) { val extra get() = 0 }
@@ -121,6 +165,9 @@ typealias ChosenSide = Side<String>
 open class ChangingParent : Trait<String>
 open class Parent : Trait<String>, Marker
 object Candidate
+annotation class Enabled
+annotation class First
+@Enabled annotation class Second
 KOTLIN
 # Keep the application's bytecode frozen. Only the dependency is rebuilt.
 build :lib:jar
@@ -137,6 +184,7 @@ classes=[Child, Parent]
 relations=[true, true, true]
 modifiers=[false, true]
 singleton=true
+routes=[false, true, true]
 EXPECTED
 diff -u "$folder/expected.txt" "$folder/after.txt"
 # Compile against the expanded hierarchy, then downgrade only the dependency.

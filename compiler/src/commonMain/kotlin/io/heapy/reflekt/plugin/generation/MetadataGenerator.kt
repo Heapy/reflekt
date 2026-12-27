@@ -20,6 +20,25 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 private const val ROWS_PER_METHOD = 48
+// An annotation contributes both an instance and a type registration to a member row.
+private const val ANNOTATIONS_PER_METHOD = 1024
+
+private fun IrFunction.annotationCount(): Int = annotations.size + parameters.sumOf { it.annotations.size }
+
+private fun List<IrDeclaration>.batchEnd(start: Int): Int {
+    val end = minOf(start + ROWS_PER_METHOD, size)
+    var annotations = 0
+    for (index in start until end) {
+        val row = get(index)
+        annotations += when (row) {
+            is IrFunction -> row.annotationCount()
+            is IrProperty -> row.annotations.size + (row.getter?.annotationCount() ?: 0) + (row.setter?.annotationCount() ?: 0)
+            else -> row.annotations.size
+        }
+        if (index > start && annotations > ANNOTATIONS_PER_METHOD) return index
+    }
+    return end
+}
 
 private val storedOperations = ClassOperation.entries.filter { it.stored }
 
@@ -145,17 +164,20 @@ internal class MetadataGenerator(
         return if (setter == null) read else emit(enclosing, sink, setter, property, generic) && read
     }
 
-    /** Keep each registration method well below 64 KiB. Only a large table needs helper methods. */
-    private fun <T> IrBlockBodyBuilder.emitRows(
+    /** Split registration methods at row or annotation limits to stay below the JVM code size limit. */
+    private fun <T : IrDeclaration> IrBlockBodyBuilder.emitRows(
         initializer: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, name: String, rows: List<T>,
         emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, GenericTokens?, T) -> Boolean,
     ): Boolean {
         var complete = true
-        if (rows.size <= ROWS_PER_METHOD) {
-            for (row in rows) if (!emit(initializer, sink, generic, row)) complete = false
-            return complete
-        }
-        for ((index, group) in rows.chunked(ROWS_PER_METHOD).withIndex()) {
+        var start = 0
+        var index = 0
+        while (start < rows.size) {
+            val end = rows.batchEnd(start)
+            if (start == 0 && end == rows.size) {
+                for (row in rows) if (!emit(initializer, sink, generic, row)) complete = false
+                return complete
+            }
             val part = plugin.irFactory.buildFun {
                 this.name = Name.identifier("$name$index")
                 returnType = builtins.unitType
@@ -165,10 +187,12 @@ internal class MetadataGenerator(
             val input = part.addValueParameter("input", sink.type)
             part.body = DeclarationIrBuilder(plugin, part.symbol).irBlockBody {
                 val tokens = generic?.inScope(this, input)
-                for (row in group) if (!emit(part, input, tokens, row)) complete = false
+                for (i in start until end) if (!emit(part, input, tokens, rows[i])) complete = false
             }
             +part
             +irCall(part).apply { arguments[0] = irGet(sink) }
+            start = end
+            index++
         }
         return complete
     }

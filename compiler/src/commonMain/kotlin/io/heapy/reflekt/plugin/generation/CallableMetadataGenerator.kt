@@ -165,6 +165,21 @@ internal class CallableMetadataGenerator(
                 arguments[4] = annotations ?: irNull()
                 arguments[5] = invoke
             }
+            if (target is IrSimpleFunction && target.dispatchReceiverParameter != null && target != property?.setter) {
+                emitAnnotationTypes(sink, property ?: target)
+            }
+        }
+    }
+
+    private fun IrBlockBodyBuilder.emitAnnotationTypes(sink: IrValueParameter, source: IrAnnotationContainer) {
+        for (annotation in source.annotations) {
+            val type = annotation.classSymbol.owner
+            if (!type.isRuntimeAnnotation()) continue
+            +irCall(symbols.metadataMethod("annotationType")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = ownerToken(type)
+                arguments[2] = irString(type.annotationNames())
+            }
         }
     }
 

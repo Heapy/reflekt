@@ -4,6 +4,22 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class MetadataTest {
+    @Test fun metaAnnotationsBelongToTheirMemberAndFreezeWhenPublished() {
+        val builder = MetadataBuilder()
+        builder.addPlain(Model::add, 0, typeOf<Int>(), typeOf<Model>(), typeOf<Int>()) { 0 }
+        builder.annotationType(Deprecated::class, "example.Route\nexample.Audited")
+        val metadata = builder.build()
+        val annotations = metadata.annotationTypes!!.getValue(Model::add)
+        val names = annotations.getValue(Deprecated::class)
+        assertEquals(listOf("example.Route", "example.Audited"), names)
+        assertNull(metadata.annotationTypes[::Model])
+        assertFailsWith<UnsupportedOperationException> { (names as MutableList).clear() }
+        assertFailsWith<UnsupportedOperationException> { (annotations as MutableMap).clear() }
+        builder.annotationTypes!![Model::add]!!.clear()
+        builder.annotationTypes!!.clear()
+        assertEquals(names, metadata.annotationTypes.getValue(Model::add).getValue(Deprecated::class))
+    }
+
     class Model(val value: Int) {
         fun add(number: Int = 2) = value + number
     }

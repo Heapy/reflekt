@@ -137,6 +137,7 @@ public final class io/heapy/reflekt/MetadataBuilder {
 	public final fun addSuspend (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function2;)V
 	public final fun allSuperclasses (Ljava/util/List;)V
 	public final fun allSupertypes (Ljava/util/List;)V
+	public final fun annotationType (Lkotlin/reflect/KClass;Ljava/lang/String;)V
 	public final fun annotations (Ljava/util/List;)V
 	public final fun bounds (I[Lkotlin/reflect/KType;)V
 	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
@@ -306,6 +307,7 @@ public final class io/heapy/reflekt/resolution/MemberResolverKt {
 }
 
 public final class io/heapy/reflekt/resolution/SelectionsKt {
+	public static final fun annotationTypesOf (Lio/heapy/reflekt/metadata/ClassMetadata;Lkotlin/reflect/KCallable;)Ljava/util/Map;
 	public static final fun declaredCallables (Lio/heapy/reflekt/metadata/ClassMetadata;)Lkotlin/sequences/Sequence;
 	public static final fun matchingConstructors (Lio/heapy/reflekt/index/TypeEntry;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public static final fun uniqueConstructor (Lio/heapy/reflekt/index/TypeEntry;Z)Lkotlin/reflect/KFunction;
