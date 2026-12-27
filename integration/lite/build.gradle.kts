@@ -12,6 +12,10 @@ if (providers.gradleProperty("nativeLite").isPresent) {
 } else {
     reflekt { lite.set(true) }
 }
+if (providers.gradleProperty("traceDecisions").isPresent) {
+    reflekt { mode.set(io.heapy.reflekt.ReflectionMode.REPORT) }
+    kotlin.compilerOptions.freeCompilerArgs.addAll("-P", "plugin:io.heapy.reflekt:traceDecisions=true")
+}
 application { mainClass = "lite.ExampleKt" }
 reflekt { rewriteReflection.set(providers.gradleProperty("rewrite").map(String::toBooleanStrict).orElse(true)) }
 tasks.named<JavaExec>("run") {

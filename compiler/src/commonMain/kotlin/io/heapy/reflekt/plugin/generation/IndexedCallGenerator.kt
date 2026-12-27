@@ -44,14 +44,14 @@ internal class IndexedCallGenerator(
     }
 
     fun lower(call: IrCall, scope: IrSymbol, decision: ResolvedCall): IrExpression {
-        if (decision.resolution !is Resolution.Indexed || decision.operation.surface == Surface.DSL) return call
+        if (!decision.needsBridge) return call
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
         return with(builder) {
             when (val rule = decision.operation.rule) {
-                is Rule.ClassQuery -> if (decision.operation.surface == Surface.LITE) call else query(call, rule.operation)
+                is Rule.ClassQuery -> query(call, rule.operation)
                 is Rule.Helper -> emitHelper(call, rule)
                 is Rule.Callable -> callable(call, decision.operation.signature, rule)
-                else -> call // The DSL and adapter methods already dispatch on a generated handle.
+                else -> error("No bridge for $rule")
             }
         }
     }

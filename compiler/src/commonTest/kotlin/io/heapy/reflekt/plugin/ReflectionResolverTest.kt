@@ -29,6 +29,24 @@ class ReflectionResolverTest {
         assertEquals(Resolution.Unsupported, resolver.reference(property.copy(rule = Rule.Unsupported)).resolution)
     }
 
+    @Test fun adapterReferencesHaveExactlyTheSameRouteAsTheirOrdinaryCalls() {
+        val installed = ReflectionResolver(true)
+        val missing = ReflectionResolver(true) { false }
+        val lite = registry.filter { it.surface == Surface.LITE }
+        val members = lite.filter { it.rule == Rule.Adapter || it.rule is Rule.ClassQuery }
+        assertTrue(members.any { it.rule == Rule.Adapter } && members.any { it.rule is Rule.ClassQuery })
+        for (operation in members) {
+            val call = installed.resolve(operation, classReceiver = true)
+            assertIs<Resolution.Indexed>(call.resolution)
+            assertEquals(call, installed.reference(operation))
+            assertFalse(call.needsBridge)
+            assertContains(assertIs<Resolution.Fallback>(missing.reference(operation).resolution).reason, "lite.set(true)")
+        }
+        val helper = lite.first { it.rule is Rule.Helper }
+        assertTrue(installed.resolve(helper, classReceiver = true).needsBridge)
+        assertIs<Resolution.Fallback>(installed.reference(helper).resolution)
+    }
+
     @Test fun hierarchyChecksUseTheInstalledClassesWithoutReflectionFallback() {
         for (name in listOf("cast", "safeCast", "isSubclassOf", "isSuperclassOf")) {
             val operation = registry.single { it.surface == Surface.KOTLIN && it.signature.name == name }

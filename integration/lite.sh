@@ -7,7 +7,9 @@ folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
 for rewrite in false true; do
     log=$folder/lite-$rewrite.log
-    ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" --console=plain :lite:run >"$log" 2>&1 || { cat "$log"; exit 1; }
+    options=(--console=plain)
+    if [[ $rewrite == true ]]; then options+=(-PtraceDecisions --info --no-build-cache); fi
+    ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" "${options[@]}" :lite:run >"$log" 2>&1 || { cat "$log"; exit 1; }
     grep '^lite ' "$log" > "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite return types [T, T, true, null, null, 1]' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite direct-access ' "$folder/lite-$rewrite.txt")" -eq 7
@@ -34,6 +36,11 @@ grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |
 native=$folder/lite-native.log
 ./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
     { cat "$native"; exit 1; }
+# Symbol-only references on 2.4 and rich references on 2.5 dispatch to the same adapter.
+for property in name parameters isData; do
+    test "$(grep -c "ReferenceRoutes.kt:.*Reflekt decision .*|GET|$property|.* Indexed risk=true$" "$folder/lite-true.log")" -eq 2
+    test "$(grep -c "ReferenceRoutes.kt:.*Reflekt REPORT: $property (Lite adapter is absent" "$native")" -eq 2
+done
 diff -u "$folder/lite-false.txt" <(grep '^lite ' "$native")
 javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/lite-native.bytecode"
 grep -Fq 'Lite adapter is absent. Enable reflekt { lite.set(true) }' "$native"

@@ -53,6 +53,9 @@ suspend fun main() {
     compareDirectAccess()
     compareMethodHandles(expected)
     val public = PublicApi::class.java.asLite
+    val handles = public.members.toList()
+    check(names(handles) == labels(handles) && keys(handles) == slots(handles))
+    check(classes(listOf(public)) == flags(listOf(public)))
     val instance = PublicApi(2)
     var calls = 0
     fun source(): KClass<PublicApi> = public.also { calls++ }

@@ -17,7 +17,15 @@ internal sealed class Resolution(val risk: String? = null) {
     data object Unsupported : Resolution("unsupported operation requires JVM reflection")
 }
 
-internal data class ResolvedCall(val operation: ReflectionOperation, val resolution: Resolution)
+internal data class ResolvedCall(val operation: ReflectionOperation, val resolution: Resolution) {
+    // Adapter methods and DSL handles already implement their indexed behavior, even for
+    // references without a body. Only operations below require a rewritten call site.
+    val needsBridge: Boolean get() = resolution is Indexed && operation.surface != DSL && when (operation.rule) {
+        is Rule.ClassQuery -> operation.surface != LITE
+        is Rule.Helper, is Rule.Callable -> true
+        else -> false
+    }
+}
 
 internal class ReflectionResolver(
     private val rewriteStandard: Boolean, private val liteAvailable: () -> Boolean = { true },
@@ -38,7 +46,7 @@ internal class ReflectionResolver(
     // A reference without an IR body keeps the original accessor. A rich reference is visited as a call.
     fun reference(operation: ReflectionOperation): ResolvedCall {
         val decision = resolve(operation, classReceiver = true)
-        return if (decision.resolution is Indexed && operation.surface != DSL)
+        return if (decision.needsBridge)
             ResolvedCall(operation, Fallback("callable reference has no body to rewrite"))
         else decision
     }
