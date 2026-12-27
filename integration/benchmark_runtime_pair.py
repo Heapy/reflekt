@@ -21,6 +21,7 @@ STARTUP_PROTOCOL = 2
 SIDES = ("before", "after")
 CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers"}
+FOCUS = ("findAndInvoke", "invokeDefault", "read")
 MATRICES = {"generic": "calls", "cache": "receivers"}
 CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
          for count in RECEIVERS for threads in (1, 4, 16)}
@@ -31,14 +32,14 @@ def engines(suite):
     return ENGINES if suite in MATRICES else API
 
 
-def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL):
+def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, focus=False):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
     forks, _, _, _, starts = PROFILES[profile]
     choices = engines(suite)
     if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
-    if suite in MATRICES:
+    if focus or suite in MATRICES:
         starts = 0
     elif startup_protocol == 2 and profile == "standard":
         starts = 120
@@ -53,7 +54,7 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL):
                 for engine in rng.sample(choices, len(choices)):
                     order.append([engine, name, SIDES[(i + j) % 2]])
             yield order
-    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(sorted(OPERATIONS[suite]), forks)))
+    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(FOCUS if focus else sorted(OPERATIONS[suite]), forks)))
 
 
 def prepare(projects, folders, suite):
@@ -125,8 +126,8 @@ def write(target, data):
     target.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
-def collect(paths, folders, reports, suite, profile, audit):
-    plan = schedule(suite, profile)
+def collect(paths, folders, reports, suite, profile, audit, *, focus=False):
+    plan = schedule(suite, profile, focus=focus)
     settings = (1, *PROFILES[profile][1:])
     for report in reports.values():
         report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
@@ -149,7 +150,8 @@ def collect(paths, folders, reports, suite, profile, audit):
                         validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
         for engine in engines(suite):
-            combined = {name: aggregate(folder, engine, suite, name, profile) for name in sorted(OPERATIONS[suite])}
+            methods = FOCUS if focus else sorted(OPERATIONS[suite])
+            combined = {name: aggregate(folder, engine, suite, name, profile) for name in methods}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
             reports[key]["warm"][engine] = {
                 name: dict(ns=data["primaryMetric"]["score"], error=None,
@@ -164,6 +166,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--focus", action="store_true")
     for suite in MATRICES:
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
@@ -186,28 +189,33 @@ def main():
         for suite, arguments in prepared.items():
             for key, root in roots.items():
                 verify_inputs(info[key], root)
-            collect(*arguments, suite, args.profile, audit)
+            collect(*arguments, suite, args.profile, audit, focus=args.focus)
     for key, root in roots.items():
         verify_inputs(info[key], root)
-    if args.suite:
-        summarize_pair(args.output, args.profile, info, args.suite)
+    if args.suite or args.focus:
+        summarize_pair(args.output, args.profile, info, args.suite or "focus")
 
 
 def summarize_pair(output, profile, info, suite):
     from compare_budgets import margin
-    title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers"}[suite]
+    title = {"generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
+             "focus": "member lookup, default arguments and property reads"}[suite]
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
              "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
-    for name in OPERATIONS[suite]:
+    workloads = ([(work, name) for work in ("api", "dispatch") for name in FOCUS] if suite == "focus"
+                 else [(suite, name) for name in OPERATIONS[suite]])
+    for work, name in workloads:
+        if suite == "focus":
+            lines.extend([f"## {work} · {name}", ""])
         case = CASES.get(name)
         if case is not None:
             lines.extend([f"## {case['count']} receivers, {case['threads']} threads", ""])
         lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
                       "| --- | ---: | ---: | ---: | ---: | ---: |"])
-        for engine in engines(suite):
-            before, after = [aggregate(output / side / suite, engine, suite, name, profile) for side in SIDES]
+        for engine in engines(work):
+            before, after = [aggregate(output / side / work, engine, work, name, profile) for side in SIDES]
             a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
             x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
             interval = "n/a"

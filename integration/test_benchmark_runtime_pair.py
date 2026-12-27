@@ -105,6 +105,37 @@ class RuntimePairTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "JMH settings"):
             summarize_pair(self.root, "smoke", runs, "cache")
 
+    def test_hot_path_pairs_preserve_controls_and_verify_both_workloads(self):
+        operations = ("findAndInvoke", "invokeDefault", "read")
+        paths = {side: {engine: engine for engine in API} for side in self.projects}
+        runs = {side: {"revision": side} for side in self.projects}
+
+        def launch(cp, benchmark, target, settings, **case):
+            result = [measurement(benchmark)]
+            target.write_text(json.dumps(result))
+            return result
+
+        for suite in ("api", "dispatch"):
+            plan = schedule(suite, "standard", focus=True)
+            self.assertEqual([], plan["cold"])
+            for round_ in plan["warm"]:
+                self.assertCountEqual([(e, n) for e, n, _ in round_], [(e, n) for e in API for n in operations])
+            folders = {side: root / suite for side, root in self.projects.items()}
+            with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
+                collect(paths, folders, runs, suite, "smoke", "audit", focus=True)
+            self.assertEqual(2 * len(operations) * len(API), jmh.call_count)
+        summarize_pair(self.root, "smoke", runs, "focus")
+        summary = (self.root / "summary.md").read_text()
+        self.assertIn("## dispatch · findAndInvoke", summary)
+        self.assertIn("## api · read", summary)
+        self.assertEqual(6, summary.count("| reflektLite |"))
+        raw = self.projects["after"] / "dispatch/forks/0/full-read.json"
+        entry, = json.loads(raw.read_text())
+        entry["benchmark"] = "perf.ApiCalls.read"
+        raw.write_text(json.dumps([entry]))
+        with self.assertRaisesRegex(ValueError, "JMH settings"):
+            summarize_pair(self.root, "smoke", runs, "focus")
+
     def test_generic_pairs_have_real_controls_and_no_unrelated_cold_path(self):
         plan = schedule("generic", "standard")
         self.assertEqual([], plan["cold"])

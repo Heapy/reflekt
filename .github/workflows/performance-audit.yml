@@ -9,8 +9,8 @@ on:
         default: standard
       scope:
         type: choice
-        description: Compare the original architecture, builds only, generic reads or the callable cache
-        options: [all, builds, generic, cache]
+        description: Compare the original architecture, builds, generic metadata, callable cache or selected hot paths
+        options: [all, builds, generic, cache, focus]
         default: all
 
 permissions:
@@ -24,7 +24,8 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ inputs.scope }}
       BASELINE: >-
-        ${{ inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||
+        ${{ inputs.scope == 'focus' && '90650e89b940331677a5a83b9898ec7936077342' ||
+            inputs.scope == 'cache' && '7098edc4599237222bde93e12f2e5daade248e0d' ||
             inputs.scope == 'generic' && '7ac2e2fd3dd7a9256c5aba4a5c30d21712dd5b0e' || 'b3aed5fc5fbef38a8e649a47406a275f5816a08d' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -49,7 +50,7 @@ jobs:
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
       - name: Pair selected workloads with unchanged Full and Lite controls
-        if: inputs.scope == 'generic' || inputs.scope == 'cache'
+        if: inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'focus'
         run: |
           python3 -u after/integration/benchmark_runtime_pair.py --baseline before --output results --profile "$PROFILE" --"$SCOPE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
