@@ -72,16 +72,12 @@ private fun <P> GeneratedFunction.bindNamed(
     val defaults = firstDefault < parameterCount
     if (view != null && bound == null) validateReceiver(values, defaults)
     view?.checkAccess()
-    if (firstDefault + 1 < parameterCount) validateAfterDefault(values, firstDefault + 1)
-    return defaults
-}
-
-// The default stub may execute user code. Validate any following explicit arguments first.
-private fun GeneratedFunction.validateAfterDefault(values: Arguments, start: Int) {
-    for (index in start until parameterCount) {
+    // The default stub may execute user code. Validate any following explicit arguments first.
+    for (index in firstDefault + 1 until parameterCount) {
         val value = values[index]
         if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
     }
+    return defaults
 }
 
 // Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
