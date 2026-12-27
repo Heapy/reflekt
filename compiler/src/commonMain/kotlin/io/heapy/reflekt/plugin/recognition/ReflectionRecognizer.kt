@@ -1,6 +1,9 @@
 package io.heapy.reflekt.plugin.recognition
 
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationWithVisibility
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.expressions.IrCall
@@ -25,11 +28,12 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
         return recognize(symbol.owner).also { cache[symbol] = it }
     }
 
-    private fun surface(fqName: String): Surface? = when {
+    private fun IrSimpleFunction.surface(fqName: String): Surface? = when {
         fqName.startsWith("kotlin.reflect.K") || fqName.startsWith("kotlin.reflect.full.") ||
             fqName.startsWith("kotlin.reflect.jvm.") ||
             fqName.startsWith("kotlin.reflect.") && fqName.substringBeforeLast('.') == Surface.KOTLIN.namespace -> Surface.KOTLIN
-        fqName.startsWith("kotlinx.reflect.lite.") -> Surface.LITE
+        // A file-private helper in an application source cannot be a Lite API declaration.
+        fqName.startsWith("kotlinx.reflect.lite.") && !isFilePrivate() -> Surface.LITE
         fqName.startsWith("io.heapy.reflekt.Reflekt.") -> Surface.DSL
         fqName.startsWith("java.lang.reflect.") || fqName.startsWith("java.lang.Class.getDeclared") ||
             fqName == "java.lang.Class.forName" -> Surface.JAVA
@@ -38,7 +42,7 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
 
     private fun recognize(target: IrSimpleFunction): ReflectionOperation? {
         val fqName = target.fqNameWhenAvailable?.asString() ?: return null
-        val surface = surface(fqName) ?: return null
+        val surface = target.surface(fqName) ?: return null
         val signature = target.signature(fqName)
         OperationRegistry.match(signature)?.let { operation ->
             // Erased signatures cannot distinguish a more specific user extension such as
@@ -59,6 +63,11 @@ internal class ReflectionRecognizer(private val throwable: IrClass) {
             if (signature.isOrdinaryMethod(surface.namespace)) return null
         }
         return ReflectionOperation(surface, signature, Rule.Unsupported)
+    }
+
+    private fun IrSimpleFunction.isFilePrivate(): Boolean {
+        val declaration: IrDeclarationWithVisibility = correspondingPropertySymbol?.owner ?: this
+        return declaration.visibility == DescriptorVisibilities.PRIVATE && declaration.parent is IrFile
     }
 
     // A foreign enum in a Lite subpackage can declare static helpers and inherit other APIs.

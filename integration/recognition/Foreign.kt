@@ -7,9 +7,15 @@ enum class KVisibility {
     fun unrelated() = "signal"
 }
 
-fun external() = listOf(
-    KVisibility.EXAMPLE.unrelated(),
-    Legacy.staticApi(),
-    Legacy.EXAMPLE.inheritedApi(),
-    Legacy.valueOf(1),
-)
+var uses = 0
+
+fun external(): List<String> {
+    uses++
+    check(++uses == 2)
+    return listOf(
+        KVisibility.EXAMPLE.unrelated(),
+        Legacy.staticApi(),
+        Legacy.EXAMPLE.inheritedApi(),
+        Legacy.valueOf(1),
+    )
+}

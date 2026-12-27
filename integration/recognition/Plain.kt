@@ -8,6 +8,9 @@ import kotlin.reflect.KVisibility
 import kotlinx.reflect.lite.KParameter as LiteParameter
 import kotlinx.reflect.lite.KVariance as LiteVariance
 import kotlinx.reflect.lite.KVisibility as LiteVisibility
+import kotlinx.reflect.lite.full.callSuspend
+import support.items
+import support.text
 
 private val events = mutableListOf<String>()
 
@@ -16,7 +19,9 @@ private fun ordinary(): InvocationTargetException {
     return InvocationTargetException(IllegalStateException("failure"), "outer")
 }
 
-fun main() {
+suspend fun main() {
+    check(runCatching { text().callSuspend("one") }.exceptionOrNull()?.message == "source 1 one")
+    check(runCatching { items().callSuspend("two") }.exceptionOrNull()?.message == "binary two")
     check(KVisibility.values().toList() == KVisibility.entries)
     check(KVisibility.PUBLIC.name == "PUBLIC")
     check(KVisibility.valueOf("INTERNAL") == KVisibility.INTERNAL)

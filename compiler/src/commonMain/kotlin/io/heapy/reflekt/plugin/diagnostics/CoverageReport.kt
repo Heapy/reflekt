@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.diagnostics
 
+import io.heapy.reflekt.plugin.recognition.Form
 import io.heapy.reflekt.plugin.recognition.key
 import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageLocation
@@ -19,8 +20,11 @@ internal val modeKey = CompilerConfigurationKey<Mode>("Reflekt compilation mode"
 /** Visits source operations from the current invocation, including a partial incremental build. */
 @OptIn(MessageCollectorAccess::class)
 internal class CoverageReport(private val configuration: CompilerConfiguration) {
+    private data class Site(val location: CompilerMessageLocation?, val name: String, val reason: String)
+
     private val mode = configuration.get(modeKey, Mode.HYBRID)
     private val trace = mode == Mode.REPORT && configuration.get(traceDecisions, false)
+    private val diagnostics = if (mode == Mode.HYBRID) null else linkedMapOf<Site, MutableList<Form>>()
     private var ordinal = 0
     private var constants = 0
     private var direct = 0
@@ -54,13 +58,34 @@ internal class CoverageReport(private val configuration: CompilerConfiguration) 
             )
         }
         if (reason == null) return
-        configuration.messageCollector.report(
-            if (invalid != null || mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO,
-            invalid?.reason ?: "Reflekt $mode: ${decision.operation.signature.name} ($reason)", location,
-        )
+        if (invalid != null) {
+            configuration.messageCollector.report(CompilerMessageSeverity.ERROR, invalid.reason, location)
+            return
+        }
+        val signature = decision.operation.signature
+        val site = Site(location, signature.name, reason)
+        checkNotNull(diagnostics).getOrPut(site) { ArrayList(1) }.add(signature.form)
+    }
+
+    // Kotlin coalesces identical messages at one position. ++property can read, write and read there.
+    private fun report(site: Site, forms: List<Form>) {
+        val severity = if (mode == Mode.STRICT) CompilerMessageSeverity.ERROR else CompilerMessageSeverity.INFO
+        val counts = if (forms.size > 1) IntArray(Form.entries.size) else null
+        for (form in forms) {
+            val label = if (counts == null) "" else {
+                val occurrence = ++counts[form.ordinal]
+                ", ${form.name.lowercase()}" + if (occurrence > 1) " #$occurrence" else ""
+            }
+            configuration.messageCollector.report(
+                severity, "Reflekt $mode: ${site.name} (${site.reason}$label)", site.location,
+            )
+        }
     }
 
     fun finish() {
+        val pending = diagnostics ?: return
+        for ((site, forms) in pending) report(site, forms)
+        pending.clear()
         if (mode != Mode.REPORT) return
         val total = constants + direct + standard + indexed + fallback + unsupported
         val selected = constants + direct + indexed

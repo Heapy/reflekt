@@ -30,6 +30,9 @@ fun main() {
     check(receiver.field == "written")
     val failure = runCatching { type.getDeclaredMethod("fail").invoke(receiver) }.exceptionOrNull()
     check(failure is InvocationTargetException && failure.targetException.message == "failed")
+    // This method comes from the actual Lite JAR and has no registered operation.
+    val projection = kotlinx.reflect.lite.KTypeProjection(null, null)
+    check(projection.copy() == projection)
     check(kotlinx.reflect.lite.foreign.external() == listOf("signal", "custom", "inherited", "overload1"))
     println("reflection checked")
 }
