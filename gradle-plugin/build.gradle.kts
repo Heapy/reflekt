@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm")
+    id("org.jetbrains.dokka")
     id("com.gradle.plugin-publish") version "2.2.1"
     pluginDevKit("gradle-plugin")
 }
@@ -31,4 +32,11 @@ dependencies {
 
 kotlin {
     sourceSets.main { kotlin.srcDirs("../shared/io/heapy/reflekt/contract", "../compiler/shared") }
+}
+
+// The plugin-publish plugin creates a Javadoc archive, but the public API is Kotlin.
+java { withJavadocJar() }
+tasks.named<org.gradle.jvm.tasks.Jar>("javadocJar") {
+    dependsOn("dokkaGeneratePublicationHtml")
+    from(layout.buildDirectory.dir("dokka/html"))
 }

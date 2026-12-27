@@ -53,6 +53,12 @@ portable/bytecode.sh
 
 See the [portable workflow](../.github/workflows/portable.yml) for Linux and Apple targets. `integration/mixed.sh` publishes just the JVM variant into `portable/build/mixed` to test both plugin orders without a Native toolchain.
 
+## Checking publication contents
+
+Run `python3 integration/release.py --kotlin 2.5.0` with JDK 17 and repeat with `2.4.21`. On macOS with Xcode pass `--portable` to include every KLIB. This publishes only to local fixture repositories. Inspect `build/release-*/payloads.json` for differing ZIP entries and `original/links.json` for broken guide or Dokka references. The example applications use these publications. The upgrade probe changes the index format in an isolated producer build and checks both ordinary and linked execution before and after the documented rebuild.
+
+Moving the catalog sources to another checkout reruns the JS, Wasm and Native compiler tasks. Kotlin uses the absolute source prefix to keep checkout paths out of KLIBs. Gradle includes this prefix in the cache key. Applications consuming a published catalog skip these producer tasks.
+
 ## Checking performance budgets
 
 Use `scope=startup` for fresh JVMs only. The standard profile measures 120 processes for each revision, engine and workload, alternating the starting revision and keeping the filesystem cache warm. `focusBaseline=names` selects `13ea3610` before the directory lookup change. The process includes JVM startup and shutdown. The 5% budget applies to first use inside the JVM.
