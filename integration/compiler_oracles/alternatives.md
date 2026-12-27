@@ -4,7 +4,7 @@ Use this audit to try multiple [profiles](README.md) on the current DevKit compi
 
 ## Dispatcher
 
-Use the same checkout, Python and JDK distribution and version on every machine. Put the original full campaign's `plan.json`, `results.json` and `summary.json` in `$previous`. Pin `$plan_id` to the trusted dispatcher's plan ID and `$results_sha` to the independently recorded SHA-256 of `results.json`. These pins allow a new revision to reuse an archived population. To independently validate historical behavior against its raw worker logs, run the [replication](replica.md) on its own revision first.
+Use the same checkout, Python and JDK distribution and version on every machine. Put the original full campaign's `plan.json`, `results.json` and `summary.json` in `$previous`. Pin `$plan_id` to the trusted dispatcher's plan ID and `$results_sha` and `$summary_sha` to the independently recorded SHA-256 hashes of `results.json` and `summary.json`. These pins allow a new revision to reuse an archived population. To independently validate historical behavior against its raw worker logs, run the [replication](replica.md) on its own revision first.
 
 ```sh
 ./gradlew :reflekt-compiler:k250Jar \
@@ -18,7 +18,7 @@ jar="compiler/build/libs/reflekt-compiler-k250-$version.jar"
 tool=integration/compiler_profile_shards.py
 bundle=build/profile-control
 id=$(python3 "$tool" --bundle "$bundle" pack \
-  --source "$previous" --plan-id "$plan_id" --results-sha "$results_sha" \
+  --source "$previous" --plan-id "$plan_id" --results-sha "$results_sha" --summary-sha "$summary_sha" \
   --jar "$jar" --shards 2 --max-sites 4 --profiles enums selectors)
 ```
 

@@ -87,7 +87,7 @@ def pack(args, bundle, work):
     profiles = args.profiles
     if not profiles or len(set(profiles)) != len(profiles) or set(profiles) - audit.PROFILES.keys():
         raise ValueError("Expected distinct profile names")
-    previous = history(args.source, args.plan_id, args.results_sha)
+    previous = history(args.source, args.plan_id, args.results_sha, args.summary_sha)
     paths, compiler = campaign.inputs(args.inputs)
     if {"lite", "serialization"} & set(profiles):
         audit.load_adapters(paths, args.adapters)
@@ -99,6 +99,7 @@ def pack(args, bundle, work):
     original.mkdir()
     for name in ("plan", "results", "summary"):
         shutil.copyfile(args.source / (name + ".json"), original / (name + ".json"))
+    equal(previous, history(original, args.plan_id, args.results_sha, args.summary_sha), "archived census copy")
     options = dict(shards=args.shards, max_sites=args.max_sites, per_site=args.per_site)
     js = js_inputs(paths, bundle / "js", args.js_inputs) if "js" in profiles else None
     coverage = payload(plan, jar, compiler, work, set())
@@ -108,7 +109,8 @@ def pack(args, bundle, work):
     save(bundle / "routes.json", table)
     save(bundle / "budget.json", summarize(table, previous))
     manifest = dict(schema=1, purpose="alternatives-no-score", compiler=identifier, profiles=profiles,
-                    original=dict(plan=args.plan_id, results=args.results_sha), options=options, launcher=sources(),
+                    original=dict(plan=args.plan_id, results=args.results_sha, summary=args.summary_sha),
+                    options=options, launcher=sources(),
                     js=js, controls=artifact(bundle / "controls"), routes=digest(table))
     save(bundle / "manifest.json", manifest)
     return digest(manifest)
@@ -121,7 +123,7 @@ def restore(bundle, identifier, work):
         raise ValueError("The audit request, launcher, fixtures or trusted ID differ")
     profiles = request["profiles"]
     saved = request["original"]
-    previous = history(bundle / "original", saved["plan"], saved["results"])
+    previous = history(bundle / "original", saved["plan"], saved["results"], saved["summary"])
     plan, count, jar, paths = shards.restore(bundle / "compiler", request["compiler"])
     if request["options"]["shards"] != count:
         raise ValueError("The worker count differs from the frozen bundle")

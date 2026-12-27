@@ -168,6 +168,7 @@ def main():
     planner.add_argument("--source", type=Path, required=True, help="Previous full census output")
     planner.add_argument("--plan-id", required=True, help="Trusted original plan digest")
     planner.add_argument("--results-sha", required=True, help="SHA-256 of original results.json")
+    planner.add_argument("--summary-sha", required=True, help="SHA-256 of original summary.json")
     planner.add_argument("--profiles", nargs="+", required=True, help="Profile names in priority order")
     planner.add_argument("--shards", type=int, required=True)
     planner.add_argument("--max-sites", type=int, help="Pilot only. Defer remaining sites, preserving all rows")

@@ -2,6 +2,7 @@ from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import json
 
 from compiler_mutation.evidence import save, score
 from compiler_mutation.plan import VERSIONS, digest, file_hash
@@ -40,14 +41,18 @@ class ProfileRoutesTest(unittest.TestCase):
         save(self.root / "results.json", self.rows)
         summary = dict(plan=digest(self.before), result=score(self.rows, 5))
         save(self.root / "summary.json", summary)
-        return digest(self.before), file_hash(self.root / "results.json")
+        return digest(self.before), file_hash(self.root / "results.json"), file_hash(self.root / "summary.json")
 
     def test_pins_both_original_artifacts_and_rechecks_population(self):
-        plan, raw = self.freeze()
-        self.assertEqual(history(self.root, plan, raw), self.previous)
+        plan, raw, summary_sha = self.freeze()
+        self.assertEqual(history(self.root, plan, raw, summary_sha), self.previous)
         for key, sha in ((plan, "unknown"), ("unknown", raw)):
             with self.assertRaises(ValueError):
-                history(self.root, key, sha)
+                history(self.root, key, sha, summary_sha)
+        summary = self.root / "summary.json"
+        save(summary, dict(json.loads(summary.read_text()), compiler="unrelated"))
+        with self.assertRaises(ValueError):
+            history(self.root, plan, raw, summary_sha)
         original = self.before, self.rows
         for edit in ("reordered", "pilot", "empty", "wrong_status", "added_body", "one_version"):
             with self.subTest(edit=edit), self.assertRaises(ValueError):

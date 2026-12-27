@@ -8,11 +8,12 @@ from compiler_mutation.plan import VERSIONS, digest, file_hash
 from compiler_observability import map_sites
 
 
-def history(folder, expected_plan, expected_results):
-    """The trusted dispatcher's plan ID and the raw result file hash pin two separate inputs."""
+def history(folder, expected_plan, expected_results, expected_summary):
+    """Require independent trusted pins for the plan, raw results and archived metadata."""
     plan = json.loads((folder / "plan.json").read_text())
     path = folder / "results.json"
-    if digest(plan) != expected_plan or file_hash(path) != expected_results:
+    if (digest(plan) != expected_plan or file_hash(path) != expected_results
+            or file_hash(folder / "summary.json") != expected_summary):
         raise ValueError("Historical plan or results differ from the requested census")
     keys = plan["selected"]
     rows = json.loads(path.read_text())
