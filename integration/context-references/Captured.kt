@@ -13,6 +13,23 @@ fun String.fromExtension(left: String = who) = this + left
 
 suspend fun compareCaptured() {
     val subject = ContextOwner()
+    fun local() = 0
+    val sample = AccessorProbe()
+    val inherited = InheritedContext::class.members.single { it.name == "render" }
+    val secret = AccessorProbe::class.members.single { it.name == "secret" } as KMutableProperty<*>
+    var count = 0
+    fun inspect(fn: KCallable<*>) = runCatching {
+        val owner = fn.also { count++ }.container
+        when (owner) { null -> "local"; is KClass<*> -> owner.qualifiedName; else -> "package" }
+    }.getOrElse { it.javaClass.name }
+    val property = sample::editable
+    val owners = listOf<KCallable<*>>(
+        ::local, ::compareCaptured, ::AccessorProbe, AccessorProbe::editable, property,
+        property.getter, property.setter, sample::visible, AccessorProbe::visible,
+        inherited, secret, secret.getter, secret.setter,
+    )
+    println("case owners " + owners.map(::inspect))
+    check(count == owners.size)
     fun safe(f: () -> Any?) = runCatching { f().toString() }.getOrElse { it.javaClass.simpleName }
     with("bound") {
         with(7) {
@@ -22,6 +39,14 @@ suspend fun compareCaptured() {
             val another: KCallable<*> = subject::greet
             val different: KCallable<*> = with(8) { subject::greet }
             val delayed: KCallable<*> = subject::delayed
+            val description: KProperty<*> = ContextOwner::description
+            val value: KProperty<*> = subject::description
+            println("case boundContextProperty " + listOf(
+                inspect(description), inspect(value),
+                description.parameters.map { it.kind }, value.parameters.map { it.kind },
+                description.contextParameters.map { it.name }, value.contextParameters.map { it.name },
+                safe { description.call(subject) }, safe { value.call() }, safe { value.getter.call() },
+            ))
             println("case captured parameters " + listOf(
                 bound.parameters == another.parameters, bound.parameters == different.parameters,
                 bound.callBy(mapOf(another.valueParameters.single() to "same")),
@@ -37,6 +62,7 @@ suspend fun compareCaptured() {
                 }
                 val input = listOfNotNull(receiver)
                 println("case captured $i " + listOf(
+                    inspect(member),
                     safe { member.contextParameters.map { p -> p.name } },
                     safe { member.parameters.map { p -> listOf(p.kind, p.index, p.name, p.isOptional) } },
                     safe { member.call(*(input + "ok").toTypedArray()) },

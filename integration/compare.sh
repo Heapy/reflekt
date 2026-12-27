@@ -16,6 +16,9 @@ if [[ "$version" = "2.5.0" ]]; then
     test "$(grep -c '^case captured ' "$folder/oracle.txt")" -eq 6
     javap -p -c "$folder/probe/build/classes/kotlin/main/cases/CapturedKt.class" > "$folder/capture.txt"
     grep -q 'indexedContextParameters' "$folder/capture.txt"
+    grep -q 'kotlin/reflect/KCallable.getContainer:' "$folder/capture.txt"
+    test "$(grep -c '^case owners ' "$folder/oracle.txt")" -eq 1
+    test "$(grep -c '^case boundContextProperty ' "$folder/oracle.txt")" -eq 1
 fi
 test "$(grep -c '^case context ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case inheritedContext ' "$folder/oracle.txt")" -eq 42

@@ -20,7 +20,7 @@ for rewrite in false true; do
     view='111, true, kotlin.Unit'
     if [[ $rewrite == true ]]; then view='000, IllegalAccessException, IllegalAccessException'; fi
     for name in secret privateExtension; do
-        grep -Fxq "context-access independent $name [$view]" "$log"
+        grep -Fxq "lite-access independent $name [$view]" "$log"
     done
     test "$(grep -c '^lite errors[.]access[012][.]' "$folder/lite-$rewrite.txt")" -eq 88
     grep -Fxq 'lite JVM mappings OK' "$folder/lite-$rewrite.txt"

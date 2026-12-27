@@ -42,7 +42,7 @@ fun compareLiteContextAccess() {
             write.granted = true
             add(snapshot())
             val other = lookup()
-            println("context-access independent $name " + listOf(
+            println("lite-access independent $name " + listOf(
                 flags(other), outcome { other.getter.call(*args) != null }, outcome { other.setter.call(*args, "set") },
             ))
             read.granted = false
