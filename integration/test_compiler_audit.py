@@ -93,16 +93,32 @@ class CompilerAuditTest(unittest.TestCase):
         self.assertEqual(wire(report("|", "%", ",", "été")), ["|", "%", ",", "été"])
 
     def test_risk_report_is_checked_against_source(self):
-        partial = ("i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=1 "
-                   "fallback=0 unsupported=0 supportedCoverage=100.0%\n"
-                   "i: File.kt:5:9 Reflekt decision 1 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
-                   "GET|members|0||kotlin.collections.Collection|false Indexed risk=true")
-        complete = partial + "\ni: File.kt:5:9 Reflekt REPORT: members (indexed operation may require JVM fallback)"
-        self.assertEqual(risks(complete), ["members"])
-        for bad in (partial, complete.replace("REPORT: members", "REPORT: properties"),
-                    complete.replace("5:9 Reflekt REPORT", "5:8 Reflekt REPORT")):
-            with self.assertRaises(ValueError):
-                risks(bad)
+        lines = (FIXTURES / "Inherited.kt").read_text().splitlines()
+        (line, column), = [(i, s.index("memberProperties") + 1)
+                           for i, s in enumerate(lines, 1) if ".memberProperties" in s and "Joined" in s]
+        site = f"Inherited.kt:{line}:{column}"
+        (import_site,) = [f"Inherited.kt:{i}:{s.index('memberProperties') + 1}"
+                          for i, s in enumerate(lines, 1) if s.startswith("import ") and ".memberProperties" in s]
+        summary = ("i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=1 "
+                   "fallback=0 unsupported=0 supportedCoverage=100.0%")
+        decision = (f"i: {site} Reflekt decision 1 KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|"
+                    "GET|memberProperties|1||kotlin.collections.Collection|false Indexed risk=true")
+        message = f"i: {site} Reflekt REPORT: memberProperties (indexed operation may require JVM fallback)"
+        partial = summary + "\n" + decision
+        complete = partial + "\n" + message
+        self.assertEqual(risks(complete, "inherited"), ["memberProperties"])
+        self.assertEqual(risks(partial.replace("risk=true", "risk=false"), "inherited"), [])
+        empty = summary.replace("calls=1", "calls=0").replace("indexed=1", "indexed=0").replace("100.0%", "n/a")
+        duplicate = complete.replace("calls=1", "calls=2").replace("indexed=1", "indexed=2")
+        duplicate += "\n" + decision.replace("decision 1", "decision 2") + "\n" + message
+        direct = complete.replace("direct=0", "direct=1").replace("indexed=1", "indexed=0").replace("Indexed", "Direct")
+        for bad in (partial, direct, complete.replace("REPORT: memberProperties", "REPORT: properties"),
+                    partial + "\n" + message.replace(site, "Inherited.kt:5:9"), empty, duplicate,
+                    complete.replace(site, import_site),
+                    complete.replace("Inherited.kt", "Other.kt"), complete.replace(site, "Inherited.kt:5:9"),
+                    complete.replace("memberProperties", "member"), complete.replace("memberProperties", "constructors")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                risks(bad, "inherited")
 
     def test_enum_warnings_require_the_exact_call_and_unrelated_control(self):
         def site(name):

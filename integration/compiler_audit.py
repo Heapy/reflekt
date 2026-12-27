@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
@@ -84,8 +85,31 @@ def wire(log):
     return names
 
 
-def risks(log):
+def source_decisions(log, profile):
+    filename = ("Lookup" if profile == "hidden" else PROFILES[profile][0]) + ".kt"
+    source = (FIXTURES / filename).read_text().splitlines()
     rows = read_trace(log)
+    seen = set()
+    for row in rows:
+        if row.file != filename or not 1 <= row.line <= len(source) or row.column < 2:
+            raise ValueError("Unexpected decision source or position")
+        line = source[row.line - 1]
+        token = re.match(r"\.(\w+)", line[row.column - 2:])
+        if line.lstrip().startswith("import ") or not token or token[1] != row.operation.split("|")[4]:
+            raise ValueError("Decision must point at the named call")
+        if (row.line, row.column) in seen:
+            raise ValueError("Duplicate decision for a single call")
+        seen.add((row.line, row.column))
+    return rows
+
+
+def risks(log, profile):
+    rows = source_decisions(log, profile)
+    # A missing warning is evidence only if the corresponding operation was still analyzed.
+    if not set(WARNINGS[profile]) <= {row.operation.split("|")[4] for row in rows}:
+        raise ValueError("Missing decision for an expected fallback site")
+    if any(row.risk and row.route != "Indexed" for row in rows):
+        raise ValueError("Only indexed decisions may report possible JVM fallback")
     messages = diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else []
     sites = Counter((d.source, d.line, d.column, d.operation.split("|")[4]) for d in rows if d.risk)
     if sites != Counter(m[:4] for m in messages) or any(
@@ -95,17 +119,12 @@ def risks(log):
 
 
 def enum_warnings(log, profile="enums"):
-    rows = read_trace(log)
+    rows = source_decisions(log, profile)
     messages = diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else []
     sites = set()
     anchors = 0
-    filename = PROFILES[profile][0] + ".kt"
-    source = (FIXTURES / filename).read_text().splitlines()
     for row in rows:
         api, owner, _, _, name, *_ = row.operation.split("|")
-        if (row.file != filename or not 1 <= row.line <= len(source)
-                or row.column < 2 or not source[row.line - 1][row.column - 2:].startswith("." + name)):
-            raise ValueError("Unexpected enum source or position")
         if (api == "KOTLIN" and owner == "kotlin.reflect.KClass" and name == "isFinal"
                 and not row.risk and row.route == "Constant"):
             anchors += 1
@@ -267,7 +286,7 @@ def observe(cp, path, name, plugin, extra):
             if name in ENUM_WARNINGS:
                 values["REPORT.enums"] = enum_warnings(output, name)
             if name in WARNINGS:
-                values["REPORT.fallback"] = risks(output)
+                values["REPORT.fallback"] = risks(output, name)
             if name == "diagnostics":
                 values["REPORT.encodedNames"] = wire(output)
         except ValueError as failure:
