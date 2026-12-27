@@ -74,6 +74,9 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         many = data
     }
 
+    fun find(type: KClass<*>): TypeEntry? =
+        single?.takeIf { it.type == type } ?: many?.types?.get(type)
+
     fun find(name: String): TypeEntry? {
         val data = many ?: return single?.takeIf { it.type.qualifiedName == name }
         return data.names[name]?.let { data.types[it] }
@@ -95,7 +98,9 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         val aggregate = entries()
         file.single?.let(aggregate::add)
         val data = file.many ?: return
-        data.types.values.forEach(aggregate::add)
+        // Overwriting an existing type does not move it to the end of the insertion order.
+        aggregate.types.putAll(data.types)
+        aggregate.names.putAll(data.names)
         aggregate.functions += data.functions
         aggregate.declarations += data.declarations
         for ((key, members) in data.facades) aggregate.facades.getOrPut(key, ::mutableListOf).addAll(members)

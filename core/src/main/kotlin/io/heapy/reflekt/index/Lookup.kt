@@ -43,20 +43,22 @@ public class Lookup internal constructor(
     public fun entry(type: KClass<*>): TypeEntry? {
         if (!linked || catalog != null) return all.types[type]
         val name = type.qualifiedName ?: return null
-        return resolve(name)?.takeIf { it.type == type }
+        return resolve(name, type)
     }
 
     public fun find(name: String): KClass<*>? =
-        if (!linked || catalog != null) all.names[name] else resolve(name)?.type
+        if (!linked || catalog != null) all.names[name] else resolve(name, null)?.type
 
     // The string switch is pure. A miss must never acquire the global publication lock
     // or retain an arbitrary class (and its class loader) as a negative cache key.
-    private fun resolve(name: String): TypeEntry? {
-        names[name]?.let { return it }
+    private fun resolve(name: String, type: KClass<*>?): TypeEntry? {
+        names[name]?.let { if (type == null || it.type == type) return it }
         for (index in providers.indices.reversed()) {
             val directory = providers[index] as ReflektDirectory
             val position = directory.file(name)
-            if (position >= 0) return open(directory, position, name)
+            if (position < 0) continue
+            // An optional declaration may be absent. A parent loader can also have the same name.
+            open(directory, position, name, type)?.let { return it }
         }
         return null
     }
@@ -75,16 +77,16 @@ public class Lookup internal constructor(
         }.also { group[position] = it }
     }
 
-    private fun open(directory: ReflektDirectory, position: Int, name: String): TypeEntry? {
+    private fun open(directory: ReflektDirectory, position: Int, name: String, type: KClass<*>?): TypeEntry? {
         val file = synchronized(this) {
-            catalog?.let { full -> return full.names[name]?.let { full.types[it] } }
-            names[name]?.let { return it }
+            catalog?.let { full -> return (type ?: full.names[name])?.let { full.types[it] } }
+            names[name]?.let { if (type == null || it.type == type) return it }
             select(directory, position)
         }
         val snapshot = Registry.publish(file)
         // An adjacent declaration in the same file may be shadowed by a later provider.
         val entry = snapshot.find(name) ?: return null
-        synchronized(this) { if (catalog == null) names[name] = entry }
-        return entry
+        synchronized(this) { if (catalog == null) names.putIfAbsent(name, entry) }
+        return if (type == null || entry.type == type) entry else snapshot.find(type)
     }
 }
