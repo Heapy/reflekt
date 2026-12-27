@@ -1,6 +1,11 @@
+from pathlib import Path
+import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from benchmark_allocations import check_inputs, parse_batches, compare
+import benchmark_allocations as allocations
+from benchmark_allocations import check_inputs, parse_batches, compare, probe
 
 
 class AllocationTest(unittest.TestCase):
@@ -31,6 +36,41 @@ class AllocationTest(unittest.TestCase):
             parse_batches("4096 0 327680 128 256", 2)
         with self.assertRaisesRegex(ValueError, "incomplete"):
             parse_batches("4096 0 327680 128 256 -1", 2)
+
+    def test_truncated_controls_do_not_certify_an_allocation_trial(self):
+        with self.assertRaisesRegex(ValueError, "control count"):
+            parse_batches("1 0 80 128 0 0", 2)
+
+    def test_diagnostics_are_isolated_and_preserve_both_engines_and_revisions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            driver = output / "fixture.py"
+            # Any logging flag in a measured process breaks the machine-readable output.
+            driver.write_text("""
+import sys
+_, *flags, cp, revision, main, action, count, warmups, batches = sys.argv
+if flags:
+    assert '-XX:+PrintInlining' in flags and '-Xlog:gc' in flags
+    print(revision, main, action)
+else:
+    print(4096, 0, 327680, count, *([1] * int(batches)))
+""")
+            with patch.object(allocations, "JAVA", [sys.executable, "-S", str(driver)]):
+                paths = dict(before="old", after="new")
+                for suite, action in (("api", "invokeDefault"), ("dispatch", "findAndInvoke"),
+                                      ("api", "read"), ("dispatch", "invoke")):
+                    for engine in ("reflekt", "reflektLite"):
+                        results = probe(paths, suite, engine, action, "standard", output)
+                        for side, revision in paths.items():
+                            self.assertEqual(len(results[side]), 3)
+                            self.assertTrue(all(f["bytes"] == [1] * 6 for f in results[side]))
+                            log = output / f"{side}-{suite}-{engine}-{action}.inlining.log"
+                            self.assertTrue(log.is_file(), log)
+                            self.assertEqual(log.read_text().strip(),
+                                             f"{revision} {allocations.DRIVERS[suite]} {action}")
+                probe(paths, "api", "full", "read", "standard", output)
+                probe(paths, "api", "reflekt", "findAndInvoke", "smoke", output)
+            self.assertEqual(16, len(list(output.glob("*.log"))))
 
     def test_forks_are_independent_and_fractional_changes_remain_visible(self):
         def trials(extra):

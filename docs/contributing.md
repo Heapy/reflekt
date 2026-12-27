@@ -17,6 +17,8 @@ Use `scope=focus` for selected warm paths. Its `focusBaseline` can be `original`
 
 The standard build comparison rotates all four combinations of revision and engine over 500 classes. Each revision uses its own Gradle daemon and in-process compiler. Five warm-up rounds precede eleven measured rounds of clean builds and single-file edits. The harness checks process identity on every build. Treat clean overhead as incomparable when the larger control median exceeds 1.25 times the smaller one. Inspect the raw trials and code cache logs in the artifact before retrying.
 
+In `allocations/summary.md`, compare JMH's process-wide GC estimate with the per-thread counter. Each probe verifies 4,096 iterations each of an allocation-free store and an escaping array. Look for inlining and GC decisions in `allocations/<revision>-<suite>-<engine>-<operation>.inlining.log`. Only the standard profile launches these extra JVMs. Their samples never enter the estimates.
+
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
 
 ## Extending the measurements

@@ -21,9 +21,11 @@ DRIVERS = {"api": "perf.AllocationProbe", "dispatch": "perf.DispatchAllocationPr
 
 def parse_batches(text, batches):
     controls, zero, positive, count, *samples = map(int, text.split())
+    if controls != 4096:
+        raise ValueError(f"Expected control count from AllocationProbe (4096), got {controls}")
     if zero != 0:
         raise ValueError(f"Expected zero allocation in the primitive store control, got {zero}")
-    if controls <= 0 or positive < controls * 64:
+    if positive < controls * 64:
         raise ValueError("Invalid positive allocation control")
     if count <= 0 or len(samples) != batches or any(value < 0 for value in samples):
         raise ValueError("Received incomplete thread allocation batches")
@@ -80,12 +82,13 @@ def probe(classpaths, suite, engine, operation, profile, output):
                 raise ValueError("Wrong number of operations in a thread allocation batch")
             results[key].append(sample)
         order.reverse()
-    if profile == "standard" and engine == "reflekt" and operation in ("read", "invoke"):
+    if (profile == "standard" and engine in ("reflekt", "reflektLite")
+            and operation in ("read", "invoke", "invokeDefault", "findAndInvoke")):
         # Extra diagnostic processes. Logging can affect compilation and is excluded from all measurements.
         for key, args in arguments.items():
-            with (output / f"{key}-{suite}-{operation}.inlining.log").open("w") as log:
+            with (output / f"{key}-{suite}-{engine}-{operation}.inlining.log").open("w") as log:
                 subprocess.run([*JAVA, "-XX:+UnlockDiagnosticVMOptions", "-XX:+PrintCompilation",
-                                "-XX:+PrintInlining", *args], stdout=log, check=True, timeout=180)
+                                "-XX:+PrintInlining", "-Xlog:gc", *args], stdout=log, check=True, timeout=180)
     return results
 
 
