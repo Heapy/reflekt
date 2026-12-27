@@ -35,16 +35,27 @@ public abstract class ClassCache<T> {
     }
 
     private fun loadWeak(type: Class<*>): T {
-        weak?.let { table ->
-            synchronized(this) { table[type]?.get()?.let { return it } }
+        if (weak != null) {
+            val existing = cached(type, null)
+            if (existing != null) return existing
         }
         // Providers may load other classes. Never run their constructors under the map lock.
         val result = compute(type)
-        // A concurrent computation may have published a value while this one missed.
         if (result == null && weak == null) return result
-        return synchronized(this) {
-            val table = weak ?: WeakHashMap<Class<*>, WeakReference<T>>().also { weak = it }
-            table[type]?.get() ?: result.also { if (it != null) table[type] = WeakReference(it) }
+        // A concurrent computation may have published a value while this one missed.
+        return cached(type, result) ?: result
+    }
+
+    @Synchronized
+    private fun cached(type: Class<*>, value: T?): T? {
+        var table = weak
+        val existing = table?.get(type)?.get()
+        if (existing != null || value == null) return existing
+        if (table == null) {
+            table = WeakHashMap()
+            weak = table
         }
+        table[type] = WeakReference(value)
+        return value
     }
 }

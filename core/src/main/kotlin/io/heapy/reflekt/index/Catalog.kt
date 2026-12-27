@@ -90,20 +90,32 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         return this
     }
 
-    private fun entries(): Entries = many ?: Entries().also { data ->
-        // A KClass callback can register another declaration while adding the first entry.
+    private fun entries(): Entries {
+        val existing = many
+        if (existing != null) return existing
+        // Publish the table before a KClass callback can register another declaration.
         val first = single
         single = null
+        val data = Entries()
         many = data
-        first?.let(data::add)
+        if (first != null) data.add(first)
+        return data
     }
 
-    fun find(type: KClass<*>): TypeEntry? =
-        single?.takeIf { it.type == type } ?: many?.types?.get(type)
+    fun find(type: KClass<*>): TypeEntry? {
+        val first = single
+        if (first != null && first.type == type) return first
+        return many?.types?.get(type)
+    }
 
     fun find(name: String): TypeEntry? {
-        val data = many ?: return single?.takeIf { it.type.qualifiedIndexName() == name }
-        return data.names[name]?.let { data.types[it] }
+        val data = many
+        if (data == null) {
+            val first = single ?: return null
+            return if (first.type.qualifiedIndexName() == name) first else null
+        }
+        val type = data.names[name] ?: return null
+        return data.types[type]
     }
 
     @Synchronized
