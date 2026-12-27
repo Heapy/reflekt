@@ -78,11 +78,13 @@ public class Lookup internal constructor(
     }
 
     private fun open(directory: ReflektDirectory, position: Int, name: String, type: KClass<*>?): TypeEntry? {
-        val file = synchronized(this) {
-            catalog?.let { full -> return (type ?: full.names[name])?.let { full.types[it] } }
-            names[name]?.let { if (type == null || it.type == type) return it }
-            select(directory, position)
+        // A KClass implementation can run application code in hashCode or equals.
+        val file = synchronized(this) { if (catalog == null) select(directory, position) else null }
+        if (file == null) {
+            val full = all
+            return (type ?: full.names[name])?.let { full.types[it] }
         }
+        names[name]?.let { if (type == null || it.type == type) return it }
         val snapshot = Registry.publish(file)
         // An adjacent declaration in the same file may be shadowed by a later provider.
         val entry = snapshot.find(name) ?: return null
