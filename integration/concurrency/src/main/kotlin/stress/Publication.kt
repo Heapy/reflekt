@@ -1,6 +1,6 @@
 package stress
 
-import io.heapy.reflekt.access.CheckedFunction
+import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.index.CallableCache
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -55,11 +55,11 @@ class MemberState {
 
 class AccessState {
     private val ref = FunctionReferenceImpl(0, javaClass, "read", "read()I", 0)
-    private val target = buildMetadata {
+    private val table = buildMetadata {
         add(ref, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 42 }
-    }.functions.getValue(ref)
-    private val shared = CheckedFunction(target)
-    private val peer = CheckedFunction(target)
+    }
+    private val shared = table.expose(ref)
+    private val peer = table.expose(ref)
 
     init { check(shared == peer && shared !== peer) }
 

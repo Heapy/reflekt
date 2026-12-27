@@ -23,6 +23,10 @@ jobs:
         run: python3 -m unittest discover -s integration
       - name: Check architecture, ABI, complexity and both DevKit targets
         run: ./gradlew build publishAllPublicationsToFixtureRepository
+      - name: Compile the concurrency probes against this core
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p integration/concurrency -PcoreJar="$GITHUB_WORKSPACE/core/build/libs/reflekt-core-$version.jar" classes
       - name: Verify architecture checks reuse the configuration cache
         run: integration/architecture-cache.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
