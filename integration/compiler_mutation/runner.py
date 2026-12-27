@@ -6,7 +6,7 @@ import re
 import subprocess
 from zipfile import ZipFile
 
-from decision_trace import read_trace
+from decision_trace import CoverageMismatch, read_trace
 from mode_diagnostics import diagnostics
 from .plan import PREFIX, ROOT, TOOLS, digest, file_hash
 
@@ -60,14 +60,25 @@ def java_sites(messages):
                   if Path(p).name == "Program.kt" and op in ("getDeclaredMethod", "getName"))
 
 
-def report(log):
+def report(log, *, capture_coverage=False):
     text = normalize(log)
-    rows = read_trace(text)
-    users = Counter((Path(d.source).name, d.line, d.column, d.operation.split("|")[4]) for d in rows if d.risk)
+    coverage = "consistent"
+    try:
+        rows = read_trace(text)
+    except CoverageMismatch as failure:
+        if not capture_coverage:
+            raise
+        rows = failure.rows
+        coverage = dict(expected=failure.expected, actual=failure.actual)
+    users = Counter((d.source, d.line, d.column, d.operation.split("|")[4]) for d in rows if d.risk)
     messages = diagnostics(text, "REPORT")
-    if Counter((Path(p).name, line, col, op) for p, line, col, op, _ in messages) != users:
+    if Counter(message[:4] for message in messages) != users:
         raise ValueError("Public REPORT sites disagree with the decision trace")
-    return {"trace": digest(text), "diagnostics": java_sites(messages), "calls": len(rows)}
+    return {"trace": digest(text), "diagnostics": java_sites(messages), "calls": len(rows), "coverage": coverage}
+
+
+class SampleError(ValueError):
+    """The application exited successfully but did not emit the agreed observation protocol."""
 
 
 def samples(log, program, scenario=None):
@@ -85,13 +96,13 @@ def samples(log, program, scenario=None):
             continue
         match = re.fullmatch(r"sample\|([^|]+)\|(true|false)\|(\d+\|\d+\|.*)", line)
         if not match:
-            raise ValueError(f"Unexpected application output: {line[:200]}")
+            raise SampleError(f"Unexpected application output: {line[:200]}")
         key = match[1] + "/" + match[2]
         if key in values or key not in expected:
-            raise ValueError(f"Unknown or repeated observation {key}")
+            raise SampleError(f"Unknown or repeated observation {key}")
         values[key] = match[3]
     if values.keys() != expected:
-        raise ValueError(f"Missing named observations: {expected - values.keys()}")
+        raise SampleError(f"Missing named observations: {sorted(expected - values.keys())}")
     return values
 
 

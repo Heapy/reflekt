@@ -5,9 +5,10 @@ import csv
 import json
 import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 
-from compiler_mutation.evidence import classify, combine, controls, decide, execute, read, save, score
+from compiler_mutation.evidence import combine, controls, decide, execute, save, score
 from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest, file_hash, java_tools, plan, write_selection
 from compiler_mutation.runner import Payload, SOURCES, prepare_inputs
 
@@ -39,11 +40,33 @@ def inputs(path):
     return data, classes[VERSIONS[-1]]
 
 
-def build_plan(jar, paths, compiler, work, kind):
+DEFAULT_TIMEOUT = 90
+
+
+def execution(timeout):
+    """Pin the JVM that runs K2 and the application without recording worker paths or environment options."""
+    if type(timeout) is not int or timeout <= 0:
+        raise ValueError("Expected a positive timeout in seconds")
+    output = subprocess.check_output(["java", "-XshowSettings:properties", "-version"],
+                                     stderr=subprocess.STDOUT, text=True, timeout=30)
+    keys = {"java.runtime.version", "java.vendor", "java.vm.name", "java.vm.version", "os.name", "os.arch"}
+    java = {}
+    for line in output.splitlines():
+        key, _, value = line.strip().partition(" = ")
+        if key in keys and value:
+            java[key] = value
+    if java.keys() != keys:
+        raise ValueError("Could not identify the Java runtime")
+    return dict(timeout=timeout, java=java)
+
+
+def build_plan(jar, paths, compiler, work, kind, timeout=DEFAULT_TIMEOUT):
     java_tools(jar, compiler, work)
     sources = [*SOURCES, TOOLS / "Library.kt", Path(__file__).resolve(), *TOOLS.glob("*.java"), *TOOLS.glob("*.py"),
                *(ROOT / "integration" / name for name in ("decision_trace.py", "mode_diagnostics.py", "mutation.py"))]
     result = plan(jar, work, kind, sources)
+    if timeout is not None:
+        result["execution"] = execution(timeout)
     result["classpath"] = {version: {name: [file_hash(Path(p)) for p in path.split(os.pathsep)]
                                       for name, path in row.items()} for version, row in paths.items()}
     return result
@@ -81,7 +104,8 @@ def part_folder(root, shard, shards):
     return root / f"part-{shard:04}-of-{shards:04}"
 
 
-def run(plan_data, out, paths, compiler, jar, work, shard, shards, timeout):
+def run(plan_data, out, paths, compiler, jar, work, shard, shards):
+    timeout = plan_data["execution"]["timeout"]
     portion = selection(plan_data, shard, shards)
     sites = {s["id"]: s for s in plan_data["sites"]}
     folder = part_folder(out, shard, shards)
@@ -100,20 +124,17 @@ def run(plan_data, out, paths, compiler, jar, work, shard, shards, timeout):
         baseline[version] = controls(folder / version, len(plan_data["selected"]))
         print(f"{version} reached {len(baseline[version][1])}/{len(plan_data['selected'])} sites", flush=True)
     for slot, key in portion.items():
-        results = {}
+        owner = sites[key]["owner"]
         for version, cp in paths.items():
-            control, reached = baseline[version]
-            trial = folder / version / key
-            if slot in reached:
-                payload.write(version, variant, slot, sites[key]["owner"])
-                execute(cp, trial / "marked", variant, timeout)
-                observed = read(trial / "marked", "marked", slot)
-                preliminary = classify(control, observed)
-                if preliminary["status"] == "repeat":
-                    payload.write(version, variant, slot, sites[key]["owner"], "plain")
-                    execute(cp, trial / "plain", variant, timeout, scenario=preliminary["scenario"],
-                            reference=folder / version / "control")
-            results[version] = decide(trial, control, reached, slot)
+            if slot in baseline[version][1]:
+                payload.write(version, variant, slot, owner)
+                execute(cp, folder / version / key / "marked", variant, timeout)
+
+        def repeat(version, plain, scenario):
+            payload.write(version, variant, slot, owner, "plain")
+            execute(paths[version], plain, variant, timeout, scenario=scenario, reference=folder / version / "control")
+
+        results = decide(folder, baseline, slot, key, repeat=repeat)
         print(slot, key, combine(results), *(r["status"] for r in results.values()), flush=True)
     save(folder / "part.json", replay(plan_data, out, shard, shards))
 
@@ -131,9 +152,10 @@ def replay(plan_data, out, shard, shards):
         baseline[version] = control, reached
     rows = []
     for slot, key in subset.items():
-        details = {v: decide(folder / v / key, *baseline[v], slot) for v in VERSIONS}
+        details = decide(folder, baseline, slot, key)
         rows.append(dict(id=key, status=combine(details), versions=details))
-    return dict(plan=digest(plan_data), controls=digest(baseline), index=shard, shards=shards, rows=rows)
+    return dict(plan=digest(plan_data), controls=digest(baseline), execution=plan_data["execution"],
+                index=shard, shards=shards, rows=rows)
 
 
 def aggregate(plan_data, parts):
@@ -143,6 +165,8 @@ def aggregate(plan_data, parts):
         raise ValueError("Missing or inconsistent campaign controls")
     merged = []
     for i, part in enumerate(parts):
+        if not plan_data.get("execution") or part.get("execution") != plan_data["execution"]:
+            raise ValueError(f"Missing or inconsistent campaign JDK or timeout in shard {i}")
         if (part["plan"] != signature or part["index"] != i or part["shards"] != len(parts) or
                 [row["id"] for row in part["rows"]] != list(selection(plan_data, i, len(parts)).values())):
             raise ValueError(f"Stale, missing, duplicated or misplaced rows in shard {i}")
@@ -177,6 +201,7 @@ def merge(plan_data, out, shards, gate):
                         for key in sorted({sites[r["id"]][field] for r in rows})}
                 for field in ("area", "operation")}
     report = dict(population=plan_data["population"], plan=digest(plan_data), result=summary,
+                  execution=plan_data["execution"],
                   total_applicable=sum(s["scope"] == "body" for s in sites.values()),
                   compiler=plan_data["compiler"], controls=parts[0]["controls"], by_target=by_target, **by_group)
     save(out / "summary.json", report)
@@ -196,7 +221,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
-    parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     parser.add_argument("--gate", action="store_true")
     args = parser.parse_args()
     if args.gate and (args.population != "full" or args.action != "merge"):
@@ -209,7 +234,7 @@ def main():
     jar = args.jar.resolve()
     with TemporaryDirectory(prefix="compiler-campaign-", dir=out) as tmp:
         work = Path(tmp)
-        calculated = build_plan(jar, paths, compiler, work, args.population)
+        calculated = build_plan(jar, paths, compiler, work, args.population, args.timeout)
         original = out / "plan.json"
         if args.action == "plan":
             if original.exists() or any(out.glob("part-*")):
@@ -221,9 +246,9 @@ def main():
             print(f"{digest(calculated)} {len(calculated['selected'])} selected")
             return 0
         if not original.exists() or calculated != json.loads(original.read_text()):
-            raise ValueError("The plan must be regenerated from exactly the same control JAR, sources and tools")
+            raise ValueError("The plan must be regenerated from exactly the same control JAR, sources, tools, JDK and timeout")
         if args.action == "run":
-            run(calculated, out, paths, compiler, jar, work, args.shard, args.shards, args.timeout)
+            run(calculated, out, paths, compiler, jar, work, args.shard, args.shards)
             return 0
         return merge(calculated, out, args.shards, args.gate)
 

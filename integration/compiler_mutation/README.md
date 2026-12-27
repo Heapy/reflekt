@@ -10,7 +10,7 @@ Use JDK 17 from the repository root. Build the unchanged plugin and its local de
 ./gradlew :reflekt-compiler:k250Jar :reflekt-core:publishAllPublicationsToFixtureRepository \
   :reflekt-runtime:publishAllPublicationsToFixtureRepository :reflekt-dsl:publishAllPublicationsToFixtureRepository
 ./gradlew -p integration/compiler_mutation mutationInputs
-python3 -m unittest discover -s integration -p test_compiler_campaign.py
+python3 -m unittest discover -s integration -p 'test_compiler*.py'
 
 jar=compiler/build/libs/reflekt-compiler-k250-2.0.0-SNAPSHOT.jar
 out=build/reports/compiler-mutation/pilot
@@ -23,6 +23,8 @@ python3 integration/compiler_campaign.py merge --jar "$jar" --out "$out" --shard
 ```
 
 For parallel workers distribute the same control JAR, sources, resolved dependency artifacts and `plan.json`. Each worker needs its own local `inputs.json` with resolved paths. Collect the complete `part-*` directories under the plan folder. A rerun needs a fresh output directory. Merge recalculates the plan from the control, checks the exact shard membership and replays the raw evidence.
+
+The plan pins the Java vendor, runtime and VM versions, OS, CPU architecture and compiler timeout. Use the same JDK build and `--timeout` in seconds for plan, run and merge. The default is 90 seconds. The application limit is the smaller of that value and 30 seconds.
 
 A full census uses a fresh directory and `--population full` on all three commands. Only its final merge accepts `--gate`, which requires the strict 85% threshold. Pilot measurements cannot establish the full score.
 
@@ -61,8 +63,9 @@ ASM inventories the code in each target under `io/heapy/reflekt/plugin/`. The ni
 
 Each worker requires the unchanged application to agree with Full. For DSL and portable discovery it compares the corresponding ordinary Kotlin results. The runtime classpath has no Full fallback. A second unmutated compilation instruments the selected instructions and must retain identical class files, observations and REPORT trace. The fixture also consumes an unmodified binary library and a large generated annotation array.
 
-* `killed` requires a successful compiler and JVM run on both targets, a named result change or a public diagnostic contract violation, and an exact repeat with the marker removed. Application witnesses also run alone against the control and the mutant in fresh JVMs.
+* `killed` requires a successful compiler and JVM run on both targets, a named result change or a public diagnostic contract violation, and an exact repeat with the marker removed. The worker selects a shared change across K2 versions before repeating it. Application witnesses also run alone against the control and the mutant in fresh JVMs.
+* A wrong `supportedCoverage` qualifies only with a complete trace, matching route totals, a well-formed percentage or `n/a`, and matching REPORT operations at the exact source locations.
 * `verified_exception` separately records a named application exception returned by a successful process. The isolated operation must reproduce its exact type and receiver observations. Only the explicit exception set in `evidence.py` qualifies. These rows receive no strict gate credit.
-* Compile failures, application failures, report errors, timeouts, unstable results, version disagreements, survivors and unexecuted sites remain in the denominator. Harness errors and unstable results fail merge. Ordinary bytecode, trace route or allocation differences earn no credit.
+* Compile failures, application failures, report errors, timeouts, unstable results, version disagreements, survivors and unexecuted sites remain in the denominator. Unexpected application output after a successful exit records a harness error and preserves the logs. A broken control aborts the shard. Harness errors and unstable results fail merge. Ordinary bytecode, trace route or allocation differences earn no credit.
 
 Keep `summary.json`, `results.json`, the inventory, the plan and all part directories. The per-site receipts preserve process status and log digests. Source changes require a new plan.

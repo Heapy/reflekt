@@ -14,7 +14,7 @@ from compiler_campaign import build_plan, inputs
 from compiler_observability import suite_coverage, write_map
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest, file_hash, java_tools, write_selection
-from compiler_mutation.runner import JVM, MARKER, Payload, artifact, execute, normalize
+from compiler_mutation.runner import JVM, MARKER, Payload, SampleError, artifact, execute, normalize
 from decision_trace import read_trace
 from mode_diagnostics import diagnostics
 
@@ -81,7 +81,7 @@ def sample(log, expected):
     lines = [line for line in log.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")]
     if (len(lines) != 1 or lines[0].count("|") != expected.count("|")
             or lines[0].partition("|")[0] != expected.partition("|")[0] or not all(lines[0].split("|"))):
-        raise ValueError("Missing, malformed or repeated application output")
+        raise SampleError("Missing, malformed or repeated application output")
     return lines[0]
 
 
@@ -218,6 +218,8 @@ def attempt(cp, path, name, plugin, extra):
         row = observe(cp, path, name, plugin, extra)
     except subprocess.TimeoutExpired:
         row = dict(status="timed_out")
+    except SampleError as failure:
+        row = dict(status="harness_error", reason=str(failure))
     save(path / "receipt.json", dict(row, logs={p.name: file_hash(p) for p in sorted(path.glob("*.log"))}))
     return row
 
@@ -355,7 +357,7 @@ def main():
                 if set(libraries[v]) != {"js"} or Path(libraries[v]["js"]).name != f"kotlin-stdlib-js-{v}.klib":
                     raise ValueError(f"Wrong JS standard library for {v}")
                 cp[v].update(libraries[v])
-        plan = build_plan(jar, cp, compiler, work, "full")
+        plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
         groups = requests(plan, args.cases, args.map_only)
         sources = [Path(__file__).resolve(), ROOT / "integration/compiler_observability.py",
                    *FIXTURES.glob("*.kt"), ADAPTER, SERVICE]
