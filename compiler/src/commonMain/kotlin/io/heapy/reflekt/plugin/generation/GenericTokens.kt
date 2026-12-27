@@ -61,7 +61,9 @@ internal class GenericTokens(
                     method -> (owner?.typeParameters?.size ?: 0) + classifier.index
                     else -> return null
                 }
-                invoke("parameterType", irInt(index), nullable)
+                if (simple.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL)
+                    invoke("definiteParameterType", irInt(index))
+                else invoke("parameterType", irInt(index), nullable)
             }
             is IrClass -> {
                 val projections = simple.arguments.map { arg ->
@@ -73,13 +75,10 @@ internal class GenericTokens(
                     IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
                         classifier.symbol, simple.eraseTypeParameters())
                 } else reference(classifier)
-                val result = invoke("classType", owner, nullable, array("classType", projections))
-                val marker = when {
-                    classifier.symbol == builtins.nothingClass -> symbols.nothingType
-                    builtins.readOnlyClass(classifier.symbol) != null -> symbols.mutableCollectionType
-                    else -> return result
-                }
-                irCall(marker).apply { arguments[0] = result }
+                val mutable = builtins.readOnlyClass(classifier.symbol) != null
+                val result = invoke("classType", owner, nullable, irBoolean(mutable), array("classType", projections))
+                if (classifier.symbol != builtins.nothingClass) return result
+                irCall(symbols.nothingType).apply { arguments[0] = result }
             }
             else -> null
         }

@@ -129,10 +129,11 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun annotationType (Lkotlin/reflect/KClass;Ljava/lang/String;)V
 	public final fun annotations (Ljava/util/List;)V
 	public final fun bounds (I[Lkotlin/reflect/KType;)V
-	public final fun classType (Lkotlin/reflect/KClass;Z[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
+	public final fun classType (Lkotlin/reflect/KClass;ZZ[Lkotlin/reflect/KTypeProjection;)Lkotlin/reflect/KType;
 	public final fun companionObject (Lkotlin/reflect/KClass;)V
 	public final fun complete (I)V
 	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Lkotlin/reflect/KVariance;)V
+	public final fun definiteParameterType (I)Lkotlin/reflect/KType;
 	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
 	public final fun erasedParameter (Ljava/lang/String;ILjava/util/List;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)V
 	public final fun getterAnnotations (Ljava/util/List;)V

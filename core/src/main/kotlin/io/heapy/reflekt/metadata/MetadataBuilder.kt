@@ -89,13 +89,17 @@ public class MetadataBuilder internal constructor() {
         Reflection.setUpperBounds(typeParameter(index), *bounds)
     }
 
+    public fun definiteParameterType(index: Int): KType = DefinitelyNotNull(typeParameter(index))
+
     public fun parameterType(index: Int, nullable: Boolean): KType {
         val parameter = typeParameter(index)
         return if (nullable) Reflection.nullableTypeOf(parameter) else Reflection.typeOf(parameter)
     }
 
-    public fun classType(type: KClass<*>, nullable: Boolean, vararg args: KTypeProjection): KType =
-        if (nullable) Reflection.nullableTypeOf(type.java, *args) else Reflection.typeOf(type.java, *args)
+    public fun classType(type: KClass<*>, nullable: Boolean, mutable: Boolean, vararg args: KTypeProjection): KType {
+        val token = type.token(args.asList(), nullable)
+        return if (mutable) token.asMutable() else token
+    }
 
     public fun projection(variance: KVariance?, type: KType?): KTypeProjection =
         if (variance == null && type == null) KTypeProjection.STAR else KTypeProjection(variance, type)

@@ -6,6 +6,8 @@ import java.util.Collections
 import java.util.StringTokenizer
 import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.Reflection
+import kotlin.jvm.internal.ReflectionFactory
+import kotlin.jvm.internal.TypeReference
 import kotlin.jvm.internal.markers.*
 import kotlin.reflect.*
 
@@ -81,6 +83,9 @@ internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boole
         require(arguments.isEmpty())
         if (nullable) Reflection.nullableTypeOf(this) else Reflection.typeOf(this)
     }
+    // Full accepts foreign projections but its equality implementation casts their types to an internal marker.
+    arguments.any { it.type is DefinitelyNotNull || it.type is TypeReference } ->
+        TypeReference(this, arguments.immutableCopy(), nullable)
     nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
     arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
     arguments.size == 2 -> Reflection.typeOf(java, arguments[0], arguments[1])
@@ -88,11 +93,15 @@ internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boole
 }
 
 /** Both candidates share a KClass. A flexible or foreign type may match neither KType. */
+internal fun KType.asMutable(): KType =
+    if (this is TypeReference) ReflectionFactory().mutableCollectionType(this)
+    else Reflection.mutableCollectionType(this)
+
 internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
     val readOnly = owner.token(arguments, isMarkedNullable)
     return when (this) {
         readOnly -> false
-        Reflection.mutableCollectionType(readOnly) -> true
+        readOnly.asMutable() -> true
         else -> null
     }
 }
@@ -100,12 +109,38 @@ internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
 private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
     val type = classifier.token(arguments, nullable)
     if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
-    return if (mutableProjection(classifier) ?: return null) Reflection.mutableCollectionType(type) else type
+    return if (mutableProjection(classifier) ?: return null) type.asMutable() else type
 }
 
 // Both Nothing and java.lang.Void have the same KClass on JVM. Only the former is a bottom type.
 internal fun KType.isBottom(): Boolean =
     this == Reflection.nothingType(if (isMarkedNullable) typeOf<Void?>() else typeOf<Void>())
+
+// A plain T may admit null even when its use site lacks a question mark.
+internal class DefinitelyNotNull(override val classifier: KTypeParameter) : KType {
+    override val arguments: List<KTypeProjection> get() = emptyList()
+    override val annotations: List<Annotation> get() = emptyList()
+    override val isMarkedNullable: Boolean get() = false
+    override fun equals(other: Any?) = other is DefinitelyNotNull && classifier == other.classifier
+    override fun hashCode() = classifier.hashCode()
+    override fun toString() = classifier.name + " & Any"
+}
+
+internal fun KType.isDefinite(parameter: KTypeParameter): Boolean {
+    if (this is DefinitelyNotNull) return true
+    if (isMarkedNullable) return false
+    val raw = Reflection.typeOf(parameter)
+    // An unrelated implementation can have identity equality even for an ordinary use of T.
+    return javaClass == raw.javaClass && this != raw
+}
+
+private fun KType.withoutNull(): KType? {
+    val key = classifier ?: return null
+    if (key is KTypeParameter) return DefinitelyNotNull(key)
+    if (!isMarkedNullable) return this
+    if (key == Nothing::class && isBottom()) return Reflection.nothingType(typeOf<Void>())
+    return reproject(key, arguments, false)
+}
 
 internal fun KType.asNullable(): KType? {
     if (isMarkedNullable) return this
@@ -127,7 +162,11 @@ private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParamete
         val replacement = arguments[classifier] ?: return null
         val value = replacement.type ?: return KTypeProjection.STAR
         val variance = if (projection.variance == KVariance.INVARIANT) replacement.variance else projection.variance
-        val result = if (type.isMarkedNullable) value.asNullable() ?: return null else value
+        val result = when {
+            type.isMarkedNullable -> value.asNullable()
+            type.isDefinite(classifier) -> value.withoutNull()
+            else -> value
+        } ?: return null
         return KTypeProjection(variance, result)
     }
     if (type.arguments.isEmpty()) return projection

@@ -17,18 +17,28 @@ private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
     val source = from.classifier ?: return null
     val target = to.classifier ?: return null
     if (source == Nothing::class && from.isBottom()) return true
-    if (source == target && source is KTypeParameter) return true
     val key = from to to
     if (!visiting.add(key)) return null
     return try {
         when {
-            source is KTypeParameter -> boundsMatch(source.upperBounds, to, visiting)
+            source is KTypeParameter -> parameterSubtype(source, from, target, to, visiting)
+            // No concrete non-bottom type is below every choice of an unknown non-null parameter.
+            target is KTypeParameter && to.isDefinite(target) -> false
             source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
             else -> null
         }
     } finally {
         visiting.remove(key)
     }
+}
+
+private fun parameterSubtype(
+    source: KTypeParameter, from: KType, target: KClassifier, to: KType, visiting: Visiting,
+): Boolean? {
+    if (source == target) return !to.isDefinite(source) || from.isDefinite(source)
+    // Non-null values of T satisfy U precisely when all values of T satisfy U?.
+    val expected = if (from.isDefinite(source)) to.asNullable() ?: return null else to
+    return boundsMatch(source.upperBounds, expected, visiting)
 }
 
 private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting): Boolean? {

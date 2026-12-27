@@ -58,7 +58,7 @@ class TypeGraphProvider : ReflektIndex {
             }
         }
         fun MetadataBuilder.edge(owner: KClass<*>, argument: KType) =
-            classType(owner, false, KTypeProjection.invariant(argument))
+            classType(owner, false, false, KTypeProjection.invariant(argument))
 
         type(RootNode::class) { listOf(typeOf<Any>()) }
         for (owner in listOf(Left0::class, Right0::class)) {

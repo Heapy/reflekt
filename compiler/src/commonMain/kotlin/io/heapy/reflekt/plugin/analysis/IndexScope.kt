@@ -23,7 +23,7 @@ internal class IndexScope(
 ) {
     private val annotations = mutableMapOf<IrFile, AnnotationAccess>()
 
-    fun annotationAccess(file: IrFile) = annotations.getOrPut(file) { AnnotationAccess(plugin, file) }
+    fun annotationAccess(file: IrFile) = annotations.getOrPut(file) { AnnotationAccess(plugin, file, this) }
 
     private val output = configuration.outputDirectory?.absoluteFile?.normalize()?.invariantSeparatorsPath?.plus("/")
     private val prefixes = includes.filter { it.endsWith(".*") }.map { it.dropLast(1) }
