@@ -65,8 +65,13 @@ public class Lookup internal constructor(
         val group = files.getOrPut(directory) { arrayOfNulls(directory.size) }
         return group[position] ?: lazy(LazyThreadSafetyMode.PUBLICATION) {
             val file = CatalogBuilder()
-            directory.provider(position).apply { validateFormat() }.register(file)
-            file.close()
+            try {
+                directory.provider(position).apply { validateFormat() }.register(file)
+            } catch (failure: Throwable) {
+                file.close(false)
+                throw failure
+            }
+            file.close(true)
         }.also { group[position] = it }
     }
 

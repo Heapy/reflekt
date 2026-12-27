@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.CatalogBuilder
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektDirectory
@@ -24,6 +25,41 @@ class IndexPublicationTest {
     private val types = listOf(A::class, B::class)
     private val reads = AtomicIntegerArray(types.size)
     private lateinit var index: Lookup
+
+    @Test fun failedAggregateDiscardsEntriesEvenIfTheProviderKeepsItsSink() = failedAttempt(false)
+
+    @Test fun failedFileDiscardsEntriesEvenIfTheProviderKeepsItsSink() = failedAttempt(true)
+
+    private fun failedAttempt(linked: Boolean) {
+        val failure = LinkageError("provider failed after its first type")
+        lateinit var leaked: CatalogBuilder
+        var attempts = 0
+        val registrar = object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                if (++attempts == 1) {
+                    leaked = sink as CatalogBuilder
+                    sink.addType(A::class, "", "", null, 0, null) {}
+                    throw failure
+                }
+                sink.addType(B::class, "", "", null, 0, null) {}
+            }
+        }
+        val provider = if (!linked) registrar else object : ReflektDirectory(1) {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun file(name: String) = 0
+            override fun provider(index: Int) = registrar
+        }
+        val lookup = Lookup(listOf(provider))
+        assertSame(failure, assertFailsWith<LinkageError> { lookup.entry(B::class) })
+        assertNull(leaked.find(A::class.qualifiedName!!))
+        leaked.addType(B::class, "", "", null, 0, null) {}
+        assertNull(leaked.find(B::class.qualifiedName!!))
+        val winner = assertNotNull(lookup.entry(B::class))
+        assertSame(winner, lookup.all.types[B::class])
+        assertNull(lookup.entry(A::class))
+        assertEquals(2, attempts)
+    }
 
     private fun setup(onFile: () -> Unit = {}, onRegister: (Int) -> Unit = {}) {
         index = Lookup(listOf(object : ReflektDirectory(types.size) {

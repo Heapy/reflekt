@@ -21,7 +21,13 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
 
     init {
         val source = Entries()
-        CatalogBuilder(source).apply(register).close()
+        val sink = CatalogBuilder(source)
+        try {
+            sink.register()
+        } finally {
+            // The catalog owns the entries. A provider may keep its sink, even after failure.
+            sink.close(false)
+        }
         types = Collections.unmodifiableMap(source.types)
         names = Collections.unmodifiableMap(source.names)
         functions = Collections.unmodifiableList(source.functions)
@@ -53,8 +59,12 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
     private var single: TypeEntry? = null
     private var done = false
 
-    @Synchronized fun close(): CatalogBuilder {
+    @Synchronized fun close(keepFile: Boolean): CatalogBuilder {
         done = true
+        if (!keepFile) {
+            single = null
+            many = null
+        }
         return this
     }
 
