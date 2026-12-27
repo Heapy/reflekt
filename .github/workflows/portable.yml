@@ -38,6 +38,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew publishAllPublicationsToFixtureRepository
+      - run: ./gradlew -p portable -Pcompiler="$COMPILER" :catalog:checkKotlinAbi
       - if: runner.os == 'macOS'
         run: ./gradlew -p portable -Pcompiler="$COMPILER" :consumer:macosArm64Test :consumer:iosSimulatorArm64Test :consumer:linkDebugTestIosArm64 --continue
       - if: runner.os == 'Linux'

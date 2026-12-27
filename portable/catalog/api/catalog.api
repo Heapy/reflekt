@@ -1,0 +1,26 @@
+public final class io/heapy/reflekt/portable/Catalog {
+	public final fun annotatedWith (Lkotlin/reflect/KClass;)Ljava/util/List;
+	public final fun get (Ljava/lang/String;)Lio/heapy/reflekt/portable/Entry;
+	public final fun getTypes ()Ljava/util/Collection;
+	public final fun plus (Lio/heapy/reflekt/portable/Catalog;)Lio/heapy/reflekt/portable/Catalog;
+	public final fun subtypesOf (Lkotlin/reflect/KClass;)Ljava/util/List;
+}
+
+public final class io/heapy/reflekt/portable/CatalogKt {
+	public static final fun catalogOf ([Lkotlin/reflect/KClass;)Lio/heapy/reflekt/portable/Catalog;
+	public static final fun generatedCatalog ([Lio/heapy/reflekt/portable/Entry;)Lio/heapy/reflekt/portable/Catalog;
+	public static final fun generatedEntry (Lkotlin/reflect/KClass;Ljava/lang/String;[Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;ZZLkotlin/jvm/functions/Function0;)Lio/heapy/reflekt/portable/Entry;
+	public static final fun generatedSelection ([Lio/heapy/reflekt/portable/Entry;)Ljava/util/List;
+}
+
+public final class io/heapy/reflekt/portable/Entry {
+	public final fun create ()Ljava/lang/Object;
+	public final fun getAncestors ()Ljava/util/List;
+	public final fun getAnnotations ()Ljava/util/List;
+	public final fun getCanCreate ()Z
+	public final fun getQualifiedName ()Ljava/lang/String;
+	public final fun getType ()Lkotlin/reflect/KClass;
+	public final fun isData ()Z
+	public final fun isObject ()Z
+}
+

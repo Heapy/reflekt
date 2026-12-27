@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
 import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin
@@ -24,6 +25,7 @@ subprojects {
         extensions.configure<KotlinMultiplatformExtension> {
             jvm { }
             js { nodejs() }
+            @OptIn(ExperimentalWasmDsl::class)
             wasmJs { nodejs() }
             linuxX64()
             macosArm64()

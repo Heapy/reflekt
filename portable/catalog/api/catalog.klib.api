@@ -1,0 +1,41 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.heapy.reflekt:catalog>
+final class io.heapy.reflekt.portable/Catalog { // io.heapy.reflekt.portable/Catalog|null[0]
+    final val types // io.heapy.reflekt.portable/Catalog.types|{}types[0]
+        final fun <get-types>(): kotlin.collections/Collection<io.heapy.reflekt.portable/Entry> // io.heapy.reflekt.portable/Catalog.types.<get-types>|<get-types>(){}[0]
+
+    final fun annotatedWith(kotlin.reflect/KClass<out kotlin/Annotation>): kotlin.collections/List<io.heapy.reflekt.portable/Entry> // io.heapy.reflekt.portable/Catalog.annotatedWith|annotatedWith(kotlin.reflect.KClass<out|kotlin.Annotation>){}[0]
+    final fun get(kotlin/String): io.heapy.reflekt.portable/Entry? // io.heapy.reflekt.portable/Catalog.get|get(kotlin.String){}[0]
+    final fun plus(io.heapy.reflekt.portable/Catalog): io.heapy.reflekt.portable/Catalog // io.heapy.reflekt.portable/Catalog.plus|plus(io.heapy.reflekt.portable.Catalog){}[0]
+    final fun subtypesOf(kotlin.reflect/KClass<*>): kotlin.collections/List<io.heapy.reflekt.portable/Entry> // io.heapy.reflekt.portable/Catalog.subtypesOf|subtypesOf(kotlin.reflect.KClass<*>){}[0]
+}
+
+final class io.heapy.reflekt.portable/Entry { // io.heapy.reflekt.portable/Entry|null[0]
+    final val ancestors // io.heapy.reflekt.portable/Entry.ancestors|{}ancestors[0]
+        final fun <get-ancestors>(): kotlin.collections/List<kotlin.reflect/KClass<*>> // io.heapy.reflekt.portable/Entry.ancestors.<get-ancestors>|<get-ancestors>(){}[0]
+    final val annotations // io.heapy.reflekt.portable/Entry.annotations|{}annotations[0]
+        final fun <get-annotations>(): kotlin.collections/List<kotlin.reflect/KClass<*>> // io.heapy.reflekt.portable/Entry.annotations.<get-annotations>|<get-annotations>(){}[0]
+    final val canCreate // io.heapy.reflekt.portable/Entry.canCreate|{}canCreate[0]
+        final fun <get-canCreate>(): kotlin/Boolean // io.heapy.reflekt.portable/Entry.canCreate.<get-canCreate>|<get-canCreate>(){}[0]
+    final val isData // io.heapy.reflekt.portable/Entry.isData|{}isData[0]
+        final fun <get-isData>(): kotlin/Boolean // io.heapy.reflekt.portable/Entry.isData.<get-isData>|<get-isData>(){}[0]
+    final val isObject // io.heapy.reflekt.portable/Entry.isObject|{}isObject[0]
+        final fun <get-isObject>(): kotlin/Boolean // io.heapy.reflekt.portable/Entry.isObject.<get-isObject>|<get-isObject>(){}[0]
+    final val qualifiedName // io.heapy.reflekt.portable/Entry.qualifiedName|{}qualifiedName[0]
+        final fun <get-qualifiedName>(): kotlin/String // io.heapy.reflekt.portable/Entry.qualifiedName.<get-qualifiedName>|<get-qualifiedName>(){}[0]
+    final val type // io.heapy.reflekt.portable/Entry.type|{}type[0]
+        final fun <get-type>(): kotlin.reflect/KClass<*> // io.heapy.reflekt.portable/Entry.type.<get-type>|<get-type>(){}[0]
+
+    final fun create(): kotlin/Any // io.heapy.reflekt.portable/Entry.create|create(){}[0]
+}
+
+final fun io.heapy.reflekt.portable/catalogOf(kotlin/Array<out kotlin.reflect/KClass<*>>...): io.heapy.reflekt.portable/Catalog // io.heapy.reflekt.portable/catalogOf|catalogOf(kotlin.Array<out|kotlin.reflect.KClass<*>>...){}[0]
+final fun io.heapy.reflekt.portable/generatedCatalog(kotlin/Array<out io.heapy.reflekt.portable/Entry>...): io.heapy.reflekt.portable/Catalog // io.heapy.reflekt.portable/generatedCatalog|generatedCatalog(kotlin.Array<out|io.heapy.reflekt.portable.Entry>...){}[0]
+final fun io.heapy.reflekt.portable/generatedEntry(kotlin.reflect/KClass<*>, kotlin/String, kotlin/Array<out kotlin.reflect/KClass<*>>, kotlin/Array<out kotlin.reflect/KClass<*>>, kotlin/Boolean, kotlin/Boolean, kotlin/Function0<kotlin/Any>?): io.heapy.reflekt.portable/Entry // io.heapy.reflekt.portable/generatedEntry|generatedEntry(kotlin.reflect.KClass<*>;kotlin.String;kotlin.Array<out|kotlin.reflect.KClass<*>>;kotlin.Array<out|kotlin.reflect.KClass<*>>;kotlin.Boolean;kotlin.Boolean;kotlin.Function0<kotlin.Any>?){}[0]
+final fun io.heapy.reflekt.portable/generatedSelection(kotlin/Array<out io.heapy.reflekt.portable/Entry>...): kotlin.collections/List<io.heapy.reflekt.portable/Entry> // io.heapy.reflekt.portable/generatedSelection|generatedSelection(kotlin.Array<out|io.heapy.reflekt.portable.Entry>...){}[0]
