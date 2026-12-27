@@ -10,6 +10,18 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class MetadataTest {
+    @Test fun registrationDoesNotExposeMutableTablesToJavaProviders() {
+        val leaks = MetadataBuilder::class.java.methods.filter { method ->
+            method.parameterCount == 0 && (Map::class.java.isAssignableFrom(method.returnType)
+                || Collection::class.java.isAssignableFrom(method.returnType))
+        }
+        assertEquals(emptyList(), leaks.map { it.name })
+    }
+
+    // Deliberately mutate private builder storage after publication to catch aliased tables.
+    private fun MetadataBuilder.registrationTable(name: String): MutableMap<*, *> =
+        MetadataBuilder::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this) as MutableMap<*, *>
+
     @Test fun metaAnnotationsBelongToTheirMemberAndFreezeWhenPublished() {
         val builder = MetadataBuilder()
         builder.addPlain(Model::add, 0, typeOf<Int>(), typeOf<Model>(), typeOf<Int>()) { 0 }
@@ -21,8 +33,9 @@ class MetadataTest {
         assertNull(metadata.annotationTypes[::Model])
         assertFailsWith<UnsupportedOperationException> { (names as MutableList).clear() }
         assertFailsWith<UnsupportedOperationException> { (annotations as MutableMap).clear() }
-        builder.annotationTypes!![Model::add]!!.clear()
-        builder.annotationTypes!!.clear()
+        val tables = builder.registrationTable("annotationTypes")
+        (tables[Model::add] as MutableMap<*, *>).clear()
+        tables.clear()
         assertEquals(names, metadata.annotationTypes.getValue(Model::add).getValue(Deprecated::class))
     }
 
@@ -146,7 +159,7 @@ class MetadataTest {
         owner.add(::Model, typeOf<(Int) -> Model>(), 0, emptyList()) { Model(it[0] as Int) }
         owner.add(Model::add, typeOf<(Model, Int) -> Int>(), 0, emptyList()) { 42 }
         val table = owner.build().functions
-        owner.functions.clear()
+        owner.registrationTable("functions").clear()
         assertEquals(listOf("<init>", "add"), table.keys.map { it.name })
         assertFails { (table.values as MutableCollection<*>).clear() }
         assertFails { (table.keys as MutableSet<*>).clear() }

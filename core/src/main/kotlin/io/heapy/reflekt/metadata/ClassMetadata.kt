@@ -1,5 +1,6 @@
 package io.heapy.reflekt.metadata
 
+import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.model.Completeness
 import java.util.Collections
 import java.util.StringTokenizer
@@ -25,24 +26,24 @@ internal fun String.qualifiedNames(): List<String> {
 }
 
 /** No references to the mutable registration state escape publication. */
-public class ClassMetadata internal constructor(source: MetadataBuilder) {
-    public val annotations: List<Annotation>? = source.annotations?.immutableCopy()
-    public val superclasses: List<KClass<*>>? = source.superclasses?.immutableCopy()
-    @JvmSynthetic @JvmField internal val inheritedClasses = source.allSuperclasses?.immutableCopy()
-    public val supertypes: List<KType>? = source.supertypes?.immutableCopy()
-    @JvmSynthetic @JvmField internal val inheritedTypes = source.allSupertypes?.immutableCopy()
-    public val starProjectedType: KType? = source.starProjectedType
-    public val typeParameters: List<KTypeParameter>? = source.typeParameters?.immutableCopy()
-    public val nestedClasses: List<KClass<*>>? = source.nestedClasses?.immutableCopy()
-    public val sealedSubclasses: List<KClass<*>>? = source.sealedSubclasses?.immutableCopy()
-    public val companionObject: KClass<*>? = source.companionObject
-    public val primaryConstructor: KFunction<*>? = source.primaryConstructor
-    public val completeness: Completeness = source.completeness
-    @JvmSynthetic @JvmField internal val annotationDefaults = source.annotationDefaults
-    @JvmSynthetic @JvmField internal val annotationTypes = source.annotationTypes?.snapshot { it.snapshot() }
-    @JvmSynthetic @JvmField internal val functions = source.functions.snapshot()
-    @JvmSynthetic @JvmField internal val setters = source.setters.snapshot()
-}
+public class ClassMetadata internal constructor(
+    public val annotations: List<Annotation>?,
+    public val superclasses: List<KClass<*>>?,
+    @JvmSynthetic @JvmField internal val inheritedClasses: List<KClass<*>>?,
+    public val supertypes: List<KType>?,
+    @JvmSynthetic @JvmField internal val inheritedTypes: List<KType>?,
+    public val starProjectedType: KType?,
+    public val typeParameters: List<KTypeParameter>?,
+    public val nestedClasses: List<KClass<*>>?,
+    public val sealedSubclasses: List<KClass<*>>?,
+    public val companionObject: KClass<*>?,
+    public val primaryConstructor: KFunction<*>?,
+    public val completeness: Completeness,
+    @JvmSynthetic @JvmField internal val annotationDefaults: ((String) -> Any)?,
+    @JvmSynthetic @JvmField internal val annotationTypes: Map<KCallable<*>, Map<KClass<out Annotation>, List<String>>>?,
+    @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
+    @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
+)
 
 internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
     0 -> emptyMap()

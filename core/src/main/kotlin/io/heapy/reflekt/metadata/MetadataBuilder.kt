@@ -18,36 +18,22 @@ public class MetadataBuilder internal constructor() {
     private var delegate: ((Arguments) -> Any?)? = null
     private var callableParameters: List<KTypeParameter> = emptyList()
     private val inputs = ArrayList<KParameter>(2)
-    internal var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
-        private set
-    internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
-    internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
-    internal var annotationDefaults: ((String) -> Any)? = null
-        private set
-    internal var annotations: List<Annotation>? = null
-        private set
-    internal var superclasses: List<KClass<*>>? = null
-        private set
-    internal var allSuperclasses: List<KClass<*>>? = null
-        private set
-    internal var supertypes: List<KType>? = null
-        private set
-    internal var allSupertypes: List<KType>? = null
-        private set
-    internal var starProjectedType: KType? = null
-        private set
-    internal var typeParameters: List<KTypeParameter>? = null
-        private set
-    internal var nestedClasses: List<KClass<*>>? = null
-        private set
-    internal var sealedSubclasses: List<KClass<*>>? = null
-        private set
-    internal var companionObject: KClass<*>? = null
-        private set
-    internal var primaryConstructor: KFunction<*>? = null
-        private set
-    internal var completeness = Completeness()
-        private set
+    private var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
+    private val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    private val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
+    private var annotationDefaults: ((String) -> Any)? = null
+    private var annotations: List<Annotation>? = null
+    private var superclasses: List<KClass<*>>? = null
+    private var allSuperclasses: List<KClass<*>>? = null
+    private var supertypes: List<KType>? = null
+    private var allSupertypes: List<KType>? = null
+    private var starProjectedType: KType? = null
+    private var typeParameters: List<KTypeParameter>? = null
+    private var nestedClasses: List<KClass<*>>? = null
+    private var sealedSubclasses: List<KClass<*>>? = null
+    private var companionObject: KClass<*>? = null
+    private var primaryConstructor: KFunction<*>? = null
+    private var completeness = Completeness()
 
     /** Equivalent to the individual stores for a non-generic class extending only Any. */
     public fun plainClass(type: KClass<*>): Unit {
@@ -157,7 +143,24 @@ public class MetadataBuilder internal constructor() {
     internal fun build(): ClassMetadata {
         finishCallable()
         finished = true
-        return ClassMetadata(this)
+        return ClassMetadata(
+            annotations = annotations?.immutableCopy(),
+            superclasses = superclasses?.immutableCopy(),
+            inheritedClasses = allSuperclasses?.immutableCopy(),
+            supertypes = supertypes?.immutableCopy(),
+            inheritedTypes = allSupertypes?.immutableCopy(),
+            starProjectedType = starProjectedType,
+            typeParameters = typeParameters?.immutableCopy(),
+            nestedClasses = nestedClasses?.immutableCopy(),
+            sealedSubclasses = sealedSubclasses?.immutableCopy(),
+            companionObject = companionObject,
+            primaryConstructor = primaryConstructor,
+            completeness = completeness,
+            annotationDefaults = annotationDefaults,
+            annotationTypes = annotationTypes?.snapshot { it.snapshot() },
+            functions = functions.snapshot(),
+            setters = setters.snapshot(),
+        )
     }
 
     private fun signature(result: KType, first: KType?, second: KType?): KType {

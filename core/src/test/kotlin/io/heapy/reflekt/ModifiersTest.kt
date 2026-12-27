@@ -1,19 +1,23 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.model.*
-import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.buildMetadata
 import kotlin.reflect.KParameter
 import kotlin.reflect.KVisibility
 import kotlin.test.*
 
 class ModifiersTest {
     @Test fun anEmptyTableIsDifferentFromUnavailableMetadata() {
-        val metadata = MetadataBuilder()
-        assertNull(metadata.annotations)
-        assertFalse(metadata.completeness.members)
-        metadata.annotations(emptyList())
-        metadata.companionObject(null)
-        metadata.complete(COMPLETE_PROPERTIES)
+        val unavailable = buildMetadata {}
+        assertNull(unavailable.annotations)
+        assertFalse(unavailable.completeness.members)
+        fun table(functions: Boolean) = buildMetadata {
+            annotations(emptyList())
+            companionObject(null)
+            complete(COMPLETE_PROPERTIES)
+            if (functions) complete(COMPLETE_FUNCTIONS)
+        }
+        val metadata = table(functions = false)
         assertTrue(metadata.completeness.companion)
         assertNull(metadata.companionObject)
         assertEquals(emptyList(), metadata.annotations)
@@ -21,9 +25,9 @@ class ModifiersTest {
         assertFalse(metadata.completeness.covers(ClassOperation.MEMBER_PROPERTIES, fallback = true))
         assertTrue(metadata.completeness.covers(ClassOperation.DECLARED_MEMBER_PROPERTIES, fallback = true))
         assertFalse(metadata.completeness.members)
-        metadata.complete(COMPLETE_FUNCTIONS)
-        assertTrue(metadata.completeness.members)
-        assertFalse(metadata.completeness.constructors)
+        val combined = table(functions = true)
+        assertTrue(combined.completeness.members)
+        assertFalse(combined.completeness.constructors)
     }
 
     @Test fun classOperationsSelectTheSameMembersInBothPaths() {
