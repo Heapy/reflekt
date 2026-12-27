@@ -13,6 +13,7 @@ import java.net.URLClassLoader
 import java.util.ServiceLoader
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
 import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotations
 import kotlin.reflect.full.primaryConstructor
@@ -26,6 +27,8 @@ private fun verify(type: KClass<*>) {
     val item = type.primaryConstructor!!.callBy(emptyMap())
     check(type.isInstance(item))
     val method = type.members.single { it.name == "add" }
+    val raw: KFunction<*> = FunctionReferenceImpl(2, type.java, "add", "add(I)I", 0)
+    check(raw.returnType.classifier == Int::class)
     // Leave the public flag set. Its weak identity key must not keep this plugin alive.
     method.isAccessible = true
     check(method.isAccessible && method.call(item, 3) == 10)
@@ -42,6 +45,11 @@ private fun verify(type: KClass<*>) {
     check(facade.members.single().call(3) == 4)
 }
 
+private fun delegated(plugin: ClassLoader) {
+    val probe = plugin.loadClass("minimal.Delegated").getDeclaredConstructor().newInstance()
+    (probe as Runnable).run()
+}
+
 private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
     val thread = Thread.currentThread()
     val host = thread.contextClassLoader
@@ -51,6 +59,8 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
             val one = left.loadClass(NAME).kotlin
             val two = right.loadClass(NAME).kotlin
             check(one != two)
+            delegated(left)
+            delegated(right)
             verify(one)
             verify(two)
             try {
@@ -175,6 +185,7 @@ private fun childFallback(jar: URL, classpath: String): List<WeakReference<Class
             URLClassLoader((dependencies - shared.toSet() + jar).toTypedArray(), host).use { plugin ->
                 thread.contextClassLoader = host
                 try {
+                    delegated(plugin)
                     val probe = host.loadClass(FallbackProbe::class.java.name)
                         .getDeclaredConstructor(Class::class.java, Boolean::class.java)
                         .newInstance(plugin.loadClass("minimal.Unindexed"), shared.isEmpty())

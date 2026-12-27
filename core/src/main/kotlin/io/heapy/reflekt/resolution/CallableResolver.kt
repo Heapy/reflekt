@@ -7,6 +7,8 @@ import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.invocation.*
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
+import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
@@ -19,8 +21,9 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     if (this !is CallableReference) return checkedAccessor(this, setter)
     val source = when {
         this is DeclaredReference -> declaringClass
-        // A plugin can emit a reference to a class or file facade belonging to its host.
-        javaClass.classLoader !== ReflektIndex::class.java.classLoader ->
+        // A plugin can reference its host, and the shared stdlib can carry a plugin's declaration.
+        this is PropertyReference || javaClass === FunctionReferenceImpl::class.java ||
+            javaClass.classLoader !== ReflektIndex::class.java.classLoader ->
             (owner as? ClassBasedDeclarationContainer)?.jClass ?: javaClass
         else -> javaClass
     }
