@@ -40,7 +40,7 @@ internal class IndexScope(private val includes: Set<String>, configuration: Comp
     private val linked = mutableMapOf<IrClass, Boolean>()
 
     fun classModifiers(type: IrClass): Int {
-        var bits = type.modifierBits()
+        var bits = type.modifierBits() or type.abstractCreation()
         if (type.superTypes.isNotEmpty() && type.hasImplicitAny()) bits = bits or CLASS_IMPLICIT_ANY
         if (linksMembers(type)) bits = bits or CLASS_LINK_MEMBERS
         if (type.superTypes.size > 1 && type.superTypes.all { it.classOrNull?.owner?.markerOrClass() == true }) {

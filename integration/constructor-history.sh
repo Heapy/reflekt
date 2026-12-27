@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|plain|eligibility|parents|all) ;;
+    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -27,7 +27,7 @@ dependencies {
 application { mainClass = "query.QueryKt" }
 reflekt {
     dsl.set(true)
-    fallback.set(false)
+    fallback.set(providers.gradleProperty("fullRuntime").isPresent)
     mode.set(providers.gradleProperty("mode").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
 }
@@ -107,6 +107,42 @@ expect_ambiguity() {
 
 ambiguous='private constructor(s: String = "", x: Long = 0) : this(2)'
 case ${2:-all} in
+    incomplete|all)
+        # An application compiled for a known constructor must never ask Full to pick
+        # an overload behind the back of a provider with missing constructor data.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import io.heapy.reflekt.Reflekt
+import io.heapy.reflekt.index.*
+import io.heapy.reflekt.model.CLASS_CONCRETE
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.runtime.indexedClassValue
+import java.util.ServiceLoader
+import kotlin.reflect.full.createInstance
+import plain.Plain
+
+fun main() {
+    val format = ServiceLoader.load(ReflektIndex::class.java).first().formatVersion()
+    installReflektIndex(object : ReflektIndex {
+        override fun formatVersion() = format
+        override fun register(sink: IndexSink) {
+            sink.addType(Plain::class, "", "", null, CLASS_CONCRETE, null) {}
+        }
+    })
+    // Explicit dynamic resolution is the positive control for a working fallback.
+    check((indexedClassValue(Plain::class, ClassOperation.CREATE_INSTANCE) as Plain).n == 9)
+    val create = runCatching { Plain::class.createInstance() }
+    val factory = runCatching { Reflekt.constructor<Plain, (Int) -> Plain>()(3) }
+    val errors = listOf(create, factory).map { it.exceptionOrNull() }
+    println("state " + errors.map { it?.javaClass?.name })
+    check(errors.all { it?.message == "Incomplete Reflekt constructor metadata for class plain.Plain" })
+}
+KOTLIN
+        build incomplete :construction:clean :construction:installDist -Pmode=STRICT -PfullRuntime
+        installed=$folder/construction/build/install/construction
+        "$installed/bin/construction" > "$folder/incomplete.txt"
+        grep -Fx 'state [java.lang.LinkageError, java.lang.LinkageError]' "$folder/incomplete.txt"
+        ;;&
     eligibility|all)
         # Both declarations have the same JVM constructor (Lapi/Outer;)V. Only the inner
         # form captures the generic owner, so a frozen raw result type no longer matches.
@@ -180,6 +216,81 @@ KOTLIN
         check_owner owner-inner 'java.lang.IllegalArgumentException/1'
         cp "$folder/owner.jar" "$installed/lib/lib.jar"
         check_owner owner-restored '2/2'
+        # Change only the declaring class or constructor modifiers. The application and
+        # the ordinary Full program stay byte-for-byte unchanged across both JAR swaps.
+        echo 'dependencies { compileOnly(project(":lib")) }' >> "$folder/foreign/build.gradle.kts"
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.createInstance
+
+private inline fun probe(name: String, block: () -> Any) {
+    Events.trace = ""
+    val result = try { block(); "ok" } catch (e: Throwable) {
+        (if (e.javaClass.name == "kotlin.reflect.full.IllegalCallableAccessException") e.cause!! else e).javaClass.name
+    }
+    println("$name $result [${Events.trace}]")
+}
+fun main() {
+    probe("empty") { Zero::class.createInstance() }
+    probe("optional") { Optional::class.createInstance() }
+    probe("required") { Required::class.createInstance() }
+    probe("overload") { Ambiguous::class.createInstance() }
+    probe("hiddenZero") { HiddenZero::class.createInstance() }
+    probe("hiddenOptional") { HiddenOptional::class.createInstance() }
+    probe("privateOptional") { PrivateOptional::class.createInstance() }
+    probe("sealedZero") { SealedZero::class.createInstance() }
+    probe("sealedOptional") { SealedOptional::class.createInstance() }
+    probe("protected") { Guarded::class.createInstance() }
+    probe("protectedEmpty") { GuardedEmpty::class.createInstance() }
+    probe("private") { Secret::class.createInstance() }
+}
+KOTLIN
+        oracle=$folder/foreign/src/main/kotlin/ShapeOracle.kt
+        sed 's/^package query$/package oracle/' "$src/Query.kt" > "$oracle"
+        shapes() {
+            cat > "$lib" <<KOTLIN
+package api
+
+object Events {
+    var trace = ""
+    fun value(): Int { trace += "D"; return 1 }
+}
+$1 class Zero { init { Events.trace += "Z" } }
+$1 class Optional(val value: Int = Events.value()) { init { Events.trace += "O" } }
+$1 class Required(val value: Int) { init { Events.trace += "R" } }
+$1 class Ambiguous(val value: Int = 0) {
+    constructor(other: String = "") : this(other.length)
+    init { Events.trace += "A" }
+}
+$1 class HiddenZero $2 constructor()
+$1 class HiddenOptional $2 constructor(val value: Int = Events.value())
+$1 class PrivateOptional $3 constructor(val value: Int = Events.value())
+$4 class SealedZero
+$4 class SealedOptional(val value: Int = Events.value())
+open class Guarded $2 constructor(val value: Int = Events.value()) { init { Events.trace += "G" } }
+open class GuardedEmpty $2 constructor() { init { Events.trace += "E" } }
+class Secret $3 constructor(val value: Int = Events.value()) { init { Events.trace += "S" } }
+KOTLIN
+        }
+        check_shapes() {
+            "$installed/bin/construction" > "$folder/$1.txt"
+            java -cp "$installed/lib/*:$folder/foreign/build/oracle/*" oracle.ShapeOracleKt > "$folder/$1-full.txt"
+            diff -u "$folder/$1-full.txt" "$folder/$1.txt"
+        }
+        shapes open public public open
+        build shapes-before :construction:clean :construction:installDist :foreign:installOracle -Pmode=STRICT
+        check_shapes shapes-before
+        cp "$installed/lib/lib.jar" "$folder/concrete.jar"
+        shapes abstract protected private sealed
+        build shapes-swap :lib:jar
+        assert_incremental lib/Payload
+        cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
+        check_shapes shapes-swap
+        cp "$folder/concrete.jar" "$installed/lib/lib.jar"
+        check_shapes shapes-restored
+        diff -u "$folder/shapes-before.txt" "$folder/shapes-restored.txt"
+        mv "$oracle" "$folder/ShapeOracle.kt"
         ;;&
     module|all)
         model ''

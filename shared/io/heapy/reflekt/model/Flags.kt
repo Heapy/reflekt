@@ -43,6 +43,9 @@ public const val CLASS_ENUM: Int = 1 shl 11
 internal const val CLASS_LINK_MEMBERS = 1 shl 12
 internal const val CLASS_MARKER_INTERFACES = 1 shl 13
 public const val CLASS_IMPLICIT_ANY: Int = 1 shl 14
+// Abstract owners carry the outcome of zero-argument selection without an illegal new instruction.
+internal const val CLASS_ABSTRACT_CREATOR = 1 shl 15
+internal const val CLASS_INACCESSIBLE_CREATOR = 1 shl 16
 
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1

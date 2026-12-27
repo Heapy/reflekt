@@ -9,6 +9,15 @@ import io.heapy.reflekt.types.allSuperclasses
 import io.heapy.reflekt.types.allSupertypes
 import kotlin.reflect.*
 
+/** Frozen constructor calls can use their compiled target if the dependency has no provider.
+ * Once the provider owns selection, a partial constructor table cannot establish uniqueness. */
+public fun linkedConstructorOwner(type: KClass<*>): TypeEntry? {
+    val entry = indexedEntry(type) ?: return null
+    if (!entry.has(CLASS_INNER or CLASS_ABSTRACT or CLASS_SEALED) && !entry.constructorDetails.completeness.constructors)
+        throw LinkageError("Incomplete Reflekt constructor metadata for $type")
+    return entry
+}
+
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
     if (operation.modifier != 0) return has(operation.modifier)
     if (operation.statics && !has(CLASS_ENUM)) return emptyList<Nothing>()
@@ -30,8 +39,11 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
 }
 
 private fun TypeEntry.create(): Any? {
-    // Every inner constructor needs an outer instance, even when generic owner metadata is unavailable.
-    if (!has(CLASS_INNER)) {
+    // An inner constructor needs its outer instance. Abstract owners have no executable table.
+    if (has(CLASS_ABSTRACT or CLASS_SEALED)) {
+        if (has(CLASS_INACCESSIBLE_CREATOR)) throw IllegalAccessException("Cannot access the constructor of $type")
+        if (has(CLASS_ABSTRACT_CREATOR)) throw InstantiationException()
+    } else if (!has(CLASS_INNER)) {
         val table = constructors
         if (!table.metadata.completeness.constructors) return Unavailable
         table.optionalConstructor()?.let { return it.callBy(emptyMap()) }

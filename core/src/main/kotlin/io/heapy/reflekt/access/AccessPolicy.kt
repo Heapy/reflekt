@@ -44,7 +44,7 @@ internal class AccessGrant(private val inherited: ProtectedEnumMethod?, modifier
 }
 
 internal val GeneratedFunction.restricted: Boolean
-    get() = visibility == KVisibility.PRIVATE || visibility == KVisibility.PROTECTED
+    get() = flags.requiresAccess(defaults = false)
 
 internal interface AccessControlled {
     val grant: AccessGrant

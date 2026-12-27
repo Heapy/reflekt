@@ -88,7 +88,7 @@ internal class LiteralCallGenerator(
     ): IrExpression = irBlock(resultType = result) {
         val token = irTemporary(IrClassReferenceImpl(startOffset, endOffset,
             context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType))
-        val entry = irCall(symbols.helper("indexedEntry")).apply { arguments[0] = irGet(token) }
+        val entry = irCall(symbols.helper("linkedConstructorOwner")).apply { arguments[0] = irGet(token) }
         +irIfNull(result, entry, direct, indexed(token))
     }
 }

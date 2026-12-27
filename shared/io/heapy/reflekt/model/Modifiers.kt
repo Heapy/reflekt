@@ -21,6 +21,14 @@ internal value class FunctionModifiers(val bits: Int) {
     val isOpen get() = has(FUNCTION_OPEN)
     val isAbstract get() = has(FUNCTION_ABSTRACT)
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
+
+    // The mask stub of a protected JVM constructor is public. Its explicit entry stays protected.
+    fun requiresAccess(defaults: Boolean): Boolean = when (bits and FUNCTION_VISIBILITY_MASK) {
+        FUNCTION_PRIVATE -> true
+        FUNCTION_PROTECTED -> !defaults || !isConstructor
+        else -> false
+    }
+
     val isPrimary get() = has(FUNCTION_PRIMARY)
     val isDeclared get() = has(FUNCTION_DECLARED)
     val isStatic get() = has(FUNCTION_STATIC)

@@ -84,8 +84,7 @@ internal class LiteralAnalyzer(
             !concrete || invalid -> null
             rule == Rule.Intrinsic.CONSTRUCTOR -> factory(type, call)
             create && !hidden.creator ->
-                type.constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
-                    ?.takeIf { it.visibility == PUBLIC }
+                type.defaultConstructor()?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
         val inherited = query?.selectsMembers == true && !query.declaredOnly &&

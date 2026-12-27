@@ -11,10 +11,22 @@ import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.declarations.IrConstructor
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.*
+
+internal fun IrClass.defaultConstructor(): IrConstructor? =
+    constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
+
+internal fun IrClass.abstractCreation(): Int {
+    if (kind != ClassKind.CLASS || isInner || modality != Modality.ABSTRACT && modality != Modality.SEALED) return 0
+    val ctor = defaultConstructor() ?: return 0
+    val flags = FunctionModifiers(ctor.modifierBits(property = null))
+    return if (flags.requiresAccess(defaults = ctor.parameters.isNotEmpty())) CLASS_INACCESSIBLE_CREATOR
+    else CLASS_ABSTRACT_CREATOR
+}
 
 internal fun IrClass.modifierBits(): Int {
     // IR describes the implementation. Kotlin metadata declares enums and annotations final,

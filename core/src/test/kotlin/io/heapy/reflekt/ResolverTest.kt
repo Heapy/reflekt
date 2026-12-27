@@ -32,6 +32,19 @@ class ResolverTest {
         assertSame(Unavailable, record().resolve(ClassOperation.CREATE_INSTANCE))
     }
 
+    @Test fun blockedConstructionNeverLoadsAnInvokerOrRunsDefaults() {
+        fun create(bits: Int) = TypeEntry(
+            Record::class, emptyList(), emptyList(), null, ClassModifiers(bits),
+            { error("No abstract invoker") }, { error("Unrelated member table") },
+        ).resolve(ClassOperation.CREATE_INSTANCE)
+
+        for (owner in listOf(CLASS_ABSTRACT, CLASS_SEALED)) {
+            assertFailsWith<IllegalArgumentException> { create(owner) }
+            assertFailsWith<IllegalAccessException> { create(owner or CLASS_INACCESSIBLE_CREATOR) }
+            assertFailsWith<InstantiationException> { create(owner or CLASS_ABSTRACT_CREATOR) }
+        }
+    }
+
     @Test fun anAbsentValueIsDifferentFromAnIncompleteIndex() {
         val known = record {
             complete(COMPLETE_PRIMARY or COMPLETE_COMPANION or COMPLETE_CONSTRUCTORS)

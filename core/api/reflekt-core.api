@@ -272,6 +272,7 @@ public final class io/heapy/reflekt/resolution/CallableResolverKt {
 }
 
 public final class io/heapy/reflekt/resolution/ClassResolverKt {
+	public static final fun linkedConstructorOwner (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
 	public static final fun resolve (Lio/heapy/reflekt/index/TypeEntry;Lio/heapy/reflekt/model/ClassOperation;)Ljava/lang/Object;
 	public static final fun uniqueConstructor (Lio/heapy/reflekt/index/TypeEntry;Z)Lkotlin/reflect/KFunction;
 	public static final fun uniqueMember (Lio/heapy/reflekt/index/TypeEntry;Ljava/lang/String;Z)Lkotlin/reflect/KCallable;
