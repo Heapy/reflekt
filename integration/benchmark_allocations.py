@@ -5,40 +5,16 @@ import json
 from pathlib import Path
 import platform
 import shutil
-from statistics import mean
 import subprocess
 
 from benchmark import JAVA, PROFILES, endpoints, gradle
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import dependencies
-from compare_budgets import ENGINES, margin, status
+from allocation_samples import BATCHES, parse_batches
+from compare_budgets import ENGINES, allocation_change as compare
 from export_benchmarks import OPERATIONS
 
-# Operations per batch, excluded warm-up batches, recorded batches per fork.
-BATCHES = {"standard": (262144, 8, 6), "quick": (65536, 4, 4), "smoke": (4096, 2, 2)}
 DRIVERS = {"api": "perf.AllocationProbe", "dispatch": "perf.DispatchAllocationProbe"}
-
-
-def parse_batches(text, batches):
-    controls, zero, positive, count, *samples = map(int, text.split())
-    if controls != 4096:
-        raise ValueError(f"Expected control count from AllocationProbe (4096), got {controls}")
-    if zero != 0:
-        raise ValueError(f"Expected zero allocation in the primitive store control, got {zero}")
-    if positive < controls * 64:
-        raise ValueError("Invalid positive allocation control")
-    if count <= 0 or len(samples) != batches or any(value < 0 for value in samples):
-        raise ValueError("Received incomplete thread allocation batches")
-    return dict(controlCount=controls, zeroBytes=zero, positiveBytes=positive, operations=count, bytes=samples)
-
-
-def compare(before, after, profile):
-    if any(len(side) != PROFILES[profile][0] for side in (before, after)):
-        raise ValueError("Incomplete fork data")
-    a, b = [[mean(f["bytes"]) / f["operations"] for f in side] for side in (before, after)]
-    interval = margin(a, b, 1)
-    return dict(before=mean(a), after=mean(b), interval=interval,
-                verdict=status(interval) if profile == "standard" else "preview")
 
 
 def check_inputs(report, identity, suite, profile, java, host):
@@ -101,7 +77,7 @@ def summary(rows, profile):
              "Each process checks a zero-allocation control and escaping byte arrays with a 64-byte payload. "
              "Volatile result stores can change JIT decisions. Compare within each harness on this runner. "
              "CPU load and JIT timing can affect the measurements. See cpu.txt for host details. "
-             "Intervals use independent JVM fork means. This +0 B/op check leaves JMH verdicts unchanged.", "",
+             "Intervals use independent JVM fork means. The budget summary reports both +0 B/op checks independently.", "",
              "| Operation | JMH before | JMH after | Thread before | Thread after | 95% delta | +0 B/op |",
              "| --- | ---: | ---: | ---: | ---: | ---: | --- |"]
     for row in rows:

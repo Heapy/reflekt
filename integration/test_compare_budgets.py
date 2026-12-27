@@ -43,18 +43,21 @@ class BudgetsTest(unittest.TestCase):
         # Every round has the same relative improvement, even while the machine slows down.
         def revision(indexed, daemon):
             def measurements(time):
-                samples = [{"kotlinMs": time * i} for i in range(1, 12)]
+                samples = [{"kotlinMs": time * i, "wallMs": time * i + 55} for i in range(1, 12)]
                 return {"clean": samples, "incremental": samples}
             control = measurements(100)
             candidate = measurements(indexed)
-            candidate["size"] = {"dependencies": {"reflekt-runtime-1.jar": 100}, "indexCompressedBytes": 100}
+            candidate["size"] = {"jarBytes": 2048, "dependencies": {"reflekt-runtime-1.jar": 100}, "indexCompressedBytes": 100}
             return dict(platform="linux", java="17", daemon=daemon, scale=dict(full=control, reflekt=candidate))
 
         before, after = revision(300, 41), revision(240, 42)
 
         def clean():
-            return next(row for row in report(before, after, "standard", builds_only=True)
-                        if row["metric"] == "Clean Kotlin overhead")
+            rows = {r["metric"]: r for r in report(before, after, "standard", builds_only=True)}
+            self.assertEqual(rows["Application JAR"]["after"], 2)
+            self.assertEqual(rows["Clean build wall time"]["before"], 1855)
+            self.assertEqual(rows["One-file build wall time"]["before"], 1855)
+            return rows["Clean Kotlin overhead"]
 
         self.assertEqual((0, 0), clean()["interval"])
         after["daemon"] = None

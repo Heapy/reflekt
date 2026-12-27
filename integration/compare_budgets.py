@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 from statistics import mean, median, variance
 
+from allocation_samples import read_allocations
 from benchmark import API, PROFILES
 from benchmark_runtime_pair import CLASSES, aggregate, schedule, validate_entry
 from benchmark_workload import archived_workload, dependencies, require_same
@@ -29,7 +30,7 @@ def fork_means(metric, settings):
 
 
 def read_run(folder, revision, profile, builds_only=False):
-    result = {"workloads": {}}
+    result = {"workloads": {}, "allocationInputs": {}}
     environments = set()
     jvms = set()
     for suite in (("scale",) if builds_only else ("api", "dispatch", "scale")):
@@ -39,6 +40,9 @@ def read_run(folder, revision, profile, builds_only=False):
         protocol = data.get("classpathProtocol")
         if result.setdefault("classpathProtocol", protocol) != protocol:
             raise ValueError("Mixed runtime classpath protocols")
+        identity = {k: data[k] for k in ("revision", "published", "dirty", "classpathProtocol") if k in data}
+        if result.setdefault("identity", identity) != identity:
+            raise ValueError("Inconsistent revision identity")
         environments.add((data["platform"], data["java"], json.dumps(data.get("published"), sort_keys=True)))
         work = data["workload"] if "workload" in data else archived_workload(revision, suite)
         if not work.get("sha256") or not work.get("kotlin"):
@@ -85,6 +89,9 @@ def read_run(folder, revision, profile, builds_only=False):
                             or entry["primaryMetric"]["score"] != summary["ns"]
                             or entry["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] != summary["bytes"]):
                         raise ValueError(f"Aggregate differs from raw forks in {engine}.{name}")
+                if engine in ENGINES:
+                    result["allocationInputs"][suite, engine, name] = (
+                        data["artifacts"][engine].get("classpath"), data["warm"][engine][name]["bytes"])
                 cases[name] = (fork_means(entry["primaryMetric"], settings),
                                fork_means(entry["secondaryMetrics"]["gc.alloc.rate.norm"], settings))
             cold = [sample["firstUseMs"] for sample in data["cold"][engine]]
@@ -144,6 +151,15 @@ def status(interval):
         return "unmeasured"
     low, high = interval
     return "met" if high <= 0 else "missed" if low > 0 else "uncertain"
+
+
+def allocation_change(before, after, profile):
+    if any(len(side) != PROFILES[profile][0] for side in (before, after)):
+        raise ValueError("Incomplete fork data")
+    a, b = [[mean(f["bytes"]) / f["operations"] for f in side] for side in (before, after)]
+    interval = margin(a, b, 1)
+    return dict(before=mean(a), after=mean(b), interval=interval,
+                verdict=status(interval) if profile == "standard" else "preview")
 
 
 def adjusted_margin(a, b, x, y, *, cold, paired):
@@ -221,7 +237,19 @@ def runtime(size):
     return sum(jars[name] for name in names)
 
 
-def report(before, after, profile, builds_only=False):
+def allocation_rows(key, a, b, profile, paired, trials):
+    suite, engine, name = key
+    label = f"{suite} · {engine} {name}"
+    interval = margin(a, b, 1, paired=paired)
+    gc = dict(metric=label, unit="B/op", before=mean(a), after=mean(b), budget="+0", interval=interval,
+              verdict=status(interval) if profile == "standard" else "preview", source="JMH GC")
+    if trials is None:
+        return [gc]
+    thread = allocation_change(**trials[key], profile=profile)
+    return [dict(metric=label, unit="B/op", budget="+0", source="ThreadMXBean", **thread), gc]
+
+
+def report(before, after, profile, builds_only=False, *, trials=None):
     if before["platform"] != after["platform"] or before["java"] != after["java"]:
         raise ValueError("Compare only runs collected on the same host and JVM")
     require_same({"before": before.get("workloads"), "after": after.get("workloads")})
@@ -240,6 +268,8 @@ def report(before, after, profile, builds_only=False):
     sizes = [item["scale"]["reflekt"]["size"] for item in (before, after)]
     a, b = map(runtime, sizes)
     add("Minimal runtime", "KiB", a / 1024, b / 1024, "≤ 200 KiB", [(b / 1024) - 200] * 2)
+    if all("jarBytes" in item for item in sizes):
+        add("Application JAR", "KiB", *(item["jarBytes"] / 1024 for item in sizes), "monitor")
     a, b = [item["indexCompressedBytes"] for item in sizes]
     add("Compressed full index", "KiB", a / 1024, b / 1024, "−50%", [(b - a * 0.5) / 1024] * 2)
     a, b = [build_pairs(item["scale"], "clean") for item in (before, after)]
@@ -252,6 +282,11 @@ def report(before, after, profile, builds_only=False):
         rows[-1]["verdict"] = comparison["verdict"]
     a, b = [[x for x, _ in build_pairs(item["scale"], "incremental")] for item in (before, after)]
     add("One-file Kotlin edit", "ms", median(a), median(b), "monitor")
+    for phase, label in (("clean", "Clean build"), ("incremental", "One-file build")):
+        samples = [side["scale"]["reflekt"][phase] for side in (before, after)]
+        if all("wallMs" in trial for trials_for_run in samples for trial in trials_for_run):
+            values = [median(trial["wallMs"] for trial in run) for run in samples]
+            add(f"{label} wall time", "ms", *values, "monitor")
     if builds_only:
         return rows
     if before.get("startupProtocol", 1) != after.get("startupProtocol", 1):
@@ -278,8 +313,7 @@ def report(before, after, profile, builds_only=False):
                 if "direct" in base:
                     controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
                 assess_controls(rows[-1], a, b, controls, paired=interleaved)
-                add(f"{label} {name}", "B/op", mean(a_alloc), mean(b_alloc), "+0",
-                    margin(a_alloc, b_alloc, 1, paired=interleaved))
+                rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
     return rows
 
 
@@ -295,6 +329,10 @@ def summary(rows, args, *, verified_classpath=False):
                   "third-party JARs in the same order for each workload and engine.", ""]
     if args.profile != "standard":
         lines += ["Preview only. Use the standard profile to assess budgets.", ""]
+    if any(row.get("source") == "ThreadMXBean" for row in rows):
+        lines += ["ThreadMXBean measures the caller in separate JVMs. JMH GC includes allocations in background "
+                  "threads, which can create fractional differences proportional to elapsed time. Both use the "
+                  "same +0 B/op limit. Inspect disagreements and inlining before attributing a regression.", ""]
     lines += ["For times and allocations the last numeric column gives the 95% interval for the candidate "
               "minus the allowed value. Positive values exceed the budget. A range crossing zero is inconclusive.",
               "", "Warm intervals use JVM fork means. Interleaved measurements use paired fork differences and "
@@ -305,7 +343,10 @@ def summary(rows, args, *, verified_classpath=False):
               "", "| Metric | Unit | Before | After | Budget | Excess | Result |",
               "|---|---|---:|---:|---:|---:|---|"]
     for row in rows:
-        lines.append(f"| {row['metric']} | {row['unit']} | {row['before']:.3f} | {row['after']:.3f} | "
+        source = f" ({row['source']})" if "source" in row else ""
+        precision = ".10g" if source else ".3f"
+        lines.append(f"| {row['metric']}{source} | {row['unit']} | "
+                     f"{row['before']:{precision}} | {row['after']:{precision}} | "
                      f"{row['budget']} | {bounds(row['interval'])} | {row['verdict']} |")
     if any("controls" in row for row in rows):
         protocol = ("Interleaved forks and cold starts. Source checks include generated fixtures."
@@ -338,7 +379,11 @@ def main():
     args = parser.parse_args()
     base = read_run(args.folder / "before", args.before, args.profile, args.builds_only)
     head = read_run(args.folder / "after", args.after, args.profile, args.builds_only)
-    rows = report(base, head, args.profile, args.builds_only)
+    trials = None
+    samples = args.folder / "allocations" / "measurements.json"
+    if not args.builds_only and (samples.exists() or base["classpathProtocol"] is not None):
+        trials = read_allocations(measured(samples), {"before": base, "after": head}, args.profile)
+    rows = report(base, head, args.profile, args.builds_only, trials=trials)
     (args.folder / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
     (args.folder / "summary.md").write_text(summary(rows, args, verified_classpath=bool(base["classpathProtocol"])))
 
