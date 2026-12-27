@@ -12,18 +12,9 @@ from benchmark import PROFILES, cold, prepare_api
 from benchmark_inputs import consumer, inputs, verify_inputs
 from benchmark_matrix import OUTPUT, jmh
 from benchmark_scale import build, footprint, write_model
+from optimization_matrix import PASSES
 
 CONTROL = "ENABLED"
-LOOKUP = ("ApiCalls.findAndConstruct", "ApiCalls.findAndInvoke")
-GENERATED = ("ApiCalls.construct", "ApiCalls.invoke", "ApiCalls.read", "ApiCalls.invokeDefault")
-PASSES = {
-    "CONSTANT_FOLDING": ("Passes.literalFlag",),
-    "QUERY_SPECIALIZATION": ("Passes.literalProperty",),
-    "MEMBER_LOOKUP_FUSION": LOOKUP,
-    "DIRECT_INVOCATION": LOOKUP,
-    "SHARED_REFERENCES": GENERATED,
-    "COMPACT_METADATA": GENERATED,
-}
 BUILDS = (CONTROL, "SHARED_REFERENCES", "COMPACT_METADATA")
 SCALE = {"standard": (500, 7), "quick": (100, 3), "smoke": (3, 1)}
 

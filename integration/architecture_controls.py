@@ -3,7 +3,7 @@ from pathlib import Path
 import shlex
 import sys
 
-from benchmark_passes import PASSES
+from optimization_matrix import PASSES
 
 
 def verify(required, benchmarks, script):

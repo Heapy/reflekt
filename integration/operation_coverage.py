@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from benchmark_passes import PASSES
+from optimization_matrix import PASSES
 from collections import Counter
 from mode_diagnostics import diagnostics, require_same
 from operation_evidence import (CONTEXT, bytecode_check, cell, check_table, matrix, no_gaps, observations, verify_report)
