@@ -100,6 +100,8 @@ fun main(args: Array<String>) {
     println("modifiers=" + listOf(Dependency::class.isFinal, Dependency::class.isOpen))
     println("singleton=" + (Candidate::class.objectInstance != null))
     println("routes=" + routes())
+    val factory = runCatching { Reflekt.constructor<Dependency, (Int) -> Dependency>() }
+    println("factory=" + factory.fold({ it(7).first }, { it.javaClass.simpleName }))
 }
 KOTLIN
 # One old fixed-size batch of 48 members with 96 markers each exceeded the JVM's 64 KiB method limit.
@@ -175,9 +177,13 @@ grep -Fx 'relations=[false, false, false]' "$folder/before.txt"
 grep -Fx 'modifiers=[true, false]' "$folder/before.txt"
 grep -Fx 'singleton=false' "$folder/before.txt"
 grep -Fx 'routes=[true, false, false]' "$folder/before.txt"
+grep -Fx 'factory=7' "$folder/before.txt"
 cat > "$lib" <<'KOTLIN'
 package shared
-open class Dependency(val first: Int) { val extra get() = 0 }
+open class Dependency(val first: Int) {
+    constructor(first: Number) : this(first.toInt())
+    val extra get() = 0
+}
 interface Marker
 interface Trait<T>
 interface DiamondRoot<T>
@@ -214,6 +220,7 @@ relations=[true, true, true]
 modifiers=[false, true]
 singleton=true
 routes=[false, true, true]
+factory=IllegalArgumentException
 EXPECTED
 diff -u "$folder/expected.txt" "$folder/after.txt"
 # Compile against the expanded hierarchy, then downgrade only the dependency.

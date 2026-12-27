@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|dependency|all) ;;
+    module|dsl|factory|dependency|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -25,7 +25,12 @@ dependencies {
     implementation(project(":foreign"))
 }
 application { mainClass = "query.QueryKt" }
-reflekt { dsl.set(true); fallback.set(false) }
+reflekt {
+    dsl.set(true)
+    fallback.set(false)
+    mode.set(providers.gradleProperty("mode").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
+        .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
+}
 GRADLE
 echo 'package api; class Sentinel' > "$src/Sentinel.kt"
 echo 'package plain; class Plain(val n: Int = 9)' > "$folder/foreign/src/main/kotlin/Plain.kt"
@@ -129,6 +134,28 @@ case ${2:-all} in
         run recovered
         diff -u "$folder/dsl.txt" "$folder/recovered.txt"
         ;;&
+    factory|all)
+        model ''
+        query 'Reflekt.constructor<Model, (Int) -> Model>()(7)'
+        run unique :construction:clean -Pmode=STRICT
+        grep -Fxq 'state 7 calls=1' "$folder/unique.txt"
+        model 'constructor(n: Number) : this(n.toInt())'
+        run overlap -Pmode=STRICT
+        assert_incremental Model
+        run overlap-clean :construction:clean -Pmode=STRICT
+        grep -Fxq 'state IllegalArgumentException calls=0' "$folder/overlap-clean.txt"
+        diff -u "$folder/overlap-clean.txt" "$folder/overlap.txt"
+        echo '// Resolve both public constructors from the previous compilation.' >> "$src/Query.kt"
+        run overlap-binary -Pmode=STRICT
+        assert_incremental Query
+        diff -u "$folder/overlap-clean.txt" "$folder/overlap-binary.txt"
+        model ''
+        run unique-restored -Pmode=STRICT
+        assert_incremental Model
+        diff -u "$folder/unique.txt" "$folder/unique-restored.txt"
+        run unique-disabled -Pmode=STRICT -PdisabledOptimizations=DIRECT_INVOCATION
+        diff -u "$folder/unique.txt" "$folder/unique-disabled.txt"
+        ;;&
     dependency|all)
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
@@ -142,6 +169,7 @@ import kotlin.reflect.full.createInstance
 fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     check(Plain::class.createInstance().n == 9 && Reflekt.createInstance<Plain>().n == 9)
+    check(Reflekt.constructor<Plain, (Int) -> Plain>()(42).n == 42)
     check(java.util.Date::class.createInstance().javaClass == java.util.Date::class.java)
     val first = Payload::class.createInstance()
     val second = Reflekt.createInstance<Payload>()

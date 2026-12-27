@@ -13,7 +13,29 @@ abstract class AbstractService public constructor()
 open class OpenService
 class ChildService : OpenService()
 
+class Overlap {
+    constructor(value: Int)
+    constructor(value: Number)
+}
+class Separate {
+    constructor(value: Int)
+    constructor(value: String)
+}
+
+private inline fun <reified T : Any> intFactory() = Reflekt.constructor<T, (Int) -> T>()
+
+private fun verifyFactoryOverloads() {
+    val exact = runCatching { Reflekt.constructor<Overlap, (Int) -> Overlap>() }
+    val dynamic = runCatching { intFactory<Overlap>() }
+    check(exact.exceptionOrNull() is IllegalArgumentException && dynamic.exceptionOrNull() is IllegalArgumentException) {
+        "Overlapping signatures must be ambiguous. Literal $exact, reified $dynamic"
+    }
+    val single: (Int) -> Separate = ::Separate
+    check(Reflekt.constructor<Separate, (Int) -> Separate>() == single && intFactory<Separate>() == single)
+}
+
 fun rejectedCalls(type: KClass<ReifiedProperty>, full: Boolean) {
+    verifyFactoryOverloads()
     external.checkMetaAnnotations()
     val incompatible = runCatching { Reflekt.constructor<OpenService, () -> ChildService>() }
     check(incompatible.exceptionOrNull() is IllegalArgumentException) { "Incorrect return type $incompatible" }

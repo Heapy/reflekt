@@ -17,6 +17,7 @@ internal sealed interface Specialization {
     data object CONSTRUCT : Specialization
     data object DEPENDENCY_CONSTRUCT : Specialization
     data object FACTORY : Specialization
+    data object DEPENDENCY_FACTORY : Specialization
     data object CLASS_OF : Specialization
     data object IS_INSTANCE : Specialization
     data object CAST : Specialization
@@ -34,12 +35,20 @@ internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specializati
     if (Optimization.CONSTANT_FOLDING !in skip) foldConstant()?.let { return it }
     if (lite) return null
     if (query == ClassOperation.CREATE_INSTANCE) return creation(skip)
+    if (rule == Rule.Intrinsic.CONSTRUCTOR) return factory(skip)
     if (type.isFromJava() && rule is Rule.ClassQuery) return null
     if (query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip) {
         return if (query.transitive) Specialization.LIVE_PARENTS else Specialization.MEMBERS
     }
     if (Optimization.DIRECT_INVOCATION in skip && !type.isFromJava()) return null
     return invocation()
+}
+
+private fun LiteralTarget.factory(skip: Set<Optimization>): Specialization? = when {
+    !uniqueFactory -> null
+    origin == IndexOrigin.DEPENDENCY -> Specialization.DEPENDENCY_FACTORY
+    Optimization.DIRECT_INVOCATION in skip -> null
+    else -> Specialization.FACTORY
 }
 
 private fun LiteralTarget.creation(skip: Set<Optimization>): Specialization? = when {
@@ -68,7 +77,6 @@ private fun LiteralTarget.stable(): Boolean {
 
 private fun LiteralTarget.invocation(): Specialization? = when (rule) {
     Rule.Intrinsic.CLASS_OF -> Specialization.CLASS_OF
-    Rule.Intrinsic.CONSTRUCTOR -> if (constructor != null && !type.isFromJava()) Specialization.FACTORY else null
     Rule.Intrinsic.IS_INSTANCE -> Specialization.IS_INSTANCE
     is Rule.Helper -> when (rule.literal) {
         LiteralOperation.CAST -> Specialization.CAST

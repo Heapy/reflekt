@@ -53,9 +53,14 @@ internal class LiteralCallGenerator(
                     val direct = invocationBoundary(
                         parent, irCallConstructor(requireNotNull(target.constructor).symbol, emptyList()), failure,
                     )
-                    if (plan == CONSTRUCT) direct else dependencyInstance(type, direct)
+                    if (plan == CONSTRUCT) direct else dependencyChoice(type, direct) { token ->
+                        indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, direct.type)
+                    }
                 }
-                FACTORY -> callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor))
+                FACTORY, DEPENDENCY_FACTORY -> {
+                    val direct = callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor))
+                    if (plan == FACTORY) direct else dependencyChoice(type, direct, call.type) { call }
+                }
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
                 IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
                 CAST -> members.cast(this, type, call)
@@ -65,19 +70,20 @@ internal class LiteralCallGenerator(
         } ?: return null
         val route = when (plan) {
             is Constant -> Resolution.Constant
-            DEPENDENCY_CONSTRUCT -> Resolution.Indexed(mayFallback = false)
+            DEPENDENCY_CONSTRUCT, DEPENDENCY_FACTORY -> Resolution.Indexed(mayFallback = false)
             else -> Resolution.Direct
         }
         return Replacement(result, decision.copy(resolution = route))
     }
 
-    // The dependency can replace its default-argument constructor without recompiling the caller.
-    private fun IrBuilderWithScope.dependencyInstance(owner: IrClass, direct: IrExpression): IrExpression =
-        irBlock(resultType = direct.type) {
-            val token = irTemporary(IrClassReferenceImpl(startOffset, endOffset,
-                context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType))
-            val entry = irCall(symbols.helper("indexedEntry")).apply { arguments[0] = irGet(token) }
-            val indexed = indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, direct.type)
-            +irIfNull(direct.type, entry, direct, indexed)
-        }
+    // A linked provider sees added overloads and changed defaults even in a frozen consumer.
+    // Plain Kotlin dependencies need the direct path because they may have no provider.
+    private fun IrBuilderWithScope.dependencyChoice(
+        owner: IrClass, direct: IrExpression, result: IrType = direct.type, indexed: (IrVariable) -> IrExpression,
+    ): IrExpression = irBlock(resultType = result) {
+        val token = irTemporary(IrClassReferenceImpl(startOffset, endOffset,
+            context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType))
+        val entry = irCall(symbols.helper("indexedEntry")).apply { arguments[0] = irGet(token) }
+        +irIfNull(result, entry, direct, indexed(token))
+    }
 }

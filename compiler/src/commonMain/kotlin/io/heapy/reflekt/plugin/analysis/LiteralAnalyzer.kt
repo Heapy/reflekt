@@ -20,6 +20,12 @@ internal class LiteralTarget(
     val missingConstructor get() = query == ClassOperation.CREATE_INSTANCE &&
         type.typeParameters.isEmpty() && constructor == null
 
+    // A second public constructor of the same arity may also accept the arguments by contravariance.
+    val uniqueFactory: Boolean
+        get() = constructor != null && !type.isFromJava() && type.constructors.none {
+            it !== constructor && it.visibility == PUBLIC && it.parameters.size == constructor.parameters.size
+        }
+
     /** Prove coverage from the same shapes used by the index and direct emitters. */
     fun indexCovers(): Boolean {
         if (origin != IndexOrigin.FILE && origin != IndexOrigin.MODULE) return false
