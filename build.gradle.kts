@@ -38,6 +38,7 @@ subprojects {
     apply(plugin = "maven-publish")
     // Removing the final service can leave empty directories in both resources and their source tree.
     tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach { includeEmptyDirs = false }
+    apply(from = rootProject.file("gradle/publication.gradle.kts"))
     extensions.configure<PublishingExtension> {
         repositories.maven {
             name = "fixture"
@@ -46,6 +47,25 @@ subprojects {
     }
 }
 
+val docsVersion = version.toString()
+fun CopySpec.guide(api: String, versionLink: String) {
+    val root = rootProject.layout.projectDirectory
+    val links = """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>"""
+    from(root.file("docs/measurements.js")) {
+        rename { "measurements.json" }
+        filter { line -> line.removePrefix("const measurements = ") }
+    }
+    from(root.dir("compiler/build/capabilities"))
+    from(root.dir("docs")) {
+        exclude("operations.html")
+        filesMatching("index.html") {
+            filter { line -> line.replace("<!-- published-api -->", links) }
+        }
+    }
+}
+
+// Inspect the release payload in a local fixture repository without signing or uploading it.
+val includeApi = providers.gradleProperty("stageRelease").isPresent || providers.gradleProperty("verifyPublication").isPresent
 subprojects {
     val apiJar = tasks.register<Jar>("apiJar") {
         archiveClassifier.set("javadoc")
@@ -55,7 +75,9 @@ subprojects {
             dependsOn("dokkaGeneratePublicationHtml")
             from(layout.buildDirectory.dir("dokka/html"))
         } else {
-            from(rootProject.file("docs"))
+            dependsOn(":reflekt-compiler:operationTable")
+            inputs.property("docsVersion", docsVersion)
+            guide("https://heapy.github.io/reflekt/$docsVersion/api/", "./")
         }
     }
     extensions.configure<PublishingExtension> {
@@ -64,24 +86,7 @@ subprojects {
             url = rootProject.layout.buildDirectory.dir("staging").get().asFile.toURI()
         }
         publications.withType<MavenPublication>().configureEach {
-            pom {
-                name.set("Reflekt ${project.name}")
-                description.set("Compile-time Kotlin discovery and reflection using K2")
-                url.set("https://heapy.github.io/reflekt/")
-                licenses {
-                    license {
-                        name.set("Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0")
-                    }
-                }
-                developers { developer { id.set("Heapy"); name.set("Heapy") } }
-                scm {
-                    connection.set("scm:git:https://github.com/Heapy/reflekt.git")
-                    developerConnection.set("scm:git:ssh://git@github.com/Heapy/reflekt.git")
-                    url.set("https://github.com/Heapy/reflekt")
-                }
-            }
-            if (providers.gradleProperty("stageRelease").isPresent && project.name != "reflekt-gradle-plugin") artifact(apiJar)
+            if (includeApi && project.name != "reflekt-gradle-plugin") artifact(apiJar)
         }
     }
     if (providers.gradleProperty("stageRelease").isPresent) {
@@ -95,25 +100,10 @@ subprojects {
     }
 }
 
-val docsVersion = version.toString()
 tasks.register<Sync>("site") {
     dependsOn(":dokkaGeneratePublicationHtml", ":reflekt-compiler:operationTable")
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
-    fun CopySpec.guide(api: String, versionLink: String) {
-        from("docs/measurements.js") {
-            rename { "measurements.json" }
-            filter { line -> line.removePrefix("const measurements = ") }
-        }
-        from("compiler/build/capabilities")
-        from("docs") {
-            exclude("operations.html")
-            filesMatching("index.html") {
-                filter { line -> line.replace("<!-- published-api -->",
-                    """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>""") }
-            }
-        }
-    }
     guide("$docsVersion/api/", "$docsVersion/")
     into(docsVersion) {
         guide("api/", "./")
