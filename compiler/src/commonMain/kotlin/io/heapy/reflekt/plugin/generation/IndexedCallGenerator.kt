@@ -85,7 +85,9 @@ internal class IndexedCallGenerator(
             }
             call.arguments.forEachIndexed { index, arg -> arguments[index] = arg }
         }
-        return if (narrow) irAs(value, call.type) else value
+        // The helper has already checked KClass.isInstance. A second Kotlin 'as' would
+        // reject read-only collections that satisfy the erased JVM class, unlike Full.
+        return if (narrow) irImplicitCast(value, call.type) else value
     }
 
     private fun IrBuilderWithScope.callable(call: IrCall, signature: Signature, rule: Rule.Callable): IrExpression {

@@ -1,6 +1,8 @@
 package cases
 
 import kotlin.reflect.KType
+import kotlin.reflect.full.cast
+import kotlin.reflect.full.safeCast
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.full.isSubtypeOf
 import kotlin.reflect.full.isSupertypeOf
@@ -29,7 +31,31 @@ class BottomTypes {
     fun <T> genericVoid(): Pair<T, Void> = error("not called")
 }
 
+private fun observeCast(label: String, input: Any?, call: () -> Any?) {
+    val result = try {
+        val value = call()
+        if (value == null) "null" else if (value === input) "same" else "different"
+    } catch (failure: Throwable) {
+        failure.javaClass.name
+    }
+    println("case mutable-cast $label $result")
+}
+
 fun compareMutableTypes() {
+    val rows = emptyList<String>()
+    val table = emptyMap<String, Int>()
+    val listClass = MutableList::class
+    val mapClass = MutableMap::class
+    observeCast("literal-list", rows) { MutableList::class.cast(rows) }
+    observeCast("literal-safe-list", rows) { MutableList::class.safeCast(rows) }
+    observeCast("variable-list", rows) { listClass.cast(rows) }
+    observeCast("variable-safe-list", rows) { listClass.safeCast(rows) }
+    observeCast("literal-map", table) { MutableMap::class.cast(table) }
+    observeCast("variable-safe-map", table) { mapClass.safeCast(table) }
+    observeCast("wrong-list", table) { listClass.cast(table) }
+    observeCast("wrong-safe-map", rows) { mapClass.safeCast(rows) }
+    observeCast("null", null) { listClass.cast(null) }
+    observeCast("null-safe", null) { listClass.safeCast(null) }
     relation("void-string", typeOf<Void>(), typeOf<String>())
     relation("void-null", typeOf<Void?>(), typeOf<String?>())
     relation("void-toplevel", typeOf<Void>(), typeOf<Any>())

@@ -43,6 +43,7 @@ else
     grep -Fxq "$missing" "$folder/oracle.log"
 fi
 test "$(grep -c '^case suspended-accessor ' "$folder/oracle.txt")" -eq 2
+test "$(grep -c '^case mutable-cast ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case context-property ' "$folder/oracle.txt")" -eq 8
 test "$(grep -c '^case property-keys ' "$folder/oracle.txt")" -eq 8
 test "$(grep -c '^case context-access ' "$folder/oracle.txt")" -eq 2
