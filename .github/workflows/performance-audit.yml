@@ -10,7 +10,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, generic, cache, misses, focus, construction]
+        options: [all, builds, metadata, generic, cache, misses, focus, construction]
         default: all
       focusBaseline:
         description: Reference for focus and construction
@@ -65,6 +65,11 @@ jobs:
           for revision in before after; do
             (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
           done
+      - name: Compare first access and retained heap at different catalog densities
+        if: inputs.scope == 'metadata'
+        run: |
+          python3 -u after/integration/metadata_profile.py --baseline before --output results --profile "$PROFILE"
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Pair selected workloads with unchanged Full and Lite controls
         if: inputs.scope == 'generic' || inputs.scope == 'cache' || inputs.scope == 'misses' || inputs.scope == 'focus' || inputs.scope == 'construction'
         run: |

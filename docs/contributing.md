@@ -61,6 +61,12 @@ The budget report retains separate +0 B/op rows for JMH GC and ThreadMXBean. Rep
 
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
 
+### First access and retained metadata
+
+Select `metadata` in `Architecture performance budgets`. To test the harness locally, publish fixtures in both checkouts and run `python3 integration/metadata_profile.py --baseline ../before --profile smoke --output build/profile`. Use `standard` on an isolated host for comparisons.
+
+The standard run varies the catalog from 32 to 1,024 classes and the class width from one to 64 methods. Compare the same number of touched classes within each shape. Twelve paired rounds measure first and repeated access in fresh JVMs. Class loading, process startup and functional checks are outside the timed interval. Six separate pairs measure live heap changes across full collections. Inspect `measurements.json`, the compressed histograms and the GC logs. The number of opened provider files must match the live type entries and touched classes. The fixture generates one provider per class. Filesystem caches are uncontrolled.
+
 ## Extending the measurements
 
 Run `Extended JVM measurements` with `matrix` for calls, receivers and discovery. Select `large` or `passes` separately. The standard runs keep all engines of a workload on the same host. Verify the harness locally with `python3 integration/benchmark_matrix.py --profile smoke` after publishing the fixtures.

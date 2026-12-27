@@ -1,0 +1,227 @@
+"""Interleave fresh JVMs for first access and retained metadata at different catalog densities."""
+import argparse
+from contextlib import ExitStack
+import gzip
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shutil
+from statistics import median
+import subprocess
+import time
+
+from benchmark import API, JAVA
+from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verify_inputs
+from benchmark_scale import build, footprint, write_model
+from benchmark_workload import dependencies, require_same, workload
+from compare_budgets import median_margin
+from replay import digest, toolchain
+
+# Latency rounds, memory rounds and (catalog size, methods per class) pairs.
+PROFILES = {
+    "smoke": (1, 1, [(3, 2)]),
+    "quick": (3, 2, [(32, 1), (32, 16)]),
+    "standard": (12, 6, [(32, 1), (32, 64), (256, 8), (1024, 1)]),
+}
+PROBE = ROOT / "integration/profile"
+
+
+def histogram(output):
+    rows = re.findall(r"^\s*\d+:\s+(\d+)\s+(\d+)\s+(\S+)", output, re.MULTILINE)
+    totals = re.findall(r"^Total\s+(\d+)\s+(\d+)\s*$", output, re.MULTILINE)
+    if not rows or len(totals) != 1:
+        raise ValueError("Missing or repeated GC class histogram")
+    instances, heap = map(int, totals[0])
+    sizes = dict(reflekt=0, full=0, lite=0)
+    entries = count = size = 0
+    for number, amount, name in rows:
+        number, amount = int(number), int(amount)
+        count += number
+        size += amount
+        if name in ("io.heapy.reflekt.index.TypeEntry", "io.heapy.reflekt.TypeEntry"):
+            entries += number
+        for prefix, engine in (("io.heapy.reflekt.", "reflekt"), ("kotlin.reflect.jvm.internal.", "full"),
+                               ("kotlinx.reflect.lite.", "lite")):
+            if name.startswith(prefix):
+                sizes[engine] += amount
+    if (count, size) != (instances, heap):
+        raise ValueError("Incomplete histogram or unrecognized VM output")
+    return dict(instances=instances, heap=heap, entries=entries, **sizes)
+
+
+def observed(output, touched, expected, memory):
+    lines = re.findall(r"^(OPENED|LOAD|FIRST|REPEAT) (.+)$", output, re.MULTILINE)
+    if [name for name, _ in lines] != ["OPENED", "LOAD", "FIRST", "REPEAT"]:
+        raise ValueError("Incomplete or repeated probe")
+    opened, load, first, repeat = (json.loads(value) for _, value in lines)
+    if opened != expected:
+        raise ValueError(f"Touched {touched} classes, expected {expected} opened files but saw {opened}")
+    if any(len(values) != touched for values in (first, repeat)) or any(
+            type(n) is not int or n <= 0 for n in [load, *first, *repeat]):
+        raise ValueError("Missing or invalid class timings")
+    if not memory:
+        if "BEFORE\n" in output or "AFTER\n" in output:
+            raise ValueError("Instrumentation in latency fork")
+        return dict(opened=opened, load=load, first=first, repeat=repeat)
+    _, body = output.split("BEFORE\n")
+    before, after = map(histogram, body.split("AFTER\n"))
+    if before["entries"] or after["entries"] != expected:
+        raise ValueError(f"Opened {opened} provider files but live type entries changed "
+                         f"from {before['entries']} to {after['entries']}")
+    return dict(opened=opened, before=before, after=after, liveBytes=after["heap"] - before["heap"])
+
+
+def gc_pauses(log, memory):
+    pauses = re.findall(r"Pause (.*?) ([0-9.]+)ms$", log, re.MULTILINE)
+    if not log or len(pauses) != log.count("Pause "):
+        raise ValueError("Missing or incomplete GC log")
+    inspections = sum(label.startswith("Full (Heap Inspection Initiated GC)") for label, _ in pauses)
+    if inspections != (3 if memory else 0):
+        raise ValueError(f"Unexpected number of full collections for heap inspection: {inspections}")
+    return [float(ms) for _, ms in pauses]
+
+
+def verify_classpath(cp, row):
+    if resolved_jars(cp, "scale.jar") != [row["setupBuild"]["application"], *row["runtimeJars"]]:
+        raise ValueError("Measured application or dependency changed after compilation")
+
+
+def schedule(trial):
+    engines = API.copy()
+    random.Random(731 + trial).shuffle(engines)
+    pair = ("after", "before") if trial % 2 else ("before", "after")
+    return [(engine, revision) for engine in engines for revision in pair]
+
+
+def widths(width):
+    if width < 1:
+        raise ValueError("A model must expose plus()")
+    return "".join(f"    fun extra{i}() = number + {i}\n" for i in range(1, width))
+
+
+def sources(project, count, width):
+    path = project / "scale/src/main/kotlin"
+    shutil.copyfile(PROBE / "Survey.kt", path / "Survey.kt")
+    for n in range(count):
+        name = f"Extra{n}" if n else "Sample"
+        write_model(path, name)
+        file = path / (name + ".kt")
+        prefix, end = file.read_text().rsplit("}", 1)
+        file.write_text(prefix + widths(width) + "}" + end)
+    return {**workload(project, "scale"), "allSources": digest(project / "scale/src")}
+
+
+def prepare(projects, revisions, count, width):
+    work = require_same({key: sources(project, count, width) for key, project in projects.items()})
+    rows, commands = {}, {}
+    for engine, key in schedule(0):
+        print(f"Preparing {count} classes × {width} methods, {key} {engine}")
+        project, info = projects[key], revisions[key]
+        row = rows.setdefault(engine, {}).setdefault(key, {})
+        case, row["setupBuild"] = build(project, engine, True, None, row, info["published"])
+        old = "runtime" in info["published"]
+        row["size"] = footprint(case[0], engine, count, allow_legacy=old)
+        observer = project / "observer" / engine
+        observer.mkdir(parents=True)
+        subprocess.run(["javac", "-proc:none", "-cp", case[0], "-d", observer, PROBE / "HeapProbe.java"], check=True)
+        index = ("io.heapy.reflekt." + ("" if old else "index.") + "IndexKt") if engine.startswith("reflekt") else "none"
+        commands[engine, key] = (case[0], observer, index)
+    for engine, values in rows.items():
+        require_same({key: dependencies(work, row, revisions[key]) for key, row in values.items()})
+    return work, rows, commands
+
+
+def launch(command, total, width, touched, memory, target):
+    cp, observer, index = command
+    kind = "memory" if memory else "latency"
+    gc_log = target.with_suffix(".gc")
+    args = [*JAVA, f"-Xlog:gc=info:file={gc_log}", "-cp", cp + os.pathsep + str(observer), "perf.HeapProbe",
+            str(touched), str(width), kind, index, str(total)]
+    start = time.perf_counter_ns()
+    run = subprocess.run(args, stdout=subprocess.PIPE, text=True, timeout=180, check=True)
+    wall = time.perf_counter_ns() - start
+    with gzip.open(target.with_suffix(".txt.gz"), "wt") as stream:
+        stream.write(run.stdout)
+    sample = observed(run.stdout, touched, touched if index != "none" else 0, memory)
+    sample.update(processNs=wall, pausesMs=gc_pauses(gc_log.read_text(), memory))
+    return sample
+
+
+def compare(a, b):
+    return median_margin(a, b, 1, paired=True), median(a), median(b)
+
+
+def report(data):
+    lines = ["# First access and retained metadata", "",
+             f"{data['profile']} · {data['revisions']['before']['revision']} → {data['revisions']['after']['revision']}", "",
+             "Only standard runs on clean checkouts support comparisons. Filesystem caches are uncontrolled.",
+             "Class loading and JVM launch are outside the measured lookup. The first call constructs an object, "
+             "finds a member and invokes it. Each round uses fresh JVMs for each revision and engine.",
+             "Live heap is the change between two full-GC histograms in a separate process. Engine bytes count only "
+             "live objects in the selected runtime packages. They are shallow sizes, excluding shared collections and arrays.",
+             "Intervals resample paired rounds at 95%. A range crossing zero is inconclusive.", ""]
+    if any(info["dirty"] for info in data["revisions"].values()):
+        lines += ["Local changes detected. Do not publish these results.", ""]
+    for shape in data["cases"]:
+        lines += [f"## {shape['classes']} classes × {shape['width']} methods", "",
+                  "| Engine | Touched | Metric | Before | After | Δ 95% |",
+                  "| --- | ---: | --- | ---: | ---: | --- |"]
+        for touched, samples in shape["trials"].items():
+            for engine, sides in samples.items():
+                fields = [("First class ms", "latency", lambda x: x["first"][0] / 1e6),
+                          ("Repeat µs", "latency", lambda x: median(x["repeat"]) / 1e3),
+                          ("Live heap KiB", "memory", lambda x: x["liveBytes"] / 1024),
+                          ("Engine KiB", "memory", lambda x: sum(x["after"][k] - x["before"][k]
+                                                                 for k in ("reflekt", "full", "lite")) / 1024)]
+                if int(touched) > 1:
+                    fields.insert(1, ("Next classes µs", "latency", lambda x: median(x["first"][1:]) / 1e3))
+                for label, kind, value in fields:
+                    ci, left, right = compare(*([value(x) for x in sides[rev][kind]] for rev in ("before", "after")))
+                    delta = "–" if ci is None else f"{ci[0]:+.2f} … {ci[1]:+.2f}"
+                    lines.append(f"| {engine} | {touched} | {label} | {left:.2f} | {right:.2f} | {delta} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--profile", choices=PROFILES, default="standard")
+    args = parser.parse_args()
+    roots = {"before": args.baseline.resolve(), "after": ROOT}
+    revisions = {k: inputs(root) for k, root in roots.items()}
+    if args.profile == "standard" and any(info["dirty"] for info in revisions.values()):
+        parser.error("Use clean checkouts for the standard profile")
+    data = dict(profile=args.profile, revisions=revisions, host=toolchain(), java=JAVA, observer=digest(PROBE),
+                filesystemCache="uncontrolled", cases=[])
+    latency, memory, cases = PROFILES[args.profile]
+    for total, width in cases:
+        out = args.output.resolve() / f"{total}x{width}"
+        out.mkdir(parents=True, exist_ok=True)
+        with ExitStack() as stack:
+            projects = {key: stack.enter_context(consumer("profile-", root)) for key, root in roots.items()}
+            work, rows, commands = prepare(projects, revisions, total, width)
+            samples = {}
+            data["cases"].append(dict(classes=total, width=width, workload=work, artifacts=rows, trials=samples))
+            for touched in sorted({1, min(32, total), total}):
+                print(f"Profiling {touched} of {total} classes")
+                trial = samples[str(touched)] = {}
+                for mode, rounds in (("latency", latency), ("memory", memory)):
+                    for i in range(rounds):
+                        for engine, key in schedule(i):
+                            values = trial.setdefault(engine, {}).setdefault(key, {}).setdefault(mode, [])
+                            values.append(launch(commands[engine, key], total, width, touched, mode == "memory",
+                                                 out / f"{engine}-{touched}-{key}-{mode}-{i}"))
+            for (engine, key), (cp, _, _) in commands.items():
+                verify_classpath(cp, rows[engine][key])
+        for key, root in roots.items():
+            verify_inputs(revisions[key], root)
+        (args.output / "measurements.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    (args.output / "summary.md").write_text(report(data))
+
+
+if __name__ == "__main__":
+    main()
