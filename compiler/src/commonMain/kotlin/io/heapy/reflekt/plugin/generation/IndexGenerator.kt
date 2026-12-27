@@ -43,7 +43,7 @@ internal class IndexGenerator(
         val owner = plan.classes.firstOrNull()?.fqNameWhenAvailable
         val id = if (owner != null) "$moduleName/type/$owner"
         else "$moduleName/part/${plan.file.getFileClassInfo().fileClassFqName}"
-        val suffix = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+        val suffix = generatedSuffix(id)
         plan.forEachPart { part, names, number ->
             // The linker sorts by provider name. Keep the order of declarations within a file.
             val key = if (number == null) suffix else suffix.take(20) + number.toString(16).padStart(4, '0')
@@ -146,3 +146,6 @@ internal fun IrBuilderWithScope.isolate(
 
 internal fun IrAnnotationContainer.annotationNames() =
     annotations.mapNotNull { it.type.classOrNull?.owner?.fqNameWhenAvailable?.asString() }.joinToString("\n")
+
+internal fun generatedSuffix(id: String): String =
+    MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(12).joinToString("") { "%02x".format(it) }

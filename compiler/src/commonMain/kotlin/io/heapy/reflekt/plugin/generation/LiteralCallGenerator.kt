@@ -25,9 +25,10 @@ internal data class Replacement(val expression: IrExpression, val decision: Reso
 /** A failed emission leaves the original tree untouched and keeps its resolved route. */
 internal class LiteralCallGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols,
-    index: IndexScope, private val lookups: IncrementalLookups,
+    index: IndexScope, private val lookups: IncrementalLookups, annotationAccessors: List<IrClass>,
 ) {
     private val members = MemberGenerator(context, symbols, index)
+    private val accessors = AnnotationAccessors(context, members, annotationAccessors)
     private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun generate(
@@ -42,11 +43,7 @@ internal class LiteralCallGenerator(
         val result = with(builder) {
             when (plan) {
                 is Constant -> emitConstant(call, plan)
-                MEMBERS -> {
-                    val query = requireNotNull(target.query)
-                    if (target.hidden.blocks(query, singleName)) return null
-                    members.lower(this, parent, type, call, query, singleName = singleName)
-                }
+                MEMBERS -> lowerMembers(target, parent, call, singleName)
                 LIVE_PARENTS -> {
                     this@LiteralCallGenerator.context.ancestry(type, file)
                     members.parents.live(this, parent, type, requireNotNull(target.query))
@@ -81,6 +78,17 @@ internal class LiteralCallGenerator(
             else -> Resolution.Direct
         }
         return Replacement(result, decision.copy(resolution = route))
+    }
+
+    private fun IrBuilderWithScope.lowerMembers(
+        target: LiteralTarget, parent: IrDeclarationParent, call: IrCall, singleName: String?,
+    ): IrExpression? {
+        val query = requireNotNull(target.query)
+        if (target.hidden.blocks(query, singleName)) return null
+        if (query == ClassOperation.ANNOTATIONS) {
+            accessors.reader(target.type, target.hidden.annotationAccessor)?.let { return irCall(it) }
+        }
+        return members.lower(this, parent, target.type, call, query, singleName = singleName)
     }
 
     // A linked provider sees added overloads and changed defaults even in a frozen consumer.

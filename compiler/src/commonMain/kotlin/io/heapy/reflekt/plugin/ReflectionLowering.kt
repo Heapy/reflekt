@@ -13,6 +13,7 @@ import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
@@ -21,6 +22,7 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(
     private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, index: IndexScope,
+    annotationAccessors: List<IrClass>,
 ) : IrElementTransformerVoidWithContext() {
     private val rewriteStandard = configuration.get(rewriteReflection, true)
     private val diagnosticLookups = configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID
@@ -31,7 +33,7 @@ internal class ReflectionLowering(
         MemberLookupFusion(context, recognizer) else null
     private val literals = LiteralAnalyzer(context, index, recognizer)
     private val lookups = IncrementalLookups(context, configuration)
-    private val literalCalls = LiteralCallGenerator(context, symbols, index, lookups)
+    private val literalCalls = LiteralCallGenerator(context, symbols, index, lookups, annotationAccessors)
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)
     val references = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferences(context)

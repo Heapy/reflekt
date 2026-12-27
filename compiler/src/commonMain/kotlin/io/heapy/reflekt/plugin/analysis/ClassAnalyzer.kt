@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
@@ -59,6 +60,29 @@ internal fun IrClass.modifierBits(): Int {
 internal fun IrClass.companionDeclaration() = declarations.singleOrNull { it is IrClass && it.isCompanion } as? IrClass
 
 internal fun IrClass.hasClassAnnotationTable() = !isExternal && kind != ClassKind.ANNOTATION_CLASS
+
+// A class literal copied out of its declaring file can fail IR validation or JVM access checks.
+internal fun IrClass.needsAnnotationAccessor(): Boolean {
+    if (!hasClassAnnotationTable()) return false
+    var required = false
+    for (annotation in annotations) {
+        val type = annotation.classSymbol.owner
+        if (!type.isRuntimeAnnotation()) continue
+        if (type.annotationConstructor() == null) return false
+        if (annotation.containsPrivateType()) required = true
+    }
+    return required
+}
+
+private fun IrExpression.containsPrivateType(): Boolean = when (this) {
+    is IrClassReference -> generateSequence(symbol.owner as? IrClass) { it.parent as? IrClass }.any {
+        it.visibility == PRIVATE
+    }
+    is IrAnnotation -> argumentMapping.values.any { it?.containsPrivateType() == true }
+    is IrConstructorCall -> arguments.any { it?.containsPrivateType() == true }
+    is IrVararg -> elements.any { it is IrExpression && it.containsPrivateType() }
+    else -> false
+}
 
 internal fun IrClass.isRuntimeAnnotation() = getJvmAnnotationRetention() == RetentionPolicy.RUNTIME
 

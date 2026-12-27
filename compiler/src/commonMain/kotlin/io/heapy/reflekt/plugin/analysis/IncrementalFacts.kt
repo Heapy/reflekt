@@ -18,6 +18,7 @@ private const val METHOD = 1 shl 5
 private const val PROPERTY = 1 shl 6
 private const val EXTENSION_METHOD = 1 shl 7
 private const val EXTENSION_PROPERTY = 1 shl 8
+private const val ANNOTATION_ACCESSOR = 1 shl 9
 private const val METHODS = METHOD or EXTENSION_METHOD
 private const val PROPERTIES = PROPERTY or EXTENSION_PROPERTY
 
@@ -25,6 +26,7 @@ private const val PROPERTIES = PROPERTY or EXTENSION_PROPERTY
 internal class HiddenFacts(private val data: ByteArray) {
     private val bits = (data[0].toInt() and 255) or (data[1].toInt() shl 8)
     val creator get() = bits and CREATOR != 0
+    val annotationAccessor get() = bits and ANNOTATION_ACCESSOR != 0
 
     fun blocks(query: ClassOperation, name: String? = null): Boolean {
         if (bits == 0) return false
@@ -63,8 +65,9 @@ internal fun IrPluginContext.hiddenFacts(type: IrClass): HiddenFacts {
  * cross-file plans, never implementation bodies. A named lookup depends on private overloads too.
  */
 internal class IncrementalFacts(private val context: IrPluginContext, private val diagnostics: Boolean) {
-    fun publish(type: IrClass, indexed: Boolean) {
-        var bits = 0
+    fun publish(type: IrClass, indexed: Boolean, annotationAccessor: Boolean) {
+        // A visibility-only edit can add or remove a holder without changing the JVM annotation.
+        var bits = if (annotationAccessor) ANNOTATION_ACCESSOR else 0
         var names: MutableSet<String>? = null
         for (entry in type.declarations) {
             if (entry is IrConstructor && entry.hiddenCreator(type)) bits = bits or CREATOR

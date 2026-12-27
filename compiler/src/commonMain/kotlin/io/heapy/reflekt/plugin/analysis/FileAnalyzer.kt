@@ -12,19 +12,11 @@ internal data class FileIndex(
 
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
 internal class FileAnalyzer(private val scope: IndexScope, private val facts: IncrementalFacts) {
+    val annotationAccessors = mutableListOf<IrClass>()
+
     fun analyze(file: IrFile): FileIndex? {
         val classes = mutableListOf<IrClass>()
-        fun collect(container: IrDeclarationContainer, accessible: Boolean = true) {
-            for (type in container.declarations.filterIsInstance<IrClass>()) {
-                if (type.visibility == DescriptorVisibilities.PRIVATE || type.kind == ClassKind.ENUM_ENTRY) continue
-                val visible = accessible && scope.visible(type)
-                val indexed = visible && scope.included(type)
-                facts.publish(type, indexed)
-                if (indexed) classes += type
-                collect(type, visible)
-            }
-        }
-        collect(file)
+        collect(file, classes)
         val declared = file.declarations.filterIsInstance<IrSimpleFunction>()
         val functions = declared.filter(::indexFunction)
         val properties = file.declarations.filterIsInstance<IrProperty>().filter(::indexProperty)
@@ -35,6 +27,19 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
             file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
 
         return FileIndex(file, classes, functions, properties, completeFacade, classes.associateWith(scope::classModifiers))
+    }
+
+    private fun collect(container: IrDeclarationContainer, classes: MutableList<IrClass>, accessible: Boolean = true) {
+        for (type in container.declarations.filterIsInstance<IrClass>()) {
+            if (type.visibility == DescriptorVisibilities.PRIVATE || type.kind == ClassKind.ENUM_ENTRY) continue
+            val visible = accessible && scope.visible(type)
+            val indexed = visible && scope.included(type)
+            val accessor = !indexed && type.needsAnnotationAccessor()
+            facts.publish(type, indexed, accessor)
+            if (indexed) classes += type
+            else if (accessor) annotationAccessors += type
+            collect(type, classes, visible)
+        }
     }
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =

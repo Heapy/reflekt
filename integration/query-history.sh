@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|companion|defaults|external-defaults|history-controls|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|annotation-access|companion|defaults|external-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/query-history-$version
@@ -387,7 +387,7 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    companion|defaults|external-defaults|history-controls|all)
+    annotation-access|companion|defaults|external-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
@@ -431,6 +431,79 @@ GRADLE
             printf "state %s %s\n" fresh "$expected" ic "$expected" plain "$expected" |
                 diff -u - "$folder/$tag-results.txt"
         }
+        ;;&
+    annotation-access|history-controls|all)
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+
+private fun read(values: List<Annotation>): String {
+    val ref = values.filterIsInstance<Ref>().single()
+    check(ref.type == ref.values.single() && ref.type == ref.other.types.single())
+    return ref.type.java.simpleName
+}
+
+fun main() {
+    val observed = listOf(read(Model::class.annotations), read(Excluded::class.annotations),
+        read(Container.Child::class.annotations), read(PublicOnly::class.annotations))
+    println("state " + System.getProperty("lane", "ic") + " " + observed.joinToString("/"))
+}
+KOTLIN
+        for phase in base query changed restored public hidden; do
+            token=Hidden visibility=private dirty="Model Query"
+            if [[ $phase == public ]]; then visibility=public; fi
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == changed ]]; then token=Changed; fi
+            if [[ $phase == query ]]; then
+                echo '// Only the query is recompiled from this point.' >> "$src/Query.kt"
+                dirty=Query
+            else
+                cat > "$src/Model.kt" <<KOTLIN
+package api
+import kotlin.reflect.KClass
+annotation class Nested(val types: Array<KClass<*>>)
+annotation class Ref(val type: KClass<*>, val values: Array<KClass<*>>, val other: Nested)
+
+$visibility class $token { companion object { init { error("class literal initialized") } } }
+@Ref($token::class, [$token::class], Nested([$token::class]))
+class Excluded { companion object { init { error("annotated owner initialized") } } }
+
+@Ref($token::class, [$token::class], Nested([$token::class]))
+class Model
+
+class Container {
+    private class Inside
+    @Ref(Inside::class, [Inside::class], Nested([Inside::class]))
+    class Child
+}
+
+@Ref(String::class, [String::class], Nested([String::class]))
+class PublicOnly
+KOTLIN
+            fi
+            cross_check "access-$phase" "$token/$token/Inside/String" "$dirty" -Pmode=STRICT
+            bytecode "access-$phase"
+            accessors=("$folder"/history/build/classes/kotlin/main/api/ReflektAnnotations_*.class)
+            count=0
+            for accessor in "${accessors[@]}"; do
+                [[ "$accessor" != *'$'* ]] || continue
+                javap -v "$accessor" > "$folder/access-$phase-$count.holder"
+                grep -Eq '^  flags: .*ACC_SYNTHETIC' "$folder/access-$phase-$count.holder"
+                count=$((count + 1))
+            done
+            if [[ $phase == public ]]; then
+                test "$count" = 1
+                grep -q 'class api/Hidden' "$folder/access-$phase.bytecode"
+            else
+                test "$count" = 2
+                ! grep -q 'class api/Hidden' "$folder/access-$phase.bytecode" || exit 1
+            fi
+            if grep -Eq 'class api/(Changed|Container\$Inside)' "$folder/access-$phase.bytecode"; then
+                echo "A private class reference escaped into the query" >&2
+                exit 1
+            fi
+        done
+        cross_check access-full 'Hidden/Hidden/Inside/String' clean -Pfull=true -PdisabledOptimizations=all
         ;;&
     companion|history-controls|all)
         cat > "$src/Query.kt" <<'KOTLIN'

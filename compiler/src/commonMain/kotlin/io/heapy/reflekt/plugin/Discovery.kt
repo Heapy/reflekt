@@ -35,7 +35,7 @@ internal class Discovery(private val configuration: CompilerConfiguration) : IrG
         val facts = IncrementalFacts(pluginContext, configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID)
         val files = FileAnalyzer(scope, facts)
         val plans = moduleFragment.files.mapNotNull(files::analyze)
-        val lowering = ReflectionLowering(pluginContext, configuration, symbols, scope)
+        val lowering = ReflectionLowering(pluginContext, configuration, symbols, scope, files.annotationAccessors)
         moduleFragment.transformChildren(lowering, null)
         lowering.coverage.finish()
 
