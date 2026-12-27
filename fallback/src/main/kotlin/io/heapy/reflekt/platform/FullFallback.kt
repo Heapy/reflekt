@@ -4,6 +4,8 @@ import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Arguments
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.isArgumentOmitted
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.jvm.internal.ClassReference
 import kotlin.reflect.*
 import kotlin.reflect.full.*
@@ -22,11 +24,13 @@ public class FullFallback : PlatformFallback {
     override suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R =
         reference.callSuspendBy(args)
 
-    override fun inheritedArguments(reference: KFunction<*>, args: Arguments): Map<KParameter, Any?> {
+    override fun invokeInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any? {
         requireFull(declarationOwner(reference))
         val supplied = HashMap<KParameter, Any?>()
         for (p in reference.parameters) if (!isArgumentOmitted(args, p.index)) supplied[p] = args[p.index]
-        return supplied
+        if (completion == null) return reference.callBy(supplied)
+        val invoke: suspend () -> Any? = { reference.callSuspendBy(supplied) }
+        return invoke.startCoroutineUninterceptedOrReturn(completion)
     }
 
     // A child provider cannot change the reflection backend selected by a parent-loaded stdlib.

@@ -2,8 +2,6 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.*
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
@@ -140,19 +138,6 @@ public class MetadataBuilder internal constructor() {
         finishCallable()
         finished = true
         return ClassMetadata(this)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    public fun addSuspend(
-        reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
-        invoke: suspend (Arguments) -> Any?,
-    ) {
-        add(reference, signature, flags, annotations) { args ->
-            val completion = args.last() as Continuation<Any?>?
-            // Full's callBy and a raw call(..., null) pass a null JVM continuation.
-            if (completion == null) (invoke as (Arguments, Continuation<Any?>?) -> Any?)(args, null)
-            else invoke.startCoroutineUninterceptedOrReturn(args, completion)
-        }
     }
 
     private fun signature(result: KType, first: KType?, second: KType?): KType {

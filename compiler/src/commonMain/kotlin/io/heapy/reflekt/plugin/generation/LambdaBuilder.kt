@@ -12,13 +12,12 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.name.Name
 
 internal fun IrBuilderWithScope.lambda(
-    plugin: IrPluginContext, parent: IrSimpleFunction, input: IrType, output: IrType, suspending: Boolean = false,
+    plugin: IrPluginContext, parent: IrSimpleFunction, input: IrType, output: IrType,
     generate: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter) -> Unit,
 ): IrExpression {
     val builtins = plugin.irBuiltIns
     val fn = plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
-        isSuspend = suspending
         returnType = output
         visibility = DescriptorVisibilities.LOCAL
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
@@ -27,7 +26,7 @@ internal fun IrBuilderWithScope.lambda(
         val parameter = addValueParameter("input", input)
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody { generate(this@apply, parameter) }
     }
-    return IrFunctionExpressionImpl(startOffset, endOffset, (if (suspending) builtins.suspendFunctionN(1) else builtins.functionN(1)).typeWith(input, output),
+    return IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(1).typeWith(input, output),
         fn, IrStatementOrigin.LAMBDA)
 }
 

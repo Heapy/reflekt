@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.DefaultArguments
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
@@ -21,25 +22,50 @@ internal class InvokerGenerator(
     private val value = symbols.arrayGet
     private val omitted = symbols.helper("isArgumentOmitted")
     private val receivers = OuterReceivers(plugin)
+    private val inherited by lazy { symbols.helper("callInherited") }
+    private val completion by lazy { inherited.owner.parameters.last().type }
+    private val views by lazy { SuspendViews(plugin, completion) }
 
-    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments) =
-        builder.lambda(plugin, parent, inputs, builtins.anyNType, target.isSuspend) { wrapper, args ->
+    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments): IrExpression {
+        if (target.isSuspend && target.visibility == DescriptorVisibilities.PRIVATE) {
+            val view = views.privateInvoker(target.parentAsClass, inputs) { wrapper, args -> localCall(target, wrapper, args) }
+            return builder.callable(plugin, parent, view)
+        }
+        return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
             when (defaults) {
-                DefaultArguments.Local -> localCall(target, wrapper, args)
-                is DefaultArguments.KotlinDispatch -> +irReturn(kotlinCall(target, args, defaults.slots))
+                DefaultArguments.Local -> {
+                    // A fake override has substituted parameter types, but no matching JVM declaration.
+                    val actual = if (target.isSuspend) target.resolveFakeOverrideOrSelf() else target
+                    localCall(actual, wrapper, args)
+                }
+                is DefaultArguments.KotlinDispatch -> {
+                    val dispatch = if (target.isSuspend) views.project(defaults.declaration) else target
+                    +irReturn(kotlinCall(dispatch, args, defaults.slots))
+                }
                 is DefaultArguments.Inherited -> {
                     val missing = defaults.slots.map { missing(args, it) }.reduce { left, right ->
                         irIfThenElse(builtins.booleanType, left, irTrue(), right)
                     }
-                    val inherited = symbols.helper(if (target.isSuspend) "callInheritedSuspend" else "callInherited")
                     val bridge = irCall(inherited).apply {
                         arguments[0] = callable(plugin, wrapper, defaults.declaration)
                         arguments[1] = irGet(args)
+                        arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
                     }
-                    +irReturn(irIfThenElse(builtins.anyNType, missing, bridge, kotlinCall(target, args, emptyList())))
+                    val actual = if (target.isSuspend) target.resolveFakeOverrideOrSelf() else target
+                    val direct = kotlinCall(projected(actual), args, emptyList())
+                    +irReturn(irIfThenElse(builtins.anyNType, missing, bridge, direct))
                 }
             }
         }
+    }
+
+    private fun projected(target: IrFunction) = if (target.isSuspend) views.project(target) else target
+
+    private fun IrBuilderWithScope.continuation(args: IrValueParameter, target: IrFunction) =
+        irImplicitCast(irCall(value.symbol, builtins.anyNType).apply {
+            arguments[0] = irGet(args)
+            arguments[1] = irInt(target.parameters.size)
+        }, completion)
 
     private fun IrBuilderWithScope.missing(args: IrValueParameter, slot: Int): IrExpression = irCall(omitted).apply {
         arguments[0] = irGet(args)
@@ -98,8 +124,9 @@ internal class InvokerGenerator(
                 else irIfThenElse(erased, read(omitted, builtins.booleanType), default, supplied)
             locals[p] = irTemporary(argument)
         }
-        +irReturn(adapterCall(target).apply {
+        +irReturn(adapterCall(projected(target)).apply {
             target.parameters.forEachIndexed { index, p -> arguments[index] = irGet(locals.getValue(p)) }
+            if (target.isSuspend) arguments[target.parameters.size] = continuation(args, target)
         })
     }
 }

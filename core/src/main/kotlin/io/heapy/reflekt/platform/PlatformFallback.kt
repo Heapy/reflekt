@@ -3,6 +3,7 @@ package io.heapy.reflekt.platform
 import io.heapy.reflekt.ClassOperation
 import io.heapy.reflekt.Arguments
 import io.heapy.reflekt.index.Registry
+import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
@@ -18,7 +19,7 @@ public interface PlatformFallback {
     public fun setAccessible(reference: KCallable<*>, value: Boolean)
     public suspend fun <R> callSuspend(reference: KCallable<R>, args: Array<out Any?>): R
     public suspend fun <R> callSuspendBy(reference: KCallable<R>, args: Map<KParameter, Any?>): R
-    public fun inheritedArguments(reference: KFunction<*>, args: Arguments): Map<KParameter, Any?>
+    public fun invokeInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any?
 }
 
 public fun fallback(type: KClassifier): PlatformFallback =

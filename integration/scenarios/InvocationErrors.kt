@@ -2,13 +2,48 @@ package cases
 
 import java.util.concurrent.CancellationException
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.*
+import kotlin.reflect.jvm.isAccessible
 
 private val events = mutableListOf<String>()
 private var pending: Continuation<String>? = null
+
+@JvmName("inspectJvm")
+suspend fun inspectTop(expected: Any?): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
+
+open class SuspendBase<T> {
+    suspend fun echo(value: T): T = value
+}
+
+class StringSuspend : SuspendBase<String>()
+
+open class SuspendMask {
+    open suspend fun word(
+        p0: Int, p1: Int, p2: Int, p3: Int, p4: Int, p5: Int, p6: Int, p7: Int,
+        p8: Int, p9: Int, p10: Int, p11: Int, p12: Int, p13: Int, p14: Int, p15: Int,
+        p16: Int, p17: Int, p18: Int, p19: Int, p20: Int, p21: Int, p22: Int, p23: Int,
+        p24: Int, p25: Int, p26: Int, p27: Int, p28: Int, p29: Int, p30: Int, p31: Int = 7,
+    ): Int = p31
+}
+
+class InheritedMask : SuspendMask()
+
+// Full counts the continuation toward default masks on both supported versions.
+private suspend fun compareSuspendMasks() {
+    val outcomes = mutableListOf<String>()
+    for (receiver in listOf(SuspendMask(), InheritedMask())) {
+        val word = receiver::class.members.single { it.name == "word" }
+        val supplied = word.parameters.filterNot { it.isOptional }.associateWith { if (it.index == 0) receiver else 0 }
+        for (result in listOf(runCatching { word.callBy(supplied) }, runCatching { word.callSuspendBy(supplied) })) {
+            outcomes += result.fold({ it.toString() }, { it.javaClass.simpleName })
+        }
+    }
+    println("suspend masks $outcomes")
+}
 
 private fun failure(event: String): Nothing {
     events += event
@@ -16,16 +51,26 @@ private fun failure(event: String): Nothing {
 }
 
 open class FailureParent {
+    open suspend fun inheritedInspect(expected: Any? = null): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
     open fun inherited(value: String = failure("base")) = value
     open fun inheritedWide(a: String = failure("baseWide"), b: Int = 1, c: Int = 2, d: Int = 3) = a + b + c + d
     open suspend fun inheritedAsync(a: String = failure("baseAsync"), b: Int = 1, c: Int = 2, d: Int = 3) = a + b + c + d
 }
 
 class FailingInvoke(val name: String = failure("defaultCtor")) : FailureParent() {
+    inner class Nested(val text: String = "default") {
+        init {
+            events += "inner"
+            if (text == "fail") throw IllegalArgumentException()
+        }
+    }
+    inner class Listed(val values: List<String>)
     init { if (name == "fail") failure("constructor") }
     override fun inherited(value: String) = value
     override fun inheritedWide(a: String, b: Int, c: Int, d: Int) = nested()
     override suspend fun inheritedAsync(a: String, b: Int, c: Int, d: Int) = async(a)
+    override suspend fun inheritedInspect(expected: Any?): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
+    private suspend fun hiddenInspect(expected: Any?): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
     val readOnly: Int get() = failure("readOnly")
     var access: Int
         get() = failure("getter")
@@ -56,6 +101,8 @@ class FailingInvoke(val name: String = failure("defaultCtor")) : FailureParent()
     fun nullBody(): String = throw NullPointerException()
     fun invalid(): String = throw IllegalArgumentException()
     suspend fun now(text: String = "default") = text.also { events += "now" }
+    suspend inline fun inlineTarget(value: String) = value
+    suspend fun inspecting(expected: Any? = null): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
     suspend fun requiresContinuation(text: String = "default") = suspendCoroutine<String> {
         events += "suspend"
         it.resume(text)
@@ -90,6 +137,7 @@ private fun resumeFailure(name: String, error: Throwable, block: suspend () -> A
 
 @Suppress("UNCHECKED_CAST")
 suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class) {
+    compareSuspendMasks()
     val instance = FailingInvoke("ok")
     val ctor = type.constructors.single()
     val method = type.members.single { it.name == "explode" }
@@ -105,6 +153,13 @@ suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class)
     probe("constructorDefault") { ctor.callBy(emptyMap()) }
     probe("constructorType") { ctor.call(1) }
     probe("constructorNull") { ctor.call(null) }
+    val nested = FailingInvoke.Nested::class.constructors.single()
+    probe("innerNull") { nested.call(null, "fail") }
+    probe("innerValid") { nested.call(instance, "fail") }
+    probe("innerValue") { nested.call(instance, "ok").text }
+    probe("innerDefault") { nested.callBy(mapOf(nested.parameters.first() to instance)).text }
+    val listed = FailingInvoke.Listed::class.constructors.single()
+    probe("innerGeneric") { listed.call(instance, listOf("entry")).values }
     probe("call") { method.call(instance, 1) }
     probe("fused") { type.members.single { it.name == "explode" }.call(instance, 1) }
     probe("callBy") { method.callBy(mapOf(member to instance)) }
@@ -190,11 +245,28 @@ suspend fun invocationErrors(type: KClass<FailingInvoke> = FailingInvoke::class)
     probe("rawMissing") { now.call("text") }
     probe("rawBad") { now.call("text", "oops") }
     probe("rawNull") { now.call("text", null) }
+    probe("rawInline") { instance::inlineTarget.call("text", null) }
+    val generic = StringSuspend::class.members.single { it.name == "echo" }
+    probe("rawGeneric") { generic.call(StringSuspend(), "text", null) }
+    probe("rawErased") { generic.call(StringSuspend(), 42, null) }
     probe("rawFailure") { async.call(instance, "fail", null) }
     probe("rawBy") { now.callBy(mapOf(now.parameters.first() to "x")) }
     probe("rawByDefault") { now.callBy(emptyMap()) }
     probe("rawByFailure") { async.callBy(receiver) }
     probe("rawSuspending") { instance::requiresContinuation.callBy(emptyMap()) }
+    val completion = Continuation<Boolean>(EmptyCoroutineContext) { error("unexpected resume") }
+    probe("rawIdentity") { instance::inspecting.call(completion, completion) }
+    probe("rawIntrinsic") { instance::inspecting.call(null, null) }
+    probe("rawIntrinsicBy") { instance::inspecting.callBy(emptyMap()) }
+    probe("rawTop") { ::inspectTop.call(completion, completion) }
+    probe("rawInherited") { instance::inheritedInspect.call(completion, completion) }
+    probe("rawInheritedBy") { instance::inheritedInspect.callBy(emptyMap()) }
+    probe("rawWideBy") { inheritedAsync.callBy(emptyMap()) }
+    val hidden = type.members.single { it.name == "hiddenInspect" }
+    hidden.isAccessible = true
+    probe("rawPrivate") { hidden.call(instance, completion, completion) }
+    probe("rawPrivateNull") { hidden.call(instance, null, null) }
+    hidden.isAccessible = false
     resumeFailure("resumed", IllegalStateException()) { async.callSuspend(instance, "wait") }
     resumeFailure("cancelled", CancellationException()) {
         async.callSuspendBy(receiver + (async.parameters.last() to "wait"))

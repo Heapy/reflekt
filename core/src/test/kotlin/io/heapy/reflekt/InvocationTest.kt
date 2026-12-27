@@ -3,6 +3,7 @@ package io.heapy.reflekt
 import io.heapy.reflekt.invocation.*
 import java.lang.reflect.InvocationTargetException
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -61,11 +62,16 @@ class InvocationTest {
     @Test fun aSuspendedBoundCallResumesOnceAndKeepsItsDefault() {
         lateinit var resume: Continuation<String>
         val declaration = buildMetadata {
-            addSuspend(Target::fetch, typeOf<(Target, String) -> String>(), FunctionModifiers.SUSPEND, emptyList()) { args ->
+            add(Target::fetch, typeOf<(Target, String) -> String>(), FunctionModifiers.SUSPEND, emptyList()) { args ->
                 val owner = args[0] as Target
-                val name = if (isArgumentOmitted(args, 1)) owner.fetch() else owner.fetch(args[1] as String)
-                val response = suspendCoroutine<String> { resume = it }
-                "$name=$response"
+                val operation: suspend () -> String = {
+                    val name = if (isArgumentOmitted(args, 1)) owner.fetch() else owner.fetch(args[1] as String)
+                    val response = suspendCoroutine<String> { resume = it }
+                    "$name=$response"
+                }
+                // This hand-written test adapter receives the continuation in the final JVM slot.
+                @Suppress("UNCHECKED_CAST")
+                operation.startCoroutineUninterceptedOrReturn(args.last()!! as Continuation<String>)
             }
             parameter(null, ParameterModifiers.INSTANCE, emptyList())
             parameter("name", ParameterModifiers.VALUE or ParameterModifiers.OPTIONAL, emptyList())

@@ -157,7 +157,7 @@ internal class CallableMetadataGenerator(
         } else {
             val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
             val invoke = invokers.generate(this, parent, target, defaults)
-            +irCall(if (target.isSuspend) symbols.metadataMethod("addSuspend") else add).apply {
+            +irCall(add).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference
                 arguments[2] = signature

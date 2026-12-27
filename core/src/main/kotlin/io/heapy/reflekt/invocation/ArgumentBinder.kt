@@ -64,8 +64,8 @@ internal fun <P> GeneratedFunction.named(
 /** A bad argument and a target can throw the same exception. Check slots only on this cold path. */
 internal fun GeneratedFunction.failure(args: Arguments, failure: Throwable): Throwable {
     if (failure is ClassCastException || failure is NullPointerException || failure is IllegalArgumentException) {
-        // A default stub is static. A null instance reaches the stub, including its default expressions.
-        if (args.firstOrNull() == null && parameters.firstOrNull()?.kind == KParameter.Kind.INSTANCE &&
+        // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
+        if (!flags.isConstructor && args.firstOrNull() == null && parameters.firstOrNull()?.kind == KParameter.Kind.INSTANCE &&
             parameters.indices.none { args[it] === omittedArgument && parameters[it].isOptional }) throw NullPointerException()
         for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i])
     }

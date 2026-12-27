@@ -143,7 +143,7 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
         check(indexedEntry(type) == null)
         val method = FunctionReferenceImpl(1, target, "doubled", "doubled()I", 0)
         if (split) {
-            expectSplitDiagnostic { callInherited(method, arrayOf(null)) }
+            expectSplitDiagnostic { callInherited(method, arrayOf(null), null) }
             expectSplitDiagnostic { type.members }
             expectSplitDiagnostic { type.findAnnotations<Deprecated>() }
             expectSplitDiagnostic { type.createType(annotations = listOf(Deprecated("test"))) }
@@ -152,7 +152,7 @@ class FallbackProbe(private val target: Class<*>, private val split: Boolean) : 
         check(type.findAnnotations<Deprecated>().isEmpty())
         check(type.createType(annotations = listOf(Deprecated("test"))).classifier == type)
         val item = type.primaryConstructor!!.call(21)
-        check(callInherited(method, arrayOf(item)) == 42)
+        check(callInherited(method, arrayOf(item), null) == 42)
         check(type.members.single { it.name == "doubled" }.call(item) == 42)
     }
 }

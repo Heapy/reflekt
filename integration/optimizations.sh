@@ -16,6 +16,7 @@ for pass in "${@:2}"; do
     diff -u "$folder/oracle.txt" <(grep '^case ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")
     grep -Fxq 'enum entries [LIGHT, DARK]' "$log"
+    grep -Fxq 'suspend masks [7, 7, 7, 7]' "$log"
     grep -Fxq 'Static reflection OK' "$log"
     classes=$folder/app/build/classes/kotlin/main
     javap -p -c "$classes/demo/LookupKt.class" "$classes/perf/LiteralsKt.class" > "$folder/no-$pass.txt"

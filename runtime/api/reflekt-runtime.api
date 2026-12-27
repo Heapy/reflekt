@@ -25,8 +25,7 @@ public final class io/heapy/reflekt/ClassOperationsKt {
 }
 
 public final class io/heapy/reflekt/DefaultArgumentsKt {
-	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;)Ljava/lang/Object;
-	public static final fun callInheritedSuspend (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun callInherited (Lkotlin/reflect/KFunction;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/heapy/reflekt/TypeRelationsKt {

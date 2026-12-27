@@ -2,6 +2,7 @@ package lite
 
 import java.util.concurrent.CancellationException
 import kotlin.coroutines.*
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.reflect.lite.KMutableProperty1
 import kotlinx.reflect.lite.KProperty1
 import kotlinx.reflect.lite.full.callSuspend
@@ -21,6 +22,8 @@ open class FailureParent {
 }
 
 class FailingInvoke(val name: String = failure()) : FailureParent() {
+    inner class Nested(val text: String = "default") { init { calls++ } }
+    inner class Listed(val values: List<String>)
     init { if (name == "fail") failure() }
     override fun inherited(text: String) = text
     override fun wide(a: String, b: Int, c: Int, d: Int) = a + b + c + d
@@ -33,6 +36,7 @@ class FailingInvoke(val name: String = failure()) : FailureParent() {
     fun input(text: String) = text
     fun defaultBad(first: Int = 0.also { calls++; throw IllegalArgumentException() }) = first
     suspend fun now(text: String = "default") = text.also { calls++ }
+    suspend fun inspecting(expected: Any?): Boolean = suspendCoroutineUninterceptedOrReturn { it === expected }
     suspend fun async(step: String): String {
         if (step == "fail") failure()
         if (step == "cancel") throw CancellationException("initial")
@@ -53,7 +57,7 @@ private fun reportFailure(name: String, outcome: Result<Any?>) {
 private inline fun probe(name: String, block: () -> Any?) = reportFailure(name, runCatching(block))
 
 @Suppress("UNCHECKED_CAST")
-suspend fun liteInvocationErrors() {
+suspend fun liteInvocationErrors(indexed: Boolean) {
     val instance = FailingInvoke("ok")
     val type = FailingInvoke::class.java.asLite
     val ctor = type.constructors.single()
@@ -65,6 +69,19 @@ suspend fun liteInvocationErrors() {
     val async = type.members.single { it.name == "async" }
     probe("constructor") { ctor.call("fail") }
     probe("constructorDefault") { ctor.callBy(emptyMap()) }
+    val nested = FailingInvoke.Nested::class.java.asLite.constructors.single()
+    val named = mapOf(nested.parameters.first() to instance)
+    if (indexed) {
+        check(nested.call(instance, "ok").text == "ok")
+        check(nested.callBy(named).text == "default" && calls == 2)
+        calls = 0
+    } else {
+        // Lite 1.2.0-RC counts the outer instance twice unless a JVM generic Signature omits it.
+        check(runCatching { nested.call(instance, "ok") }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { nested.callBy(named) }.exceptionOrNull() is IllegalArgumentException && calls == 0)
+    }
+    val listed = FailingInvoke.Listed::class.java.asLite.constructors.single()
+    probe("innerGeneric") { listed.call(instance, listOf("entry")).values }
     probe("call") { method.call(instance, 1) }
     probe("callBy") { method.callBy(mapOf(method.parameters.first() to instance)) }
     for (name in listOf("inherited", "wide", "unchanged")) {
@@ -111,6 +128,10 @@ suspend fun liteInvocationErrors() {
     probe("rawFailure") { async.call(instance, "fail", null) }
     probe("rawBy") { now.callBy(mapOf(now.parameters.first() to instance, now.parameters.last() to "x")) }
     probe("rawByDefault") { now.callBy(mapOf(now.parameters.first() to instance)) }
+    val inspecting = type.members.single { it.name == "inspecting" }
+    val completion = Continuation<Boolean>(EmptyCoroutineContext) { error("unexpected resume") }
+    probe("rawIdentity") { inspecting.call(instance, completion, completion) }
+    probe("rawIntrinsic") { inspecting.call(instance, null, null) }
     val operation: suspend () -> Any? = { async.callSuspend(instance, "wait") }
     var completed = 0
     operation.startCoroutine(Continuation(EmptyCoroutineContext) { completed++; reportFailure("cancelled", it) })
