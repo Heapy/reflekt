@@ -70,18 +70,21 @@ class DirectoryTest {
 
     @Test fun concurrentLookupsPublishOneEntryAndRetainTheSameHandlesAfterDiscovery() {
         val index = Lookup(listOf(directory))
+        assertPublicationUnlocked()
         val threads = Executors.newFixedThreadPool(8)
         val start = CountDownLatch(1)
         try {
             val entries = List(8) { i ->
                 threads.submit<TypeEntry?> {
                     start.await()
-                    if (i % 2 == 0) index.entry(Aa::class) else index.all.types[Aa::class]
+                    checkedPublication {
+                        if (i % 2 == 0) index.entry(Aa::class) else index.all.types[Aa::class]
+                    }
                 }
             }
             start.countDown()
-            val a = assertNotNull(entries.first().get())
-            for (entry in entries) assertSame(a, entry.get())
+            val a = assertNotNull(entries.first().awaitPublication(10))
+            for (entry in entries) assertSame(a, entry.awaitPublication(10))
         } finally {
             threads.shutdownNow()
         }

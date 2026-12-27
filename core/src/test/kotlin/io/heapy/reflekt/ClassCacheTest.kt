@@ -58,6 +58,7 @@ class ClassCacheTest {
         try {
             for (key in listOf(Any::class.java, childOf(local.classLoader.parent))) {
                 assertNull(cache[key])
+                assertNull(cache.weakEntries(), "A foreign miss must leave the empty cache unallocated")
                 val before = calls.get()
                 synchronized(cache) {
                     val miss = worker.submit<Any?> { cache[key] }
@@ -104,8 +105,8 @@ class ClassCacheTest {
                 val cache = object : ClassCache<Any>() {
                     override fun compute(type: Class<*>): Any {
                         assertFalse(Thread.holdsLock(this))
-                        loads.incrementAndGet()
                         // Force both weak misses to compute before either may publish.
+                        assertTrue(loads.incrementAndGet() <= 2, "A warm hit started a third computation")
                         if (type !== local) barrier.await(10, TimeUnit.SECONDS)
                         return Any()
                     }

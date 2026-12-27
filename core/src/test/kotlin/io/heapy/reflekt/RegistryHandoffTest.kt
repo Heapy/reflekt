@@ -3,10 +3,15 @@ package io.heapy.reflekt
 import io.heapy.reflekt.index.Registry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.NANOSECONDS
 import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
+import java.util.concurrent.locks.Condition
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.test.*
@@ -18,7 +23,11 @@ class LockProbe : Runnable {
         check(field.trySetAccessible())
         val lock = assertIs<ReentrantLock>(field.get(Registry))
         val token = Any()
-        Registry.serialize(token) { assertFalse(lock.isHeldByCurrentThread) }
+        Registry.serialize(token) {
+            assertFalse(lock.isHeldByCurrentThread)
+            assertFailsWith<IllegalStateException> { Registry.serialize(token) { fail("unexpected reentry") } }
+            assertFalse(lock.isHeldByCurrentThread)
+        }
         assertFalse(lock.isHeldByCurrentThread)
         val failure = IllegalArgumentException("bad contributor")
         assertSame(failure, assertFailsWith<IllegalArgumentException> {
@@ -31,9 +40,64 @@ class LockProbe : Runnable {
     }
 }
 
+private fun registryField(name: String): Any = Registry::class.java.getDeclaredField(name).also {
+    check(it.trySetAccessible())
+}.get(Registry)
+
+private val publicationLock = assertIs<ReentrantLock>(registryField("publication"))
+
+// A terminated worker cannot release its lock. Check before leaving the worker, including on failure.
+internal fun assertPublicationUnlocked() {
+    if (publicationLock.isHeldByCurrentThread) {
+        while (publicationLock.isHeldByCurrentThread) publicationLock.unlock()
+        fail("The publication lock escaped its critical section")
+    }
+}
+
+internal inline fun <T> checkedPublication(action: () -> T): T = try {
+    action()
+} finally {
+    assertPublicationUnlocked()
+}
+
+// A signalled thread remains in waiting until it takes the lock. Once the owner has
+// released its claim, those remaining contenders must already be in the lock queue.
+private fun assertNoAbandonedClaims() {
+    val lock = publicationLock
+    if (!lock.tryLock()) return
+    try {
+        val owners = assertIs<Map<*, *>>(registryField("owners"))
+        val waiting = assertIs<Map<*, *>>(registryField("waiting"))
+        for ((claimant, target) in waiting) {
+            if (target !in owners && !lock.hasQueuedThread(assertIs<Thread>(claimant))) {
+                // Release stranded daemon threads before reporting the lost notification.
+                assertIs<Condition>(registryField("finished")).signalAll()
+                fail("A claimant stayed parked after the owner released its publication")
+            }
+        }
+    } finally {
+        lock.unlock()
+    }
+}
+
+internal fun <T> Future<T>.awaitPublication(seconds: Long): T {
+    val deadline = System.nanoTime() + SECONDS.toNanos(seconds)
+    val poll = MILLISECONDS.toNanos(25)
+    while (true) {
+        val remaining = deadline - System.nanoTime()
+        if (remaining <= poll) return get(remaining.coerceAtLeast(0), NANOSECONDS)
+        try {
+            return get(poll, NANOSECONDS)
+        } catch (_: TimeoutException) {
+            assertNoAbandonedClaims()
+        }
+    }
+}
+
 class RegistryHandoffTest {
     private class Request<T>(operation: () -> T) {
-        private val result = FutureTask { runCatching(operation) }
+        init { assertPublicationUnlocked() }
+        private val result = FutureTask { runCatching { checkedPublication(operation) } }
         private val worker = thread(isDaemon = true) { result.run() }
 
         fun awaitParked() {
@@ -45,7 +109,7 @@ class RegistryHandoffTest {
             fail("Contender never parked behind the file owner")
         }
 
-        fun finish() = result.get(5, SECONDS)
+        fun finish() = result.awaitPublication(5)
     }
 
     @Test fun allContendersObserveTheWinnersValueAfterSuccess() = handoff(failOwner = false)
@@ -68,6 +132,7 @@ class RegistryHandoffTest {
         val file = lazy(LazyThreadSafetyMode.PUBLICATION) {
             if (calls.incrementAndGet() == 1) {
                 started.countDown()
+                assertPublicationUnlocked()
                 check(finish.await(20, SECONDS))
                 if (failOwner) throw failure
             }
@@ -109,6 +174,7 @@ class RegistryHandoffTest {
         files = List(3) { index ->
             lazy(LazyThreadSafetyMode.PUBLICATION) {
                 if (calls.incrementAndGet(index) == 1) {
+                    assertPublicationUnlocked()
                     participants.await(5, SECONDS)
                     Registry.publish(files[(index + 1) % files.size])
                 }
