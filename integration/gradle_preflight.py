@@ -70,7 +70,7 @@ def missing_marker(problem, compiler):
     return False
 
 
-def help_only(gradle, project, retryable, *, waits, compiler=None):
+def help_only(gradle, project, retryable, *, waits=(30, 90), compiler=None):
     command = [*gradle, "-p", str(project), "--console=plain", "--no-configuration-cache", "--no-configure-on-demand"]
     if compiler:
         command.append(f"-Pcompiler={compiler}")
@@ -96,7 +96,7 @@ def kotlin_toolchain(work, compiler):
     project = work / "toolchain"
     shutil.copytree(fixtures / "toolchain", project, ignore=shutil.ignore_patterns(".gradle", "build"))
     shutil.copy2(fixtures / "gradle.properties", project)
-    help_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler), waits=(2, 4), compiler=compiler)
+    help_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler), compiler=compiler)
 
 
 def consumer_help(gradle, project, properties):
@@ -112,7 +112,7 @@ def consumer_help(gradle, project, properties):
         command = [*gradle, "--no-build-cache", "--project-cache-dir", cache,
                    *(f"-P{value}" for value in properties), "-PpreflightCompile=true",
                    f"-Pkotlin.build.report.file.output_dir={Path(cache) / 'reports'}"]
-        help_only(command, project, throttled_classpath, waits=(30, 90))
+        help_only(command, project, throttled_classpath)
     changed = outputs() - before
     if changed:
         raise RuntimeError(f"Gradle help left consumer state: {sorted(map(str, changed))}")
@@ -130,4 +130,4 @@ if __name__ == "__main__":
     elif args.properties:
         parser.error("-P requires a consumer project (-p)")
     else:
-        help_only([wrapper(folder)], folder, throttled_classpath, waits=(30, 90))
+        help_only([wrapper(folder)], folder, throttled_classpath)

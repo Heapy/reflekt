@@ -9,8 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from gradle_preflight import consumer_help, help_only, missing_marker, throttled_classpath
+from gradle_preflight import consumer_help, help_only, kotlin_toolchain, missing_marker, throttled_classpath
 
 
 def failed(details):
@@ -189,6 +190,28 @@ if sys.argv[-1] != "help":
             with self.subTest(failure=failure[:75]):
                 status, calls = self.attempts(failure, throttled_classpath)
                 self.assertEqual((24, 1), (status, len(calls)))
+
+    def test_isolated_marker_recovers_after_a_short_repository_outage(self):
+        elapsed = 0
+        attempts = []
+
+        def advance(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        def gradle(command, **kwargs):
+            self.assertEqual(command[-1], "help")
+            self.assertIn("-Pcompiler=2.5.0", command)
+            attempts.append(elapsed)
+            if elapsed < 30:
+                return subprocess.CompletedProcess(command, 24, marker("2.5.0"))
+            self.assertIn("--refresh-dependencies", command)
+            return subprocess.CompletedProcess(command, 0, "")
+
+        with (tempfile.TemporaryDirectory() as work, redirect_stdout(io.StringIO()),
+              patch("gradle_preflight.time.sleep", advance), patch("gradle_preflight.subprocess.run", gradle)):
+            kotlin_toolchain(Path(work), "2.5.0")
+        self.assertEqual(attempts, [0, 30])
 
     def test_isolated_kotlin_download_has_a_finite_budget(self):
         def retryable(problem):
