@@ -67,8 +67,10 @@ private fun ClassMetadata.fact(operation: ClassOperation): Any? = when {
 
 /** Only unambiguous public declarations can bypass enumeration without a new access grant. */
 public fun TypeEntry.uniqueMember(name: String, invoke: Boolean): KCallable<*>? {
-    val result = unique(name) ?: return null
-    return if (invoke) result else result.reference
+    val result = unique(name)
+    if (result != null) return if (invoke) result else result.reference
+    val handle = members.restricted(name) ?: return null
+    return if (invoke) indexedCallable(handle) else handle
 }
 
 public fun TypeEntry.uniqueConstructor(invoke: Boolean): KFunction<*>? {

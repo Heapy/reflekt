@@ -39,11 +39,25 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
 
 internal class MemberResolver(val metadata: ClassMetadata, private val fallback: Boolean) {
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
-    fun uniqueNames(): Map<String, GeneratedFunction?> =
-        if (fallback || !metadata.completeness.members) emptyMap()
-        else uniqueNames(metadata.functions.values, { it.name }) { fn ->
-            fn.takeUnless { it.flags.isConstructor || metadata.requiresGrant(it) }
+    // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
+    private var restricted: Map<String, KCallable<*>>? = null
+
+    fun uniqueNames(): Map<String, GeneratedFunction?> {
+        if (fallback || !metadata.completeness.members) return emptyMap()
+        val names = uniqueNames(metadata.functions.values, { it.name }) { it.takeUnless { it.flags.isConstructor } }
+        var guarded: MutableMap<String, KCallable<*>>? = null
+        for (entry in names.entries) {
+            val fn = entry.value ?: continue
+            if (metadata.requiresGrant(fn)) {
+                (guarded ?: HashMap<String, KCallable<*>>().also { guarded = it })[entry.key] = fn.reference
+                entry.setValue(null)
+            }
         }
+        restricted = guarded
+        return names
+    }
+
+    fun restricted(name: String): KCallable<*>? = restricted?.get(name)?.let(metadata::expose)
 
     fun select(operation: ClassOperation): List<KCallable<*>>? {
         val statics = operation.statics
@@ -65,7 +79,7 @@ private fun ClassOperation.accepts(reference: KCallable<*>): Boolean =
 // Null also marks an overloaded name. Only a single unambiguous public handle can skip single().
 public inline fun <T, R : Any> uniqueNames(
     items: Collection<T>, name: (T) -> String, share: (T) -> R?,
-): Map<String, R?> {
+): MutableMap<String, R?> {
     val result = HashMap<String, R?>(items.size)
     for (item in items) {
         val key = name(item)

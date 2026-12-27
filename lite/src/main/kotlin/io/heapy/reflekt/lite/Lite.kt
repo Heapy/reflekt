@@ -43,7 +43,7 @@ public fun liteCompanion(type: kotlinx.reflect.lite.KDeclarationContainer): Lite
     if (type is IndexedClass<*>) type.nestedClasses.firstOrNull { it.isCompanion } else type.originalCompanion
 
 public fun liteSingleMember(type: LiteClass<*>, name: String): LiteCallable<*> {
-    if (type is IndexedClass<*>) type.byName[name]?.let { return it }
+    if (type is IndexedClass<*>) type.named(name)?.let { return it }
     return type.members.single { it.name == name }
 }
 
