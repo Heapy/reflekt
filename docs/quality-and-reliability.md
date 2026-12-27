@@ -167,11 +167,16 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 ### 15. Operation coverage
 
-[Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices](https://github.com/Heapy/reflekt/actions/runs/52063857051)
+[Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
 
-The [optimization controls](https://github.com/Heapy/reflekt/actions/runs/52066946746) also passed for every row. Each matrix has nine columns, with 2,099 passes and 79 inapplicable cases on Kotlin 2.4.21 and 2,114 passes and 82 inapplicable cases on 2.5.0.
+At `e26d8542`, the inventory TSV and all nine columns of the executable matrix matched byte for byte between Linux CI and local macOS. Results include the four stdlib operations declared directly in `kotlin.reflect`.
 
-At `145070c81`, Linux CI and local macOS produced identical rows for 242 signatures on Kotlin 2.4.21 and 244 on 2.5.0. The counts include 20 and 21 platform-only signatures respectively. As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
+| Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
+|---|---:|---:|---:|---:|---:|
+| 2.4.21 | 246 | 20 | 2,135 | 79 | 0 |
+| 2.5.0 | 248 | 21 | 2,150 | 82 | 0 |
+
+As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
 
 - [x] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
 - [x] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
