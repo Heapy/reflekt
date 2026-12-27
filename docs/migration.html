@@ -44,6 +44,8 @@
 <pre><code>./gradlew clean build --refresh-dependencies
 ./gradlew :app:dependencies --configuration runtimeClasspath</code></pre>
 <p>Replace <code>:app</code> with your application path. For a merged JAR, preserve all entries from the provider descriptors in <code>META-INF/services/io.heapy.reflekt.index.ReflektIndex</code>. For a closed application, rerun <code>compileReflektBootstrap</code> against the complete classpath. See <a href="./#build">packaging</a>.</p>
+<p>Format 22 distinguishes context parameters from value parameters. For an unbound member, pass the instance, then contexts in declaration order, then any extension receiver and value arguments. For <code>callBy</code>, take keys from the callable being invoked. A property and its getter have distinct keys in Full. Lite shares them.</p>
+<p>Kotlin 2.5 references compiled with <code>-Xcallable-references-to-contextual</code> can capture contexts. Run those binaries with stdlib 2.5 or later. A 2.4.21 stdlib lacks the required <code>FunctionReferenceImpl</code> constructor, so the reference fails before lookup.</p>
 <p>Use incremental compilation for normal source edits. A change to the generated ABI requires the coordinated rebuild above.</p>
 </section>
 <section id="verify">
