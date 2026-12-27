@@ -100,7 +100,15 @@ java -cp "$KGP:$GRADLE_HOME/lib/*:$GRADLE_HOME/lib/plugins/*" integration/upstre
 
 Use a separate writable `GRADLE_USER_HOME` per parallel build. A shared read-only dependency cache can still supply artifacts.
 
-## Compiler representation differences
+## Kotlin and JVM representation differences
+
+**JVM3 · Arrays exposed by constructed annotations, both versions.** [AnnotationArrays.kt](../integration/upstream/AnnotationArrays.kt) compares a Kotlin constructor call with the same annotation read from a class using Java. Mutating the returned `IntArray`, `Array<String>` or `Array<Leaf>` changes the constructed instance and its hash. The input `IntArray` changes too. The JVM proxy preserves its original fields and hash. Neither exposes mutable storage for `Array<KClass<*>>`. A generated replacement for reading declared annotations needs the proxy behavior.
+
+```sh
+kotlinc integration/upstream/AnnotationArrays.kt -d arrays
+kotlin -classpath arrays AnnotationArraysKt
+```
+
 
 * Both K2 versions expose a binary annotation array default as an IR vararg of `Array<out Any>`. Reflekt restores the declared type and element type before copying the default. [The history test](../integration/query-history.sh) exercises `Layer` after reloading the dependency. A different IR representation alone does not establish a Kotlin language failure.
 * Both versions of `GroupingMessageCollector` collapse identical diagnostics at one location. For `++uses` the getter runs twice. The [recognition test](../integration/recognition.py) checks for `get`, `set`, `get #2` at identical coordinates in REPORT and STRICT.
