@@ -152,6 +152,41 @@ class IndexContractTest {
         assertEquals(1, calls)
     }
 
+    @Test fun publicationDuringSelectionDoesNotReplayClassAccessors() {
+        val key = First::class.qualifiedName!!
+        for (typed in listOf(false, true)) {
+            var reads = 0
+            var comparisons = 0
+            val wrapped = object : KClass<First> by First::class {
+                override fun equals(other: Any?): Boolean {
+                    comparisons++
+                    return other === this
+                }
+                override fun hashCode() = System.identityHashCode(this)
+                override val qualifiedName: String get() {
+                    reads++
+                    return key
+                }
+            }
+            lateinit var index: Lookup
+            var scans = 0
+            var publishedReads = -1
+            index = Lookup(listOf(file({
+                if (++scans == 1) {
+                    assertSame<KClass<*>?>(wrapped, index.entry(wrapped)?.type)
+                    assertTrue(comparisons <= 1, "The same class was compared twice within one file lookup")
+                    publishedReads = reads
+                }
+                0
+            }) { it.addType(wrapped, "", "", null, 0, null) {} }))
+            val selected = if (typed) index.entry(wrapped)?.type else index.find(key)
+            assertSame<KClass<*>?>(wrapped, selected)
+            assertEquals(2, scans)
+            assertTrue(publishedReads > 0)
+            assertEquals(publishedReads, reads)
+        }
+    }
+
     @Test fun closedAggregateCannotImportAnotherPublishedFile() {
         val saved = CatalogBuilder()
         saved.addType(Second::class, "", "", null, 0, null) {}
