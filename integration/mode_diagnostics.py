@@ -3,11 +3,12 @@ from collections import Counter
 from pathlib import Path
 import re
 import sys
+from urllib.parse import unquote
 
 from decision_trace import read_trace
 
 
-SOURCE = re.compile(r"([iew]): (.+\.kt):(\d+):(\d+)\s+Reflekt (REPORT|STRICT): (\S+) \((.+)\)")
+SOURCE = re.compile(r"([iew]): (.+\.kts?):(\d+):(\d+)\s+Reflekt (REPORT|STRICT): (.+) \((.+)\)")
 
 
 def diagnostics(log, mode):
@@ -33,9 +34,9 @@ def require_same(label, expected, actual):
 
 
 def compare_modes(report, strict):
-    risks = Counter((d.file, d.line, d.column, d.operation.split("|")[4]) for d in read_trace(report) if d.risk)
+    risks = Counter((d.source, d.line, d.column, unquote(d.operation.split("|")[4])) for d in read_trace(report) if d.risk)
     rows = diagnostics(report, "REPORT")
-    sites = Counter((re.split(r"[/\\]", path)[-1], line, column, op) for path, line, column, op, _ in rows)
+    sites = Counter((path, line, column, op) for path, line, column, op, _ in rows)
     require_same("REPORT vs trace", risks, sites)
     require_same("STRICT vs REPORT", Counter(rows), Counter(diagnostics(strict, "STRICT")))
     return len(rows)

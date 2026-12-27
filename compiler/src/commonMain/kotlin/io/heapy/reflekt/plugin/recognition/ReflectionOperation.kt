@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.recognition
 
 import io.heapy.reflekt.model.ClassOperation
+import java.net.URLEncoder
 
 internal enum class Surface(val namespace: String) {
     KOTLIN("kotlin.reflect"),
@@ -29,8 +30,14 @@ internal data class ReflectionOperation(
 
 /** Version-independent IR key shared by diagnostics and the verified release inventory. */
 internal fun ReflectionOperation.key(): String = with(signature) {
-    listOf(surface, container, receiver, form, name, typeParameters, parameters.joinToString(","), result, suspending)
-        .joinToString("|")
+    listOf(surface, container.field(), receiver.field(), form, name.field(), typeParameters,
+        parameters.joinToString(",") { it.field() }, result.field(), suspending).joinToString("|")
+}
+
+// Unsupported overloads can contain arbitrary Kotlin backtick names. Preserve structural separators.
+private fun String.field(): String {
+    if (none { it.isWhitespace() || it == '|' || it == '%' || it == ',' }) return this
+    return URLEncoder.encode(this, Charsets.UTF_8.name()).replace("+", "%20")
 }
 
 /** Static capabilities. The resolver chooses one concrete path for a particular call site. */

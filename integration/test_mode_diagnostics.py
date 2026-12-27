@@ -24,6 +24,19 @@ class ModeDiagnosticsTest(TestCase):
         with self.assertRaisesRegex(ValueError, "STRICT vs REPORT"):
             compare_modes(report, STRICT * 2)
 
+    def test_identical_names_and_positions_cannot_hide_a_misplaced_risk_in_both_modes(self):
+        with self.assertRaisesRegex(ValueError, "REPORT vs trace"):
+            compare_modes(TRACE + REPORT.replace("some path", "other"), STRICT.replace("some path", "other"))
+
+    def test_unknown_backtick_name_survives_trace_separators(self):
+        name = "foreign | 20% "
+        key = "foreign%20%7C%2020%25%20"
+        self.assertEqual(1, compare_modes(TRACE.replace("isFinal", key) + REPORT.replace("isFinal", name),
+                                          STRICT.replace("isFinal", name)))
+        with self.assertRaises(ValueError):
+            compare_modes(TRACE.replace("isFinal", key) + REPORT.replace("isFinal", name.rstrip()),
+                          STRICT.replace("isFinal", name.rstrip()))
+
     def test_rejects_missing_extra_malformed_or_changed_errors(self):
         for result in ("", STRICT * 2, STRICT.replace("e: ", "i: "), STRICT.replace("path", "other"),
                        STRICT.replace(":12:", ":14:"), STRICT.replace(":34 ", ":35 "),

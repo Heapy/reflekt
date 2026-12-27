@@ -14,6 +14,8 @@ package kotlinx.reflect.lite.jvm
 
 val String.kotlinFunction: String get() = this
 fun keepUnrelated(value: String) = value.kotlinFunction
+fun String.`foreign | 20% `(): String = this
+fun keepForeign(value: String) = value.`foreign | 20% `()
 KOTLIN
 cat > "$file" <<'KOTLIN'
 package cases
@@ -34,7 +36,8 @@ compile() {
 }
 compile REPORT || { tail -60 "$folder/REPORT.log"; exit 1; }
 python3 integration/decision_trace.py "$folder/REPORT.log"
-grep -E 'Reflekt compilation report: .*constants=[1-9][0-9]* .*unsupported=2 ' "$folder/REPORT.log"
+grep -E 'Reflekt compilation report: .*constants=[1-9][0-9]* .*unsupported=3 ' "$folder/REPORT.log"
+grep -F 'Reflekt REPORT: foreign | 20%  (unsupported operation' "$folder/REPORT.log"
 grep -E 'Unrelated.kt.*Reflekt REPORT: kotlinFunction .*unsupported operation' "$folder/REPORT.log"
 javap -c -p "$folder/probe/build/classes/kotlin/main/kotlinx/reflect/lite/jvm/UnrelatedKt.class" |
     grep 'getKotlinFunction:'

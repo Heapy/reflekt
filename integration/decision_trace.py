@@ -8,15 +8,19 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Decision:
-    file: str
+    source: str
     line: int
     column: int
     operation: str
     route: str
     risk: bool
 
+    @property
+    def file(self):
+        return re.split(r"[/\\]", self.source)[-1]
 
-TRACE = re.compile(r"([^/\\]+\.kt):(\d+):(\d+)\s+Reflekt decision (\d+) (\S+) (\w+) risk=(true|false)$")
+
+TRACE = re.compile(r"^i: (.+\.kts?):(\d+):(\d+)\s+Reflekt decision (\d+) (\S+) (\w+) risk=(true|false)$")
 TOTAL = re.compile(r"Reflekt compilation report: calls=(\d+) constants=(\d+) direct=(\d+) "
                    r"standard=(\d+) indexed=(\d+) fallback=(\d+) unsupported=(\d+) ")
 ROUTES = ("Constant", "Direct", "Standard", "Indexed", "Fallback", "Unsupported")
