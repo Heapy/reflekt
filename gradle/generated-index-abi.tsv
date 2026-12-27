@@ -9,3 +9,4 @@
 28	compatible	8652727e3a5a546ef09c2af7b548da137a548d5f5aa953ead56782aa1d06495e	Move class and callable selections into their owning resolvers. Only runtime and DSL adapters reference these methods. Upgrade adapters together.
 29	breaking	4504ce34b8aab4317c8c0ca33dde677a82b9d54758de9fd7b1269c99491615eb	Abstract owners record zero-argument selection and access. Linked call sites reject incomplete constructor tables. Rebuild all producers and consumers.
 30	breaking	9d9fa4c7c52cc4d6c06a0fa295be544f282aff5c34c361fe860cc614cb575672	Unindexed inherited queries use unindexedMembers. Annotation default readers now distinguish absent providers from absent defaults. Recompile all producers and consumers.
+31	breaking	a3289330dc6f8835e1d9670493de653199d91a3aeb1ce1570dd7a0c3c32e7947	An installed annotation without defaults has an empty reader. Consumers defer missing elements to access and copy arrays. Rebuild all indexed modules.

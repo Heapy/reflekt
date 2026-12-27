@@ -8,8 +8,7 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
-import org.jetbrains.kotlin.ir.expressions.IrFunctionAccessExpression
-import org.jetbrains.kotlin.ir.expressions.IrVararg
+import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.name.Name
 
@@ -19,6 +18,10 @@ internal const val REGISTRATION_LIMIT = 1024
 // An annotation array may contain many values even when the element count of its outer list is small.
 internal fun IrElement?.payloadSize(): Int = when (this) {
     is IrVararg -> 1 + elements.sumOf { it.payloadSize() }
+    is IrContainerExpression -> 1 + statements.sumOf { it.payloadSize() }
+    is IrVariable -> 1 + initializer.payloadSize()
+    is IrTypeOperatorCall -> 1 + argument.payloadSize()
+    is IrWhen -> 1 + branches.sumOf { it.result.payloadSize() }
     is IrFunctionAccessExpression -> 1 + arguments.sumOf { it.payloadSize() }
     null -> 0
     else -> 1

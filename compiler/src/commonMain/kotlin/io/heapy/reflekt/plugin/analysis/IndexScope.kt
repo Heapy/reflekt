@@ -4,6 +4,7 @@ import io.heapy.reflekt.model.CLASS_IMPLICIT_ANY
 import io.heapy.reflekt.model.CLASS_LINK_MEMBERS
 import io.heapy.reflekt.model.CLASS_MARKER_INTERFACES
 import io.heapy.reflekt.model.ClassOperation
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.outputDirectory
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
@@ -17,7 +18,13 @@ import org.jetbrains.kotlin.ir.util.*
 internal enum class IndexOrigin { FILE, MODULE, UNINDEXED, DEPENDENCY }
 
 /** Kotlin IC resolves unchanged declarations from the current compilation's output directory. */
-internal class IndexScope(private val includes: Set<String>, configuration: CompilerConfiguration) {
+internal class IndexScope(
+    private val includes: Set<String>, configuration: CompilerConfiguration, private val plugin: IrPluginContext,
+) {
+    private val annotations = mutableMapOf<IrFile, AnnotationAccess>()
+
+    fun annotationAccess(file: IrFile) = annotations.getOrPut(file) { AnnotationAccess(plugin, file) }
+
     private val output = configuration.outputDirectory?.absoluteFile?.normalize()?.invariantSeparatorsPath?.plus("/")
     private val prefixes = includes.filter { it.endsWith(".*") }.map { it.dropLast(1) }
 

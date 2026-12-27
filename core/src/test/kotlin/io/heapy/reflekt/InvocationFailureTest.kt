@@ -97,8 +97,10 @@ class InvocationFailureTest {
 
     private class Target(val failure: Throwable) {
         var calls = 0
+        var borrowed: Array<Any?>? = null
         fun fail(input: Int = 0): Int {
             calls++
+            borrowed?.fill(null)
             throw failure
         }
     }
@@ -112,6 +114,22 @@ class InvocationFailureTest {
         parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
     }
     private val declaration = metadata.functions.getValue(Target::fail)
+
+    @Test fun clearingTheCallerArrayCannotHideATargetFailure() {
+        val handle = metadata.expose(Target::fail)
+        setIndexedAccessible(handle, true)
+        for (fn in listOf(declaration, indexedCallable(handle) as IndexedInvoker)) {
+            val target = Target(IllegalArgumentException("target"))
+            val args = arrayOf<Any?>(target, 1)
+            target.borrowed = args
+            assertFailsWith<IllegalArgumentException> { fn.dispatch(arrayOf(target, "bad"), null) }
+            assertEquals(0, target.calls)
+            val error = assertFailsWith<InvocationTargetException> { fn.dispatch(args, null) }
+            assertSame(target.failure, error.cause)
+            assertEquals(1, target.calls)
+            assertContentEquals(arrayOfNulls<Any>(2), args)
+        }
+    }
 
     @Test fun omissionUsesIdentityAndNeverRunsUserEquality() {
         val hostile = object {

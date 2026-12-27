@@ -5,11 +5,22 @@ plugins {
 }
 kotlin.sourceSets.main { kotlin.srcDir("../scenarios") }
 application { mainClass = "cases.ScenariosKt" }
+
+fun JavaExec.reportRuntime(expectFull: Boolean) {
+    val disabled = project.extensions.getByType<io.heapy.reflekt.ReflektExtension>().disabledOptimizations
+    doFirst {
+        val full = classpath.files.any { it.name.startsWith("kotlin-reflect-") }
+        check(full == expectFull)
+        val passes = disabled.get().map { it.name }.sorted().joinToString(",").ifEmpty { "none" }
+        println("Probe runtime full=$full disabled=$passes")
+    }
+}
+tasks.named<JavaExec>("run") { reportRuntime(false) }
 // Exercise the same transformed bytecode when another dependency supplies kotlin-reflect at runtime.
 tasks.register<JavaExec>("runWithFull") {
     classpath(sourceSets.main.get().runtimeClasspath, configurations.compileClasspath)
     mainClass.set(application.mainClass)
-    doFirst { check(classpath.files.any { it.name.startsWith("kotlin-reflect-") }) }
+    reportRuntime(true)
 }
 if (providers.gradleProperty("badFormat").isPresent) {
     kotlin.sourceSets.main { kotlin.include("Contracts.kt") }

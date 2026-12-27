@@ -17,6 +17,7 @@ internal class LiteralTarget(
     val type: IrClass, val origin: IndexOrigin, val rule: Rule,
     val constructor: IrConstructor?, val lite: Boolean, private val types: TypeAnalyzer,
     val hidden: HiddenFacts, val linksMembers: Boolean, val invalidDependency: Boolean,
+    private val annotationAccess: AnnotationAccess,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
     val needsMembers get() = query?.emittedByMembers == true || constructor != null || invalidDependency
@@ -47,7 +48,7 @@ internal class LiteralTarget(
                 type.companionDeclaration()?.let { it.visibility == PUBLIC } ?: true
             ClassOperation.ANNOTATIONS -> type.hasClassAnnotationTable() && type.annotations.all {
                 val annotation = it.classSymbol.owner
-                !annotation.isRuntimeAnnotation() || annotation.annotationConstructor() != null
+                !annotation.isRuntimeAnnotation() || annotationAccess.constructor(it) != null
             }
             ClassOperation.TYPE_PARAMETERS -> type.typeParameters.isEmpty()
             ClassOperation.CREATE_INSTANCE -> constructor != null
@@ -89,7 +90,7 @@ internal class LiteralAnalyzer(
         }
         val inherited = query?.selectsMembers == true && !query.declaredOnly && origin != IndexOrigin.DEPENDENCY
         val linked = inherited && index.linksMembers(type)
-        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, linked, invalid)
+        return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, linked, invalid, index.annotationAccess(file))
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {

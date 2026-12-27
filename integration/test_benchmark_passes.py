@@ -19,6 +19,66 @@ def lite_fixture(folded, fused):
 
 
 class PassTest(unittest.TestCase):
+    def consumer_fixture(self, project):
+        classes = project / "app/build/classes/kotlin/main/demo"
+        classes.mkdir(parents=True)
+        (classes / "ReflektIndex_fixture.class").write_bytes(b"provider")
+        (project / "no-all.txt").write_text(
+            "class perf.LiteralsKt indexedClassFlag: indexedClassValue: class demo.FastPathKt "
+            "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
+            "KClass.isInstance: indexedSafeCast: class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
+        (project / "no-all-lite.bytecode").write_text(lite_fixture(False, False))
+        (project / "oracle.txt").write_text("case value\n")
+        observed = []
+        for suffix, full in (("", "false"), ("-full", "true")):
+            controls = (f"case value\ncontext dispatch target{suffix}\ncontext-access private\n"
+                        "checked-grant hidden [true, false]\nchecked-grant secret isolated\n"
+                        "direct-alias sample\ndirect-revoked sample\nenum entries sample\n"
+                        "suspend masks sample\nrevoked defaults sample\n")
+            (project / f"probe{suffix}.log").write_text(f"Probe runtime full={full} disabled=none\n" + controls)
+            observed.append(f"Probe runtime full={full} disabled={','.join(sorted(PASSES))}\n" + controls)
+        (project / "no-all.log").write_text("".join(observed))
+
+    def test_disabled_pass_checks_every_probe_row_on_each_runtime_classpath(self):
+        with tempfile.TemporaryDirectory() as work, patch(
+                "sys.argv", ["benchmark_passes.py", "--verify-consumer", work, "all"]):
+            project = Path(work)
+            self.consumer_fixture(project)
+            main()
+            target = project / "no-all.log"
+            original = target.read_text()
+            rows = original.splitlines(keepends=True)
+            for i, row in enumerate(rows):
+                target.write_text("".join(rows[:i] + rows[i + 1:]))
+                with self.subTest(index=i, missing=row), self.assertRaisesRegex(ValueError, target.name):
+                    main()
+                if row.startswith("checked-grant hidden "):
+                    for changed in (row.replace("true, false", "true, true"), row * 2):
+                        target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))
+                        with self.subTest(index=i, changed=changed), self.assertRaisesRegex(ValueError, "checked-grant"):
+                            main()
+            for mutation in (original.replace("full=true", "full=false"),
+                             original.replace(",".join(sorted(PASSES)), "none", 1)):
+                target.write_text(mutation)
+                with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "both probe classpaths"):
+                    main()
+
+    def test_enabled_probe_cannot_be_substituted_by_a_disabled_or_wrong_classpath_run(self):
+        with tempfile.TemporaryDirectory() as work, patch(
+                "sys.argv", ["benchmark_passes.py", "--verify-consumer", work, "all"]):
+            project = Path(work)
+            self.consumer_fixture(project)
+            for name, other in (("probe.log", "probe-full.log"), ("probe-full.log", "probe.log")):
+                path = project / name
+                original = path.read_text()
+                marker, rows = original.split("\n", 1)
+                wrong = (project / other).read_text().splitlines()[0]
+                for bad in ("", (marker + "\n") * 2, marker.replace("none", next(iter(PASSES))) + "\n", wrong + "\n"):
+                    path.write_text(bad + rows)
+                    with self.subTest(control=name, bad=bad), self.assertRaisesRegex(ValueError, name):
+                        main()
+                path.write_text(original)
+
     def test_lite_literal_and_member_lookup_can_change_independently(self):
         for disabled in (CONTROL, *PASSES, "all"):
             folded = disabled not in ("all", "CONSTANT_FOLDING")
@@ -41,13 +101,7 @@ class PassTest(unittest.TestCase):
     def test_correct_full_output_does_not_mask_an_ignored_lite_flag(self):
         with tempfile.TemporaryDirectory() as work:
             project = Path(work)
-            classes = project / "app/build/classes/kotlin/main/demo"
-            classes.mkdir(parents=True)
-            (classes / "ReflektIndex_fixture.class").write_bytes(b"provider")
-            (project / "no-all.txt").write_text(
-                "class perf.LiteralsKt indexedClassFlag: indexedClassValue: class demo.FastPathKt "
-                "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
-                "KClass.isInstance: indexedSafeCast: class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
+            self.consumer_fixture(project)
             with patch("sys.argv", ["benchmark_passes.py", "--verify-consumer", work, "all"]):
                 for folded, fused in ((True, False), (False, True), (False, False)):
                     (project / "no-all-lite.bytecode").write_text(lite_fixture(folded, fused))

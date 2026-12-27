@@ -1,6 +1,7 @@
 """Compare each optional compiler transformation with that transformation disabled in isolation."""
 import argparse
 from contextlib import ExitStack
+from difflib import unified_diff
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,33 @@ SCALE = {"standard": (500, 7), "quick": (100, 3), "smoke": (3, 1)}
 def operations(disabled):
     selected = set().union(*PASSES.values()) if disabled == CONTROL else PASSES[disabled]
     return {(name, None) for name in selected}
+
+
+def verify_probes(project, disabled):
+    """compare.sh validates the Full oracle and the intentional differences on each runtime classpath."""
+    specific = ("context ", "context-", "direct-alias ", "direct-revoked ", "checked-grant ",
+                "enum entries ", "suspend masks ", "revoked defaults ")
+    path = project / f"no-{disabled}.log"
+    output = path.read_text().splitlines(keepends=True)
+    passes = ",".join(sorted(disabled_passes(disabled)))
+    markers = [f"Probe runtime full={full} disabled={passes}\n" for full in ("false", "true")]
+    if [line for line in output if line.startswith("Probe runtime ")] != markers:
+        raise ValueError(f"{path.name} requires both probe classpaths with {disabled} disabled")
+    boundary = output.index(markers[1])
+    for suffix, full, lines in (("", "false", output[:boundary]), ("-full", "true", output[boundary:])):
+        for control, prefixes in (("oracle.txt", ("case ",)), (f"probe{suffix}.log", specific)):
+            expected = (project / control).read_text().splitlines(keepends=True)
+            if control != "oracle.txt":
+                marker = f"Probe runtime full={full} disabled=none\n"
+                if [line for line in expected if line.startswith("Probe runtime ")] != [marker]:
+                    raise ValueError(f"{control} requires the enabled probe with full={full}")
+                expected = [line for line in expected if line.startswith(prefixes)]
+            for prefix in prefixes:
+                if not any(line.startswith(prefix) for line in expected):
+                    raise ValueError(f"{control} is missing {prefix!r} results")
+            actual = [line for line in lines if line.startswith(prefixes)]
+            if actual != expected:
+                raise ValueError("".join(unified_diff(expected, actual, control, path.name)))
 
 
 def disabled_passes(disabled):
@@ -177,7 +205,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--profile", choices=PROFILES, default="standard")
     mode.add_argument("--verify-consumer", nargs=2, metavar=("PROJECT", "DISABLED"),
-                      help="Check integration bytecode without running benchmarks")
+                      help="Check integration output and bytecode without running benchmarks")
     mode.add_argument("--verify-lite", type=Path, metavar="PROJECT",
                       help="Check the optimized and disabled Lite fixture bytecode")
     args = parser.parse_args()
@@ -191,6 +219,7 @@ def main():
         providers = b"".join(p.read_bytes() for p in classes.glob("ReflektIndex_*.class"))
         verify_code(disabled, (Path(project) / f"no-{disabled}.txt").read_text(), providers, consumer=True)
         verify_lite(disabled, (Path(project) / f"no-{disabled}-lite.bytecode").read_text())
+        verify_probes(Path(project), disabled)
         return
     profile = args.profile
     report = dict(**inputs(), profile=profile, settings=PROFILES[profile], artifacts={}, results=[])

@@ -31,18 +31,22 @@ internal class GeneratedFunction(
     override val isExternal get() = flags.isExternal
     override val isSuspend = flags.isSuspend
 
-    /** Binding and access checks happen outside the synchronous target boundary. */
-    internal fun invoke(args: Arguments): Any? = try {
-        body(args)
-    } catch (cause: Throwable) {
-        if (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException) {
-            validateArguments(args)
+    internal fun invoke(args: Arguments, caller: Arguments?): Any? {
+        // A Java caller can pass an array which the target itself clears before throwing.
+        val borrowed = args === caller
+        if (borrowed) validateArguments(args)
+        return try {
+            body(args)
+        } catch (cause: Throwable) {
+            if (!borrowed && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
+                validateArguments(args)
+            }
+            throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
         }
-        throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        invoke(positional(args, continuation, null))
+        invoke(positional(args, continuation, null), args)
 
     override fun <P> dispatchBy(
         args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,

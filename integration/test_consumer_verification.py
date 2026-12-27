@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -45,6 +48,34 @@ class ConsumerTest(unittest.TestCase):
             with self.subTest(folder=folder), self.assertRaises(ValueError):
                 sync(folder, self.root)
         self.assertTrue((self.source / "scenarios/TypeShapes.kt").is_file())
+
+    def test_legacy_mismatch_must_name_the_exact_classpath_root_and_service(self):
+        for script in ("sync_consumer.py", "index-compatibility.sh"):
+            shutil.copy2(Path(__file__).with_name(script), self.source)
+        (self.source / "minimal").mkdir()
+        wrapper = self.root / "gradlew"
+        wrapper.write_text("""#!/usr/bin/env bash
+set -eu
+for arg in "$@"; do
+    if [[ "$arg" == -Plegacy=* ]]; then owner=${arg#*=}; fi
+done
+service=$EXPECTED
+if [[ "$owner" == "$REPLACE" ]]; then owner=$WITH; service=$SERVICE; fi
+echo "> Reflekt index format mismatch in $(cd "$2/minimal" && pwd -P)/$owner ($service). Expected 30, found unversioned."
+exit 1
+""")
+        wrapper.chmod(0o755)
+        service = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+        for source, replacement, descriptor in (("", "", ""), ("legacy", "stale", service),
+                                                 ("legacy", "legacy.jar", service),
+                                                 ("legacy.jar", "legacy.jar.old", service),
+                                                 ("legacy", "legacy", service + ".other")):
+            with self.subTest(source=source, replacement=replacement, descriptor=descriptor):
+                result = subprocess.run(["bash", "integration/index-compatibility.sh"], cwd=self.root,
+                                        env=dict(os.environ, REPLACE=source, WITH=replacement, SERVICE=descriptor,
+                                                 EXPECTED=service),
+                                        capture_output=True, text=True)
+                self.assertEqual(not source, result.returncode == 0, result.stdout + result.stderr)
 
 
 class StressTest(unittest.TestCase):

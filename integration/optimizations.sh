@@ -12,14 +12,10 @@ if [[ $# -lt 2 ]]; then set -- "$version" all; fi
 for pass in "${@:2}"; do
     log="$folder/no-$pass.log"
     ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations="$pass" -Pfallback=false \
-        --console=plain :probe:run :lite:run :app:withoutReflect > "$log" 2>&1 || { tail -80 "$log"; exit 1; }
-    diff -u "$folder/oracle.txt" <(grep '^case ' "$log")
-    diff -u <(grep -E '^(context[ -]|direct-(alias|revoked) )' "$folder/probe.log") <(grep -E '^(context[ -]|direct-(alias|revoked) )' "$log")
+        --console=plain :probe:run :probe:runWithFull :lite:run :app:withoutReflect > "$log" 2>&1 ||
+        { tail -80 "$log"; exit 1; }
     diff -u <(grep '^lite-access ' "$folder/lite-true.log") <(grep '^lite-access ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")
-    grep -Fxq 'enum entries [LIGHT, DARK]' "$log"
-    grep -Fxq 'suspend masks [7, 7, 7, 7]' "$log"
-    grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$log"
     grep -Fxq 'Static reflection OK' "$log"
     classes=$folder/app/build/classes/kotlin/main
     javap -p -c "$classes/demo/LookupKt.class" "$classes/perf/LiteralsKt.class" "$classes/demo/FastPathKt.class" \
