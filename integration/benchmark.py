@@ -202,13 +202,13 @@ def cold(cases, repeats):
     return times
 
 
-def run_jmh(classpath, benchmark, target, settings, *, threads=1, count=None):
+def run_jmh(classpath, benchmark, target, settings, *, threads=1, count=None, env=None):
     forks, warmup, iterations, duration, _ = settings
     pattern = f"^{re.escape(benchmark)}$" if benchmark.count(".") == 2 else benchmark
     subprocess.run([*JAVA, "-cp", classpath, "org.openjdk.jmh.Main", pattern, "-foe", "true",
                     "-wi", str(warmup), "-i", str(iterations), "-f", str(forks), "-t", str(threads),
                     *(["-p", f"count={count}"] if count is not None else []),
-                    "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True)
+                    "-w", duration, "-r", duration, "-prof", "gc", "-rf", "json", "-rff", target], check=True, env=env)
     return json.loads(target.read_text())
 
 

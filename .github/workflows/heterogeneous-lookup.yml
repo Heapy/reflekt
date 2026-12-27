@@ -1,0 +1,79 @@
+name: Paired heterogeneous member lookup
+on:
+  workflow_dispatch:
+    inputs:
+      reference:
+        type: choice
+        description: Compare with the pre-split architecture or the same core using ClassValue alone
+        options: [both, original, classvalue]
+        default: both
+      profile:
+        type: choice
+        description: Standard runs 12 interleaved pairs per engine and class count
+        options: [standard, quick, smoke]
+        default: standard
+      checkOnly:
+        type: boolean
+        description: Build both sides and verify every lookup without launching JMH
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: ${{ fromJSON(inputs.reference == 'both' && '["original","classvalue"]' || format('["{0}"]', inputs.reference)) }}
+        # Split whole counts only. Keep both revisions, all controls and all forks on the same host.
+        sizes: [small, large]
+    env:
+      REFERENCE: ${{ matrix.reference }}
+      SIZES: ${{ matrix.sizes }}
+      PROFILE: ${{ inputs.profile }}
+      CHECK_ONLY: ${{ inputs.checkOnly }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.reference == 'original'
+        with:
+          ref: b3aed5fc5fbef38a8e649a47406a275f5816a08d
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Build the selected revisions and verify both control adapters before timing
+        shell: bash
+        run: |
+          mkdir -p results
+          lscpu > results/cpu.txt
+          (cd after && ./gradlew --version)
+          revisions=(after)
+          flags=(--output results --profile "$PROFILE" --shard "$SIZES")
+          if [[ "$REFERENCE" == original ]]; then
+            revisions+=(before)
+            flags+=(--baseline before)
+          else
+            flags+=(--classvalue)
+          fi
+          for revision in "${revisions[@]}"; do
+            python3 -u after/integration/gradle_preflight.py "$revision"
+            (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
+          done
+          if [[ "$CHECK_ONLY" == true ]]; then flags+=(--check); fi
+          python3 -u after/integration/benchmark_heterogeneous.py "${flags[@]}"
+          if [[ "$CHECK_ONLY" != true ]]; then cat results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lookup-${{ matrix.reference }}-${{ matrix.sizes }}-${{ inputs.profile }}
+          path: results/

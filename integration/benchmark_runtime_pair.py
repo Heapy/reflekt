@@ -23,7 +23,7 @@ from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls,
 # Replay protocols 1 and 2 exactly. Protocol 3 also pairs direct dispatch with every target.
 STARTUP_PROTOCOL = 3
 SIDES = ("before", "after")
-CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles",
+CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
     "startup": dict.fromkeys(("api", "dispatch"), ()),
@@ -39,8 +39,10 @@ CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=thread
                for count in RECEIVERS for threads in (1, 4, 16)}
 MISS_CASES = {f"{target}-{threads}": dict(threads=threads)
               for target in MISS_TARGETS for threads in (1, 16)}
-CASES = {**CACHE_CASES, **MISS_CASES}
+LOOKUP_CASES = {f"findAndInvoke-{count}": dict(count=count, threads=1) for count in (1, 2, 32, 128, 256, 512, 1024)}
+CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES}
 OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "read"),
+              "heterogeneous": tuple(LOOKUP_CASES),
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
@@ -53,14 +55,19 @@ def engines(suite):
 
 
 def methods_for(suite, selection):
+    if suite == "heterogeneous":
+        names = OPERATIONS[suite] if selection is None else selection
+        if not names or len(set(names)) != len(names) or not set(names) <= LOOKUP_CASES.keys():
+            raise ValueError(f"Unexpected class counts for {suite}: {names}")
+        return names
     return SELECTIONS[selection][suite] if selection else sorted(OPERATIONS[suite])
 
 
-def paired_settings(profile, selection):
+def paired_settings(profile, selection, suite=None):
     settings = PROFILES[profile]
     if selection == "startup":
         return (0, 0, 0, "0s", settings[-1])
-    if profile == "standard" and selection in ("lookup", "defaults"):
+    if profile == "standard" and (selection in ("lookup", "defaults") or suite == "heterogeneous"):
         # Bimodal dispatch and scalar replacement need more independent JIT decisions.
         return (12, *settings[1:])
     return settings
@@ -69,11 +76,11 @@ def paired_settings(profile, selection):
 def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
-    forks, _, _, _, starts = paired_settings(profile, selection)
+    forks, _, _, _, starts = paired_settings(profile, selection, suite)
     choices = engines(suite)
     if type(startup_protocol) is not int or startup_protocol not in (1, 2, STARTUP_PROTOCOL):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
-    if (selection and selection != "startup") or suite in MATRICES:
+    if (selection and selection != "startup") or suite in MATRICES or suite == "heterogeneous":
         starts = 0
     elif startup_protocol >= 2 and profile == "standard":
         starts = 120
@@ -222,16 +229,17 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
 
 def aggregate(folder, engine, suite, name, profile, selection=None):
     benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
-    return merge_forks(folder, engine, name, benchmark, paired_settings(profile, selection), **CASES.get(name, {}))
+    return merge_forks(folder, engine, name, benchmark, paired_settings(profile, selection, suite), **CASES.get(name, {}))
 
 
 def write(target, data):
     target.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
-def collect(paths, folders, reports, suite, profile, audit, *, selection=None):
+def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None):
+    runner = runner or run_jmh
     plan = schedule(suite, profile, selection=selection)
-    run = paired_settings(profile, selection)
+    run = paired_settings(profile, selection, suite)
     settings = (1, *run[1:])
     for report in reports.values():
         report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
@@ -250,7 +258,7 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None):
                         destination.mkdir(parents=True, exist_ok=True)
                         benchmark = f"{CLASSES[suite]}.{name.partition('-')[0]}"
                         case = CASES.get(name, {})
-                        entry, = run_jmh(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
+                        entry, = runner(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
                         validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
         for engine in engines(suite):
