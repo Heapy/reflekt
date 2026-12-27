@@ -1,0 +1,17 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'io.heapy.reflekt'
+    id 'application'
+}
+
+reflekt { dsl.set(true) }
+
+dependencies {
+    if (providers.gradleProperty('composite').isPresent()) {
+        implementation 'fixture:library:1.0'
+    } else {
+        implementation project(':library')
+    }
+}
+
+application { mainClass = 'app.MainKt' }

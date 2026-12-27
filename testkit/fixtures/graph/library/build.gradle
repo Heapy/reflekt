@@ -1,0 +1,24 @@
+plugins {
+    id 'org.jetbrains.kotlin.multiplatform'
+    id 'io.heapy.reflekt'
+}
+
+group = 'fixture'
+version = '1.0'
+
+kotlin {
+    jvm()
+    js {
+        nodejs()
+        // K2 writes absolute source paths into JS KLIBs by default. This option is itself a JS task input.
+        compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=${projectDir.absolutePath}".toString())
+    }
+}
+
+def jsMain = kotlin.targets.getByName('js').compilations.getByName('main')
+assert !tasks.names.contains('indexJsMainReflekt')
+assert configurations.getByName(jsMain.compileDependencyConfigurationName).allDependencies.every { it.group != 'io.heapy.reflekt' }
+
+if (providers.gradleProperty('onlyPrimary').isPresent()) {
+    reflekt { indexIncludes.set(['sample.Handler', 'sample.Primary']) }
+}
