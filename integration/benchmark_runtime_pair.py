@@ -118,11 +118,13 @@ def install_cumulative(projects, suite, info):
     return dict(original=original["sha256"], sourceSets=list(variants), sourceRevision=info["after"]["revision"])
 
 
-def matrix_bytecode(classpath, suite, engine):
+def matrix_bytecode(classpath, suite, engine, *, legacy=False):
     """Pin the JMH harness for every engine and the Kotlin workload for unchanged Full/Lite controls."""
     target = CLASSES[suite].split(".")[-1]
     required = {f"perf/{target}.class"} | {
         f"perf/jmh_generated/{target}_{op.partition('-')[0]}_jmhTest.class" for op in OPERATIONS[suite]}
+    if suite == "api":
+        required.add("perf/FirstUse.class")
     digest = hashlib.sha256()
     with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
         missing = required.difference(jar.namelist())
@@ -132,12 +134,19 @@ def matrix_bytecode(classpath, suite, engine):
             if not name.startswith("perf/") or not name.endswith(".class"):
                 continue
             if engine.startswith("reflekt"):
-                if not name.startswith((f"perf/{target}.", f"perf/{target}$", f"perf/jmh_generated/{target}_")):
+                if name not in required and not name.startswith((f"perf/{target}.", f"perf/{target}$", f"perf/jmh_generated/{target}_")):
                     continue
-            elif name in ("perf/Workload.class", "perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
-                # Not used by any matrix. Workload.checkHandles verifies the relocated adapter before JMH.
+            elif name in ("perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
                 continue
-            digest.update(name.encode() + b"\0" + hashlib.sha256(jar.read(name)).digest())
+            elif name == "perf/Workload.class" and suite in MATRICES:
+                # The separate matrices do not call Workload.
+                continue
+            code = jar.read(name)
+            if legacy and name == "perf/Workload.class":
+                # Only checkHandles changed when Lite moved packages. Match this one CONSTANT_Utf8
+                # in the pre-split jar, retaining every instruction and all other constants.
+                code = code.replace(b"\x01\x00\x11io.heapy.reflekt.", b"\x01\x00\x16io.heapy.reflekt.lite.", 1)
+            digest.update(name.encode() + b"\0" + hashlib.sha256(code).digest())
     return digest.hexdigest()
 
 
@@ -202,10 +211,12 @@ def prepare(projects, folders, suite, info, *, cumulative=False):
         if cumulative:
             work["cumulative"]["bytecode"][engine] = require_same(
                 {key: matrix_bytecode(paths[key][engine], suite, engine) for key in projects})
-        elif suite == "handles":
-            require_same({key: matrix_bytecode(paths[key][engine], suite, engine) for key in projects})
         elif suite == "misses":
             verify_miss_controls({key: data[engine]["classpath"] for key, data in artifacts.items()})
+        else:
+            require_same({key: matrix_bytecode(paths[key][engine], suite, engine,
+                                                legacy="runtime" in info[key]["published"])
+                          for key in projects})
     return work, paths, artifacts
 
 

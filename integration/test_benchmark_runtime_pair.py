@@ -180,6 +180,52 @@ class RuntimePairTest(unittest.TestCase):
             self.assertFalse((before / "api-benchmarks/src/callsFull").exists())
             self.assertEqual("val lite = false\n", (before / "api-benchmarks/build.gradle.kts").read_text())
 
+    def test_api_and_dispatch_reject_different_compiled_controls_before_timing(self):
+        for suite in ("api", "dispatch"):
+            target = pairs.CLASSES[suite].split(".")[-1]
+            harness = f"perf/{target}.class"
+            workload = "perf/Workload.class" if suite == "api" else "perf/Route.class"
+            methods = {f"perf/jmh_generated/{target}_{op}_jmhTest.class" for op in pairs.OPERATIONS[suite]}
+            classes = {harness, workload, "perf/FirstUse.class", *methods}
+
+            def compiled(project, engine, **kwargs):
+                jar = project / f"{suite}-{engine}.jar"
+                with ZipFile(jar, "w") as archive:
+                    for name in classes:
+                        differs = project == self.projects["after"] and engine == variant and name == edited
+                        archive.writestr(name, b"changed" if differs else b"original")
+                return str(jar), {"jars": {"kotlin-stdlib-2.5.0.jar": 15, "api-benchmarks.jar": jar.stat().st_size}}
+
+            info = {k: {"published": {}} for k in self.projects}
+            folders = {k: v / "out" for k, v in self.projects.items()}
+            with patch.object(pairs, "prepare_api", side_effect=compiled):
+                variant, edited = "reflekt", workload
+                prepare(self.projects, folders, suite, info)
+                for variant, edited in (("full", workload), ("lite", workload), ("reflektFull", harness),
+                                        ("reflektLite", min(methods)), ("full", "perf/FirstUse.class")):
+                    with self.subTest(suite=suite, engine=variant, entry=edited), self.assertRaisesRegex(
+                            ValueError, "Different workload"):
+                        prepare(self.projects, folders, suite, info)
+
+    def test_only_legacy_workload_can_normalize_the_exact_adapter_check(self):
+        def proof(name, body, legacy=True):
+            path = self.root / "controls.jar"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("perf/ApiCalls.class", b"api")
+                archive.writestr("perf/FirstUse.class", b"cold")
+                for operation in pairs.OPERATIONS["api"]:
+                    archive.writestr(f"perf/jmh_generated/ApiCalls_{operation}_jmhTest.class", b"test")
+                archive.writestr(name, body)
+            return pairs.matrix_bytecode(str(path), "api", "full", legacy=legacy)
+
+        name = "perf/Workload.class"
+        old = b"before\x01\x00\x11io.heapy.reflekt.after"
+        new = b"before\x01\x00\x16io.heapy.reflekt.lite.after"
+        self.assertEqual(proof(name, old), proof(name, new, legacy=False))
+        self.assertNotEqual(proof(name, old, legacy=False), proof(name, new, legacy=False))
+        self.assertNotEqual(proof(name, old + b"changed"), proof(name, new, legacy=False))
+        self.assertNotEqual(proof("perf/Route.class", old), proof("perf/Route.class", new, legacy=False))
+
     def test_cumulative_pins_harness_and_controls_but_allows_reflekt_lowerings_to_differ(self):
         for suite, target in (("cache", "Receivers"), ("generic", "CallableFeatures"), ("misses", "ClassMisses")):
             harness = f"perf/{target}.class"
