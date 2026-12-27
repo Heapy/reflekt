@@ -1,3 +1,4 @@
 # Format	Decision	SHA-256	Reason
 25	baseline	5fbe76962d9cc9c1db08f8ffa7884f7f91d4d96684d159d29d3da54f7ede8957	Provider and call-site ABI at 619a282f, including late parent binding and indexedDelegate.
 26	breaking	ead7bea910ca3dc62bce87fc46d0686e690a55753c98a1f03e281ef1aa7ea9d7	Older providers cannot distinguish an explicit Any supertype from Full's implicit one. Recompile all producers and consumers.
+27	breaking	fbf4b45faeedf524cb015bb0fb4b47b3c2164b5811869986b13f9ac07081307e	Older generic signatures erase Kotlin Nothing to java.lang.Void. Recompile all producers and consumers to restore the type marker.

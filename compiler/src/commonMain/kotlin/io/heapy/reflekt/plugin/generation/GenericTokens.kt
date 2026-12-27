@@ -74,8 +74,12 @@ internal class GenericTokens(
                         classifier.symbol, simple.eraseTypeParameters())
                 } else reference(classifier)
                 val result = invoke("classType", owner, nullable, array("classType", projections))
-                if (builtins.readOnlyClass(classifier.symbol) == null) result else
-                    irCall(symbols.mutableCollectionType).apply { arguments[0] = result }
+                val marker = when {
+                    classifier.symbol == builtins.nothingClass -> symbols.nothingType
+                    builtins.readOnlyClass(classifier.symbol) != null -> symbols.mutableCollectionType
+                    else -> return result
+                }
+                irCall(marker).apply { arguments[0] = result }
             }
             else -> null
         }

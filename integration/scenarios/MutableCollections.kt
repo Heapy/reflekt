@@ -22,7 +22,51 @@ private fun relation(name: String, from: KType, to: KType) {
     println("case mutable $name $accepted")
 }
 
+class BottomTypes {
+    fun nonGenericBottom(): List<Nothing> = emptyList()
+    fun <T> genericBottom(): Pair<T, Nothing> = error("not called")
+    fun <T> genericNullable(): Pair<T, Nothing?> = error("not called")
+    fun <T> genericVoid(): Pair<T, Void> = error("not called")
+}
+
 fun compareMutableTypes() {
+    relation("void-string", typeOf<Void>(), typeOf<String>())
+    relation("void-null", typeOf<Void?>(), typeOf<String?>())
+    relation("void-toplevel", typeOf<Void>(), typeOf<Any>())
+    relation("void-descendant", typeOf<String>(), typeOf<Void>())
+    relation("void-argument", typeOf<List<Void>>(), typeOf<List<String>>())
+    relation("enum-self", typeOf<Enum<*>>(), typeOf<Enum<*>>())
+    relation("java-list-ro", typeOf<kotlin.collections.AbstractList<String>>(), typeOf<List<Any?>>())
+    relation("mutable-map-iterator", typeOf<MutableMap.MutableEntry<String,Int>>(), typeOf<Map.Entry<Any, Number>>())
+    relation("arrays-in", typeOf<Array<Any>>(), typeOf<Array<in String>>())
+    relation("arrays-out", typeOf<Array<String>>(), typeOf<Array<out Any>>())
+    relation("arrays-null", typeOf<Array<String?>>(), typeOf<Array<out String>>())
+    relation("array-any", typeOf<Array<*>>(), typeOf<Array<out Any?>>())
+    relation("java-exact-star", typeOf<java.util.ArrayList<*>>(), typeOf<MutableList<in Any>>())
+    relation("java-deque", typeOf<java.util.ArrayDeque<in Int>>(), typeOf<MutableCollection<out Any>>())
+    relation("array-lower", typeOf<Array<in Any?>>(), typeOf<Array<Any?>>())
+    relation("map-readonly", typeOf<AbstractMap<String,Int>>(), typeOf<Map<Any,Number>>())
+    relation("map-mutable", typeOf<AbstractMutableMap<String,Int>>(), typeOf<MutableMap<Any,Number>>())
+    relation("map-mutable-base", typeOf<AbstractMutableMap<String,Int>>(), typeOf<Map<String,Number>>())
+    relation("map-concrete", typeOf<LinkedHashMap<String,Int>>(), typeOf<HashMap<String?,Int?>>())
+    relation("map-concrete-out", typeOf<LinkedHashMap<String,Int>>(), typeOf<Map<out CharSequence, Number>>())
+    val bottom = typeOf<List<Nothing>>().arguments.single().type!!
+    val optionalBottom = typeOf<List<Nothing?>>().arguments.single().type!!
+    relation("bottom", bottom, typeOf<String>())
+    relation("bottom-nullable", optionalBottom, typeOf<String?>())
+    relation("bottom-nonnull", optionalBottom, typeOf<String>())
+    relation("bottom-void", bottom, typeOf<Void>())
+    relation("void-bottom", typeOf<Void>(), bottom)
+    relation("void-optional", typeOf<Void>(), optionalBottom)
+    relation("bottom-optional", bottom, optionalBottom)
+    val declared = BottomTypes::class.declaredMemberFunctions.associateBy { it.name }
+    for (name in listOf("nonGenericBottom", "genericBottom", "genericNullable", "genericVoid")) {
+        val token = declared.getValue(name).returnType.arguments.last().type!!
+        println("case bottom $name " + listOf(token == bottom, token == optionalBottom,
+            token == typeOf<Void>(), token.isSubtypeOf(typeOf<String>()), token.isSubtypeOf(typeOf<String?>())))
+    }
+    relation("bottom-substituted", typeOf<OptionalSource<Nothing>>(), typeOf<Table<Nothing?>>())
+    relation("bottom-wrong", typeOf<OptionalSource<Void>>(), typeOf<Table<Nothing?>>())
     relation("list-value", typeOf<MutableList<String>>(), typeOf<MutableList<Any>>())
     relation("list-read", typeOf<List<String>>(), typeOf<MutableList<String>>())
     relation("map-value", typeOf<MutableMap<String, String>>(), typeOf<MutableMap<String, Any>>())

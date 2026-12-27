@@ -68,6 +68,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     fun propertyKey(mutable: Boolean) = if (mutable) mutablePropertyKey else immutablePropertyKey
 
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
+    val nothingType by lazy { method(jvmReference("Reflection"), "nothingType") }
     val mutableCollectionType by lazy {
         method(jvmReference("Reflection"), "mutableCollectionType")
     }

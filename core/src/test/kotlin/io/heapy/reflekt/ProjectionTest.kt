@@ -1,0 +1,139 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.types.*
+import kotlin.reflect.*
+import kotlin.test.*
+
+private class ProjectionOwner<T> {
+    inner class Slot<U>
+    class Nested<V>
+}
+
+private fun projection(classifier: KClassifier?, vararg arguments: KTypeProjection) = object : KType by typeOf<Unit>() {
+    override val classifier = classifier
+    override val arguments = arguments.toList()
+}
+
+class ProjectionTest {
+    private val int = KTypeProjection.invariant(typeOf<Int>())
+    private val text = KTypeProjection.invariant(typeOf<String>())
+
+    @Test fun arityOfArraysAndNestedDeclarationsUsesOnlyCapturedParameters() {
+        for ((token, arity) in listOf(
+            typeOf<ProjectionOwner<String>.Slot<Int>>() to 2, typeOf<ProjectionOwner.Nested<Int>>() to 1,
+            typeOf<Array<String>?>() to 1, typeOf<Array<IntArray>>() to 1, typeOf<IntArray>() to 0,
+            typeOf<Map<String, Int>>() to 2, typeOf<Triple<String, Int, Double>>() to 3, typeOf<String>() to 0,
+        )) {
+            val owner = assertNotNull(token.classifier)
+            assertEquals(arity, token.arguments.size)
+            assertEquals(token, projectType(owner, token.arguments, token.isMarkedNullable))
+            for (size in listOf(arity + 1, arity - 1).filter { it >= 0 }) {
+                val failure = assertFailsWith<IllegalArgumentException> {
+                    projectType(owner, List(size) { KTypeProjection.STAR }, false)
+                }
+                assertEquals("$owner expects $arity type arguments, got $size", failure.message)
+            }
+        }
+    }
+
+    @Test fun boundParametersKeepIdentityAndRejectArgumentsOfTheirOwn() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "Item", KVariance.INVARIANT)
+        val parameter = builder.parameterType(0, false)
+        val maybe = builder.parameterType(0, true)
+        val key = parameter.classifier as KTypeParameter
+        assertEquals(parameter, projectType(key, emptyList(), false))
+        assertEquals(maybe, projectType(key, emptyList(), true))
+        assertFailsWith<IllegalArgumentException> { projectType(key, listOf(text), false) }
+        assertEquals(true, resolveSubtype(parameter, maybe))
+        assertEquals(false, resolveSubtype(maybe, parameter))
+        assertNull(resolveSubtype(typeOf<String>(), parameter))
+        assertNull(resolveSubtype(projection(null), typeOf<Any>()))
+        assertNull(resolveSubtype(typeOf<Any>(), projection(null)))
+    }
+
+    @Test fun recursiveBoundsCanStillHaveAnIndependentDecisiveWitness() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "Element", KVariance.OUT)
+        val token = builder.parameterType(0, false)
+        builder.bounds(0, token, typeOf<Number>(), typeOf<CharSequence>())
+        assertEquals(true, resolveSubtype(token, typeOf<CharSequence>()))
+        assertEquals(true, resolveSubtype(token, typeOf<Number?>()))
+        assertNull(resolveSubtype(token, typeOf<Boolean>()))
+        val other = MetadataBuilder()
+        other.declare(ProjectionOwner::class, "Constrained", KVariance.IN)
+        other.bounds(0, typeOf<Number>(), typeOf<Comparable<Int>>())
+        assertEquals(false, resolveSubtype(other.parameterType(0, false), typeOf<CharSequence>()))
+    }
+
+    @Test fun mutableViewsStayWritableOnlyWhereTheDeclarationAndProjectionAllowIt() {
+        checkRelation(true, typeOf<AbstractMutableList<Int>>(), typeOf<MutableCollection<Int>>())
+        checkRelation(false, typeOf<AbstractList<Int>>(), typeOf<MutableCollection<*>>())
+        checkRelation(true, typeOf<AbstractList<Int>>(), typeOf<Collection<Number>>())
+        checkRelation(false, typeOf<AbstractMap<String, Int>>(), typeOf<Map<Any, Number>>())
+        checkRelation(true, typeOf<AbstractMap<String, Int>>(), typeOf<Map<String, Number>>())
+        checkRelation(false, typeOf<MutableMap<Int, String>>(), typeOf<Map<Number, String>>())
+        checkRelation(true, typeOf<MutableMap<Int, String>>(), typeOf<Map<*, CharSequence>>())
+        checkRelation(true, typeOf<MutableIterator<String>>(), typeOf<MutableIterator<CharSequence>>())
+        checkRelation(false, typeOf<MutableListIterator<String>>(), typeOf<MutableListIterator<CharSequence>>())
+        checkRelation(false, typeOf<MutableList<out String>>(), typeOf<MutableList<in String>>())
+        checkRelation(false, typeOf<MutableList<*>>(), typeOf<MutableList<Any?>>())
+        checkRelation(true, typeOf<MutableList<in Any?>>(), typeOf<MutableList<Any?>>())
+        checkRelation(false, typeOf<MutableList<in String>>(), typeOf<MutableList<Any?>>())
+        checkRelation(true, typeOf<MutableList<Any>>(), typeOf<MutableList<in String>>())
+        checkRelation(false, typeOf<MutableList<String>>(), typeOf<MutableList<in Any>>())
+    }
+
+    @Test fun javaViewsKeepTheEnhancedAndPlatformWriteBoundsSeparate() {
+        checkRelation(true, typeOf<ArrayList<String>>(), typeOf<java.util.AbstractList<String?>>())
+        checkRelation(false, typeOf<ArrayList<String>>(), typeOf<MutableList<String?>>())
+        checkRelation(false, typeOf<ArrayList<String>>(), typeOf<ArrayList<String?>>())
+        checkRelation(false, typeOf<MutableList<String>>(), typeOf<MutableList<String?>>())
+        checkRelation(true, typeOf<java.util.AbstractList<String>>(), typeOf<MutableList<String?>>())
+        checkRelation(false, typeOf<ArrayList<String?>>(), typeOf<java.util.AbstractList<String>>())
+        checkRelation(true, typeOf<java.util.AbstractList<MutableList<String>>>(), typeOf<MutableList<MutableList<String>?>>())
+        checkRelation(true, typeOf<ArrayList<out Any?>>(), typeOf<List<Any>>())
+        checkRelation(true, typeOf<ArrayList<*>>(), typeOf<List<Any>>())
+        checkRelation(false, typeOf<ArrayList<*>>(), typeOf<List<Number>>())
+        checkRelation(true, typeOf<ArrayList<in Any>>(), typeOf<MutableList<Any>>())
+        checkRelation(false, typeOf<ArrayList<in Any>>(), typeOf<MutableList<Any?>>())
+        checkRelation(false, typeOf<ArrayList<String?>>(), typeOf<List<Any>>())
+    }
+
+    @Test fun voidAndNothingHaveDistinctSubtypingDespiteSharingAJvmClass() {
+        val bottom = typeOf<List<Nothing>>().arguments.single().type!!
+        val nullable = typeOf<List<Nothing?>>().arguments.single().type!!
+        assertEquals(typeOf<Void>().classifier, bottom.classifier)
+        assertNotEquals(typeOf<Void>(), bottom)
+        checkRelation(true, bottom, typeOf<String>())
+        checkRelation(false, nullable, typeOf<String>())
+        checkRelation(true, nullable, typeOf<String?>())
+        checkRelation(false, typeOf<Void>(), typeOf<String>())
+        checkRelation(false, typeOf<Void?>(), typeOf<String?>())
+        checkRelation(false, typeOf<Void>(), bottom)
+        checkRelation(false, typeOf<List<Void>>(), typeOf<List<String>>())
+        checkRelation(true, typeOf<List<Nothing>>(), typeOf<List<String>>())
+    }
+
+    @Test fun varianceAppliesToBothDeclarationAndUseSite() {
+        checkRelation(true, typeOf<Sequence<Int>>(), typeOf<Sequence<Number>>())
+        checkRelation(true, typeOf<Pair<Int, String>>(), typeOf<Pair<Number, CharSequence>>())
+        checkRelation(true, typeOf<Triple<Int, String, Int>>(), typeOf<Triple<*, CharSequence, Number>>())
+        checkRelation(true, typeOf<Comparable<Any>>(), typeOf<Comparable<Int>>())
+        checkRelation(false, typeOf<Comparable<Int>>(), typeOf<Comparable<Number>>())
+        checkRelation(true, typeOf<(Number, Any?) -> String>(), typeOf<(Int, String) -> CharSequence>())
+        checkRelation(false, typeOf<() -> Any>(), typeOf<() -> String>())
+        checkRelation(true, typeOf<Array<Any>>(), typeOf<Array<in String>>())
+        checkRelation(false, typeOf<Array<String?>>(), typeOf<Array<out Any>>())
+        checkRelation(false, typeOf<IntArray>(), typeOf<Array<*>>())
+        checkRelation(false, typeOf<Array<String>>(), typeOf<IntArray>())
+        checkRelation(false, typeOf<Sequence<*>>(), projection(Sequence::class, KTypeProjection.contravariant(typeOf<String>())))
+        checkRelation(false, typeOf<Comparable<Any>>(), projection(Comparable::class, KTypeProjection.covariant(typeOf<Int>())))
+        assertNull(resolveSubtype(typeOf<Array<Int>>(), projection(Array<Int>::class, int, text)))
+    }
+
+    private fun checkRelation(expected: Boolean, from: KType, to: KType) {
+        assertEquals(expected, resolveSubtype(from, to), "$from <: $to")
+    }
+}

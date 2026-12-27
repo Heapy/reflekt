@@ -16,6 +16,7 @@ private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
     if (from.isMarkedNullable && !to.isMarkedNullable) return false
     val source = from.classifier ?: return null
     val target = to.classifier ?: return null
+    if (source == Nothing::class && from.isBottom()) return true
     if (source == target && source is KTypeParameter) return true
     val key = from to to
     if (!visiting.add(key)) return null
@@ -43,7 +44,7 @@ private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting
 }
 
 private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: KType, visiting: Visiting): Boolean? {
-    if (source == Nothing::class) return true
+    if (target == Nothing::class && to.isBottom()) return false
     // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
     val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
     if (!arrays && !target.javaObjectType.isAssignableFrom(source.javaObjectType)) return false

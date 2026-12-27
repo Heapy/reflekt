@@ -87,8 +87,13 @@ private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjec
     return if (mutableProjection(classifier) ?: return null) Reflection.mutableCollectionType(type) else type
 }
 
+// Both Nothing and java.lang.Void have the same KClass on JVM. Only the former is a bottom type.
+internal fun KType.isBottom(): Boolean =
+    this == Reflection.nothingType(if (isMarkedNullable) typeOf<Void?>() else typeOf<Void>())
+
 internal fun KType.asNullable(): KType? {
     if (isMarkedNullable) return this
+    if (classifier == Nothing::class && isBottom()) return Reflection.nothingType(typeOf<Void?>())
     return reproject(classifier ?: return null, arguments, true)
 }
 
