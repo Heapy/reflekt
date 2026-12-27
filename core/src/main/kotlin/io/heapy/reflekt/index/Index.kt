@@ -65,7 +65,10 @@ private object InstalledClasses : ClassCache<TypeEntry?>() {
 public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val source = (type as? ClassBasedDeclarationContainer)?.jClass ?: return lookup.entry(type)
     // Foreign misses keep the class cache's retry policy. Even local hidden classes can unload.
-    if (source.classLoader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
+    val loader = source.classLoader
+    // Bootstrap declarations belong to the primary registry. Reuse its lookup and the caller's mirror.
+    if (loader == null) return Registry.of(source).lookup.entry(type)
+    if (loader !== ReflektIndex::class.java.classLoader) return InstalledClasses.get(source)
     val slot = source.hashCode() and (local.length() - 1)
     val hit = local[slot]
     if (hit is TypeEntry) return if (hit.type.java === source) hit else InstalledClasses.get(source)

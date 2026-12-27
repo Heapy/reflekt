@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.test.Test
 
 class InstalledClassesTest {
+    @Test fun bootstrapEntriesUseThePrimaryRegistryWithoutASecondWeakTable() = isolated(BootProbe::class.java)
     @Test fun positiveTableIsBoundedAndNeverPinsAnotherLoader() = isolated(Probe::class.java)
     @Test fun repeatedOwnMissBypassesTheClassValueWithoutRetainingTheClass() = isolated(MissProbe::class.java)
 
@@ -21,6 +22,29 @@ class InstalledClassesTest {
             .map { it.protectionDomain.codeSource.location }.toTypedArray()
         URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
             (loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable).run()
+        }
+    }
+
+    class BootProbe : Runnable {
+        override fun run() {
+            val owned = listOf(String::class, Int::class, Array<String>::class, java.lang.Thread.State::class)
+            installReflektIndex(object : ReflektIndex {
+                override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun register(sink: IndexSink) {
+                    for (type in owned) sink.addType(type, "", "", null, 0, null) {}
+                }
+            })
+            repeat(2) {
+                for (type in owned) {
+                    check(type.java.classLoader == null)
+                    check(requireNotNull(indexedEntry(type)) === lookup.entry(type))
+                }
+                check(indexedEntry(java.util.concurrent.atomic.AtomicBoolean::class) == null)
+            }
+            val singleton = Class.forName("io.heapy.reflekt.index.InstalledClasses")
+                .getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
+            val weak = ClassCache::class.java.getDeclaredField("weak").apply { isAccessible = true }
+            check(weak.get(singleton) == null) { "Bootstrap lookups allocated a duplicate weak table" }
         }
     }
 
