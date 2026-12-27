@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GROUP = "io.heapy.reflekt"
 VERSION = re.search(r"^version=(.+)$", (ROOT / "gradle.properties").read_text(), re.M)[1]
 KOTLIN = ("2.4.21", "2.5.0")
+LITE = "1.2.0-RC"
 LIBRARIES = ("core", "runtime", "dsl", "lite", "fallback")
 
 

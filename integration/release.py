@@ -9,7 +9,7 @@ import tempfile
 
 from gradle_distribution import CHECKSUMS, CURRENT, PORTABLE_2421, wrapper
 from release import KOTLIN, ROOT, VERSION, checkout, gradle, require
-from release.artifacts import compare, inspect
+from release.artifacts import compare, compiler_guides, inspect
 from release.examples import consumer, portable_consumer
 from release.migration import migrate, previous
 from release.site import examples, links
@@ -28,6 +28,7 @@ def build(project, kotlin, portable, catalog_wrapper):
     require(examples(project, site) == examples(project, site / VERSION) == examples(project),
             "Generated pages differ from the tested code")
     artifacts = inspect(repo, portable)
+    compiler_guides(artifacts, site)
     print(f"{project.name}: {pages} local references and {len(artifacts)} publication files", flush=True)
     return artifacts
 

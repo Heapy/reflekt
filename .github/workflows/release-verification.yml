@@ -1,5 +1,7 @@
 name: Release verification
 on:
+  push:
+    branches: [experiments/release-27]
   workflow_dispatch:
 
 permissions:

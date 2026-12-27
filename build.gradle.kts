@@ -47,6 +47,23 @@ subprojects {
     }
 }
 
+val docsVersion = version.toString()
+fun CopySpec.guide(api: String, versionLink: String) {
+    val root = rootProject.layout.projectDirectory
+    val links = """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>"""
+    from(root.file("docs/measurements.js")) {
+        rename { "measurements.json" }
+        filter { line -> line.removePrefix("const measurements = ") }
+    }
+    from(root.dir("compiler/build/capabilities"))
+    from(root.dir("docs")) {
+        exclude("operations.html")
+        filesMatching("index.html") {
+            filter { line -> line.replace("<!-- published-api -->", links) }
+        }
+    }
+}
+
 // Inspect the release payload in a local fixture repository without signing or uploading it.
 val includeApi = providers.gradleProperty("stageRelease").isPresent || providers.gradleProperty("verifyPublication").isPresent
 subprojects {
@@ -58,7 +75,9 @@ subprojects {
             dependsOn("dokkaGeneratePublicationHtml")
             from(layout.buildDirectory.dir("dokka/html"))
         } else {
-            from(rootProject.file("docs"))
+            dependsOn(":reflekt-compiler:operationTable")
+            inputs.property("docsVersion", docsVersion)
+            guide("https://heapy.github.io/reflekt/$docsVersion/api/", "./")
         }
     }
     extensions.configure<PublishingExtension> {
@@ -81,25 +100,10 @@ subprojects {
     }
 }
 
-val docsVersion = version.toString()
 tasks.register<Sync>("site") {
     dependsOn(":dokkaGeneratePublicationHtml", ":reflekt-compiler:operationTable")
     into(layout.buildDirectory.dir("site"))
     inputs.property("docsVersion", docsVersion)
-    fun CopySpec.guide(api: String, versionLink: String) {
-        from("docs/measurements.js") {
-            rename { "measurements.json" }
-            filter { line -> line.removePrefix("const measurements = ") }
-        }
-        from("compiler/build/capabilities")
-        from("docs") {
-            exclude("operations.html")
-            filesMatching("index.html") {
-                filter { line -> line.replace("<!-- published-api -->",
-                    """<p><a href="$versionLink">$docsVersion guide</a> · <a href="$api">API reference</a></p>""") }
-            }
-        }
-    }
     guide("$docsVersion/api/", "$docsVersion/")
     into(docsVersion) {
         guide("api/", "./")

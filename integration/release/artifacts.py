@@ -6,7 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile, is_zipfile
 
-from . import GROUP, LIBRARIES, VERSION, require
+from . import GROUP, KOTLIN, LIBRARIES, LITE, ROOT, VERSION, require
 
 JVM = {f"reflekt-{name}" for name in LIBRARIES}
 MARKERS = {name + ".gradle.plugin": name for name in (GROUP, GROUP + ".portable")}
@@ -65,16 +65,18 @@ def pom(module, files):
         group, name, version = (dep.findtext("{*}" + k) for k in ("groupId", "artifactId", "version"))
         require(group and name and version and "+" not in version, f"Unpinned dependency in {module}")
         require(group != GROUP or version == VERSION, f"Wrong {module} -> {name} version")
+        require((group, name) not in dependencies, f"Duplicate POM dependency in {module}: {name}")
         dependencies[(group, name)] = version, dep.findtext("{*}scope", "compile")
     if module in MARKERS:
         require(key("packaging") == "pom" and set(files) == {".pom"} and
                 dependencies == {(GROUP, PLUGIN): (VERSION, "compile")}, f"Invalid Gradle marker {module}")
     if module in JVM:
-        require({name for group, name in dependencies if group == GROUP} == RUNTIME_EDGES[module],
-                f"Wrong POM edges for {module}: {dependencies}")
-        require(("org.jetbrains.kotlin", "kotlin-reflect") not in dependencies, f"{module} leaked Full")
-        lite = ("org.jetbrains.kotlinx", "kotlinx.reflect.lite")
-        require((lite in dependencies) == (module == "reflekt-lite"), f"Wrong Lite dependency for {module}")
+        expected = {(GROUP, name): (VERSION, "compile") for name in RUNTIME_EDGES[module]}
+        expected[("org.jetbrains.kotlin", "kotlin-stdlib")] = (KOTLIN[0], "compile")
+        if module == "reflekt-lite":
+            expected[("org.jetbrains.kotlinx", "kotlinx.reflect.lite")] = (LITE, "compile")
+            expected[("org.jetbrains.kotlin", "kotlin-metadata-jvm")] = (KOTLIN[0], "runtime")
+        require(dependencies == expected, f"Wrong POM edges for {module}: {dependencies} vs {expected}")
     return dependencies
 
 
@@ -90,27 +92,46 @@ def metadata(module, files, selected, dependencies):
         return name
 
     owner = coordinate(model["component"])
-    require(owner == module or module.startswith(owner + "-"), f"Wrong parent of {module}: {owner}")
+    parent = next((name for name in (COMPILER, PORTABLE) if module.startswith(name + "-")), module)
+    require(owner == parent and ("url" in model["component"]) == (module != parent),
+            f"Wrong parent of {module}: {owner}")
     variants = model["variants"]
     require(variants and len(variants) == len({v["name"] for v in variants}), f"Invalid variants of {module}")
+    redirects = {}
     seen = set()
     for variant in variants:
         if "available-at" in variant:
-            coordinate(variant["available-at"])
+            link = variant["available-at"]
+            target = coordinate(link)
+            require(module in (COMPILER, PORTABLE) and target.startswith(module + "-") and "url" in link
+                    and not variant.get("files"), f"Invalid redirect in {module}: {link}")
+            redirects[variant["name"]] = (target, variant["attributes"])
             continue
+        payload = []
         for item in variant.get("files", []):
-            suffix = item["url"].removeprefix(module + "-" + VERSION)
+            prefix = module + "-" + VERSION
+            require(item["url"].startswith(prefix), f"Invalid file URL in {module}: {item['url']}")
+            suffix = item["url"].removeprefix(prefix)
             path = files.get(suffix)
             require(path and item["size"] == path.stat().st_size and item["sha256"] == digest(path),
                     f"Metadata file mismatch {module}: {item['url']}")
             seen.add(suffix)
+            payload.append(suffix)
         if module in JVM or module == PLUGIN:
+            suffix = {"apiElements": ".jar", "runtimeElements": ".jar", "sourcesElements": "-sources.jar",
+                      "javadocElements": "-javadoc.jar"}.get(variant["name"])
+            if suffix:
+                require(payload == [suffix], f"Wrong {module} {variant['name']} payload: {payload}")
             scope = {"apiElements": {"compile"}, "runtimeElements": {"compile", "runtime"}}.get(variant["name"])
             if scope:
                 actual = {(dep["group"], dep["module"]): dep["version"]["requires"] for dep in variant.get("dependencies", [])}
                 expected = {key: ver for key, (ver, kind) in dependencies.items() if kind in scope}
                 require(expected == actual, f"{module} {variant['name']} differs from POM: {actual} vs {expected}")
     if module in (COMPILER, PORTABLE):
+        children = {variant["name"]: (name, variant["attributes"])
+                    for name, child in selected.items() if name.startswith(module + "-")
+                    for variant in json.loads(child[".module"].read_bytes())["variants"]}
+        require(redirects == children, f"Broken variant redirects in {module}: {redirects.keys()} vs {children.keys()}")
         tooling = "-kotlin-tooling-metadata.json"
         project = json.loads(files[tooling].read_bytes())
         require(project["buildSystem"] == "Gradle" and project["projectTargets"], f"Missing Kotlin targets in {module}")
@@ -121,15 +142,33 @@ def metadata(module, files, selected, dependencies):
                 f"Missing JVM variant of {module}")
 
 
+def compiler_inputs():
+    compiler = ROOT / "compiler"
+    roots = [("commonMain", root) for root in (ROOT / "shared", compiler / "shared", compiler / "src/commonMain/kotlin")]
+    for version in KOTLIN:
+        main = "k" + version.replace(".", "") + "Main"
+        roots.append((main, compiler / "src" / main / "kotlin"))
+    for source_set, root in roots:
+        for path in root.rglob("*.kt"):
+            yield source_set + "/" + path.relative_to(root).as_posix(), path
+
+
 def archive(module, files, api):
     with ZipFile(files["-sources.jar"]) as sources:
         names = {Path(key).name for key in sources.namelist() if key.endswith(".kt")}
         entry = SOURCES.get(module, "Registrar.kt" if module.startswith(COMPILER) else "Catalog.kt")
         require(entry in names, f"{module} missing {entry} in sources")
+        if module.startswith(COMPILER + "-"):
+            for name, file in compiler_inputs():
+                require(name in sources.NameToInfo and sources.read(name) == file.read_bytes(),
+                        f"Missing or stale source in {module}: {name}")
     if (api and module in JVM | {PLUGIN, COMPILER}) or "-javadoc.jar" in files:
         require("-javadoc.jar" in files, f"{module} missing Javadoc classifier")
         with ZipFile(files["-javadoc.jar"]) as docs:
             require("index.html" in docs.namelist() and len(docs.read("index.html")) > 100, f"{module} empty documentation")
+            if module in JVM | {PLUGIN}:
+                require(any(key.startswith(module + "/io.heapy.reflekt") and key.endswith("/index.html")
+                            for key in docs.namelist()), f"Missing Dokka package pages for {module}")
     if ".klib" in files:
         with ZipFile(files[".klib"]) as lib:
             require(b"compiler_version=" in lib.read("default/manifest") and any(
@@ -157,16 +196,23 @@ def archive(module, files, api):
                 require(implementations == [f"{GROUP}.{kind}"] and f"io/heapy/reflekt/{kind}.class" in classes,
                         f"Broken plugin descriptor {marker}")
         services = {name for name in names if name.startswith("META-INF/services/")}
-        expected = set()
+        expected = {}
         if module == "reflekt-fallback":
-            expected.add(GROUP + ".platform.PlatformFallback")
+            expected[GROUP + ".platform.PlatformFallback"] = GROUP + ".fallback.FullFallback"
         if module.startswith(COMPILER + "-"):
-            expected = {"org.jetbrains.kotlin.compiler.plugin." + kind for kind in ("CommandLineProcessor", "CompilerPluginRegistrar")}
-        paths = {"META-INF/services/" + service for service in expected}
-        require(services == (paths | {"META-INF/services/"} if paths else set()), f"Unexpected SPI in {module}: {services}")
-        for path in paths:
-            names = jar.read(path).decode().splitlines()
-            require(len(names) == 1 and names[0].replace(".", "/") + ".class" in classes, f"Broken SPI {module} {path}")
+            expected = {"org.jetbrains.kotlin.compiler.plugin.CommandLineProcessor": GROUP + ".DevKitProcessor",
+                        "org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar": GROUP + ".DevKitRegistrar"}
+            targets = jar.read(f"META-INF/kotlin/plugin/{GROUP}/versions.txt").decode().splitlines()
+            require(targets == list(KOTLIN), f"Unexpected DevKit targets: {targets}")
+            for kotlin in KOTLIN:
+                root = f"META-INF/kotlin/plugin/{GROUP}/versions/{kotlin}/io/heapy/reflekt/plugin/"
+                for kind in ("Options", "Registrar"):
+                    require(root + kind + ".class" in classes, f"Missing {kind} for Kotlin {kotlin} in {module}")
+        paths = {"META-INF/services/" + service: impl for service, impl in expected.items()}
+        require(services == (set(paths) | {"META-INF/services/"} if paths else set()), f"Unexpected SPI in {module}: {services}")
+        for path, impl in paths.items():
+            require(jar.read(path).decode().splitlines() == [impl] and impl.replace(".", "/") + ".class" in classes,
+                    f"Broken SPI {module} {path}")
 
 
 def inspect(repo, portable=True, api=True):
@@ -177,6 +223,21 @@ def inspect(repo, portable=True, api=True):
             metadata(module, files, selected, deps)
             archive(module, files, api)
     return {module + suffix: path for module, files in selected.items() for suffix, path in files.items()}
+
+
+def compiler_guides(artifacts, site):
+    """Both the root and the DevKit binary ship the compiler guide as Javadoc."""
+    pages = ("operations.html", "measurements.json", "migration.html", "performance.html",
+             *(f"operations-{kotlin}.tsv" for kotlin in KOTLIN))
+    for key in artifacts:
+        if key.startswith(COMPILER) and key.endswith(".pom"):
+            classifier = key.removesuffix(".pom") + "-javadoc.jar"
+            require(classifier in artifacts, f"Missing {classifier}")
+            with ZipFile(artifacts[classifier]) as docs:
+                require(b"<!-- published-api -->" not in docs.read("index.html"), f"Unrendered index in {classifier}")
+                for page in pages:
+                    require(page in docs.NameToInfo and docs.read(page) == (site / page).read_bytes(),
+                            f"Missing or stale {page} in {classifier}")
 
 
 def difference(left, right):

@@ -39,6 +39,16 @@ tasks.named<org.gradle.jvm.tasks.Jar>("sourcesJar") {
     from(kotlin.sourceSets.named("commonMain").map { it.kotlin }) { into("commonMain") }
 }
 
+// The versioned JAR embeds every DevKit target. KMP includes only the publishing target by default.
+val devKitTargets = kotlin.targets.withType<DevKitTarget>()
+tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
+    if (name.endsWith("SourcesJar")) {
+        for (target in devKitTargets) {
+            if (name != "${target.name}SourcesJar") from(target.main.kotlin) { into(target.main.name) }
+        }
+    }
+}
+
 val operationTable = tasks.register<JavaExec>("operationTable") {
     val template = rootProject.layout.projectDirectory.file("docs/operations.html")
     val page = layout.buildDirectory.file("capabilities/operations.html")
@@ -74,13 +84,14 @@ for (target in supportedKotlin) {
     val verify = tasks.register<JavaExec>("checkOperationRegistry$suffix") {
         group = "verification"
         classpath = tasks.named<Test>("k250Test").get().classpath
-        dependsOn("k250TestClasses", libraries)
-        inputs.files(libraries)
+        val surface = libraries.incoming.files
+        dependsOn("k250TestClasses", surface)
+        inputs.files(surface)
         val inventory = layout.buildDirectory.file("capabilities/operations-$target.tsv")
         outputs.file(inventory)
         args(target, inventory.get().asFile)
         mainClass.set("io.heapy.reflekt.plugin.linkage.RegistryLinkageKt")
-        argumentProviders.add(CommandLineArgumentProvider { libraries.files.map { it.absolutePath } })
+        argumentProviders.add(CommandLineArgumentProvider { surface.files.map { it.absolutePath } })
     }
     verifyOperations.configure { dependsOn(verify) }
 }

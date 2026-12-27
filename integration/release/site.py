@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 from urllib.parse import unquote, urlsplit
 
@@ -131,9 +132,15 @@ def examples(source=ROOT, pages=None):
     repo = '        maven { url = uri("/path/to/reflekt/build/repo") }\n'
     require(local.count(repo) == 2 and local.replace(repo, "").split() == snippets["public_settings"].split(),
             "Snapshot and release repositories diverge")
-    public = snippets["public_build"].replace(f'") version "{VERSION.removesuffix("-SNAPSHOT")}"',
-                                               f'") version "{VERSION}"')
-    require(public == snippets["local_build"] and GROUP in public, "Snapshot and release plugin examples diverge")
+    public = f'id("{GROUP}") version "{VERSION.removesuffix("-SNAPSHOT")}"'
+    snapshot = f'id("{GROUP}") version "{VERSION}"'
+    require(snippets["public_build"].count(public) == 1 and
+            snippets["public_build"].replace(public, snapshot) == snippets["local_build"],
+            "Snapshot and release plugin examples diverge")
+    rebuild, graph = [shlex.split(line) for line in snippets["upgrade"].splitlines()]
+    require(rebuild[0] == graph[0] == "./gradlew" and {"clean", "build", "--refresh-dependencies"} <= set(rebuild)
+            and rebuild.index("clean") < rebuild.index("build") and ":app:dependencies" in graph
+            and ["--configuration", "runtimeClasspath"] == graph[-2:], "Incomplete rebuild instructions")
     for command in ("checkout", "commands", "publish_catalog", "verify", "measure", "upgrade"):
         subprocess.run(["bash", "-n"], input=snippets[command], text=True, check=True)
     return snippets

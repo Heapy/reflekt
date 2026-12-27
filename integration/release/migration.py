@@ -1,14 +1,22 @@
 """Recompile a producer and an application with two real plugin/runtime publications."""
+from io import BytesIO
+import json
 from pathlib import Path
 import re
 import shlex
+import subprocess
+from zipfile import ZipFile
 
-from . import GROUP, VERSION, checkout, gradle, require
+from . import GROUP, ROOT, VERSION, gradle, require
 from .site import examples
 
+# Pinned format-26 snapshot before the Nothing marker. Advance this pin on the next format change.
+PREVIOUS = "c23ec0175def0312909e2f729836768e0e08cdc3"
 FORMAT = "shared/io/heapy/reflekt/contract/IndexFormat.kt"
 LIBRARY = '''package domain
 class User(val name: String = "Ada") {
+    fun <T> missing(value: T): Pair<T, Nothing?> = value to null
+    fun <T> foreign(value: T): Pair<T, Void?> = value to null
     var count: Int = 0
     fun fail(): Nothing {
         count++
@@ -19,6 +27,8 @@ class User(val name: String = "Ada") {
 APP = '''package sample
 
 import domain.User
+import kotlin.reflect.typeOf
+import kotlin.reflect.full.isSubtypeOf
 import io.heapy.reflekt.Reflekt
 
 fun main() {
@@ -29,21 +39,43 @@ fun main() {
     val failure = runCatching { type.members.single { it.name == "fail" }.call(user) }.exceptionOrNull()
     check(generateSequence(failure) { it.cause }.last().message == "side effect")
     check(user.count == 1)
-    println("migration OK")
+    fun bottom(name: String) = type.members.single { it.name == name }
+        .returnType.arguments.last().type!!.isSubtypeOf(typeOf<String?>())
+    println("migration OK ${bottom("missing")} ${bottom("foreign")}")
 }
 '''
 
 
 def previous(work):
-    # A controlled change of the index contract. Keep source semantics, dependencies and versions fixed.
-    project = checkout(work / "previous")
-    file = project / FORMAT
-    source = file.read_text()
-    current = int(re.search(r"const val VERSION = (\d+)", source)[1])
-    require(f"Format {current} " in (project / "docs/migration.html").read_text(), "Undocumented generated format")
-    file.write_text(source.replace(f"const val VERSION = {current}", f"const val VERSION = {current - 1}"))
+    # git archive uses the working directory as a path filter. Always export the whole pinned tree.
+    root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=ROOT, text=True).strip()
+    archive = subprocess.check_output(["git", "archive", "--format=zip", PREVIOUS], cwd=root)
+    project = work / "previous"
+    with ZipFile(BytesIO(archive)) as files:
+        files.extractall(project)
+
+    def index_format(source):
+        return int(re.search(r"const val VERSION = (\d+)", (source / FORMAT).read_text())[1])
+
+    old, current = index_format(project), index_format(ROOT)
+    require(old + 1 == current, f"Update PREVIOUS for the transition to {current}, pinned snapshot is {old}")
+    require(f"Format {current} " in (ROOT / "docs/migration.html").read_text(), "Undocumented generated format")
+    report = {"revision": PREVIOUS, "previous": old, "current": current}
+    (work / "migration.json").write_text(json.dumps(report, indent=2) + "\n")
     gradle(project, work / "previous.log", "publishAllPublicationsToFixtureRepository")
     return current, project / "build/repo"
+
+
+def executions(output, marker, failed=False):
+    for task in ("run", "linked"):
+        header = f"> Task :{task}" + (" FAILED" if failed else "")
+        result = re.search(rf"^{header}\n(.*?)(?=^> Task |^FAILURE:|\Z)", output, re.M | re.S)
+        lines = result[1].splitlines() if result else []
+        if failed:
+            require(any("Reflekt index format mismatch" in line and marker in line for line in lines),
+                    f"{task} did not reject the producer with {marker!r}")
+        else:
+            require(lines.count(marker) == 1, f"{task} did not report {marker!r} exactly once")
 
 
 def migrate(work: Path, kotlin, current, old_repo, new_repo):
@@ -109,27 +141,26 @@ tasks.register('linked', JavaExec) {
     (app / "gradle.properties").write_text("kotlin.build.report.output=file\nkotlin.build.report.verbose=true\n")
     old = (f"-Prepository={old_repo}", f"-Pproducer={area / 'before'}")
     new = (f"-Prepository={new_repo}", f"-Pproducer={area / 'after'}")
-    normal = ["run", "linked", "--continue"]
+    normal = ["run", "linked", "--continue", "--no-parallel"]
     mismatch = f"Expected {current}, found {current - 1}."
 
-    def check(tag, args):
-        result = gradle(app, area / (tag + ".log"), *args, *normal)
-        require(result.splitlines().count("migration OK") == 2, f"{tag} needs ordinary and linked execution")
-
+    # Format 26 conflated Void with Nothing. Only the Kotlin type is a subtype of String? after upgrading.
+    expected = "migration OK true false"
+    prior = "migration OK true true" if current - 1 == 26 else expected
     gradle(lib, area / "old-library.log", *old, "publishSamplePublicationToTestRepository")
-    check("old-consumer", old)
+    executions(gradle(app, area / "old-consumer.log", *old, *normal), prior)
     result = gradle(app, area / "mixed-runtime.log", *new[:1], old[1], f"-PoldCore={old_repo}",
                     "clean", "compileKotlin", failure=mismatch)
     require("> Task :compileKotlin FAILED" in result and "Reflekt index format mismatch" in result and
             "Internal compiler error" not in result, "The compiler must diagnose the old runtime")
     result = gradle(app, area / "mixed-producer.log", new[0], old[1], "clean", *normal, failure=mismatch)
-    require(all(f"> Task :{task} FAILED" in result for task in ("run", "linked")) and
-            result.count(mismatch) >= 2 and "migration OK" not in result, "A stale producer escaped a runtime path")
+    executions(result, mismatch, failed=True)
+    require("migration OK" not in result, "A stale producer escaped a runtime path")
 
     gradle(lib, area / "new-library.log", *new, "clean", "publishSamplePublicationToTestRepository")
     rebuild, dependencies = [shlex.split(line)[1:] for line in examples()["upgrade"].splitlines()]
     result = gradle(app, area / "upgrade.log", *new, *rebuild, *normal)
-    require(result.splitlines().count("migration OK") == 2, "Rebuilding did not restore both application paths")
+    executions(result, expected)
     graph = gradle(app, area / "dependencies.log", *new, *(arg.replace(":app:", ":") for arg in dependencies))
     require("probe:domain:1" in graph and f"{GROUP}:reflekt-core:{VERSION}" in graph and
             "FAILED" not in graph, "Unresolved rebuilt runtime")
@@ -140,5 +171,6 @@ tasks.register('linked', JavaExec) {
     result = gradle(app, area / "resume.log", *new, *normal)
     [report] = set(reports.glob("*.txt")) - before
     trace = report.read_text()
-    require(result.splitlines().count("migration restored") == 2 and "Incremental compilation completed" in trace and
+    executions(result, expected.replace("migration OK", "migration restored"))
+    require("Incremental compilation completed" in trace and
             "Non-incremental compilation" not in trace and "Main.kt" in trace, "No incremental recovery after rebuilding")

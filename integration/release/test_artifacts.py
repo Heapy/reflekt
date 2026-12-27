@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from . import GROUP, LIBRARIES, VERSION
-from .artifacts import PLUGIN, archive, compare
+from . import GROUP, KOTLIN, LIBRARIES, VERSION
+from .artifacts import COMPILER, PLUGIN, archive, compare, compiler_guides
 from .site import links
 
 
@@ -40,6 +40,38 @@ class ReleaseTest(unittest.TestCase):
     def test_api_publication_needs_the_documentation_classifier(self):
         with self.assertRaisesRegex(AssertionError, "missing Javadoc"):
             archive(PLUGIN, self.plugin("undocumented"), True)
+
+    def test_wrong_dokka_module_is_rejected(self):
+        files = self.plugin("undocumented")
+        docs = files["-javadoc.jar"] = self.root / "docs.jar"
+        with ZipFile(docs, "w") as jar:
+            jar.writestr("index.html", "<title>reflekt-core</title>" + " " * 120)
+            jar.writestr("reflekt-core/io.heapy.reflekt.index/index.html", "Index")
+        with self.assertRaisesRegex(AssertionError, "Dokka"):
+            archive(PLUGIN, files, True)
+
+    def test_each_devkit_guide_must_include_generated_assets(self):
+        module = COMPILER + "-k250"
+        files = {module + ".pom": self.root / "compiler.pom"}
+        with self.assertRaisesRegex(AssertionError, "Missing .*javadoc"):
+            compiler_guides(files, self.root)
+        docs = files[module + "-javadoc.jar"] = self.root / "guide.jar"
+        pages = ["operations.html", "measurements.json", "migration.html", "performance.html"]
+        pages.extend(f"operations-{version}.tsv" for version in KOTLIN)
+        for page in pages:
+            (self.root / page).write_text(page)
+        with ZipFile(docs, "w") as jar:
+            jar.writestr("index.html", "compiler guide")
+            for page in pages:
+                jar.write(self.root / page, page)
+        compiler_guides(files, self.root)
+        for page in pages:
+            with self.subTest(page=page), self.assertRaisesRegex(AssertionError, "Missing or stale"):
+                (self.root / page).write_text("new")
+                try:
+                    compiler_guides(files, self.root)
+                finally:
+                    (self.root / page).write_text(page)
 
     def test_stale_service_directory(self):
         with self.assertRaisesRegex(AssertionError, "Unexpected SPI"):

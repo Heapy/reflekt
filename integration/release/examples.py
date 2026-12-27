@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from textwrap import indent
 
-from . import GROUP, KOTLIN, VERSION, gradle, require
+from . import GROUP, KOTLIN, LITE, VERSION, gradle, require
 from .site import examples
 
 
@@ -113,7 +113,7 @@ tasks.register<JavaExec>("runDoc") {{
                 adapters.add(f"reflekt-{module}-{VERSION}.jar")
         require({name for name in jars if name.startswith("reflekt-")} == adapters, f"Wrong modules for {name}: {jars}")
         for prefix, version, enabled in (("kotlin-reflect", kotlin, "full" in flags),
-                                         ("kotlinx.reflect.lite", "1.2.0-RC", "lite" in flags),
+                                         ("kotlinx.reflect.lite", LITE, "lite" in flags),
                                          ("kotlin-stdlib", kotlin, True)):
             actual = [jar for jar in jars if jar.startswith(prefix + "-")]
             require(actual == ([f"{prefix}-{version}.jar"] if enabled else []), f"Unexpected {prefix} for {name}: {actual}")
