@@ -1,6 +1,8 @@
 name: Compiler mutation census
 
 on:
+  push:
+    branches: [experiments/compiler-census-29]
   workflow_dispatch:
     inputs:
       population:
@@ -14,7 +16,7 @@ permissions:
 
 env:
   BUNDLE: build/compiler-control
-  POPULATION: ${{ inputs.population || 'pilot' }}
+  POPULATION: ${{ inputs.population || 'full' }}
 
 jobs:
   plan:
