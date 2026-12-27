@@ -43,6 +43,7 @@ public fun installReflektIndex(vararg providers: ReflektIndex) {
 
 public val lookup: Lookup get() = Registry.context().lookup
 public val catalog: Catalog get() = lookup.all
+public fun indexedCatalog(anchor: Class<*>): Catalog = Registry.of(anchor).lookup.all
 
 private object InstalledClasses : ClassCache<TypeEntry?>() {
     override fun compute(type: Class<*>): TypeEntry? = Registry.of(type).lookup.entry(type.kotlin)

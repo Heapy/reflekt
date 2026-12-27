@@ -120,9 +120,9 @@ class DirectoryTest {
         val catalog = Lookup(listOf(provider)).all
         captured.addType(BB::class, "tag", "", null, 0, null) {}
         assertEquals(setOf<kotlin.reflect.KClass<*>>(Aa::class), catalog.types.keys.toSet())
-        assertEquals(listOf<kotlin.reflect.KClass<*>>(Aa::class), catalog.annotated["tag"]?.toList())
+        assertEquals(listOf("tag"), catalog.types.getValue(Aa::class).annotations)
         assertFails { (catalog.types as MutableMap<*, *>).clear() }
-        assertFails { (catalog.annotated["tag"] as MutableList<*>).clear() }
+        assertFails { (catalog.types.getValue(Aa::class).annotations as MutableList<*>).clear() }
     }
 
     @Test fun loadingAnAdjacentNameDoesNotShadowALaterProvider() {
@@ -141,6 +141,6 @@ class DirectoryTest {
         val winner = assertNotNull(index.entry(BB::class))
         assertTrue(winner.has(CLASS_FINAL))
         assertSame(winner, index.all.types[BB::class])
-        assertEquals(models, index.all.packages.getValue(Aa::class.java.packageName))
+        assertEquals(models, index.all.types.keys.toList())
     }
 }

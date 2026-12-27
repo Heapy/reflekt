@@ -2,7 +2,6 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.types.allSupertypes
-import io.heapy.reflekt.index.Catalog
 import io.heapy.reflekt.index.unavailableDeclaration
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.metadata.MetadataBuilder
@@ -64,16 +63,6 @@ class MetadataTest {
                 assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
             }
         }
-    }
-
-    @Test fun publishedSubtypesPreserveOrderAndRejectWrites() {
-        val catalog = Catalog {
-            addType(Model::class, "", "kotlin.Any", null, 0, null) {}
-            addType(Plain::class, "", "kotlin.Any", null, 0, null) {}
-        }
-        val subtypes = catalog.subtypes[Any::class]
-        assertFailsWith<UnsupportedOperationException> { (subtypes as MutableList).clear() }
-        assertEquals(listOf(Model::class, Plain::class), catalog.subtypes[Any::class].map { it.type })
     }
 
     private class Plain {

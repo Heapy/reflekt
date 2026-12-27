@@ -112,6 +112,7 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
                     val expected = if (loader === left) one else two
                     check(Reflekt.findClass(NAME) == expected)
                     check(Reflekt.inPackage("minimal").single { it.qualifiedName == NAME } == expected)
+                    check(Reflekt.subtypesOf(Any::class).single { it.qualifiedName == NAME } == expected)
                     verify(expected)
                 }
             } finally {

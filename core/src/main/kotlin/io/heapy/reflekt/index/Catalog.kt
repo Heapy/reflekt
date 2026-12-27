@@ -31,20 +31,6 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     }
 
     private fun <K, T> Map<K, List<T>>.immutableGroups(): Map<K, List<T>> = snapshot { it.immutableCopy() }
-
-    public val packages: Map<String, List<KClass<*>>> by lazy {
-        types.keys.groupBy { it.java.packageName }.immutableGroups()
-    }
-
-    public val annotated: Map<String, List<KClass<*>>> by lazy {
-        val groups = mutableMapOf<String, MutableList<KClass<*>>>()
-        for (entry in types.values) {
-            for (name in entry.annotations.distinct()) groups.getOrPut(name, ::mutableListOf).add(entry.type)
-        }
-        groups.immutableGroups()
-    }
-
-    public val subtypes: Hierarchy by lazy { Hierarchy(types.values) }
 }
 
 internal class Entries {

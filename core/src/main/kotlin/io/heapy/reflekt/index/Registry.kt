@@ -15,15 +15,11 @@ internal object Registry {
             if (fixed != null) Lookup(fixed) else {
                 loader.getResource(IndexFormat.LEGACY_SERVICE)?.let { throw IndexFormat.legacy(it.toString()) }
                 val providers = ServiceLoader.load(ReflektIndex::class.java, loader).toList()
-                val result = Lookup(providers)
-                // Discovery has no queried type to own the registry. Never attach it to a parent provider.
-                if (this !== primary) {
-                    for (provider in providers) {
-                        if (provider.javaClass.classLoader !== loader) continue
-                        Owners.get(provider.javaClass)
-                        break
-                    }
-                }
+                // Discovery has no queried type to own the registry or the optional DSL tables.
+                val anchor = if (this === primary) ReflektIndex::class.java
+                    else providers.firstOrNull { it.javaClass.classLoader === loader }?.javaClass
+                val result = Lookup(providers, anchor)
+                if (anchor != null && this !== primary) Owners.get(anchor)
                 result
             }
         }

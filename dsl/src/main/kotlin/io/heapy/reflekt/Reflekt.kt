@@ -18,15 +18,15 @@ public object Reflekt {
     /** Kotlin qualified name, including nested classes separated by dots. Never loads arbitrary classes. */
     public fun findClass(qualifiedName: String): KClass<*>? = lookup.find(qualifiedName)
 
-    public fun inPackage(packageName: String): List<KClass<*>> = catalog.packages[packageName].orEmpty().toList()
+    public fun inPackage(packageName: String): List<KClass<*>> = discovery.packages[packageName].orEmpty().toList()
 
     public fun annotatedWith(annotation: KClass<out Annotation>): List<KClass<*>> =
-        catalog.annotated[annotation.qualifiedName].orEmpty().toList()
+        discovery.annotated[annotation.qualifiedName].orEmpty().toList()
 
     /** All indexed strict descendants, including interfaces, abstract types and singletons. */
     @Suppress("UNCHECKED_CAST")
     public fun <T : Any> subtypesOf(base: KClass<T>): List<KClass<out T>> =
-        catalog.subtypes[base].mapNotNull { entry ->
+        discovery.subtypes[base].mapNotNull { entry ->
             if (entry.type == base || !indexedIsSubclassOf(entry.type, base)) null else entry.type as KClass<out T>
         }
 
@@ -203,7 +203,7 @@ private fun <T : Any> matching(
     kind: Int,
 ): List<KClass<T>> {
     val candidates = types.flatMap { base ->
-        catalog.subtypes[base].filter { indexedIsSubclassOf(it.type, base) }
+        discovery.subtypes[base].filter { indexedIsSubclassOf(it.type, base) }
     }
     return candidates.asSequence().filter { entry ->
         entry.has(kind) && entry.annotations.matches(annotations) &&

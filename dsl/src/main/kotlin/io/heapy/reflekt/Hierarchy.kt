@@ -1,10 +1,12 @@
-package io.heapy.reflekt.index
+package io.heapy.reflekt
+
+import io.heapy.reflekt.index.TypeEntry
 
 import java.util.Collections
 import kotlin.reflect.KClass
 
 /** Complete ancestry against the loaded providers. A dependency may have changed since the child was compiled. */
-public class Hierarchy internal constructor(entries: Collection<TypeEntry>) {
+internal class Hierarchy(entries: Collection<TypeEntry>) {
     private val byAncestor: Map<String, List<TypeEntry>>
 
     init {
@@ -29,5 +31,5 @@ public class Hierarchy internal constructor(entries: Collection<TypeEntry>) {
         byAncestor = result
     }
 
-    public operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()
+    operator fun get(base: KClass<*>): List<TypeEntry> = byAncestor[base.qualifiedName].orEmpty()
 }

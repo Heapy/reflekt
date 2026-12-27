@@ -4,7 +4,11 @@ import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
-public class Lookup internal constructor(sources: List<ReflektIndex>) {
+public class Lookup internal constructor(
+    sources: List<ReflektIndex>,
+    /** A class owned by this scope. Child caches must never attach their values to a parent provider. */
+    public val discoveryAnchor: Class<*>? = ReflektIndex::class.java,
+) {
     private val providers = sources.toList()
     // Direct construction and class queries never look up a callable by reference.
     internal val calls by lazy { CallableCache() }
