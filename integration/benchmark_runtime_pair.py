@@ -16,6 +16,8 @@ from benchmark_workload import dependencies, require_same, workload
 from export_benchmarks import OPERATIONS as BUDGETS
 from benchmark_matrix import ENGINES, RECEIVERS, arities
 
+# Paired starts are independent of JMH warm-up. Use equal numbers of both launch orders.
+STARTUP_PROTOCOL = 2
 SIDES = ("before", "after")
 CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers"}
@@ -29,13 +31,17 @@ def engines(suite):
     return ENGINES if suite in MATRICES else API
 
 
-def schedule(suite, profile):
+def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
     forks, _, _, _, starts = PROFILES[profile]
     choices = engines(suite)
+    if type(startup_protocol) is not int or startup_protocol not in (1, STARTUP_PROTOCOL):
+        raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
     if suite in MATRICES:
         starts = 0
+    elif startup_protocol == 2 and profile == "standard":
+        starts = 120
 
     def rounds(names, count):
         cases = list(enumerate(names))
@@ -123,7 +129,9 @@ def collect(paths, folders, reports, suite, profile, audit):
     plan = schedule(suite, profile)
     settings = (1, *PROFILES[profile][1:])
     for report in reports.values():
-        report.update(runtimePair=audit, schedule=plan, cold={engine: [] for engine in engines(suite)}, warm={})
+        report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
+                      settings=(*PROFILES[profile][:-1], len(plan["cold"])),
+                      cold={engine: [] for engine in engines(suite)}, warm={})
     for phase, rounds in plan.items():
         for i, current in enumerate(rounds):
             for engine, name, first in current:

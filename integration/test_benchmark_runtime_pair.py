@@ -40,7 +40,11 @@ class RuntimePairTest(unittest.TestCase):
         for suite in ("api", "dispatch"):
             for phase, rounds in schedule(suite, "standard").items():
                 operations = {"firstUse"} if phase == "cold" else OPERATIONS[suite]
-                self.assertEqual(21 if phase == "cold" else 3, len(rounds))
+                self.assertEqual(120 if phase == "cold" else 3, len(rounds))
+                if phase == "cold":
+                    for engine in API:
+                        self.assertEqual(60, sum(e == engine and first == "before"
+                                                 for batch in rounds for e, _, first in batch))
                 for i, current in enumerate(rounds):
                     self.assertCountEqual([(e, n) for e, n, _ in current], [(e, n) for e in API for n in operations])
                     for j in range(0, len(current), len(API)):
@@ -49,6 +53,13 @@ class RuntimePairTest(unittest.TestCase):
                         previous = {(e, n): side for e, n, side in rounds[i - 1]}
                         for engine, name, first in current:
                             self.assertEqual({"before", "after"}, {first, previous[engine, name]})
+
+    def test_startup_protocol_keeps_archived_rounds_replayable(self):
+        for suite in ("api", "dispatch"):
+            self.assertEqual(21, len(schedule(suite, "standard", 1)["cold"]))
+            self.assertEqual(7, len(schedule(suite, "quick")["cold"]))
+            with self.assertRaisesRegex(ValueError, "protocol"):
+                schedule(suite, "standard", -1)
 
     def test_cache_pairs_cover_all_receiver_counts_and_threads_in_each_fork(self):
         plan = schedule("cache", "standard")
@@ -206,6 +217,22 @@ class RuntimePairTest(unittest.TestCase):
                          [control["metric"] for control in row["controls"]])
         after = self.projects["after"] / "api/measurements.json"
         data = json.loads(after.read_text())
+        with self.assertRaisesRegex(ValueError, "protocol"):
+            report(runs[0], dict(runs[1], startupProtocol=1), "smoke")
+        after.write_text(json.dumps(dict(data, startupProtocol=99)))
+        with self.assertRaisesRegex(ValueError, "protocol"):
+            read_run(self.projects["after"], "same", "smoke")
+        changed = list(data["settings"])
+        changed[-1] += 1
+        after.write_text(json.dumps(dict(data, settings=changed)))
+        with self.assertRaisesRegex(ValueError, "profiles"):
+            read_run(self.projects["after"], "same", "smoke")
+        samples = data["cold"]["full"]
+        data["cold"]["full"] = []
+        after.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            read_run(self.projects["after"], "same", "smoke")
+        data["cold"]["full"] = samples
         data["schedule"]["warm"][0].pop()
         after.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "schedule"):

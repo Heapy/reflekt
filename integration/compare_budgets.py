@@ -32,7 +32,6 @@ def read_run(folder, revision, profile, builds_only=False):
     result = {"workloads": {}}
     environments = set()
     jvms = set()
-    settings = PROFILES[profile]
     for suite in (("scale",) if builds_only else ("api", "dispatch", "scale")):
         data = measured(folder / suite / "measurements.json")
         if data["revision"] != revision or data.get("dirty", False):
@@ -56,11 +55,16 @@ def read_run(folder, revision, profile, builds_only=False):
             result[suite] = scale
             result["daemon"] = data.get("daemon")
             continue
+        pair = data.get("runtimePair")
+        protocol = data.get("startupProtocol", 1)
+        if result.setdefault("startupProtocol", protocol) != protocol or (not pair and protocol != 1):
+            raise ValueError("Mixed startup protocols")
+        expected = schedule(suite, profile, protocol)
+        settings = (*PROFILES[profile][:-1], len(expected["cold"]))
         if data["profile"] != profile or tuple(data["settings"]) != settings or data["suite"] != suite:
             raise ValueError(f"Different measurement profiles for {suite}")
-        pair = data.get("runtimePair")
         if (result.setdefault("runtimePair", pair) != pair or (work["origin"] == "fixture" and not pair)
-                or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != schedule(suite, profile))):
+                or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
         work["jars"] = {engine: dependencies(work, data["artifacts"][engine]["jars"]) for engine in API}
         result[suite] = {}
@@ -81,7 +85,7 @@ def read_run(folder, revision, profile, builds_only=False):
                 cases[name] = (fork_means(entry["primaryMetric"], settings),
                                fork_means(entry["secondaryMetrics"]["gc.alloc.rate.norm"], settings))
             cold = [sample["firstUseMs"] for sample in data["cold"][engine]]
-            if (set(cases) != OPERATIONS[suite] or len(cold) != settings[-1]
+            if (set(cases) != OPERATIONS[suite] or len(cold) != len(expected["cold"])
                     or any(not isfinite(value) or value <= 0 for value in cold)):
                 raise ValueError(f"Incomplete {suite} results for {engine}")
             result[suite][engine] = (cases, cold)
@@ -247,6 +251,8 @@ def report(before, after, profile, builds_only=False):
     add("One-file Kotlin edit", "ms", median(a), median(b), "monitor")
     if builds_only:
         return rows
+    if before.get("startupProtocol", 1) != after.get("startupProtocol", 1):
+        raise ValueError("Cannot compare different startup protocols")
     interleaved = bool(before.get("runtimePair"))
     if before.get("runtimePair") != after.get("runtimePair"):
         raise ValueError("Different JMH and cold-start schedules")
