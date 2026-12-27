@@ -25,9 +25,12 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         if (value is GeneratedFunction) link(value)
         return value
     }
-    if (this !is CallableReference || this is AccessControlled) return checkedAccessor(this, setter)
+    if (this !is CallableReference || isAccessView()) return checkedAccessor(this, setter)
     val source = when {
-        this is DeclaredReference -> declaringClass
+        // The shared adapters live in the runtime loader. Their declarations may belong to a child.
+        this is ReadOnlyProperty -> declaringClass
+        this is ProtectedEnumMethod -> declaringClass
+        this is SharedFunction -> declaringClass
         // A plugin can reference its host, and the shared stdlib can carry a plugin's declaration.
         this is PropertyReference || javaClass === FunctionReferenceImpl::class.java ||
             javaClass.classLoader !== ReflektIndex::class.java.classLoader ->
