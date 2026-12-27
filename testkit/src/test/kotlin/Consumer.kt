@@ -22,8 +22,32 @@ internal class Consumer(private val fixture: String) {
         for (file in listOf("gradle.properties", "settings.gradle")) source.resolve(file).copyTo(resolve(file))
     }
 
+    private val ready = mutableSetOf<String>()
+
+    // Keep retries outside the consumer. This project has no Reflekt repositories, plugins or tasks.
+    private fun prepare(version: String) {
+        if (version in ready) return
+        val project = root.resolve("toolchain-$version")
+        source.resolve("toolchain").copyRecursively(project)
+        source.resolve("gradle.properties").copyTo(project.resolve("gradle.properties"))
+        resolveKotlinPlugins(version, { attempt ->
+            println("Kotlin $version plugin download failed on attempt $attempt")
+            Thread.sleep(attempt * 2000L)
+        }) { attempt ->
+            val refresh = if (attempt > 1) arrayOf("--refresh-dependencies") else emptyArray()
+            build("toolchain-$version-$attempt", project, "-Pcompiler=$version", "--info", *refresh, "help")
+        }
+        ready += version
+    }
+
     fun run(label: String, vararg args: String, dir: File = project, version: String = compiler): BuildResult {
         check(repo.isDirectory) { "Run ./gradlew publishAllPublicationsToFixtureRepository first" }
+        if ("--offline" !in args) prepare(version)
+        return build(label, dir, "-Pcompiler=$version", "-PreflektVersion=" + System.getProperty("reflektVersion"),
+            "-PfixtureRepository=$repo", *args)
+    }
+
+    private fun build(label: String, dir: File, vararg args: String): BuildResult {
         val log = root.resolve("$label.log")
         println("TestKit log: $log")
         val env = System.getenv().toMutableMap().apply {
@@ -36,12 +60,7 @@ internal class Consumer(private val fixture: String) {
             .withTestKitDir(home)
             .withEnvironment(env)
             .withProjectDir(dir)
-            .withArguments(
-                "-Pcompiler=$version",
-                "-PreflektVersion=" + System.getProperty("reflektVersion"),
-                "-PfixtureRepository=$repo",
-                "--console=plain", "--stacktrace", *args,
-            )
+            .withArguments("--console=plain", "--stacktrace", *args)
         return log.bufferedWriter().use { runner.forwardStdOutput(it).forwardStdError(it).build() }
     }
 }

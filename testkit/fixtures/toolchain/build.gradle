@@ -1,0 +1,4 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version "${compiler}" apply false
+    id 'org.jetbrains.kotlin.multiplatform' version "${compiler}" apply false
+}
