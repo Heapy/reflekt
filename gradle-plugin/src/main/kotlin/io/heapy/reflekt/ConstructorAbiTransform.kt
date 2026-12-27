@@ -1,6 +1,10 @@
 package io.heapy.reflekt
 
 import java.util.zip.ZipFile
+import kotlin.metadata.Visibility
+import kotlin.metadata.declaresDefaultValue
+import kotlin.metadata.jvm.KotlinClassMetadata
+import kotlin.metadata.visibility
 import org.gradle.api.Project
 import org.gradle.api.artifacts.transform.*
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
@@ -44,7 +48,7 @@ internal abstract class ConstructorAbi : TransformAction<TransformParameters.Non
             if (reader.access and Opcodes.ACC_PUBLIC == 0 || reader.access and Opcodes.ACC_INTERFACE != 0) return
             val signatures = ConstructorSignatures()
             reader.accept(signatures, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-            val fingerprint = signatures.fingerprint() ?: return
+            val fingerprint = signatures.fingerprint(reader) ?: return
             val marker = CONSTRUCTOR_ABI_PACKAGE.replace('.', '/') + "/" + constructorAbiClass(reader.className)
             val writer = ClassWriter(0)
             writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC or Opcodes.ACC_FINAL, marker, null, "java/lang/Object", null)
@@ -71,30 +75,71 @@ internal abstract class ConstructorAbi : TransformAction<TransformParameters.Non
 private class ConstructorSignatures : ClassVisitor(Opcodes.ASM9) {
     private var visible = false
     private var hidden = false
-    private var metadata: StringBuilder? = null
 
     override fun visitMethod(
         access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
     ): MethodVisitor? {
+        // A public Kotlin constructor taking a value class can have only synthetic
+        // public bridges. Use JVM visibility solely to skip unambiguous classes.
         if (name == "<init>") {
             if (access and Opcodes.ACC_PRIVATE != 0) hidden = true
-            if (access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_SYNTHETIC) == Opcodes.ACC_PUBLIC) visible = true
+            if (access and Opcodes.ACC_PUBLIC != 0) visible = true
         }
         return null
     }
 
+    fun fingerprint(reader: ClassReader): String? {
+        if (!visible || !hidden) return null
+        val metadata = ConstructorMetadata()
+        reader.accept(metadata, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+        return metadata.fingerprint()
+    }
+}
+
+private class ConstructorMetadata : ClassVisitor(Opcodes.ASM9) {
+    private var version: IntArray? = null
+    private var kind = 1
+    private val data = mutableListOf<String>()
+    private val names = mutableListOf<String>()
+
     override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {
         if (descriptor != "Lkotlin/Metadata;") return null
         return object : AnnotationVisitor(Opcodes.ASM9) {
+            override fun visit(name: String, value: Any) {
+                when (name) {
+                    "mv" -> version = value as IntArray
+                    "k" -> kind = value as Int
+                }
+            }
+
             override fun visitArray(name: String): AnnotationVisitor? {
-                if (name != "d1" && name != "d2") return null
-                val content = metadata ?: StringBuilder().also { metadata = it }
+                val parts = when (name) {
+                    "d1" -> data
+                    "d2" -> names
+                    else -> return null
+                }
                 return object : AnnotationVisitor(Opcodes.ASM9) {
-                    override fun visit(name: String?, value: Any) { content.append(value) }
+                    override fun visit(name: String?, value: Any) { parts += value as String }
                 }
             }
         }
     }
 
-    fun fingerprint() = if (visible && hidden) metadata?.let { constructorAbiClass(it.toString()) } else null
+    fun fingerprint(): String? {
+        if (kind != 1 || data.isEmpty()) return null
+        val header = Metadata(metadataVersion = version ?: return null, data1 = data.toTypedArray(), data2 = names.toTypedArray())
+        val metadata = try {
+            KotlinClassMetadata.readLenient(header) as? KotlinClassMetadata.Class ?: return null
+        } catch (_: IllegalArgumentException) {
+            // Obfuscated dependencies can retain unreadable metadata. Invalidate conservatively.
+            return constructorAbiClass(data.toString() + names)
+        }
+        val constructors = metadata.kmClass.constructors
+        if (constructors.none { it.visibility == Visibility.PUBLIC }) return null
+        // Only hidden candidates with no required arguments can change createInstance.
+        val hidden = constructors.count { ctor ->
+            ctor.visibility != Visibility.PUBLIC && ctor.valueParameters.all { it.declaresDefaultValue }
+        }
+        return if (hidden == 0) null else hidden.toString()
+    }
 }

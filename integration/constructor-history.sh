@@ -334,10 +334,55 @@ KOTLIN
         compare_plain plain-body
         assert_incremental foreign/Plain
         diff -u "$folder/plain-clean.txt" "$folder/plain-body.txt"
+        plain 'private constructor(s: String = "") : this(2); private val detail = 3'
+        compare_plain plain-property
+        assert_incremental foreign/Plain
+        diff -u "$folder/plain-clean.txt" "$folder/plain-property.txt"
         plain 'private constructor(s: String) : this(2)'
         compare_plain plain-restored
         assert_incremental Query foreign/Plain
         diff -u "$folder/plain.txt" "$folder/plain-restored.txt"
+
+        # Only the secondary constructor is public in Kotlin. Its JVM implementation
+        # is private and the two public bridges are synthetic, with no public <init>().
+        plain_value() {
+            cat > "$folder/foreign/src/main/kotlin/Plain.kt" <<KOTLIN
+package plain
+@JvmInline value class Code(val value: Int)
+class Plain private constructor(val n: Code, marker: Boolean) {
+    constructor(n: Code = Code(9)) : this(n, true)
+    companion object { var calls = 0 }
+    init { calls++ }
+    $1
+}
+KOTLIN
+        }
+        for file in "$src/Query.kt" "$folder/foreign/src/main/kotlin/Oracle.kt"; do
+            sed 's/().n.toString()/().n.value.toString()/' "$file" > "$file.tmp"
+            mv "$file.tmp" "$file"
+        done
+        plain_value ''
+        compare_plain value :construction:clean
+        diff -u "$folder/plain.txt" "$folder/value.txt"
+        plain_value 'private constructor() : this(Code(1), false)'
+        compare_plain value-added
+        assert_incremental Query foreign/Plain
+        compare_plain value-clean :construction:clean
+        diff -u "$folder/plain-clean.txt" "$folder/value-clean.txt"
+        diff -u "$folder/value-clean.txt" "$folder/value-added.txt"
+        plain_value 'private constructor(s: String, n: Int = 0) : this(Code(n), false)'
+        compare_plain value-required
+        assert_incremental Query foreign/Plain
+        diff -u "$folder/value.txt" "$folder/value-required.txt"
+        # Change only a default flag, leaving both JVM constructor descriptors intact.
+        plain_value 'private constructor(s: String = "", n: Int = 0) : this(Code(n), false)'
+        compare_plain value-default
+        assert_incremental Query foreign/Plain
+        diff -u "$folder/value-clean.txt" "$folder/value-default.txt"
+        plain_value ''
+        compare_plain value-restored
+        assert_incremental Query foreign/Plain
+        diff -u "$folder/value.txt" "$folder/value-restored.txt"
         ;;&
     parents|all)
         cat >> "$folder/construction/build.gradle.kts" <<'GRADLE'

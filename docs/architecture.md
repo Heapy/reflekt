@@ -96,7 +96,7 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
-A Kotlin classpath snapshot omits private constructors. The [Gradle transform](../gradle-plugin/src/main/kotlin/io/heapy/reflekt/ConstructorAbiTransform.kt) adds compile-only markers for Kotlin classes with public and private constructors. A literal `createInstance` query tracks the corresponding marker. Changing a private constructor body leaves the marker unchanged. The compiler checks the complete Kotlin constructor metadata for ambiguity.
+A Kotlin classpath snapshot omits private constructors. For a literal `createInstance` query, the [Gradle transform](../gradle-plugin/src/main/kotlin/io/heapy/reflekt/ConstructorAbiTransform.kt) tracks the number of hidden constructors with no required arguments. It inspects Kotlin metadata even when the only public JVM constructors are synthetic bridges for value classes. Changing a default flag can invalidate the query without changing a JVM descriptor. Changing a constructor body or an unrelated private property leaves the marker unchanged. The compiler checks the complete Kotlin constructor metadata for ambiguity.
 
 For an indexed annotation, the declaring library supplies omitted arguments by name. Explicit arguments stay in the consumer. The [classpath tests](../integration/constructor-history.sh) compare frozen JAR replacement, rollback and recompilation. Rebuild consumers of unindexed libraries when constructor choices or annotation defaults change.
 

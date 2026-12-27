@@ -26,6 +26,7 @@ gradlePlugin {
 dependencies {
     compileOnly(kotlin("gradle-plugin"))
     implementation("org.ow2.asm:asm:9.9.1")
+    implementation(kotlin("metadata-jvm", "2.4.21"))
 }
 
 kotlin {
