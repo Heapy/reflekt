@@ -61,7 +61,18 @@ The second compilation fails in `AnonymousObjectTransformer` with `Lambda, SAM o
 
 **D1 · Compiler Plugin DevKit 0.2.3, Gradle 9.9.4, both versions.** Changing `kotlin.compiler.plugin.devkit.pluginId` in place leaves the previous package's generated entry point. Restoring the contaminated cache in a clean checkout puts eight bootstrap classes in the compiler JAR instead of four. [CompilerCacheTest](../testkit/src/test/kotlin/CompilerCacheTest.kt) changes the ID, relocates the project and checks both generated JARs. Run `./gradlew --no-build-cache -p testkit test --tests testkit.CompilerCacheTest -Pcompiler=2.5.0`. The [workaround](../compiler/build.gradle.kts) cleans only generated entry points in the task's declared outputs before regeneration.
 
-## Differences under investigation
+**G1 · Kotlin Gradle Plugin, both versions, Gradle 9.9.4.** In parallel builds sharing a Gradle home the finish service intermittently logged `Error while creating finish file: Comparison method violates its general contract!`. The stack ends in `findV2FusFilesByBuildId` at line 125 in 2.4.21 and 142 in 2.5.0. The comparator rereads modification times while sorting profile files. One disappearing file suffices to reproduce the exception. The original build logs do not identify which file changed.
+
+[ProfileRace.java](../integration/upstream/ProfileRace.java) calls the real KGP method with 32 in-memory file entries. It sorts successfully with stable timestamps and when one file is missing throughout. Making the same entry disappear after 54 timestamp reads triggers the error. Run on JDK 17 with `KGP` pointing to the tested `kotlin-gradle-plugin-<version>-gradle96.jar` and `GRADLE_HOME` to an unpacked Gradle 9.9.4 distribution.
+
+```sh
+java -cp "$KGP:$GRADLE_HOME/lib/*:$GRADLE_HOME/lib/plugins/*" integration/upstream/ProfileRace.java
+```
+
+Use a separate writable `GRADLE_USER_HOME` per parallel build. A shared read-only dependency cache can still supply artifacts.
+
+## Compiler representation differences
 
 * Both K2 versions expose a binary annotation array default as an IR vararg of `Array<out Any>`. Reflekt restores the declared type and element type before copying the default. [The history test](../integration/query-history.sh) exercises `Layer` after reloading the dependency. A different IR representation alone does not establish a Kotlin language failure.
-* In the same fixture, loading the annotation from a binary can change a synthetic default constructor's line table. [The bytecode comparison](../integration/query-history-classes.gradle.kts) pins the affected owners, signatures and offsets.
+* On both versions without any plugin, compile `Label(val value: String = "ok")`, `Layer(val entries: Array<Label> = [Label()])` as annotations and a client creating both. Recompile only the client with the first output on its classpath. Both executions return `[ok, ok]` and the client's top-level class is identical. The generated default constructors lose a line entry at bytecode offset 6. [The comparison](../integration/query-history-classes.gradle.kts) checks the exact owners, descriptors and offsets.
+* Both versions of `GroupingMessageCollector` collapse identical diagnostics at one location. For `++uses` the getter runs twice. The [recognition test](../integration/recognition.py) checks for `get`, `set`, `get #2` at identical coordinates in REPORT and STRICT.
