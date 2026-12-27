@@ -1,0 +1,73 @@
+from pathlib import Path
+import unittest
+import warnings
+
+from bytecode_partitions import long_names, validate
+from classfiles import Report
+from verify_bytecode import allocations, strict_calls
+
+
+class BytecodeTest(unittest.TestCase):
+    def test_strict_checks_calls_and_hidden_handles_by_exact_descriptor(self):
+        for kind in ("CALL", "HANDLE"):
+            for owner, name, desc in (
+                    ("java/lang/Class", "getDeclaredMethods", "()[Ljava/lang/reflect/Method;"),
+                    ("kotlin/reflect/KProperty1", "getName", "(I)Ljava/lang/String;"),
+                    ("kotlinx/reflect/lite/KClass", "getMembers", "()Ljava/util/Collection;")):
+                with self.subTest(kind=kind, owner=owner), self.assertRaisesRegex(ValueError, "Unexpected STRICT"):
+                    strict_calls(Report(((kind, "example", "6", owner, name, desc),)))
+        with self.assertRaisesRegex(ValueError, "Stale STRICT"):
+            strict_calls(Report(()))
+
+    def test_hot_path_allocation_boxing_and_indy_are_not_free(self):
+        methods = [("METHOD", "golden/StaticKt", "literalFlag", "()Z", "0", "2"),
+                   ("METHOD", "golden/StaticKt", "liteFlag", "()Z", "0", "2"),
+                   ("METHOD", "golden/StaticKt", "literalProperty", "(I)Ljava/lang/String;", "0", "2")]
+        site = "golden/StaticKt.liteFlag()Z"
+        self.assertEqual(allocations(Report(tuple(methods)), "strict")[site], [])
+        for event in (("ALLOC", site, "NEW", "example/Value"),
+                      ("ALLOC", site, "ANEWARRAY", "java/lang/Object"),
+                      ("INDY", site, "invoke", "()Ljava/lang/Runnable;"),
+                      ("CALL", site, "INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"),
+                      ("CALL", site, "INVOKESTATIC", "example/Id", "box-impl", "(I)Lexample/Id;")):
+            with self.subTest(event=event), self.assertRaisesRegex(ValueError, "Changed allocation sites"):
+                allocations(Report((*methods, event)), "strict")
+        with self.assertRaisesRegex(ValueError, "Missing hot path"):
+            allocations(Report(tuple(methods[:-1])), "strict")
+
+    def test_reject_partial_output_and_missing_provider(self):
+        for text in ("", "JAR\ta.jar\t1\n", "METHOD\ta\nJAR\ta.jar\t1\n",
+                     "CLASS\tfoo\t0\t10\nCLASS\tfoo\t0\t10\nJAR\ta.jar\t2\n"):
+            with self.assertRaises(ValueError):
+                Report.parse(text, "consumer", [Path("a.jar")])
+        with self.assertRaisesRegex(ValueError, "No generated"):
+            Report((("CLASS", "foo", "0", "10"),)).limits()
+        with self.assertRaisesRegex(ValueError, "c95"):
+            validate(Report(()))
+
+    def test_early_warnings_include_both_boundaries_and_ignore_user_code(self):
+        for offset in (-1, 0, 1):
+            for prefix in ("ReflektIndex_", "ReflektDirectory_"):
+                owner = f"example/{prefix}one"
+                data = Report((("CLASS", owner, "0", str(50000 + offset)),
+                               ("METHOD", owner, "register", "()V", "0", str(49152 + offset)),
+                               ("CLASS", "User", "0", "60000"),
+                               ("METHOD", "User", "entry", "()V", "0", "60000")))
+                with warnings.catch_warnings(record=True) as seen:
+                    warnings.simplefilter("always")
+                    self.assertEqual(data.limits(), {"maxGeneratedCodeBytes": 49152 + offset,
+                                                     "maxGeneratedPoolSlots": 50000 + offset})
+                self.assertEqual(len(seen), 0 if offset < 0 else 2)
+                for warning in seen:
+                    self.assertIn(owner, str(warning.message))
+
+    def test_qualified_name_boundary_counts_separators(self):
+        for size in (20999, 21000, 21001):
+            package = f"limits.n{size}"
+            names = long_names(package, size)
+            self.assertEqual(len(set(names)), 96)
+            self.assertEqual(len("\n".join(f"{package}.{name}" for name in names)), size)
+
+
+if __name__ == "__main__":
+    unittest.main()
