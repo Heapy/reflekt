@@ -13,7 +13,7 @@ import org.jetbrains.kotlin.ir.util.*
 /** Facts from the original call, before visiting children can rewrite the receiver. */
 internal class LiteralTarget(
     val type: IrClass, val origin: IndexOrigin, val rule: Rule,
-    val constructor: IrConstructor?, val lite: Boolean,
+    val constructor: IrConstructor?, val lite: Boolean, private val types: TypeAnalyzer,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
     val needsMembers get() = query?.emittedByMembers == true || constructor != null
@@ -23,14 +23,23 @@ internal class LiteralTarget(
     /** Prove coverage from the same shapes used by the index and direct emitters. */
     fun indexCovers(): Boolean {
         if (origin != IndexOrigin.FILE && origin != IndexOrigin.MODULE) return false
-        val operation = query ?: return rule == Rule.Intrinsic.CONSTRUCTOR && constructor != null
-        return when {
-            operation.modifier != 0 -> true
-            operation == ClassOperation.VISIBILITY || operation == ClassOperation.OBJECT_INSTANCE -> true
-            operation == ClassOperation.CREATE_INSTANCE -> constructor != null
-            operation == ClassOperation.CONSTRUCTORS || operation == ClassOperation.PRIMARY_CONSTRUCTOR ->
+        val operation = query ?: return when (rule) {
+            Rule.Intrinsic.CONSTRUCTOR -> constructor != null
+            is Rule.Helper -> rule.literal == LiteralOperation.LITE_CLASS
+            else -> false
+        }
+        if (operation.modifier != 0) return true
+        operation.selection?.let { return type.coversMembers(it) }
+        return when (operation) {
+            ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
+            ClassOperation.TYPE_PARAMETERS -> type.typeParameters.isEmpty()
+            ClassOperation.CREATE_INSTANCE -> constructor != null
+            ClassOperation.CONSTRUCTORS, ClassOperation.PRIMARY_CONSTRUCTOR ->
                 analyzeCallables(type, operation, null) != null
-            operation.selection != null -> analyzeCallables(type, ClassOperation.MEMBERS, null) != null
+            ClassOperation.SUPERTYPES, ClassOperation.ALL_SUPERTYPES ->
+                !type.isInner && type.typeParameters.isEmpty() && types.supertypes(type, operation) != null
+            ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES,
+            ClassOperation.NESTED_CLASSES, ClassOperation.SEALED_SUBCLASSES -> types.relatedClasses(type, operation) != null
             else -> false
         }
     }
@@ -39,6 +48,8 @@ internal class LiteralTarget(
 internal class LiteralAnalyzer(
     private val context: IrPluginContext, private val index: IndexScope, private val recognizer: ReflectionRecognizer,
 ) {
+    private val types = TypeAnalyzer(context)
+
     fun analyze(
         call: IrCall, operation: ReflectionOperation, file: IrFile, lite: IrClassReference? = null,
     ): LiteralTarget? {
@@ -52,7 +63,7 @@ internal class LiteralAnalyzer(
                     ?.takeIf { it.visibility == PUBLIC }
             else -> null
         }
-        return LiteralTarget(type, index.origin(type, file), rule, constructor, lite != null)
+        return LiteralTarget(type, index.origin(type, file), rule, constructor, lite != null, types)
     }
 
     private fun factory(type: IrClass, call: IrCall): IrConstructor? {

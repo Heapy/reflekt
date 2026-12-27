@@ -30,3 +30,15 @@ internal fun IrProperty.supportsAccessors(getter: IrSimpleFunction): Boolean {
     val setter = setter ?: return false
     return canGenerateInvoker(setter) && (getter.parameters.size == 1 || setter.visibility == DescriptorVisibilities.PUBLIC)
 }
+
+internal fun IrSimpleFunction.isInstanceMethod(): Boolean =
+    correspondingPropertySymbol == null && dispatchReceiverParameter != null
+
+internal fun IrSimpleFunction.supportsMethodIndex(): Boolean =
+    (canGenerateInvoker(this) || isInheritedEnumMethod()) && typeParameters.none { it.isReified } &&
+        hasIndexedParameters()
+
+internal fun IrProperty.supportsPropertyIndex(): Boolean {
+    val read = getter ?: return false
+    return read.dispatchReceiverParameter == null || supportsAccessors(read)
+}

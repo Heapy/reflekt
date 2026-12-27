@@ -8,6 +8,7 @@ import io.heapy.reflekt.plugin.optimization.*
 import io.heapy.reflekt.plugin.recognition.*
 import io.heapy.reflekt.plugin.resolution.ReflectionResolver
 import io.heapy.reflekt.plugin.resolution.Resolution
+import io.heapy.reflekt.plugin.resolution.ResolvedCall
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -21,13 +22,15 @@ internal class ReflectionLowering(
     private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, index: IndexScope,
 ) : IrElementTransformerVoidWithContext() {
     private val rewriteStandard = configuration.get(rewriteReflection, true)
+    private val diagnosticLookups = configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID
     private val disabled = configuration.get(disabledOptimizations, emptySet())
     private val recognizer = ReflectionRecognizer()
     private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
     private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
         MemberLookupFusion(context, recognizer) else null
     private val literals = LiteralAnalyzer(context, index, recognizer)
-    private val literalCalls = LiteralCallGenerator(context, symbols, IncrementalLookups(context, configuration))
+    private val lookups = IncrementalLookups(context, configuration)
+    private val literalCalls = LiteralCallGenerator(context, symbols, lookups)
     private val generator = IndexedCallGenerator(context, symbols, Optimization.DIRECT_INVOCATION !in disabled)
     val coverage = CoverageReport(configuration)
 
@@ -55,7 +58,7 @@ internal class ReflectionLowering(
         val operation = recognizer.recognize(expression) ?: return super.visitCall(expression)
         val classReceiver = expression.arguments.firstOrNull()?.type?.classOrNull == context.irBuiltIns.kClassClass
         val target = analyzeLiteral(expression, operation)
-        val decision = resolver.resolve(operation, classReceiver, target)
+        val decision = resolve(operation, classReceiver, target)
         val plan = if (decision.resolution is Resolution.Indexed || decision.resolution == Resolution.Standard)
             target?.specialize(disabled) else null
         // Only the exact Lite class literal chain can be folded without visiting children.
@@ -73,17 +76,29 @@ internal class ReflectionLowering(
         return generator.lower(expression, scope, decision)
     }
 
+    private fun resolve(operation: ReflectionOperation, classReceiver: Boolean, target: LiteralTarget?): ResolvedCall {
+        val decision = resolver.resolve(operation, classReceiver, target)
+        // The coverage proof can depend on members even when no optimized code was emitted.
+        if (diagnosticLookups && target?.origin == IndexOrigin.MODULE && target.needsMembers &&
+            decision.resolution is Resolution.Indexed) {
+            lookups.record(target.type, currentFile, members = true)
+        }
+        return decision
+    }
+
     private fun analyzeLiteral(expression: IrCall, operation: ReflectionOperation): LiteralTarget? {
         if (operation.surface != Surface.DSL && !rewriteStandard) return null
-        val lite = if (operation.surface == Surface.LITE) recognizer.liteLiteral(expression) ?: return null else null
-        return literals.analyze(expression, operation, currentFile, lite)
+        if (operation.surface != Surface.LITE) return literals.analyze(expression, operation, currentFile)
+        val lite = if ((operation.rule as? Rule.Helper)?.literal == LiteralOperation.LITE_CLASS)
+            expression.javaLiteral() else recognizer.liteLiteral(expression)
+        return literals.analyze(expression, operation, currentFile, lite ?: return null)
     }
 
     private fun fuse(
         expression: IrCall, lookup: MemberLookup, scope: IrSymbol, parent: IrDeclarationParent,
     ): IrExpression? {
         val target = analyzeLiteral(lookup.access, lookup.operation)
-        val decision = resolver.resolve(lookup.operation, classReceiver = true, target)
+        val decision = resolve(lookup.operation, classReceiver = true, target)
         if (decision.resolution !is Resolution.Indexed) return null
         if (lookup.receiver is IrClassReference && !lookup.lite) {
             val plan = target?.specialize(disabled) ?: return null

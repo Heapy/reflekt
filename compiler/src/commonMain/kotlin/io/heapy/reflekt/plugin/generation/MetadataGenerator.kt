@@ -121,9 +121,8 @@ internal class MetadataGenerator(
         val functionsComplete = emitRows(initializer, sink, generic, "methods",
             owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
             when {
-                fn.correspondingPropertySymbol != null || fn.dispatchReceiverParameter == null -> true
-                !canGenerateInvoker(fn) && !fn.isInheritedEnumMethod() -> false
-                fn.typeParameters.any { it.isReified } || !fn.hasIndexedParameters() -> false
+                !fn.isInstanceMethod() -> true
+                !fn.supportsMethodIndex() -> false
                 else -> emit(enclosing, input, fn, generic = tokens)
             }
         }
@@ -138,9 +137,9 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitProperty(
         enclosing: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, property: IrProperty,
     ): Boolean {
-        val getter = property.getter ?: return false
+        if (!property.supportsPropertyIndex()) return false
+        val getter = requireNotNull(property.getter)
         if (getter.dispatchReceiverParameter == null) return true
-        if (!property.supportsAccessors(getter)) return false
         val setter = property.setter
         val read = emit(enclosing, sink, getter, property, generic)
         return if (setter == null) read else emit(enclosing, sink, setter, property, generic) && read

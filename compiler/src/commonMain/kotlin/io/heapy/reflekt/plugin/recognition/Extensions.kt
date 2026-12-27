@@ -37,7 +37,8 @@ internal fun Registration.liteExtensions() {
     fun mapping(owner: String, name: String, result: String, helper: String, generics: Int = 0) =
         extension(owner, name, result, Helper(helper), generics = generics, pkg = "jvm")
 
-    mapping(JAVA_CLASS, "kotlin", "$api.KClass", "liteClass", 1)
+    extension(JAVA_CLASS, "kotlin", "$api.KClass", Helper("liteClass", literal = LiteralOperation.LITE_CLASS),
+        generics = 1, pkg = "jvm")
     mapping(JAVA_CLASS, "kotlinPackage", "$api.KPackage", "litePackage", 1)
     mapping("$JVM.Method", "kotlinFunction", "$api.KFunction", "liteFunctionFromMethod")
     mapping("$JVM.Constructor", "kotlinFunction", "$api.KFunction", "liteFunctionFromConstructor", 1)

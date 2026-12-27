@@ -67,3 +67,16 @@ private fun MutableList<IrDeclaration>.addFunctions(
     }
     return true
 }
+
+/** A category bit covers every member of that kind, including extension and private declarations. */
+internal fun IrClass.coversMembers(kind: MemberKind): Boolean {
+    if (!supportsCallableIndex() || typeParameters.isNotEmpty()) return false
+    return declarations.all { entry ->
+        when (entry) {
+            is IrProperty -> kind == MemberKind.FUNCTIONS || entry.supportsPropertyIndex()
+            is IrSimpleFunction -> kind == MemberKind.PROPERTIES || !entry.isInstanceMethod() ||
+                entry.supportsMethodIndex()
+            else -> true
+        }
+    }
+}

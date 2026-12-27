@@ -56,7 +56,7 @@ private fun LiteralTarget.invocation(): Specialization? = when (rule) {
     is Rule.Helper -> when (rule.literal) {
         LiteralOperation.CAST -> Specialization.CAST
         LiteralOperation.SAFE_CAST -> Specialization.SAFE_CAST
-        null -> null
+        LiteralOperation.LITE_CLASS, null -> null
     }
     is Rule.ClassQuery -> when (rule.operation) {
         ClassOperation.CREATE_INSTANCE -> if (constructor == null) null else Specialization.CONSTRUCT

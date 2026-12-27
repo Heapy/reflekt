@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|internal|excluded|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/query-history-$version
@@ -21,6 +21,7 @@ plugins {
 }
 application { mainClass = "query.QueryKt" }
 reflekt {
+    lite.set(providers.gradleProperty("useLite").map(String::toBooleanStrict).orElse(false))
     fallback.set(providers.gradleProperty("full").map(String::toBooleanStrict).orElse(false))
     mode.set(providers.gradleProperty("mode").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
@@ -125,5 +126,49 @@ case ${2:-all} in
         compile disabled -PdisabledOptimizations=all
         grep -Fxq 'state [true, value, 7]' "$folder/excluded-initial.txt"
         diff -u "$folder/excluded-initial.txt" "$folder/disabled.txt"
+        ;;&
+    proof|all)
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.Model
+import kotlin.reflect.KClass
+import kotlin.reflect.full.*
+import kotlinx.reflect.lite.jvm.kotlin as asLite
+
+fun main() {
+    val type: KClass<Model> = Model::class
+    val instance = Model(9)
+    println("state " + listOf(
+        type.cast(instance).n, type.safeCast(0), Model::class.cast(instance).n,
+        Model::class.safeCast("bad"), Model::class.java.asLite.isFinal,
+        Model::class.memberProperties.map { it.name },
+        Model::class.superclasses.map { it.simpleName },
+    ))
+}
+KOTLIN
+        echo 'package api; class Model(val n: Int) { private fun secret() = n }' > "$src/Model.kt"
+        compile proof-index :history:clean -Pmode=STRICT -PuseLite=true -PdisabledOptimizations=all
+        grep -Fxq 'state [9, null, 9, null, true, [n], [Any]]' "$folder/proof-index.txt"
+        check_edit proof -Pmode=STRICT -PuseLite=true
+        diff -u "$folder/proof-edited.txt" "$folder/proof-index.txt"
+        ;;&
+    invalidated|all)
+        echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
+        query 'Model::class.members.size'
+        compile safe :history:clean -Pmode=STRICT
+        echo 'package api; class Model(val n: Int) { inline fun <reified T> matches(x: Any) = x is T }' > "$src/Model.kt"
+        for state in changed clean; do
+            extra=()
+            if [[ $state == clean ]]; then extra+=(:history:clean); fi
+            if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain \
+                -Pmode=STRICT "${extra[@]}" :history:compileKotlin >"$folder/$state.log" 2>&1; then
+                echo "STRICT accepted incomplete metadata after $state" >&2
+                exit 1
+            fi
+            grep -E 'Query.kt.*Reflekt STRICT: members .indexed operation' "$folder/$state.log"
+        done
+        echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
+        compile recovered -Pmode=STRICT
+        diff -u "$folder/safe.txt" "$folder/recovered.txt"
         ;;
 esac
