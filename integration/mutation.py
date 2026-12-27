@@ -60,7 +60,7 @@ CORE_SEEDS = (
     Seed("first-overload", CORE + "selection/MemberResolver.kt",
          "result[key] = if (key in result) null else share(item)",
          "if (key !in result) result[key] = share(item)",
-         "MemberLookupTest.onlyCompleteUnambiguousPublicNamesCanSkipEnumeration"),
+         "MemberLookupTest.onlyCompleteUnambiguousNamesCanSkipEnumerationWithIsolatedAccess"),
 )
 LOOKUP = Seed("omit-lookup", COMPILER + "analysis/IncrementalLookups.kt",
               "tracker?.record(file.fileEntry.name, Position.NO_POSITION, name, ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString())",
@@ -280,6 +280,8 @@ def verify_controls(project, folder, versions, offline):
     for seed in CORE_SEEDS:
         owner = seed.test.split(".")[0]
         xml = project / f"core/build/test-results/test/TEST-io.heapy.reflekt.{owner}.xml"
+        if not xml.is_file():
+            raise ValueError(f"No test report for {seed.code} control {seed.test}: {xml}")
         shutil.copy2(xml, folder)
         junit_outcome(xml, seed.test, 0)
     repository = project / "build/repo"

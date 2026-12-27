@@ -13,6 +13,14 @@ from mutation import (COMPILER_SEEDS, CORE, CORE_SEEDS, JAVA, OPTIMIZATION_SEEDS
 
 
 class SeedEvidenceTest(TestCase):
+    def test_every_seeded_core_witness_is_a_named_test_in_its_reported_suite(self):
+        for seed in CORE_SEEDS:
+            owner, method = seed.test.split(".")
+            with self.subTest(seed=seed.code, test=seed.test):
+                source = (ROOT / "core/src/test/kotlin/io/heapy/reflekt" / f"{owner}.kt").read_text()
+                self.assertIn(f"class {owner}", source)
+                self.assertRegex(source, rf"@Test\s+fun {method}\(\)")
+
     def test_seed_anchors_match_checked_in_production_sources(self):
         for seed in (*CORE_SEEDS, *COMPILER_SEEDS):
             with self.subTest(seed=seed.code), TemporaryDirectory() as temp:
