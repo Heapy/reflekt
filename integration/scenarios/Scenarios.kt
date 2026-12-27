@@ -142,6 +142,17 @@ suspend fun main() {
         combine.callSuspendBy(mapOf(combine.parameters.first() to null)),
         combine.callSuspend(null, intArrayOf(2, 4))))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
+    val star = typeOf<Array<List<*>>>()
+    val expanded = typeOf<Array<List<Any?>>>()
+    val strings = typeOf<Array<List<String>>>()
+    val maps = typeOf<MutableList<Map<String, *>>>()
+    val mapValues = typeOf<MutableList<Map<String, Any?>>>()
+    println("case invariant-arguments " + listOf(
+        star.isSubtypeOf(expanded), expanded.isSubtypeOf(star),
+        strings.isSubtypeOf(expanded), expanded.isSubtypeOf(strings),
+        maps.isSupertypeOf(mapValues), mapValues.isSupertypeOf(maps),
+        typeOf<MutableList<Map<Int, *>>>().isSubtypeOf(mapValues),
+    ))
     println("case types " + listOf(
         typeOf<TextSource>().isSubtypeOf(typeOf<Source<CharSequence>>()),
         typeOf<Source<Int>>().isSupertypeOf(typeOf<TextSource>()),

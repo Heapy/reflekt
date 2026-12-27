@@ -169,10 +169,19 @@ private fun projectionMatches(
     if (given.variance == KVariance.OUT) return false
     val value = argument.writeBound(javaSource, target, expected) ?: return null
     if (variance == KVariance.IN) return subtype(expected, value, visiting)
-    if (given.variance == KVariance.INVARIANT) return value == expected
+    if (given.variance == KVariance.INVARIANT) return equivalent(value, expected, visiting)
     // A lower-bounded projection is exact only when its upper bound also fits.
     val reads = given.readableAs(target, index, expected, visiting, platform)
     return if (reads == true) subtype(expected, value, visiting) else reads
+}
+
+// Invariant arguments can denote the same type without structural equality, e.g. List<*> and List<Any?>.
+private fun equivalent(first: KType, second: KType, visiting: Visiting): Boolean? {
+    if (first == second) return true
+    val forward = subtype(first, second, visiting)
+    if (forward == false) return false
+    val reverse = subtype(second, first, visiting)
+    return if (forward == null && reverse != false) null else reverse
 }
 
 private fun KType.writeBound(javaSource: KClass<*>?, target: KClass<*>, expected: KType): KType? {
