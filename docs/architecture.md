@@ -61,7 +61,7 @@ Typed class operations and callable references use the declaring class loader. I
 
 Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A closed application installs one fixed registry before its first lookup.
 
-With [`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue), a provider defined by a plugin loader keeps its discovery registry alive. A provider inherited from a parent cannot own the child registry. Without a local provider or `ClassValue`, discovery may repeat after garbage collection.
+With [`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue), a provider defined by a plugin loader keeps its discovery registry alive. This includes a local [fallback](../core/src/test/kotlin/io/heapy/reflekt/RegistryScopeTest.kt) loaded through the thread context before the index is opened. A provider inherited from a parent cannot own the child registry. Without a local provider or `ClassValue`, discovery may repeat after garbage collection.
 
 [Publication](../core/src/main/java/io/heapy/reflekt/index/Publication.java) serializes discovery per file or service. Contenders share one signal per active owner. The monitor protects the ownership graph and cycle check. Run providers, signal waiters and restore interrupted status outside it. A [custom interrupt hook](../core/src/test/kotlin/io/heapy/reflekt/PublicationInterruptTest.kt) can reenter discovery or throw before the thread acquires the target.
 

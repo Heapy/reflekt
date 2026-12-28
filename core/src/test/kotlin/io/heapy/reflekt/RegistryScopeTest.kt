@@ -220,6 +220,48 @@ class RegistryScopeTest {
         }
     }
 
+    private class FallbackLoader : ScopeClasses(runtimeLoader, LocalFallback::class.java.name) {
+        override fun getResources(name: String): Enumeration<URL> = when (name) {
+            "META-INF/services/${PlatformFallback::class.java.name}" -> parent.getResources("isolated/$name")
+            "META-INF/services/${ReflektIndex::class.java.name}" -> error("Unexpected index discovery")
+            else -> super.getResources(name)
+        }
+    }
+
+    private fun childScopes(): List<java.lang.ref.WeakReference<*>> = synchronized(Registry) {
+        val field = Registry::class.java.getDeclaredField("children")
+        check(field.trySetAccessible())
+        assertIs<List<*>>(field.get(Registry)).filterIsInstance<java.lang.ref.WeakReference<*>>()
+    }
+
+    @Test fun aLocalFallbackOwnsItsScopeBeforeAnyIndexIsOpened() {
+        val loader = FallbackLoader()
+        withContext(loader) {
+            val scope = Registry.context()
+            val service = fallback
+            assertSame(loader, service.javaClass.classLoader)
+            val reference = LocalOwner::read
+            service.setAccessible(reference, true)
+            // Bypass the weak loader scan. Only the provider's class can return the original scope.
+            childScopes().single { it.get() === scope }.clear()
+            val owner = Registry.of(service.javaClass)
+            assertSame(scope, owner)
+            assertSame(service, owner.fallback)
+            assertTrue(assertNotNull(owner.fallback).accessible(reference))
+            assertNull(owner.publishedLookup)
+        }
+    }
+
+    @Test fun anInheritedFallbackDoesNotRegisterAnUnrequestedParentScope() {
+        val parent = FallbackLoader()
+        withContext(object : ClassLoader(parent) {}) {
+            val scope = Registry.context()
+            assertSame(parent, fallback.javaClass.classLoader)
+            assertTrue(childScopes().none { (it.get() as? Registry.Scope)?.loader === parent })
+            assertNull(scope.publishedLookup)
+        }
+    }
+
     @Test fun fallbackAndMarkerUncertaintyDependOnTheOwnerRatherThanAmbientAvailability() {
         val owner = ScopeLoader()
         val other = ScopeLoader()

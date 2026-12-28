@@ -35,7 +35,12 @@ internal object Registry {
         @Volatile private var discovered = false
         val fallback: PlatformFallback? get() = if (discovered) provider else serialize(this) {
             if (!discovered) {
-                provider = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
+                val service = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
+                // A context lookup can precede every class lookup. An inherited provider outlives this loader.
+                if (this !== primary && service != null && service.javaClass.classLoader === loader) {
+                    Owners.get(service.javaClass)
+                }
+                provider = service
                 discovered = true
             }
             provider
