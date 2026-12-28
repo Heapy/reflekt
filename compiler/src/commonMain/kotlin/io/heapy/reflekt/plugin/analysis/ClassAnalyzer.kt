@@ -21,6 +21,7 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isArray
 import org.jetbrains.kotlin.ir.types.typeOrNull
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.load.java.JavaDescriptorVisibilities.PACKAGE_VISIBILITY
 
 internal fun IrClass.defaultConstructor(): IrConstructor? =
     constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
@@ -102,7 +103,7 @@ private fun IrClassReference.literalClass(): IrClass? {
 private fun IrClass.hasPrivateOwner(record: (IrClass) -> Unit = {}): Boolean =
     generateSequence(this) { it.parent as? IrClass }.any {
         record(it)
-        it.visibility == PRIVATE
+        it.visibility == PRIVATE || it.visibility == PACKAGE_VISIBILITY
     }
 
 internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean =

@@ -775,6 +775,35 @@ GRADLE
         ;;&
     ordinary-access)
         # A plain JAR cannot supply an accessor for a private literal used by its annotation default.
+        # Kotlin can use a Java package-private type in its package. A generated query in another package cannot.
+        mkdir -p "$folder/ordinary/src/main/java/api"
+        cat > "$folder/ordinary/src/main/java/api/JavaHidden.java" <<'JAVA'
+package api;
+class JavaHidden {
+    static { if (true) throw new IllegalStateException("initialized!"); }
+    public static class Nested {}
+}
+JAVA
+        cat >> "$folder/cleanOrdinary/build.gradle.kts" <<'GRADLE'
+sourceSets.main { java.srcDir("../ordinary/src/main/java") }
+kotlin.sourceSets.main { kotlin.srcDir("../ordinary/src/main/java") }
+GRADLE
+        cat > "$library/Foreign.kt" <<'KOTLIN'
+package api
+import kotlin.reflect.KClass
+annotation class Foreign(val type: KClass<*> = JavaHidden::class)
+@Foreign(JavaHidden::class) class PreHidden
+@Foreign(Array<String>::class) class PreArray
+KOTLIN
+        cat > "$src/Changing.kt" <<'KOTLIN'
+package api
+import kotlin.reflect.KClass
+annotation class JavaTag(val type: KClass<*>)
+annotation class LocalTag(val type: KClass<*> = JavaHidden::class)
+@JavaTag(JavaHidden::class) @LocalTag class Changing
+@JavaTag(JavaHidden::class) @LocalTag class JavaLiteral
+@JavaTag(JavaHidden.Nested::class) class JavaNested
+KOTLIN
         cat > "$src/Model.kt" <<'KOTLIN'
 package api
 import external.Token
@@ -813,11 +842,27 @@ fun main() {
     val e = ExplicitArray::class.annotations.single() as Token
     check(e.type == Array<String>::class && e.types.single() == e.type && e.wrapped.types.single() == e.type)
     check(c.own == d.own && d.own.simpleName == "Local")
+    javaTags(Changing::class.annotations)
+    javaTags(JavaLiteral::class.annotations)
+    check((JavaNested::class.annotations.single() as JavaTag).type.java.simpleName == "Nested")
+    check((Plain::class.annotations.single() as Foreign).type.java.simpleName == "JavaHidden")
+    check((ForeignLiteral::class.annotations.single() as Foreign).type.java.simpleName == "JavaHidden")
+    check((ForeignSafe::class.annotations.single() as Foreign).type == String::class)
+    check((PreHidden::class.annotations.single() as Foreign).type.java.simpleName == "JavaHidden")
+    check((PreArray::class.annotations.single() as Foreign).type == Array<String>::class)
     val names = listOf(read(a), read(b), read(c.entries.single()), read(d.entries.single()))
     println("state " + System.getProperty("lane", "ic") + " " + names)
 }
+@Foreign class Plain
+@Foreign class ForeignLiteral
+@Foreign(String::class) class ForeignSafe
+private fun javaTags(tags: List<Annotation>) {
+    val type = tags.filterIsInstance<JavaTag>().single().type
+    check(type.java.simpleName == "JavaHidden" && tags.filterIsInstance<LocalTag>().single().type == type)
+}
 KOTLIN
-        expected_sites=(annotations:13:26 annotations:14:29 annotations:15:28)
+        dependency_sites=(annotations:23:25 annotations:24:34 annotations:26:29 annotations:27:28)
+        expected_sites=(annotations:13:26 annotations:14:29 annotations:15:28 "${dependency_sites[@]}")
         for phase in base reread visible restored; do
             tag=ordinary-access-$phase
             visibility=private dirty='Catalog Model Query'
@@ -851,8 +896,14 @@ KOTLIN
             for log in "$folder/$tag.log" "$folder/$tag-oracle.log"; do
                 if [[ $visibility == private ]]; then
                     python3 integration/mode_diagnostics.py "$log" --query REPORT --expect "${expected_sites[@]}"
-                elif grep -F 'Reflekt REPORT:' "$log"; then exit 1; fi
+                else
+                    python3 integration/mode_diagnostics.py "$log" --query REPORT --expect "${dependency_sites[@]}"
+                fi
             done
+            if grep -aFlR 'api/JavaHidden' "$folder/history/build/classes/kotlin/main/query"; then
+                echo "A package-private Java class escaped into the query package" >&2
+                exit 1
+            fi
             if [[ $visibility == private ]] &&
                 grep -aFlR 'external/Hidden' "$folder/history/build/classes/kotlin/main"; then
                 echo "A private dependency type escaped into the consumer" >&2
