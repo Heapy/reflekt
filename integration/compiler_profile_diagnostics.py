@@ -148,6 +148,7 @@ def method_contract(standard, indexed):
 
 
 FULL_CLASS = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClass")
+FULL_CALLABLE = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KCallable")
 JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
 LITE_JVM = ("LITE", LITE + ".jvm", "java.lang.Class")
 TYPE_OF = (("KOTLIN", "kotlin.reflect", ""), "FUNCTION|typeOf|1||kotlin.reflect.KType")
@@ -185,6 +186,22 @@ SOURCE_CONTRACTS = {
     ),
     "binary-layout": SHEET_READER,
     "indexed-layout": SHEET_READER,
+    "handles": source_contract(
+        [
+            ("KProperty1", "FUNCTION|get|0|*|*", (21, 87), (22, 86), (30, 47)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (26, 31)),
+            ("KCallable", "GET|name|0||kotlin.String", (26, 73), (33, 51)),
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (33, 31)),
+        ],
+        [
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (32, 25)),
+            (JVM_CALLABLE, "GET|isAccessible|0||kotlin.Boolean", (34, 25), (39, 24)),
+            (JVM_CALLABLE, "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit", (35, 12), (38, 12)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (36, 53)),
+            (FULL_CALLABLE, "FUNCTION|callSuspendBy|1|kotlin.collections.Map|*|true", (36, 26)),
+            (FULL_CALLABLE, "FUNCTION|callSuspend|1|kotlin.Array...|*|true", (37, 25)),
+        ],
+    ),
     "lite": source_contract([
         (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (9, 34)),
         (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|isData|0||kotlin.Boolean", (9, 41)),
@@ -299,6 +316,16 @@ def wire(log):
     return names
 
 
+def repeated_handle_lookup(rows):
+    # A fused members.single predicate can be counted once by the fusion pass
+    # and again by traversal. Require both exact calls and every other source site.
+    sites = {(33, 31), (33, 51)}
+    expected = Counter(SOURCE_CONTRACTS["handles"][0].keys()) + Counter(sites)
+    actual = Counter((row.line, row.column) for row in rows)
+    copies = Counter(row for row in rows if (row.line, row.column) in sites)
+    return actual == expected and all(count == 2 and not row.risk for row, count in copies.items())
+
+
 def source_decisions(log, profile):
     filename = units(profile)[-1] + ".kt"
     source = (FIXTURES / filename).read_text().splitlines()
@@ -315,9 +342,9 @@ def source_decisions(log, profile):
         token = re.match(r"[ (](typeOf)<" if bare else r"\.(\w+)", line[row.column - 2:])
         if line.lstrip().startswith("import ") or not token or token[1] != row.operation.split("|")[4]:
             raise ValueError("Decision must point at the named call")
-        if site in seen:
-            raise ValueError("Duplicate decision for a single call")
         seen.add(site)
+    if len(seen) != len(rows) and not (profile == "handles" and repeated_handle_lookup(rows)):
+        raise ValueError("Duplicate decision for a single call")
     return rows
 
 
@@ -355,7 +382,8 @@ def class_signature(name):
 def source_signature(owner, signature):
     if isinstance(owner, str):
         owner = ("KOTLIN", f"kotlin.reflect.{owner}", f"kotlin.reflect.{owner}")
-    return "|".join((*owner, signature, "false"))
+    # Only suspend extensions supply an explicit final flag in the pinned shapes.
+    return "|".join((*owner, signature if signature.endswith("|true") else signature + "|false"))
 
 
 def checked_signature(profile, row):

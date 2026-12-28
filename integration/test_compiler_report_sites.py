@@ -173,3 +173,52 @@ class QuerySites(TestCase):
                     log.replace("kotlin.reflect.full", "kotlin.reflect.KClass")):
             with self.assertRaises(ValueError):
                 observations("hierarchy", bad)
+
+
+class FusedLookupTest(TestCase):
+    def test_only_the_complete_repeated_lookup_can_explain_two_extra_calls(self):
+        getter = "KOTLIN|kotlin.reflect.KProperty1|kotlin.reflect.KProperty1|FUNCTION|get|0|*|*|false"
+        callable_ = "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|"
+        access = "KOTLIN|kotlin.reflect.jvm|kotlin.reflect.KCallable|"
+        full = "KOTLIN|kotlin.reflect.full|kotlin.reflect.KCallable|"
+        name = callable_ + "GET|name|0||kotlin.String|false"
+        read = access + "GET|isAccessible|0||kotlin.Boolean|false"
+        write = access + "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit|false"
+        first = [
+            ("21:87", getter, "Standard", None), ("22:86", getter, "Standard", None),
+            ("26:31", "KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|GET|declaredMemberProperties|"
+             "1||kotlin.collections.Collection|false", "Direct", None),
+            ("26:73", name, "Standard", None), ("30:47", getter, "Standard", None),
+            ("32:25", callable_ + "FUNCTION|call|0|kotlin.Array...|*|false", "Indexed", INDEXED),
+        ]
+        lookup = [
+            ("33:51", name, "Standard", None),
+            ("33:31", "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|members|"
+             "0||kotlin.collections.Collection|false", "Indexed", None),
+        ]
+        last = [
+            ("34:25", read, "Indexed", INDEXED), ("35:12", write, "Indexed", INDEXED),
+            ("36:53", callable_ + "GET|parameters|0||kotlin.collections.List|false", "Indexed", INDEXED),
+            ("36:26", full + "FUNCTION|callSuspendBy|1|kotlin.collections.Map|*|true", "Indexed", INDEXED),
+            ("37:25", full + "FUNCTION|callSuspend|1|kotlin.Array...|*|true", "Indexed", INDEXED),
+            ("38:12", write, "Indexed", INDEXED), ("39:24", read, "Indexed", INDEXED),
+        ]
+
+        def sample(rows):
+            standard = sum(route == "Standard" for _, _, route, _ in rows)
+            return report("Handles", f"calls={len(rows)} constants=0 direct=1 standard={standard} "
+                          f"indexed={len(rows) - standard - 1} fallback=0 unsupported=0 supportedCoverage=100.0%", rows)
+
+        normal = observations("handles", sample(first + lookup + last))
+        self.assertEqual(normal, observations("handles"))
+        self.assertEqual(normal["REPORT.calls"], 15)
+        doubled = sample(first + lookup + lookup[::-1] + last)
+        self.assertEqual(observations("handles", doubled), {**normal, "REPORT.calls": 17})
+        for bad in (sample(first + lookup + lookup[:1] + last), sample(first + lookup * 3 + last),
+                    sample(first + lookup + [first[3], lookup[1]] + last),
+                    sample(first[:-1] + lookup + lookup[::-1] + last),
+                    sample(first + lookup + [lookup[1], ("33:51", name, "Indexed", None)] + last),
+                    doubled.replace("|*|true", "|*|false"), doubled.replace("kotlin.collections.Map", "kotlin.Array..."),
+                    doubled.replace("|members|", "|constructors|"), doubled.replace("indexed=10", "indexed=9")):
+            with self.assertRaises(ValueError):
+                observations("handles", bad)
