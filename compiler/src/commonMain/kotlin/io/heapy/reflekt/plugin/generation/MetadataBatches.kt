@@ -61,11 +61,13 @@ internal fun List<IrDeclaration>.batchEnd(start: Int, limit: Int = REGISTRATION_
     batchEnd(start, limit) { it.rowSize() }
 
 internal inline fun <T> List<T>.batchEnd(start: Int, limit: Int = REGISTRATION_LIMIT, cost: (T) -> Int): Int {
-    val end = minOf(start + limit, size)
+    require(start in 0..size && limit > 0)
+    val end = start + minOf(limit, size - start)
     var remaining = REGISTRATION_LIMIT
     for (index in start until end) {
         remaining -= cost(get(index))
-        if (index > start && remaining < 0) return index
+        // An oversized row must occupy its own helper and still advance the cursor.
+        if (remaining < 0) return maxOf(index, start + 1)
     }
     return end
 }
