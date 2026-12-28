@@ -14,3 +14,7 @@ open class PropertyParent {
 open class PublicParent : PropertyParent() {
     public override val hidden = 11
 }
+
+open class MutableParent : PropertyParent() {
+    public override var hidden = 12
+}

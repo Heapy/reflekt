@@ -1,6 +1,7 @@
 package frozen
 
 import excluded.outsideHidden
+import external.InternalPaths
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
@@ -8,6 +9,9 @@ open class MethodChild : raw.MethodParent() { fun local() = 1 }
 class MethodLeaf : MethodChild()
 class PropertyChild : raw.PropertyParent() { val local = 2 }
 class PublicChild : raw.PublicParent()
+class JavaMethodChild : InternalPaths.Methods()
+class JavaPropertyChild : InternalPaths.Properties()
+class MutableChild : InternalPaths.PublicOverride()
 
 private fun declared(type: KClass<*>) = type.declaredMembers.map { it.name }
 private fun methods(type: KClass<*>) = type.memberFunctions
@@ -34,6 +38,14 @@ fun checkInternal(minimal: Boolean, indexed: Boolean) {
     verify(missing, MethodChild(), 7) { MethodChild::class.members }
     verify(missing, MethodLeaf(), 7) { methods(MethodLeaf::class) }
     verify(missing, PropertyChild(), 9) { PropertyChild::class.memberProperties }
+    // A Java intermediate has no index of its own. A public Kotlin override still has usable rows.
+    val sample = MutableChild()
+    val exposed = MutableChild::class.memberProperties.single() as KMutableProperty<*>
+    check(exposed.visibility == KVisibility.PUBLIC && exposed.setter.visibility == KVisibility.PUBLIC)
+    exposed.setter.call(sample, 13)
+    check(exposed.call(sample) == 13)
+    verify(minimal, JavaMethodChild(), 7) { JavaMethodChild::class.memberFunctions }
+    verify(minimal, JavaPropertyChild(), 9) { JavaPropertyChild::class.memberProperties }
     // The excluded child has no table to link, even when the parent provider is present.
     val failure = runCatching { outsideHidden() }.exceptionOrNull()
     check(if (minimal) failure is UnsupportedOperationException else failure is IllegalArgumentException) {

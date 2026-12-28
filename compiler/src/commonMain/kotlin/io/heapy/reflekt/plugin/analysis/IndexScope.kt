@@ -82,7 +82,8 @@ internal class IndexScope(
         val parent = type.superClass ?: return emptyList()
         val candidates = internals.getOrPut(parent) {
             val inherited = missingInternals(parent)
-            if (inCurrentModule(parent) || parent.isFromJava()) return@getOrPut inherited
+            // A binary Java subclass can carry internal fake overrides from a Kotlin grandparent.
+            if (inCurrentModule(parent)) return@getOrPut inherited
             buildList {
                 addAll(inherited)
                 for (member in parent.declarations) {

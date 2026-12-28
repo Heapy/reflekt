@@ -47,6 +47,7 @@ mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/exte
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
 cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded,Internal}.kt "$folder/frozen/"
 cp "$folder"/binary-members/{Contracts,InternalParent}.kt "$folder/lib/src/main/kotlin/"
+cp "$folder/binary-members/InternalPaths.java" "$folder/lib/src/main/java/external/"
 container=''
 if [[ $version == 2.5.0 ]]; then container='check(fn.container == type)'; fi
 sed "s|// CHECK_CONTAINER|$container|" "$folder/binary-members/Frozen.kt" > "$folder/frozen/Frozen.kt"
