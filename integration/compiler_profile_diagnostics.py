@@ -29,6 +29,7 @@ WARNINGS = {
     "restricted": ["40:39 declaredMemberExtensionProperties", "41:33 declaredMemberExtensionProperties",
                    "42:39 declaredMemberExtensionProperties", "44:35 primaryConstructor", "45:33 primaryConstructor",
                    "allSupertypes", "memberProperties", "visibility"],
+    "parent-rows": ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"],
     "binary-slots": ["11:22 members"],
     "links": ["memberProperties", "members"],
     "abstract": ["createInstance", "isAbstract", "isCompanion", "isData", "isFinal", "isFun", "isInner", "isOpen",
@@ -66,6 +67,9 @@ SAFE_SITES = {
     "reified": ["29:31 declaredMemberFunctions", "30:44 declaredMemberFunctions"],
     "java-owners": ["17:33 memberFunctions", "20:33 superclasses", "21:34 allSupertypes", "23:40 createInstance"],
     "lite-shadow": ["15:37 kotlin", "15:44 isFinal"],
+    "parent-rows": ["7:24 declaredMemberFunctions", "8:27 declaredMemberProperties", "11:24 memberProperties",
+                    "12:27 memberFunctions", "17:25 memberFunctions", "18:25 memberProperties",
+                    "20:27 memberProperties", "21:29 memberFunctions"],
     "binary-slots": ["7:29 annotations", "9:30 members"],
     "private-table": ["14:32 members"],
     "creation-full": ["16:44 createInstance", "17:46 createInstance", "18:40 createInstance", "19:43 createInstance"],
@@ -390,7 +394,7 @@ def checked_signature(profile, row):
     name = row.operation.split("|")[4]
     if profile == "compatibility" and name == "typeOf":
         return source_signature(*TYPE_OF)
-    if profile in {"bindings", "stored", "derivations"} and name not in {"members", "typeParameters"}:
+    if profile in {"bindings", "stored", "parent-rows", "derivations"} and name not in {"members", "typeParameters"}:
         return binding_signature(name)
     if profile == "dsl-owners":
         if name == "classOf":
@@ -409,7 +413,7 @@ def risks(log, profile):
                       for site, (owner, signature) in INNER_SITES.items()}:
             raise ValueError("Unexpected inner-class operation or signature")
     expected = Counter([*WARNINGS[profile], *SAFE_SITES.get(profile, ())])
-    checked = {"bindings", "class-queries", "dsl-owners", "stored", "parent-shapes", "columns", "compatibility",
+    checked = {"bindings", "parent-rows", "class-queries", "dsl-owners", "stored", "parent-shapes", "columns", "compatibility",
                "derivations", "jvm-factories", "foreign-defaults"}
     if profile in checked and (len(rows) != expected.total() or any(
             row.operation != checked_signature(profile, row) for row in rows)):

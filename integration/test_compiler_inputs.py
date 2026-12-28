@@ -424,6 +424,12 @@ class CompilerInputTest(unittest.TestCase):
 
     def test_multi_phase_inputs_count_every_compiler_launch(self):
         self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])
+        self.assertEqual(profiles.units("parent-rows"), ["RowOrigins", "RowChildren", "RowQueries"])
+        self.assertIn("parent-rows", profiles.PARTIAL)
+        self.assertEqual(set(profiles.INCLUDES["parent-rows"].split("|")), {
+            "boundary." + name for name in ("Methods", "Properties", "Included", "Complete", "MethodRelay",
+                                             "PropertyRelay", "MethodLeaf", "PropertyLeaf")
+        })
         self.assertEqual(profiles.units("binary-slots"), ["BinarySlots", "SlotQueries"])
         self.assertIn("binary-slots", profiles.PARTIAL)
         self.assertEqual(profiles.units("stored"), ["StoredOwner", "StoredQueries"])

@@ -224,6 +224,8 @@ PROFILES = {
                       "serialization.parameters|[[INSTANCE, VALUE, VALUE, VALUE]]"),
     "literals": ("Literals", None, "boundary.LiteralsKt", "literal.metadata|[Named, Nested]|Named|[written]|[mutable]"),
     "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[hidden, visible]|visible|1"),
+    "parent-rows": ("RowOrigins", None, "boundary.RowQueriesKt",
+                    "binary.parent-rows|[0, 0]|[0, 3, 4, 1]|[4, 1, 4, 1, 4, 1]"),
     "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
 }
 PROFILES["related-indexed"] = PROFILES["related"]
@@ -243,7 +245,10 @@ INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "link
 INCLUDES["scope"] = "|".join("boundary." + name for name in (
     "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
 ))
-PARTIAL = {*UNINDEXED, "stored", "foreign-defaults", "jvm-factories", "derivations", "compatibility", "parent-shapes", "dsl-owners", "class-queries",
+INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
+    "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
+))
+PARTIAL = {*UNINDEXED, "stored", "parent-rows", "foreign-defaults", "jvm-factories", "derivations", "compatibility", "parent-shapes", "dsl-owners", "class-queries",
            "bindings", "migration", "owned", "inherited", "creation-full", "restricted", "reified"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
@@ -271,6 +276,8 @@ def units(name):
     if name == history.NAME:
         return list(history.PHASES)
     source = PROFILES[name][0]
+    if name == "parent-rows":
+        return [source, "RowChildren", "RowQueries"]
     return [source, FOLLOW_UP[name]] if name in FOLLOW_UP else [source]
 
 

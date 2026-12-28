@@ -134,6 +134,17 @@ class ProfileRoutesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.assign(per_site=1, hybrid=2)
 
+    def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
+        names = ["hidden", "stored", "parent-rows"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["parent-rows"][VERSIONS[-1]] = [0, 1, 2]
+        for site, method in zip(self.plan["sites"], ["missing", "supplies", "supplies$covered", "missing"]):
+            for target in site["targets"].values():
+                target["path"] = "IncrementalFacts.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]], [["parent-rows"]] * 3 + [["hidden"]])
+
     def test_indexed_hidden_members_still_check_unindexed_queries(self):
         names = ["hidden", "private-table", "stored", "binary-slots"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

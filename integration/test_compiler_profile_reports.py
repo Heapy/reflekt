@@ -138,6 +138,41 @@ class StoredWarningsTest(unittest.TestCase):
                 self.assertEqual(self.observe(text.replace(before, after))["status"], "report_error")
 
 
+class ParentRowsTest(unittest.TestCase):
+    def observe(self, text):
+        empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
+                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a")
+        return observations("parent-rows", PROFILES["parent-rows"][-1],
+                            {"RowOrigins": empty, "RowChildren": empty, "RowQueries": text}, True)
+
+    def test_only_the_requested_incomplete_category_needs_a_public_warning(self):
+        required = ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"]
+        sites = sorted(SAFE_SITES["parent-rows"] + required, key=lambda x: int(x.split(":")[0]))
+        lines = ["info: reflekt compilation report: calls=12 constants=0 direct=0 standard=0 "
+                 "indexed=12 fallback=0 unsupported=0 supportedCoverage=100.0%"]
+        for index, label in enumerate(sites, 1):
+            site, name = label.split()
+            loc = f"RowQueries.kt:{site}: info: reflekt"
+            risk = str(label in required).lower()
+            lines.append(f"{loc} decision {index} {binding_signature(name)} Indexed risk={risk}")
+            if label in required:
+                lines.append(f"{loc} REPORT: {name} (indexed operation may require JVM fallback)")
+        text = "\n".join(lines) + "\n"
+        self.assertEqual(self.observe(text)["values"]["REPORT.fallback"], required)
+        self.assertEqual(WARNINGS["parent-rows"], required)
+        for before, after in (
+            ("RowQueries.kt", "RowChildren.kt"),
+            ("19:27: info: reflekt REPORT", "20:27: info: reflekt REPORT"),
+            ("memberProperties|1", "memberProperties|0"),
+            ("declaredMemberFunctions|0", "memberFunctions|0"),
+            ("21:29: info: reflekt decision", "17:25: info: reflekt decision"),
+            ("risk=true", "risk=false"),
+        ):
+            with self.subTest(before=before):
+                self.assertIn(before, text)
+                self.assertEqual(self.observe(text.replace(before, after))["status"], "report_error")
+
+
 class DslWarningsTest(unittest.TestCase):
     def observe(self, text):
         return observations("dsl-owners", PROFILES["dsl-owners"][-1], {"DslOwners": text}, True)
