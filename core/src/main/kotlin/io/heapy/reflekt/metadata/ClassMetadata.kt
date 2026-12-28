@@ -281,18 +281,18 @@ internal fun GeneratedFunction.inherit(
         val type = if (input.index == 0) child else slot.token.project(bindings) ?: return null
         val erased = if (slot.token != type) slot.erasedClass() else null
         val modifiers = if (input.index != 0 && type.hasReceiverType())
-            ParameterModifiers(slot.modifiers.bits or PARAMETER_MARKED_TYPE) else slot.modifiers
+            slot.bits or PARAMETER_MARKED_TYPE else slot.bits
         val original = input as? ErasedParameter
-        inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, flags.isSetter,
+        inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, isSetter,
             original?.direct ?: erased, original?.defaults ?: erased))
         types.add(KTypeProjection.invariant(type))
     }
     val result = signature.arguments.last().type?.project(bindings) ?: return null
     types.add(KTypeProjection.invariant(result))
     val signature = (signature.classifier as KClass<*>).token(types, false)
-    val inherited = flags.bits and FUNCTION_DECLARED.inv()
+    val inherited = bits and FUNCTION_DECLARED.inv()
     val bits = if (result.hasReceiverType()) inherited or FUNCTION_MARKED_RETURN else inherited
-    return GeneratedFunction(key, signature, FunctionModifiers(bits), metadata,
+    return GeneratedFunction(key, signature, bits, metadata,
         method, body, inputs.immutableCopy(), getterAnnotations, delegate)
 }
 

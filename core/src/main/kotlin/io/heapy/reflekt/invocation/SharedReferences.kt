@@ -34,7 +34,7 @@ internal class SharedFunction(
         // Publish the canonical target before its scalar entry. Racing calls can still use
         // its array adapter, and failures always see metadata for the exact body invoked.
         canonical = target
-        if (!target.flags.requiresAccess(defaults = false)) pair = body
+        if (!target.requiresAccess(defaults = false)) pair = body
     }
 
     // Only the resolver can provide a checked view for this handle. Racing lookups share
@@ -52,7 +52,7 @@ internal class SharedFunction(
     private fun target(): IndexedInvoker {
         val target = checkNotNull(canonical)
         // A provider can invoke its retained handle before its first registry lookup.
-        if (target is GeneratedFunction && target.flags.requiresAccess(defaults = false)) throw IllegalAccessException()
+        if (target is GeneratedFunction && target.requiresAccess(defaults = false)) throw IllegalAccessException()
         return target
     }
 

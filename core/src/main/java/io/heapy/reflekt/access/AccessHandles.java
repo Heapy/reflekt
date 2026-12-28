@@ -39,7 +39,7 @@ class CheckedProperty extends PropertyReference {
     final CheckedFunction writer;
 
     CheckedProperty(GeneratedFunction read, GeneratedFunction write) {
-        reader = new CheckedFunction(read, new AccessGrant(null, read.getModifierBits()));
+        reader = new CheckedFunction(read, new AccessGrant(null, read.bits));
         writer = write == null ? null : new CheckedFunction(write, reader.grant);
     }
 

@@ -9,8 +9,8 @@ public value class ClassModifiers internal constructor(internal val bits: Int) {
     public fun has(mask: Int): Boolean = bits and mask != 0
 }
 
-@JvmInline
-internal value class FunctionModifiers(val bits: Int) {
+/** Frozen declarations expose these flags directly through KFunction. */
+internal open class FunctionModifiers(@JvmField val bits: Int) {
     val visibility get() = when (bits and FUNCTION_VISIBILITY_MASK) {
         FUNCTION_PUBLIC -> KVisibility.PUBLIC
         FUNCTION_PROTECTED -> KVisibility.PROTECTED
@@ -37,7 +37,7 @@ internal value class FunctionModifiers(val bits: Int) {
     val delegatesDefaults get() = has(FUNCTION_DELEGATED_DEFAULTS)
     val isSetter get() = has(FUNCTION_SETTER)
     val isExtension get() = has(FUNCTION_EXTENSION)
-    val isSuspend get() = has(FUNCTION_SUSPEND)
+    val isSuspend = has(FUNCTION_SUSPEND)
     val isInline get() = has(FUNCTION_INLINE)
     val isOperator get() = has(FUNCTION_OPERATOR)
     val isInfix get() = has(FUNCTION_INFIX)
@@ -47,8 +47,8 @@ internal value class FunctionModifiers(val bits: Int) {
     private fun has(mask: Int) = bits and mask != 0
 }
 
-@JvmInline
-internal value class ParameterModifiers(val bits: Int) {
+/** The parameter row stores its modifier bits directly. Sharing these accessors needs no wrapper. */
+internal open class ParameterModifiers(@JvmField val bits: Int) {
     @OptIn(ExperimentalContextParameters::class)
     val kind get() = when (bits and PARAMETER_KIND_MASK) {
         PARAMETER_INSTANCE -> KParameter.Kind.INSTANCE

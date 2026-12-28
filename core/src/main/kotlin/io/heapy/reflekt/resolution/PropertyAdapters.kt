@@ -46,7 +46,7 @@ public fun <T, V> indexedDelegate(property: KProperty1<T, V>, receiver: T): Any?
     if (property !is CallableReference || hasAccessGrant(property)) return property.getDelegate(receiver)
     val target = declarationOf(property.lookup()) ?: return property.getDelegate(receiver)
     if (target.delegate == null) return null
-    return target.readDelegate(receiver, publicGrant(property, target.flags.bits))
+    return target.readDelegate(receiver, publicGrant(property, target.bits))
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =

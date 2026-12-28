@@ -9,7 +9,7 @@ private fun KCallable<*>.accessGrant(): AccessGrant? {
     val grant = target.grant()
     if (grant != null) return grant
     val resolved = target as? IndexedInvoker ?: target.lookup() ?: return null
-    return publicGrant(target, declarationOf(resolved)?.flags?.bits ?: 0)
+    return publicGrant(target, declarationOf(resolved)?.bits ?: 0)
 }
 
 public fun indexedAccessible(reference: KCallable<*>): Boolean =

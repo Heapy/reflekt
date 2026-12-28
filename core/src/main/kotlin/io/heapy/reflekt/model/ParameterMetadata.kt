@@ -8,17 +8,11 @@ import kotlin.reflect.*
 
 internal open class ParameterMetadata(
     override val index: Int, override val name: String?, @JvmField val token: KType,
-    val modifiers: ParameterModifiers,
+    bits: Int,
     @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
-) : KParameter {
-    override val type get() = if (!modifiers.hasMarkedType || !fullReferences) token
+) : ParameterModifiers(bits), KParameter {
+    override val type get() = if (!hasMarkedType || !fullReferences) token
         else declared().type
-    override val kind get() = modifiers.kind
-    override val isOptional get() = modifiers.isOptional
-    val overrideDefault get() = modifiers.overrideDefault
-    val objectReceiver get() = modifiers.objectReceiver
-    val anyErasure get() = modifiers.anyErasure
-    override val isVararg get() = modifiers.isVararg
     override val annotations get() = metadata ?: declared().annotations
     private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
 
@@ -32,7 +26,7 @@ internal open class ParameterMetadata(
 
 /** Reflection can advertise a substituted type while the actual JVM declaration accepts a wider one. */
 internal class ErasedParameter(
-    index: Int, name: String?, type: KType, modifiers: ParameterModifiers,
+    index: Int, name: String?, type: KType, bits: Int,
     annotations: List<Annotation>?, reference: KCallable<*>, setter: Boolean,
     @JvmField val direct: Class<*>?, @JvmField val defaults: Class<*>?,
-) : ParameterMetadata(index, name, type, modifiers, annotations, reference, setter)
+) : ParameterMetadata(index, name, type, bits, annotations, reference, setter)

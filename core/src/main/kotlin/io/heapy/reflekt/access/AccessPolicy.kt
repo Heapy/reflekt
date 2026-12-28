@@ -41,14 +41,14 @@ internal class AccessGrant(private val inherited: ProtectedEnumMethod?, modifier
 
     override fun invoke(function: GeneratedFunction) {
         if (!function.restricted) return
-        val method = if (function.flags.isSetter) FUNCTION_SETTER_METHOD else FUNCTION_GETTER_METHOD
+        val method = if (function.isSetter) FUNCTION_SETTER_METHOD else FUNCTION_GETTER_METHOD
         val required = if (shape and method != 0) method else FUNCTION_FIELD
         if (enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
     }
 }
 
 internal val GeneratedFunction.restricted: Boolean
-    get() = flags.requiresAccess(defaults = false)
+    get() = requiresAccess(defaults = false)
 
 internal class CheckedFunction(
     target: GeneratedFunction, @JvmField val grant: AccessGrant,

@@ -12,7 +12,7 @@ public class MetadataBuilder internal constructor() {
     private var current: KCallable<*>? = null
     private lateinit var callableType: KType
     private lateinit var body: (Arguments) -> Any?
-    private var modifiers = FunctionModifiers(0)
+    private var callableBits = 0
     private var callableAnnotations: List<Annotation>? = null
     private var getterAnnotations: List<Annotation>? = emptyList()
     private var delegate: ((Arguments) -> Any?)? = null
@@ -126,7 +126,7 @@ public class MetadataBuilder internal constructor() {
         finishCallable()
         current = reference
         callableType = signature
-        modifiers = FunctionModifiers(flags)
+        callableBits = flags
         callableAnnotations = annotations
         callableParameters = methodParameters.immutableCopy()
         body = invoke
@@ -144,11 +144,11 @@ public class MetadataBuilder internal constructor() {
     private fun finishCallable() {
         check(!finished) { "A metadata builder may only be published once" }
         val reference = current ?: return
-        val function = GeneratedFunction(reference, callableType, modifiers, callableAnnotations?.immutableCopy(),
+        val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.immutableCopy(),
             callableParameters, body, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
-        val table = if (function.flags.isSetter) setters else functions
+        val table = if (function.isSetter) setters else functions
         table[function.reference] = function
-        if (function.flags.isPrimary) {
+        if (function.isPrimary) {
             primaryConstructor = function.reference as KFunction<*>
             complete(COMPLETE_PRIMARY)
         }
@@ -263,10 +263,11 @@ public class MetadataBuilder internal constructor() {
         val index = inputs.size
         val type = requireNotNull(callableType.arguments[index].type)
         val metadata = annotations?.immutableCopy()
-        val parameter = ParameterModifiers(flags)
+        // Parameters are registered before the callable row can be published.
+        val setter = callableBits and FUNCTION_SETTER != 0
         inputs += if (direct == null && defaults == null)
-            ParameterMetadata(index, name, type, parameter, metadata, reference, modifiers.isSetter)
-        else ErasedParameter(index, name, type, parameter, metadata, reference, modifiers.isSetter,
+            ParameterMetadata(index, name, type, flags, metadata, reference, setter)
+        else ErasedParameter(index, name, type, flags, metadata, reference, setter,
             direct?.javaObjectType, defaults?.javaObjectType)
     }
 
@@ -327,7 +328,7 @@ public class MetadataBuilder internal constructor() {
         val arguments = parent?.typeParameters?.bind(edge.arguments) ?: return 0
         var mask = parent.completeness.bits
         for (fn in parent.functions.values) {
-            if (fn.flags.isConstructor || fn.flags.isStatic || fn.visibility == KVisibility.PRIVATE) continue
+            if (fn.isConstructor || fn.isStatic || fn.visibility == KVisibility.PRIVATE) continue
             if (!inherit(parent, fn, child, arguments, linked)) mask = 0
         }
         return mask
@@ -339,7 +340,7 @@ public class MetadataBuilder internal constructor() {
             val (key, fn) = rows.next()
             val category = if (key is KProperty<*>) COMPLETE_PROPERTIES else COMPLETE_FUNCTIONS
             if (complete and category == 0) continue
-            if (fn.flags.isDeclared || fn.flags.isConstructor || fn.flags.isStatic || key in linked) continue
+            if (fn.isDeclared || fn.isConstructor || fn.isStatic || key in linked) continue
             rows.remove()
             setters.remove(key)
             annotationTypes?.remove(key)
@@ -354,7 +355,7 @@ public class MetadataBuilder internal constructor() {
         val setter = parent.setters[ref]
         val token = ref.forOwner(child.classifier as KClass<*>)
         val compiled = functions[token]
-        if (compiled?.flags?.isDeclared == true || !linked.add(token) && keepFirst(compiled, source)) return true
+        if (compiled?.isDeclared == true || !linked.add(token) && keepFirst(compiled, source)) return true
         // A val and a var can have exactly the same getter descriptor.
         val previous = compiled?.reference
         val key = if (previous != null && (previous is KMutableProperty<*>) == (ref is KMutableProperty<*>)) previous else token
@@ -377,8 +378,8 @@ public class MetadataBuilder internal constructor() {
         if (first == null || !first.isAbstract || next.isAbstract) return true
         if (KotlinVersion.CURRENT.isAtLeast(2, 5))
             return next.reference is KProperty<*> || (next.container as KClass<*>).java.isInterface
-        val bits = (first.flags.bits and FUNCTION_ABSTRACT.inv()) or (next.flags.bits and (FUNCTION_OPEN or FUNCTION_FINAL))
-        functions[first.reference] = GeneratedFunction(first.reference, first.signature, FunctionModifiers(bits),
+        val bits = (first.bits and FUNCTION_ABSTRACT.inv()) or (next.bits and (FUNCTION_OPEN or FUNCTION_FINAL))
+        functions[first.reference] = GeneratedFunction(first.reference, first.signature, bits,
             first.metadata, first.typeParameters, first.body, first.parameters, first.getterAnnotations, first.delegate)
         return true
     }
@@ -387,9 +388,9 @@ public class MetadataBuilder internal constructor() {
         for (next in functions.values.drop(compiled)) {
             if (next.reference !in functions) continue
             for (fn in functions.values) {
-                if (fn === next || (!fn.flags.isDeclared && fn.reference !in linked)) continue
+                if (fn === next || (!fn.isDeclared && fn.reference !in linked)) continue
                 if (!fn.overrides(next, typeParameters.orEmpty())) continue
-                val key = if (fn.flags.isDeclared || !next.narrowerThan(fn)) next.reference else fn.reference
+                val key = if (fn.isDeclared || !next.narrowerThan(fn)) next.reference else fn.reference
                 functions.remove(key)
                 setters.remove(key)
                 annotationTypes?.remove(key)

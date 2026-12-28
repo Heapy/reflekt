@@ -31,10 +31,10 @@ internal class Selection(metadata: ClassMetadata, operation: ClassOperation) {
     }
 
     private fun ClassOperation.includes(fn: GeneratedFunction): Boolean {
-        if (this == ClassOperation.CONSTRUCTORS) return fn.flags.isConstructor
-        return !fn.flags.isConstructor && (!declaredOnly || fn.flags.isDeclared) &&
-            (if (statics) fn.flags.isStatic else !fn.flags.isStatic || extensions == null) &&
-            (extensions == null || extensions == fn.flags.isExtension && !fn.isContextProperty()) &&
+        if (this == ClassOperation.CONSTRUCTORS) return fn.isConstructor
+        return !fn.isConstructor && (!declaredOnly || fn.isDeclared) &&
+            (if (statics) fn.isStatic else !fn.isStatic || extensions == null) &&
+            (extensions == null || extensions == fn.isExtension && !fn.isContextProperty()) &&
             accepts(fn.reference)
     }
 
@@ -56,7 +56,7 @@ internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val
 
     fun uniqueNames(): Map<String, GeneratedFunction?> {
         if (!metadata.completeness.stableMembers) return emptyMap()
-        val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.flags.isConstructor) null else it }
+        val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.isConstructor) null else it }
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {
             val fn = entry.value ?: continue

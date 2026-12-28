@@ -42,7 +42,7 @@ internal fun <P> GeneratedFunction.named(
     val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
     val defaults = bindNamed(args, keys, continuation, view, useOverrideDefaults, values)
     // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (defaults && flags.delegatesDefaults) body(values) else invoke(values, caller = null)
+    return if (defaults && delegatesDefaults) body(values) else invoke(values, caller = null)
 }
 
 /** Finish all user map reads and validation before entering the target. Returns whether defaults were omitted. */
@@ -71,7 +71,7 @@ private fun <P> GeneratedFunction.bindNamed(
     // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
     val defaults = firstDefault < parameterCount
     if (view != null && bound == null) validateReceiver(values, defaults)
-    if (view != null && flags.requiresAccess(defaults)) view.checkAccess()
+    if (view != null && requiresAccess(defaults)) view.checkAccess()
     // The default stub may execute user code. Validate any following explicit arguments first.
     for (index in firstDefault + 1 until parameterCount) {
         val value = values[index]
@@ -93,7 +93,7 @@ private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolea
     }
     if (value != null) return
     // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
-    if (!flags.isConstructor && !defaults && receiver.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
+    if (!isConstructor && !defaults && receiver.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
 }
 
 /** A bad argument and a target can throw the same exception. Only an owned snapshot survives the call. */

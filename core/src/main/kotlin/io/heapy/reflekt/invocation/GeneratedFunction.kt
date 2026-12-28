@@ -8,10 +8,10 @@ import kotlin.reflect.*
 
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
-    @get:JvmName("getModifierBits") val flags: FunctionModifiers, @JvmField val metadata: List<Annotation>?,
+    bits: Int, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     private val inputs: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
-) : IndexedInvoker {
+) : FunctionModifiers(bits), IndexedInvoker {
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
     override val companionExtensionClass: KClass<*>? get() = null
@@ -20,25 +20,13 @@ internal class GeneratedFunction(
     // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
     @JvmField val parameterCount = inputs.size
     override val annotations get() = metadata ?:
-        if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
+        if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType: KType get() {
         val token = requireNotNull(signature.arguments.last().type)
-        return if (flags.hasMarkedReturn && fullReferences) reference.returnType else token
+        return if (hasMarkedReturn && fullReferences) reference.returnType else token
     }
-    override val visibility get() = flags.visibility
-    val isConst get() = flags.isConst
-    val isLateinit get() = flags.isLateinit
-    override val isFinal get() = flags.isFinal
-    override val isOpen get() = flags.isOpen
-    override val isAbstract get() = flags.isAbstract
-    override val isInline get() = flags.isInline
-    override val isOperator get() = flags.isOperator
-    override val isInfix get() = flags.isInfix
-    override val isExternal get() = flags.isExternal
-    override val isSuspend = flags.isSuspend
-
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
-        if (flags.checkedBody) return body(args)
+        if (checkedBody) return body(args)
         // Java callers can alias their vararg array from inside a throwing target.
         // Keep short calls in locals. Only longer borrowed arrays need eager validation.
         val checkBefore = args.size > 3 && args === caller
@@ -59,7 +47,7 @@ internal class GeneratedFunction(
         if (!checked && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
             validateArguments(owned ?: arrayOf(first, second, third))
         }
-        return invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
+        return invocationFailure(cause, if (isConstructor) container as? KClass<*> else null)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

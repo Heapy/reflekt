@@ -12,7 +12,7 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
     private fun candidate(requireDefaults: Boolean): GeneratedFunction? {
         var result: GeneratedFunction? = null
         for (fn in metadata.functions.values) {
-            if (!fn.flags.isConstructor) continue
+            if (!fn.isConstructor) continue
             if (requireDefaults && !fn.parameters.all(KParameter::isOptional)) continue
             if (result != null) return null
             result = fn

@@ -35,7 +35,7 @@ internal abstract class Accessor<R, V, P : KProperty<V>>(
     override val annotations: List<Annotation>
         get() {
             val target = declarationOf(function) ?: return function.annotations
-            if (target.flags.isSetter) return target.annotations
+            if (target.isSetter) return target.annotations
             return target.getterAnnotations ?: (target.reference as KProperty<*>).getter.annotations
         }
 }
