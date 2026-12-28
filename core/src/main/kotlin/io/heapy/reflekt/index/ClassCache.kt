@@ -7,7 +7,7 @@ import java.util.WeakHashMap
 public abstract class ClassCache<T> {
     protected abstract fun compute(type: Class<*>): T
     // Opt in only for immutable lookups whose values cannot retain the runtime's loader.
-    internal open val bootstrapSafe: Boolean get() = false
+    internal open fun sharedParent(owner: ClassLoader?): Boolean = false
 
     // Isolate the superclass reference. Android only provides ClassValue from API 34.
     private inner class Values : ClassValue<T>() {
@@ -18,7 +18,7 @@ public abstract class ClassCache<T> {
 
         fun owns(type: Class<*>): Boolean {
             var owner = type.classLoader
-            if (owner == null && bootstrapSafe) return true
+            if (owner === loader || sharedParent(owner)) return true
             while (owner !== loader) owner = owner?.parent ?: return false
             return true
         }

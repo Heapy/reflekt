@@ -17,6 +17,7 @@ public class Lookup internal constructor(
     private val files = IdentityHashMap<ReflektDirectory, Array<Lazy<CatalogBuilder>?>>()
     private val names = ConcurrentHashMap<String, TypeEntry>()
     private val linked = providers.all { it is ReflektDirectory }
+    @JvmField internal val fixedNames = providers.all { it is ReflektDirectory && it.hasFixedNames() }
     @Volatile private var catalog: Catalog? = null
 
     // Load in service order even when individual files were requested in a different order.

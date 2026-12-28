@@ -41,6 +41,7 @@ internal object Registry {
     private val primary = Scope(ReflektIndex::class.java.classLoader)
     // A child lookup may run inside the host's provider discovery. Never start discovery for a cache probe.
     val publishedPrimary: Lookup? get() = primary.publishedLookup
+    val hasFixedNames: Boolean get() = primary.lookup.fixedNames
     private var started = false
     private var installed: List<ReflektIndex>? = null
     private val children = mutableListOf<WeakReference<Scope>>()

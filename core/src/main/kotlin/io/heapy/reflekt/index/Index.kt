@@ -61,7 +61,9 @@ private val local = AtomicReferenceArray<Any?>(128)
 // The defining registry already owns positive entries. A JDK WeakReference, unlike
 // the entry itself, cannot retain a plugin loader from a bootstrap ClassValue.
 private object InstalledClasses : ClassCache<WeakReference<TypeEntry>?>() {
-    override val bootstrapSafe: Boolean get() = true
+    // Parentless loaders share primary discovery. Only a fixed mapping can rule out a later hit.
+    override fun sharedParent(owner: ClassLoader?): Boolean =
+        owner == null || owner.parent == null && Registry.hasFixedNames
 
     override fun compute(type: Class<*>): WeakReference<TypeEntry>? {
         val entry = Registry.of(type).lookup.entry(type.kotlin) ?: return null

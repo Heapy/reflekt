@@ -18,3 +18,4 @@
 35	breaking	afe3c49f28ffec47a76223e95bcefabb06a3c61e1a6c8e1c991eff3490a21b2d	Remove the unused shared function body registration bridge. Recompile indexes against the canonical typed invokers.
 35	compatible	0a1f589b3496816c04626ee9d624bb216a5d9bd834b7f5fa300ec8681b697778	Keep class selector names and storage policy in the compiler. Indexes use the unchanged enum constants, never the source-name getter or internal accessors.
 35	compatible	416d26f5334e1d6fb1079b314f6c5e55cb543d3a3909ee836702dbc6c02fb5d4	Add internal comparisons for projected signatures and covariant return types. No generated calls change.
+35	compatible	57c8dc81b71c9180b1ec0fe8e25f2699ac1fbb402a5c5af76bb65c77d6174f05	Allow generated directories to advertise fixed name mappings. Older directories retain the retry policy.
