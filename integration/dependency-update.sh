@@ -171,6 +171,7 @@ grep -Fx 'transitive=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$fold
 grep -Fx 'hidden=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
 grep -Fx 'replaced=[Any, BeforeLayer, Loose, Stable, Swapped]' "$folder/before.txt"
 grep -Fx 'literal=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
+grep -Fx 'classes=[]' "$folder/before.txt"
 grep -Fx 'fields=[first]' "$folder/before.txt"
 grep -Fx 'children=[]' "$folder/before.txt"
 grep -Fx 'relations=[false, false, false]' "$folder/before.txt"

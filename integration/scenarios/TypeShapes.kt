@@ -56,5 +56,16 @@ private fun KType.shape(): String = buildString {
 fun compareTypeShapes(type: KClass<*>) {
     val members = type.declaredMemberFunctions.sortedBy { it.name }
     check(members.size == 23)
+    checkAlias(members.single { it.name == "shape17" }.returnType, typeOf<List<String>>(), typeOf<MyTypeAlias<String>>())
+    val input = members.single { it.name == "shape05" }.returnType.arguments.first().type!!
+    checkAlias(input, typeOf<List<Any>>(), typeOf<MyTypeAlias<Any>>())
     for (member in members) println("case ${member.name} ${member.returnType.shape()}")
+}
+
+private fun checkAlias(actual: KType, expanded: KType, alias: KType) {
+    for (expected in listOf(expanded, alias)) {
+        check(actual == expected && expected == actual)
+        check(actual.hashCode() == expected.hashCode())
+        check(actual.classifier == expected.classifier && actual.arguments == expected.arguments)
+    }
 }

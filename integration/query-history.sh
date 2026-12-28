@@ -1170,11 +1170,27 @@ fun required(indexed: KClass<*>, generated: Boolean): List<String> {
     check(fixed != single && fixed.value == "fixed")
     val buffers = Buffered::class.annotations.single() as Buffers
     val original = buffers.hashCode()
+    val originalText = buffers.toString()
     buffers.flags[0] = 9
+    buffers.bits[0] = false
+    buffers.bytes[0] = 0
+    buffers.shorts[0] = 0
+    buffers.symbols[1] = 'z'
+    buffers.longs[1] = 0L
+    buffers.floats[1] = 0.0f
+    buffers.doubles[1] = 0.0
     buffers.labels[0] = "changed"
     buffers.children[0] = buffers.children[1]
     check(buffers.flags.contentEquals(intArrayOf(1, 2)) && buffers.labels.single() == "A")
+    check(buffers.bits.contentEquals(booleanArrayOf(true, false)))
+    check(buffers.bytes.contentEquals(byteArrayOf(-1, 127)))
+    check(buffers.shorts.contentEquals(shortArrayOf(-32768, 32767)))
+    check(buffers.symbols.contentEquals(charArrayOf('a', 'β')))
+    check(buffers.longs.contentEquals(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE)))
+    check(buffers.floats.contentEquals(floatArrayOf(Float.NaN, -0.0f)))
+    check(buffers.doubles.contentEquals(doubleArrayOf(Double.NEGATIVE_INFINITY, -0.0)))
     check(buffers.children[0].target == "child" && buffers.hashCode() == original)
+    check(buffers.toString() == originalText)
     if (scalar == "missing") {
         check(single == single && !single.equals(many))
         check(single.hashCode() == 0 && single.toString() == "@external.Solo()")
@@ -1331,6 +1347,13 @@ annotation class Solo(val value: String$scalar)
 annotation class Buffers(
     val value: String$scalar,
     val flags: IntArray = [1, 2],
+    val bits: BooleanArray = [true, false],
+    val bytes: ByteArray = [-1, 127],
+    val shorts: ShortArray = [-32768, 32767],
+    val symbols: CharArray = ['a', 'β'],
+    val longs: LongArray = [Long.MIN_VALUE, Long.MAX_VALUE],
+    val floats: FloatArray = [Float.NaN, -0.0f],
+    val doubles: DoubleArray = [Double.NEGATIVE_INFINITY, -0.0],
     val labels: Array<String> = ["A"],
     val children: Array<Text> = [Text("child"), Text("other")],
 )
