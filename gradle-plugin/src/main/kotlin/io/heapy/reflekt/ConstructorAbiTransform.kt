@@ -6,11 +6,14 @@ import kotlin.metadata.declaresDefaultValue
 import kotlin.metadata.jvm.KotlinClassMetadata
 import kotlin.metadata.visibility
 import org.gradle.api.Project
+import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.transform.*
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.TaskProvider
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.objectweb.asm.*
 
 private const val ABI_TYPE = "reflekt-constructor-abi"
@@ -25,11 +28,21 @@ internal fun Project.registerConstructorAbi() {
     }
 }
 
-internal fun Project.constructorAbi(configuration: String) = configurations.named(configuration).map { source ->
-    source.incoming.artifactView { view ->
-        view.attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ABI_TYPE)
-    }.files
+internal fun Project.trackConstructorAbi(compile: TaskProvider<KotlinCompile>, configuration: String) {
+    val external = configurations.named(configuration).map { it.constructorMarkers() }
+    // KGP also puts associated compilation outputs on the classpath outside the configuration.
+    val friends = objects.fileCollection()
+    val associated = configurations.detachedConfiguration(dependencies.create(friends)).constructorMarkers()
+    compile.configure { task ->
+        // A friend may list both its classes and their packaged JAR, even when the JAR task is disabled.
+        friends.from(task.friendPaths.filter { it.isDirectory })
+        task.libraries.from(external, associated)
+    }
 }
+
+private fun Configuration.constructorMarkers() = incoming.artifactView { view ->
+    view.attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ABI_TYPE)
+}.files
 
 /** K2 drops private constructors from its classpath ABI. Keep their shape in a compile-only snapshot. */
 @CacheableTransform

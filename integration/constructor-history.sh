@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|java-parents|recovery|all) ;;
+    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|java-parents|recovery|friends|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -53,7 +53,8 @@ assert_incremental() {
     local reports=("$folder"/build/reports/kotlin-build/*.txt)
     local report=${reports[${#reports[@]}-1]} changed expected
     [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
-    changed=$(sed -nE 's|^ *([^/]+)/src/main/kotlin/([^ ]+) <-.*|\1/\2|p' "$report" | sort -u)
+    changed=$(sed -nE 's|^ *([^/]+)/src/main/kotlin/([^ ]+) <-.*|\1/\2|p
+        s|^ *([^/]+)/src/test/kotlin/([^ ]+) <-.*|\1/test/\2|p' "$report" | sort -u)
     expected=$(printf '%s.kt\n' "$@" | sed -E 's|^([^/]+)$|construction/\1|' | sort -u)
     if [[ "$changed" != "$expected" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
         echo "Expected only $* to recompile. See $report" >&2
@@ -880,5 +881,85 @@ KOTLIN
         probes recovery-restored
         assert_incremental Hidden CreateProbe foreign/Subject FactoryProbe KotlinLeaf MemberProbe
         same_probes recovery recovery-restored
+        ;;&
+    friends|all)
+        # KGP associates test with main outside the normal dependency configuration.
+        # Without the plugin on main, only the constructor ABI can invalidate this call.
+        echo 'include("friends")' >> "$folder/settings.gradle.kts"
+        friends=$folder/friends
+        mkdir -p "$friends/src/main/kotlin" "$friends/src/test/kotlin"
+        cat > "$friends/build.gradle.kts" <<'GRADLE'
+plugins {
+    kotlin("jvm")
+    id("io.heapy.reflekt")
+}
+val plain = providers.gradleProperty("producer").orNull == "plain"
+if (plain) {
+    configurations.named("kotlinCompilerPluginClasspathMain") { exclude(group = "io.heapy.reflekt") }
+    tasks.named("jar") { enabled = false }
+}
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
+    val indexed = !plain
+    doFirst { check(pluginClasspath.files.any { it.name.startsWith("reflekt-compiler-") } == indexed) }
+}
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
+    doFirst {
+        val markers = libraries.asFileTree.matching { include("io/heapy/reflekt/generated/constructors/*.class") }
+        val names = markers.files.map { it.name }
+        check(names.size == names.distinct().size) { "Duplicate private-constructor markers: $names" }
+    }
+}
+tasks.register<JavaExec>("runQuery") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("query.QueryKt")
+}
+GRADLE
+        echo 'package query; class Untouched' > "$friends/src/test/kotlin/Untouched.kt"
+        cat > "$friends/src/test/kotlin/Query.kt" <<'KOTLIN'
+package query
+import api.Hidden
+import kotlin.reflect.full.createInstance
+fun main() {
+    val result = try { Hidden::class.createInstance().n.toString() } catch (_: IllegalArgumentException) { "ambiguous" }
+    println("state " + result + " calls=" + Hidden.calls)
+}
+KOTLIN
+        friend_model() {
+            cat > "$friends/src/main/kotlin/Hidden.kt" <<KOTLIN
+package api
+internal class Hidden(val n: Int = 7) {
+    companion object { var calls = 0 }
+    init { calls++ }
+    private constructor(s: String $1) : this(s.length + $2)
+}
+KOTLIN
+        }
+        friend_run() {
+            local tag=friends-$producer-$1 expected=$2
+            shift 2
+            build "$tag" -Pproducer="$producer" "$@" :friends:runQuery
+            grep '^state ' "$folder/$tag.log" | tee "$folder/$tag.txt"
+            printf 'state %s\n' "$expected" | diff -u - "$folder/$tag.txt"
+            javap -p -c "$friends/build/classes/kotlin/test/query/QueryKt.class" > "$folder/$tag.bytecode"
+        }
+        for producer in indexed plain; do
+            friend_model '' 1
+            friend_run base '7 calls=1' :friends:clean
+            friend_model '' 2
+            friend_run body '7 calls=1'
+            assert_incremental friends/Hidden
+            friend_model '= ""' 2
+            friend_run edit 'ambiguous calls=0'
+            assert_incremental friends/Hidden friends/test/Query
+            friend_model '= "changed"' 3
+            friend_run default-body 'ambiguous calls=0'
+            assert_incremental friends/Hidden
+            friend_run clean 'ambiguous calls=0' :friends:clean
+            diff -u "$folder/friends-$producer-"{clean,edit}.bytecode
+            friend_model '' 1
+            friend_run restored '7 calls=1'
+            assert_incremental friends/Hidden friends/test/Query
+            diff -u "$folder/friends-$producer-"{base,restored}.bytecode
+        done
         ;;
 esac
