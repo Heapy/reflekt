@@ -1,4 +1,4 @@
-"""Measure one closed application's release DEX, confirming both outputs on the same API 26 VM."""
+"""Measure one closed application's release DEX, comparing both outputs on API 36 and checking compatibility on API 26."""
 import argparse
 import hashlib
 import json
@@ -23,6 +23,7 @@ BASELINE = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
 WORK = ROOT / "build/dex-pair"
 FIXTURE = ROOT / "integration/dex-pair"
 MIN_API = 26
+PAIR_API = 36
 OPTIONAL = ("kotlin/reflect/full/", "kotlin/reflect/jvm/", "kotlinx/reflect/lite/")
 CASES = (("41", "add", 48), ("41", "subtract", 34), ("-5", "add", 2), ("-5", "subtract", -12))
 
@@ -52,6 +53,7 @@ def verify_release(archive, mapping):
                 "backend": "dex", "r8-mode": "full", "min-api": MIN_API}
     if len(markers) != 1 or not expected.items() <= json.loads(markers[0]).items():
         raise ValueError(f"Unexpected R8 release marker in {archive}")
+    return identity
 
 
 def check_index(application, entry):
@@ -173,22 +175,56 @@ def build(baseline, kotlin):
     (WORK / "staged.json").write_text(json.dumps(pair, indent=2) + "\n")
 
 
-def device_sample(adb, archive, remote, identity):
+def verify_legacy_failure(code, output, identity):
+    # The unmodified baseline calls Class.getPackageName before dispatch. Android 26 lacks it.
+    prefix = ('Exception in thread "main" java.lang.NoSuchMethodError: No virtual method '
+              'getPackageName()Ljava/lang/String; in class Ljava/lang/Class; or its super classes')
+    lines = output.splitlines()
+    frame = rf"\s+at [^\s(]+\(r8-map-id-{re.escape(identity)}:\d+\)"
+    if (code != 1 or len(lines) < 3 or not lines[0].startswith(prefix)
+            or not all(re.fullmatch(frame, line) for line in lines[1:])
+            or not any("at dexsample.ReflektIndex_" in line for line in lines[1:])
+            or "at ReflektBootstrap.main(" not in lines[-1]):
+        raise ValueError(f"Unexpected API 26 baseline result ({code}): {output!r}")
+
+
+def verify_minimum(proof, staged, identity):
+    if (proof["api"] != MIN_API or proof["staged"] != staged or len(proof["before"]) != len(CASES)
+            or proof["after"] != [f"DEX result {value}" for _, _, value in CASES]):
+        raise ValueError("Missing or stale Android API 26 execution")
+    for result in proof["before"]:
+        verify_legacy_failure(result["exit"], result["output"], identity)
+
+
+def minimum_control(command):
+    results = []
+    for value, operation, _ in CASES:
+        run = subprocess.run([*command, value, operation], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        results.append(dict(exit=run.returncode, output=run.stdout))
+    return results
+
+
+def device_sample(adb, archive, remote, identity, check=run_sample):
     subprocess.run([adb, "push", archive, remote], check=True)
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "device.jar"
         subprocess.run([adb, "pull", remote, path], check=True)
         if digest(path) != identity:
             raise ValueError(f"Changed DEX on device for {remote}")
-    return run_sample([adb, "shell", "dalvikvm", "-cp", remote, "ReflektBootstrap"])
+    return check([adb, "shell", "dalvikvm", "-cp", remote, "ReflektBootstrap"])
 
 
 def android():
     adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb"
     api = subprocess.check_output([adb, "shell", "getprop", "ro.build.version.sdk"], text=True).strip()
-    if api != str(MIN_API):
-        raise ValueError(f"Expected Android API {MIN_API}, got {api}")
-    pair = json.loads((WORK / "staged.json").read_text())
+    if api not in (str(MIN_API), str(PAIR_API)):
+        raise ValueError(f"Unexpected Android API {api}")
+    staged = WORK / "staged.json"
+    pair = json.loads(staged.read_text())
+    if pair["before"]["revision"] != BASELINE or pair["after"]["revision"] == BASELINE:
+        raise ValueError("Unexpected baseline or identical revisions")
+    minimum = WORK / "art-minimum.json"
+    observed = dict(api=int(api), staged=digest(staged))
     for name in ("before", "after"):
         side = pair[name]
         archive = WORK / name / "app.zip"
@@ -197,16 +233,29 @@ def android():
         mapping = WORK / name / "mapping.txt"
         if side["mapping"] != artifact(mapping):
             raise ValueError(f"Changed mapping for {name}")
-        verify_release(archive, mapping)
+        identity = verify_release(archive, mapping)
+        if name == "before":
+            legacy_id = identity
         remote = f"/data/local/tmp/reflekt-{name}.jar"
-        side["art"] = device_sample(adb, archive, remote, side["archive"]["sha256"])
+        check = minimum_control if name == "before" and int(api) == MIN_API else run_sample
+        observed[name] = device_sample(adb, archive, remote, side["archive"]["sha256"], check)
+    if int(api) == MIN_API:
+        verify_minimum(observed, digest(staged), legacy_id)
+        minimum.write_text(json.dumps(observed, indent=2) + "\n")
+        return
+    proof = json.loads(minimum.read_text())
+    verify_minimum(proof, digest(staged), legacy_id)
+    for name in ("before", "after"):
+        pair[name]["art"] = observed[name]
     stats = compare(**pair)
-    result = dict(schema=1, api=int(api), **pair, comparison=stats)
+    result = dict(schema=2, api=int(api), minimum=proof, **pair, comparison=stats)
     (WORK / "report.json").write_text(json.dumps(result, indent=2) + "\n")
     before, after = pair["before"], pair["after"]
     shared = before["shared"]
     lines = [f"### Android API {api} · Kotlin {shared['kotlin']} · R8 {shared['r8Version']}",
              f"`{before['revision'][:8]}` → `{after['revision'][:8]}` · descriptive sizes for the same verified app.",
+             "Both DEX files target API 26. The candidate passed there. The baseline reproduced its",
+             "missing Class.getPackageName failure on API 26. Both passed on the same API 36 emulator.",
              "", "| Post-R8 DEX | Before | After | Change |", "| --- | ---: | ---: | ---: |"]
     for key, row in stats.items():
         lines.append(f"| {key} | {row['before']} | {row['after']} | {row['delta']:+} ({row['percent']:+.2f}%) |")

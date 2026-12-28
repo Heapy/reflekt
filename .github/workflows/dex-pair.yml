@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   compare:
-    name: API 26 · Kotlin ${{ matrix.kotlin }}
+    name: API 26 and 36 · Kotlin ${{ matrix.kotlin }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,11 +46,15 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
           python3 -u integration/dex_pair.py build ../original "$COMPILER"
-      - name: Verify both archives on the same Android VM and compare sizes
+      - name: Verify the candidate and the historical linkage failure on API 26
         timeout-minutes: 12
         run: |
           if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; fi
           bash integration/android-art.sh 26 dex-pair
+      - name: Verify both archives on the same API 36 VM and compare sizes
+        timeout-minutes: 12
+        run: |
+          bash integration/android-art.sh 36 dex-pair
           cat build/dex-pair/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

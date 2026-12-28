@@ -130,6 +130,39 @@ esac
         with self.assertRaisesRegex(ValueError, "on device"):
             device_sample(adb, archive, remote, identity)
 
+    def test_api_26_control_identifies_only_the_pinned_package_lookup_failure(self):
+        import dex_pair as pair
+        signature = ('Exception in thread "main" java.lang.NoSuchMethodError: No virtual method '
+                     'getPackageName()Ljava/lang/String; in class Ljava/lang/Class; or its super classes')
+        token = "1" * 64
+        trace = (f"{signature}\n\tat dexsample.ReflektIndex_12.a(r8-map-id-{token}:68)\n"
+                 f"\tat ReflektBootstrap.main(r8-map-id-{token}:37)\n")
+        pair.verify_legacy_failure(1, trace, token)
+        for code, text in ((0, trace), (2, trace), (1, trace.replace("getPackageName", "other")),
+                           (1, trace.replace(token, "2" * 64, 1)), (1, trace.replace("ReflektIndex", "Other")),
+                           (1, trace.replace("ReflektBootstrap", "Other")), (1, trace + "second failure\n"),
+                           (1, trace + "DEX result 48\n"), (1, signature)):
+            with self.subTest(code=code, trace=text), self.assertRaisesRegex(ValueError, "API 26"):
+                pair.verify_legacy_failure(code, text, token)
+
+    def test_both_devices_need_the_same_inputs_and_current_results(self):
+        import dex_pair as pair
+        token = "2" * 64
+        trace = ('Exception in thread "main" java.lang.NoSuchMethodError: No virtual method '
+                 'getPackageName()Ljava/lang/String; in class Ljava/lang/Class; or its super classes\n'
+                 f'\tat dexsample.ReflektIndex_12.a(r8-map-id-{token}:68)\n'
+                 f'\tat ReflektBootstrap.main(r8-map-id-{token}:37)\n')
+        receipt = dict(api=26, staged="sha", before=[dict(exit=1, output=trace) for _ in range(4)],
+                       after=["DEX result 48", "DEX result 34", "DEX result 2", "DEX result -12"])
+        pair.verify_minimum(receipt, "sha", token)
+        for changes in (dict(api=36), dict(staged="other"), dict(after=receipt["after"][:-1]),
+                        dict(after=list(reversed(receipt["after"]))), dict(before=receipt["before"][:1]),
+                        dict(before=[*receipt["before"][:3], dict(exit=0, output=trace)])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                pair.verify_minimum(dict(receipt, **changes), "sha", token)
+        with self.assertRaises(ValueError):
+            pair.verify_minimum(receipt, "sha", "3" * 64)
+
     def test_argument_and_method_must_both_affect_output(self):
         sample = self.root / "sample"
         sample.write_text('#!/bin/sh\necho "DEX result 48"\n')

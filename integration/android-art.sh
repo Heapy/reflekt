@@ -4,8 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 api=${1:-26}
 case "${2:-closed}" in
-    closed) ;;
-    dex-pair) [[ "$api" = 26 ]] || exit 2 ;;
+    closed|dex-pair) ;;
     *) exit 2 ;;
 esac
 case "$api" in
@@ -15,7 +14,13 @@ esac
 sdk=${ANDROID_HOME:?}
 work=${RUNNER_TEMP:?}
 image="system-images;android-$api;default;x86_64"
-export ANDROID_SERIAL=emulator-5554
+port=5554
+# A comparison runs both system images sequentially on one runner.
+if [[ ${2:-closed} = dex-pair ]]; then
+    work="$work/art-$api"
+    if [[ $api = 36 ]]; then port=5556; fi
+fi
+export ANDROID_SERIAL=emulator-$port
 # The command line tools and emulator can choose different default user directories on CI.
 export ANDROID_USER_HOME="$work/reflekt-android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -25,7 +30,7 @@ adb="$sdk/platform-tools/adb"
 echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --name reflekt --package "$image"
 "$sdk/emulator/emulator" -list-avds | grep -Fx reflekt
 "$adb" start-server
-"$sdk/emulator/emulator" -avd reflekt -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio \
+"$sdk/emulator/emulator" -avd reflekt -port "$port" -no-window -no-snapshot -no-boot-anim -no-audio \
     -gpu swiftshader_indirect -cores 2 -memory 2048 >"$work/reflekt-emulator.log" 2>&1 &
 emulator=$!
 trap 'kill "$emulator" 2>/dev/null || true' EXIT
