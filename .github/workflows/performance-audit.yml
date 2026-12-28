@@ -18,7 +18,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, adapters, metadata, memory, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
+        options: [all, builds, adapters, metadata, memory, memory-daemon, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
@@ -109,9 +109,11 @@ jobs:
         run: |
           python3 -u after/integration/metadata_profile.py --baseline before --output results --profile "$PROFILE"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Sample Gradle and the in-process compiler outside timing runs
-        if: matrix.selection == 'memory'
+      - name: Sample Gradle and Kotlin memory outside timing runs
+        if: matrix.selection == 'memory' || matrix.selection == 'memory-daemon'
         run: |
+          flags=()
+          if [[ "$SCOPE" == memory-daemon ]]; then flags+=(--isolate-compiler); fi
           case "$PROFILE" in
             standard) count=1000 rounds=6 ;;
             quick) count=32 rounds=2 ;;
@@ -119,7 +121,7 @@ jobs:
           esac
           for kotlin in 2.4.21 2.5.0; do
             python3 -u after/integration/compiler_memory.py --baseline before --kotlin "$kotlin" \
-              --classes "$count" --rounds "$rounds" --output "results/$kotlin"
+              --classes "$count" --rounds "$rounds" --output "results/$kotlin" "${flags[@]}"
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Pair selected workloads with unchanged controls

@@ -129,6 +129,8 @@ Select `memory` in the same workflow. Run `python3 integration/compiler_memory.p
 
 The standard comparison pairs six rounds on each Kotlin version with 1,000 classes. Each condition starts a fresh Gradle JVM, compiles all sources and edits one file in the same daemon. The Kotlin build report must confirm the in-process strategy and list exactly the expected files. Inspect `rss-bytes.json` for current RSS samples and `probe/` for heap and non-heap readings before compilation, after compilation and after a confirmed full GC. The peak is the largest observed RSS for the combined process. Shorter spikes may fall between samples. These runs cannot establish compile time.
 
+Select `memory-daemon` or add `--isolate-compiler` to sample a separate Kotlin daemon. Each condition gets an isolated daemon directory. The clean and edited builds must share both processes. Check `compiler-rss-bytes.json` alongside the compiler GC log, port and JVM options. The daemon reports emitted sources for the module and classes, which must match the clean inventory or the single edit. Sampling starts when the compiler opens its log. Gradle heap readings exclude the Kotlin daemon. The two RSS peaks can occur at different times and include shared pages, so keep them separate.
+
 The original monolith requests Kotlin 2.5.0 even for older applications. For this comparison only, the probe pins the application's stdlib and Full dependencies to the selected compiler version on both revisions. It checks the resulting compiler arguments, runtime classpath and program output. Normal consumer and compatibility tests run without this pin.
 
 ## Extending the measurements
