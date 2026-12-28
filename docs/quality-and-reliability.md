@@ -169,9 +169,11 @@ On each K2 target, 11 scenarios run in separate JVMs under each of three policie
 
 The [verification driver](../integration/verify_bytecode.py) checked 25 STRICT and 41 REPORT classes per compiler, including 19 and 33 synthetic classes respectively. Both [stress jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) passed the method and constant-pool checks. A missing frame and a wrong frame each failed verification locally.
 
+The [packaged JMH run](https://github.com/Heapy/reflekt/actions/runs/52261380047) at `6e98bcef` covered nine methods per K2 target. Replaying the archived classpaths reproduced the ASM and JMH reports. The three dynamic paths each contained one argument array and one boxing site. On both versions the GC profiler measured 32 B/op for `findAndConstruct` and 16 B/op for `findAndInvoke` and `liteInvoke`. The three static paths in each mode had no allocation sites and measured below 0.000004 B/op. These are whole-call measurements. ASM counts alone cannot determine what the JIT eliminated.
+
 - [x] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
 - [x] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
-- [ ] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
+- [x] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
 - [x] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
 
 ### 10. IR and bytecode golden tests
@@ -208,13 +210,24 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 
 ### 13. Performance regressions
 
-The [measurement workflow](../.github/workflows/performance-audit.yml) separates in-process memory from the `memory-daemon` run. The latter checks two distinct JVMs using their PIDs, logs and compiler options. Local two-class controls on both compiler versions verified the instrumentation. A controlled large-project comparison is still pending.
+The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52255679513) paired `b3aed5fc` with `01465b12`. Replaying the 1,800 raw JVM outputs and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
 
-The manual [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [constructor and member dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and API 26. The original monolith exported Full, so the sample excludes it from both runtime classpaths. Neither Full nor Lite is passed to R8. The workflow publishes `report.json` only after all four inputs produce the expected output on both JVMs and on the same Android emulator. Compare uncompressed DEX bytes within one Kotlin lane. This measurement has no size threshold.
+With 1,024 classes and one lookup, Reflekt opened one provider. Median first access was 96.77 ms, compared with 271.49 ms for Lite and 328.70 ms for Full. The interval for the change from the original architecture included zero. Reflekt's immediate second lookup slowed from 20.87 to 35.85 µs. This is a second pass in a fresh process, separate from warmed JMH calls. Live heap growth rose from 125 to 143 KiB for one class. Touching all 1,024 opened all providers and reduced live heap growth from 14,796 to 8,813 KiB. Shallow bytes attributed to engine objects rose from 1,072 to 1,322 KiB.
+
+In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/52255702780) each version ran six paired clean builds of 1,000 classes and six one-file edits. The median peak RSS of the Kotlin daemon fell in both phases.
+
+| Kotlin | Clean, MiB | Incremental, MiB | 95% interval for clean change, MiB |
+|---|---:|---:|---:|
+| 2.4.21 | 1,113 → 888 | 1,205 → 980 | −240 to −194 |
+| 2.5.0 | 1,152 → 1,024 | 1,189 → 1,068 | −140 to −120 |
+
+Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52255690114) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
+
+The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. Compare uncompressed DEX bytes within one Kotlin lane. This measurement has no size threshold.
 
 - [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
-- [ ] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
-- [ ] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
+- [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
+- [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
 - [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change.
 
 ### 14. Architecture checks
