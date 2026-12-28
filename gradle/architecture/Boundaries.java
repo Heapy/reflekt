@@ -47,22 +47,40 @@ final class Boundaries {
         done.add(current);
     }
 
-    static void requireCall(Map<String, Bytecode> files, String caller, String method, String target, String operation) {
+    static void requireCall(
+        Map<String, Bytecode> files, String caller, String method, String target, String... operations
+    ) {
         Bytecode file = files.get(ROOT + caller);
         check(file != null, "Missing class " + caller);
+        var required = Set.of(operations);
+        var found = new HashSet<String>();
+        var paths = new LinkedHashMap<MethodNode, Set<AbstractInsnNode>>();
         for (var body : file.type.methods) {
             if (!body.name.equals(method) && !body.name.equals(method + "$suspendImpl")) continue;
+            var gates = new HashSet<AbstractInsnNode>();
+            paths.put(body, gates);
             for (var insn : body.instructions) {
                 if (!(insn instanceof MethodInsnNode call)) continue;
+                var callee = files.get(call.owner);
+                if (callee != null && callee.type.methods.stream()
+                    .noneMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc))) continue;
+                if (call.owner.equals(file.type.name) && call.name.equals(method + "$suspendImpl")) {
+                    gates.add(call);
+                    continue;
+                }
                 if (!call.owner.equals(target) &&
                     !(call.owner.equals(file.type.name) && file.type.interfaces.contains(target))) continue;
-                if (!call.name.equals(operation) && !call.name.equals(operation + "$default")) continue;
-                var callee = files.get(call.owner);
-                if (callee == null || callee.type.methods.stream()
-                    .anyMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc))) return;
+                for (String op : required) {
+                    if (call.name.equals(op) || call.name.equals(op + "$default")) {
+                        found.add(op);
+                        gates.add(call);
+                    }
+                }
             }
         }
-        throw new IllegalStateException(caller + "." + method + " must call " + target + "." + operation);
+        check(found.containsAll(required), caller + "." + method + " must call " + target + "." + required);
+        if (caller.startsWith("invocation/"))
+            paths.forEach((body, gates) -> BindingPaths.verify(file.type.name, body, gates));
     }
 
     static void invocation(Map<String, Bytecode> files) {
@@ -70,10 +88,9 @@ final class Boundaries {
         String binder = ROOT + "invocation/ArgumentBinderKt";
         requireCall(files, "invocation/GeneratedFunction", "call", binder, "unboundArguments");
         requireCall(files, "invocation/InvocationView", "call", invoker, "dispatch");
-        requireCall(files, "invocation/ArgumentBinderKt", "unboundArguments", binder, "positional");
-        for (String entry : List.of("unboundArguments", "positional")) {
-            requireCall(files, "invocation/ArgumentBinderKt", entry, binder, "checkArity");
-        }
+        requireCall(files, "invocation/ArgumentBinderKt", "unboundArguments", binder, "positional", "checkArity");
+        requireCall(files, "invocation/ArgumentBinderKt", "positional", binder, "checkArity");
+        requireCall(files, "invocation/ArgumentBinderKt", "named", binder, "bindNamed");
         for (String type : List.of("invocation/GeneratedFunction", "invocation/InvocationView")) {
             requireCall(files, type, "callBy", invoker, "dispatchBy");
             requireCall(files, type, "dispatch", binder, "positional");

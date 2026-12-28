@@ -137,6 +137,37 @@ final class ArchitectureFixtures {
         }
     }
 
+    private static void partialBinderBypass(Map<String, Bytecode> runtime) throws Exception {
+        // Keep the normal binder call intact on the other branch. Even an ignored return
+        // value is dangerous when the target has observable effects.
+        for (boolean rawCall : List.of(true, false)) {
+            var bypass = mutate(runtime, "invocation/GeneratedFunction", node -> {
+                var method = node.methods.stream().filter(m -> m.name.equals("call")).findFirst().orElseThrow();
+                var raw = node.methods.stream().filter(m -> m.name.startsWith("invoke$")).findFirst().orElseThrow();
+                var normal = new LabelNode();
+                var branch = new InsnList();
+                branch.add(new VarInsnNode(ALOAD, 1));
+                branch.add(new InsnNode(ARRAYLENGTH));
+                branch.add(new InsnNode(ICONST_4));
+                branch.add(new JumpInsnNode(IF_ICMPNE, normal));
+                if (rawCall) {
+                    branch.add(new VarInsnNode(ALOAD, 0));
+                    branch.add(new VarInsnNode(ALOAD, 1));
+                    branch.add(new VarInsnNode(ALOAD, 1));
+                    branch.add(new MethodInsnNode(INVOKEVIRTUAL, node.name, raw.name, raw.desc, false));
+                    branch.add(new InsnNode(POP));
+                } else {
+                    branch.add(new InsnNode(ACONST_NULL));
+                    branch.add(new InsnNode(ARETURN));
+                }
+                branch.add(normal);
+                method.instructions.insert(branch);
+                method.maxStack = Math.max(method.maxStack, 3);
+            });
+            rejects("before binding", () -> Boundaries.invocation(bypass));
+        }
+    }
+
     private static void directBodyAccess(Map<String, Bytecode> runtime) throws Exception {
         String owner = ROOT + "invocation/GeneratedFunction";
         var internal = runtime.get(owner).type.methods.stream().filter(m -> m.name.startsWith("invoke$")).findFirst().orElseThrow();
@@ -172,6 +203,7 @@ final class ArchitectureFixtures {
                 new Edge("invocation/GeneratedFunction", "call", "unboundArguments"),
                 new Edge("invocation/GeneratedFunction", "dispatch", "positional"),
                 new Edge("invocation/ArgumentBinderKt", "unboundArguments", "positional"),
+                new Edge("invocation/ArgumentBinderKt", "named", "bindNamed"),
                 new Edge("invocation/ArgumentBinderKt", "positional", "checkArity"),
                 new Edge("invocation/ArgumentBinderKt", "unboundArguments", "checkArity"))) {
             var bypass = mutate(runtime, edge.owner(), node -> {
@@ -187,6 +219,7 @@ final class ArchitectureFixtures {
         }
         generatedLinks(runtime);
         directBodyAccess(runtime);
+        partialBinderBypass(runtime);
         var format = IndexAbi.version(runtime);
         String signature = IndexAbi.fingerprint(IndexAbi.surface(runtime));
         String first = format + "\tbaseline\t" + signature + "\ttest";
