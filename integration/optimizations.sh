@@ -21,6 +21,7 @@ for pass in "${@:2}"; do
     javap -p -c "$classes/demo/LookupKt.class" "$classes/perf/LiteralsKt.class" "$classes/demo/FastPathKt.class" \
         "$folder/probe/build/classes/kotlin/main/cases/DirectConstructionKt.class" > "$folder/no-$pass.txt"
     javap -p -c "$folder/lite/build/classes/kotlin/main/lite/ExampleKt.class" > "$folder/no-$pass-lite.bytecode"
+    bash integration/checked-body.sh "$folder" "$pass"
     python3 integration/benchmark_passes.py --verify-consumer "$folder" "$pass"
     echo "Full and Lite agree without $pass on $version"
 done

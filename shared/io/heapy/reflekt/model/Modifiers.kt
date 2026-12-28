@@ -29,6 +29,7 @@ internal value class FunctionModifiers(val bits: Int) {
         else -> false
     }
 
+    val checkedBody get() = has(FUNCTION_CHECKED_BODY)
     val hasMarkedReturn get() = has(FUNCTION_MARKED_RETURN)
     val isPrimary get() = has(FUNCTION_PRIMARY)
     val isDeclared get() = has(FUNCTION_DECLARED)

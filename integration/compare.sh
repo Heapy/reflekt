@@ -214,6 +214,7 @@ if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$fold
     exit 1
 fi
 providers=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
+bash integration/checked-body.sh "$folder" none
 test -f "${providers[0]}" || { echo 'Missing generated providers' >&2; exit 1; }
 grep -aFq 'getDecorated(Ljava/lang/CharSequence;ILjava/lang/String;)Ljava/lang/String;' "${providers[@]}"
 grep -aFq 'contextName(Ljava/lang/String;)Ljava/lang/String;' "${providers[@]}"

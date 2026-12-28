@@ -25,3 +25,4 @@
 37	compatible	e9d382d4a37acfe252c74a677442f18e4ac159143e856cf7b30e43276acdd45e	The builder snapshots stdlib projections through an added internal helper. Existing providers call the same registration methods.
 37	compatible	48df0db7dfec1ef67f01214893b53af2584c30c2804ae7dcffb7734b620b8f80	The weak grant table owns synchronization and its private queue. Checked property delegation keeps all generated call descriptors.
 38	breaking	894a16aff21babc8c666a4341b296fd0dd05c656d32aab46af0ea29a3cb5b153	Group fallback supertypes by direct parent to preserve order when a dependency changes. Recompile literal queries and providers.
+39	breaking	f0cfd8b285b22c7ca4513ceaf4f777d35d6bb0523b5d8cdb8bf72f25491bba46	Compiled method bodies can check JVM arguments and wrap only target failures. Omission checks now take the captured value.

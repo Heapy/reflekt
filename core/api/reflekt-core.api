@@ -84,7 +84,7 @@ public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
 	public static final fun floatArgument (Ljava/lang/Object;)F
 	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
 	public static final fun intArgument (Ljava/lang/Object;)I
-	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
+	public static final fun isOmitted (Ljava/lang/Object;)Z
 	public static final fun longArgument (Ljava/lang/Object;)J
 	public static final fun shortArgument (Ljava/lang/Object;)S
 }

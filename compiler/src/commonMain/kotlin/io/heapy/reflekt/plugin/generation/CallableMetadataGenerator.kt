@@ -21,6 +21,7 @@ internal class CallableMetadataGenerator(
     disabled: Set<Optimization>, private val shared: SharedReferenceGenerator?,
 ) {
     private val builtins = plugin.irBuiltIns
+    private val directInvocation = Optimization.DIRECT_INVOCATION !in disabled
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val add = symbols.metadataMethod("add")
     private val parameter = symbols.metadataMethod("parameter")
@@ -35,7 +36,7 @@ internal class CallableMetadataGenerator(
     ) {
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
         // FunctionN.invoke is a reflection boundary. The argument binder needs the raw target.
-        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults)
+        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults, flags and FUNCTION_CHECKED_BODY != 0)
         +irCall(symbols.metadataMethod(if (sharedReader) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
@@ -104,14 +105,23 @@ internal class CallableMetadataGenerator(
     private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
         p.indexName?.let { irString(it) } ?: irNull()
 
+    private fun IrFunction.registrationFlags(
+        property: IrProperty?, defaults: DefaultArguments, inheritedEnum: Boolean,
+    ): Int {
+        if (inheritedEnum) return FUNCTION_PROTECTED or FUNCTION_FINAL
+        var flags = modifierBits(property)
+        if (directInvocation && property == null && invokers.checked(this, defaults)) flags = flags or FUNCTION_CHECKED_BODY
+        if (defaults is DefaultArguments.Inherited) flags = flags or FUNCTION_DELEGATED_DEFAULTS
+        return flags
+    }
+
     fun generate(
         body: IrBlockBodyBuilder, parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction,
         property: IrProperty?, generic: GenericTokens?,
     ): Boolean = with(body) {
         val defaults = target.analyzeDefaults()
         val inheritedEnum = target.isInheritedEnumMethod()
-        var flags = if (inheritedEnum) FUNCTION_PROTECTED or FUNCTION_FINAL else target.modifierBits(property)
-        if (defaults is DefaultArguments.Inherited) flags = flags or FUNCTION_DELEGATED_DEFAULTS
+        val flags = target.registrationFlags(property, defaults, inheritedEnum)
         val anyOwner = target.anyMethodOwner()
         val inheritedAny = anyOwner?.symbol == builtins.anyClass && target.annotations.isEmpty()
         if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true
@@ -222,7 +232,7 @@ internal class CallableMetadataGenerator(
             }
         } else {
             val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
-            val invoke = invokers.generate(this, parent, target, defaults)
+            val invoke = invokers.generate(this, parent, target, defaults, flags and FUNCTION_CHECKED_BODY != 0)
             +irCall(add).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference

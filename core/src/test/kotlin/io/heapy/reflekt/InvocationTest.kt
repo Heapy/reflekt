@@ -18,8 +18,8 @@ class InvocationTest {
     private val method = buildMetadata {
         add(Target::combine, typeOf<(Target?, Int?, IntArray) -> Any?>(), FUNCTION_FINAL, emptyList()) { args ->
             val owner = args[0] as Target?
-            val value = if (isArgumentOmitted(args, 1)) 9 else args[1] as Int?
-            val extras = if (isArgumentOmitted(args, 2)) intArrayOf() else args[2] as IntArray
+            val value = if (isOmitted(args[1])) 9 else args[1] as Int?
+            val extras = if (isOmitted(args[2])) intArrayOf() else args[2] as IntArray
             if (value == null) null else owner?.combine(value, *extras)
         }
         parameter(null, PARAMETER_INSTANCE, emptyList())
@@ -51,8 +51,8 @@ class InvocationTest {
         val declaration = buildMetadata {
             add(Target::combine, typeOf<(Target, Int, IntArray) -> Int>(), FUNCTION_FINAL, emptyList()) { args ->
                 entries++
-                val value = if (isArgumentOmitted(args, 1)) 9 else args[1] as Int
-                val extras = if (isArgumentOmitted(args, 2)) intArrayOf() else args[2] as IntArray
+                val value = if (isOmitted(args[1])) 9 else args[1] as Int
+                val extras = if (isOmitted(args[2])) intArrayOf() else args[2] as IntArray
                 (args[0] as Target).combine(value, *extras)
             }
             parameter(null, PARAMETER_INSTANCE, emptyList())
@@ -114,7 +114,7 @@ class InvocationTest {
             add(Target::fetch, typeOf<(Target, String) -> String>(), FUNCTION_SUSPEND, emptyList()) { args ->
                 val owner = args[0] as Target
                 val operation: suspend () -> String = {
-                    val name = if (isArgumentOmitted(args, 1)) owner.fetch() else owner.fetch(args[1] as String)
+                    val name = if (isOmitted(args[1])) owner.fetch() else owner.fetch(args[1] as String)
                     val response = suspendCoroutine<String> { resume = it }
                     "$name=$response"
                 }
