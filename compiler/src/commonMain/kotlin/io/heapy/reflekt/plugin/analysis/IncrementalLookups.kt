@@ -4,6 +4,7 @@ import io.heapy.reflekt.CONSTRUCTOR_ABI_PACKAGE
 import io.heapy.reflekt.constructorAbiClass
 import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.ir.util.classId
+import org.jetbrains.kotlin.ir.util.isFromJava
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -21,7 +22,7 @@ internal class IncrementalLookups(private val context: IrPluginContext, configur
     fun record(target: LiteralTarget, file: IrFile, includeAncestors: Boolean = false) {
         val type = target.type
         // Edits to Java sources in this compilation dirty the declaring class, even through a Java intermediate.
-        if (includeAncestors) context.ancestry(type, file) else context.recordLookup(type, file)
+        if (includeAncestors) ancestry(type, file) else context.recordLookup(type, file)
         if (!target.needsMembers) return
         if (target.origin == IndexOrigin.DEPENDENCY && target.query == ClassOperation.CREATE_INSTANCE) {
             type.classId?.let { id ->
@@ -41,6 +42,22 @@ internal class IncrementalLookups(private val context: IrPluginContext, configur
             ClassOperation.SEALED_SUBCLASSES -> type.sealedSubclasses.forEach { context.recordLookup(it.owner, file) }
             else -> Unit
         }
+        recordMembers(type, file)
+    }
+
+    fun ancestry(type: IrClass, file: IrFile): Set<IrClass> {
+        val owners = context.ancestry(type, file)
+        // Kotlin IC cannot propagate a change in a Kotlin base through an unchanged Java source.
+        if (tracker != null && owners.any { it.isFromJava() }) {
+            for (parent in owners) {
+                if (parent !== type && !parent.isFromJava() && parent !== context.irBuiltIns.anyClass.owner)
+                    recordMembers(parent, file)
+            }
+        }
+        return owners
+    }
+
+    private fun recordMembers(type: IrClass, file: IrFile) {
         // Kotlin invalidates the SAM lookup when names are added as well as removed.
         val name = type.fqNameWhenAvailable?.asString() ?: return
         tracker?.record(file.fileEntry.name, Position.NO_POSITION, name, ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString())

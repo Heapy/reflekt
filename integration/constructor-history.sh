@@ -709,6 +709,30 @@ KOTLIN
         assert_incremental IndexedLeaf Query
         diff -u "$folder/java-source.txt" "$folder/java-source-restored.txt"
         diff -u "$folder/java-source.sha" "$folder/java-source-restored.sha"
+
+        # A Kotlin root behind an unchanged Java source can change without invalidating either leaf.
+        kotlin_root() { echo "package api; open class KotlinRoot { $1 }" > "$src/KotlinRoot.kt"; }
+        echo 'package api; public class JavaBridge extends KotlinRoot {}' > "$java_src/JavaBridge.java"
+        kotlin_root ''
+        java_rows mixed-source :construction:clean
+        diff -u "$folder/java-source.txt" "$folder/mixed-source.txt"
+        kotlin_root 'fun added() = 7'
+        java_rows mixed-added
+        assert_incremental KotlinRoot IndexedLeaf Query
+        java_rows mixed-clean :construction:clean
+        diff -u "$folder/java-source-clean.txt" "$folder/mixed-clean.txt"
+        diff -u "$folder/mixed-clean.txt" "$folder/mixed-added.txt"
+        diff -u "$folder/mixed-clean.sha" "$folder/mixed-added.sha"
+        kotlin_root 'fun added() = 8'
+        java_rows mixed-body
+        assert_incremental KotlinRoot
+        diff -u "$folder/java-source-body.txt" "$folder/mixed-body.txt"
+        diff -u "$folder/mixed-clean.sha" "$folder/mixed-body.sha"
+        kotlin_root ''
+        java_rows mixed-restored
+        assert_incremental KotlinRoot IndexedLeaf Query
+        diff -u "$folder/mixed-source.txt" "$folder/mixed-restored.txt"
+        diff -u "$folder/mixed-source.sha" "$folder/mixed-restored.sha"
         ;;&
     parents|all)
         cat >> "$folder/construction/build.gradle.kts" <<'GRADLE'

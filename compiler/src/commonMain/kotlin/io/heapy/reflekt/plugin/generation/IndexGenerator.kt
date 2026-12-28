@@ -25,6 +25,7 @@ internal class IndexGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols, scope: IndexScope,
     disabled: Set<Optimization>, references: SharedReferences?,
 ) {
+    private val lookups = scope.lookups
     private val builtins = context.irBuiltIns
     private val details = MetadataGenerator(context, symbols, scope, disabled,
         references?.let { SharedReferenceGenerator(context, symbols, it) })
@@ -89,7 +90,7 @@ internal class IndexGenerator(
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = irString(type.annotationNames())
-                    arguments[3] = irString(this@IndexGenerator.context.ancestry(type, file)
+                    arguments[3] = irString(this@IndexGenerator.lookups.ancestry(type, file)
                         .mapNotNull { it.fqNameWhenAvailable?.asString() }.joinToString("\n"))
                     arguments[4] = if (type.kind == ClassKind.OBJECT) {
                         supplier(this@IndexGenerator.context, method) { irGetObjectValue(type.defaultType, type.symbol) }

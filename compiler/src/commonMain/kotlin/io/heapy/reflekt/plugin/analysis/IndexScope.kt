@@ -21,6 +21,7 @@ internal enum class IndexOrigin { FILE, MODULE, UNINDEXED, DEPENDENCY }
 internal class IndexScope(
     private val includes: Set<String>, configuration: CompilerConfiguration, private val plugin: IrPluginContext,
 ) {
+    val lookups = IncrementalLookups(plugin, configuration)
     private val annotations = mutableMapOf<IrFile, AnnotationAccess>()
 
     fun annotationAccess(file: IrFile) = annotations.getOrPut(file) { AnnotationAccess(plugin, file, this) }
