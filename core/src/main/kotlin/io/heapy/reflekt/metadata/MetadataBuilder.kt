@@ -57,7 +57,7 @@ public class MetadataBuilder internal constructor() {
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
     public fun supertypes(value: List<KType>) { supertypes = value }
     public fun allSupertypes(value: List<KType>) { allSupertypes = value }
-    public fun starProjectedType(value: KType) { starProjectedType = value }
+    public fun starProjectedType(value: KType) { starProjectedType = value.freezeProjection() }
     public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
     public fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
     public fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }

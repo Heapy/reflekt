@@ -78,14 +78,23 @@ internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when
 internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
     MetadataBuilder().apply(initialize).build()
 
+// Full accepts foreign projections but cannot compare them with its own internal type markers.
+private fun List<KTypeProjection>.needsLocalType(): Boolean {
+    for (argument in this) {
+        val type = argument.type
+        if (type is DefinitelyNotNull || type is TypeReference) return true
+    }
+    return false
+}
+
 /** Reproject validated metadata without re-entering the index while a class table is being built. */
 internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boolean): KType = when {
     this !is KClass<*> -> {
         require(arguments.isEmpty())
         if (nullable) Reflection.nullableTypeOf(this) else Reflection.typeOf(this)
     }
-    // Full accepts foreign projections but its equality implementation casts their types to an internal marker.
-    arguments.any { it.type is DefinitelyNotNull || it.type is TypeReference } ->
+    // The stdlib factory can expose a writable array as the argument list, even for all-star types.
+    this is ClassReference || arguments.needsLocalType() ->
         TypeReference(this, arguments.immutableCopy(), nullable)
     nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
     arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
@@ -106,6 +115,13 @@ internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
         readOnly.asMutable() -> true
         else -> null
     }
+}
+
+// Only replace stdlib literals we can reproduce exactly. Full and platform types own their shape.
+internal fun KType.freezeProjection(): KType {
+    if (this !is TypeReference || arguments.isEmpty() || classifier !is ClassReference) return this
+    val copy = reproject(classifier, arguments, isMarkedNullable) ?: return this
+    return if (this == copy) copy else this
 }
 
 private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
