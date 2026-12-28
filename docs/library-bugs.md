@@ -10,7 +10,7 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 |---|---|---|
 | Full | `integration/compare.sh 2.5.0` | `build/consumer-2.5.0/{oracle,probe}.log` |
 | Lite | `integration/lite.sh 2.5.0` | `build/consumer-2.5.0/lite-{false,true}.log` |
-| Reduced cases | `python3 integration/fuzz.py --kotlin 2.5.0 --seed 731 --count 6` on [the tested revision](https://github.com/Heapy/reflekt/blob/9687e5c87d51d2e708bc2ffbbed69b52d353a88c/integration/fuzz/reference.json) | The fixture digest, reference transcript and transformed transcript are pinned together. |
+| Reduced cases | `python3 integration/fuzz.py --kotlin 2.5.0 --seed 731 --count 6` with [pinned transcripts](../integration/fuzz/reference.json) | The fixture digest, reference transcript and transformed transcript are pinned together. |
 
 ## kotlin-reflect
 
@@ -20,7 +20,7 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 | F2 | 2.4.21 | [Inspect inherited context parameters](../integration/scenarios/ContextHierarchy.kt). Full reports required contexts as optional or throws `IndexOutOfBoundsException` on `unnamed` and `quotedName`. Omitting a required context can execute defaults with a null argument. | Full 2.5.0 and Reflekt return `false` for all 40 flags checks and reject the missing context before any side effects. |
 | F3 | Both | [Omit defaults on a specialized override](../integration/scenarios/ContextHierarchy.kt). Full fails to resolve the erased parent stub for `render`, `wide` and `delayedContext` on both `OverridingContext` and its subclass. All six calls throw `KotlinReflectionInternalError`. | Reflekt resolves the inherited defaults and dispatches to the override. |
 | F4 | Both | [Use 32 suspend value parameters](../integration/scenarios/InvocationErrors.kt) with only the final argument omitted. Both `callBy` and `callSuspendBy` throw `KotlinReflectionInternalError` on declared and inherited methods. | Reflekt returns 7 in all four cases. The [standalone top-level function](../integration/upstream/Mask32.kt) prints 3 directly and fails via `callSuspendBy(emptyMap())`. Separate declared, inherited and overriding probes fail at 32 and 64 value parameters and pass at 1, 2, 30, 31, 33, 63 and 65. Ordinary non-suspend `callBy` passes at 1, 32 and 64. |
-| F5 | Both | [Call an inner constructor with 32 defaults](https://github.com/Heapy/reflekt/blob/9687e5c87d51d2e708bc2ffbbed69b52d353a88c/integration/fuzz/Inner32.kt), passing only the enclosing instance. Full throws `KotlinReflectionInternalError` before the first default. | Reflekt evaluates each default once, returning 124 through 155 in order. |
+| F5 | Both | [Call an inner constructor with 32 defaults](../integration/fuzz/Inner32.kt), passing only the enclosing instance. Full throws `KotlinReflectionInternalError` before the first default. | Reflekt evaluates each default once, returning 124 through 155 in order. |
 | F6 | Both | [Revoke access](../integration/scenarios/InvocationErrors.kt) after enabling a private function. The omitted-argument path remains callable via the synthetic default method. The witness returns 9 and runs both the default and the body. | Reflekt denies the call before either side effect. Lite reproduces the same discrepancy in [its own test](../integration/lite/src/main/kotlin/InvocationErrors.kt). |
 | F7 | Both | [Create a list type](../integration/upstream/ForeignKType.kt) via `List::class.createType` with a `KType` delegated to `typeOf<String>()`. Creation succeeds. Comparing the result to `typeOf<List<Any>>()` throws `ClassCastException` in `ReflectTypeSystemContext.getType`, which expects the internal `KotlinTypeMarker`. | With a native `String` type argument the same comparison returns `false`. Compile and run this file with only stdlib and Full. |
 | F8 | Full 2.4.21 | [Read a member extension’s generic parameters](../integration/upstream/GenericGetter.kt). Both the regular and reified property report `T`, but both getters report an empty list. | Compile with either K2 build, then run that bytecode with matching stdlib and Full pairs. Only the runtime version matters. Full 2.5.0 preserves `T` and its reified flag on both getters. |
@@ -30,7 +30,7 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 
 ## kotlinx.reflect.lite 1.2.0-RC
 
-L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](https://github.com/Heapy/reflekt/blob/9687e5c87d51d2e708bc2ffbbed69b52d353a88c/integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
+L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](../integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
 
 | ID | Operation | Lite observation | Full and generated result |
 |---|---|---|---|

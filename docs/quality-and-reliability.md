@@ -2,7 +2,7 @@
 
 [Milestone](https://github.com/Heapy/reflekt/milestone/2) following [Architecture 2.0](architecture.md). For every supported program, preserve observable Kotlin behavior across optimization settings, compilation histories and valid class-loading orders.
 
-The [verification guide](contributing.md) describes the current checks. The items below describe additional work. Thresholds and CI schedules are proposed targets. Check off an item once its failure mode has been demonstrated, the check runs in CI and a contributor can reproduce a failure locally.
+Run the [fast checks](#local-verification) for the affected area. The [K2 matrix](../.github/workflows/gradle-build.yml) exercises integrated changes. The [nightly workflow](../.github/workflows/quality.yml) expands the inputs, tests publication races and applies mutations. The [release rehearsal](../.github/workflows/release-verification.yml) uses local repositories only. Check an item off once its failure mode has been demonstrated, the check runs in CI and a contributor can reproduce a failure locally.
 
 ## First five investments
 
@@ -12,11 +12,31 @@ The [verification guide](contributing.md) describes the current checks. The item
 4. [Mutation testing](#3-mutation-testing) to verify that the tests detect realistic defects.
 5. [Gradle TestKit](#5-gradle-testkit) to verify build caching, relocation and invalidation.
 
-Build the first three around a shared replay format. Save the source fixture, seed, generator revision, ordered edits, toolchain versions, enabled passes, classpath, expected and actual output, and a single replay command. Keep minimized failures as permanent regression tests.
+### Local verification
+
+Use JDK 17. Run `./gradlew publishAllPublicationsToFixtureRepository` once after compiler or runtime changes. These commands exercise one compiler. Repeat with `2.4.21` for changes to shared semantics or compiler integration.
+
+| Area | Command |
+|---|---|
+| Full and Lite | `python3 integration/fuzz.py --kotlin 2.5.0 --seed 731 --count 6` |
+| Metamorphic invariants | `python3 integration/metamorphic.py --kotlin 2.5.0` |
+| Incremental history | `python3 integration/stateful.py --kotlin 2.5.0 --seed 2501 --edits 22` |
+| Missing provider control | `python3 integration/stateful.py --kotlin 2.5.0 --prove` |
+| Registry | [Operation coverage and replay](contributing.md#checking-coverage-by-operation) |
+| Mutation controls | [PIT and seeded faults](../integration/mutation/README.md) · [Compiler campaign](../integration/compiler_mutation/README.md) · [Independent observations](../integration/component_oracles/README.md) |
+| TestKit | `./gradlew -p testkit test -Pcompiler=2.5.0` |
+| Concurrency and memory | [Stress scenarios and diagnostics](../integration/concurrency/README.md) |
+| Bytecode and IR | `python3 integration/verify_bytecode.py --kotlin 2.5.0` · [Golden decisions](../integration/bytecode/golden.json) |
+| Platform pairs | `python3 integration/compatibility.py plan` · [Kotlin preview](contributing.md#checking-a-kotlin-preview) |
+| Published consumers | [Build, inspect and reproduce the local artifacts](contributing.md#checking-publication-contents) |
+
+Run `python3 integration/replay.py PATH/manifest.json` on a saved failure. Preserve the manifest, original and reduced sources, expected and actual output, seed, ordered edits, classpath and toolchain. A reducer must reproduce the same failure on the same input before removing unrelated declarations or edits. Keep the minimized reproducer as a regression test.
 
 ## P0 · Compiler correctness
 
 ### 1. Differential fuzzing
+
+The pull request suite compares the same six programs on both targets in eight pass configurations. Each nightly target partitions 2,048 ordinals across four jobs. The [reference transcript](../integration/fuzz/reference.json) pins the input digest and both observed outputs for known [library defects](library-bugs.md).
 
 - [ ] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
 - [ ] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
@@ -71,6 +91,8 @@ This bound applies only to that compiler and those inputs. New fixtures or a dif
 
 ### 4. Stateful incremental testing
 
+The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
+
 - [ ] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
 - [ ] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
 - [ ] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
@@ -79,7 +101,7 @@ This bound applies only to that compiler and those inputs. New fixtures or a dif
 
 ### 5. Gradle TestKit
 
-Use the published fixture artifacts and an isolated Gradle user home. Assert task outcomes and execute the resulting application.
+[ConsumerBuildTest](../testkit/src/test/kotlin/ConsumerBuildTest.kt) runs a composite and a multi-module project against the local publications. [PublishedAdaptersTest](../testkit/src/test/kotlin/PublishedAdaptersTest.kt) changes plugin settings and adapter combinations. The JVM outputs must relocate from cache. The [KLIB source prefix](contributing.md#checking-publication-contents) is a path-sensitive Kotlin compiler input, so moving a JS checkout recompiles it and the test checks that the original path is absent.
 
 | Scenario | Acceptance check |
 |---|---|
@@ -199,9 +221,9 @@ As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexed
 - [ ] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
 - [ ] Compile documentation examples and validate site links. Exercise index format upgrades and mismatched versions, including the documented rebuild procedure.
 
-## Proposed CI lanes
+## CI targets
 
-Run independent PR lanes in parallel. Keep expensive exploratory work outside the PR critical path. Promote minimized regressions into the fast suite.
+These are duration targets. Compare each job separately from queue time. Keep long campaigns off the pull request path and promote minimized regressions into the fast suite.
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
