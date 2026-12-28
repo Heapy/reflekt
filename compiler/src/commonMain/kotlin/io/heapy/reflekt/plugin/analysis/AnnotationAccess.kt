@@ -16,8 +16,11 @@ internal class AnnotationAccess(
     // Memoize the traversal per source file so each dependent receives the same lookups.
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
 
-    fun constructor(call: IrAnnotation): IrConstructor? =
-        call.classSymbol.owner.annotationConstructor()?.takeIf { canRead(call, it) }
+    fun constructor(call: IrAnnotation): IrConstructor? {
+        val owner = call.classSymbol.owner
+        val ctor = owner.annotationConstructor() ?: owner.primaryConstructor?.takeIf { owner.parent === file }
+        return ctor?.takeIf { canRead(call, it) }
+    }
 
     fun canRead(parameter: IrValueParameter): Boolean = defaults.getOrPut(parameter) {
         val value = parameter.defaultValue?.expression ?: return@getOrPut true

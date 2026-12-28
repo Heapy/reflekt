@@ -12,6 +12,13 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+grep -Fxq 'case hidden-parent [[Parent], [own], 1, Hook, cases.parent.Token, cases.parent.Token, 3, Hook, cases.parent.Token, 4]' "$folder/oracle.txt"
+indexes=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
+test -f "${indexes[0]}"
+if LC_ALL=C grep -alE 'cases/parent/(Token|Hook)' "${indexes[@]}"; then
+    echo 'Child index refers to a private type from its parent package' >&2
+    exit 1
+fi
 python3 integration/check_number_bounds.py case "$folder/oracle.txt"
 for part in mutable accept nested method chars bound; do
     test "$(grep -c "^case definite-$part " "$folder/oracle.txt")" -eq 1

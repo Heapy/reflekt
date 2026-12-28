@@ -161,6 +161,7 @@ suspend fun main() {
     compareAccessorHandles(AccessorProbe::class)
     invocationErrors()
     compareTypedInvocation()
+    compareHiddenParent()
     DirectAccess().compare()
     val date = java.util.Date::class.createInstance()
     println("case java " + listOf(date::class == java.util.Date::class,

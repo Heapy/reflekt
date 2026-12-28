@@ -515,6 +515,8 @@ KOTLIN
 package query
 import api.*
 
+class Inheritor : AnnotatedParent()
+
 private fun read(values: List<Annotation>): String {
     val ref = values.filterIsInstance<Ref>().single()
     val defaults = values.filterIsInstance<secret.Token>().single()
@@ -531,6 +533,7 @@ private fun read(values: List<Annotation>): String {
 fun main() {
     check(readNested(WithNestedMarker::class.annotations) == "Vault")
     check(readNested(Model::class.annotations) == "Vault")
+    check(Inheritor().readToken(42) == 42)
     val observed = listOf(read(Model::class.annotations), read(Excluded::class.annotations),
         read(Container.Child::class.annotations), read(PublicOnly::class.annotations))
     println("state " + System.getProperty("lane", "ic") + " " + observed.joinToString("/"))
@@ -587,6 +590,12 @@ private class Vault {
     companion object { init { error("annotation owner initialized") } }
     annotation class Marker(val token: KClass<*> = Vault::class)
 }
+open class AnnotatedParent {
+    @Vault.Marker open fun annotated() = 0
+    open fun readToken(
+        @secret.Token @Ref($token::class, [$token::class], Nested([$token::class])) value: Int,
+    ) = value
+}
 @Vault.Marker class WithNestedMarker
 fun readNested(values: List<Annotation>) = values.filterIsInstance<Vault.Marker>().single().token.java.simpleName
 
@@ -600,6 +609,10 @@ KOTLIN
             classes="$folder/history/build/classes/kotlin/main"
             if grep -aFlR 'secret/PrivateValue' "$classes/api" "$classes/query"; then
                 echo "A generated class leaked a private default from another package" >&2
+                exit 1
+            fi
+            if [[ $visibility == private ]] && LC_ALL=C grep -aFlR "api/$token" "$classes/query"; then
+                echo "An inherited member leaked its declaring file's private token" >&2
                 exit 1
             fi
             if grep -aFlR 'api/Vault' "$classes/query"; then

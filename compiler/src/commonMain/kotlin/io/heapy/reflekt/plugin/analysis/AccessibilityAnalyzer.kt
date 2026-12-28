@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.analysis
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 internal fun canGenerateInvoker(target: IrFunction) =
@@ -42,3 +43,24 @@ internal fun IrProperty.supportsPropertyIndex(): Boolean {
     val read = getter ?: return false
     return read.dispatchReceiverParameter == null || supportsAccessors(read)
 }
+
+// A fake override is registered in the child's file. A private annotation, class literal or
+// package-local JVM slot must stay in the declaring provider and bind through the parent table.
+internal fun IrFunction.needsParentRow(): Boolean {
+    if (!isFakeOverride) return false
+    val current = file
+    return hasLocalAnnotation() || returnType.hasLocalType(current) ||
+        parameters.any { it.hasLocalAnnotation() || it.type.hasLocalType(current) } ||
+        typeParameters.any { parameter -> parameter.superTypes.any { it.hasLocalType(current) } }
+}
+
+internal fun IrProperty.needsParentRow() = isFakeOverride && (
+    hasLocalAnnotation() || getter?.needsParentRow() == true || setter?.needsParentRow() == true
+)
+
+private fun IrAnnotationContainer.hasLocalAnnotation() = annotations.any {
+    it.classSymbol.owner.isRuntimeAnnotation() && (it.classSymbol.owner.hasPrivateOwner() || it.containsPrivateType())
+}
+
+private fun IrType.hasLocalType(from: IrFile): Boolean = this is IrSimpleType &&
+    (classOrNull?.owner?.hasPrivateOwner(from) == true || arguments.any { it.typeOrNull?.hasLocalType(from) == true })
