@@ -3,6 +3,7 @@
 Run the [build and consumer matrix](../README.md#build-and-verify) before submitting changes. Record new dependency failures in [the library bug log](library-bugs.md) with the affected versions, a reproducer and a control.
 
 * Put small compiler regressions under `compiler/src/commonTest/data/box`. Each file defines a `box()` returning `"OK"`. DevKit generates tests for each compiler.
+* Run `./gradlew :reflekt-core:collisionTest` on HotSpot 17 to replay cache growth and loader routing when all 1,024 handles have the same identity hash. Only this test process uses forced collisions.
 * Test metadata and invocation without a compiler plugin in `core/src/test`. Check the standard adapter in `runtime/src/test` and discovery in `dsl/src/test`.
 * Run `python3 -m integration.release.spi --kotlin 2.5.0` after publishing the fixtures. Repeat with `2.4.21`. Compare the clean and incremental JARs, Kotlin reports and task logs in `build/spi-<version>-*/`. Removing the last service must leave identical binaries and source archives. Restoring a public provider must restore its original bytes.
 * Run `./gradlew -p testkit test -Pcompiler=2.5.0` for the published plugin, with the same fixture repository. Repeat with `2.4.21`. The external build uses its own Gradle home. Inspect `testkit/build/consumers/*-<version>-*/*.log` for task outcomes and runtime classpaths.

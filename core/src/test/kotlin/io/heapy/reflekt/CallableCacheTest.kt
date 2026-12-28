@@ -60,6 +60,9 @@ class CallableCacheTest {
 
     @Test fun concurrentlyWarmedCanonicalHandlesSurviveCollisionsAndGrowth() {
         val references = List(1024, ::reference)
+        if (java.lang.Boolean.getBoolean("reflekt.verifyIdentityCollisions")) {
+            assertEquals(1, references.map(System::identityHashCode).distinct().size)
+        }
         val provider = object : ReflektIndex {
             override fun formatVersion() = IndexFormat.VERSION
             override fun register(sink: IndexSink) {

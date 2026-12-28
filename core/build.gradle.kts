@@ -21,3 +21,18 @@ dependencies {
 java { withSourcesJar() }
 publishing { publications.create<MavenPublication>("core") { from(components["java"]) } }
 tasks.test { useJUnitPlatform() }
+
+tasks.register<Test>("collisionTest") {
+    description = "Run callable identity tests under forced identity hash collisions on HotSpot."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("io.heapy.reflekt.CallableCacheTest")
+        includeTestsMatching("io.heapy.reflekt.CacheContractTest")
+        includeTestsMatching("io.heapy.reflekt.CallableRoutingTest")
+    }
+    jvmArgs("-XX:+UnlockExperimentalVMOptions", "-XX:hashCode=2")
+    systemProperty("reflekt.verifyIdentityCollisions", "true")
+}
