@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 
-from compiler_mutation.evidence import JAVA
+from compiler_mutation.evidence import JAVA, changed_cause
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_profile_diagnostics import observations
 from compiler_profile_inputs import PROFILE_NAMES, PROFILES
@@ -39,7 +39,7 @@ def suite_witness(trial):
         if (not re.fullmatch(r"[a-zA-Z0-9_.]+/(true|false)", key)
                 or any(not re.fullmatch(r"\d+\|\d+\|(?!ERROR ).+", value) for value in (before, after))):
             raise ValueError("Unexpected multi-probe value")
-        return "application"
+        return None if changed_cause(key, before, after) else "application"
     if key == "REPORT.java" and before == JAVA and isinstance(after, list):
         return key
     if key == "REPORT.supportedCoverage" and before == "consistent" and isinstance(after, dict):

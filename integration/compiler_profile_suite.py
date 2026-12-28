@@ -91,7 +91,7 @@ def application_failure(control, trial):
         return trial
     outcome = trial.copy()
     samples = outcome.pop("samples")
-    errors = evidence.exceptions(samples)
+    errors = evidence.exceptions(samples, control["samples"])
     changes = {name: [control["samples"][name], value] for name, value in samples.items()
                if name not in errors and value != control["samples"][name]}
     return dict(outcome, exceptions=errors, differences=changes)
@@ -141,7 +141,7 @@ def read(folder, role, slot=None):
 def eligible(before, trial):
     if trial["status"] != "ok":
         return {}
-    errors = {name.split("/")[0] for name in evidence.exceptions(trial["samples"])}
+    errors = {name.split("/")[0] for name in evidence.exceptions(trial["samples"], before["samples"])}
     result = {}
     for key, (kind, _) in evidence.candidates(before, trial).items():
         if kind == "killed" and key.split("/")[0] not in errors:
@@ -164,7 +164,7 @@ def decide(before, slot, marked, plain=None):
             states[v] = application_failure(control, trial)
         elif candidates[v]:
             states[v] = dict(status="unconfirmed", changes=candidates[v])
-        elif errors := evidence.exceptions(trial["samples"]):
+        elif errors := evidence.exceptions(trial["samples"], control["samples"]):
             states[v] = dict(status="application_error", exceptions=errors)
         else:
             states[v] = dict(status="survived")

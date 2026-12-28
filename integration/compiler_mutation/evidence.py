@@ -108,8 +108,18 @@ NAMED_EXCEPTIONS = {
 }
 
 
-def exceptions(values):
-    return {k:v for k, v in values.items() if v.split("|", 2)[2].startswith("ERROR ")}
+def changed_cause(key, before, after):
+    # Program.kt catches InvocationTargetException and prints its cause as an ordinary string.
+    # A missing throw or a changed receiver counter is observable independently of that string.
+    if key != "method.targetFailure/false":
+        return False
+    result = after.split("|", 2)[2]
+    return result != "no failure" and result != before.split("|", 2)[2]
+
+
+def exceptions(values, expected=None):
+    return {k: v for k, v in values.items() if v.split("|", 2)[2].startswith("ERROR ")
+            or (expected is not None and changed_cause(k, expected[k], v))}
 
 
 def candidates(control, trial):
@@ -119,7 +129,7 @@ def candidates(control, trial):
     before, after = observations(control), observations(trial)
     if before.keys() != after.keys():
         raise ValueError("Mismatched observation sets")
-    errors = exceptions(trial["samples"])
+    errors = exceptions(trial["samples"], control["samples"])
     values = sorted(k for k in trial["samples"] if k not in errors and before[k] != after[k])
     reports = sorted(k for k in after if k.startswith("REPORT.") and before[k] != after[k] and not errors)
     failures = sorted(k for k, v in errors.items() if k.endswith("/false") and
@@ -133,7 +143,7 @@ def classify(control, trial, repeat=None, *, witness=None):
     if trial["status"] != "ok":
         return trial
     available = candidates(control, trial)
-    errors = exceptions(trial["samples"])
+    errors = exceptions(trial["samples"], control["samples"])
     if not available:
         return dict(status="application_error", exceptions=errors) if errors else dict(status="survived")
     key = witness or next(iter(available))

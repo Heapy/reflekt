@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_mutation.evidence import save
+from compiler_mutation.evidence import classify, save
 from compiler_mutation.plan import VERSIONS, file_hash
 from compiler_mutation.runner import artifact
 from compiler_profile_grade import witness
@@ -121,6 +121,41 @@ class SuiteProfileTest(unittest.TestCase):
             return {k: v for k, v in result["samples"].items() if k.startswith("class.companion/")}
         isolated = dict(name="class.companion", control=selected(self.control), mutated=selected(trial))
         return dict(trial, hits=[], isolated=isolated)
+
+    def test_wrapped_target_error_is_not_an_application_value(self):
+        key = "method.targetFailure/false"
+        cause = "66|1|java.lang.IllegalStateException/inside target"
+        nested = "66|1|java.lang.reflect.InvocationTargetException/null"
+        control = dict(self.control, samples={key: cause, "method.targetFailure/true": "66|1|RECEIVER"})
+        trial = dict(self.mutant, samples={**control["samples"], key: nested})
+        before = pair((control, [3]))
+        for result in (nested, "66|1|null", "66|1|java.lang.IllegalStateException/changed"):
+            with self.subTest(result=result):
+                mutated = dict(trial, samples={**trial["samples"], key: result})
+                self.assertEqual(classify(control, mutated)["status"], "application_error")
+                decision = decide(before, 3, pair(mutated))
+                self.assertEqual(decision["status"], "application_error")
+                self.assertEqual(decision["versions"][VERSIONS[0]]["exceptions"], {key: result})
+        self.assertIsNone(witness("suite", dict(status="value_change", witnesses={key: [cause, nested]})))
+        self.assertEqual(decide(before, 3, pair(dict(control, hits=[3])))["status"], "survived")
+
+    def test_normal_return_and_receiver_observations_remain_independent_of_target_errors(self):
+        key = "method.targetFailure/false"
+        cause = "66|1|java.lang.IllegalStateException/inside target"
+        control = dict(self.control, samples={key: cause, "method.targetFailure/true": "66|1|RECEIVER"})
+        for response in ("66|1|no failure", "66|2|java.lang.IllegalStateException/inside target"):
+            samples = {**control["samples"], key: response}
+            trial = dict(self.mutant, samples=samples)
+            isolated = dict(name="method.targetFailure", control=control["samples"], mutated=samples)
+            out = decide(pair((control, [3])), 3, pair(trial), pair(dict(trial, hits=[], isolated=isolated)))
+            self.assertEqual(witness("suite", out), "application")
+
+    def test_exception_only_difference_does_not_shadow_an_independent_probe(self):
+        key = "method.targetFailure/false"
+        control = dict(self.control, samples={**self.control["samples"], key: "66|1|java.lang.IllegalStateException/x"})
+        trial = dict(self.mutant, samples={**control["samples"], key: "66|1|null", "other/false": "8|1|changed"})
+        outcome = decide(pair((control, [3])), 3, pair(trial))
+        self.assertEqual(outcome, dict(status="repeat", scenario="other"))
 
     def test_isolated_normal_response_must_reproduce_on_both_versions(self):
         changed = pair(self.mutant)
