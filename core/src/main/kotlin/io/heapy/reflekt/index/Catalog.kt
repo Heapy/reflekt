@@ -184,6 +184,7 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
                 declarations = LinkedHashMap()
                 files[owner] = declarations
             }
+            // The initializer can lose to a concurrent or recursive lookup. Only its winner may link handles.
             declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
         }
     }

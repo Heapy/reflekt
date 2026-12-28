@@ -64,7 +64,7 @@ class CheckedDispatchTest {
             }
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
-        }.functions.getValue(handle)
+        }.linkShared().functions.getValue(handle)
         val checked = indexedCallable(handle)
         setIndexedAccessible(checked, true)
         val alias = assertIs<SharedFunction>(sharedFunctionReference(Row::class, "plus", "plus(I)I", 2))

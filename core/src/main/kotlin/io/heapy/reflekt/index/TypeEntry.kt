@@ -39,7 +39,7 @@ public class TypeEntry internal constructor(
 
     // Generic constructors share their owner's type parameters. Each initializer captures only its source.
     private val publishedConstructors by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        ConstructorResolver(if (constructors == null) details else MetadataBuilder().apply(constructors).build())
+        ConstructorResolver(if (constructors == null) details else buildMetadata(constructors))
     }
     @Volatile private var linkedConstructors: ConstructorResolver? = null
     internal val constructors: ConstructorResolver get() = linkedConstructors ?: linkConstructors()

@@ -30,7 +30,9 @@ internal class SharedFunction(
         if (target.reference !== this) return
         val installed = canonical
         if (installed != null) {
-            check(installed === target || installed is InvocationView && installed.declaration === target)
+            check(installed === target || installed is InvocationView && installed.declaration === target) {
+                "A shared function handle belongs to one metadata table"
+            }
             return
         }
         val body = target.body as? PairInvoker
@@ -119,7 +121,7 @@ private fun failedInitialization(owner: Class<*>): Boolean = try {
     true
 }
 
-/** A compiler-created reference belongs to its builder. It is linked before publication. */
+/** A handle belongs to one declaration in one registry. Create a fresh handle inside each metadata builder. */
 public fun sharedFunctionReference(type: KClass<*>, name: String, signature: String, arity: Int): KFunction<*> {
     require(arity in 0..2)
     return SharedFunction(arity, type.java, name, signature)

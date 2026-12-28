@@ -21,7 +21,7 @@ class CacheState {
     private var value = 0
     private val target = buildMetadata {
         add(ref, typeOf<() -> Int>(), FUNCTION_PUBLIC, emptyList()) { value }
-    }.functions.getValue(ref)
+    }.linkShared().functions.getValue(ref)
 
     fun publish() {
         // A non-final payload written by the actor must become visible with the entry.
@@ -99,7 +99,7 @@ class AccessState {
     private val ref = FunctionReferenceImpl(0, javaClass, "read", "read()I", 0)
     private val table = buildMetadata {
         add(ref, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 42 }
-    }
+    }.linkShared()
     private val shared = table.expose(ref)
     private val peer = table.expose(ref)
 

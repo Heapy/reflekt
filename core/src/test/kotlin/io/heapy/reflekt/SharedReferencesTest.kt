@@ -104,7 +104,7 @@ class SharedReferencesTest {
         fun build(value: Int) = buildMetadata {
             addPlain(handle, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), null) { value }
             plainParameter(null, PARAMETER_INSTANCE)
-        }
+        }.linkShared()
         val first = build(1)
         assertFailsWith<IllegalStateException> { build(2) }
         assertSame(first.functions.getValue(handle), indexedCallable(handle))
@@ -148,7 +148,7 @@ class SharedReferencesTest {
         assertNull(equivalent.canonical)
         val target = buildMetadata {
             add(indexHandle, typeOf<(Item, Int) -> Int>(), 0, emptyList()) { 42 }
-        }.functions.getValue(indexHandle)
+        }.linkShared().functions.getValue(indexHandle)
         equivalent.link(target)
         assertNull(equivalent.canonical)
         indexHandle.link(target)
@@ -165,7 +165,7 @@ class SharedReferencesTest {
                 addPlain(handle, flags, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
                 plainParameter(null, PARAMETER_INSTANCE)
                 plainParameter("delta", PARAMETER_VALUE)
-            }
+            }.linkShared()
             val table = publish(access)
             val item = Item(40)
             val first = table.expose(handle)
@@ -198,7 +198,7 @@ class SharedReferencesTest {
         buildMetadata {
             addPlain(handle, FUNCTION_PRIVATE, typeOf<Int>(), typeOf<Parent>(), null) { 42 }
             plainParameter(null, PARAMETER_INSTANCE)
-        }
+        }.linkShared()
         val start = CyclicBarrier(8)
         val workers = Executors.newFixedThreadPool(start.parties)
         val receiver = Parent()
@@ -242,7 +242,7 @@ class SharedReferencesTest {
             addPlain(handle, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
-        }.functions.getValue(handle)
+        }.linkShared().functions.getValue(handle)
         assertSame(body, method.body)
         val pair = handle.javaClass.getDeclaredField("pair").apply { isAccessible = true }
         assertSame(body, pair.get(handle))
@@ -305,7 +305,7 @@ class SharedReferencesTest {
                             addPlain(handle, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
                             plainParameter(null, PARAMETER_INSTANCE)
                             plainParameter("delta", PARAMETER_VALUE)
-                        }
+                        }.linkShared()
                     }
                 }
                 val results = candidates.map { runCatching { it.get() } }
@@ -341,7 +341,7 @@ class SharedReferencesTest {
             plainParameter("delta", PARAMETER_VALUE)
             addShared(read, 0, typeOf<Int>(), typeOf<Item>(), null)
             plainParameter(null, PARAMETER_INSTANCE)
-        }.functions
+        }.linkShared().functions
     }
 
     private class LegacyFunction(@JvmField val declaringClass: Class<*>) :

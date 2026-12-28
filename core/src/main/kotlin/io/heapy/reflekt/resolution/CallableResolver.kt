@@ -89,7 +89,7 @@ private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
 }
 
 private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer): ClassMetadata? {
-    if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.signature)?.value
+    if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.signature)?.value?.linkShared()
     val entry = entry(owner) ?: return null
     return if (ref.name == "<init>") entry.constructorDetails else entry.details
 }

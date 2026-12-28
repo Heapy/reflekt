@@ -26,7 +26,7 @@ private class Handles {
             add(ref, typeOf<() -> Int>(), FUNCTION_PUBLIC, emptyList()) { 0 }
         }
         add(bound, typeOf<() -> Int>(), FUNCTION_PUBLIC, emptyList()) { 0 }
-    }.functions
+    }.linkShared().functions
     val targets = canonical.map(declarations::getValue)
     val boundTarget = declarations.getValue(bound)
 }

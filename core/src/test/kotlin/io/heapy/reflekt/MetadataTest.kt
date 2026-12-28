@@ -66,7 +66,7 @@ class MetadataTest {
     @Test fun inheritedAnyCallablesDoNotCaptureRegistration() {
         val data = buildMetadata {
             for (name in listOf("equals", "hashCode", "toString")) addAnyMethod(Model::class, name, FUNCTION_OPEN)
-        }
+        }.linkShared()
         assertEquals(3, data.functions.size)
         for (fn in data.functions.values) {
             // The direct handle must use the final stateless invoker, never capture the mutable builder.

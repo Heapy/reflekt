@@ -22,7 +22,7 @@ class InheritedBoundariesTest {
         }
         val table = buildMetadata {
             for (name in listOf("equals", "hashCode", "toString")) addAnyMethod(Owner::class, name, FUNCTION_PUBLIC)
-        }
+        }.linkShared()
         for (fn in table.functions.values) {
             fun direct(value: Any?): Any? = if (fn.name == "equals")
                 assertIs<Function2<Any?, Any?, *>>(fn.reference)(value, null)

@@ -86,8 +86,9 @@ internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when
     }
 }
 
+// Shared handles can be linked only after publication has selected a winner.
 internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
-    MetadataBuilder().apply(initialize).build().linkShared()
+    MetadataBuilder().apply(initialize).build()
 
 // Full accepts foreign projections but cannot compare them with its own internal type markers.
 private fun List<KTypeProjection>.needsLocalType(): Boolean {

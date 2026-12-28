@@ -39,7 +39,7 @@ class PairDispatchTest {
             ownerType, typeOf<Int>(), body)
         plainParameter(null, PARAMETER_INSTANCE)
         plainParameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL)
-    }.functions.getValue(handle)
+    }.linkShared().functions.getValue(handle)
 
     @Test fun anAbstractPairDispatchesOnEachReceiverAndOnlyOmissionsRunTheDefault() {
         val handle = reference()

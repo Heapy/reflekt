@@ -39,7 +39,7 @@ class MetadataAssemblyTest {
             addAnyMethod(Compact::class, "equals", FUNCTION_OPERATOR)
             addAnyMethod(Compact::class, "toString", FUNCTION_FINAL)
             addAnyMethod(Compact::class, "hashCode", FUNCTION_FINAL)
-        }
+        }.linkShared()
         val byName = data.functions.values.associateBy { it.name }
         val equals = byName.getValue("equals")
         val binary = assertIs<Function2<Compact, Any?, *>>(equals.reference)
