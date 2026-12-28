@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.types.resolveSubtype
+import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 import kotlin.test.*
@@ -27,6 +28,42 @@ class TypeRelationsTest {
         assertNull(resolveSubtype(typeOf<Unknown<String>>(), typeOf<Unknown<CharSequence>>()))
         assertEquals(true, resolveSubtype(typeOf<Unknown<String>>(), typeOf<Unknown<*>>()))
         assertEquals(false, resolveSubtype(typeOf<String?>(), typeOf<CharSequence>()))
+    }
+
+    private class Bounded<T : Number>
+    private class Pairing<A, B>
+
+    @Test fun unknownCapturedBoundsCannotBeDisprovedUsingNullableAny() {
+        assertNull(resolveSubtype(typeOf<KClass<*>>(), typeOf<KClass<out Any>>()))
+        assertNull(resolveSubtype(typeOf<Enum<*>>(), typeOf<Enum<out Enum<*>>>()))
+        assertNull(resolveSubtype(typeOf<Bounded<*>>(), typeOf<Bounded<out Number>>()))
+        assertNull(resolveSubtype(typeOf<Bounded<in Int>>(), typeOf<Bounded<out Number>>()))
+        assertNull(resolveSubtype(typeOf<Bounded<*>>(), typeOf<Bounded<out Int>>()))
+        assertEquals(true, resolveSubtype(typeOf<Unknown<*>>(), typeOf<Unknown<out Any?>>()))
+        assertEquals(false, resolveSubtype(typeOf<Unknown<out Int>>(), typeOf<Unknown<out String>>()))
+    }
+
+    @Test fun builtInCapturedBoundsStayDecidableWithoutAnIndex() {
+        assertEquals(false, resolveSubtype(typeOf<Sequence<*>>(), typeOf<Sequence<Any>>()))
+        assertEquals(false, resolveSubtype(typeOf<Pair<*, *>>(), typeOf<Pair<Any, *>>()))
+        assertEquals(false, resolveSubtype(typeOf<Triple<*, *, *>>(), typeOf<Triple<*, Any, *>>()))
+        assertEquals(false, resolveSubtype(typeOf<Function1<*, *>>(), typeOf<Function1<*, Any>>()))
+    }
+
+    @Test fun anyDisprovedProjectionOutweighsUnknownVarianceInEitherOrder() {
+        assertEquals(false, resolveSubtype(typeOf<Pairing<Int, Int>>(), typeOf<Pairing<Int, out String>>()))
+        assertEquals(false, resolveSubtype(typeOf<Pairing<Int, Int>>(), typeOf<Pairing<out String, Int>>()))
+        assertNull(resolveSubtype(typeOf<Pairing<Int, Int>>(), typeOf<Pairing<Int, out Number>>()))
+        assertNull(resolveSubtype(typeOf<Pairing<Int, Int>>(), typeOf<Pairing<out Number, Int>>()))
+    }
+
+    @Test fun anyDisprovedProjectionOutweighsAnUnresolvedRelationInEitherOrder() {
+        val first = typeOf<Pair<Unknown<String>, Int>>()
+        val second = typeOf<Pair<Int, Unknown<String>>>()
+        assertEquals(false, resolveSubtype(first, typeOf<Pair<Unknown<CharSequence>, String>>()))
+        assertEquals(false, resolveSubtype(second, typeOf<Pair<String, Unknown<CharSequence>>>()))
+        assertNull(resolveSubtype(first, typeOf<Pair<Unknown<CharSequence>, Number>>()))
+        assertNull(resolveSubtype(second, typeOf<Pair<Number, Unknown<CharSequence>>>()))
     }
 
     @Test fun erasedKotlinCollectionClassifiersDoNotEraseMutability() {

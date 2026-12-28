@@ -60,6 +60,31 @@ class TypeRelationChecksTest(TestCase):
             with self.assertRaises(ValueError):
                 matrix.verify_control("lowered", CompletedProcess([], status, output, error))
 
+    def test_partial_relations_distinguish_unknown_from_false_and_confirm_fallback(self):
+        for mode, marker in (("core", "null"), ("lowered", "missing"), ("full", None), ("fallback", None)):
+            output = f"""class {marker or "true"}
+enum {marker or "true"}
+star {marker or "true"}
+in {marker or "true"}
+specific {marker or "false"}
+top true
+first false
+last false
+possible {marker or "true"}
+firstVariance false
+lastVariance false
+"""
+            matrix.verify_partial(mode, output)
+            for row in output.splitlines():
+                label, result = row.split()
+                for bad in ("null", "missing", "true", "false"):
+                    if bad != result:
+                        with self.subTest(mode=mode, label=label, bad=bad), self.assertRaises(ValueError):
+                            matrix.verify_partial(mode, output.replace(row, f"{label} {bad}"))
+            for bad in (output + output, output.split("\n", 1)[1]):
+                with self.assertRaises(ValueError):
+                    matrix.verify_partial(mode, bad)
+
     def test_renamed_reflection_dependencies_do_not_pass_the_runtime_check(self):
         with TemporaryDirectory() as folder:
             jar = Path(folder) / "host.jar"

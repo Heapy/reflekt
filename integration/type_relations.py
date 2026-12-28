@@ -158,8 +158,20 @@ def verify_control(mode, control):
                 "UnsupportedOperationException: No Reflekt metadata" not in control.stderr or
                 ".indexedIsSubtypeOf(" not in control.stderr):
             raise ValueError(f"Expected missing metadata for the foreign type, got {control}")
-    elif control.returncode or control.stdout.strip() != ("true" if mode == "full" else "null"):
+    elif control.returncode or control.stdout.strip() != ("true" if mode in ("full", "fallback") else "null"):
         raise ValueError(f"Unexpected {mode} control {control}")
+
+
+def verify_partial(mode, output):
+    # Unknown declarations may have narrower bounds. A disproven sibling still decides the result.
+    unknown = {"core": "null", "lowered": "missing"}.get(mode)
+    expected = [
+        f"class {unknown or 'true'}", f"enum {unknown or 'true'}", f"star {unknown or 'true'}",
+        f"in {unknown or 'true'}", f"specific {unknown or 'false'}", "top true",
+        "first false", "last false", f"possible {unknown or 'true'}", "firstVariance false", "lastVariance false",
+    ]
+    if output.splitlines() != expected:
+        raise ValueError(f"Unexpected {mode} partial relations {output!r}")
 
 
 def run_version(version, cp, plugin, names, work):
@@ -184,10 +196,10 @@ def run_version(version, cp, plugin, names, work):
             verify_trace(log.read_text())
 
     compile_to(common, cp["runtime"], literal_file, SOURCES / "Matrix.kt", SOURCES / "Core.kt")
-    for mode in ("full", "core", "lowered"):
-        folder = work / mode
+    for mode in ("full", "core", "lowered", "fallback"):
+        folder = work / ("lowered" if mode == "fallback" else mode)
         lowered = mode == "lowered"
-        if mode != "core":
+        if mode in ("full", "lowered"):
             paths = [str(common), cp["full"]] + ([cp["runtime"], cp["dsl"]] if lowered else [])
             compile_to(folder, os.pathsep.join(paths), SOURCES / "Reflection.kt", lowered=lowered)
         if lowered:
@@ -196,11 +208,17 @@ def run_version(version, cp, plugin, names, work):
             (out / "bytecode.txt").write_text(code)
             verify_bytecode(code)
         path = os.pathsep.join([str(folder), str(common), cp["full" if mode == "full" else "runtime"]])
+        if mode == "fallback":
+            # Use exactly the lowered classes from the stdlib-only run.
+            path += os.pathsep + cp["full"] + os.pathsep + cp["fallback"]
         target = "relations.CoreKt" if mode == "core" else "relations.ReflectionKt"
         command = ["java", "-XX:ActiveProcessorCount=2", "-Xmx512m", "-Xverify:all", "-cp", path, target]
         control = subprocess.run([*command, "foreign"], text=True, capture_output=True, timeout=30)
         (out / (mode + "-foreign.log")).write_text(control.stdout + control.stderr)
         verify_control(mode, control)
+        partial = subprocess.check_output([*command, "partial"], text=True, timeout=30)
+        (out / (mode + "-partial.txt")).write_text(partial)
+        verify_partial(mode, partial)
         output = out / (mode + ".txt")
         with output.open("w") as stream:
             subprocess.run(command, stdout=stream, timeout=180, check=True)

@@ -47,7 +47,7 @@ fun snapshot(task: String, file: String, paths: Map<String, Map<String, Configur
 snapshot("mutationInputs", "inputs.json", paths)
 val publishedPlugin = jars("io.heapy.reflekt:reflekt-compiler-k250:2.0.0-SNAPSHOT@jar")
 snapshot("typeRelationInputs", "type-relations.json", paths.mapValues { (_, cp) ->
-    cp + ("plugin" to publishedPlugin)
+    cp + ("plugin" to publishedPlugin) + ("fallback" to jars("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT@jar"))
 })
 snapshot("mutationAdapters", "adapters.json", adapters)
 snapshot("mutationJsInputs", "js.json", versions.associateWith { v ->

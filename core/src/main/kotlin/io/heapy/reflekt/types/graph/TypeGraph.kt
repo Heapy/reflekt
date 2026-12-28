@@ -165,6 +165,7 @@ private fun projectionsMatch(
     javaSource: KClass<*>?,
 ): Boolean? {
     if (actual.size != expectedTypes.size) return null
+    var result: Boolean? = true
     for ((i, wanted) in expectedTypes.withIndex()) {
         val expected = wanted.type ?: continue
         val declaration = target.declaredVariance(i, actual.lastIndex, writable)
@@ -173,10 +174,13 @@ private fun projectionsMatch(
             declaration != null && declaration != KVariance.INVARIANT && wanted.variance != declaration -> return false
             else -> wanted.variance
         }
-        val accepts = projectionMatches(actual[i], target, i, variance ?: return null, expected, visiting, javaSource)
-        if (accepts != true) return accepts
+        // A missing declaration cannot conceal a disjoint sibling projection.
+        val accepts = variance?.let { projectionMatches(actual[i], target, i, it, expected, visiting,
+            javaSource, declaration != null) }
+        if (accepts == false) return false
+        if (accepts == null) result = null
     }
-    return true
+    return result
 }
 
 context(lookup: TypeLookup)
@@ -224,16 +228,16 @@ private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean)
 context(_: TypeLookup)
 private fun projectionMatches(
     given: KTypeProjection, target: KClass<*>, index: Int, variance: KVariance, expected: KType, visiting: Visiting,
-    javaSource: KClass<*>?,
+    javaSource: KClass<*>?, declarationKnown: Boolean,
 ): Boolean? {
     val platform = javaSource != null
-    if (variance == KVariance.OUT) return given.readableAs(target, index, expected, visiting, platform)
+    if (variance == KVariance.OUT) return given.readableAs(target, index, expected, visiting, platform, declarationKnown)
     val lower = if (given.variance == KVariance.OUT) null else given.type
     val value = (lower ?: writeBottom).writeBound(javaSource, target, expected) ?: return null
     val writes = subtype(expected, value, visiting)
     if (writes == false || variance == KVariance.IN) return writes
     // Invariance requires both directions. Either bound can reject an otherwise unknown relation.
-    val reads = given.readableAs(target, index, expected, visiting, platform)
+    val reads = given.readableAs(target, index, expected, visiting, platform, declarationKnown)
     return if (writes == null && reads != false) null else reads
 }
 
@@ -246,7 +250,7 @@ private fun KType.writeBound(javaSource: KClass<*>?, target: KClass<*>, expected
 
 context(_: TypeLookup)
 private fun KTypeProjection.readableAs(
-    target: KClass<*>, index: Int, expected: KType, visiting: Visiting, platform: Boolean,
+    target: KClass<*>, index: Int, expected: KType, visiting: Visiting, platform: Boolean, declarationKnown: Boolean,
 ): Boolean? {
     val value = type
     if (value != null && variance != KVariance.IN) {
@@ -257,8 +261,11 @@ private fun KTypeProjection.readableAs(
     }
     // The upper bound of a captured Java argument is Any!, whereas Kotlin defaults to Any?.
     if (platform) return subtype(typeOf<Any>(), expected, visiting)
-    val bounds = target.parameter(index)?.upperBounds ?: return subtype(typeOf<Any?>(), expected, visiting)
-    return boundsMatch(bounds, expected, visiting)
+    val bounds = target.parameter(index)?.upperBounds
+    if (bounds != null) return boundsMatch(bounds, expected, visiting)
+    // The built-in declarations above default to Any?. An unknown declaration can have a tighter bound.
+    val top = subtype(typeOf<Any?>(), expected, visiting)
+    return if (declarationKnown || top == true) top else null
 }
 
 context(lookup: TypeLookup)
