@@ -76,6 +76,16 @@ def verify_setup(folder, key, engine):
             raise ValueError(f"Unexpected {key} {engine} {name} handle or dispatch")
 
 
+def verify_pair_dispatch(bytecode):
+    # Old captures remain replayable. New runs must reach the installed typed body before any
+    # fallback array or failure snapshot, even when the class mix prevents scalar replacement.
+    method = bytecode.partition("public java.lang.Object invoke(java.lang.Object, java.lang.Object);")[2]
+    method = method.partition("\n\n")[0]
+    direct, found, _ = method.partition("io/heapy/reflekt/invocation/PairInvoker.invokePair:")
+    if not found or any(op in direct for op in ("anewarray", "aastore", "typed:", "dispatch:")):
+        raise ValueError("Shared Function2 must call the linked pair invoker without an argument array")
+
+
 def check(classpath, folder, key, engine):
     classes = ["perf.TypedRoute", MAIN, "perf.jmh_generated.TypedInvoke_invoke_jmhTest"]
     if engine == "reflekt":
@@ -86,6 +96,8 @@ def check(classpath, folder, key, engine):
         raw = subprocess.check_output([*JAVA, "-cp", classpath, MAIN, str(case["count"])], text=True, timeout=60)
         (folder / f"{engine}-{name}.setup.txt").write_text(raw)
     verify_setup(folder, key, engine)
+    if key == "after" and engine == "reflekt":
+        verify_pair_dispatch(bytecode)
 
 
 def settings(profile):

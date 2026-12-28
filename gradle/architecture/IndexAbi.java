@@ -12,7 +12,7 @@ import static org.objectweb.asm.Opcodes.*;
 final class IndexAbi {
     private static final Set<String> CONTRACT = Set.of("index/ReflektIndex", "index/ReflektDirectory",
         "index/ReflektIndexMetadata", "index/IndexSink", "metadata/MetadataBuilder", "model/FlagsKt",
-        "model/ClassOperation", "invocation/IndexedInvoker", "platform/PlatformFallback",
+        "model/ClassOperation", "invocation/IndexedInvoker", "invocation/PairInvoker", "platform/PlatformFallback",
         "Reflekt", "Reflekt$UseDefault", "ClassQuery", "ObjectQuery", "FunctionQuery", "CallableQuery");
 
     static int version(Map<String, Bytecode> classes) {

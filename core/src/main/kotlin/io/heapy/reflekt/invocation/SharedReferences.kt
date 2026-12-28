@@ -35,7 +35,16 @@ internal class SharedFunction(
 
     override fun invoke() = typed()
     override fun invoke(receiver: Any?) = typed(receiver)
-    override fun invoke(first: Any?, second: Any?) = typed(first, second)
+    override fun invoke(first: Any?, second: Any?): Any? {
+        val target = checkNotNull(canonical)
+        val invoke = target.body
+        if (invoke is PairInvoker) return try {
+            invoke.invokePair(first, second)
+        } catch (cause: Throwable) {
+            throw target.failure(cause, false, null, first, second, null)
+        }
+        return target.dispatch(arrayOf(first, second), null)
+    }
 }
 
 internal class ReadOnlyProperty(

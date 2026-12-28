@@ -53,6 +53,15 @@ class TypedInvokeTest(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 typed.verify_bytecode(code.replace(old, new, 1), "before", "reflekt")
 
+    def test_new_candidate_must_dispatch_without_a_vararg_array(self):
+        old = self.code("after", "reflekt")
+        scalar = "io/heapy/reflekt/invocation/PairInvoker.invokePair:"
+        code = old.replace("; kotlin/jvm/functions/Function2.invoke:", "; " + scalar + " areturn anewarray")
+        typed.verify_pair_dispatch(code)
+        for previous in [old, code.replace(scalar, "anewarray " + scalar), code.replace(scalar, "typed: " + scalar)]:
+            with self.assertRaises(ValueError):
+                typed.verify_pair_dispatch(previous)
+
     def test_replay_raw_pairs_and_block_each_regression_independently(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

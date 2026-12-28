@@ -69,6 +69,10 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         return false
     }
 
+    val pairInvoker by lazy {
+        find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
+    }
+
     fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
