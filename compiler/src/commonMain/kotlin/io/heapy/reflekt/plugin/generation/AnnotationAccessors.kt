@@ -75,10 +75,10 @@ private fun IrPluginContext.defaultMethods(
 
 private val annotationOrigin = IrDeclarationOriginImpl("REFLEKT_ANNOTATIONS", isSynthetic = true)
 
-private fun IrPluginContext.annotationHolder(owner: IrClass): IrClass {
+internal fun IrPluginContext.annotationHolder(owner: IrClass, prefix: String = "ReflektAnnotations"): IrClass {
     val suffix = generatedSuffix(requireNotNull(owner.fqNameWhenAvailable).asString())
     return irFactory.buildClass {
-        name = Name.identifier("ReflektAnnotations_$suffix")
+        name = Name.identifier("${prefix}_$suffix")
         origin = if (owner.fileOrNull == null) IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB else annotationOrigin
     }.apply {
         parent = owner.getPackageFragment()
@@ -87,7 +87,7 @@ private fun IrPluginContext.annotationHolder(owner: IrClass): IrClass {
     }
 }
 
-private fun IrPluginContext.reader(holder: IrClass, label: String, result: IrType): IrSimpleFunction =
+internal fun IrPluginContext.reader(holder: IrClass, label: String, result: IrType): IrSimpleFunction =
     irFactory.buildFun {
         name = Name.identifier(label)
         returnType = result

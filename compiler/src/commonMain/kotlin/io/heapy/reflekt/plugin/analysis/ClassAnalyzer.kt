@@ -100,14 +100,15 @@ private fun IrClassReference.literalClass(): IrClass? {
     return type.classOrNull?.owner ?: symbol.owner as? IrClass
 }
 
-private fun IrClass.hasPrivateOwner(record: (IrClass) -> Unit = {}): Boolean =
+internal fun IrClass.hasPrivateOwner(from: IrFile? = null, record: (IrClass) -> Unit = {}): Boolean =
     generateSequence(this) { it.parent as? IrClass }.any {
         record(it)
-        it.visibility == PRIVATE || it.visibility == PACKAGE_VISIBILITY
+        it.visibility == PRIVATE || it.visibility == PACKAGE_VISIBILITY &&
+            (from == null || it.getPackageFragment().packageFqName != from.packageFqName)
     }
 
 internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean =
-    referencesClass { it.literalClass()?.hasPrivateOwner(record) == true }
+    referencesClass { it.literalClass()?.hasPrivateOwner(record = record) == true }
 
 internal fun IrExpression.referencesClass(test: (IrClassReference) -> Boolean): Boolean = when (this) {
     is IrClassReference -> test(this)

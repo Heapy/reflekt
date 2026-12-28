@@ -24,3 +24,7 @@ public final class io/heapy/reflekt/portable/Entry {
 	public final fun isObject ()Z
 }
 
+public final class io/heapy/reflekt/portable/JvmTokensKt {
+	public static final synthetic fun generatedJvmAncestor (Lkotlin/reflect/KClass;I)Lkotlin/reflect/KClass;
+}
+

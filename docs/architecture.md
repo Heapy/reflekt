@@ -126,6 +126,12 @@ Without Full, rebuild consumers after changing the members of an unindexed paren
 
 For competing inherited declarations Reflekt targets the Full behavior of the installed Kotlin stdlib version. Full 2.4 merges modality into the first declaration. Full 2.5 favors concrete superclass methods over abstract interface methods and keeps interface order for properties. Align the stdlib and Full versions when comparing their results.
 
+### Portable JVM catalogs
+
+[PortableJvmTokens](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/PortableJvmTokens.kt) emits a direct class literal when accessible. A hidden superclass can be reached from its public subclass. A portable producer also emits a reader for a private annotation and stores annotation names in compiler metadata when SOURCE retention would otherwise lose them. A library compiled without that plugin cannot supply discarded SOURCE annotations.
+
+For a foreign token with no accessible reader, HYBRID uses the root class loader and a generated binary name without initializing the class. REPORT identifies this lookup and STRICT rejects it. The compiler checks the module path and its JDK's system modules. A qualified export may still require this fallback. Verify the [mixed fixture](../integration/mixed.sh) and the portable JVM tests when changing this boundary.
+
 ## Compiler pipeline
 
 `FileAnalyzer` snapshots declarations before the first IR change. `ReflectionRecognizer` matches declaration signatures, including inherited callable members. `ReflectionResolver` selects the safe path. A specialization can replace that decision together with its emitted expression. `CoverageReport` consumes the resulting decision. `CompilerSymbols` owns the symbol cache for one invocation. Both supported K2 versions use the same source through Compiler Plugin DevKit.

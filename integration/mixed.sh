@@ -46,3 +46,5 @@ fi
 for file in Plain Platform; do
     grep -E "$file.kt.*Reflekt STRICT: primaryConstructor" "$log"
 done
+grep -E 'Plain.kt.*Reflekt STRICT: catalogOf .*foreign\.Foreign .*foreign\.Marker by name' "$log"
+test "$(grep -E '\.kt.*Reflekt STRICT: catalogOf' "$log" | sort -u | wc -l)" -eq 1
