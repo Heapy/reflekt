@@ -117,6 +117,32 @@ class TypeGraphProvider : ReflektIndex {
 }
 
 class TypeGraphTest {
+    @Test fun equivalentInvariantLayersDoNotRevisitEveryPathToTheSameArgument() {
+        val builder = MetadataBuilder()
+        fun list(type: KType, mutable: Boolean) = builder.classType(
+            List::class, false, mutable, KTypeProjection.invariant(type),
+        )
+        var reads = 0
+        val top = object : KType by typeOf<Any?>() {
+            override val classifier: KClassifier get() {
+                reads++
+                return Any::class
+            }
+        }
+        var left = typeOf<List<*>>()
+        var right = list(top, mutable = false)
+        val depth = 11
+        repeat(depth) {
+            left = list(left, mutable = true)
+            right = list(right, mutable = true)
+        }
+        assertEquals(true, resolveSubtype(left, right))
+        assertEquals(1, reads, "Expected a single leaf check at depth $depth")
+        reads = 0
+        assertEquals(true, resolveSubtype(right, left))
+        assertEquals(1, reads, "Expected a single leaf check at depth $depth")
+    }
+
     @Test fun aSharedGenericAncestorIsExpandedOncePerDeclaration() {
         val metadata = assertNotNull(indexedEntry(LeafNode::class)).details
         rootReads = 0

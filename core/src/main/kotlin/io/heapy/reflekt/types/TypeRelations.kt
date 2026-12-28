@@ -5,10 +5,12 @@ import io.heapy.reflekt.metadata.*
 import kotlin.jvm.internal.markers.KMappedMarker
 import kotlin.reflect.*
 
-private typealias Visiting = MutableSet<Pair<KType, KType>>
+// One query can reach the same ordered pair in both directions at every invariant nesting level.
+// A null entry is on the current stack. Only conclusive answers survive a branch.
+private typealias Visiting = MutableMap<Pair<KType, KType>, Boolean?>
 
 public fun resolveSubtype(type: KType, other: KType): Boolean? =
-    subtype(type, other, mutableSetOf())
+    subtype(type, other, HashMap())
 
 // Null denotes a relation for which we have insufficient metadata. Preserve the platform operation.
 private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
@@ -18,18 +20,17 @@ private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
     val target = to.classifier ?: return null
     if (source == Nothing::class && from.isBottom()) return true
     val key = from to to
-    if (!visiting.add(key)) return null
-    return try {
-        when {
-            source is KTypeParameter -> parameterSubtype(source, from, target, to, visiting)
-            // No concrete non-bottom type is below every choice of an unknown non-null parameter.
-            target is KTypeParameter && to.isDefinite(target) -> false
-            source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
-            else -> null
-        }
-    } finally {
-        visiting.remove(key)
+    if (visiting.containsKey(key)) return visiting[key]
+    visiting[key] = null
+    val result = when {
+        source is KTypeParameter -> parameterSubtype(source, from, target, to, visiting)
+        // No concrete non-bottom type is below every choice of an unknown non-null parameter.
+        target is KTypeParameter && to.isDefinite(target) -> false
+        source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
+        else -> null
     }
+    if (result == null) visiting.remove(key) else visiting[key] = result
+    return result
 }
 
 private fun parameterSubtype(
