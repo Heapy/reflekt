@@ -12,7 +12,7 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.name.Name
 
 internal fun IrBuilderWithScope.lambda(
-    plugin: IrPluginContext, parent: IrSimpleFunction, input: IrType, output: IrType,
+    plugin: IrPluginContext, parent: IrFunction, input: IrType, output: IrType,
     generate: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter) -> Unit,
 ): IrExpression {
     val builtins = plugin.irBuiltIns

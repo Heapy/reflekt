@@ -93,7 +93,10 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
 }
 
 /** A missing reader selects the compiled fallback. A missing field in an installed reader returns null. */
-public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? = indexedEntry(type)?.details?.annotationDefaults
+public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? {
+    val entry = indexedEntry(type) ?: return null
+    return entry.details.annotationDefaults ?: if (type.java.isAnnotation) ({ null }) else null
+}
 
 /** File facades belong to their defining loader even when the thread has a different context loader. */
 public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =

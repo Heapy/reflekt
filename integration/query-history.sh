@@ -5,11 +5,14 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|annotation-access|companion|defaults|external-defaults|unindexed-defaults|history-controls|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
-if [[ ${2:-all} == all ]]; then integration/query-history.sh "$version" unindexed-defaults; fi
+if [[ ${2:-all} == all ]]; then
+    integration/query-history.sh "$version" unindexed-defaults
+    integration/query-history.sh "$version" ordinary-access
+fi
 folder=build/query-history-$version
 src="$folder/history/src/main/kotlin"
 python3 integration/sync_consumer.py "$folder"
@@ -389,17 +392,14 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    annotation-access|companion|defaults|external-defaults|unindexed-defaults|history-controls|all)
+    private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
         mkdir -p "$folder/fresh" "$folder/plain"
         # Provider names include the Kotlin module. Match it so every generated class is comparable.
         echo 'kotlin.compilerOptions.moduleName.set("history")' >> "$folder/history/build.gradle.kts"
-        {
-            echo 'import org.objectweb.asm.*'
-            cat "$folder/history/build.gradle.kts" integration/query-history-classes.gradle.kts
-        } > "$folder/fresh/build.gradle.kts"
+        cat "$folder/history/build.gradle.kts" integration/query-history-classes.gradle.kts > "$folder/fresh/build.gradle.kts"
         cat > "$folder/plain/build.gradle.kts" <<'GRADLE'
 plugins {
     kotlin("jvm")
@@ -435,6 +435,67 @@ GRADLE
                 diff -u - "$folder/$tag-results.txt"
         }
         ;;&
+    private-this|history-controls|all)
+        # A covariant use of the contravariant T restricts secret to this receiver.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.*
+fun main() {
+    val names = Excluded::class.memberProperties.map { it.name }.sorted()
+    println("state " + System.getProperty("lane", "ic") + " " + names)
+}
+KOTLIN
+        for phase in base hidden reread restored; do
+            dirty="Model Query" expected='[value]' member=''
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == hidden || $phase == reread ]]; then
+                member='private val secret: T? = null' expected='[secret, value]'
+            fi
+            if [[ $phase == reread ]]; then
+                echo '// Reload the class from the binary directory.' >> "$src/Query.kt"
+                dirty=Query
+            else
+                echo "package api; class Excluded<in T>(val value: Int) { $member }" > "$src/Model.kt"
+            fi
+            cross_check "private-this-$phase" "$expected" "$dirty" -Pfull=true
+        done
+        ;;&
+    companion-hybrid|history-controls|all)
+        # Only the owner has an index entry. A public instance must be read directly.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.*
+fun main() {
+    val lane = System.getProperty("lane", "ic")
+    val value = try {
+        Model::class.companionObjectInstance?.javaClass?.simpleName
+    } catch (e: UnsupportedOperationException) {
+        check(lane != "plain")
+        "unavailable"
+    } catch (e: IllegalAccessException) {
+        check(lane == "plain")
+        "unavailable"
+    }
+    println("state $lane $value")
+}
+KOTLIN
+        for phase in base hidden reread restored; do
+            visibility=public expected=Named dirty="Model Query"
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == hidden || $phase == reread ]]; then
+                visibility=private expected=unavailable
+            fi
+            if [[ $phase == reread ]]; then
+                echo '// No declaration participates in this round.' >> "$src/Query.kt"
+                dirty=Query
+            else
+                echo "package api; class Model { $visibility companion object Named }" > "$src/Model.kt"
+            fi
+            cross_check "companion-hybrid-$phase" "$expected" "$dirty"
+        done
+        ;;&
     annotation-access|history-controls|all)
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
@@ -442,6 +503,13 @@ import api.*
 
 private fun read(values: List<Annotation>): String {
     val ref = values.filterIsInstance<Ref>().single()
+    val defaults = values.filterIsInstance<secret.Token>().single()
+    check(defaults.type == defaults.list.single() && defaults.type == defaults.nested.types.single())
+    check(defaults.type == defaults.repeated.single().types.single())
+    val explicit = ref.type.java.simpleName == "String"
+    check(defaults.type.java.simpleName == if (explicit) "String" else "PrivateValue")
+    val expected = if (explicit) emptyList() else listOf(secret.Color.DARK)
+    check(defaults.nested.colors.toList() == expected && defaults.repeated.single().colors.toList() == expected)
     check(ref.type == ref.values.single() && ref.type == ref.other.types.single())
     return ref.type.java.simpleName
 }
@@ -454,6 +522,21 @@ fun main() {
 KOTLIN
         for phase in base query changed restored public hidden; do
             token=Hidden visibility=private dirty="Model Query"
+            if [[ $phase == base ]]; then
+                cat > "$src/Tokens.kt" <<'KOTLIN'
+package secret
+import kotlin.reflect.KClass
+private class PrivateValue { companion object { init { error("default initialized") } } }
+enum class Color { DARK }
+annotation class Box(val types: Array<KClass<*>>, val colors: Array<Color> = [Color.DARK])
+annotation class Token(
+    val type: KClass<*> = PrivateValue::class,
+    val list: Array<KClass<*>> = [PrivateValue::class],
+    val nested: Box = Box([PrivateValue::class]),
+    val repeated: Array<Box> = [Box([PrivateValue::class])],
+)
+KOTLIN
+            fi
             if [[ $phase == public ]]; then visibility=public; fi
             if [[ $phase == base ]]; then dirty=clean; fi
             if [[ $phase == changed ]]; then token=Changed; fi
@@ -468,24 +551,33 @@ annotation class Nested(val types: Array<KClass<*>>)
 annotation class Ref(val type: KClass<*>, val values: Array<KClass<*>>, val other: Nested)
 
 $visibility class $token { companion object { init { error("class literal initialized") } } }
+@secret.Token
 @Ref($token::class, [$token::class], Nested([$token::class]))
 class Excluded { companion object { init { error("annotated owner initialized") } } }
 
+@secret.Token
 @Ref($token::class, [$token::class], Nested([$token::class]))
 class Model
 
 class Container {
     private class Inside
+    @secret.Token
     @Ref(Inside::class, [Inside::class], Nested([Inside::class]))
     class Child
 }
 
+@secret.Token(String::class, [String::class], secret.Box([String::class], []), [secret.Box([String::class], [])])
 @Ref(String::class, [String::class], Nested([String::class]))
 class PublicOnly
 KOTLIN
             fi
             cross_check "access-$phase" "$token/$token/Inside/String" "$dirty" -Pmode=STRICT
             bytecode "access-$phase"
+            classes="$folder/history/build/classes/kotlin/main"
+            if grep -aFlR 'secret/PrivateValue' "$classes/api" "$classes/query"; then
+                echo "A generated class leaked a private default from another package" >&2
+                exit 1
+            fi
             accessors=("$folder"/history/build/classes/kotlin/main/api/ReflektAnnotations_*.class)
             count=0
             for accessor in "${accessors[@]}"; do
@@ -505,6 +597,16 @@ KOTLIN
                 echo "A private class reference escaped into the query" >&2
                 exit 1
             fi
+        done
+        for visibility in public private; do
+            sed -E "s/^(private|public) class PrivateValue/$visibility class PrivateValue/" \
+                "$src/Tokens.kt" > "$folder/Tokens.tmp"
+            mv "$folder/Tokens.tmp" "$src/Tokens.kt"
+            cross_check "access-default-$visibility" 'Hidden/Hidden/Inside/String' 'Tokens Model Query' -Pmode=STRICT
+            expected=0
+            if [[ "$visibility" == private ]]; then expected=1; fi
+            holders=$(find "$classes/secret" -name 'ReflektAnnotations_*.class' | awk '!/\$/ {n++} END {print n+0}')
+            test "$holders" -eq "$expected"
         done
         cross_check access-full 'Hidden/Hidden/Inside/String' clean -Pfull=true -PdisabledOptimizations=all
         ;;&
@@ -617,7 +719,7 @@ KOTLIN
             cross_check "defaults-$phase" "[$value, $value, fixed, $value, $value, $value]" "$dirty" -Pmode=STRICT
         done
         ;;&
-    unindexed-defaults)
+    unindexed-defaults|ordinary-access)
         echo 'include("ordinary", "cleanOrdinary")' >> "$folder/settings.gradle.kts"
         library="$folder/ordinary/src/main/kotlin"
         mkdir -p "$library" "$folder/cleanOrdinary"
@@ -634,12 +736,105 @@ GRADLE
             project=cleanOrdinary
             if [[ $lane == history ]]; then project=ordinary; fi
             echo "dependencies { implementation(project(\":$project\")) }" >> "$folder/$lane/build.gradle.kts"
+            if [[ ${2:-all} == ordinary-access ]]; then continue; fi
             if [[ $lane == plain ]]; then
                 echo 'kotlin.sourceSets.main { kotlin.exclude("Provider.kt") }' >> "$folder/$lane/build.gradle.kts"
             else
                 echo 'application { mainClass = "query.ProviderKt" }' >> "$folder/$lane/build.gradle.kts"
             fi
         done
+        ;;&
+    ordinary-access)
+        # A plain JAR cannot supply an accessor for a private literal used by its annotation default.
+        cat > "$src/Model.kt" <<'KOTLIN'
+package api
+import external.Token
+@Token class Model
+@Token class Excluded
+@Token(Array<String>::class, [Array<String>::class], external.Box([Array<String>::class])) class ExplicitArray
+KOTLIN
+        cat > "$src/Catalog.kt" <<'KOTLIN'
+package api
+import external.*
+private class Local
+annotation class Catalog(
+    val own: kotlin.reflect.KClass<*> = Local::class,
+    val entries: Array<Token> = [Token()],
+)
+@Catalog class Wrapped
+@Catalog(entries = [Token(String::class, [String::class], Box([String::class]))]) class Safe
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import external.Token
+private fun read(tag: Token): String {
+    val type = tag.type
+    check(tag.types.single() == type && tag.wrapped.types.single() == type)
+    check(tag.matrix.type.java.typeName == "java.lang.String[]")
+    val names = tag.matrix.rows.flatMap { it.types.asList() }.map { it.java.typeName }
+    check(names == listOf("java.lang.String[][]", "int[]", "int[][]", "java.lang.Integer[]"))
+    return type.simpleName!!
+}
+fun main() {
+    val a = Model::class.annotations.single() as Token
+    val b = Excluded::class.annotations.single() as Token
+    val c = Wrapped::class.annotations.single() as Catalog
+    val d = Safe::class.annotations.single() as Catalog
+    val e = ExplicitArray::class.annotations.single() as Token
+    check(e.type == Array<String>::class && e.types.single() == e.type && e.wrapped.types.single() == e.type)
+    check(c.own == d.own && d.own.simpleName == "Local")
+    val names = listOf(read(a), read(b), read(c.entries.single()), read(d.entries.single()))
+    println("state " + System.getProperty("lane", "ic") + " " + names)
+}
+KOTLIN
+        expected_sites=(annotations:13:26 annotations:14:29 annotations:15:28)
+        for phase in base reread visible restored; do
+            tag=ordinary-access-$phase
+            visibility=private dirty='Catalog Model Query'
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == visible ]]; then visibility=public; fi
+            if [[ $phase == reread ]]; then
+                echo '// Read the compiled annotation and both owners.' >> "$src/Query.kt"
+                dirty=Query
+            else
+                cat > "$library/Token.kt" <<KOTLIN
+package external
+import kotlin.reflect.KClass
+$visibility class Hidden { companion object { init { error("class initialized") } } }
+annotation class Box(val types: Array<KClass<*>>)
+annotation class Matrix(val type: KClass<*>, val rows: Array<Box>)
+annotation class Token(
+    val type: KClass<*> = Hidden::class,
+    val types: Array<KClass<*>> = [Hidden::class],
+    val wrapped: Box = Box([Hidden::class]),
+    val matrix: Matrix = Matrix(
+        rows = [Box([Array<Array<String>>::class, IntArray::class]), Box([Array<IntArray>::class, Array<Int>::class])],
+        type = Array<String>::class,
+    ),
+)
+KOTLIN
+            fi
+            cross_check "$tag" "[Hidden, Hidden, Hidden, String]" "$dirty" -Pmode=REPORT -Pfull=true --info
+            token="$folder/ordinary/build/classes/kotlin/main/external/Token.class"
+            if [[ $phase == base ]]; then cp "$token" "$folder/before.class"; fi
+            cmp "$token" "$folder/before.class"
+            for log in "$folder/$tag.log" "$folder/$tag-oracle.log"; do
+                if [[ $visibility == private ]]; then
+                    python3 integration/mode_diagnostics.py "$log" --query REPORT --expect "${expected_sites[@]}"
+                elif grep -F 'Reflekt REPORT:' "$log"; then exit 1; fi
+            done
+            if [[ $visibility == private ]] &&
+                grep -aFlR 'external/Hidden' "$folder/history/build/classes/kotlin/main"; then
+                echo "A private dependency type escaped into the consumer" >&2
+                exit 1
+            fi
+        done
+        log="$folder/no-reader-strict.log"
+        if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode=STRICT --no-build-cache --console=plain             :history:compileKotlin >"$log" 2>&1; then exit 1; fi
+        python3 integration/mode_diagnostics.py "$log" --query STRICT --expect "${expected_sites[@]}"
+        ;;
+    unindexed-defaults)
         # The reader stays in the library. Neither owner nor query mentions Inner in its source.
         cat > "$library/Outer.kt" <<'KOTLIN'
 package external
@@ -743,12 +938,26 @@ reflekt {
     indexIncludes.set(setOf("external.Outer"))
 }
 GRADLE
+        # These two files have the same basename and package, and share their annotation type.
+        # Neither file owns a top-level class. Their JVM file-part names must disambiguate them.
+        for part in Default Twin; do
+            mkdir -p "$folder/outer/src/main/kotlin/$part"
+            cat > "$folder/outer/src/main/kotlin/$part/Query.kt" <<KOTLIN
+@file:JvmName("Query$part")
+package external
+inline fun inline$part(transform: (String) -> String) =
+    transform((Owner$part::class.annotations.single() as Text).target)
+KOTLIN
+        done
         cat > "$folder/outer/src/main/kotlin/Outer.kt" <<'KOTLIN'
 package external
-@Text class InlineOwner
-inline fun inlineDefault(transform: (String) -> String) =
-    transform((InlineOwner::class.annotations.single() as Text).target)
+@PublishedApi @Text internal class OwnerDefault
+@PublishedApi @Text internal class OwnerTwin
+@Text private class PrivateOwner
+fun privateDefault(): String = (PrivateOwner::class.annotations.single() as Text).target
 
+private class LocalSecret { companion object { init { error("excluded token initialized") } } }
+annotation class Opaque(val value: kotlin.reflect.KClass<*> = Array<LocalSecret>::class)
 annotation class Unindexed(val cells: Array<Text> = [Text(), Text("fixed")])
 annotation class Outer(
     val text: Text = Text(),
@@ -767,12 +976,65 @@ dependencies {
 }
 GRADLE
         done
-        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed"))' >> "$folder/history/build.gradle.kts"
+        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed", "typed.Partial", "access.Indexed"))' >> "$folder/history/build.gradle.kts"
+        cat > "$src/Access.kt" <<'KOTLIN'
+package access
+import external.*
+@Token @Opaque class Indexed
+@Token @Opaque class Literal
+fun probe(): String {
+    val first = Indexed::class.annotations
+    val second = Literal::class.annotations
+    val token = first.filterIsInstance<Token>().single()
+    check(token == second.filterIsInstance<Token>().single())
+    check(token.many.single().java.componentType == token.one.java && token.wrapped.many.single() == token.one)
+    check(token.nested.single().many.single() == token.one)
+    val opaque = first.filterIsInstance<Opaque>().single()
+    check(opaque == second.filterIsInstance<Opaque>().single())
+    return token.one.simpleName + "/" + opaque.value.java.componentType.simpleName
+}
+KOTLIN
         cat > "$src/Typed.kt" <<'KOTLIN'
 package typed
 import external.*
 import kotlin.reflect.KClass
 
+enum class Mark { LEFT, RIGHT }
+annotation class Spelling(
+    val signed: Byte = -1,
+    val symbol: Char = '\n',
+    val text: String = "line\n\tquotes\"\\\u03bc",
+    val positive: Float = Float.POSITIVE_INFINITY,
+    val negative: Double = Double.NEGATIVE_INFINITY,
+    val invalid: Double = Double.NaN,
+    val minimum: Long = Long.MIN_VALUE,
+    val elements: Array<Mark> = [Mark.LEFT, Mark.RIGHT],
+)
+@Spelling class Example
+
+private fun spelling() {
+    val tag = Example::class.annotations.single() as Spelling
+    tag.elements[0] = Mark.RIGHT
+    check(tag.elements.first() == Mark.LEFT)
+    // The JDK default map need not enumerate members in declaration order.
+    val shown = tag.toString()
+    for (entry in listOf(
+        "signed=(byte)0xff", "symbol='\\n'", """line\n\tquotes\"\\\u03bc""",
+        "positive=1.0f/0.0f", "negative=-1.0/0.0", "invalid=0.0/0.0",
+        "minimum=-9223372036854775808L", "elements={LEFT, RIGHT}",
+    )) check(entry in shown) { "Missing $entry in $shown" }
+}
+
+annotation class Tokens(val kind: KClass<*> = Int::class, val kinds: Array<KClass<*>> = [Int::class])
+@Tokens class Primitive
+@Tokens(Int::class, [Int::class]) class PrimitiveCopy
+@Tokens(java.lang.Integer::class) class Boxed
+@Tokens(kinds = [java.lang.Integer::class]) class BoxedArray
+annotation class Count(val value: Int = 7)
+annotation class Options(vararg val terms: String)
+@Count class Seven
+@Options class Empty
+@Options("first", "second") class PairOfNames
 annotation class Local(val text: Text = Text())
 @Local class LocalOwner
 @Unindexed class MixedLiteral
@@ -783,6 +1045,83 @@ annotation class Local(val text: Text = Text())
 @Removed([]) class ExplicitEmpty
 @Retained([]) class NestedEmpty
 @Added([]) class AddedEmpty
+@Solo class Single
+@Solo("fixed") class Specified
+@Buffers class Buffered
+@Contract class Many
+@Contract("fixed") class Partial
+@Contract("FB") class EqualHashA
+@Contract("Ea") class EqualHashB
+
+private inline fun read(owner: KClass<*>, name: String, value: () -> String) = try {
+    value()
+} catch (missing: java.lang.annotation.IncompleteAnnotationException) {
+    check(missing.annotationType() == owner.java && missing.elementName() == name)
+    "missing"
+}
+
+private fun tokenIdentity() {
+    val primitive = Primitive::class.annotations.single() as Tokens
+    val copy = PrimitiveCopy::class.annotations.single() as Tokens
+    val boxed = Boxed::class.annotations.single() as Tokens
+    val array = BoxedArray::class.annotations.single() as Tokens
+    check(primitive.kind.java != boxed.kind.java && primitive.kinds.single().java != array.kinds.single().java)
+    check(primitive == copy && primitive.hashCode() == copy.hashCode())
+    check(primitive != boxed && boxed != primitive && primitive != array && array != primitive)
+    val kind = (127 * "kind".hashCode()) xor Int::class.java.hashCode()
+    val kinds = (127 * "kinds".hashCode()) xor arrayOf(Int::class.java).contentHashCode()
+    check(primitive.hashCode() == kind + kinds)
+}
+
+// A missing value must fail at the getter, after discovery and other valid reads.
+fun required(indexed: KClass<*>, generated: Boolean): List<String> {
+    val single = Single::class.annotations.single() as Solo
+    val fixed = Specified::class.annotations.single() as Solo
+    val many = Many::class.annotations.single() as Contract
+    val partial = indexed.annotations.single() as Contract
+    check(many.annotationClass == Contract::class && partial.annotationClass == Contract::class)
+    check(many.sibling == New::class && many.siblings.single() == Old::class)
+    val scalar = read(Solo::class, "value") { single.value }
+    check(read(Solo::class, "value") { otherSolo().value } == scalar)
+    check(fixed != single && fixed.value == "fixed")
+    val buffers = Buffered::class.annotations.single() as Buffers
+    val original = buffers.hashCode()
+    buffers.flags[0] = 9
+    buffers.labels[0] = "changed"
+    buffers.children[0] = buffers.children[1]
+    check(buffers.flags.contentEquals(intArrayOf(1, 2)) && buffers.labels.single() == "A")
+    check(buffers.children[0].target == "child" && buffers.hashCode() == original)
+    if (scalar == "missing") {
+        check(single == single && !single.equals(many))
+        check(single.hashCode() == 0 && single.toString() == "@external.Solo()")
+        fun field(name: String, hash: Int): Int = (127 * name.hashCode()) xor hash
+        val common = field("sibling", New::class.java.hashCode()) +
+            field("siblings", arrayOf(Old::class.java).contentHashCode())
+        check(many.hashCode() == common && partial.hashCode() == common + field("value", "fixed".hashCode()))
+        val text = partial.toString()
+        check(text.startsWith("@external.Contract(") && text.endsWith(")"))
+        check("sibling=external.New.class" in text && "siblings={external.Old.class}" in text && "value=\"fixed\"" in text)
+        // The JVM annotation proxy throws NPE comparing distinct incomplete records.
+        // Generated records should compare their remaining fields, including array contents.
+        if (generated) {
+            val duplicate = otherFile()
+            val a = EqualHashA::class.annotations.single() as Contract
+            val b = EqualHashB::class.annotations.single() as Contract
+            check(a.hashCode() == b.hashCode() && a != b && b != a)
+            check(single != fixed)
+            check(many == duplicate && duplicate == many)
+            check(many != partial && partial != many)
+        }
+    }
+    return listOf(
+        scalar,
+        read(Contract::class, "value") { many.value },
+        read(Contract::class, "kind") { many.kind.simpleName!! },
+        read(Contract::class, "kinds") { many.kinds.single().simpleName!! },
+        partial.value,
+        read(Contract::class, "kind") { partial.kind.simpleName!! },
+    )
+}
 
 fun effects(): List<String> {
     check(Gates.events.isEmpty())
@@ -804,6 +1143,8 @@ private fun indexed(type: KClass<*>) = read(type.annotations.single() as Outer)
 private fun mixed(tags: List<Annotation>) = (tags.single() as Unindexed).cells.joinToString("/") { it.target }
 
 fun probe(): List<Any?> {
+    spelling()
+    tokenIdentity()
     val explicit = read(Explicit::class.annotations.single() as Outer)
     val literal = read(Literal::class.annotations.single() as Outer)
     val local = (LocalOwner::class.annotations.single() as Local).text.target
@@ -812,11 +1153,24 @@ fun probe(): List<Any?> {
     check(local == explicit.first())
     // The plain K2 consumer also inlines the library body without any compiler plugin.
     check(inlineDefault { it } == explicit.first())
+    check(inlineTwin { it } == explicit.first())
+    check(privateDefault() == explicit.first())
+    check((Seven::class.annotations.single() as Count).value == 7)
+    check((Empty::class.annotations.single() as Options).terms.isEmpty())
+    check((PairOfNames::class.annotations.single() as Options).terms.toList() == listOf("first", "second"))
     val cells = mixed(MixedLiteral::class.annotations)
     check(cells == explicit.last()) { "Unindexed outer saw $cells instead of ${explicit.last()}" }
     check(mixed(MixedIndexed::class.annotations) == cells)
     return explicit
 }
+KOTLIN
+        cat > "$src/Twin.kt" <<'KOTLIN'
+package typed
+import external.Contract
+@Contract class Duplicate
+@external.Solo class TwinSolo
+fun otherSolo() = TwinSolo::class.annotations.single() as external.Solo
+fun otherFile() = Duplicate::class.annotations.single() as Contract
 KOTLIN
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
@@ -834,7 +1188,7 @@ fun indexed(type: KClass<*>): String {
     return item.text
 }
 
-fun main() {
+fun main(args: Array<String>) {
     val direct = (Direct::class.annotations.single() as Label).text
     val bundle = Literal::class.annotations.single() as Bundle
     val literal = bundle.entries.single()
@@ -842,14 +1196,19 @@ fun main() {
     check(bundle.stamp == literal.text && literal.code == 7 && fixed.code == 9)
     println("state " + listOf(direct, literal.text, indexed(Indexed::class), fixed.text))
     println("typed " + typed.probe())
+    println("hidden " + access.probe())
     println("effects " + typed.effects())
+    println("required " + typed.required(typed.Partial::class, args.single() == "history"))
 }
 KOTLIN
         for value in original updated; do
             kind=Old number=One bound=2147483647
+            scalar=' = "present"' single=' = Old::class' multiple=' = [New::class]'
+            required='[present, present, Old, New, fixed, Old]'
             removed=' = [First.READY]' retained=' = [GateToken()]' added='' effects='[first, nested]'
             if [[ $value == updated ]]; then
                 kind=New number=Two bound=-2147483648
+                scalar='' single='' multiple='' required='[missing, missing, missing, missing, fixed, missing]'
                 removed='' retained='' added=' = [Last.READY]' effects='[last]'
             fi
             cat > "$folder/lib/src/main/kotlin/ExternalLabel.kt" <<KOTLIN
@@ -862,6 +1221,14 @@ class Old : Marker<String>
 class New : Marker<String>
 class One : Marker<Int>
 class Two : Marker<Int>
+private class Secret$kind { companion object { init { error("indexed token initialized") } } }
+annotation class Wrap(val many: Array<kotlin.reflect.KClass<*>>)
+annotation class Token(
+    val one: kotlin.reflect.KClass<*> = Secret$kind::class,
+    val many: Array<kotlin.reflect.KClass<*>> = [Array<Secret$kind>::class],
+    val wrapped: Wrap = Wrap([Secret$kind::class]),
+    val nested: Array<Wrap> = [Wrap([Secret$kind::class])],
+)
 annotation class Text(val target: String = "$value")
 annotation class Kind(val target: kotlin.reflect.KClass<out Marker<String>> = $kind::class)
 annotation class Kinds(val target: Array<kotlin.reflect.KClass<out Marker<String>>> = [$kind::class, Old::class])
@@ -876,6 +1243,20 @@ annotation class GateToken(val gate: Middle = Middle.READY)
 annotation class Removed(val entries: Array<First>$removed)
 annotation class Retained(val entries: Array<GateToken>$retained, val other: Int = 0)
 annotation class Added(val entries: Array<Last>$added)
+annotation class Solo(val value: String$scalar)
+annotation class Buffers(
+    val value: String$scalar,
+    val flags: IntArray = [1, 2],
+    val labels: Array<String> = ["A"],
+    val children: Array<Text> = [Text("child"), Text("other")],
+)
+annotation class Contract(
+    val value: String$scalar,
+    val kind: kotlin.reflect.KClass<*>$single,
+    val kinds: Array<kotlin.reflect.KClass<*>>$multiple,
+    val sibling: kotlin.reflect.KClass<*> = New::class,
+    val siblings: Array<kotlin.reflect.KClass<*>> = [Old::class],
+)
 KOTLIN
             tasks=(:lib:jar)
             if [[ $value == original ]]; then
@@ -889,24 +1270,45 @@ KOTLIN
                 # Confirm that only one intermediate annotation has a provider.
                 javap -p -c "$folder/outer/build/classes/kotlin/main/external/"ReflektIndex_*.class > "$folder/outer.bytecode"
                 grep -Fq 'class external/Outer' "$folder/outer.bytecode"
-                if grep -Fq 'class external/Unindexed' "$folder/outer.bytecode"; then exit 1; fi
+                if grep -Eq 'class external/(Unindexed|Opaque)' "$folder/outer.bytecode"; then exit 1; fi
+                if grep -aElR 'external/(LocalSecret|SecretOld|SecretNew)' "$folder/history/build/classes/kotlin/main"; then
+                    echo "Private class literal escaped the library" >&2
+                    exit 1
+                fi
                 if compgen -G "$folder/history/build/install/history/lib/kotlin-reflect-*.jar"; then exit 1; fi
             fi
             for lane in plain history; do
                 root="$folder/$lane/build/install/$lane"
                 if [[ $value == updated ]]; then cp "$folder/lib/build/libs/lib.jar" "$root/lib/lib.jar"; fi
-                "$root/bin/$lane" > "$folder/frozen-$value-$lane.txt"
+                "$root/bin/$lane" "$lane" > "$folder/frozen-$value-$lane.txt"
                 cat "$folder/frozen-$value-$lane.txt"
                 if [[ $value == updated ]]; then
                     cp "$folder/library-original.jar" "$root/lib/lib.jar"
-                    "$root/bin/$lane" | diff -u "$folder/frozen-original-$lane.txt" -
+                    "$root/bin/$lane" "$lane" | diff -u "$folder/frozen-original-$lane.txt" -
                 fi
             done
             grep -Fxq "state [$value, $value, $value, fixed]" "$folder/frozen-$value-plain.txt"
             grep -Fxq "typed [$value, $kind, $kind/Old, One/$number, $bound, $value/fixed]" "$folder/frozen-$value-plain.txt"
+            grep -Fxq "hidden Secret$kind/LocalSecret" "$folder/frozen-$value-plain.txt"
             grep -Fxq "effects $effects" "$folder/frozen-$value-plain.txt"
+            grep -Fxq "required $required" "$folder/frozen-$value-plain.txt"
             diff -u "$folder/frozen-$value-"{plain,history}.txt
         done
+        javap -p "$folder/outer/build/classes/kotlin/main/external/"ReflektAnnotation_*.class > "$folder/instances.bytecode"
+        test "$(grep -c ' implements external.Text ' "$folder/instances.bytecode")" -eq 3
+        # Typed.kt shares quoting across many implementations. Twin.kt keeps two local copies.
+        javap -p -c "$folder/history/build/classes/kotlin/main/typed/"ReflektLiterals_*.class > "$folder/literals.bytecode"
+        test "$(grep -c 'reflektQuote(java.lang.String' "$folder/literals.bytecode")" -eq 1
+        if grep -Eq 'external/|ReflektAnnotation_' "$folder/literals.bytecode"; then exit 1; fi
+        if compgen -G "$folder/outer/build/classes/kotlin/main/external/ReflektLiterals_*.class"; then exit 1; fi
+        # A wrapper array per field or a defensive copy in hashCode allocates on every read.
+        javap -p -c "$folder/history/build/classes/kotlin/main/typed/"ReflektAnnotation_*.class |
+            sed -n '/public final int hashCode();/,/^$/p' > "$folder/hash.bytecode"
+        grep -Fq 'java/util/Arrays.hashCode:' "$folder/hash.bytecode"
+        if grep -Eq 'anewarray.*class java/lang/Object|\.clone:' "$folder/hash.bytecode"; then
+            echo "Annotation hashCode allocates an array" >&2
+            exit 1
+        fi
         # One lookup per level with omitted arguments. Branch duplication grows exponentially.
         javap -p -c "$folder/history/build/classes/kotlin/main/query/"*.class > "$folder/frozen.bytecode"
         count=$(grep -c 'IndexKt.annotationDefaults:' "$folder/frozen.bytecode" || true)

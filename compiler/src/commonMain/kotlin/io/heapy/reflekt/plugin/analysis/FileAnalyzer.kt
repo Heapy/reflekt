@@ -34,10 +34,10 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
             if (type.visibility == DescriptorVisibilities.PRIVATE || type.kind == ClassKind.ENUM_ENTRY) continue
             val visible = accessible && scope.visible(type)
             val indexed = visible && scope.included(type)
-            val accessor = !indexed && type.needsAnnotationAccessor()
+            val accessor = type.hasPrivateDefault() || !indexed && type.needsAnnotationAccessor(scope.annotationAccess(type.file))
             facts.publish(type, indexed, accessor)
             if (indexed) classes += type
-            else if (accessor) annotationAccessors += type
+            if (accessor) annotationAccessors += type
             collect(type, classes, visible)
         }
     }

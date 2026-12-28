@@ -1,0 +1,68 @@
+package io.heapy.reflekt.plugin.analysis
+
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.util.*
+
+/** A plain Kotlin JAR has no reader for a private class literal. Copying that default
+ * would reference an inaccessible class even in the cold branch of an indexed read. */
+internal class AnnotationAccess(private val plugin: IrPluginContext, private val file: IrFile) {
+    // Both positive and negative proofs can change without altering the annotation class.
+    // Memoize the traversal per source file so each dependent receives the same lookups.
+    private val defaults = mutableMapOf<IrValueParameter, Boolean>()
+
+    fun constructor(call: IrAnnotation): IrConstructor? =
+        call.classSymbol.owner.annotationConstructor()?.takeIf { canRead(call, it) }
+
+    fun canRead(parameter: IrValueParameter): Boolean = defaults.getOrPut(parameter) {
+        val value = parameter.defaultValue?.expression ?: return@getOrPut true
+        val owner = (parameter.parent as IrConstructor).parentAsClass
+        if (owner.fileOrNull !== file) plugin.recordLookup(owner, file)
+        val accessible = owner.fileOrNull != null || !value.containsPrivateType { plugin.recordLookup(it, file) } ||
+            plugin.hiddenFacts(owner).annotationAccessor
+        accessible && canRead(value)
+    }
+
+    private fun canRead(call: IrConstructorCall, ctor: IrConstructor): Boolean = ctor.parameters.all { parameter ->
+        val value = call.argument(parameter)
+        if (value == null) canRead(parameter)
+        else canRead(value) && (!value.needsInitialization(parameter) || canRead(parameter))
+    }
+
+    private fun canRead(value: IrExpression): Boolean = when (value) {
+        is IrVararg -> value.elements.all { it !is IrExpression || canRead(it) }
+        is IrConstructorCall -> value.type.classOrNull?.owner?.annotationConstructor()?.let { canRead(value, it) } ?: true
+        else -> true
+    }
+}
+
+// K2 stores top-level annotation arguments by name and nested constructor calls by position.
+internal fun IrConstructorCall.argument(parameter: IrValueParameter): IrExpression? =
+    if (this is IrAnnotation) argumentMapping[parameter.name] else arguments[parameter.indexInParameters]
+
+internal fun IrExpression.needsInitialization(parameter: IrValueParameter) =
+    mayOmitEnum() && parameter.type.containsEnumArray()
+
+private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
+    is IrVararg -> elements.isEmpty() || elements.any { (it as? IrExpression)?.mayOmitEnum() == true }
+    is IrAnnotation -> true
+    is IrConstructorCall -> arguments.any { it == null || it.mayOmitEnum() }
+    else -> false
+}
+
+/** Replacing an array, even inside another annotation, can hide its only enum reference. */
+private fun IrType.containsEnumArray(inArray: Boolean = false): Boolean {
+    val array = isArray()
+    val element = if (array) (this as IrSimpleType).arguments.single().typeOrNull else this
+    val owner = element?.classOrNull?.owner ?: return false
+    return when (owner.kind) {
+        ClassKind.ENUM_CLASS -> inArray || array
+        ClassKind.ANNOTATION_CLASS -> owner.annotationConstructor()?.parameters?.any {
+            it.type.containsEnumArray(inArray || array)
+        } == true
+        else -> false
+    }
+}

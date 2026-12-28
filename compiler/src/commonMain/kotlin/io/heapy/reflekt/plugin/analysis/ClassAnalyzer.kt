@@ -15,7 +15,10 @@ import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
+import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.isArray
+import org.jetbrains.kotlin.ir.types.typeOrNull
 import org.jetbrains.kotlin.ir.util.*
 
 internal fun IrClass.defaultConstructor(): IrConstructor? =
@@ -62,25 +65,45 @@ internal fun IrClass.companionDeclaration() = declarations.singleOrNull { it is 
 internal fun IrClass.hasClassAnnotationTable() = !isExternal && kind != ClassKind.ANNOTATION_CLASS
 
 // A class literal copied out of its declaring file can fail IR validation or JVM access checks.
-internal fun IrClass.needsAnnotationAccessor(): Boolean {
+internal fun IrClass.hasPrivateDefault(): Boolean =
+    kind == ClassKind.ANNOTATION_CLASS && annotationConstructor()?.parameters?.any {
+        it.defaultValue?.expression?.containsPrivateType() == true
+    } == true
+
+internal fun IrClass.needsAnnotationAccessor(access: AnnotationAccess): Boolean {
     if (!hasClassAnnotationTable()) return false
     var required = false
     for (annotation in annotations) {
         val type = annotation.classSymbol.owner
         if (!type.isRuntimeAnnotation()) continue
-        if (type.annotationConstructor() == null) return false
-        if (annotation.containsPrivateType()) required = true
+        if (access.constructor(annotation) == null) return false
+        // On a query-only edit K2 reloads Array<T>::class in the annotation as T::class.
+        if (annotation.containsPrivateType() || annotation.referencesClass { it.classType.isArray() }) required = true
     }
     return required
 }
 
-private fun IrExpression.containsPrivateType(): Boolean = when (this) {
-    is IrClassReference -> generateSequence(symbol.owner as? IrClass) { it.parent as? IrClass }.any {
+// An Array<Private>::class literal checks access to its component as well.
+private fun IrClassReference.literalClass(): IrClass? {
+    var type = classType
+    while (type.isArray()) {
+        type = (type as IrSimpleType).arguments.single().typeOrNull ?: return symbol.owner as? IrClass
+    }
+    return type.classOrNull?.owner ?: symbol.owner as? IrClass
+}
+
+internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean = referencesClass { ref ->
+    generateSequence(ref.literalClass()) { it.parent as? IrClass }.any {
+        record(it)
         it.visibility == PRIVATE
     }
-    is IrAnnotation -> argumentMapping.values.any { it?.containsPrivateType() == true }
-    is IrConstructorCall -> arguments.any { it?.containsPrivateType() == true }
-    is IrVararg -> elements.any { it is IrExpression && it.containsPrivateType() }
+}
+
+internal fun IrExpression.referencesClass(test: (IrClassReference) -> Boolean): Boolean = when (this) {
+    is IrClassReference -> test(this)
+    is IrAnnotation -> argumentMapping.values.any { it?.referencesClass(test) == true }
+    is IrConstructorCall -> arguments.any { it?.referencesClass(test) == true }
+    is IrVararg -> elements.any { it is IrExpression && it.referencesClass(test) }
     else -> false
 }
 

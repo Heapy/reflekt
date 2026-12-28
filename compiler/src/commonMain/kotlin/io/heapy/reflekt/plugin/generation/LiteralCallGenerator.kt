@@ -29,7 +29,7 @@ internal class LiteralCallGenerator(
     index: IndexScope, private val lookups: IncrementalLookups, annotationAccessors: List<IrClass>,
 ) {
     private val members = MemberGenerator(context, symbols, index)
-    private val accessors = AnnotationAccessors(context, members, annotationAccessors)
+    private val accessors = AnnotationAccessors(context, symbols, index, members, annotationAccessors)
     private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun generate(
