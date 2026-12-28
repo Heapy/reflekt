@@ -198,6 +198,9 @@ class InstalledClassesTest {
             })
             for (type in foreign) check(indexedEntry(type.kotlin)?.type?.java === type)
             check(slots.all { local[it] == null })
+            val unknown = java.lang.reflect.Array.newInstance(hidden, 0, 0).javaClass
+            check(indexedEntry(unknown.kotlin) == null)
+            check(local[index(unknown)] == null) { "A hidden array miss occupied a local slot" }
             for (type in hiddenTypes) {
                 check(indexedEntry(type.kotlin)?.type?.java === type)
                 val handle = local[index(type)] ?: continue

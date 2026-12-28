@@ -88,9 +88,11 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val missing = (hit as? WeakReference<*>)?.get()
     if (missing === source) return null
     val entry = InstalledClasses.find(source)
-    // Hidden classes and their arrays have a slash in the binary name.
-    if ((entry != null || missing == null) && '/' !in source.name)
+    // Hidden classes and their arrays have a slash. An inline scan avoids loading kotlin.text here.
+    if (entry != null || missing == null) {
+        for (c in source.name) if (c == '/') return entry
         local.compareAndSet(slot, hit, entry ?: WeakReference(source))
+    }
     return entry
 }
 

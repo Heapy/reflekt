@@ -25,7 +25,11 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
         if (target != null && !metadata.requiresView(target)) target else null
     } else null
 
-    private val selection by lazy { Selection(metadata, ClassOperation.CONSTRUCTORS) }
+    @Volatile private var selection: Selection? = null
+    private val selectionLock = Any()
+    private fun select(): Selection = synchronized(selectionLock) {
+        selection ?: Selection(metadata, ClassOperation.CONSTRUCTORS).also { selection = it }
+    }
 
     fun primary(): Any? {
         if (!metadata.completeness.primary) return Unavailable
@@ -33,7 +37,7 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
         return metadata.expose(reference)
     }
 
-    fun all() = if (metadata.completeness.constructors) selection.read(metadata) else Unavailable
+    fun all() = if (metadata.completeness.constructors) (selection ?: select()).read(metadata) else Unavailable
 
     fun optionalConstructor(): KCallable<*>? {
         val target = candidate(requireDefaults = true) ?: return null

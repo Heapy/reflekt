@@ -5,9 +5,11 @@ package io.heapy.reflekt.lite
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.runtime.*
 import io.heapy.reflekt.selection.uniqueNames
+import java.util.Collections
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass
@@ -21,7 +23,10 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     // Metadata can wait on a class initializer that needs these same adapters. Publish outside monitors.
     private val sharedConstructors by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (!entry.constructorDetails.completeness.constructors) null
-        else PublicAdapters({ indexedConstructors(source) }) { FunctionAdapter(it as KFunction<T>) }
+        else PublicAdapters({
+            val single = entry.uniqueConstructor(invoke = false)
+            if (single != null) listOf(single) else indexedConstructors(source)
+        }) { FunctionAdapter(it as KFunction<T>) }
     }
     private fun originals() = indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>>
 
@@ -107,8 +112,10 @@ private class PublicAdapters<T : Any>(
     originals: () -> Collection<KCallable<*>>,
     private val adapter: (KCallable<*>) -> T?,
 ) {
-    private val handles = buildList {
-        for (ref in originals()) add(if (hasAccessGrant(ref)) null else adapter(ref))
+    private val handles = originals().let { source ->
+        val result = ArrayList<T?>(source.size)
+        for (ref in source) result.add(if (hasAccessGrant(ref)) null else adapter(ref))
+        Collections.unmodifiableList(result)
     }
     private val reload = if (null in handles) originals else null
     val complete get() = reload == null

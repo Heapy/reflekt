@@ -6,7 +6,9 @@ import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.invocation.sharedProperty
 import io.heapy.reflekt.model.*
+import java.io.Serializable
 import java.lang.reflect.InvocationTargetException
+import java.util.RandomAccess
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
@@ -25,6 +27,9 @@ class LitePublicationTest {
         companion object { val secret = Members::hidden }
     }
     private class Constructed
+    private class Restricted private constructor() {
+        companion object { val hidden = ::Restricted }
+    }
     private class Mixed(val value: Int) {
         private constructor() : this(42)
         companion object { val hidden: KFunction0<Mixed> = ::Mixed }
@@ -100,6 +105,11 @@ class LitePublicationTest {
                 it.add(::Constructed, typeOf<() -> Constructed>(), FUNCTION_CONSTRUCTOR, emptyList()) { Constructed() }
                 it.complete(COMPLETE_CONSTRUCTORS)
             }) {}
+            sink.addType(Restricted::class, "", "", null, 0, null) {
+                it.add(Restricted.hidden, typeOf<() -> Restricted>(), FUNCTION_CONSTRUCTOR or FUNCTION_PRIVATE,
+                    emptyList()) { Restricted.hidden() }
+                it.complete(COMPLETE_CONSTRUCTORS)
+            }
             sink.addType(Mixed::class, "", "", null, 0, {
                 val visible: KFunction1<Int, Mixed> = ::Mixed
                 it.add(visible, typeOf<(Int) -> Mixed>(), FUNCTION_CONSTRUCTOR or FUNCTION_PUBLIC, emptyList()) { args ->
@@ -223,12 +233,36 @@ class LitePublicationTest {
     @Test fun constructorsPublishOneIdentity() {
         constructors.verify { liteClass(Constructed::class.java).constructors.single() }
         val type = liteClass(Constructed::class.java)
-        assertSame(type.constructors, type.constructors)
+        val published = type.constructors
+        assertIs<RandomAccess>(published)
+        assertIs<Serializable>(published)
+        assertFailsWith<UnsupportedOperationException> { (published as MutableCollection).clear() }
+        assertSame(published, type.constructors)
+        assertIs<Constructed>(published.single().call())
+    }
+
+    @Test fun aSingleRestrictedConstructorStillGetsAnIndependentGrantOnEveryRead() {
+        val type = liteClass(Restricted::class.java)
+        val first = type.constructors.single()
+        assertFailsWith<IllegalAccessException> { first.call() }
+        setLiteAccessible(first, true)
+        try {
+            assertIs<Restricted>(first.call())
+            val next = type.constructors.single()
+            assertFalse(liteAccessible(next))
+            assertFailsWith<IllegalAccessException> { next.call() }
+            assertTrue(liteAccessible(first))
+        } finally {
+            setLiteAccessible(first, false)
+        }
     }
 
     @Test fun mixedConstructorsReuseOnlyPublicHandles() {
         val type = liteClass(Mixed::class.java)
         val first = type.constructors
+        assertIs<RandomAccess>(first)
+        assertIs<Serializable>(first)
+        assertFailsWith<UnsupportedOperationException> { (first as MutableCollection).clear() }
         val granted = first.single { it.parameters.isEmpty() }
         val visible = first.single { it.parameters.isNotEmpty() }
         assertFailsWith<IllegalAccessException> { granted.call() }
