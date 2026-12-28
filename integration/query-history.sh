@@ -6,13 +6,14 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
     private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion) ;;
-    private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
+    private-this|companion-hybrid|binary-arguments|unindexed-arguments|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
 if [[ ${2:-all} == all ]]; then
     integration/query-history.sh "$version" unindexed-defaults
     integration/query-history.sh "$version" ordinary-access
+    integration/query-history.sh "$version" unindexed-arguments
 fi
 folder=build/query-history-$version
 src="$folder/history/src/main/kotlin"
@@ -405,7 +406,7 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
+    private-this|companion-hybrid|binary-arguments|unindexed-arguments|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
@@ -634,7 +635,7 @@ KOTLIN
                 test "$count" = 3
                 ! grep -q 'class api/Hidden' "$folder/access-$phase.bytecode" || exit 1
             fi
-            if grep -Eq 'class api/(Changed|Container\$Inside)' "$folder/access-$phase.bytecode"; then
+            if grep -Eq 'class api/(Changed|Container[$]Inside)' "$folder/access-$phase.bytecode"; then
                 echo "A private class reference escaped into the query" >&2
                 exit 1
             fi
@@ -761,7 +762,7 @@ KOTLIN
             cross_check "defaults-$phase" "[$value, $value, fixed, $value, $value, $value]" "$dirty" -Pmode=STRICT
         done
         ;;&
-    unindexed-defaults|ordinary-access)
+    unindexed-defaults|unindexed-arguments|ordinary-access)
         echo 'include("ordinary", "cleanOrdinary")' >> "$folder/settings.gradle.kts"
         library="$folder/ordinary/src/main/kotlin"
         mkdir -p "$library" "$folder/cleanOrdinary"
@@ -778,7 +779,7 @@ GRADLE
             project=cleanOrdinary
             if [[ $lane == history ]]; then project=ordinary; fi
             echo "dependencies { implementation(project(\":$project\")) }" >> "$folder/$lane/build.gradle.kts"
-            if [[ ${2:-all} == ordinary-access ]]; then continue; fi
+            if [[ ${2:-all} != unindexed-defaults ]]; then continue; fi
             if [[ $lane == plain ]]; then
                 echo 'kotlin.sourceSets.main { kotlin.exclude("Provider.kt") }' >> "$folder/$lane/build.gradle.kts"
             else
@@ -1030,6 +1031,82 @@ KOTLIN
             done
         done
         ;;
+    binary-arguments|unindexed-arguments|history-controls|all)
+        cat > "${library:-$src}/Inherited.kt" <<'KOTLIN'
+package literals
+import kotlin.reflect.KClass
+class Visible { companion object { init { error("class literal initialized") } } }
+@Repeatable annotation class Mark(val target: KClass<*>)
+annotation class Box(val nested: Array<KClass<*>>)
+annotation class Ref(val kind: KClass<*>, val values: Array<KClass<*>>, val other: Box)
+interface Contract<T> {
+    @Box([Array<Array<Long>>::class])
+    fun convert(value: T): Int = 0
+}
+open class Parent : Contract<CharSequence> {
+    @Box([Array<Array<String>>::class])
+    fun tagged(value: Int) = value
+    @Box([Array<Array<Boolean>>::class])
+    fun tagged(value: Int?) = value
+    @Box([Array<Array<IntArray>>::class])
+    fun tagged(value: List<Int>) = value.size
+    @Box([Array<Array<Byte>>::class])
+    @get:JvmName("nameOfReceiver")
+    @get:Box([Array<Short>::class])
+    val String.annotated get() = length
+    @Ref(other = Box([Array<Array<Visible>>::class]), kind = Array<Visible>::class,
+        values = [Array<String>::class, Array<Int>::class, Array<IntArray>::class])
+    fun tagged(@Box([Array<Long>::class]) n: Int, @Box([Array<Double>::class]) name: String) = n + name.length
+    @Mark(Array<Char>::class) @Mark(Array<Array<String>>::class)
+    @Box([Array<Any>::class])
+    fun tagged(name: String) = name.length
+    @Box([Array<String>::class])
+    @get:Box([Array<Array<String>>::class])
+    val message get() = "ok"
+}
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import literals.*
+import kotlin.reflect.KProperty
+import kotlin.reflect.full.findAnnotations
+class Plain : Parent()
+fun main() {
+    val members = Plain::class.members
+    val method = members.single { it.name == "tagged" && it.parameters.size == 3 }
+    val ref = method.annotations.filterIsInstance<Ref>().single()
+    fun List<Annotation>.box() = filterIsInstance<Box>().single().nested.single().java.name
+    val property = members.single { it.name == "message" } as KProperty<*>
+    val single = members.single { it.name == "tagged" && it.parameters.size == 2 &&
+        it.parameters.last().type.classifier == String::class }
+    val names = listOf(ref.kind.java.name, ref.other.nested.single().java.name) +
+        ref.values.map { it.java.name } + method.parameters.drop(1).map { it.annotations.box() } +
+        members.filter { it.name == "tagged" && it.parameters.size == 2 }
+            .sortedBy {
+                val type = it.parameters.last().type
+                when (type.classifier) {
+                    Int::class -> if (type.isMarkedNullable) 2 else 1
+                    String::class -> 3
+                    else -> 4
+                }
+            }
+            .map { it.annotations.box() } +
+        members.single { it.name == "convert" }.annotations.box() +
+        single.findAnnotations<Mark>().map { it.target.java.name } +
+        members.single { it.name == "annotated" }.annotations.box() +
+        (members.single { it.name == "annotated" } as KProperty<*>).getter.annotations.box() +
+        property.annotations.box() + property.getter.annotations.box()
+    println("state " + System.getProperty("lane", "ic") + " " + names.joinToString())
+}
+KOTLIN
+        expected='[Lliterals.Visible;, [[Lliterals.Visible;, [Ljava.lang.String;, [Ljava.lang.Integer;, [[I, '
+        expected+='[Ljava.lang.Long;, [Ljava.lang.Double;, [[Ljava.lang.String;, [[Ljava.lang.Boolean;, '
+        expected+='[Ljava.lang.Object;, [[[I, [[Ljava.lang.Long;, [Ljava.lang.Character;, [[Ljava.lang.String;, [[Ljava.lang.Byte;, '
+        expected+='[Ljava.lang.Short;, [Ljava.lang.String;, [[Ljava.lang.String;'
+        cross_check array-arguments "$expected" clean
+        echo '// Only the fake overrides are rebuilt.' >> "$src/Query.kt"
+        cross_check array-reread "$expected" Query
+        ;;&
     external-defaults|all)
         # Keep both consumers frozen. Only their annotation library can supply the new defaults.
         # Outer was itself compiled against :lib. Do not refresh it or either consumer on replacement.

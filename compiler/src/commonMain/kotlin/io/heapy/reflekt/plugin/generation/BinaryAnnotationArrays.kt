@@ -29,10 +29,10 @@ internal fun CompilerSymbols.binaryDefault(plugin: IrPluginContext, parameter: I
     val cached = binaryDefaults.getOrPut(owner) {
         val fields = ctor.parameters.associateBy { it.name }
         val copies = mutableMapOf<IrValueParameter, IrExpression>()
-        binary.visitDefaultMembers { name ->
-            val field = fields[name] ?: return@visitDefaultMembers null
-            val expression = field.defaultValue?.expression ?: return@visitDefaultMembers null
-            if (!expression.referencesClass { true }) return@visitDefaultMembers null
+        binary.visitBinaryMethods { name, _ ->
+            val field = fields[name] ?: return@visitBinaryMethods null
+            val expression = field.defaultValue?.expression ?: return@visitBinaryMethods null
+            if (!expression.referencesClass { true }) return@visitBinaryMethods null
             val copy = expression.deepCopyWithSymbols(owner)
             copies[field] = copy
             ArrayDimensions(plugin, copy)
@@ -42,18 +42,30 @@ internal fun CompilerSymbols.binaryDefault(plugin: IrPluginContext, parameter: I
     return cached[parameter] ?: value
 }
 
-internal expect fun KotlinJvmBinaryClass.visitDefaultMembers(
-    method: (Name) -> KotlinJvmBinaryClass.MethodAnnotationVisitor?,
+internal expect fun KotlinJvmBinaryClass.visitBinaryMethods(
+    method: (Name, String) -> KotlinJvmBinaryClass.MethodAnnotationVisitor?,
 )
 
 // Class-file annotation elements are named and may appear in any order. Only arrays are positional.
-private class ArrayDimensions(private val plugin: IrPluginContext, private val expression: IrExpression) :
-    KotlinJvmBinaryClass.MethodAnnotationVisitor, KotlinJvmBinaryClass.AnnotationArgumentVisitor,
+internal abstract class BinaryAnnotationVisitor : KotlinJvmBinaryClass.AnnotationArgumentVisitor,
     KotlinJvmBinaryClass.AnnotationArrayArgumentVisitor {
+    override fun visitClassLiteral(name: Name?, value: ClassLiteralValue) {}
+    override fun visitClassLiteral(value: ClassLiteralValue) {}
+    override fun visitAnnotation(name: Name?, classId: ClassId): KotlinJvmBinaryClass.AnnotationArgumentVisitor? = null
+    override fun visit(name: Name?, value: Any?) {}
+    override fun visit(value: Any?) {}
+    override fun visitEnum(name: Name?, enumClassId: ClassId, enumEntryName: Name) {}
+    override fun visitEnum(enumClassId: ClassId, enumEntryName: Name) {}
+    override fun visitEnd() {}
+}
+
+internal class ArrayDimensions(private val plugin: IrPluginContext, private val expression: IrExpression) :
+    BinaryAnnotationVisitor(), KotlinJvmBinaryClass.MethodAnnotationVisitor {
     private var index = 0
 
     private fun child(name: Name?): IrExpression? {
         if (name == null) return expression
+        if (expression is IrAnnotation) return expression.argumentMapping[name]
         val call = expression as? IrConstructorCall ?: return null
         return call.symbol.owner.parameters.firstOrNull { it.name == name }?.let { call.argument(it) }
     }
@@ -84,9 +96,6 @@ private class ArrayDimensions(private val plugin: IrPluginContext, private val e
     override fun visitArray(name: Name?) = child(name)?.let { ArrayDimensions(plugin, it) }
     override fun visitParameterAnnotation(index: Int, classId: ClassId, source: SourceElement) = null
     override fun visitAnnotation(classId: ClassId, source: SourceElement) = null
-    override fun visit(name: Name?, value: Any?) {}
     override fun visit(value: Any?) { index++ }
-    override fun visitEnum(name: Name?, enumClassId: ClassId, enumEntryName: Name) {}
     override fun visitEnum(enumClassId: ClassId, enumEntryName: Name) { index++ }
-    override fun visitEnd() {}
 }

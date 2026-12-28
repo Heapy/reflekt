@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.declarations.IrValueParameter
+import org.jetbrains.kotlin.ir.expressions.IrAnnotation
 import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.IrExpression
@@ -46,6 +47,7 @@ internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSi
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
+    val binaryArguments = mutableMapOf<IrClass, Map<IrAnnotation, IrAnnotation>>()
     val binaryDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrExpression>>()
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()

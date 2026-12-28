@@ -89,7 +89,8 @@ internal class MemberGenerator(
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
             val file = (parent as? IrFile) ?: (parent as IrDeclaration).file
             val ctor = index.annotationAccess(file).constructor(annotation) ?: return null
-            val call = AnnotationGenerator(plugin, symbols, index, parent, callSite).materialize(this, ctor, annotation)
+            val value = symbols.binaryArgument(plugin, source, annotation)
+            val call = AnnotationGenerator(plugin, symbols, index, parent, callSite).materialize(this, ctor, value)
             val instance = boundedPayload(plugin, parent, call)
             if (!type.mayBeMissing(parent)) instance else {
                 optional = true
