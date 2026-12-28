@@ -1,5 +1,5 @@
 """Exercise both sides of source-index, row, payload and directory partition limits."""
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import shutil
@@ -42,22 +42,29 @@ def write_sources(project: Path):
         checks.append(f'check(names.count {{ it.startsWith("{package}.") }} == 96)')
         checks.append(f'check(Reflekt.findClass("{package}.{names[-1]}") != null)')
 
+    # The ordered member table includes equals, hashCode and toString.
     for n in (47, 48, 49):
-        rows = "\n".join(f"    val p{i}: Int get() = {i}" for i in range(n))
+        rows = "\n".join(f"    val p{i}: Int get() = {i}" for i in range(n - 3))
         fixture(f"rows{n}", "class Owner {\n" + rows + "\n}")
-        checks.append(f"check(limits.rows{n}.Owner::class.memberProperties.size == {n})")
+        owner = f"limits.rows{n}.Owner::class"
+        checks.append(f"check({owner}.memberProperties.size == {n - 3})")
+        checks.append(f"check({owner}.members.size == {n})")
+        checks.append(f'check({owner}.memberFunctions.map {{ it.name }}.toSet() == setOf("equals", "hashCode", "toString"))')
     for n in (1023, 1024, 1025):
         values = ", ".join(map(str, range(n)))
         fixture(f"payload{n}", f"@limits.Marker({values}) class Owner")
         checks.append(f"check(limits.payload{n}.Owner::class.findAnnotation<Marker>()!!.ids.contentEquals(IntArray({n}) {{ it }}))")
-        # Two getters each cost a receiver and result token. The annotation and vararg add two more.
-        slots = ", ".join(map(str, range(n - 6)))
-        fixture(f"cost{n}", f"""class Owner {{
+        # Getters cost four tokens, the annotation and vararg two, and Any methods 3 + 2 + 2.
+        slots = ", ".join(map(str, range(n - 13)))
+        # Class annotations consume initializer space but are not member rows. Exercise
+        # both single-helper and inline code at the same exact member payload.
+        for group, marker in (("cost", "@limits.Marker(1) "), ("inline", "")):
+            fixture(f"{group}{n}", f"""{marker}class Owner {{
     @limits.Marker({slots}) val first: Int get() = 1
     val second: Int get() = 2
 }}""")
-        checks.append(f"""check(limits.cost{n}.Owner::class.memberProperties.single {{ it.name == "first" }}
-        .findAnnotation<Marker>()!!.ids.contentEquals(IntArray({n - 6}) {{ it }}))""")
+            checks.append(f"""check(limits.{group}{n}.Owner::class.memberProperties.single {{ it.name == "first" }}
+        .findAnnotation<Marker>()!!.ids.contentEquals(IntArray({n - 13}) {{ it }}))""")
 
     fixture("bulk", "\n".join(f"class Entry{i}" for i in range(1023)))
     for i in range(257):
@@ -78,24 +85,33 @@ fun main() {
     return module
 
 
+PARTITIONS = (
+    ("c", 96, (1, 1, 2)), ("p", 96, (1, 1, 2)), ("f", 96, (1, 1, 2)),
+    ("mixed", 96, (1, 1, 3)), ("n", 21000, (1, 1, 2)),
+    ("rows", 48, (0, 0, 2)), ("cost", 1024, (1, 1, 2)),
+    ("inline", 1024, (0, 0, 2)), ("payload", 1024, (1, 1, 2)))
+
+
 def validate(report: Report):
     providers = {owner for owner, *_ in report.entries("CLASS")
                  if owner.startswith("limits/") and generated(owner) and "$" not in owner}
     groups = Counter(owner.split("/")[1] for owner in providers)
-    helpers = Counter((owner.split("/")[1], match[1]) for owner, name, *_ in report.entries("METHOD")
-                      if owner in providers and (match := re.search(r"\$(properties|payloadPart)\d+$", name)))
-    for group, middle, layout in (
-            ("c", 96, (1, 1, 2)), ("p", 96, (1, 1, 2)), ("f", 96, (1, 1, 2)),
-            ("mixed", 96, (1, 1, 3)), ("n", 21000, (1, 1, 2)),
-            ("rows", 48, (0, 0, 2)), ("cost", 1024, (1, 1, 2)), ("payload", 1024, (1, 1, 2))):
+    helpers = defaultdict(list)
+    for owner, name, *_ in report.entries("METHOD"):
+        if owner in providers and (match := re.search(r"\$(members|payloadPart)(\d+)$", name)):
+            helpers[owner.split("/")[1], match[1]].append(int(match[2]))
+    for group, middle, layout in PARTITIONS:
         for size, expected in zip(range(middle - 1, middle + 2), layout):
             package = f"{group}{size}"
             actual = groups[package]
-            if group in ("rows", "cost", "payload"):
+            if group in ("rows", "cost", "inline", "payload"):
                 if actual != 1:
                     raise ValueError(f"{package}: expected one provider, got {actual}")
-                key = "payloadPart" if group == "payload" else "properties"
-                actual = helpers[package, key]
+                key = "payloadPart" if group == "payload" else "members"
+                indices = sorted(helpers[package, key])
+                if indices != list(range(expected)):
+                    raise ValueError(f"{package}: expected {expected} {key} parts from zero, got {indices}")
+                continue
             if actual != expected:
                 raise ValueError(f"{package}: expected {expected} parts, got {actual}")
 
