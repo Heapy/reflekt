@@ -7,6 +7,8 @@ import platform
 import subprocess
 from uuid import uuid4
 
+import gradle_timing
+from gradle_timing import check_daemons, record_daemon
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_scale import build, footprint, write_model
 from benchmark_workload import dependencies, require_same, workload
@@ -15,7 +17,7 @@ from benchmark_workload import dependencies, require_same, workload
 PROFILES = {"standard": (500, 5, 11), "quick": (500, 2, 3), "smoke": (3, 1, 1)}
 ENGINES = ("full", "reflekt")
 ADAPTER_ENGINES = (*ENGINES, "reflektFull", "lite", "reflektLite")
-BUILD_PROTOCOL = 2
+BUILD_PROTOCOL = 3
 
 
 def daemon_pairs(profile, adapters):
@@ -31,33 +33,12 @@ def trial_order(trial, engines=ENGINES):
     return [cycle[(trial + (-step if trial % 2 else step)) % len(cycle)] for step in range(len(cycle))]
 
 
-def check_daemons(pids, revision, pid):
-    if pids.setdefault(revision, pid) != pid:
-        raise ValueError(f"Gradle daemon restart during {revision} measurements")
-    if len(set(pids.values())) != len(pids):
-        raise ValueError("Gradle daemon shared between revisions")
-
-
 def configure(project, output, count):
-    # An absolute log destination is also a distinct, verifiable daemon selection argument.
-    with (project / "gradle.properties").open("a") as out:
-        out.write('\norg.gradle.daemon.idletimeout=120000\norg.gradle.configuration-cache=false\n'
-                  'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8 -XX:ReservedCodeCacheSize=512m '
-                  f'"-Xlog:codecache=warning:file={output}/codecache-%p.txt"\n')
-    with (project / "settings.gradle.kts").open("a") as out:
-        out.write('\nfile("gradle.pid").writeText(ProcessHandle.current().pid().toString())\n')
+    gradle_timing.configure_daemon(project, output)
     source = project / "scale/src/main/kotlin"
     write_model(source, "Sample")
     for i in range(1, count):
         write_model(source, f"Extra{i}")
-
-
-def record_daemon(project, pids, key, sample):
-    marker = project / "gradle.pid"
-    pid = int(marker.read_text())
-    marker.unlink()  # A skipped settings script must not reuse the previous sample's PID.
-    check_daemons(pids, key, pid)
-    sample["daemon"] = pid
 
 
 def measure(projects, folders, profile, info, *, offset=0, adapters=False):
@@ -80,12 +61,14 @@ def measure(projects, folders, profile, info, *, offset=0, adapters=False):
             write_model(source, "Sample")
             baseline, clean = build(project, engine, True, None, row, info[key]["published"])
             record_daemon(project, pids, key, clean)
+            gradle_timing.validate(clean, engine, True)
             size = footprint(baseline[0], engine, count, allow_legacy=key == "before")
             if row.setdefault("size", size) != size:
                 raise RuntimeError(f"Unstable build output for {key} {engine}")
             write_model(source, "Sample", True)
             _, edit = build(project, engine, False, None, row, info[key]["published"])
             record_daemon(project, pids, key, edit)
+            gradle_timing.validate(edit, engine, False)
             print(f"{key} PID {pids[key]} {engine} trial {trial}, Kotlin {clean['kotlinMs']:.0f} ms clean, "
                   f"{edit['kotlinMs']:.0f} ms incremental")
             if trial >= 0:

@@ -10,6 +10,7 @@ import re
 from statistics import mean, median, variance
 
 import benchmark_typed as typed
+import gradle_timing
 import matrix_allocations as callers
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
@@ -77,10 +78,15 @@ def validate_builds(data, work, profile):
             samples = scale[engine][phase]
             if len(samples) != trials:
                 raise ValueError("Incomplete build measurements")
+            previous = 0
             for sample in samples:
                 if "buildPair" in data and (type(sample.get("daemon")) is not int or sample["daemon"] != data["daemon"]):
                     raise ValueError(f"Different Gradle daemon for {engine} {phase}")
                 elapsed(sample, "kotlinMs")
+                if data.get("buildProtocol") == BUILD_PROTOCOL:
+                    previous = gradle_timing.validate(sample, engine, phase == "clean", previous)
+                elif "gradle" in sample:
+                    raise ValueError("Gradle timing evidence requires build protocol 3")
                 if verified:
                     app = sample.get("application", {})
                     if (app.get("name") != "scale.jar" or verified_sizes([app], {})["scale.jar"] <= 0
@@ -103,7 +109,7 @@ def read_builds(data, work, profile):
         return dict(scale=validate_builds(data, work, profile), daemon=data.get("daemon"))
     pair, entries = data.get("buildPair"), data.get("series")
     protocol = data.get("buildProtocol")
-    if "buildProtocol" in data and (type(protocol) is not int or protocol != BUILD_PROTOCOL):
+    if "buildProtocol" in data and (type(protocol) is not int or protocol not in (2, BUILD_PROTOCOL)):
         raise ValueError("Invalid daemon pair protocol")
     count = 3 if protocol is None else daemon_pairs(profile, data.get("adapterBuilds", False))
     if (not isinstance(pair, str) or not re.fullmatch("[a-f0-9]{32}", pair)
@@ -504,6 +510,13 @@ def build_rows(before, after, profile):
         rows.append(dict(metric=label, unit="KiB", before=a / 1024, after=b / 1024, budget=goal, interval=interval,
                          verdict=status(interval) if profile == "standard" else "preview"))
 
+    def observe_medians(engine, name, medians):
+        label = name if engine == "reflekt" else f"{engine} " + name[0].lower() + name[1:]
+        observe(label, "ms", *map(mean, medians))
+        if profile == "standard" and "series" in before:
+            changes = [b - a for a, b in zip(*medians, strict=True)]
+            rows[-1].update(daemonChanges=changes, changeInterval=paired_interval(changes))
+
     def observe_times(engine):
         for phase, metric, name in (("incremental", "kotlinMs", "One-file Kotlin edit"),
                                     ("clean", "wallMs", "Clean build wall time"),
@@ -512,11 +525,19 @@ def build_rows(before, after, profile):
             if any(metric not in trial for side in samples for run in side for trial in run):
                 continue
             medians = [[median(trial[metric] for trial in run) for run in side] for side in samples]
-            label = name if engine == "reflekt" else f"{engine} " + name[0].lower() + name[1:]
-            observe(label, "ms", *map(mean, medians))
-            if profile == "standard" and "series" in before:
-                changes = [b - a for a, b in zip(*medians, strict=True)]
-                rows[-1].update(daemonChanges=changes, changeInterval=paired_interval(changes))
+            observe_medians(engine, name, medians)
+
+    def observe_lifecycle(engine, control):
+        # Match the budget's statistical unit. Each daemon contributes one difference of medians.
+        for phase, prefix in (("clean", "Clean"), ("incremental", "One-file")):
+            for name, value in (("Gradle overhead", lambda sample: sample["wallMs"]),
+                                ("overhead outside compileKotlin", gradle_timing.outside)):
+                medians = [[median(value(s) for s in run[engine][phase]) - median(value(s) for s in run[control][phase])
+                            for run in side] for side in series]
+                observe_medians(engine, f"{prefix} {name}", medians)
+            index = [[median(gradle_timing.duration(s, "indexReflekt") for s in run[engine][phase])
+                      for run in side] for side in series]
+            observe_medians(engine, f"{prefix} indexReflekt task", index)
 
     for engine in models:
         main = engine == "reflekt"
@@ -557,6 +578,8 @@ def build_rows(before, after, profile):
         label = "Clean Kotlin overhead" if main else f"{engine} clean Kotlin overhead"
         rows.append(dict(metric=label, unit="ms", before=mean(a), after=mean(b), budget="−30%", **comparison))
         observe_times(engine)
+        if before.get("buildProtocol") == BUILD_PROTOCOL:
+            observe_lifecycle(engine, control)
     return rows
 
 

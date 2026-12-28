@@ -137,6 +137,87 @@ class ClasspathTest(unittest.TestCase):
         data["buildProtocol"] = 2
         return data
 
+    def timed_builds(self, candidate=False, *, extra_index=0, extra_wall=0):
+        data = self.replicated(candidate)
+        data["buildProtocol"] = 3
+        start = 10_000
+        for series in data["series"]:
+            for name, engine in series["results"]["500"].items():
+                for phase in ("clean", "incremental"):
+                    for sample in engine[phase]:
+                        compile_end = start + sample["kotlinMs"]
+                        tasks = {}
+                        if phase == "clean":
+                            tasks[":scale:clean"] = [start - 1, start, "executed"]
+                        tasks[":scale:compileKotlin"] = [start, compile_end, "executed"]
+                        if name == "reflekt":
+                            elapsed = 7 + extra_index
+                            tasks[":scale:indexReflekt"] = [compile_end, compile_end + elapsed, "executed"]
+                            sample["wallMs"] += elapsed + extra_wall
+                            compile_end += elapsed
+                        tasks[":scale:jar"] = [compile_end, compile_end + 10, "executed"]
+                        tasks[":scale:scaleClasspath"] = [compile_end + 10, compile_end + 15, "executed"]
+                        sample["gradle"] = dict(daemon=series["daemon"], engine=name, tasks=tasks)
+                        start = compile_end + 10000
+        return data
+
+    def test_whole_build_exposes_work_outside_kotlin_without_moving_the_kotlin_budget(self):
+        def results(**extra):
+            return {r["metric"]: r for r in self.compare_series(self.timed_builds(), self.timed_builds(True, **extra))}
+
+        reference = results()
+        for change in (dict(extra_index=5000), dict(extra_wall=5000)):
+            with self.subTest(change=change):
+                rows = results(**change)
+                self.assertEqual(reference["Clean Kotlin overhead"], rows["Clean Kotlin overhead"])
+                for label in ("Clean", "One-file"):
+                    for kind in ("Gradle overhead", "overhead outside compileKotlin", "indexReflekt task"):
+                        metric = f"{label} {kind}"
+                        actual = rows[metric]
+                        delta = 0 if "index" in kind and "extra_wall" in change else 5000
+                        self.assertEqual(delta, actual["after"] - reference[metric]["after"])
+                        self.assertEqual("monitor", actual["budget"])
+                        self.assertEqual([delta + x for x in reference[metric]["daemonChanges"]], actual["daemonChanges"])
+                        self.assertEqual(12, len(actual["daemonChanges"]))
+
+    def test_invalid_or_downgraded_gradle_task_evidence_is_inconclusive(self):
+        data = self.timed_builds()
+        self.replay(data)
+        for mutation in ("pid", "engine", "absent", "dropped", "cached", "overlap", "negative",
+                         "nonfinite", "phase", "control", "downgrade", "reused"):
+            changed = copy.deepcopy(data)
+            models = changed["series"][0]["results"]["500"]
+            row = models["reflekt"]["clean"][0]
+            evidence = row["gradle"]
+            tasks = evidence["tasks"]
+            index = tasks[":scale:indexReflekt"]
+            if mutation == "pid":
+                evidence["daemon"] += 1
+            elif mutation == "engine":
+                evidence["engine"] = "lite"
+            elif mutation == "absent":
+                del row["gradle"]
+            elif mutation == "dropped":
+                del tasks[":scale:indexReflekt"]
+            elif mutation == "cached":
+                index[2] = "up-to-date"
+            elif mutation == "overlap":
+                index[0] -= 1
+            elif mutation == "negative":
+                index[1] = -1
+            elif mutation == "nonfinite":
+                index[1] = float("inf")
+            elif mutation == "phase":
+                del tasks[":scale:clean"]
+            elif mutation == "control":
+                models["full"]["clean"][0]["gradle"]["tasks"][":scale:indexReflekt"] = index
+            elif mutation == "downgrade":
+                changed["buildProtocol"] = 2
+            elif mutation == "reused":
+                models["reflekt"]["clean"][1]["gradle"] = evidence
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                self.replay(changed)
+
     def test_twelve_daemon_pairs_use_only_twelve_independent_overhead_contrasts(self):
         rows = self.compare_series(self.replicated(), self.replicated(True))
         row = next(r for r in rows if r["metric"] == "Clean Kotlin overhead")

@@ -1,0 +1,44 @@
+// Finish events preserve skipped and up-to-date work without wrapping or changing task actions.
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSuccessResult
+
+interface TaskEvents {
+    @Inject BuildEventsListenerRegistry getRegistry()
+}
+
+abstract class ScaleTasks implements BuildService<ScaleTasks.Params>, OperationCompletionListener, AutoCloseable {
+    interface Params extends BuildServiceParameters {
+        RegularFileProperty getOutput()
+        Property<String> getEngine()
+    }
+
+    private final List<String> rows = []
+
+    @Override void onFinish(FinishEvent event) {
+        if (!(event instanceof TaskFinishEvent)) return
+        def name = event.descriptor.taskPath
+        if (!(name in [':scale:clean', ':scale:compileKotlin', ':scale:indexReflekt', ':scale:jar', ':scale:scaleClasspath'])) return
+        def result = event.result
+        String state = 'failed-or-skipped'
+        if (result instanceof TaskSuccessResult) {
+            state = result.fromCache ? 'from-cache' : result.upToDate ? 'up-to-date' : 'executed'
+        }
+        rows.add("${name}\t${result.startTime}\t${result.endTime}\t${state}")
+    }
+
+    @Override void close() {
+        def header = "${ProcessHandle.current().pid()}\t${parameters.engine.get()}\n"
+        parameters.output.asFile.get().setText(header + rows.join('\n') + '\n', 'UTF-8')
+    }
+}
+
+gradle.rootProject { root ->
+    def listener = root.gradle.sharedServices.registerIfAbsent('reflektScaleTasks', ScaleTasks) {
+        parameters.output.set(root.layout.projectDirectory.file('scale-tasks.tsv'))
+        parameters.engine.set(root.providers.gradleProperty('scaleEngine'))
+    }
+    root.objects.newInstance(TaskEvents).registry.onTaskCompletion(listener)
+}

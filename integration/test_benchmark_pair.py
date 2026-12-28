@@ -14,6 +14,16 @@ from benchmark_scale import footprint
 from compare_budgets import report
 
 
+def measured(pid, engine, clean):
+    tasks = {":scale:compileKotlin": [3, 4, "executed"], ":scale:jar": [5, 6, "executed"],
+             ":scale:scaleClasspath": [7, 8, "executed"]}
+    if clean:
+        tasks[":scale:clean"] = [1, 2, "executed"]
+    if engine == "reflekt":
+        tasks[":scale:indexReflekt"] = [4, 5, "executed"]
+    return dict(kotlinMs=1, wallMs=10, gradle=dict(daemon=pid, engine=engine, tasks=tasks))
+
+
 class PairTest(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -44,8 +54,9 @@ class PairTest(unittest.TestCase):
                 'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
 
         def compiled(project, engine, clean, heap):
-            (project / "gradle.pid").write_text(str(list(projects.values()).index(project) + 1))
-            return (paths[engine],), {"kotlinMs": 1}
+            pid = list(projects.values()).index(project) + 1
+            (project / "gradle.pid").write_text(str(pid))
+            return (paths[engine],), measured(pid, engine, clean)
 
         manifest = {module: fingerprint(self.root / f"{module}-2.5.0.jar")
                     for module in ("reflekt-core", "reflekt-runtime")}
@@ -56,6 +67,7 @@ class PairTest(unittest.TestCase):
             for row in results[key].values():
                 for phase in ("clean", "incremental"):
                     self.assertEqual(i + 1, row[phase][0].pop("daemon"))
+                    self.assertEqual(i + 1, row[phase][0]["gradle"].pop("daemon"))
         self.assertEqual(results["before"], results["after"])
 
     def test_collector_rotates_fresh_fixtures_and_verifies_actual_daemon_selection(self):
@@ -80,7 +92,7 @@ class PairTest(unittest.TestCase):
             Path(log).touch()
             destinations.add(Path(log).parent)
             calls.append((project.parent.parent.name, engine, clean))
-            return (paths[engine],), {"kotlinMs": 1, "wallMs": 2}
+            return (paths[engine],), measured(pid, engine, clean)
 
         with patch("benchmark_scale.compile_model", side_effect=compiled), patch("builtins.print"):
             reports = benchmark_pair.collect(roots, folders, "standard", info)
@@ -92,7 +104,7 @@ class PairTest(unittest.TestCase):
                     for side, engine in trial_order(trial + i) for clean in (True, False)]
         self.assertEqual(expected, calls)
         for run in reports.values():
-            self.assertEqual(2, run["buildProtocol"])
+            self.assertEqual(3, run["buildProtocol"])
             self.assertEqual(list(range(12)), [series["id"] for series in run["series"]])
             for entry in run["series"]:
                 self.assertEqual(5, entry["warmups"])

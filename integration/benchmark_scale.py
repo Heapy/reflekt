@@ -11,6 +11,7 @@ import subprocess
 import time
 from zipfile import ZipFile
 
+import gradle_timing
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
@@ -50,6 +51,7 @@ def compile_model(project, engine, clean, heap_mib):
         command.append(f"-Dorg.gradle.jvmargs=-Xmx{heap_mib}m -Dfile.encoding=UTF-8")
     if clean:
         command.append(":scale:clean")
+    events = gradle_timing.attach(command, project)
     reports = project / "build/reports/kotlin-build"
     previous = set(reports.glob("*.txt"))
     start = time.perf_counter()
@@ -71,7 +73,10 @@ def compile_model(project, engine, clean, heap_mib):
     case = (cp, "perf.LaunchKt", "perf.Sample", expected)
     # Check that the exact artifact just timed also runs and picked up the source edit.
     subprocess.run([*JAVA, "-cp", *case], stdout=subprocess.DEVNULL, check=True)
-    return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000, "compilation": evidence}
+    timing = {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000, "compilation": evidence}
+    if events is not None:
+        timing["gradle"] = gradle_timing.read(events)
+    return case, timing
 
 
 def footprint(cp, engine, count, *, allow_legacy=False):
