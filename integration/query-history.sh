@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion) ;;
+    private-this|companion-hybrid|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
@@ -515,6 +516,8 @@ private fun read(values: List<Annotation>): String {
 }
 
 fun main() {
+    check(readNested(WithNestedMarker::class.annotations) == "Vault")
+    check(readNested(Model::class.annotations) == "Vault")
     val observed = listOf(read(Model::class.annotations), read(Excluded::class.annotations),
         read(Container.Child::class.annotations), read(PublicOnly::class.annotations))
     println("state " + System.getProperty("lane", "ic") + " " + observed.joinToString("/"))
@@ -557,6 +560,7 @@ class Excluded { companion object { init { error("annotated owner initialized") 
 
 @secret.Token
 @Ref($token::class, [$token::class], Nested([$token::class]))
+@Vault.Marker
 class Model
 
 class Container {
@@ -565,6 +569,13 @@ class Container {
     @Ref(Inside::class, [Inside::class], Nested([Inside::class]))
     class Child
 }
+
+private class Vault {
+    companion object { init { error("annotation owner initialized") } }
+    annotation class Marker(val token: KClass<*> = Vault::class)
+}
+@Vault.Marker class WithNestedMarker
+fun readNested(values: List<Annotation>) = values.filterIsInstance<Vault.Marker>().single().token.java.simpleName
 
 @secret.Token(String::class, [String::class], secret.Box([String::class], []), [secret.Box([String::class], [])])
 @Ref(String::class, [String::class], Nested([String::class]))
@@ -578,6 +589,10 @@ KOTLIN
                 echo "A generated class leaked a private default from another package" >&2
                 exit 1
             fi
+            if grep -aFlR 'api/Vault' "$classes/query"; then
+                echo "A private annotation owner escaped into the query" >&2
+                exit 1
+            fi
             accessors=("$folder"/history/build/classes/kotlin/main/api/ReflektAnnotations_*.class)
             count=0
             for accessor in "${accessors[@]}"; do
@@ -587,10 +602,10 @@ KOTLIN
                 count=$((count + 1))
             done
             if [[ $phase == public ]]; then
-                test "$count" = 1
+                test "$count" = 2
                 grep -q 'class api/Hidden' "$folder/access-$phase.bytecode"
             else
-                test "$count" = 2
+                test "$count" = 3
                 ! grep -q 'class api/Hidden' "$folder/access-$phase.bytecode" || exit 1
             fi
             if grep -Eq 'class api/(Changed|Container\$Inside)' "$folder/access-$phase.bytecode"; then
@@ -831,7 +846,8 @@ KOTLIN
             fi
         done
         log="$folder/no-reader-strict.log"
-        if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode=STRICT --no-build-cache --console=plain             :history:compileKotlin >"$log" 2>&1; then exit 1; fi
+        if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode=STRICT --no-build-cache --console=plain \
+            :history:compileKotlin >"$log" 2>&1; then exit 1; fi
         python3 integration/mode_diagnostics.py "$log" --query STRICT --expect "${expected_sites[@]}"
         ;;
     unindexed-defaults)
@@ -976,7 +992,8 @@ dependencies {
 }
 GRADLE
         done
-        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed", "typed.Partial", "access.Indexed"))' >> "$folder/history/build.gradle.kts"
+        echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed", "typed.Partial", "access.Indexed"))' \
+            >> "$folder/history/build.gradle.kts"
         cat > "$src/Access.kt" <<'KOTLIN'
 package access
 import external.*

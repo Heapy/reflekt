@@ -78,7 +78,10 @@ internal fun IrClass.needsAnnotationAccessor(access: AnnotationAccess): Boolean 
         if (!type.isRuntimeAnnotation()) continue
         if (access.constructor(annotation) == null) return false
         // On a query-only edit K2 reloads Array<T>::class in the annotation as T::class.
-        if (annotation.containsPrivateType() || annotation.referencesClass { it.classType.isArray() }) required = true
+        // A public nested annotation can also have a private enclosing type, outside the index traversal.
+        if (type.hasPrivateOwner() || annotation.containsPrivateType() || annotation.referencesClass { it.classType.isArray() }) {
+            required = true
+        }
     }
     return required
 }
@@ -92,12 +95,14 @@ private fun IrClassReference.literalClass(): IrClass? {
     return type.classOrNull?.owner ?: symbol.owner as? IrClass
 }
 
-internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean = referencesClass { ref ->
-    generateSequence(ref.literalClass()) { it.parent as? IrClass }.any {
+private fun IrClass.hasPrivateOwner(record: (IrClass) -> Unit = {}): Boolean =
+    generateSequence(this) { it.parent as? IrClass }.any {
         record(it)
         it.visibility == PRIVATE
     }
-}
+
+internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean =
+    referencesClass { it.literalClass()?.hasPrivateOwner(record) == true }
 
 internal fun IrExpression.referencesClass(test: (IrClassReference) -> Boolean): Boolean = when (this) {
     is IrClassReference -> test(this)

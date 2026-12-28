@@ -9,7 +9,9 @@ import org.jetbrains.kotlin.ir.util.*
 
 /** A plain Kotlin JAR has no reader for a private class literal. Copying that default
  * would reference an inaccessible class even in the cold branch of an indexed read. */
-internal class AnnotationAccess(private val plugin: IrPluginContext, private val file: IrFile) {
+internal class AnnotationAccess(
+    private val plugin: IrPluginContext, private val file: IrFile, private val scope: IndexScope,
+) {
     // Both positive and negative proofs can change without altering the annotation class.
     // Memoize the traversal per source file so each dependent receives the same lookups.
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
@@ -21,7 +23,8 @@ internal class AnnotationAccess(private val plugin: IrPluginContext, private val
         val value = parameter.defaultValue?.expression ?: return@getOrPut true
         val owner = (parameter.parent as IrConstructor).parentAsClass
         if (owner.fileOrNull !== file) plugin.recordLookup(owner, file)
-        val accessible = owner.fileOrNull != null || !value.containsPrivateType { plugin.recordLookup(it, file) } ||
+        // A local indexed owner and its synthetic readers stay in the declaring file across IC rounds.
+        val accessible = scope.inCurrentModule(owner) || !value.containsPrivateType { plugin.recordLookup(it, file) } ||
             plugin.hiddenFacts(owner).annotationAccessor
         accessible && canRead(value)
     }
