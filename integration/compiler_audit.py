@@ -18,7 +18,7 @@ from compiler_profile_diagnostics import check_report, observations as diagnosti
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
-    dependencies, owner_dispatch, source_hashes, units,
+    dependencies, member_contract, owner_dispatch, source_hashes, units,
 )
 
 
@@ -178,7 +178,9 @@ def observe(cp, path, name, plugin, extra, launch, controls):
 
 def observations(name, runtime, logs, plugin, *, version=None):
     observed = sample(runtime, PROFILES[name][-1])
-    if name == "binary-arguments":
+    if name == "member-contract":
+        observed = member_contract(observed, version)
+    elif name == "binary-arguments":
         observed = binary_arguments.comparable(observed, version)
     elif name == "method-owners":
         observed = owner_dispatch(observed, version)

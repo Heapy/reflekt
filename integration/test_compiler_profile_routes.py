@@ -381,6 +381,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
+    def test_declaration_scans_and_getter_visibility_need_different_paired_inputs(self):
+        names = ["array-roles", "slots", "defaults", "member-contract"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["member-contract"][VERSIONS[-1]].remove(4)
+        for site, owner, method in zip(self.plan["sites"], [
+            "MetadataGenerator", "DefaultMemberVisitor", "CallableMetadataGenerator", "MetadataGenerator", "MetadataGenerator",
+        ], ["emitEnumStatics", "getInternalEnumEntriesGetter", "emitGetterAnnotations", "emitMembers$lambda$0", "emitEnumStatics"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table], [
+            ["array-roles", "member-contract"], ["member-contract", "defaults"],
+            ["member-contract", "slots"], ["member-contract", "slots"], ["array-roles", "defaults"],
+        ])
+
     def test_hierarchy_traversal_and_live_replacement_need_different_inputs(self):
         names = ["generic", "inherited", "hierarchy"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

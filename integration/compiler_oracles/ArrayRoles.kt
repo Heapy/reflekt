@@ -1,6 +1,8 @@
 package boundary
 
 import kotlin.reflect.KClass
+import kotlin.reflect.KProperty
+import kotlin.reflect.full.declaredMembers
 
 private val events = mutableListOf<String>()
 
@@ -19,6 +21,12 @@ class Request
 @Owners([String::class, Array<Int>::class])
 class Response
 
+// The declaration scan remains observable when a broken index omits an entire static category.
+private fun declarations(type: KClass<*>) = type.declaredMembers.map {
+    val kind = if (it is KProperty<*>) "property" else "function"
+    "${it.name}:$kind:${it.visibility}"
+}.sorted()
+
 fun main() {
     val before = events.toList()
     val flags = Request::class.annotations.filterIsInstance<Flags>().single()
@@ -28,5 +36,6 @@ fun main() {
     val declared = Owners::class.java.getDeclaredMethod("types")
     val actual = owners.javaClass.getDeclaredMethod("types")
     val result = actual.returnType
-    println("annotation.abi|$before|$after|$count|${result.name}|${result == declared.returnType}")
+    val inventory = declarations(Phase::class)
+    println("annotation.abi|$before|$after|$count|${result.name}|${result == declared.returnType}|$inventory")
 }

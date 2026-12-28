@@ -58,6 +58,15 @@ class CompilerInputTest(unittest.TestCase):
             audit.sample(line, expected)
         self.assertEqual(audit.sample(line + "[]", expected), line + "[]")
 
+    def test_enum_inventory_distinguishes_missing_declarations_from_a_missing_observation(self):
+        expected = profiles.PROFILES["array-roles"][-1]
+        prefix, _, members = expected.rpartition("|")
+        self.assertEqual(members, "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]")
+        self.assertEqual(audit.sample(prefix + "|[]", expected), prefix + "|[]")
+        for missing in (prefix, prefix + "|"):
+            with self.assertRaises(audit.SampleError):
+                audit.sample(missing, expected)
+
     def test_class_queries_check_indexed_fallback_with_full_present(self):
         name = "class-queries"
         oracle, plugin = self.commands(name)
@@ -97,6 +106,43 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn("plugin:io.heapy.reflekt:rewriteReflection=true", plugin)
             self.assertNotIn(profiles.CATALOG, plugin)
             self.assertNotIn(name, profiles.PARTIAL)
+
+    def test_member_contract_preserves_every_named_field_and_only_matches_the_selected_getter(self):
+        name = "member-contract"
+        expected = profiles.PROFILES[name][-1]
+        static = "[<get-entries>[]:EnumEntries<Phase>:{}/final, entries[]:EnumEntries<Phase>:PUBLIC/final]"
+
+        def observe(line, version):
+            return audit.observations(name, line, {}, False, version=version)["values"]["application"]
+
+        for version, getter, other in [("2.4.21", "PUBLIC", "INTERNAL"), ("2.5.0", "INTERNAL", "PUBLIC")]:
+            raw = expected.replace("matches target", static.format(getter))
+            self.assertEqual(observe(raw, version), expected)
+            incorrect = expected.replace("matches target", static.format(other))
+            self.assertEqual(observe(incorrect, version), incorrect)
+            for before, after in (
+                ("@record:COLD", "@record:WARM"), ("Parent<T>", "Parent<Any>"),
+                ("<init><T:INVARIANT:[CharSequence]>", "<init>"), ("List<T?>=", "List<T?>"),
+                ("@update:WARM", "@update:COLD"), ("1:CONTEXT", "1:VALUE"), ("LongArray...", "LongArray"),
+                ("Pair<String,R?>", "Pair<String,R>"), ("@parent:WARM", ""), ("[batch, key", "[key"),
+                ("values[]:Array<Phase>", "values[]:Array<Any>"), (", entries[]:", ", field[]:"),
+            ):
+                with self.subTest(version=version, marker=before):
+                    self.assertIn(before, raw)
+                    changed = observe(raw.replace(before, after), version)
+                    self.assertNotEqual(changed, expected)
+                    original = expected if before in expected else raw
+                    self.assertEqual(changed, original.replace(before, after))
+            for malformed in (raw.replace("type=Record", "type="), raw.replace("|primary=", "|constructors="),
+                              raw.replace("|members=", "|unknown="), raw.replace("|bases=[Parent<T>]", "|bases="),
+                              expected, raw + "\n" + raw):
+                with self.subTest(version=version, malformed=malformed[:80]):
+                    with self.assertRaises(audit.SampleError):
+                        observe(malformed, version)
+            with self.assertRaises(ValueError):
+                observe(raw, None)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertIn("integration/compiler_oracles/Contract.kt", profiles.source_hashes())
 
     def test_payload_fixture_preserves_positions_on_both_sides_of_the_limit(self):
         generated = profiles.GENERATORS["Payload"]()

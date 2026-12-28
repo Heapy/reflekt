@@ -1,6 +1,7 @@
 """Source fixtures, compiler inputs and independently specified application responses."""
 import binary_arguments
 from compiler_mutation.plan import ROOT, TOOLS, file_hash
+from compiler_mutation.runner import SampleError
 
 
 FIXTURES = ROOT / "integration/compiler_oracles"
@@ -10,8 +11,38 @@ OUTER = ROOT / "integration/app/src/main/kotlin/OuterDefaults.kt"
 CATALOG = ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt"
 ADAPTER = FALLBACK / "kotlin/io/heapy/reflekt/fallback/FullFallback.kt"
 SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.PlatformFallback"
+# Constructor lookup and the primary handle must expose the same declaration.
+_CONSTRUCTOR = ("<init><T:INVARIANT:[CharSequence]>[0:VALUE:key:T@read:WARM, "
+                "1:VALUE:values:List<T?>=@data:WARM]:Record<T>:PUBLIC/final@new:WARM")
+_MEMBER_ROWS = (
+    "<get-key>[0:INSTANCE:null:Record<T>]:T:PUBLIC/final",
+    "<get-label>[0:INSTANCE:null:Record<T>]:String?:PUBLIC/final@get:WARM",
+    "<set-label>[0:INSTANCE:null:Record<T>, 1:VALUE:value:String?@update:WARM]:Unit:PUBLIC/final@set:WARM",
+    "batch<R:INVARIANT:[Number]>[0:INSTANCE:null:Record<T>, 1:EXTENSION_RECEIVER:null:String, "
+    "2:VALUE:count:R@count:WARM, 3:VALUE:rest:LongArray...]:Pair<String,R?>:PUBLIC/final@batch:WARM",
+    "equals[0:INSTANCE:null:Record<T>, 1:VALUE:other:Any?]:Boolean:PUBLIC/open/operator",
+    "hashCode[0:INSTANCE:null:Record<T>]:Int:PUBLIC/open",
+    "key[0:INSTANCE:null:Record<T>]:T:PUBLIC/final@id:WARM",
+    "label[0:INSTANCE:null:Record<T>]:String?:PUBLIC/final",
+    "lookup[0:INSTANCE:null:Record<T>, 1:VALUE:position:Int=@index:WARM]:T?:PUBLIC/open@parent:WARM",
+    "plus[0:INSTANCE:null:Record<T>, 1:CONTEXT:base:Int@context:WARM, 2:VALUE:value:Int@rhs:WARM]:Int:PUBLIC/final/operator",
+    "toString[0:INSTANCE:null:Record<T>]:String:PUBLIC/open",
+)
+_MEMBER_FIELDS = {
+    "type": "Record<T:INVARIANT:[CharSequence]>@record:COLD",
+    "bases": "[Parent<T>]",
+    "primary": _CONSTRUCTOR,
+    "constructors": "[" + _CONSTRUCTOR + "]",
+    "members": "[" + ", ".join(_MEMBER_ROWS) + "]",
+    "declared": "[batch, key, label, plus]",
+    "staticFunctions": "[valueOf[0:VALUE:value:String]:Phase:PUBLIC/final, values[]:Array<Phase>:PUBLIC/final]",
+    "staticProperties": "matches target",
+}
+_MEMBER_CONTRACT = "member.contract|" + "|".join(f"{key}={value}" for key, value in _MEMBER_FIELDS.items())
+
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
     "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",
                           "method.parameters|[binary=value:1:VALUE:Int:[]:false:[], "
                           "explicit=number:1:VALUE:Int:[written]:false:[], plain=null:1:VALUE:Int:[]:false:[], "
@@ -66,7 +97,8 @@ PROFILES = {
                  "[true, false, false, true, false, true]|rejected"),
     "wide-signature": ("MatrixQueries", None, "boundary.MatrixQueriesKt", "packet.shape|8|true|true|8:done"),
     "array-roles": ("ArrayRoles", None, "boundary.ArrayRolesKt",
-                    "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true"),
+                    "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true|"
+                    "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]"),
     "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
     "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
                 "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),
@@ -252,6 +284,26 @@ def source_hashes(extra=()):
     for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
         files.add(runner / f"compiler_{name}.py")
     return {p.relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(files)}
+
+
+def member_contract(observed, version):
+    """F14 only affects the discovered entries getter. Never normalize another changed signature."""
+    visibility = {"2.4.21": "PUBLIC", "2.5.0": "INTERNAL"}.get(version)
+    if not visibility:
+        raise ValueError("Missing Kotlin version for member-contract")
+    fields = observed.split("|")[1:]
+    for name, field in zip(_MEMBER_FIELDS, fields, strict=True):
+        label, _, value = field.partition("=")
+        collection = name not in {"type", "primary"}
+        if (label != name or not value or name == "type" and value.startswith("<")
+                or collection and not (value.startswith("[") and value.endswith("]"))):
+            raise SampleError("Malformed member-contract field " + name)
+    expected = (f"staticProperties=[<get-entries>[]:EnumEntries<Phase>:{visibility}/final, "
+                "entries[]:EnumEntries<Phase>:PUBLIC/final]")
+    if fields[-1] == expected:
+        return observed.rpartition("|")[0] + "|staticProperties=matches target"
+    return observed
+
 
 def owner_dispatch(observed, version):
     """Match only the exact Full result for this compiler line. Preserve every unexpected field."""
