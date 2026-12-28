@@ -125,6 +125,17 @@ javac --release 11 -d build/upstream integration/upstream/SerializationQueue.jav
 java -XX:+ClassUnloading -XX:-DisableExplicitGC -XX:SoftRefLRUPolicyMSPerMB=0 -cp build/upstream SerializationQueue
 ```
 
+## JDK concurrency
+
+**JDK2 · A throwing interrupt hook can leave a contended lock held.** [InterruptRestore.java](../integration/upstream/InterruptRestore.java) interrupts a queued thread and waits for it to park again before unlocking. During acquisition, `ReentrantLock.lock()` restores the interrupt by calling the thread's overridden `interrupt()` while it owns the lock. A throwing override prevents `lock()` from returning, so the caller never enters its normal `try/finally`. The probe detects ownership in an outer catch and releases the lock.
+
+Liberica 8.0.514.0+5, 11.0.33.1+5, 17.0.21.1+5, 21.0.13.1+5 and 25.0.5.1+5 each reproduced this five times. The nonthrowing control returned with the interrupt flag set and released the lock. This JDK-only case depends on a custom thread overriding `interrupt()`. Reflekt must keep application callbacks outside registry locks.
+
+```sh
+javac --release 8 -d build/interrupt integration/upstream/InterruptRestore.java
+java -cp build/interrupt InterruptRestore
+```
+
 ## Kotlin and JVM representation differences
 
 **JVM3 · Arrays exposed by constructed annotations, both versions.** [AnnotationArrays.kt](../integration/upstream/AnnotationArrays.kt) compares a Kotlin constructor call with the same annotation read from a class using Java. Mutating the returned `IntArray`, `Array<String>` or `Array<Leaf>` changes the constructed instance and its hash. The input `IntArray` changes too. The JVM proxy preserves its original fields and hash. Neither exposes mutable storage for `Array<KClass<*>>`. A generated replacement for reading declared annotations needs the proxy behavior.
