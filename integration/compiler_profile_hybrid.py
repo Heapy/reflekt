@@ -32,6 +32,7 @@ RULES = (
     (r"AnnotationAccess\.canRead$", "foreign-defaults columns array-roles"),
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
+    (r"CallableOperations\.(callables|types)$", "method-parameters method-owners"),
     (r"InheritedAnnotations\.(annotationDeclaration|annotationMethod)$|DefaultMemberVisitor\.getLookupJvmMethodAnnotations$",
      "method-owners binary-arguments"),
     (r"ParameterLayout\.getIndexName$|ClassAnalyzer\.hasBinaryAnnotations$", "method-parameters method-owners slots"),

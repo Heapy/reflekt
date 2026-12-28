@@ -463,6 +463,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["binary-arguments"], ["indexed-layout"], ["binary-labels"]])
 
+    def test_callable_api_registration_checks_method_report_totals(self):
+        names = ["generic", "suite", "method-owners", "method-parameters"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["method-parameters"][VERSIONS[0]].remove(2)
+        for site, method in zip(self.plan["sites"], ["types", "callables", "callables"]):
+            for target in site["targets"].values():
+                target["path"] = "CallableOperations.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["method-parameters", "suite"], ["method-parameters", "suite"], ["method-owners", "suite"]])
+
     def test_parent_selection_and_parameter_names_have_distinct_paired_consumers(self):
         names = ["binary-arguments", "slots", "method-parameters", "method-owners"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

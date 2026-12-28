@@ -167,7 +167,9 @@ SOURCE_CONTRACTS = {
         [
             ("KCallable", "parameters", "kotlin.collections.List", (30, 19)),
             ("KClass", "members", "kotlin.collections.Collection", (36, 47)),
-            ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (38, 66)),
+            ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (38, 64)),
+            ("KCallable", "annotations", "kotlin.collections.List", (50, 21)),
+            ("KCallable", "isOpen", "kotlin.Boolean", (51, 34)),
         ],
     ),
 }

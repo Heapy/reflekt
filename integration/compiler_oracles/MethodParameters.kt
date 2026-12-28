@@ -26,7 +26,7 @@ class OverriddenSlots : Service(), Protocol {
     override fun submit(@Label("request") text: String) = text
 }
 
-private fun readSlot(fn: KFunction<*>): String {
+private fun readSlot(fn: KCallable<*>): String {
     val slot = fn.parameters.last()
     val labels = slot.annotations.filterIsInstance<Label>().map { it.value }
     return listOf(slot.name, slot.index, slot.kind, (slot.type.classifier as KClass<*>).simpleName, labels)
@@ -35,7 +35,7 @@ private fun readSlot(fn: KFunction<*>): String {
 
 private fun signature(type: KClass<*>) = type.members.mapNotNull {
     when {
-        it is KMutableProperty<*> -> it.name + "=" + readSlot(it.setter)
+        it is KMutableProperty<*> -> it.name + "=" + setter(it.setter)
         it is KFunction<*> && it.name == "submit" -> it.name + "=" + readSlot(it)
         else -> null
     }
@@ -44,4 +44,9 @@ private fun signature(type: KClass<*>) = type.members.mapNotNull {
 fun main() {
     println("method.parameters|" + signature(LocalSlots::class) + "|" + signature(InheritedSlots::class) +
         "|" + signature(OverriddenSlots::class))
+}
+
+private fun setter(fn: KCallable<*>): String {
+    val labels = fn.annotations.filterIsInstance<Label>().map { it.value }
+    return "${readSlot(fn)}:${fn.isOpen}:$labels"
 }

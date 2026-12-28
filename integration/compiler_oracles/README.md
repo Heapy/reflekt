@@ -16,7 +16,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | Profile | Observable contract |
 | --- | --- |
 | method-owners | A frozen caller checks overloads, property accessors, parameter metadata and genuine overrides with either parent listed first. Only the exact Full result of the selected Kotlin line is normalized. |
-| method-parameters | Read implicit and named setter parameters across source, binary and runtime retention, inherited declarations and local overrides. The transformed consumer compiles and runs without Full. |
+| method-parameters | Read implicit and named setter parameters across source, binary and runtime retention. Distinguish annotations on the setter from those on its argument and check openness across inheritance and overrides. The transformed consumer compiles and runs without Full. |
 | receiver-types | Distinguish extension callbacks from ordinary functions of the same JVM shape. Inspect constructor and optional arguments, property accessors, nested types and inherited signatures, then invoke a callback. |
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |

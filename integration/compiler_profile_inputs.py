@@ -13,11 +13,13 @@ SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.Plat
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
     "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",
-                          "method.parameters|[binary=value:1:VALUE:Int:[], explicit=number:1:VALUE:Int:[written], "
-                          "plain=null:1:VALUE:Int:[], runtime=value:1:VALUE:Int:[present], source=null:1:VALUE:Int:[]]|"
-                          "[count=next:1:VALUE:Int:[named], submit=text:1:VALUE:String:[class-value], "
-                          "topic=value:1:VALUE:String:[class-value]]|[count=next:1:VALUE:Int:[named], "
-                          "submit=text:1:VALUE:String:[request], topic=value:1:VALUE:String:[local]]"),
+                          "method.parameters|[binary=value:1:VALUE:Int:[]:false:[], "
+                          "explicit=number:1:VALUE:Int:[written]:false:[], plain=null:1:VALUE:Int:[]:false:[], "
+                          "runtime=value:1:VALUE:Int:[present]:false:[], source=null:1:VALUE:Int:[]:false:[]]|"
+                          "[count=next:1:VALUE:Int:[named]:false:[], submit=text:1:VALUE:String:[class-value], "
+                          "topic=value:1:VALUE:String:[class-value]:true:[class-write]]|"
+                          "[count=next:1:VALUE:Int:[named]:false:[], submit=text:1:VALUE:String:[request], "
+                          "topic=value:1:VALUE:String:[local]:true:[]]"),
     "method-owners": ("MethodOwners", "OwnerReader", "boundary.OwnerReaderKt",
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",

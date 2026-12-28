@@ -132,7 +132,7 @@ class CompilerInputTest(unittest.TestCase):
         rows = [summary]
         calls = (("30:19", "KCallable", "parameters", "kotlin.collections.List"),
                  ("36:47", "KClass", "members", "kotlin.collections.Collection"),
-                 ("38:66", "KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter"))
+                 ("38:64", "KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter"))
         for index, (site, owner, name, result) in enumerate(calls, 1):
             rows.append(f"i: {source}:{site} Reflekt decision {index} KOTLIN|kotlin.reflect.{owner}|"
                         f"kotlin.reflect.{owner}|GET|{name}|0||{result}|false Indexed risk=false")
@@ -144,10 +144,31 @@ class CompilerInputTest(unittest.TestCase):
                 reports.observations(profile, bad)
         # A smaller, internally consistent public report is evidence of missing calls.
         self.assertEqual(reports.observations(profile, observed), {"REPORT.calls": 3, "REPORT.fallback": []})
-        for name, calls, risks in (("method-owners", 31, 17), ("method-parameters", 13, 3)):
+        for name, calls, risks in (("method-owners", 31, 17), ("method-parameters", 15, 5)):
             valid = reports.observations(name)
             self.assertEqual(valid["REPORT.calls"], calls)
             self.assertEqual(len(valid["REPORT.fallback"]), risks)
+
+    def test_parameter_annotation_regression_needs_a_public_warning_at_the_real_slot(self):
+        message = "31:42 annotations (unsupported operation requires JVM reflection)"
+        actual = "\n".join((
+            "i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=0 "
+            "fallback=0 unsupported=1 supportedCoverage=0.0%",
+            "i: MethodOwners.kt:31:42 Reflekt decision 1 KOTLIN|kotlin.reflect.KParameter|kotlin.reflect.KParameter|"
+            "GET|annotations|0||kotlin.collections.List|false Unsupported risk=true",
+            "i: MethodOwners.kt:31:42 Reflekt REPORT: annotations (unsupported operation requires JVM reflection)",
+        ))
+        self.assertEqual(reports.observations("method-owners", actual)["REPORT.fallback"], [message])
+        for bad in (actual.replace("KParameter", "KCallable"), actual.replace("31:42", "30:40"),
+                    actual.rsplit("\n", 1)[0], actual.replace("requires JVM reflection", "changed")):
+            with self.assertRaises(ValueError):
+                reports.observations("method-owners", bad)
+
+    def test_inherited_setter_and_argument_annotations_are_distinct(self):
+        value = profiles.PROFILES["method-parameters"][-1]
+        self.assertIn("topic=value:1:VALUE:String:[class-value]:true:[class-write]", value)
+        self.assertIn("topic=value:1:VALUE:String:[local]:true:[]", value)
+        self.assertIn("explicit=number:1:VALUE:Int:[written]:false:[]", value)
 
     def test_inherited_dispatch_keeps_the_wrong_release_and_independent_changes_visible(self):
         old = ("F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
