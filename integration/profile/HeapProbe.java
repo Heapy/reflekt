@@ -1,6 +1,7 @@
 package perf;
 
 import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryPoolMXBean;
 import java.util.Arrays;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
@@ -13,9 +14,26 @@ public final class HeapProbe {
             "gcClassHistogram", new Object[] {new String[0]}, new String[] {String[].class.getName()});
     }
 
+    private static String pools() {
+        long metaspace = -1;
+        long classSpace = -1;
+        for (MemoryPoolMXBean pool : ManagementFactory.getMemoryPoolMXBeans()) {
+            switch (pool.getName()) {
+                case "Metaspace" -> metaspace = pool.getUsage().getUsed();
+                case "Compressed Class Space" -> classSpace = pool.getUsage().getUsed();
+            }
+        }
+        if (metaspace < 0 || classSpace < 0) {
+            throw new IllegalStateException("Expected HotSpot Metaspace and Compressed Class Space pools");
+        }
+        return "POOLS metaspace=" + metaspace + " classSpace=" + classSpace;
+    }
+
     private static void collect(String label) throws Exception {
         System.out.println(label);
-        System.out.print(histogram());
+        String live = histogram();
+        System.out.println(pools());
+        System.out.print(live);
     }
 
     public static void main(String[] args) throws Exception {
@@ -32,6 +50,7 @@ public final class HeapProbe {
         load = System.nanoTime() - load;
         if (memory) {
             histogram(); // Initialize the observer before counting live objects.
+            pools();
             collect("BEFORE");
         }
         for (int i = 0; i < count; i++) first[i] = SurveyKt.inspect(classes[i], width);

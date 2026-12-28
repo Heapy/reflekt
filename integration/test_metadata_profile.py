@@ -43,10 +43,27 @@ class ProfileTest(unittest.TestCase):
         baseline = "   1:  12  640  [B\nTotal 12 640\n"
         used = "   1:   2   96  io.heapy.reflekt.index.TypeEntry\nTotal 2 96\n"
         timings = "OPENED 2\nLOAD 30\nFIRST [100, 8]\nREPEAT [7, 6]\n"
-        result = observed("BEFORE\n" + baseline + "AFTER\n" + used + timings, 2, 2, True)
+        left = "POOLS metaspace=3200 classSpace=800\n"
+        right = "POOLS metaspace=5400 classSpace=900\n"
+        raw = "BEFORE\n" + left + baseline + "AFTER\n" + right + used + timings
+        result = observed(raw, 2, 2, True)
         self.assertEqual(-544, result["liveBytes"])
+        self.assertEqual((3200, 800), (result["before"]["metaspace"], result["before"]["classSpace"]))
+        self.assertEqual((5400, 900), (result["after"]["metaspace"], result["after"]["classSpace"]))
+        for bad in (raw.replace(used, baseline), raw.replace(left, ""), raw.replace(right, ""),
+                    raw.replace(right, right * 2), raw.replace(left, "").replace(right, left + right),
+                    raw.replace("800", "4100"), raw.replace("3200", "-1"), raw.replace("900", "0"),
+                    raw.replace("classSpace", "heap"), raw + right):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                observed(bad, 2, 2, True)
         with self.assertRaises(ValueError):
-            observed("BEFORE\n" + baseline + "AFTER\n" + baseline + timings, 2, 2, True)
+            observed(left + timings, 2, 2, False)
+        legacy = raw.replace(left, "").replace(right, "")
+        with self.assertRaises(ValueError):
+            observed(legacy, 2, 2, True)
+        self.assertEqual(-544, observed(legacy, 2, 2, True, heap_only=True)["liveBytes"])
+        with self.assertRaises(ValueError):
+            observed(raw, 2, 2, True, heap_only=True)
 
     def test_each_histogram_including_observer_warmup_forced_a_full_collection(self):
         from metadata_profile import gc_pauses
@@ -152,9 +169,10 @@ class ProfileCompilationTest(unittest.TestCase):
             self.assertIn("number + delta", (self.projects[side] / SAMPLE).read_text())
             self.assertNotEqual(row["setupBuild"]["application"], row["editBuild"]["application"])
             verify_classpath(commands["full", side][0], row)
-        live = dict(reflekt=0, full=48, lite=0)
+        live = dict(reflekt=0, full=48, lite=0, metaspace=4096, classSpace=2048)
+        end = dict(live, metaspace=8192, classSpace=1024)
         trials = {side: dict(latency=[dict(first=[100, 8], repeat=[7, 6], opened=0)],
-                             memory=[dict(before=live, after=live, liveBytes=32, opened=0)])
+                             memory=[dict(before=live, after=end, liveBytes=32, opened=0)])
                   for side in self.projects}
         shape = dict(classes=2, width=16, artifacts=rows, trials={"2": {"full": trials}})
         data = dict(profile="smoke", cases=[shape], revisions=self.revisions)
@@ -163,6 +181,9 @@ class ProfileCompilationTest(unittest.TestCase):
         self.assertIn("Edit files", text)
         self.assertIn("| full | before | 4 | 1 |", text)
         self.assertIn("| full | 2 | 0 | Next classes", text)
+        self.assertIn("| full | 2 | 0 | Metaspace KiB | 4.00 | 4.00 |", text)
+        self.assertIn("| full | 2 | 0 | Compressed Class Space KiB | -1.00 | -1.00 |", text)
+        self.assertIn("| full | 2 | 0 | Live heap KiB | 0.03 | 0.03 |", text)
         trials["after"]["memory"][0]["opened"] = 1
         with self.assertRaises(ValueError):
             report(data)

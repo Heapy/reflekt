@@ -52,7 +52,17 @@ def histogram(output):
     return dict(instances=instances, heap=heap, entries=entries, **sizes)
 
 
-def observed(output, touched, expected, memory):
+def snapshot(section, heap_only):
+    if heap_only:
+        return histogram(section)
+    line, _, body = section.partition("\n")
+    pools = re.fullmatch(r"POOLS metaspace=([1-9]\d*) classSpace=([1-9]\d*)", line)
+    if not pools or int(pools[2]) > int(pools[1]):
+        raise ValueError(f"Invalid HotSpot pool snapshot: {line}")
+    return dict(histogram(body), metaspace=int(pools[1]), classSpace=int(pools[2]))
+
+
+def observed(output, touched, expected, memory, *, heap_only=False):
     lines = re.findall(r"^(OPENED|LOAD|FIRST|REPEAT) (.+)$", output, re.MULTILINE)
     if [name for name, _ in lines] != ["OPENED", "LOAD", "FIRST", "REPEAT"]:
         raise ValueError("Incomplete or repeated probe")
@@ -62,12 +72,14 @@ def observed(output, touched, expected, memory):
     if any(not isinstance(values, list) or len(values) != touched for values in (first, repeat)) or any(
             type(n) is not int or n <= 0 for n in [load, *first, *repeat]):
         raise ValueError("Missing or invalid class timings")
+    markers = re.findall(r"^(BEFORE|AFTER|POOLS|OPENED)\b", output, re.M)
+    expected_markers = ["BEFORE", "AFTER"] if heap_only else ["BEFORE", "POOLS", "AFTER", "POOLS"]
+    if markers != (expected_markers if memory else []) + ["OPENED"]:
+        raise ValueError("Missing or unexpected probe instrumentation")
     if not memory:
-        if "BEFORE\n" in output or "AFTER\n" in output:
-            raise ValueError("Instrumentation in latency fork")
         return dict(opened=opened, load=load, first=first, repeat=repeat)
     _, body = output.split("BEFORE\n")
-    before, after = map(histogram, body.split("AFTER\n"))
+    before, after = (snapshot(section, heap_only) for section in body.split("AFTER\n"))
     if before["entries"] or after["entries"] != expected:
         raise ValueError(f"Opened {opened} provider files but live type entries changed "
                          f"from {before['entries']} to {after['entries']}")
@@ -177,7 +189,7 @@ def compare(a, b):
     return median_margin(a, b, 1, paired=True), median(a), median(b)
 
 
-def report(data):
+def report(data, *, heap_only=False):
     lines = ["# First access and retained metadata", "",
              f"{data['profile']} · {data['revisions']['before']['revision']} → {data['revisions']['after']['revision']}", "",
              "Only standard runs on clean checkouts support comparisons. Filesystem caches are uncontrolled.",
@@ -186,6 +198,9 @@ def report(data):
              "Live heap is the change between two full-GC histograms in a separate process. Engine bytes count only "
              "live objects in the selected runtime packages. They are shallow sizes, excluding shared collections and arrays.",
              "Intervals resample paired rounds at 95%. A range crossing zero is inconclusive.", ""]
+    if not heap_only:
+        lines += ["Metaspace and Compressed Class Space are JVM-wide used-byte changes after heap inspections. "
+                  "HotSpot includes class space in Metaspace. These are overlapping measurements.", ""]
     if any(info["dirty"] for info in data["revisions"].values()):
         lines += ["Local changes detected. Do not publish these results.", ""]
     for shape in data["cases"]:
@@ -210,6 +225,10 @@ def report(data):
                           ("Live heap KiB", "memory", lambda x: x["liveBytes"] / 1024),
                           ("Engine KiB", "memory", lambda x: sum(x["after"][k] - x["before"][k]
                                                                  for k in ("reflekt", "full", "lite")) / 1024)]
+                if not heap_only:
+                    for key, label in (("metaspace", "Metaspace"), ("classSpace", "Compressed Class Space")):
+                        fields.append((label + " KiB", "memory",
+                                       lambda x, k=key: (x["after"][k] - x["before"][k]) / 1024))
                 if int(touched) > 1:
                     fields.insert(1, ("Next classes µs", "latency", lambda x: median(x["first"][1:]) / 1e3))
                 for label, kind, value in fields:
