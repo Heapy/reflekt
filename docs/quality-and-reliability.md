@@ -228,6 +228,17 @@ In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/5225570278
 
 Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52255690114) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
 
+The [large-project run](https://github.com/Heapy/reflekt/actions/runs/52268804131) at `df20b3f2` used five build pairs after warm-up and 11 fresh JVMs per case. The narrow configuration indexes one class. The table shows medians. Application JAR size excludes dependencies.
+
+| Classes | Index | Clean Kotlin, ms | One-file edit, ms | App JAR, KiB | First use, ms |
+|---:|---|---:|---:|---:|---:|
+| 1,000 | Full | 1,383 | 240 | 702.0 | 206.7 |
+| 1,000 | All | 3,719 | 278 | 3,005.9 | 65.0 |
+| 1,000 | One | 1,627 | 277 | 705.9 | 62.1 |
+| 10,000 | Full | 9,678 | 402 | 7,033.2 | 216.9 |
+| 10,000 | All | 27,347 | 518 | 30,101.1 | 94.8 |
+| 10,000 | One | 10,162 | 457 | 7,037.1 | 65.9 |
+
 The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52263961119) confirmed a size regression at `c592af10`. Uncompressed DEX grew from 46,456 to 72,664 bytes on Kotlin 2.4.21 (+56.4%) and from 46,572 to 73,116 on 2.5.0 (+57.0%). Both grew from 102 to 129 class definitions. This measurement has no size threshold.
 
 - [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
