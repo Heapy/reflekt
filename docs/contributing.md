@@ -147,7 +147,9 @@ For each catalog shape, `artifacts` records the Kotlin report’s file list and 
 
 The standard run varies the catalog from 32 to 1,024 classes and the class width from one to 64 methods. Compare the same number of touched classes within each shape. Twelve paired rounds measure first and repeated access in fresh JVMs. Class loading, process startup and functional checks are outside the timed interval. Six separate pairs measure live heap changes across full collections. Inspect `measurements.json`, the compressed histograms and the GC logs. The number of opened provider files must match the live type entries and touched classes. The fixture generates one provider per class. Filesystem caches are uncontrolled.
 
-Memory forks also sample HotSpot’s used Metaspace and Compressed Class Space after each inspection. They include all JVM classes loaded between snapshots, including the libraries’ own initialization. Class space is included in Metaspace. Report each delta separately. These snapshots exclude other native allocations. Replaying a historical heap-only artifact requires explicit `heap_only=True` in `observed` and `report`.
+Memory forks also sample HotSpot’s used Metaspace and Compressed Class Space after each inspection. They include all JVM classes loaded between snapshots, including the libraries’ own initialization. Class space is included in Metaspace. Report each delta separately. These snapshots exclude other native allocations.
+
+Run `python3 integration/metadata_profile.py --replay build/profile` to compare the raw JVM outputs and GC logs with the trials and regenerate the summary in memory. Add `--heap-only` for archives predating pool observations. This checks internal consistency. Process duration and build inputs cannot be reconstructed from JVM output.
 
 ### Compiler memory
 

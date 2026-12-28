@@ -239,12 +239,69 @@ def report(data, *, heap_only=False):
     return "\n".join(lines)
 
 
+def replay_fork(target, engine, touched, memory, stored, heap_only):
+    with gzip.open(target.with_suffix(".txt.gz"), "rt") as stream:
+        opened = touched if engine.startswith("reflekt") else 0
+        actual = observed(stream.read(), touched, opened, memory, heap_only=heap_only)
+    actual["pausesMs"] = gc_pauses(target.with_suffix(".gc").read_text(), memory)
+    # The observer's parent timed the process. Its duration is absent from both raw files.
+    elapsed = stored.get("processNs")
+    if type(elapsed) is not int or elapsed <= 0:
+        raise ValueError(f"Invalid process duration for {target.name}")
+    actual["processNs"] = elapsed
+    if json.dumps(actual, sort_keys=True) != json.dumps(stored, sort_keys=True):
+        raise ValueError(f"Raw JVM evidence differs for {target.name}")
+
+
+def replay(folder, *, heap_only=False):
+    data = json.loads((folder / "measurements.json").read_text())
+    latency, memory, shapes = PROFILES[data["profile"]]
+    if [(x["classes"], x["width"]) for x in data["cases"]] != shapes:
+        raise ValueError("Incomplete metadata profile")
+    expected = set()
+    for case in data["cases"]:
+        total = case["classes"]
+        directory = folder / f"{total}x{case['width']}"
+        if set(case["trials"]) != {str(n) for n in (1, min(32, total), total)}:
+            raise ValueError(f"Unexpected class counts in {directory.name}")
+        for touched, samples in case["trials"].items():
+            if set(samples) != set(API):
+                raise ValueError("Unexpected engine set")
+            for engine, sides in samples.items():
+                if set(sides) != {"before", "after"}:
+                    raise ValueError(f"Missing comparison for {engine}")
+                for side, modes in sides.items():
+                    if {mode: len(rows) for mode, rows in modes.items()} != {"memory": memory, "latency": latency}:
+                        raise ValueError(f"Unexpected fork counts for {engine} {side}")
+                    for mode, rows in modes.items():
+                        for i, sample in enumerate(rows):
+                            path = directory / f"{engine}-{touched}-{side}-{mode}-{i}"
+                            replay_fork(path, engine, int(touched), mode == "memory", sample, heap_only)
+                            expected.update((path.with_suffix(".txt.gz"), path.with_suffix(".gc")))
+    if expected != set(folder.glob("*/*.txt.gz")) | set(folder.glob("*/*.gc")):
+        raise ValueError("Unexpected raw JVM files")
+    if report(data, heap_only=heap_only) != (folder / "summary.md").read_text():
+        raise ValueError("Stored metadata summary differs from replay")
+    return len(expected) // 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--profile", choices=PROFILES, default="standard")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--baseline", type=Path)
+    source.add_argument("--replay", type=Path)
+    parser.add_argument("--heap-only", action="store_true", help="Replay archives predating pool observations")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--profile", choices=PROFILES)
     args = parser.parse_args()
+    if args.replay:
+        if args.output or args.profile:
+            parser.error("Replay reads the recorded profile in place")
+        print(f"Verified {replay(args.replay, heap_only=args.heap_only)} JVM observations")
+        return
+    if not args.output or args.heap_only:
+        parser.error("Collection requires --output and both memory pools")
+    args.profile = args.profile or "standard"
     roots = {"before": args.baseline.resolve(), "after": ROOT}
     revisions = {k: inputs(root) for k, root in roots.items()}
     if args.profile == "standard" and any(info["dirty"] for info in revisions.values()):

@@ -102,6 +102,87 @@ class ProfileTest(unittest.TestCase):
             compare([3, 4], [3])
 
 
+class ProfileReplayTest(unittest.TestCase):
+    def archive(self, root, heap_only):
+        import gzip
+        import json
+        from metadata_profile import API, report
+        directory = root / "3x2"
+        directory.mkdir(exist_ok=True)
+        revisions = {side: dict(revision=side, dirty=False) for side in ("before", "after")}
+        build = dict(compilation=dict(files=["Sample.kt"]), kotlinMs=1)
+        shape = dict(classes=3, width=2, artifacts={}, trials={})
+        for engine in API:
+            shape["artifacts"][engine] = {
+                side: dict(setupBuild=build, editBuild=build, size=dict(providers=3)) for side in revisions}
+            for touched in (1, 3):
+                sides = shape["trials"].setdefault(str(touched), {})[engine] = {}
+                count = touched if engine.startswith("reflekt") else 0
+                values = [10] * touched
+                timings = f"OPENED {count}\nLOAD 1\nFIRST {values}\nREPEAT {values}\n"
+                for side in revisions:
+                    sides[side] = {}
+                    for mode in ("latency", "memory"):
+                        memory = mode == "memory"
+                        pool = "" if heap_only else "POOLS metaspace=3200 classSpace=800\n"
+                        body = f"BEFORE\n{pool} 1: 1 32 [B\nTotal 1 32\nAFTER\n{pool} 1: 1 32 [B\n"
+                        if count:
+                            body += f" 2: {count} {count * 16} io.heapy.reflekt.index.TypeEntry\n"
+                        body += f"Total {1 + count} {32 + count * 16}\n"
+                        text = (body if memory else "") + timings
+                        raw = directory / f"{engine}-{touched}-{side}-{mode}-0"
+                        with gzip.open(raw.with_suffix(".txt.gz"), "wt") as stream:
+                            stream.write(text)
+                        gc = "Pause Full (Heap Inspection Initiated GC) 1M->1M(256M) 1.0ms\n" * 3
+                        raw.with_suffix(".gc").write_text(gc if memory else "[gc] Using G1\n")
+                        item = observed(text, touched, count, memory, heap_only=heap_only)
+                        sides[side][mode] = [dict(item, processNs=1, pausesMs=[1.] * 3 if memory else [])]
+        data = dict(profile="smoke", revisions=revisions, cases=[shape])
+        (root / "measurements.json").write_text(json.dumps(data))
+        (root / "summary.md").write_text(report(data, heap_only=heap_only))
+        return data
+
+    def test_replay_checks_every_fork_pool_pause_and_published_summary(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from metadata_profile import replay
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            self.archive(folder, True)
+            self.assertEqual(40, replay(folder, heap_only=True))
+            with self.assertRaises(ValueError):
+                replay(folder)
+            data = self.archive(folder, False)
+            self.assertEqual(40, replay(folder))
+            with self.assertRaises(ValueError):
+                replay(folder, heap_only=True)
+            samples = data["cases"][0]["trials"]["3"]["reflekt"]["after"]["memory"]
+            for change in (dict(after=dict(samples[0]["after"], metaspace=8192)), dict(pausesMs=[1., 1., 2.])):
+                original = samples[0]
+                samples[0] = dict(original, **change)
+                (folder / "measurements.json").write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, "reflekt-3-after-memory-0"):
+                    replay(folder)
+                samples[0] = original
+            samples.append(samples[0])
+            (folder / "measurements.json").write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                replay(folder)
+            self.archive(folder, False)
+            (folder / "3x2/unplanned.gc").touch()
+            with self.assertRaisesRegex(ValueError, "Unexpected raw"):
+                replay(folder)
+            (folder / "3x2/unplanned.gc").unlink()
+            (folder / "summary.md").write_text("stale")
+            with self.assertRaisesRegex(ValueError, "summary"):
+                replay(folder)
+            self.archive(folder, False)
+            (folder / "3x2/reflekt-1-before-memory-0.gc").write_text("[gc] Using G1\n")
+            with self.assertRaisesRegex(ValueError, "inspection"):
+                replay(folder)
+
+
 class ProfileCompilationTest(unittest.TestCase):
     def setUp(self):
         import tempfile
