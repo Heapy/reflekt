@@ -32,4 +32,5 @@ timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do slee
 "$adb" push build/closed/app.zip /data/local/tmp/reflekt.jar
 "$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap 2>&1 | tr -d '\r' | tee "$work/runtime.log"
 grep -Fx "Application paths OK" "$work/runtime.log"
+grep -Fx "Package queries OK" "$work/runtime.log"
 grep -Fx "Linked registry OK" "$work/runtime.log"

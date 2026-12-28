@@ -11,6 +11,7 @@ object Closed {
         check(Reflekt.findClass("shared.Remote") == shared.Remote::class)
         val user = requireNotNull(Reflekt.findClass("demo.User"))
         check(user.isData && user.constructors.single().call("Ada", 42) == User("Ada"))
+        packageQueries()
         check(indexedObjects() == listOf("local", "remote"))
         check(Reflekt.createInstance<User>(mapOf("name" to "Ada")) == User("Ada"))
         contextualWelcome()
@@ -35,6 +36,18 @@ object Closed {
         examples.checkClosedConsumers()
         println("Linked registry OK")
     }
+}
+
+private fun packageQueries() {
+    val types = Reflekt.inPackage("demo")
+    check(User::class in types && shared.Remote::class !in types)
+    val classes = Reflekt.classes().withSuperType<Any>().inPackage("demo").toList()
+    check(classes.any { it.kClass == User::class } && classes.none { it.kClass == examples.Account::class })
+    val methods = Reflekt.methods().declaredIn(User::class).named("hello")
+    check(methods.inPackage("demo").toList().size == 1 && methods.inPackage("shared").toList().isEmpty())
+    val properties = Reflekt.properties().declaredIn(User::class).named("name")
+    check(properties.inPackage("demo").toList().size == 1 && properties.inPackage("shared").toList().isEmpty())
+    println("Package queries OK")
 }
 
 private val silent = object : Error("silent", null, false, false) {}

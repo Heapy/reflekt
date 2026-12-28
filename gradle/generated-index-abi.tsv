@@ -18,3 +18,4 @@
 35	breaking	afe3c49f28ffec47a76223e95bcefabb06a3c61e1a6c8e1c991eff3490a21b2d	Remove the unused shared function body registration bridge. Recompile indexes against the canonical typed invokers.
 35	compatible	0a1f589b3496816c04626ee9d624bb216a5d9bd834b7f5fa300ec8681b697778	Keep class selector names and storage policy in the compiler. Indexes use the unchanged enum constants, never the source-name getter or internal accessors.
 35	compatible	416d26f5334e1d6fb1079b314f6c5e55cb543d3a3909ee836702dbc6c02fb5d4	Add internal comparisons for projected signatures and covariant return types. No generated calls change.
+35	compatible	9573a45965e8bcf71c4e4f4903735c076082f1e3289166ee2f5281878b550f73	Add internal package matching helpers for pre-31 Android devices. Existing class and callable queries still use the same public methods.

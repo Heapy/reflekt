@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import UnnamedPackageFixture
 import io.heapy.reflekt.index.IndexSink
 import kotlin.reflect.KClass
 import kotlin.test.*
@@ -7,6 +8,20 @@ import kotlin.test.*
 class DiscoveryTest {
     private class Model
     private class Plain
+
+    @Test fun indexedPackagesFollowJvmClassRules() {
+        val types = listOf(Plain::class, Array<Array<Model>>::class, IntArray::class, Int::class, UnnamedPackageFixture::class)
+        for (type in types) {
+            val index = Discovery(CatalogFixture.catalog {
+                it.addType(type, "", "kotlin.Any", null, 0, null) {}
+            })
+            val expected = type.java.packageName
+            assertEquals(listOf(type), index.packages[expected], type.java.name)
+            assertTrue(type.isInPackage(expected))
+            assertFalse(type.isInPackage("$expected.nested"))
+            if (expected.isNotEmpty()) assertFalse(type.isInPackage(expected.dropLast(1)))
+        }
+    }
 
     @Test fun publishedSubtypesPreserveOrderAndRejectWrites() {
         lateinit var retained: IndexSink

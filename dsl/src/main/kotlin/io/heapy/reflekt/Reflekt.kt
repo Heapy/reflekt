@@ -172,7 +172,7 @@ public class ClassQuery<T : Any> @PublishedApi internal constructor(
     @PublishedApi internal val constraints: List<List<KClass<*>>> = emptyList(),
     @PublishedApi internal val selection: (ReflektClass<T>) -> Boolean = { true },
 ) {
-    public fun inPackage(name: String): ClassQuery<T> = filter { it.kClass.java.packageName == name }
+    public fun inPackage(name: String): ClassQuery<T> = filter { it.kClass.isInPackage(name) }
 
     public fun filter(predicate: (ReflektClass<T>) -> Boolean): ClassQuery<T> =
         ClassQuery<T>(types, annotations, constraints) { selection(it) && predicate(it) }

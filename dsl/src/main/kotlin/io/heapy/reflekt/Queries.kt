@@ -18,7 +18,7 @@ public class CallableQuery<C : KCallable<*>> internal constructor(
     private val predicate: (C) -> Boolean = { true },
 ) {
     private fun scope(test: (TypeEntry) -> Boolean) = CallableQuery(declarations, { owners(it) && test(it) }, predicate)
-    public fun inPackage(name: String): CallableQuery<C> = scope { it.type.java.packageName == name }
+    public fun inPackage(name: String): CallableQuery<C> = scope { it.type.isInPackage(name) }
     public fun declaredIn(owner: KClass<*>): CallableQuery<C> = scope { it.type == owner }
     public fun filter(test: (C) -> Boolean): CallableQuery<C> = CallableQuery(declarations, owners) { predicate(it) && test(it) }
     public fun named(name: String): CallableQuery<C> = filter { it.name == name }

@@ -38,6 +38,7 @@ grep -F "Minimal runtime OK" "$folder/output.log" | grep -F "kotlin-stdlib-$vers
 grep -Fx "Static reflection OK" "$folder/output.log"
 grep -Fx "Examples OK" "$folder/output.log"
 grep -Fx "Application paths OK" "$folder/output.log"
+grep -Fx "Package queries OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
 ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations=all --no-build-cache --console=plain \
     :minimal:run > "$folder/minimal-disabled.log" 2>&1 || { cat "$folder/minimal-disabled.log"; exit 1; }

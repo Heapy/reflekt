@@ -16,6 +16,7 @@ verify_application() {
     shift
     "$@" | tee "$log"
     grep -Fxq "Application paths OK" "$log"
+    grep -Fxq "Package queries OK" "$log"
     grep -Fxq "Linked registry OK" "$log"
 }
 
@@ -45,6 +46,13 @@ case "$1" in
             2>&1 | tee "$output/dex.log"
         if grep -Ei 'malformed kotlin\.metadata|error occurred when parsing kotlin metadata' "$output/dex.log"; then
             echo "R8 cannot read the Kotlin metadata in the closed fixture" >&2
+            exit 1
+        fi
+        # R8 can move a newer method into a synthetic bridge without backporting it.
+        java -cp "$jar" com.android.tools.r8.Disassemble "$output/app.zip" > "$output/dex.dump"
+        grep -Fq 'Package queries OK' "$output/dex.dump"
+        if (( min_api < 31 )) && grep -F 'Ljava/lang/Class;getPackageName()Ljava/lang/String;' "$output/dex.dump"; then
+            echo "Class.getPackageName() requires Android API 31, min API is $min_api" >&2
             exit 1
         fi
         python3 integration/closed_sizes.py android "$compiler" "${program[@]}" --r8 "$version" --min-api "$min_api"

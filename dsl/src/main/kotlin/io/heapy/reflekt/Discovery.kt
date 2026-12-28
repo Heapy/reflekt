@@ -16,8 +16,25 @@ internal val discovery: Discovery
         return scope.discoveryAnchor?.let { Tables[it] } ?: Discovery(scope.all)
     }
 
+private const val PRIMITIVE_PACKAGE = "java.lang"
+
+// Class.getPackageName() requires Android API 31. Nested types keep '$' in their binary names.
+private fun KClass<*>.referenceComponentName(): String? {
+    var type: Class<*> = java
+    while (type.isArray) type = type.componentType
+    return if (type.isPrimitive) null else type.name
+}
+
+// Only the reverse index needs a substring. Query predicates can compare the prefix in place.
+internal fun KClass<*>.isInPackage(name: String): Boolean {
+    val binary = referenceComponentName() ?: return name == PRIMITIVE_PACKAGE
+    return binary.lastIndexOf('.').coerceAtLeast(0) == name.length && binary.startsWith(name)
+}
+
 internal class Discovery(private val catalog: Catalog) {
-    val packages by lazy { catalog.types.keys.groupBy { it.java.packageName }.freeze() }
+    val packages by lazy {
+        catalog.types.keys.groupBy { it.referenceComponentName()?.substringBeforeLast('.', "") ?: PRIMITIVE_PACKAGE }.freeze()
+    }
 
     val annotated by lazy {
         val groups = mutableMapOf<String, MutableList<KClass<*>>>()
