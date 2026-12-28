@@ -236,3 +236,21 @@ subprojects {
         verifyBoundaries.configure { dependsOn(checks) }
     }
 }
+
+val generatedCompiler = providers.gradleProperty("linkCompiler")
+tasks.register<JavaExec>("checkGeneratedLinks") {
+    group = "verification"
+    description = "Check JVM links in compiled operation fixtures against the index ABI manifest."
+    classpath(compileRules, architectureTools)
+    mainClass.set("architecture.GeneratedLinks")
+    val report = reports.get().file("generated-index-abi.txt")
+    val base = layout.buildDirectory.dir(generatedCompiler.map { "operations-$it" })
+    val sites = listOf("kotlin", "lite", "dsl").map { module ->
+        base.map { it.dir("$module/build/classes/kotlin/main") }
+    }
+    inputs.file(report)
+    for (site in sites) inputs.dir(site)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(report.asFile.absolutePath) + sites.map { it.get().asFile.absolutePath }
+    })
+}

@@ -126,13 +126,20 @@ final class ArchitectureFixtures {
         var registration = mutate(runtime, "metadata/MetadataBuilder", n -> n.methods.removeIf(m -> m.name.equals("add")));
         var fallback = mutate(runtime, "platform/PlatformFallback",
             n -> n.methods.removeIf(m -> m.name.equals("annotationDefault")));
-        for (var mutant : List.of(mask, registration, fallback)) {
+        var parent = mutate(runtime, "types/TypeSubstitutionKt",
+            n -> n.methods.removeIf(m -> m.name.equals("linkedSuperclasses")));
+        for (var mutant : List.of(mask, registration, fallback, parent)) {
             String changed = IndexAbi.fingerprint(IndexAbi.surface(mutant));
             rejects("Generated ABI changed", () -> IndexAbi.decision(List.of(first), format, changed));
             String breaking = "\tbreaking\t" + changed + "\tChanged provider";
             rejects("Invalid index", () -> IndexAbi.decision(List.of(first, format + breaking), format, changed));
             IndexAbi.decision(List.of(first, (format + 1) + breaking), format + 1, changed);
         }
+        String packageName = "demo/ReflektIndex_fixture";
+        var stale = fixture(packageName, "java/lang/Object", method ->
+            method.visitMethodInsn(INVOKESTATIC, ROOT + "types/TypeSubstitutionKt", "linkedSuperclasses", "()V", false));
+        rejects("Unrecorded generated ABI", () -> GeneratedLinks.checkModule(IndexAbi.surface(runtime),
+            Map.of(packageName, stale)));
         System.out.println("Verified negative architecture fixtures");
     }
 }

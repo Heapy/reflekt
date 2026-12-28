@@ -12,8 +12,8 @@ import static org.objectweb.asm.Opcodes.*;
 final class IndexAbi {
     private static final Set<String> CONTRACT = Set.of("index/ReflektIndex", "index/ReflektDirectory",
         "index/ReflektIndexMetadata", "index/IndexSink", "metadata/MetadataBuilder", "model/FlagsKt",
-        "model/ClassOperation", "invocation/IndexedInvoker", "platform/PlatformFallback");
-    private static final Set<String> BRIDGES = Set.of("index", "invocation", "resolution", "runtime", "lite");
+        "model/ClassOperation", "invocation/IndexedInvoker", "platform/PlatformFallback",
+        "Reflekt", "Reflekt$UseDefault", "ClassQuery", "ObjectQuery", "FunctionQuery", "CallableQuery");
 
     static int version(Map<String, Bytecode> classes) {
         return (int) classes.get(ROOT + "contract/IndexFormat").type.fields.stream()
@@ -49,8 +49,8 @@ final class IndexAbi {
             var c = source.type;
             if (!c.name.startsWith(ROOT)) continue;
             String name = c.name.substring(ROOT.length());
-            String pkg = name.substring(0, Math.max(0, name.lastIndexOf('/')));
-            if (!CONTRACT.contains(name) && !(BRIDGES.contains(pkg) && facade(c))) continue;
+            // The compiler can address a top-level helper in any package by its CallableId.
+            if (!CONTRACT.contains(name) && !facade(c)) continue;
             result.add("class " + name + " " + c.access + " " + c.superName + " " + c.interfaces + " " + c.signature);
             for (var f : c.fields) {
                 if ((f.access & (ACC_PUBLIC | ACC_PROTECTED)) != 0)

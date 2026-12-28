@@ -34,7 +34,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: operation-inventory
-          path: compiler/build/capabilities/
+          path: |
+            compiler/build/capabilities/
+            build/reports/architecture/generated-index-abi.txt
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -113,10 +115,13 @@ jobs:
         if: matrix.suite == 'operations'
         with:
           name: operation-inventory
-          path: compiler/build/capabilities/
+          path: .
       - name: Verify the registry against executed operations, diagnostics and bytecode
         if: matrix.suite == 'operations'
         run: python3 integration/operation_coverage.py --kotlin "$COMPILER"
+      - name: Compare provider and consumer links with the reviewed ABI
+        if: matrix.suite == 'operations'
+        run: ./gradlew checkGeneratedLinks -PlinkCompiler="$COMPILER"
       - name: Check that STRICT and REPORT agree on reflection namespaces and plain enum values
         if: matrix.suite == 'operations'
         run: python3 integration/recognition.py --kotlin "$COMPILER"

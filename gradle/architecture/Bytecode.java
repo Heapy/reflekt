@@ -15,10 +15,11 @@ final class Bytecode {
     static final String ROOT = "io/heapy/reflekt/";
     static final String PLUGIN = ROOT + "plugin/";
     static final String IR = "org/jetbrains/kotlin/ir/";
-    record Call(String owner, String name, String descriptor) {}
+    record Member(String owner, String name, String descriptor) {}
     final ClassNode type = new ClassNode();
     final Set<String> references = new TreeSet<>();
-    final Set<Call> calls = new LinkedHashSet<>();
+    final Set<Member> calls = new LinkedHashSet<>();
+    final Set<Member> fields = new LinkedHashSet<>();
 
     Bytecode(byte[] bytes) {
         new ClassReader(bytes).accept(new ClassRemapper(type, new Remapper(ASM9) {
@@ -26,8 +27,12 @@ final class Bytecode {
                 references.add(name);
                 return name;
             }
+            @Override public String mapFieldName(String owner, String name, String descriptor) {
+                fields.add(new Member(owner, name, descriptor));
+                return name;
+            }
             @Override public String mapMethodName(String owner, String name, String descriptor) {
-                calls.add(new Call(owner, name, descriptor));
+                calls.add(new Member(owner, name, descriptor));
                 return name;
             }
         }), ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
