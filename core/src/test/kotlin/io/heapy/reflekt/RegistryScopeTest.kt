@@ -151,7 +151,33 @@ class InstallationProbe(private val first: RegistryScopeTest.First) : Runnable {
     }
 }
 
+class WeakOwnerProbe : Runnable {
+    override fun run() {
+        val scope = Registry.of(javaClass)
+        assertSame(javaClass.classLoader, scope.loader)
+        whileMonitorHeld(Registry, 5) { assertSame(scope, Registry.of(javaClass)) }
+    }
+}
+
 class RegistryScopeTest {
+    @Test fun weakOwnerHitsAlsoBypassTheChildScanWithoutClassValue() {
+        val name = WeakOwnerProbe::class.java.name
+        val loader = object : ScopeClasses(runtimeLoader, name, Registry::class.java.name, ClassCache::class.java.name) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name == "java.lang.ClassValue") throw ClassNotFoundException(name)
+                return super.loadClass(name, resolve)
+            }
+        }
+        (loader.loadClass(name).getConstructor().newInstance() as Runnable).run()
+    }
+
+    @Test fun cachedOwnersMatchTheTypedLookupForAllLoaderKinds() {
+        val child = ScopeLoader().subject
+        for (type in listOf(String::class.java, ReflektIndex::class.java, java.sql.Date::class.java, child)) {
+            assertSame(Registry.of(type), Registry[type])
+        }
+    }
+
     @Test fun aFailedServiceLookupDoesNotPublishAnAbsentFallback() {
         var requests = 0
         val error = IOException("provider directory unavailable")
@@ -175,9 +201,13 @@ class RegistryScopeTest {
             val scope = Registry.context()
             val provider = scope.fallback
             if (installed) assertIs<ScopeFallback>(provider) else assertNull(provider)
+            val services = scope.javaClass.getDeclaredField("services")
+            check(services.trySetAccessible())
             Registry.serialize(scope) {
-                assertSame(provider, scope.fallback)
-                assertSame(provider, Registry.context().fallback)
+                Registry.serialize(services.get(scope)) {
+                    assertSame(provider, scope.fallback)
+                    assertSame(provider, Registry.context().fallback)
+                }
             }
         }
     }

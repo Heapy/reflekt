@@ -5,7 +5,7 @@ import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
 import java.util.ServiceLoader
 
-internal object Registry {
+internal object Registry : ClassCache<Registry.Scope>() {
     internal class Scope(val loader: ClassLoader) {
         private val indexes = lazy(LazyThreadSafetyMode.PUBLICATION) {
             val fixed = if (this === primary) begin() else null
@@ -16,7 +16,7 @@ internal object Registry {
                 // Discovery has no queried type to own the registry or the optional DSL tables.
                 val anchor = discoveryAnchor(providers)
                 val result = Lookup(providers, anchor)
-                if (anchor != null && this !== primary) Owners.get(anchor)
+                if (anchor != null && this !== primary) Registry.of(anchor)
                 result
             }
         }
@@ -30,21 +30,16 @@ internal object Registry {
         val lookup: Lookup get() = publish(indexes)
         val publishedLookup: Lookup? get() = if (indexes.isInitialized()) indexes.value else null
 
-        private var provider: PlatformFallback? = null
         // Publish even an absent provider, but let a failed service lookup retry.
-        @Volatile private var discovered = false
-        val fallback: PlatformFallback? get() = if (discovered) provider else serialize(this) {
-            if (!discovered) {
-                val service = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
-                // A context lookup can precede every class lookup. An inherited provider outlives this loader.
-                if (this !== primary && service != null && service.javaClass.classLoader === loader) {
-                    Owners.get(service.javaClass)
-                }
-                provider = service
-                discovered = true
+        private val services = lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val service = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
+            // A context lookup can precede every class lookup. An inherited provider outlives this loader.
+            if (this !== primary && service != null && service.javaClass.classLoader === loader) {
+                Registry.of(service.javaClass)
             }
-            provider
+            service
         }
+        val fallback: PlatformFallback? get() = publish(services)
     }
 
     private val primary = Scope(ReflektIndex::class.java.classLoader)
@@ -81,14 +76,12 @@ internal object Registry {
 
     // A child owns its registry through its classes. The parent must not root the registry
     // through a value that in turn refers to its loader, as a WeakHashMap would.
-    private object Owners : ClassCache<Scope>() {
-        override fun compute(type: Class<*>): Scope = child(type.classLoader)
-    }
+    override fun compute(type: Class<*>): Scope = type.classLoader?.let { child(it) } ?: primary
 
     fun of(type: Class<*>): Scope {
         val loader = type.classLoader
         // A parentless loader cannot be a child of the runtime's defining loader.
-        return if (loader == null || loader === primary.loader || loader.parent == null) primary else Owners.get(type)
+        return if (loader == null || loader === primary.loader || loader.parent == null) primary else get(type)
     }
 
     fun context(): Scope {

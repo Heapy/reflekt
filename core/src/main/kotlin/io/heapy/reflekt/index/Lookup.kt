@@ -12,13 +12,7 @@ public class Lookup internal constructor(
 ) {
     private val providers = sources.toList()
     // Direct construction and class queries never look up a callable by reference.
-    @Volatile private var callCache: CallableCache? = null
-    private val cacheLock = Any()
-    internal val calls: CallableCache get() = callCache ?: loadCalls()
-
-    private fun loadCalls(): CallableCache = synchronized(cacheLock) {
-        callCache ?: CallableCache().also { callCache = it }
-    }
+    internal val calls: CallableCache by lazy { CallableCache() }
 
     private val linked: Boolean
     @JvmField internal val fixedNames: Boolean

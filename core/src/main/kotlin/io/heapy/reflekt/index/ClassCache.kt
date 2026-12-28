@@ -1,6 +1,7 @@
 package io.heapy.reflekt.index
 
 import java.lang.ref.WeakReference
+import java.util.Collections
 import java.util.WeakHashMap
 
 /** Cache per declaring class. Values may refer back to the class, so weak keys alone are insufficient. */
@@ -25,7 +26,7 @@ public abstract class ClassCache<T> {
     }
 
     private val values = try { Values() } catch (_: NoClassDefFoundError) { null }
-    @Volatile private var weak: WeakHashMap<Class<*>, WeakReference<T>>? = null
+    @Volatile private var weak: MutableMap<Class<*>, WeakReference<T>>? = null
 
     public operator fun get(type: Class<*>): T {
         val local = values
@@ -38,24 +39,23 @@ public abstract class ClassCache<T> {
     }
 
     private fun loadWeak(type: Class<*>): T {
-        if (weak != null) {
-            val existing = cached(type, null)
-            if (existing != null) return existing
-        }
+        // A hit must remain independent of the owner's discovery lock.
+        val existing = weak?.get(type)?.get()
+        if (existing != null) return existing
         // Providers may load other classes. Never run their constructors under the map lock.
         val result = compute(type)
         if (result == null && weak == null) return result
-        // A concurrent computation may have published a value while this one missed.
-        return cached(type, result) ?: result
+        return publish(type, result) ?: result
     }
 
+    // Only writers compete for publication. Another computation may have won while this one missed.
     @Synchronized
-    private fun cached(type: Class<*>, value: T?): T? {
+    private fun publish(type: Class<*>, value: T?): T? {
         var table = weak
         val existing = table?.get(type)?.get()
         if (existing != null || value == null) return existing
         if (table == null) {
-            table = WeakHashMap()
+            table = Collections.synchronizedMap(WeakHashMap())
             weak = table
         }
         table[type] = WeakReference(value)
