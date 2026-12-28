@@ -215,6 +215,28 @@ class BudgetGateTest(unittest.TestCase):
                 sample.write_text(original)
         self.assertNotEqual(0, self.compare(selection="cache-256").returncode)
 
+    def test_startup_rejects_relabelled_or_truncated_archives(self):
+        self.record(100, selection="startup")
+        folder = self.root / "before"
+        target = folder / "api" / "measurements.json"
+        original = json.loads(target.read_text())
+        self.assertEqual(6, original["startupProtocol"])
+        self.assertEqual(480, len(original["cold"]["full"]))
+        for defect in ("old", "short", "rounds", "mixed"):
+            with self.subTest(defect=defect):
+                data = json.loads(json.dumps(original))
+                if defect in ("short", "mixed"):
+                    for engine in data["cold"]:
+                        data["cold"][engine] = data["cold"][engine][:120]
+                if defect in ("old", "mixed"):
+                    data["startupProtocol"] = 4
+                if defect in ("rounds", "mixed"):
+                    data["schedule"]["cold"] = data["schedule"]["cold"][:120]
+                    data["settings"][-1] = 120
+                target.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    read_run(folder, "before", "standard", selection="startup")
+
     def test_startup_has_independent_fresh_jvms_and_requires_the_control_timings(self):
         self.record(106, selection="startup")
         outcome = self.compare(selection="startup")
@@ -227,7 +249,7 @@ class BudgetGateTest(unittest.TestCase):
         self.assertNotIn("warm calls and JMH GC only", summary)
         file = self.root / "before" / "api" / "measurements.json"
         data = json.loads(file.read_text())
-        self.assertEqual(120, len(data["cold"]["full"]))
+        self.assertEqual(480, len(data["cold"]["full"]))
         for key in ("firstUseMs", "wallMs"):
             with self.subTest(key=key):
                 row = data["cold"]["full"][23]

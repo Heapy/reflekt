@@ -78,6 +78,23 @@ class RuntimePairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "protocol"):
                 schedule(suite, "standard", -1)
 
+    def test_standalone_startup_expands_only_the_standard_cold_rounds(self):
+        for suite in ("api", "dispatch"):
+            legacy = schedule(suite, "standard", 4, selection="startup")
+            self.assertEqual("33d0d4ee42f0a2f8f6e402325a59ad32f618f74f3f8f8766ac30b1e0c70e06fd",
+                             hashlib.sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest())
+            plan = schedule(suite, "standard", selection="startup")
+            self.assertEqual([], plan["warm"])
+            self.assertEqual(480, len(plan["cold"]))
+            self.assertEqual(legacy["cold"], plan["cold"][:120])
+            for i, batch in enumerate(plan["cold"]):
+                side = "before" if i % 2 == 0 else "after"
+                self.assertCountEqual([[e, "firstUse", side] for e in API], batch)
+            self.assertEqual(7, len(schedule(suite, "quick", selection="startup")["cold"]))
+            for protocol, selection in ((5, "startup"), (7, "startup"), (6, None), (6, "defaults")):
+                with self.assertRaisesRegex(ValueError, "protocol"):
+                    schedule(suite, "standard", protocol, selection=selection)
+
     def test_direct_and_every_dispatch_target_share_revision_order_in_each_fork(self):
         for count in (3, 12):
             with self.subTest(forks=count), patch.dict(PROFILES, standard=(count, *PROFILES["standard"][1:])):
