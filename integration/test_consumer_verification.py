@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -45,6 +48,108 @@ class ConsumerTest(unittest.TestCase):
             with self.subTest(folder=folder), self.assertRaises(ValueError):
                 sync(folder, self.root)
         self.assertTrue((self.source / "scenarios/TypeShapes.kt").is_file())
+
+    def test_legacy_mismatch_must_name_the_exact_classpath_root_and_service(self):
+        for script in ("sync_consumer.py", "index-compatibility.sh"):
+            shutil.copy2(Path(__file__).with_name(script), self.source)
+        (self.source / "minimal").mkdir()
+        wrapper = self.root / "gradlew"
+        wrapper.write_text("""#!/usr/bin/env bash
+set -eu
+for arg in "$@"; do
+    if [[ "$arg" == -Plegacy=* ]]; then owner=${arg#*=}; fi
+done
+service=$EXPECTED
+if [[ "$owner" == "$REPLACE" ]]; then owner=$WITH; service=$SERVICE; fi
+echo "> Reflekt index format mismatch in $(cd "$2/minimal" && pwd -P)/$owner ($service). Expected 30, found unversioned."
+exit 1
+""")
+        wrapper.chmod(0o755)
+        service = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+        for source, replacement, descriptor in (("", "", ""), ("legacy", "stale", service),
+                                                 ("legacy", "legacy.jar", service),
+                                                 ("legacy.jar", "legacy.jar.old", service),
+                                                 ("legacy", "legacy", service + ".other")):
+            with self.subTest(source=source, replacement=replacement, descriptor=descriptor):
+                result = subprocess.run(["bash", "integration/index-compatibility.sh"], cwd=self.root,
+                                        env=dict(os.environ, REPLACE=source, WITH=replacement, SERVICE=descriptor,
+                                                 EXPECTED=service),
+                                        capture_output=True, text=True)
+                self.assertEqual(not source, result.returncode == 0, result.stdout + result.stderr)
+
+
+class ConsumerEvidenceTest(unittest.TestCase):
+    format_error = "e: Reflekt index format mismatch in compile classpath. Expected 31, found -1."
+    adapter_error = "e: Reflekt runtime mismatch. Missing or ambiguous helper indexedContextParameters."
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.folder = self.root / "consumer fixture"
+        self.folder.mkdir()
+
+    def run_guard(self, name, *args, **env):
+        script = Path(__file__).with_name("consumer-evidence.sh").resolve()
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", 'source "$1"; shift; "$@"',
+                               "guard", script, name, self.folder, *args], cwd=self.root,
+                              text=True, capture_output=True, env=dict(os.environ, **env))
+
+    def test_snapshot_requires_actual_providers_in_both_modules(self):
+        (self.folder / "output.log").write_text("handlers=ok\n")
+        providers = []
+        for module in ("app", "lib"):
+            build = self.folder / module / "build"
+            files = build / "reflekt/main"
+            service = files / "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
+            directory = files / "io/heapy/reflekt/generated/package/Directory.class"
+            provider = build / "classes/kotlin/main/sample/ReflektIndex_Owner.class"
+            for file in (service, directory, provider, provider.with_name("Owner.class")):
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(module + "\n")
+            providers.append(provider)
+        snapshot = self.run_guard("consumer_snapshot")
+        self.assertEqual(0, snapshot.returncode, snapshot.stderr)
+        for provider in providers:
+            self.assertIn(str(provider), snapshot.stdout)
+            renamed = provider.rename(provider.with_name("OtherIndex_Owner.class"))
+            for nested in (False, True):
+                if nested:
+                    provider.with_name("ReflektIndex_Owner$register$1.class").touch()
+                with self.subTest(provider=provider, nested=nested):
+                    result = self.run_guard("consumer_snapshot")
+                    self.assertNotEqual(0, result.returncode, result.stdout)
+                    self.assertIn(provider.parents[5].name, result.stderr)
+            renamed.rename(provider)
+        result = self.run_guard("consumer_snapshot")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, result.stdout.count("ReflektIndex_Owner$register$1.class"))
+
+    def test_runtime_mismatch_requires_a_diagnostic_instead_of_a_crash(self):
+        wrapper = self.root / "gradlew"
+        wrapper.write_text('''#!/usr/bin/env bash
+case "$*" in
+    *-PbadFormat*) echo "$FORMAT" ;;
+    *-PmissingAdapter*) echo "$ADAPTER" ;;
+    *) exit 92 ;;
+esac
+exit 1
+''')
+        wrapper.chmod(0o755)
+        valid = dict(FORMAT=self.format_error, ADAPTER=self.adapter_error)
+        control = self.run_guard("verify_runtime_compatibility", "2.5.0", **valid)
+        self.assertEqual(0, control.returncode, control.stdout + control.stderr)
+        for key, message in valid.items():
+            invalid = [message.replace("e: ", "e: java.lang.IllegalStateException: "), message[3:], ""]
+            invalid.extend(message + "\n" + crash for crash in (
+                "Internal compiler error", "BackendException", "Exception in thread",
+                "Exception while analyzing", "e: java.lang.IllegalStateException: unexpected"))
+            if key == "FORMAT":
+                invalid.append(message.replace("found -1.", "found -10."))
+            for text in invalid:
+                with self.subTest(key=key, text=text):
+                    result = self.run_guard("verify_runtime_compatibility", "2.5.0", **{**valid, key: text})
+                    self.assertNotEqual(0, result.returncode, result.stdout)
 
 
 class StressTest(unittest.TestCase):

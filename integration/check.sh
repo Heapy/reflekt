@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+suite=${2:-all}
+[[ "$suite" == all || "$suite" == consumer || "$suite" == optimizations ]] || exit 2
 folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
 file=$folder/app/src/main/kotlin/Added.kt
@@ -17,6 +19,17 @@ payload=null
 expected=local,remote
 consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
+verify_disabled_optimizations() {
+    # A previous checkout must not supply the current oracles or a removed source.
+    echo 'stale Full results' > "$folder/oracle.txt"
+    echo 'stale Lite results' > "$folder/lite-false.txt"
+    echo 'package cases; val stale = removedFunction()' > "$folder/scenarios/Removed.kt"
+    integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION COMPACT_METADATA SHARED_REFERENCES
+}
+if [[ "$suite" == optimizations ]]; then
+    verify_disabled_optimizations
+    exit 0
+fi
 ./gradlew "${consumer[@]}" --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Runtime without ClassValue OK" "$folder/output.log"
 grep -F "Loader isolation OK" "$folder/output.log"
@@ -91,19 +104,10 @@ grep -Fx "annotation=changed" "$folder/output.log"
 echo 'package demo; class Changing(val initial: Int) { val extra: Int = 0 }' > "$changing"
 run
 grep -Fx "annotation=null" "$folder/output.log"
-# Compare observable results and the packaged providers, independent of bytecode timestamps.
-snapshot() {
-    grep -E '^(handlers|payload|properties|annotation|markers)=' "$folder/output.log"
-    for module in app lib; do
-        cat "$folder/$module/build/reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex"
-        shasum -a 256 "$folder/$module/build/reflekt/main/io/heapy/reflekt/generated/"*/*.class
-        find "$folder/$module/build/classes/kotlin/main" -name 'ReflektIndex_*.class' -type f \
-            -exec shasum -a 256 '{}' + | LC_ALL=C sort
-    done
-}
-snapshot > "$folder/incremental.txt"
+source integration/consumer-evidence.sh
+consumer_snapshot "$folder" > "$folder/incremental.txt"
 run clean
-snapshot > "$folder/clean.txt"
+consumer_snapshot "$folder" > "$folder/clean.txt"
 packages() {
     sed 's/\.[^.]*$//' "$folder/$1/build/reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex" | sort -u
 }
@@ -168,22 +172,5 @@ integration/visibility-history.sh "$version"
 integration/constructor-history.sh "$version"
 integration/provider-history.sh "$version"
 integration/modes.sh "$version"
-if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then
-    echo "The compiler accepted an incompatible index format" >&2
-    exit 1
-fi
-grep -F 'Reflekt index format mismatch' "$folder/format.log" | grep -F 'found -1'
-# Core has the correct format, but the selected standard adapter lacks a required bridge.
-if ./gradlew -p "$folder" -Pcompiler="$version" -PmissingAdapter :probe:compileKotlin >"$folder/adapter.log" 2>&1; then
-    echo "The compiler accepted a missing runtime adapter" >&2
-    exit 1
-fi
-grep -F 'Reflekt runtime mismatch' "$folder/adapter.log" | grep -F 'indexedContextParameters'
-if grep -E 'Internal compiler error|BackendException|Exception in thread|Exception while analyzing|^e: .*Exception:' "$folder/adapter.log"; then
-    exit 1
-fi
-# Simulate a previous checkout. The standalone pass check must refresh both oracles and drop removed sources.
-echo 'stale Full results' > "$folder/oracle.txt"
-echo 'stale Lite results' > "$folder/lite-false.txt"
-echo 'package cases; val stale = removedFunction()' > "$folder/scenarios/Removed.kt"
-integration/optimizations.sh "$version" all CONSTANT_FOLDING MEMBER_LOOKUP_FUSION DIRECT_INVOCATION QUERY_SPECIALIZATION COMPACT_METADATA SHARED_REFERENCES
+verify_runtime_compatibility "$folder" "$version"
+if [[ "$suite" == all ]]; then verify_disabled_optimizations; fi
