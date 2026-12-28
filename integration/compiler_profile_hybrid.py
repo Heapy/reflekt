@@ -40,6 +40,7 @@ RULES = (
     (r"InheritedAnnotations\.(annotationDeclaration|annotationMethod)$|DefaultMemberVisitor\.getLookupJvmMethodAnnotations$",
      "method-owners binary-arguments"),
     (r"ParameterLayout\.getIndexName$|ClassAnalyzer\.hasBinaryAnnotations$", "method-parameters method-owners slots"),
+    (r"InheritedAnnotations\.(annotationValues|hasReceiverAnnotations)(\$|$)", "extension-annotations binary-arguments"),
     (r"InheritedAnnotations\.", "binary-arguments"),
     (r"AnnotationFactory\.", "indexed-layout"),
     (r"BinaryAnnotationArrays\.visit$", "binary-labels binary-layout binary-arrays"),

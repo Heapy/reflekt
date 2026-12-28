@@ -249,6 +249,26 @@ class CompilerInputTest(unittest.TestCase):
         for file in ("Query.kt", "Inherited.kt", "expected.txt"):
             self.assertEqual(hashes["integration/binary-arguments/" + file], profiles.file_hash(root / file))
 
+    def test_extension_annotations_come_from_an_unindexed_binary_on_both_versions(self):
+        name = "extension-annotations"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(["ExtensionAnnotations"], profiles.units(name))
+        self.assertEqual([Path("libs/AnnotatedExtensions-external")], profiles.dependencies(Path("libs"), name))
+        hashes = profiles.source_hashes()
+        for source in ("AnnotatedExtensions", "ExtensionAnnotations"):
+            path = profiles.FIXTURES / (source + ".kt")
+            self.assertEqual(profiles.file_hash(path), hashes[path.relative_to(profiles.ROOT).as_posix()])
+        expected = profiles.PROFILES[name][-1]
+        for version in ("2.4.21", "2.5.0"):
+            def observe(value):
+                return audit.observations(name, value + "\n", {}, False, version=version)["values"]["application"]
+            self.assertEqual(expected, observe(expected))
+            for wrong in ("CONTEXT:owner=", "EXTENSION_RECEIVER:null=-", "text:String[]",
+                          "state:Boolean[][]", "value:Float[]"):
+                changed = expected.replace(wrong, "owner:int")
+                self.assertNotEqual(expected, observe(changed), wrong)
+
     def test_inherited_dispatch_matches_only_the_pinned_full_target(self):
         name = "binary-arguments"
         prefix = ("binary.arguments|" + (profiles.ROOT / "integration/binary-arguments/expected.txt").read_text().rstrip("\n")

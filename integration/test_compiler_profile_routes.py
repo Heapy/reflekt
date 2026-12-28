@@ -479,6 +479,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["binary-arguments"], ["indexed-layout"], ["binary-labels"]])
 
+    def test_binary_receivers_require_paired_reach_before_taking_priority(self):
+        names = ["binary-arguments", "extension-annotations", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["extension-annotations"][VERSIONS[-1]].remove(2)
+        methods = ["annotationValues", "hasReceiverAnnotations$lambda$0", "hasReceiverAnnotations"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "InheritedAnnotations.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["extension-annotations"], ["extension-annotations"], ["binary-arguments"]])
+
     def test_callable_api_registration_checks_method_report_totals(self):
         names = ["generic", "suite", "method-owners", "method-parameters"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

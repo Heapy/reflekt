@@ -132,6 +132,15 @@ PROFILES = {
     "binary-layout": ("SheetReader", None, "boundary.SheetReaderKt", "binary.layout|[]:[INITIAL, FINAL]|0|"
                       "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"
                       "[name, value]|[id]:true:[Ljava.lang.Object;"),
+    "extension-annotations": (
+        "ExtensionAnnotations", None, "boundary.ExtensionAnnotationsKt",
+        "extension.annotations|[read:String[][][INSTANCE:null=-, CONTEXT:owner=owner:Integer[], "
+        "EXTENSION_RECEIVER:null=-, VALUE:path=path:Long[]], write:int[][][][INSTANCE:null=-, CONTEXT:id=id:Short[], "
+        "EXTENSION_RECEIVER:null=text:String[], VALUE:state=state:Boolean[][]]]|"
+        "reader:Character[][INSTANCE:null=-, CONTEXT:cell=cell:Byte[], EXTENSION_RECEIVER:null=-]|"
+        "get:Double[][INSTANCE:null=-, CONTEXT:row=row:Boolean[], EXTENSION_RECEIVER:null=key:int[][]]|"
+        "set:Object[][INSTANCE:null=-, CONTEXT:row=row:Boolean[], EXTENSION_RECEIVER:null=key:int[][], VALUE:value=value:Float[]]",
+    ),
     "binary-arguments": ("BinaryArguments", None, "boundary.BinaryArgumentsKt",
                          "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),
     "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
@@ -235,6 +244,7 @@ INDEXED_LIBRARIES = {"indexed-layout"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
+LIBRARIES["extension-annotations"] = FIXTURES / "AnnotatedExtensions.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
