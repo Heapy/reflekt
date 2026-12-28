@@ -77,10 +77,15 @@ internal class Entries {
         if (name != null) names[name] = type
     }
 
-    fun registerTopLevel(reference: CallableReference, details: (MetadataBuilder) -> Unit) {
-        val declarations = topLevel.getOrPut(reference.owner) { LinkedHashMap() }
+    inline fun <T> registerTopLevel(reference: CallableReference, noinline details: (MetadataBuilder) -> Unit, prepare: () -> T): T {
+        val owner = reference.owner
+        val key = reference.signature
+        // Finish all reads from provider code before replacing a working declaration.
+        val entry = prepare()
+        val declarations = topLevel.getOrPut(owner) { LinkedHashMap() }
         // Only a published initializer may link handles.
-        declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
+        declarations[key] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
+        return entry
     }
 }
 
@@ -161,13 +166,15 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
     override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean) {
         if (done) return
         val data = entries()
-        data.write {
-            if (function is CallableReference) data.registerTopLevel(function, details)
-            // A custom reference may return a different owner after its signature is evaluated.
-            val complete = completeFacade && function is CallableReference
-            val owner = if (complete) function.owner else null
-            data.functions += FunctionEntry(function, if (typed) annotations.qualifiedNames() else emptyList(),
+        fun entry(complete: Boolean, owner: KDeclarationContainer?) =
+            FunctionEntry(function, if (typed) annotations.qualifiedNames() else emptyList(),
                 if (typed) signature else null, complete, owner)
+        data.write {
+            data.functions += if (function !is CallableReference) entry(false, null)
+            else data.registerTopLevel(function, details) {
+                // A custom reference may return a different owner after its signature is evaluated.
+                entry(completeFacade, if (completeFacade) function.owner else null)
+            }
         }
     }
 
@@ -175,6 +182,6 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
     override fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit) {
         if (done || property !is CallableReference) return
         val data = entries()
-        data.write { data.registerTopLevel(property, details) }
+        data.write { data.registerTopLevel(property, details) {} }
     }
 }

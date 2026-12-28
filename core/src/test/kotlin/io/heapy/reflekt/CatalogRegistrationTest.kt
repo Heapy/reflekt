@@ -99,6 +99,44 @@ class CatalogRegistrationTest {
         }
     }
 
+    @Test fun rejectedReplacementCannotChangeAPublishedBody() = rejectFacade(true)
+
+    @Test fun rejectedFirstDeclarationCannotBeCalled() = rejectFacade(false)
+
+    private fun rejectFacade(replace: Boolean) {
+        val source = Facade()
+        val valid = Top(source, "compute")
+        val failure = IllegalStateException("after signature")
+        var reads = 0
+        val broken = object : FunctionReference(0) {
+            override fun getOwner(): Facade = if (++reads == 2) throw failure else source
+            override fun getSignature() = valid.signature
+            override val name get() = valid.name
+        }
+        val index = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                fun record(ref: FunctionReference, value: String) {
+                    sink.addFunction(ref, "", typeOf<() -> String>(), {
+                        it.addPlain(valid, 0, typeOf<String>(), null, null) { value }
+                    }, true, true)
+                }
+                if (replace) record(valid, "original")
+                assertSame(failure, assertFails { record(broken, "rejected") })
+            }
+        }))
+        val all = index.all
+        assertEquals(2, reads)
+        if (replace) {
+            assertSame(valid, all.functions.single().function)
+            assertEquals("original", assertNotNull(index.resolveCallable(valid)).call())
+        } else {
+            assertTrue(all.functions.isEmpty())
+            assertNull(index.resolveCallable(valid))
+            assertTrue(all.topLevel.isEmpty())
+        }
+    }
+
     @Test fun hashingAPropertyFacadePreservesBothLazyInitializers() {
         val owner = Facade()
         val property = object : PropertyReference0() {
