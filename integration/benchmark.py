@@ -151,6 +151,15 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, 
         text=True,
     )
     (output / f"{engine}.bytecode.txt").write_text(bytecode)
+    check_call_sites(engine, dispatch, matrix, bytecode)
+    if matrix == "receivers" and engine == "reflekt":
+        subprocess.run([*JAVA, "-cp", classpath, "perf.PairRouteKt"], check=True)
+    subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
+    return classpath, {"jars": jars, "classpath": entries,
+                       "indexCompressedBytes": sum(item.compress_size for item in index)}
+
+
+def check_call_sites(engine, dispatch, matrix, bytecode):
     if engine in ("full", "lite"):
         valid = "io/heapy/reflekt/" not in bytecode
     elif matrix == "passes":
@@ -172,12 +181,8 @@ def prepare_api(project, engine, dispatch=False, matrix=None, output=REPORT, *, 
     if matrix == "receivers" and engine == "reflekt":
         pair = bytecode.partition("class perf.PairRoute")[2]
         valid &= "indexedCallable:" in pair and "indexedSingleMember:" in pair
-        subprocess.run([*JAVA, "-cp", classpath, "perf.PairRouteKt"], check=True)
     if not valid:
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
-    subprocess.run([*JAVA, "-cp", classpath, "perf.ApiCalls", engine], check=True)
-    return classpath, {"jars": jars, "classpath": entries,
-                       "indexCompressedBytes": sum(item.compress_size for item in index)}
 
 
 def first_use(cp, *main):

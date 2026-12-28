@@ -42,6 +42,9 @@ jobs:
         run: |
           if [[ "$SUITE" == matrix ]]; then SUITE=all; fi
           python3 -u integration/benchmark_matrix.py --suite "$SUITE" --profile "$PROFILE"
+      - name: Replay all matrix rows from original JMH samples and archived binaries
+        if: inputs.suite == 'matrix' && inputs.profile == 'standard'
+        run: python3 integration/matrix_evidence.py --replay "$RESULTS" --after "$GITHUB_SHA"
       - name: Compare compiler optimizations individually
         if: inputs.suite == 'passes'
         run: python3 -u integration/benchmark_passes.py --profile "$PROFILE"
