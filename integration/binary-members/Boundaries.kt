@@ -16,6 +16,7 @@ private fun unique(instance: Any, invoke: Boolean, find: () -> KCallable<*>): An
 
 fun main(args: Array<String>) {
     val full = args.single() == "full"
+    if (full) checkInternal(minimal = false, indexed = true)
     println("outside members=" + names(outsideMembers()))
     println("outside functions=" + names(outsideFunctions()))
     println("outside properties=" + names(outsideProperties()))

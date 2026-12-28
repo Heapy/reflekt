@@ -66,7 +66,8 @@ public value class Completeness internal constructor(internal val bits: Int = 0)
     public val stableMembers: Boolean get() = members && !has(UNINDEXED_PARENT)
     internal fun covers(selection: ClassOperation, fallback: Boolean) =
         (!fallback || selection.declaredOnly) &&
-            (!selection.functions || functions) && (!selection.properties || properties)
+            (!selection.functions || functions || selection.declaredOnly && has(COMPLETE_DECLARED_FUNCTIONS)) &&
+            (!selection.properties || properties || selection.declaredOnly && has(COMPLETE_DECLARED_PROPERTIES))
 
     private fun has(mask: Int) = bits and mask != 0
 }

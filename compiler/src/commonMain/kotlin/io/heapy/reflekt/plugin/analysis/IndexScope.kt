@@ -73,6 +73,30 @@ internal class IndexScope(
         }
     }
 
+    private val internals = mutableMapOf<IrClass, List<IrOverridableDeclaration<*>>>()
+
+    // Full sees internal members across module boundaries. K2 can omit those fake overrides,
+    // including @PublishedApi and @JvmName declarations. Keep a public override when one exists.
+    fun missingInternals(type: IrClass): List<IrOverridableDeclaration<*>> {
+        if (!linksMembers(type)) return emptyList()
+        val parent = type.superClass ?: return emptyList()
+        val candidates = internals.getOrPut(parent) {
+            val inherited = missingInternals(parent)
+            if (inCurrentModule(parent) || parent.isFromJava()) return@getOrPut inherited
+            buildList {
+                addAll(inherited)
+                for (member in parent.declarations) {
+                    if (member !is IrOverridableDeclaration<*> || member.visibility != DescriptorVisibilities.INTERNAL) continue
+                    if (member !is IrSimpleFunction || member.isInstanceMethod()) add(member)
+                }
+            }
+        }
+        if (candidates.isEmpty()) return candidates
+        val represented = type.declarations.filterIsInstance<IrOverridableDeclaration<*>>()
+            .flatMapTo(mutableSetOf()) { it.overriddenSymbols }
+        return candidates.filterNot { it.symbol in represented }
+    }
+
     fun inCurrentModule(type: IrClass): Boolean {
         if (type.fileOrNull != null) return true
         val source = type.source as? KotlinJvmBinarySourceElement ?: return false

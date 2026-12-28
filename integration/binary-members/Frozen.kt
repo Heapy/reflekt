@@ -132,12 +132,13 @@ private fun <T : Any> inspect(type: KClass<T>, sample: T, full: Boolean) {
 }
 
 fun main(args: Array<String>) {
-    if (args.single() == "callbacks") return inspectCallbacks()
-    if (args.single() == "raw") return inspectRaw()
+    if (args.singleOrNull() == "callbacks") return inspectCallbacks()
+    if (args.singleOrNull() == "raw") return inspectRaw()
+    val full = args[0] == "oracle"
+    checkInternal(minimal = !full, indexed = args[1] == "v2")
     inspectCallbacks()
     covariant()
     checkEdges()
-    val full = args.single() == "oracle"
     println("literal=" + Child::class.members.map { it.name }.sorted())
     println("literal fields=" + Child::class.memberProperties.map { it.name }.sorted())
     println("literal functions=" + Child::class.memberFunctions.map { it.name }.sorted())

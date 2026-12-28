@@ -15,3 +15,6 @@ fun outsideReceiverTypes() = listOf(
     OutsideReceiver::class.supertypes.single { it.arguments.isNotEmpty() },
     OutsideReceiver::class.allSupertypes.single { it.arguments.isNotEmpty() },
 ).map { it.arguments.single().type!!.hasAnnotation<ExtensionFunctionType>() }
+
+class OutsideMethod : raw.MethodParent()
+fun outsideHidden() = OutsideMethod::class.memberFunctions.single { it.name == "hidden" }

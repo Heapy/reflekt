@@ -68,6 +68,7 @@ internal class MemberGenerator(
     private fun IrBuilderWithScope.callables(
         owner: IrClass, parent: IrDeclarationParent, operation: ClassOperation, call: IrCall?, singleName: String?,
     ): IrExpression? {
+        if (index.requiresParent(owner, operation, singleName)) return null
         val selection = analyzeCallables(owner, operation, singleName) ?: return null
         val values = selection.declarations.map { declaration ->
             when (declaration) {

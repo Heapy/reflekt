@@ -45,6 +45,14 @@ private fun ClassOperation.accepts(fn: IrSimpleFunction): Boolean =
 private fun ClassOperation.excludes(declaration: IrOverridableDeclaration<*>, name: String?): Boolean =
     (declaredOnly && declaration.isFakeOverride) || (name != null && declaration.name.asString() != name)
 
+internal fun IndexScope.requiresParent(owner: IrClass, operation: ClassOperation, name: String?) =
+    operation.selectsMembers && !operation.declaredOnly && missingInternals(owner).any { member ->
+        !operation.excludes(member, name) && when (member) {
+            is IrSimpleFunction -> operation.functions && operation.accepts(member)
+            is IrProperty -> operation.properties && member.getter?.let { operation.accepts(it) } != false
+        }
+    }
+
 private fun MutableList<IrDeclaration>.addProperties(
     owner: IrClass, operation: ClassOperation, name: String?,
 ): Boolean {

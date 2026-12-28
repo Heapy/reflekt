@@ -172,8 +172,17 @@ internal class MetadataGenerator(
             if (!emitted && !property.isFakeOverride) declaredProperties = false
             emitted
         }
-        val functions = if (functionsComplete) COMPLETE_FUNCTIONS else if (declaredFunctions) COMPLETE_DECLARED_FUNCTIONS else 0
-        val properties = if (propertiesComplete) COMPLETE_PROPERTIES else if (declaredProperties) COMPLETE_DECLARED_PROPERTIES else 0
+        val hidden = index.missingInternals(owner)
+        val functions = when {
+            functionsComplete && hidden.none { it is IrSimpleFunction } -> COMPLETE_FUNCTIONS
+            declaredFunctions -> COMPLETE_DECLARED_FUNCTIONS
+            else -> 0
+        }
+        val properties = when {
+            propertiesComplete && hidden.none { it is IrProperty } -> COMPLETE_PROPERTIES
+            declaredProperties -> COMPLETE_DECLARED_PROPERTIES
+            else -> 0
+        }
         markComplete(sink, functions or properties)
     }
     private fun IrBlockBodyBuilder.emitProperty(

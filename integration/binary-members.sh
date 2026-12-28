@@ -15,7 +15,10 @@ EOF
 done
 # Keep the raw interface out of the library index. Run the same probe with and without Full.
 cat >> "$folder/lib/build.gradle.kts" <<'EOF'
-reflekt { indexIncludes.set(setOf("shared.*")) }
+reflekt {
+    val owners = if (providers.gradleProperty("internalIndex").orNull == "v2") setOf("raw.MethodParent", "raw.PropertyParent") else emptySet()
+    indexIncludes.set(setOf("shared.*") + owners)
+}
 EOF
 cat >> "$folder/probe/build.gradle.kts" <<'EOF'
 reflekt { indexIncludes.set(setOf("frozen.*")) }
@@ -42,8 +45,8 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded}.kt "$folder/frozen/"
-cp "$folder/binary-members/Contracts.kt" "$folder/lib/src/main/kotlin/"
+cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded,Internal}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Contracts,InternalParent}.kt "$folder/lib/src/main/kotlin/"
 container=''
 if [[ $version == 2.5.0 ]]; then container='check(fn.container == type)'; fi
 sed "s|// CHECK_CONTAINER|$container|" "$folder/binary-members/Frozen.kt" > "$folder/frozen/Frozen.kt"
@@ -59,7 +62,7 @@ run() {
             esac
         done
     fi
-    "$dir/bin/$module" "$module" > "$folder/$tag-$module.txt"
+    "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"
     grep '^receiver-argument ' "$folder/$tag-$module.txt" > "$folder/$tag-$module-markers.txt"
     diff -u "$folder/$tag-$module-markers.txt" "$folder/$tag-$module-callbacks.txt"
@@ -89,7 +92,7 @@ test_pair() {
         cp "$folder/binary-members/$revision/Facet.kt" "$folder/lib/src/main/kotlin/Facet.kt"
         cp "$folder/binary-members/$revision/JavaParent.java" "$folder/lib/src/main/java/external/"
         local log=$folder/$mode-$revision.log
-        ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain "$@" \
+        ./gradlew -p "$folder" -Pcompiler="$version" -PinternalIndex="$revision" --no-build-cache --console=plain "$@" \
             :oracle:clean :probe:clean :lite:clean :lib:clean :probe:installDist :probe:optionalClasspath \
             :oracle:installDist :lite:installDist > "$log" 2>&1 ||
             { tail -60 "$log" >&2; exit 1; }
