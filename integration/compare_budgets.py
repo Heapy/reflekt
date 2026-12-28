@@ -17,7 +17,7 @@ from benchmark import API, PROFILES, check_dependencies
 from benchmark_forks import elapsed
 from benchmark_inputs import verified_sizes
 from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
-                            daemon_pairs)
+                            daemon_pairs, trial_order)
 from benchmark_runtime_pair import (CACHE_ORDER_PROTOCOL, CACHE_SHARDS, CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS,
                                     aggregate, engines, methods_for, paired_settings, schedule, validate_entry, verify_cache)
 from benchmark_workload import archived_workload, dependencies, require_same
@@ -441,6 +441,19 @@ def daemon_comparison(old, new, x, y, profile, *, control="Full"):
     return result
 
 
+def check_build_order(before, after):
+    """Both revisions run sequentially on one host. Replay the collector's rotation."""
+    previous = 0
+    for offset, (left, right) in enumerate(zip(before, after, strict=True)):
+        pair = {"before": left, "after": right}
+        engines = ADAPTER_ENGINES if "lite" in left else BUILD_ENGINES
+        for trial in range(len(left["full"]["clean"])):
+            for side, engine in trial_order(trial + offset, engines):
+                row = pair[side][engine]
+                previous = gradle_timing.validate(row["clean"][trial], engine, True, previous)
+                previous = gradle_timing.validate(row["incremental"][trial], engine, False, previous)
+
+
 def build_series(before, after):
     if ("series" in before) != ("series" in after):
         raise ValueError("Cannot mix historical and replicated builds")
@@ -451,6 +464,8 @@ def build_series(before, after):
             raise ValueError("Different paired build runs")
         if before["daemons"] & after["daemons"]:
             raise ValueError("A daemon cannot be shared between revisions")
+        if before["buildProtocol"] == BUILD_PROTOCOL:
+            check_build_order(before["series"], after["series"])
         return before["series"], after["series"]
     paired = before.get("daemon") is not None
     if paired != (after.get("daemon") is not None):

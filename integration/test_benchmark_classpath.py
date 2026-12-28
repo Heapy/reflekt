@@ -10,6 +10,7 @@ from unittest.mock import patch
 from benchmark import check_dependencies
 from benchmark_allocations import prepare
 from benchmark_inputs import resolved_jars, verified_sizes
+from benchmark_pair import ADAPTER_ENGINES, ENGINES, trial_order
 from benchmark_scale import build
 from benchmark_workload import dependencies, require_same
 from compare_budgets import decision, main as compare_budgets, read_run, report, summary
@@ -137,20 +138,24 @@ class ClasspathTest(unittest.TestCase):
         data["buildProtocol"] = 2
         return data
 
-    def timed_builds(self, candidate=False, *, extra_index=0, extra_wall=0):
-        data = self.replicated(candidate)
+    def timed_builds(self, candidate=False, *, extra_index=0, extra_wall=0, adapters=False):
+        data = self.with_adapters(candidate, 10) if adapters else self.replicated(candidate)
+        engines = ADAPTER_ENGINES if adapters else ENGINES
+        side = "after" if candidate else "before"
         data["buildProtocol"] = 3
-        start = 10_000
         for series in data["series"]:
             for name, engine in series["results"]["500"].items():
                 for phase in ("clean", "incremental"):
-                    for sample in engine[phase]:
+                    for trial, sample in enumerate(engine[phase]):
+                        order = trial_order(trial + series["id"], engines)
+                        pair = (series["id"] * len(engine[phase]) + trial) * len(order) + order.index((side, name))
+                        start = 10_000 * (1 + 2 * pair + (phase == "incremental"))
                         compile_end = start + sample["kotlinMs"]
                         tasks = {}
                         if phase == "clean":
                             tasks[":scale:clean"] = [start - 1, start, "executed"]
                         tasks[":scale:compileKotlin"] = [start, compile_end, "executed"]
-                        if name == "reflekt":
+                        if name.startswith("reflekt"):
                             elapsed = 7 + extra_index
                             tasks[":scale:indexReflekt"] = [compile_end, compile_end + elapsed, "executed"]
                             sample["wallMs"] += elapsed + extra_wall
@@ -158,8 +163,24 @@ class ClasspathTest(unittest.TestCase):
                         tasks[":scale:jar"] = [compile_end, compile_end + 10, "executed"]
                         tasks[":scale:scaleClasspath"] = [compile_end + 10, compile_end + 15, "executed"]
                         sample["gradle"] = dict(daemon=series["daemon"], engine=name, tasks=tasks)
-                        start = compile_end + 10000
         return data
+
+    def test_build_replay_requires_clean_then_edit_in_the_interleaved_daemon_order(self):
+        for adapters in (False, True):
+            before = self.timed_builds(adapters=adapters)
+            after = self.timed_builds(True, adapters=adapters)
+            self.compare_series(before, after)
+            for name, phase, delta in (("full", "incremental", -12_000), ("full", "clean", -20_000),
+                                       ("reflekt", "clean", -40_000)):
+                changed = copy.deepcopy(after)
+                row = changed["series"][0]["results"]["500"][name][phase][0]
+                for task in row["gradle"]["tasks"].values():
+                    task[0] += delta
+                    task[1] += delta
+                # Every individual build, PID, median and per-phase sequence remains valid.
+                self.replay(changed)
+                with self.subTest(adapters=adapters, engine=name, phase=phase), self.assertRaises(ValueError):
+                    self.compare_series(before, changed)
 
     def test_whole_build_exposes_work_outside_kotlin_without_moving_the_kotlin_budget(self):
         def results(**extra):
