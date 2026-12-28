@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -236,11 +237,15 @@ def main():
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/type-relations.json")
     parser.add_argument("--kotlin", choices=VERSIONS)
     args = parser.parse_args()
+    versions = [args.kotlin] if args.kotlin else VERSIONS
+    for version in versions:
+        if (OUT / version).exists():
+            shutil.rmtree(OUT / version)
     inputs = json.loads(args.inputs.read_text())
     names = tokens()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "types.txt").write_text("\n".join(names) + "\n")
-    for version in ([args.kotlin] if args.kotlin else VERSIONS):
+    for version in versions:
         with TemporaryDirectory(dir=OUT) as work:
             run_version(version, inputs[version], Path(inputs[version]["plugin"]), names, Path(work))
 

@@ -241,11 +241,16 @@ def replay_hot(out, version, profile):
 
 
 def verify(version, profile=None, replay=None):
-    prepare_verifier()
     if replay:
+        prepare_verifier()
         return replay_hot(replay, version, profile)
+    if version not in VERSIONS:
+        raise ValueError(f"Unknown Kotlin version {version}")
     out = ROOT / "build" / f"bytecode-{version}"
+    if out.exists():
+        shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
+    prepare_verifier()
     with tempfile.TemporaryDirectory(prefix="classfiles-", dir=ROOT / "build") as directory:
         verify_project(Path(directory), version, out, profile)
 

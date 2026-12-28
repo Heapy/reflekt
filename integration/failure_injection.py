@@ -124,7 +124,11 @@ def compile_case(folder, policy, kotlin, dynamic):
 def verify(kotlin):
     folder = ROOT / f"build/failures-{kotlin}"
     folder.mkdir(exist_ok=True, parents=True)
-    for name in ("src", "risk", "external/src"):
+    (folder / "outcomes.json").unlink(missing_ok=True)
+    for policy in POLICIES:
+        for suffix in ("-safe.log", "-dynamic.log"):
+            (folder / (policy + suffix)).unlink(missing_ok=True)
+    for name in ("src", "risk", "external/src", *POLICIES):
         target = folder / name
         if target.exists():
             shutil.rmtree(target)
