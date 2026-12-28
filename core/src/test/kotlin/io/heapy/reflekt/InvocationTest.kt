@@ -6,6 +6,7 @@ import io.heapy.reflekt.metadata.buildMetadata
 import java.lang.reflect.InvocationTargetException
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlin.reflect.KParameter
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -26,6 +27,28 @@ class InvocationTest {
         parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
         parameter("extras", PARAMETER_VALUE or PARAMETER_VARARG, emptyList())
     }.functions.getValue(Target::combine)
+
+    @Test fun namedBindingOnlyFetchesDescriptorsForOmissionsAndRequiredChecks() {
+        val reads = mutableListOf<Int>()
+        val inputs = object : AbstractList<KParameter>() {
+            override val size = method.parameterCount
+            override fun get(index: Int) = method.parameters[index].also { reads.add(index) }
+        }
+        val fn = GeneratedFunction(method.reference, method.signature, method.bits, method.metadata,
+            method.typeParameters, method.body, inputs, null, null)
+        val keys = listOf("receiver", "value", "extras")
+        val supplied = mapOf("receiver" to Target(), "value" to 5, "extras" to intArrayOf(2))
+        assertEquals(7, fn.dispatchBy(supplied, keys, null, true))
+        assertEquals(emptyList(), reads)
+        assertNull(fn.dispatchBy(supplied + ("value" to null), keys, null, true))
+        assertEquals(emptyList(), reads)
+        assertEquals(11, fn.dispatchBy(supplied - "value", keys, null, true))
+        // Check the omitted parameter, then the explicit vararg before evaluating its predecessor's default.
+        assertEquals(listOf(1, 2), reads)
+        reads.clear()
+        assertFailsWith<IllegalArgumentException> { fn.dispatchBy(supplied - "receiver", keys, null, true) }
+        assertEquals(listOf(0), reads)
+    }
 
     @Test fun bindingRespectsNullOmissionVarargAndCallerKeys() {
         val target = Target()
