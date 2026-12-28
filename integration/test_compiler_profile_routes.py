@@ -1,0 +1,475 @@
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+import json
+
+from compiler_mutation.evidence import save, score
+from compiler_mutation.plan import VERSIONS, digest, file_hash
+from compiler_profile_routes import history, route, summarize
+
+
+def population(keys):
+    return dict(population="full", versions=list(VERSIONS), selected=list(keys), sites=[
+        dict(id=k, method="method", owner="Class", operation="test", scope="body",
+             targets={v: dict(path="Source.kt", line=i + 1) for v in VERSIONS}) for i, k in enumerate(keys)])
+
+
+def pair(status):
+    return {v: dict(status=status) for v in VERSIONS}
+
+
+class ProfileRoutesTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.plan = population("abcde")
+        self.before = population("abcdx")
+        self.rows = [dict(id=k, status=s, versions=pair(s))
+                     for k, s in zip("abcdx", ["survived", "uncovered", "compiler_error", "uncovered", "uncovered"])]
+        self.previous = {row["id"]: row["status"] for row in self.rows}
+        self.profiles = ["hidden", "selectors", "enums"]
+        self.reach = {
+            "hidden": {v: [1, 2] for v in VERSIONS},
+            "selectors": {v: [0, 1, 4] for v in VERSIONS},
+            "enums": {VERSIONS[0]: [2, 3], VERSIONS[1]: [2]},
+        }
+
+    def freeze(self):
+        save(self.root / "plan.json", self.before)
+        save(self.root / "results.json", self.rows)
+        summary = dict(plan=digest(self.before), result=score(self.rows, 5))
+        save(self.root / "summary.json", summary)
+        return digest(self.before), file_hash(self.root / "results.json"), file_hash(self.root / "summary.json")
+
+    def test_pins_both_original_artifacts_and_rechecks_population(self):
+        plan, raw, summary_sha = self.freeze()
+        self.assertEqual(history(self.root, plan, raw, summary_sha), self.previous)
+        for key, sha in ((plan, "unknown"), ("unknown", raw)):
+            with self.assertRaises(ValueError):
+                history(self.root, key, sha, summary_sha)
+        summary = self.root / "summary.json"
+        save(summary, dict(json.loads(summary.read_text()), compiler="unrelated"))
+        with self.assertRaises(ValueError):
+            history(self.root, plan, raw, summary_sha)
+        original = self.before, self.rows
+        for edit in ("reordered", "pilot", "empty", "wrong_status", "added_body", "one_version"):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                self.before, self.rows = deepcopy(original)
+                if edit == "reordered":
+                    self.rows.reverse()
+                elif edit == "pilot":
+                    self.before["population"] = "pilot"
+                elif edit == "empty":
+                    self.before["selected"] = []
+                elif edit == "wrong_status":
+                    self.rows[0]["status"] = "compiler_error"
+                elif edit == "added_body":
+                    self.before["sites"].append(dict(id="z", scope="body"))
+                else:
+                    self.rows[0]["versions"].pop(VERSIONS[0])
+                history(self.root, *self.freeze())
+
+    def assign(self, **kw):
+        return route(self.plan, self.reach, self.previous, self.profiles, **{"shards": 2, **kw})
+
+    def test_all_paired_inputs_preserve_priority_unreachable_and_both_populations(self):
+        table = self.assign()
+        self.assertEqual(table, self.assign())
+        by_key = {row["id"]: row for row in table}
+        self.assertEqual(list(by_key), list("abcde"))
+        self.assertEqual(by_key["b"]["planned"], ["hidden", "selectors"])
+        self.assertEqual(by_key["c"]["planned"], ["hidden", "enums"])
+        self.assertEqual(by_key["d"]["paired"], [])
+        self.assertIsNone(by_key["d"]["shard"])
+        self.assertEqual(by_key["d"]["profiles"][VERSIONS[0]], ["enums"])
+        self.assertIsNone(by_key["e"]["previous"])
+        self.assertEqual({row["shard"] for row in table}, {0, 1, None})
+        report = summarize(table, self.previous)
+        self.assertEqual(report["current"], 5)
+        self.assertEqual(report["historical"]["denominator"], 5)
+        self.assertEqual(report["removed"], ["x"])
+        self.assertEqual(report["new"], ["e"])
+        self.assertEqual(report["available_pairs"], 6)
+        self.assertEqual(report["planned_pairs"], 6)
+        self.assertEqual(report["marked_compilers"], 16)
+        self.assertEqual(report["max_repeated_compilers"], 16)
+        self.assertNotIn("score", report)
+
+    def test_budget_and_profile_order_do_not_cut_the_denominator(self):
+        table = self.assign(max_sites=2, per_site=1)
+        self.assertEqual(len(table), 5)
+        chosen = {r["id"]: r["planned"] for r in table if r["planned"]}
+        self.assertEqual(chosen, {"b": ["hidden"], "e": ["selectors"]})
+        planned = summarize(table, self.previous)
+        self.assertEqual(planned["available_pairs"] - planned["planned_pairs"], 4)
+        self.assertEqual(planned["marked_compilers"], 6)
+        self.assertEqual(planned["planned_sites"], 2)
+
+    def test_hybrid_selects_relevant_execution_from_current_coverage(self):
+        names = ["enums", "foreign", "defaults", "array-roles", "selectors", "dispatch"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        # Only one K2 target reaches the preferred fixture on this particular site.
+        hits["array-roles"][VERSIONS[-1]].remove(2)
+        for site, (source, method) in zip(self.plan["sites"], [
+            ("ReflectionRecognizer", "enumOperation"), ("AnnotationAccess", "mayOmitEnum"),
+            ("AnnotationAccess", "mayOmitEnum"), ("MemberLookupFusion", "named"), ("Missing", "unused"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = method
+        def picked(previous):
+            table = route(self.plan, hits, previous, names, shards=1, hybrid=2)
+            return [row["planned"] for row in table]
+        first = picked(self.previous)
+        self.assertEqual(first, picked({}))
+        self.assertEqual([x[0] for x in first if x], ["enums", "array-roles", "defaults", "selectors"])
+        self.assertNotIn("array-roles", first[2])
+        self.assertEqual(first[-1], [])
+        self.assertTrue(all(len(item) <= 2 and len(item) == len(set(item)) for item in first))
+        with self.assertRaises(ValueError):
+            self.assign(per_site=1, hybrid=2)
+
+    def test_indexed_hidden_members_still_check_unindexed_queries(self):
+        names = ["hidden", "private-table", "stored", "binary-slots"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["stored"][VERSIONS[-1]] = [0, 1, 3]
+        for site, method in zip(self.plan["sites"], ["memberMask", "blocks", "blockedQueries", "publish"]):
+            for target in site["targets"].values():
+                target["path"] = "IncrementalFacts.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["stored"], ["stored"], ["private-table"], ["binary-slots"]])
+
+    def test_literal_class_checks_dsl_owners_and_binary_array_literals_separately(self):
+        names = ["related-indexed", "binary-layout", "dsl-owners"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["dsl-owners"][VERSIONS[-1]] = [0, 2]
+        for site, method in zip(self.plan["sites"], ["literalClass", "literalClass", "analyze"]):
+            for target in site["targets"].values():
+                target["path"] = "ClassAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["dsl-owners"], ["binary-layout"], ["related-indexed"]])
+
+    def test_enum_initialization_checks_nested_and_direct_arguments(self):
+        names = ["array-roles", "enum-layers"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["enum-layers"][VERSIONS[-1]] = [0, 1, 3]
+        for site, method in zip(self.plan["sites"], [
+            "mayOmitEnum", "containsEnumArray", "needsInitialization", "canRead",
+        ]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["enum-layers"], ["enum-layers"], ["array-roles"], ["array-roles"]])
+
+    def test_default_dispatch_retains_the_suspend_boundary_when_only_masks_hits(self):
+        names = ["masks", "omissions", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["omissions"][VERSIONS[-1]] = [0, 1, 3]
+        for site, owner, method in zip(self.plan["sites"], [
+            "InvokerGenerator", "DefaultArguments", "DefaultArguments", "InvokerGenerator",
+        ], ["kotlinCall", "defaultOwner", "analyzeDefaults", "continuation"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]], [["omissions"], ["omissions"], ["masks"], ["masks"]])
+
+    def test_indexed_risk_prefers_class_queries_only_for_paired_sites(self):
+        names = ["related-indexed", "class-queries", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["class-queries"][VERSIONS[-1]] = [0, 2]
+        for site, method in zip(self.plan["sites"], ["indexCovers", "indexCovers", "analyze"]):
+            for target in site["targets"].values():
+                target["path"] = "LiteralAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["class-queries", "suite"], ["related-indexed", "suite"], ["related-indexed", "suite"],
+        ])
+
+    def test_public_fallback_risk_distinguishes_indexable_and_restricted_lookups(self):
+        names = ["restricted", "slots", "bindings"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        for site, owner, method in zip(self.plan["sites"], [
+            "AccessibilityAnalyzer", "ParameterLayout", "AccessibilityAnalyzer",
+        ], ["supportsAccessors", "hasPropertyShape", "canGenerateInvoker"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["bindings"], ["bindings"], ["restricted"]])
+
+    def test_compact_metadata_keeps_class_and_callable_facts(self):
+        names = ["slots", "facts", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        for site, method in zip(self.plan["sites"], ["hasPlainClassFacts", "hasPlainSignature", "hasStandardAnyParameters"]):
+            for target in site["targets"].values():
+                target["path"] = "CompactMetadata.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["facts"], ["facts"], ["slots"]])
+
+    def test_dependency_rejection_uses_a_working_fallback_before_plain_construction(self):
+        names = ["creation", "creation-full", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["creation-full"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "LiteralAnalyzer.kt"
+            site["method"] = "rejectDependencyCreation"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["creation-full", "suite"], ["creation", "suite"], ["creation-full", "suite"]])
+
+    def test_jvm_aliases_and_the_local_class_filter_have_separate_consumers(self):
+        names = ["catalog", "portable-views", "portable", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["portable-views"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["matchesSubtype", "matchesSubtype", "describeIfSelected"]):
+            for target in site["targets"].values():
+                target["path"] = "Portable.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["portable-views"], ["portable"], ["portable"]])
+
+    def test_plain_annotation_defaults_are_checked_from_outside_the_library(self):
+        names = ["foreign-defaults", "array-roles", "columns", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["foreign-defaults"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = "canRead"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["foreign-defaults"], ["columns"], ["foreign-defaults"]])
+
+    def test_java_constructor_observers_must_support_both_target_compilers(self):
+        names = ["jvm-factories", "related-indexed", "creation-full", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["jvm-factories"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "LiteralAnalyzer.kt"
+            site["method"] = "analyze"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["jvm-factories"], ["related-indexed"], ["jvm-factories"]])
+
+    def test_only_a_second_compilation_can_observe_a_replaced_parent(self):
+        names = ["scope", "replacement", "derivations", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["replacement"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["markerOrClass", "markerOrClass", "classModifiers"]):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
+
+    def test_missing_external_parent_coverage_never_beats_a_paired_input(self):
+        names = ["scope", "derivations", "inherited", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["derivations"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["linksMembers", "origin", "markerOrClass"]):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["derivations"], ["scope"], ["scope"]])
+
+    def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):
+        names = ["inherited", "links", "compatibility", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["compatibility"][VERSIONS[-1]].remove(1)
+        methods = [("ClassAnalyzer.kt", "hasAccessibleCompanionField"), ("ParentGenerator.kt", "live"),
+                   ("QuerySpecialization.kt", "invocation")]
+        for site, (source, method) in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = source
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["compatibility"], ["inherited"], ["compatibility"]])
+
+    def test_nested_annotation_defaults_require_a_second_compilation(self):
+        names = ["binary-slots", "columns", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["columns"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["referencesClass", "hasPrivateDefault", "needsAnnotationAccessor"]):
+            for target in site["targets"].values():
+                target["path"] = "ClassAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
+
+    def test_facade_completeness_requires_both_lite_consumers_to_reach_the_decision(self):
+        names = ["scope", "facades", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["facades"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["analyze", "analyze", "collect"]):
+            for target in site["targets"].values():
+                target["path"] = "FileAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["facades"], ["scope"], ["suite"]])
+
+    def test_java_hierarchy_warnings_complement_full_indexed_kotlin_traversal(self):
+        names = ["generic", "hierarchy", "parent-shapes"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["parent-shapes"][VERSIONS[-1]] = [0, 1, 3]
+        for site, method in zip(self.plan["sites"], ["parents", "supertypes$visit", "parents", "hasImplicitAny"]):
+            for target in site["targets"].values():
+                target["path"] = "TypeAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["parent-shapes", "hierarchy"], ["hierarchy", "parent-shapes"],
+            ["hierarchy", "generic"], ["hierarchy", "generic"],
+        ])
+
+    def test_hierarchy_traversal_and_live_replacement_need_different_inputs(self):
+        names = ["generic", "inherited", "hierarchy"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        for site, owner, method in zip(self.plan["sites"], [
+            "TypeAnalyzer", "ParentGenerator", "ParentGenerator", "GenericTokens",
+        ], ["supertypes$visit", "typed", "live", "lower"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["hierarchy"], ["hierarchy"], ["inherited"], ["generic"]])
+
+    def test_shared_descriptors_require_reference_identity_in_addition_to_invocation(self):
+        names = ["handles", "keys", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        for site, method in zip(self.plan["sites"], ["descriptor", "collectionDescriptor", "signature", "read"]):
+            for target in site["targets"].values():
+                target["path"] = "SharedReferences.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]], [["keys"]] * 3 + [["handles"]])
+
+    def test_fusion_guards_require_real_scope_and_receiver_checks(self):
+        names = ["selectors", "aliases", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["aliases"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["isSingle", "analyze", "named"]):
+            for target in site["targets"].values():
+                target["path"] = "MemberLookupFusion.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["aliases", "suite"], ["aliases", "suite"], ["selectors", "suite"]])
+
+    def test_callable_and_parameter_flags_need_an_observable_registry(self):
+        names = ["abstract", "slots", "actions"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        for site, owner, method in zip(self.plan["sites"], [
+            "CallableModifiers", "CallableModifiers", "ParameterLayout", "ClassAnalyzer",
+        ], ["modifierBits", "methodBits", "modifierBits", "modifierBits"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]], [["actions"]] * 3 + [["abstract"]])
+
+    def test_typed_invocation_checks_use_actual_jvm_callbacks(self):
+        names = ["handles", "callbacks", "bridges"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["callbacks"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            for target in site["targets"].values():
+                target["path"] = "CompilerSymbols.kt" if i == 1 else "ReferenceGenerator.kt"
+            site["method"] = "jvmFunction" if i == 1 else "checkedArgument"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["callbacks"], ["callbacks"], ["handles"]])
+
+    def test_generic_jvm_slots_use_the_bound_sensitive_input_on_both_compilers(self):
+        names = ["handles", "bridges", "definite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["definite"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt"
+            site["method"] = "slotType"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:2]], [["definite"], ["bridges"]])
+
+    def test_binary_default_restoration_prioritizes_an_untyped_array(self):
+        names = ["binary-arrays", "binary-layout", "array-roles"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["binary-layout"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "BinaryAnnotationArrays.kt"
+            site["method"] = "restore"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:2]], [["binary-layout"], ["binary-arrays"]])
+
+    def test_resolution_diagnostics_can_be_checked_with_full_installed(self):
+        names = ["related-indexed", "migration", "suite"]
+        hits = {name: {v: [0] for v in VERSIONS} for name in names}
+        site = self.plan["sites"][0]
+        for target in site["targets"].values():
+            target["path"] = "ReflectionResolver.kt"
+        site["method"] = "resolve"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual(table[0]["planned"], ["migration", "suite"])
+
+    def test_recognition_can_observe_false_positives_on_application_symbols(self):
+        names = ["dispatch", "owned", "suite"]
+        hits = {name: {v: [0] for v in VERSIONS} for name in names}
+        site = self.plan["sites"][0]
+        for target in site["targets"].values():
+            target["path"] = "ReflectionRecognizer.kt"
+        site["method"] = "surface"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual(table[0]["planned"], ["owned", "suite"])
+
+    def test_pilot_uses_the_same_neighboring_coverage_as_full_selection(self):
+        names = ["enums", "selectors"]
+        reach = {"enums": {v: [1] for v in VERSIONS}, "selectors": {v: [0, 1, 2] for v in VERSIONS}}
+        def request(**extra):
+            return route(self.plan, reach, self.previous, names, shards=1, hybrid=1, **extra)
+        self.assertEqual(request()[1]["planned"], ["selectors"])
+        self.assertEqual(request(pilot_sites=["b"])[1]["planned"], request()[1]["planned"])
+
+    def test_jvm_alias_covers_all_focused_inputs_exactly_once(self):
+        from compiler_profile_control import expand_profiles
+        from compiler_profile_grade import REQUIRED
+        self.assertEqual(expand_profiles(["jvm", "suite"]), [*sorted(REQUIRED), "suite"])
+        for request in ([], ["jvm", "lite"], ["jvm", "jvm"], ["unknown"]):
+            with self.assertRaises(ValueError):
+                expand_profiles(request)
+
+    def test_pilot_targets_are_distinct_reached_ids_in_the_current_plan(self):
+        result = self.assign(hybrid=2, pilot_sites=["b", "c"])
+        self.assertEqual([row["id"] for row in result if row["planned"]], ["b", "c"])
+        self.assertEqual(len(result), 5)
+        for request in ([], ["d"], ["b", "b"], ["b", "unknown"]):
+            with self.assertRaises(ValueError):
+                self.assign(hybrid=2, pilot_sites=request)
+        with self.assertRaises(ValueError):
+            self.assign(max_sites=2, pilot_sites=["b", "c"])
+
+    def test_bad_routing_inputs_do_not_silently_drop_work(self):
+        for args in (dict(shards=0), dict(shards=5), dict(max_sites=0), dict(per_site=False),
+                     dict(per_site=0), dict(max_sites=1)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.assign(**args)
+        for profiles in (["enums"], self.profiles + ["enums"], [*self.profiles, "unknown"]):
+            with self.assertRaises(ValueError):
+                route(self.plan, self.reach, self.previous, profiles, shards=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

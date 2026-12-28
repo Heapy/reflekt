@@ -1,0 +1,145 @@
+from copy import deepcopy
+import unittest
+
+from compiler_profile_grade import current, witness
+from compiler_profile_inputs import PROFILES
+from compiler_profile_routes import route
+from test_compiler_profile_routes import population
+from compiler_mutation.plan import VERSIONS
+
+
+JVM = sorted(set(PROFILES) - {"js"})
+
+
+def value(profile="selectors", response=None):
+    before = PROFILES[profile][-1]
+    return dict(status="value_change", witnesses=dict(application=[before, response or before.replace("left", "right")]))
+
+
+def report():
+    return dict(status="diagnostic_change", witnesses={"REPORT.enums": [[], ["10:36 ordinal"]]})
+
+
+def run(count, hits, profiles=JVM):
+    plan = population([f"{i:04d}" for i in range(count)])
+    reach = {name: {v: list(range(count)) for v in VERSIONS} for name in profiles}
+    previous = {i: "killed" for i in plan["selected"]}
+    table = route(plan, reach, previous, profiles, shards=1, hybrid=2)
+    for row in table:
+        row["planned"] = ["selectors", "enums"]
+    results = {}
+    for i, row in enumerate(table):
+        results[row["id"]] = ({"selectors": value()} if i < hits else
+                              {"selectors": {"status": "survived"}, "enums": {"status": "survived"}})
+    return plan, table, results, profiles
+
+
+class CurrentScoreTest(unittest.TestCase):
+    def test_exact_threshold_uses_current_bodies_once_and_never_credits_the_archive(self):
+        plan, rows, results, profiles = run(20, 16)
+        self.assertFalse(current(plan, rows, results, profiles)["passed"])
+        results["0016"]["enums"] = report()
+        grade = current(plan, rows, results, profiles)
+        self.assertEqual((grade["denominator"], grade["minimum"], grade["killed"]), (20, 17, 17))
+        self.assertEqual(grade["credits"], {"application": 16, "REPORT.enums": 1})
+        self.assertEqual(grade["skipped_after_proof"], 16)
+        self.assertTrue(grade["passed"])
+        # 101/119 rounds to 85%, but is below the gate.
+        self.assertFalse(current(*run(119, 101))["passed"])
+
+    def test_unreached_and_deferred_sites_remain_in_the_denominator(self):
+        plan, rows, results, profiles = run(20, 19)
+        tail = rows[-1]
+        tail.update(planned=[], shard=None)
+        results[tail["id"]] = {}
+        grade = current(plan, rows, results, profiles)
+        self.assertFalse(grade["eligible"])
+        self.assertFalse(grade["passed"])
+        self.assertEqual((grade["denominator"], grade["deferred"]), (20, 1))
+        tail.update(paired=[], profiles={v: [] for v in VERSIONS})
+        grade = current(plan, rows, results, profiles)
+        self.assertTrue(grade["eligible"])
+        self.assertEqual((grade["uncovered"], grade["denominator"]), (1, 20))
+
+    def test_remaining_evidence_ceiling_keeps_negative_and_uncovered_rows(self):
+        plan, rows, results, profiles = run(6, 2)
+        # One uncovered candidate, two exhausted and one with another available profile.
+        for row in rows[2:4]:
+            row.update(paired=["selectors", "enums"], profiles={v: ["selectors", "enums"] for v in VERSIONS})
+        rows[-1].update(planned=[], paired=[], profiles={v: [] for v in VERSIONS}, shard=None)
+        results[rows[-1]["id"]] = {}
+        grade = current(plan, rows, results, profiles)
+        self.assertEqual((grade["killed"], grade["uncovered"], grade["exhausted"]), (2, 1, 2))
+        self.assertEqual(grade["possible_with_remaining_inputs"], 3)
+        self.assertEqual(grade["more_needed"], grade["minimum"] - 2)
+        self.assertFalse(grade["passed"])
+
+    def test_a_pilot_or_missing_profile_cannot_pass_even_at_one_hundred_percent(self):
+        self.assertFalse(current(*run(2, 2, ["selectors", "enums"]))["passed"])
+        self.assertFalse(current(*run(2, 2), pilot=True)["passed"])
+        plan, rows, results, profiles = run(2, 2)
+        plan["population"] = "pilot"
+        with self.assertRaises(ValueError):
+            current(plan, rows, results, profiles)
+
+    def test_missing_extra_or_duplicate_rows_and_attempts_are_invalid(self):
+        plan, rows, results, profiles = run(2, 1)
+        for plan2, rows2, results2 in (
+            (plan, rows[:1], results), (plan, [rows[0], rows[0]], results),
+            (dict(plan, sites=plan["sites"] * 2), rows, results), (plan, rows, dict(results, extra={})),
+            (plan, rows, dict(results, **{"0001": {"selectors": {"status": "survived"}}})),
+            (plan, rows, dict(results, **{"0000": {"selectors": value(), "enums": report()}})),
+            (plan, rows, dict(results, **{"0000": {"enums": report()}})),
+            (plan, rows, dict(results, **{"0000": {"selectors": {"status": "killed"}}})),
+        ):
+            with self.assertRaises(ValueError):
+                current(plan2, rows2, results2, profiles)
+        for wrong in (["enums", "enums"], ["selectors", "not-a-profile"]):
+            clone = deepcopy(rows)
+            clone[0]["planned"] = wrong
+            with self.assertRaises(ValueError):
+                current(plan, clone, results, profiles)
+
+    def test_an_infrastructure_error_remains_red_even_with_an_independent_positive(self):
+        for failure in ("timed_out", "harness_error", "unstable"):
+            plan, rows, results, profiles = run(20, 19)
+            results["0019"] = {"selectors": {"status": failure}, "enums": report()}
+            grade = current(plan, rows, results, profiles)
+            self.assertFalse(grade["passed"])
+            self.assertIn(failure, grade["blocking"])
+
+    def test_boxed_numbers_credit_successful_widening_but_never_an_exception(self):
+        original = PROFILES["definite"][-1]
+        self.assertTrue(original.endswith("|rejected"))
+        for token, expected in (("4", "application"), ("IllegalArgumentException", None)):
+            changed = original.removesuffix("rejected") + token
+            self.assertEqual(witness("definite", value("definite", changed)), expected)
+        self.assertIsNone(witness("definite", dict(status="application_error")))
+
+    def test_traces_exceptions_disagreements_and_failures_are_not_evidence(self):
+        from compiler_profile_diagnostics import WIRE
+        trace = dict(status="diagnostic_change", witnesses={"REPORT.encodedNames": [WIRE, []]})
+        self.assertIsNone(witness("diagnostics", trace))
+        for status in ("compiler_error", "application_error", "report_error", "version_disagreement", "survived"):
+            self.assertIsNone(witness("selectors", {"status": status}))
+        for name, old, new in (("java-owners", "|0", "|rejected"), ("creation", "default", "rejected"),
+                               ("abstract", "denied", "abstract"),
+                               ("selectors", "left", "ERROR [java.lang.IllegalArgumentException]")):
+            after = PROFILES[name][-1].replace(old, new)
+            self.assertIsNone(witness(name, value(name, after)), name)
+        valid = value("selectors", PROFILES["selectors"][-1].replace("no match", "right"))
+        self.assertEqual(witness("selectors", valid), "application")
+
+    def test_unchecked_outputs_and_falsified_baselines_are_not_evidence(self):
+        for key, pair in (("application", ["wrong", "after"]),
+                          ("application", [PROFILES["selectors"][-1], PROFILES["selectors"][-1]]),
+                          ("application", [PROFILES["selectors"][-1], "wrong|1|2|3|4"]),
+                          ("REPORT.custom", [[], ["unsupported"]]), ("REPORT.enums", [[], ["unsupported"]])):
+            with self.assertRaises(ValueError):
+                witness("selectors", dict(status="value_change", witnesses={key: pair}))
+        with self.assertRaises(ValueError):
+            witness("enums", dict(status="diagnostic_change", witnesses={"REPORT.enums": [[], False]}))
+
+
+if __name__ == "__main__":
+    unittest.main()

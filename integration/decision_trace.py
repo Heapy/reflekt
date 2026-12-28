@@ -26,6 +26,16 @@ TOTAL = re.compile(r"Reflekt compilation report: calls=(\d+) constants=(\d+) dir
 ROUTES = ("Constant", "Direct", "Standard", "Indexed", "Fallback", "Unsupported")
 
 
+class CoverageMismatch(ValueError):
+    """The sole difference in a complete single-module trace is a well-formed percentage."""
+
+    def __init__(self, rows, expected, actual):
+        super().__init__(f"Expected supportedCoverage={expected}, observed {actual}")
+        self.rows = rows
+        self.expected = expected
+        self.actual = actual
+
+
 def supported_coverage(routes):
     eligible = sum(routes.values()) - routes["Standard"]
     if eligible == 0:
@@ -83,6 +93,12 @@ def read_trace(log, *, source_modules=None, empty_compilations=0):
     if empty_compilations:
         actual[("0", *("0" for _ in ROUTES), "n/a")] += empty_compilations
     if actual != reports:
+        if source_modules is None and not empty_compilations and reports.total() == 1:
+            expected, = actual
+            observed, = reports
+            if (expected[:-1] == observed[:-1] and
+                    re.fullmatch(r"n/a|(?:100\.0|(?:0|[1-9][0-9]?)\.[0-9])%", observed[-1])):
+                raise CoverageMismatch(ordered, expected[-1], observed[-1])
         raise ValueError(f"Trace summaries disagree. Missing {actual - reports}, extra {reports - actual}")
     return ordered
 

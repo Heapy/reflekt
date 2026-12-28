@@ -1,0 +1,22 @@
+package boundary
+
+import kotlin.reflect.full.*
+
+fun main() {
+    val constructors = Piece::class.constructors.map { it.visibility }.sortedBy { it.toString() }
+    val primary = Piece::class.primaryConstructor?.visibility
+    val nested = Piece::class.nestedClasses.mapNotNull { it.simpleName }.sorted()
+    val companion = Piece::class.companionObject?.simpleName
+    val properties = Piece::class.declaredMemberProperties.map { it.name }.sorted()
+    val fields = Piece::class.declaredMemberExtensionProperties.map { it.name }.sorted()
+    val methods = Piece::class.declaredMemberExtensionFunctions.map { it.name }.sorted()
+    val hidden = Piece::class.members.single { it.name == "concealed" }.name
+    val visible = Piece::class.members.single { it.name == "visible" }.name
+    val created = try {
+        Piece::class.createInstance().id.toString()
+    } catch (_: IllegalArgumentException) {
+        "ambiguous"
+    }
+    println("binary.private-table|$constructors|$primary|$nested|$companion|$properties|$fields|$methods|" +
+        "$hidden:$visible|$created")
+}
