@@ -4,7 +4,7 @@ plugins {
 }
 
 reflekt {
-    indexIncludes.set(setOf("sample.Tuple", "query.Outer"))
+    indexIncludes.set(setOf("sample.Tuple", "sample.IndexedLeaf", "query.Outer"))
     mode.set(io.heapy.reflekt.ReflectionMode.REPORT)
     providers.gradleProperty("disabledPass").orNull?.let {
         disabledOptimizations.set(setOf(io.heapy.reflekt.Optimization.valueOf(it)))

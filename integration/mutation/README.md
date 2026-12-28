@@ -19,7 +19,9 @@ The PIT run mutates JVM production classes compiled into core, including shared 
 
 The reporter reconciles the XML with PIT's final mutation count. Only a `KILLED` row with a test witness scores. PIT also counts timed-out mutants as detected in its console output. Timeouts, survivors and uncovered mutants all remain in the denominator here. Execution errors fail the run.
 
-The seeded suite builds unmodified controls before each campaign. Every mutant gets a fresh Gradle project, Kotlin state and test output with the build cache disabled. Only controls publish to a temporary file repository. Compiler trials swap the DevKit JAR, verify its selection and run the resulting application without `kotlin-reflect`. The incremental trial adds a getter without changing the constructor. Its control must invalidate the consumer through Kotlin's SAM lookup. A stale incremental result counts only if the clean build still produces the correct value.
+The seeded suite builds unmodified controls before each campaign. Every mutant gets a fresh Gradle project, Kotlin state and test output with the build cache disabled. Only controls publish to a temporary file repository. Compiler trials swap the DevKit JAR, verify its selection and run the resulting application without `kotlin-reflect`.
+
+Two edits exercise Gradle's active lookup tracker. `omit-lookup` adds a getter without changing the constructor. `omit-ancestor` renames a Kotlin method behind an unchanged Java superclass. Its control must recompile both the literal query and the indexed leaf through their SAM lookups on the Kotlin ancestor. A kill requires the exact stale result from a real incremental build and a correct clean rebuild with the same mutant. Each `*-incremental.txt` records the affected sources and reasons.
 
 The compiler group checks recognition of a class modifier, attribution of unsupported Java calls in REPORT, constructor argument order, receiver evaluation count and incremental lookups. The REPORT witness reconciles both Java signatures, locations, risk flags and reasons with the trace and aggregate counts before checking the invoked method name.
 

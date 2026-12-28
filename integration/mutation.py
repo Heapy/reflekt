@@ -65,6 +65,16 @@ CORE_SEEDS = (
 LOOKUP = Seed("omit-lookup", COMPILER + "analysis/IncrementalLookups.kt",
               "tracker?.record(file.fileEntry.name, Position.NO_POSITION, name, ScopeKind.CLASSIFIER, SAM_LOOKUP_NAME.asString())",
               "", "incrementalQuerySeesAddedProperty", "added,initial", "initial")
+ANCESTOR = Seed("omit-ancestor", COMPILER + "analysis/IncrementalLookups.kt",
+                "tracker != null && owners.any { it.isFromJava() }", "tracker != null && type.isFromJava()",
+                "incrementalQueryFollowsJavaParent",
+                "[current, equals, hashCode, toString]/[current, equals, hashCode, toString]/17",
+                "[equals, hashCode, previous, toString]/[equals, hashCode, previous, toString]/null")
+# Keep constructors untouched. A class-level ABI change would mask the missing member dependency.
+INCREMENTAL_EDITS = {
+    LOOKUP: ("External", "class External(val initial: Int) { val added get() = 1 }", {"Query.kt"}),
+    ANCESTOR: ("Ancestor", "open class Ancestor { fun current() = 17 }", {"Query.kt", "IndexedLeaf.kt"}),
+}
 COVERAGE = Seed("unsupported-as-fallback", COMPILER + "diagnostics/CoverageReport.kt",
                 "val resolution = decision.resolution",
                 'val resolution = if (decision.resolution == Resolution.Unsupported) '
@@ -112,6 +122,7 @@ COMPILER_SEEDS = (
          "dynamicFlagEvaluatesReceiverOnce", "true,1", "true,2"),
     *OPTIMIZATION_SEEDS,
     LOOKUP,
+    ANCESTOR,
 )
 SEED_GROUPS = {
     "core": CORE_SEEDS,
@@ -207,9 +218,15 @@ def coverage_route(log):
     return route
 
 
-def check_incremental(report, outcome):
+def check_incremental(report, outcome, seed=LOOKUP):
+    source, _, dependents = INCREMENTAL_EDITS[seed]
     changed = set(re.findall(r"^    src/main/kotlin/([^ \n]+\.kt)(?: <-.*)?$", report, re.M))
-    expected = {"External.kt"} if outcome == "killed" else {"External.kt", "Query.kt"}
+    expected = {source + ".kt"}
+    if outcome == "survived":
+        expected.update(dependents)
+        for name in dependents:
+            if f"    src/main/kotlin/{name} <- dirty member sample.{source}#<SAM-CONSTRUCTOR>" not in report.splitlines():
+                raise ValueError(f"{name} must depend on sample.{source} through the SAM lookup")
     if ("Non-incremental compilation" in report or "Incremental compilation completed" not in report or
             changed != expected):
         raise ValueError(f"Expected an incremental rebuild of {sorted(expected)}, saw {sorted(changed)}")
@@ -241,25 +258,25 @@ def consumer_trial(project, jar, folder, version, tests, offline, repository):
     initial = compile_step("initial")
     results = {}
     for seed in tests:
-        if seed != LOOKUP:
+        if seed not in INCREMENTAL_EDITS:
             result = probe(initial, seed.test, seed.expected, seed.altered)
             if result == "killed" and seed.optimization:
                 disabled = compile_step("disabled", "clean", "-PdisabledPass=" + seed.optimization)
                 probe(disabled, seed.test, seed.expected, tag="-disabled")
             results[seed.code] = result
             continue
-        probe(initial, seed.test, "initial", tag="-initial")
-        source = consumer / "src/main/kotlin/External.kt"
-        # A constructor edit also invalidates sample#External, masking an omitted SAM lookup.
-        source.write_text("package sample\n\nclass External(val initial: Int) { val added get() = 1 }\n")
+        probe(initial, seed.test, seed.altered, tag="-initial")
+        name, edit, _ = INCREMENTAL_EDITS[seed]
+        source = consumer / "src/main/kotlin" / (name + ".kt")
+        source.write_text(f"package sample\n\n{edit}\n")
         reports = consumer / "build/reports/kotlin-build"
         previous = set(reports.glob("*.txt"))
-        changed = compile_step("changed")
+        changed = compile_step(seed.code + "-changed")
         report, = set(reports.glob("*.txt")) - previous
-        shutil.copy2(report, folder / "incremental.txt")
+        shutil.copy2(report, folder / (seed.code + "-incremental.txt"))
         result = probe(changed, seed.test, seed.expected, seed.altered)
-        check_incremental(report.read_text(), result)
-        probe(compile_step("clean", "clean"), seed.test, seed.expected, tag="-clean")
+        check_incremental(report.read_text(), result, seed)
+        probe(compile_step(seed.code + "-clean", "clean"), seed.test, seed.expected, tag="-clean")
         results[seed.code] = result
     return results
 
@@ -287,9 +304,6 @@ def verify_controls(project, folder, versions, offline):
     controls = compiler_trial(project, COMPILER_SEEDS, folder, versions, offline, repository)
     if any(control != {seed.code: "survived" for seed in COMPILER_SEEDS} for control in controls.values()):
         raise RuntimeError(f"Unmutated consumers failed: {controls}")
-    for version in versions:
-        if "Query.kt <- dirty member sample.External#<SAM-CONSTRUCTOR>" not in (folder / version / "incremental.txt").read_text():
-            raise RuntimeError(f"Expected a SAM dependency in the unmutated {version} control")
     return repository
 
 

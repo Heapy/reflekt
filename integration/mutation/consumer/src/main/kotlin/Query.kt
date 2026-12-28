@@ -1,8 +1,11 @@
 package query
 
 import kotlin.reflect.KClass
+import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.full.memberProperties
 import sample.External
+import sample.IndexedLeaf
+import sample.LiteralLeaf
 import sample.Tuple
 
 private var evaluations = 0
@@ -20,6 +23,13 @@ private fun dynamicFlagEvaluatesReceiverOnce(): String = receiver().isFinal.toSt
 
 private fun incrementalQuerySeesAddedProperty(): String =
     External::class.memberProperties.map { it.name }.sorted().joinToString(",")
+
+private fun incrementalQueryFollowsJavaParent(): String {
+    val literal = LiteralLeaf::class.memberFunctions
+    val indexed = IndexedLeaf::class.memberFunctions
+    val result = indexed.singleOrNull { it.name == "current" }?.call(IndexedLeaf())
+    return listOf(literal.map { it.name }.sorted(), indexed.map { it.name }.sorted(), result).joinToString("/")
+}
 
 private fun recognitionPreservesClassFlag(): String {
     val type = receiver()
@@ -55,6 +65,7 @@ fun main(args: Array<String>) {
         "generatedConstructorPreservesSlots" -> generatedConstructorPreservesSlots()
         "dynamicFlagEvaluatesReceiverOnce" -> dynamicFlagEvaluatesReceiverOnce()
         "incrementalQuerySeesAddedProperty" -> incrementalQuerySeesAddedProperty()
+        "incrementalQueryFollowsJavaParent" -> incrementalQueryFollowsJavaParent()
         "recognitionPreservesClassFlag" -> recognitionPreservesClassFlag()
         "reportRetainsUnsupportedMethod" -> reportRetainsUnsupportedMethod(args[2])
         "literalFlagsUseDeclaredModality" -> literalFlagsUseDeclaredModality()

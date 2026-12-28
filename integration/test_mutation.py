@@ -38,7 +38,8 @@ class SeedEvidenceTest(TestCase):
         self.assertCountEqual(names, [s.code for s in (*CORE_SEEDS, *COMPILER_SEEDS)])
         self.assertEqual(len(names), len(set(names)))
         self.assertTrue({"misrecognize-final", "unsupported-as-fallback", "swap-arguments",
-                         "double-receiver", "omit-lookup"} <= {seed.code for seed in SEED_GROUPS["compiler"]})
+                         "double-receiver", "omit-lookup", "omit-ancestor"} <=
+                        {seed.code for seed in SEED_GROUPS["compiler"]})
         self.assertEqual(len(COMPILER_SEEDS), len({s.test for s in COMPILER_SEEDS}))
         passes = (ROOT / "compiler/shared/io/heapy/reflekt/Optimization.kt").read_text()
         self.assertCountEqual([s.optimization for s in OPTIMIZATION_SEEDS],
@@ -129,6 +130,23 @@ i: Query.kt:31:19 Reflekt REPORT: getName (unsupported operation requires JVM re
                     missed.replace("completed", "failed")):
             with self.subTest(report=bad), self.assertRaises(ValueError):
                 check_incremental(bad, "killed")
+
+    def test_java_intermediate_requires_both_literal_and_index_dependencies_on_the_kotlin_root(self):
+        seed = next(s for s in COMPILER_SEEDS if s.code == "omit-ancestor")
+        missed = "    src/main/kotlin/Ancestor.kt <- modified\n  Incremental compilation completed\n"
+        literal = "    src/main/kotlin/Query.kt <- dirty member sample.Ancestor#<SAM-CONSTRUCTOR>\n"
+        indexed = literal.replace("Query.kt", "IndexedLeaf.kt")
+        complete = missed + literal + indexed
+        check_incremental(missed, "killed", seed)
+        check_incremental(complete, "survived", seed)
+        for invalid in (missed, missed + literal, missed + indexed, complete.replace("sample.Ancestor", "sample.Bridge"),
+                        complete + "    src/main/kotlin/LiteralLeaf.kt <- modified\n",
+                        complete + "Non-incremental compilation"):
+            with self.subTest(report=invalid), self.assertRaises(ValueError):
+                check_incremental(invalid, "survived", seed)
+        for invalid in (complete, missed + indexed, missed + literal, missed.replace("Ancestor", "External")):
+            with self.subTest(report=invalid), self.assertRaises(ValueError):
+                check_incremental(invalid, "killed", seed)
 
 
 class PitEvidenceTest(TestCase):
