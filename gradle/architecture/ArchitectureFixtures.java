@@ -102,6 +102,62 @@ final class ArchitectureFixtures {
         return copy;
     }
 
+    private static void generatedLinks(Map<String, Bytecode> runtime) throws Exception {
+        String provider = "demo/ReflektIndex_fixture";
+        String pair = ROOT + "invocation/PairInvoker";
+        String arguments = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+        String factory = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;" +
+            "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
+        var bootstrap = new Handle(H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory", factory, false);
+        var target = new Handle(H_INVOKESTATIC, provider, "apply", arguments, false);
+        var query = fixture("demo/Query", "java/lang/Object", method -> {
+            method.visitFieldInsn(GETSTATIC, ROOT + "Reflekt", "INSTANCE", "L" + ROOT + "Reflekt;");
+            method.visitInsn(POP);
+        });
+        var surface = IndexAbi.surface(runtime);
+        for (String link : List.of("SAM", "handle", "array")) {
+            var code = fixture(provider, "java/lang/Object", method -> {
+                String builder = ROOT + "metadata/MetadataBuilder";
+                method.visitTypeInsn(NEW, builder);
+                method.visitMethodInsn(INVOKESPECIAL, builder, "<init>", "()V", false);
+                switch (link) {
+                    case "SAM" -> method.visitInvokeDynamicInsn("invokePair", "()L" + pair + ";", bootstrap,
+                        Type.getMethodType(arguments), target, Type.getMethodType(arguments));
+                    case "handle" -> method.visitLdcInsn(new Handle(H_INVOKEINTERFACE, pair, "invokePair", arguments, true));
+                    case "array" -> method.visitLdcInsn(Type.getType("[[L" + pair + ";"));
+                }
+                method.visitInsn(POP);
+            });
+            var files = Map.of(provider, code, query.type.name, query);
+            GeneratedLinks.checkModule(surface, files);
+            var missing = new TreeSet<>(surface);
+            String prefix = link.equals("array") ? "class invocation/PairInvoker " : "invocation/PairInvoker.invokePair(";
+            check(missing.removeIf(line -> line.startsWith(prefix)), "No ABI entry for " + link);
+            rejects("Unrecorded generated ABI", () -> GeneratedLinks.checkModule(missing, files));
+        }
+    }
+
+    private static void directBodyAccess(Map<String, Bytecode> runtime) throws Exception {
+        String owner = ROOT + "invocation/GeneratedFunction";
+        var internal = runtime.get(owner).type.methods.stream().filter(m -> m.name.startsWith("invoke$")).findFirst().orElseThrow();
+        for (boolean field : List.of(true, false)) {
+            var bypass = new TreeMap<>(runtime);
+            var adapter = fixture(ROOT + "lite/DirectBody", "java/lang/Object", method -> {
+                method.visitInsn(ACONST_NULL);
+                if (field) {
+                    method.visitFieldInsn(GETFIELD, owner, "body", "Lkotlin/jvm/functions/Function1;");
+                } else {
+                    method.visitInsn(ACONST_NULL);
+                    method.visitInsn(ACONST_NULL);
+                    method.visitMethodInsn(INVOKEVIRTUAL, owner, internal.name, internal.desc, false);
+                }
+                method.visitInsn(POP);
+            });
+            bypass.put(adapter.type.name, adapter);
+            rejects("Invocation internals escaped core", () -> Boundaries.invocation(bypass));
+        }
+    }
+
     static void verify(Map<String, Bytecode> runtime, Map<String, Bytecode> compiler) throws Exception {
         dependencies();
         stages(compiler);
@@ -129,6 +185,8 @@ final class ArchitectureFixtures {
             });
             rejects("must call", () -> Boundaries.invocation(bypass));
         }
+        generatedLinks(runtime);
+        directBodyAccess(runtime);
         var format = IndexAbi.version(runtime);
         String signature = IndexAbi.fingerprint(IndexAbi.surface(runtime));
         String first = format + "\tbaseline\t" + signature + "\ttest";

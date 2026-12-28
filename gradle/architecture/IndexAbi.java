@@ -13,7 +13,7 @@ final class IndexAbi {
     private static final Set<String> CONTRACT = Set.of("index/ReflektIndex", "index/ReflektDirectory",
         "index/ReflektIndexMetadata", "index/IndexSink", "metadata/MetadataBuilder", "model/FlagsKt",
         "model/ClassOperation", "invocation/IndexedInvoker", "invocation/PairInvoker", "platform/PlatformFallback",
-        "Reflekt", "Reflekt$UseDefault", "ClassQuery", "ObjectQuery", "FunctionQuery", "CallableQuery");
+        "Reflekt", "Reflekt$UseDefault", "Classes", "Objects", "Functions", "ClassQuery", "ObjectQuery", "FunctionQuery", "CallableQuery");
 
     static int version(Map<String, Bytecode> classes) {
         return (int) classes.get(ROOT + "contract/IndexFormat").type.fields.stream()

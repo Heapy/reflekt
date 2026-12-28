@@ -28,3 +28,4 @@
 39	breaking	f0cfd8b285b22c7ca4513ceaf4f777d35d6bb0523b5d8cdb8bf72f25491bba46	Compiled method bodies can check JVM arguments and wrap only target failures. Omission checks now take the captured value.
 40	breaking	6ec0d9576f3a29ecf623327e7b800ec50a9a36b258f998dc0457a2758c54514d	Share generated two-slot invokers between Function2 and the array binder. Consumers and providers require PairInvoker.
 40	compatible	f58bb85f4bbef929b524381e814e47408e119076a4bc7ff078f07b922d19a115	Add the internal unbound argument binder to the JVM facade. All generated call descriptors and payloads are unchanged.
+40	compatible	13b22c3071a1eaf613b7ea6eff3f93a89a100419d3728f5797828d15a3008683	Record existing Classes, Functions and Objects types referenced by generated DSL consumers. No descriptor or provider change.

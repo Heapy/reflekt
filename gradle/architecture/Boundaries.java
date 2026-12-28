@@ -91,7 +91,17 @@ final class Boundaries {
         requireCall(files, full, "indexedCallSuspendBy", invoker, "invokeSuspendingBy");
         for (var file : files.values()) {
             if (file.type.name.startsWith(ROOT + "invocation/")) continue;
+            String function = ROOT + "invocation/GeneratedFunction";
+            for (var field : file.fields) {
+                // Inheritance copies the body while rebuilding metadata. Only invocation may execute it.
+                if (field.owner().equals(function) && field.name().equals("body"))
+                    check(file.type.name.startsWith(ROOT + "metadata/"),
+                        "Invocation internals escaped core: " + file.type.name + " -> " + field);
+            }
             for (var call : file.calls) {
+                if (call.owner().equals(function))
+                    check(!call.name().equals("invoke") && !call.name().startsWith("invoke$"),
+                        "Invocation internals escaped core: " + file.type.name + " -> " + call);
                 if (!call.owner().equals(binder)) continue;
                 check(!Set.of("positional", "unboundArguments", "checkArity", "named", "bindNamed", "getOmittedArgument").contains(call.name()),
                     "Invocation internals escaped core: " + file.type.name + " -> " + call);
