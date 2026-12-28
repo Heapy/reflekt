@@ -25,6 +25,28 @@ class CacheContractTest {
         }.functions.getValue(reference)
     }
 
+    @Test fun shortRunsRehashEveryHandleWithoutFillingTheReadersTable() {
+        val cache = CallableCache()
+        val original = cache.slots()
+        val handles = List(4, ::handle)
+        fun insert(entry: GeneratedFunction) {
+            cache.remember(entry.reference as CallableReference, entry, CallableReference.NO_RECEIVER)
+        }
+        for (i in 0..1) {
+            insert(handles[i])
+            assertSame(handles[i], original[i])
+            assertSame(handles[i], cache[handles[i].reference as CallableReference])
+            assertNull(cache[handles[i + 1].reference as CallableReference])
+        }
+        insert(handles[2])
+        val grown = cache.slots()
+        assertNotSame(original, grown)
+        // A concurrent reader can still be probing the old array for an absent key.
+        assertTrue((0 until original.length()).any { original[it] == null })
+        for (entry in handles.take(3)) assertSame(entry, cache[entry.reference as CallableReference])
+        assertNull(cache[handles.last().reference as CallableReference])
+    }
+
     @Test fun onlyNewCanonicalHandlesCountTowardsTableGrowth() {
         val cache = CallableCache()
         val initial = cache.slots()
