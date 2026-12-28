@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from . import GROUP, KOTLIN, LITE, VERSION
-from .artifacts import COMPILER, archive, compiler_inputs, digest, metadata, pom
+from . import GROUP, KOTLIN, LITE, ROOT, VERSION
+from .artifacts import COMPILER, archive, digest, metadata, pom, source_inputs
 
 
 class PublicationTest(unittest.TestCase):
@@ -62,6 +62,43 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "apiElements"):
             inspect("-sources.jar")
 
+    def test_duplicate_or_stronger_runtime_dependency_cannot_override_the_pom(self):
+        module = "reflekt-core"
+        binary = self.root / "core.jar"
+        binary.write_bytes(b"compiled")
+        sources = self.root / "sources.jar"
+        sources.write_bytes(b"sources")
+        model = self.root / "model"
+        files = {".jar": binary, "-sources.jar": sources, ".module": model}
+        key = ("org.jetbrains.kotlin", "kotlin-stdlib")
+        kotlin = {"group": key[0], "module": key[1], "version": {"requires": KOTLIN[0]}}
+        newer = {**kotlin, "version": {"requires": KOTLIN[1]}}
+
+        def verify(runtime):
+            variants = []
+            for name in ("apiElements", "runtimeElements", "sourcesElements"):
+                suffix = "-sources.jar" if name == "sourcesElements" else ".jar"
+                path = files[suffix]
+                item = {"url": f"{module}-{VERSION}{suffix}", "size": path.stat().st_size, "sha256": digest(path)}
+                variant = {"name": name, "files": [item]}
+                if name == "apiElements":
+                    variant["dependencies"] = [kotlin]
+                if name == "runtimeElements":
+                    variant.update(runtime)
+                variants.append(variant)
+            component = {"group": GROUP, "module": module, "version": VERSION}
+            model.write_text(json.dumps({"component": component, "variants": variants}))
+            metadata(module, files, {module: files}, {key: (KOTLIN[0], "compile")})
+
+        verify({"dependencies": [kotlin]})
+        for runtime in (
+            {"dependencies": [newer, kotlin]},
+            {"dependencies": [kotlin], "dependencyConstraints": [newer]},
+            {"dependencies": [{**kotlin, "version": {"requires": KOTLIN[0], "strictly": KOTLIN[1]}}]},
+        ):
+            with self.subTest(runtime=runtime), self.assertRaisesRegex(AssertionError, "runtimeElements"):
+                verify(runtime)
+
     def test_redirect_must_reach_the_matching_child_variant(self):
         name = "reflekt-core"
         target = {"group": GROUP, "module": name, "version": VERSION,
@@ -76,11 +113,41 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "redirect"):
             metadata(COMPILER, files, {COMPILER: files, name: {}}, {})
 
+    def test_core_sources_include_current_java_kotlin_and_shared_contract(self):
+        main = ROOT / "core/src/main"
+        entries = {path.relative_to(base).as_posix(): path.read_bytes()
+                   for base in (main / "java", main / "kotlin", ROOT / "shared")
+                   for path in base.rglob("*") if path.suffix in (".java", ".kt")}
+        binary, sources = self.root / "core.jar", self.root / "sources.jar"
+        with ZipFile(binary, "w") as jar:
+            jar.writestr("io/heapy/reflekt/index/TypeEntry.class", b"fixture")
+
+        def verify(files):
+            with ZipFile(sources, "w") as jar:
+                for name, body in files.items():
+                    jar.writestr(name, body)
+            archive("reflekt-core", {".jar": binary, "-sources.jar": sources}, False)
+
+        verify(entries)
+        for key in ("index/Publication.java", "index/TypeEntry.kt", "contract/IndexFormat.kt"):
+            path = "io/heapy/reflekt/" + key
+            self.assertIn(path, entries)
+            for stale in (False, True):
+                changed = entries.copy()
+                if stale:
+                    changed[path] += b"// stale"
+                else:
+                    del changed[path]
+                with self.subTest(path=path, stale=stale), self.assertRaisesRegex(AssertionError, key):
+                    verify(changed)
+        with self.assertRaisesRegex(AssertionError, "test/Hidden.kt"):
+            verify({**entries, "test/Hidden.kt": b"private class Hidden"})
+
     def test_compiler_spi_type_and_each_embedded_target(self):
         sources = self.root / "sources.jar"
         def write_sources(omit=None):
             with ZipFile(sources, "w") as jar:
-                for name, file in compiler_inputs():
+                for name, file in source_inputs(COMPILER + "-k250"):
                     if not omit or not name.startswith(omit):
                         jar.write(file, name)
 

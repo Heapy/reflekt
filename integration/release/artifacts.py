@@ -20,8 +20,6 @@ RUNTIME_EDGES = {
     "reflekt-core": set(), "reflekt-runtime": {"reflekt-core"}, "reflekt-lite": {"reflekt-runtime"},
     "reflekt-dsl": {"reflekt-runtime"}, "reflekt-fallback": {"reflekt-core"},
 }
-SOURCES = {"reflekt-core": "Index.kt", "reflekt-runtime": "CallableAdapters.kt", "reflekt-dsl": "Reflekt.kt",
-           "reflekt-lite": "Lite.kt", "reflekt-fallback": "FullFallback.kt", PLUGIN: "ReflektPlugin.kt"}
 
 
 def digest(file):
@@ -126,9 +124,13 @@ def metadata(module, files, selected, dependencies):
                 require(payload == [suffix], f"Wrong {module} {variant['name']} payload: {payload}")
             scope = {"apiElements": {"compile"}, "runtimeElements": {"compile", "runtime"}}.get(variant["name"])
             if scope:
-                actual = {(dep["group"], dep["module"]): dep["version"]["requires"] for dep in variant.get("dependencies", [])}
-                expected = {key: ver for key, (ver, kind) in dependencies.items() if kind in scope}
-                require(expected == actual, f"{module} {variant['name']} differs from POM: {actual} vs {expected}")
+                declared = variant.get("dependencies", [])
+                constraints = variant.get("dependencyConstraints", [])
+                actual = {(dep["group"], dep["module"]): dep["version"] for dep in declared}
+                expected = {key: {"requires": ver} for key, (ver, kind) in dependencies.items() if kind in scope}
+                # Gradle resolves all entries. A duplicate or a stricter constraint can select a newer library.
+                require(len(declared) == len(actual) and not constraints and expected == actual,
+                        f"{module} {variant['name']} differs from POM: {declared}, {constraints} vs {expected}")
     if module in (COMPILER, PORTABLE):
         children = {variant["name"]: (name, variant["attributes"])
                     for name, child in selected.items() if name.startswith(module + "-")
@@ -144,26 +146,51 @@ def metadata(module, files, selected, dependencies):
                 f"Missing JVM variant of {module}")
 
 
-def compiler_inputs():
-    compiler = ROOT / "compiler"
-    roots = [("commonMain", root) for root in (ROOT / "shared", compiler / "shared", compiler / "src/commonMain/kotlin")]
-    for version in KOTLIN:
-        main = "k" + version.replace(".", "") + "Main"
-        roots.append((main, compiler / "src" / main / "kotlin"))
-    for source_set, root in roots:
-        for path in root.rglob("*.kt"):
-            yield source_set + "/" + path.relative_to(root).as_posix(), path
+def source_inputs(module, project=ROOT):
+    compiler = project / "compiler"
+    if module == COMPILER or module.startswith(COMPILER + "-"):
+        roots = [("commonMain/", root) for root in
+                 (project / "shared", compiler / "shared", compiler / "src/commonMain/kotlin")]
+        if module != COMPILER:
+            for version in KOTLIN:
+                main = "k" + version.replace(".", "") + "Main"
+                roots.append((main + "/", compiler / "src" / main / "kotlin"))
+    elif module in JVM or module == PLUGIN:
+        base = project / module.removeprefix("reflekt-")
+        roots = [("", base / "src/main" / language) for language in ("java", "kotlin")]
+        if module == "reflekt-core":
+            roots.append(("", project / "shared"))
+        if module == PLUGIN:
+            roots.extend(("", root) for root in (project / "shared/io/heapy/reflekt/contract",
+                         compiler / "shared", base / "build/generated/sources/buildConfig/main"))
+    else:
+        require(module in KLIBS or module in (PORTABLE, PORTABLE + "-jvm"), f"Unexpected publication {module}")
+        catalog = project / "portable/catalog/src"
+        roots = [("commonMain/", catalog / "commonMain/kotlin")]
+        if module == PORTABLE + "-jvm":
+            roots.append(("jvmMain/", catalog / "jvmMain/kotlin"))
+    for prefix, root in roots:
+        for path in root.rglob("*"):
+            if path.suffix in (".kt", ".java"):
+                yield prefix + path.relative_to(root).as_posix(), path
 
 
-def archive(module, files, api, *, kotlin=None):
-    with ZipFile(files["-sources.jar"]) as sources:
-        names = {Path(key).name for key in sources.namelist() if key.endswith(".kt")}
-        entry = SOURCES.get(module, "Registrar.kt" if module.startswith(COMPILER) else "Catalog.kt")
-        require(entry in names, f"{module} missing {entry} in sources")
-        if module.startswith(COMPILER + "-"):
-            for name, file in compiler_inputs():
-                require(name in sources.NameToInfo and sources.read(name) == file.read_bytes(),
-                        f"Missing or stale source in {module}: {name}")
+def verify_sources(module, file, project=ROOT):
+    with ZipFile(file) as sources:
+        names = sources.namelist()
+        require(len(names) == len(set(names)) and not sources.testzip(), f"Malformed source JAR for {module}")
+        actual = {name for name in names if name.endswith((".kt", ".java"))}
+        expected = set()
+        for name, path in source_inputs(module, project):
+            require(name not in expected, f"Duplicate source path in {module}: {name}")
+            require(name in actual and sources.read(name) == path.read_bytes(),
+                    f"Missing or stale source in {module}: {name}")
+            expected.add(name)
+        require(expected and actual == expected, f"Unexpected sources in {module}: {sorted(actual - expected)}")
+
+
+def archive(module, files, api, *, kotlin=None, project=ROOT):
+    verify_sources(module, files["-sources.jar"], project)
     if (api and module in JVM | {PLUGIN, COMPILER}) or "-javadoc.jar" in files:
         require("-javadoc.jar" in files, f"{module} missing Javadoc classifier")
         with ZipFile(files["-javadoc.jar"]) as docs:
@@ -222,14 +249,14 @@ def archive(module, files, api, *, kotlin=None):
                     f"Broken SPI {module} {path}")
 
 
-def inspect(repo, portable=True, api=True, *, kotlin):
+def inspect(repo, portable=True, api=True, *, kotlin, project=ROOT):
     selected = snapshot(repo, portable)
     compilers = {}
     for module, files in selected.items():
         deps = pom(module, files)
         if module not in MARKERS:
             metadata(module, files, selected, deps)
-            compiler = archive(module, files, api, kotlin=kotlin)
+            compiler = archive(module, files, api, kotlin=kotlin, project=project)
             if compiler is not None:
                 compilers[module] = compiler
     artifacts = {module + suffix: path for module, files in selected.items() for suffix, path in files.items()}

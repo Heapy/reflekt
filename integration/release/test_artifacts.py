@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from . import GROUP, KOTLIN, LIBRARIES, VERSION
-from .artifacts import COMPILER, PLUGIN, PORTABLE, archive, compare, compiler_guides
+from . import GROUP, KOTLIN, LIBRARIES, ROOT, VERSION
+from .artifacts import COMPILER, PLUGIN, PORTABLE, archive, compare, compiler_guides, source_inputs
 from .site import links
 
 
@@ -28,7 +28,8 @@ class ReleaseTest(unittest.TestCase):
                 out.writestr("META-INF/services/", "")
         sources = self.root / "sources.jar"
         with ZipFile(sources, "w") as out:
-            out.writestr("io/heapy/reflekt/ReflektPlugin.kt", "class ReflektPlugin")
+            for path, file in source_inputs(PLUGIN):
+                out.write(file, path)
         return {".jar": jar, "-sources.jar": sources}
 
     def test_gradle_descriptors_distinguish_implementations(self):
@@ -40,7 +41,7 @@ class ReleaseTest(unittest.TestCase):
     def test_klib_requires_one_exact_compiler_version(self):
         files = {".klib": self.root / "catalog.klib", "-sources.jar": self.root / "sources.jar"}
         with ZipFile(files["-sources.jar"], "w") as jar:
-            jar.writestr("commonMain/Catalog.kt", "class Catalog")
+            jar.write(ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt", "commonMain/Catalog.kt")
 
         def verify(manifest, kotlin):
             with ZipFile(files[".klib"], "w") as lib:

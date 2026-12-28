@@ -27,7 +27,7 @@ def build(project, kotlin, portable, catalog_wrapper):
     pages = links(site, project / "links.json")
     require(examples(project, site) == examples(project, site / VERSION) == examples(project),
             "Generated pages differ from the tested code")
-    artifacts, compilers = inspect(repo, portable, kotlin=kotlin)
+    artifacts, compilers = inspect(repo, portable, kotlin=kotlin, project=project)
     compiler_guides(artifacts, site)
     print(f"{project.name}: {pages} local references and {len(artifacts)} publication files", flush=True)
     return artifacts, compilers
@@ -38,7 +38,8 @@ def check_service_removal(work, repo, portable, kotlin, publications):
     legacy = checkout(work / "legacy")
     shutil.copytree(repo, legacy / "build/repo")
     resource_history(legacy, work)
-    require(inspect(repo, portable, kotlin=kotlin) == publications, "SPI probe changed the clean publication")
+    require(inspect(repo, portable, kotlin=kotlin, project=repo.parent.parent) == publications,
+            "SPI probe changed the clean publication")
 
 
 def check_native_diagnostic(project):
