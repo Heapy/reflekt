@@ -128,7 +128,9 @@ public class MetadataBuilder internal constructor() {
         callableType = signature
         callableBits = flags
         callableAnnotations = annotations
-        callableParameters = methodParameters.immutableCopy()
+        // A constructor exposes the declaring class's parameters, including their recursive bounds.
+        val parameters = if (flags and FUNCTION_CONSTRUCTOR != 0) typeParameters.orEmpty() else methodParameters
+        callableParameters = parameters.immutableCopy()
         body = invoke
         methodParameters.clear()
     }

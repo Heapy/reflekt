@@ -60,6 +60,23 @@ class MetadataAssemblyTest {
         }
     }
 
+    @Test fun constructorSharesClassParametersWhileAnOrdinaryPropertyHasNone() {
+        val ctor: KFunction1<String, GenericOwner<String>> = ::GenericOwner
+        val data = buildMetadata {
+            declare(GenericOwner::class, "T", KVariance.OUT)
+            bounds(0, typeOf<CharSequence>())
+            val input = parameterType(0, false)
+            val owner = classType(GenericOwner::class, false, false, KTypeProjection.invariant(input))
+            addPlain(ctor, FUNCTION_CONSTRUCTOR, owner, input, null) { GenericOwner(it[0]) }
+            addPlain(GenericOwner<String>::item, 0, input, owner, null) { (it[0] as GenericOwner<*>).item }
+        }
+        val argument = assertNotNull(data.typeParameters).single()
+        val constructor = data.functions.getValue(ctor)
+        assertSame(argument, constructor.typeParameters.single())
+        assertSame(argument, constructor.returnType.arguments.single().type?.classifier)
+        assertEquals(emptyList(), data.functions.getValue(GenericOwner<String>::item).typeParameters)
+    }
+
     @Test fun boundsAndProjectionsUseTheExactDeclaredSlot() {
         val builder = MetadataBuilder()
         builder.declare(GenericOwner::class, "T", KVariance.OUT)

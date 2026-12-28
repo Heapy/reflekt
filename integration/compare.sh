@@ -11,6 +11,7 @@ for module in oracle probe; do
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
+test "$(grep -c '^case generic-constructors ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case value-argument ' "$folder/oracle.txt")" -eq 161
 grep -Fxq 'case hidden-parent [[Parent], [own], 1, Hook, cases.parent.Token, cases.parent.Token, 3, Hook, cases.parent.Token, 4]' "$folder/oracle.txt"

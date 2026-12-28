@@ -3,6 +3,7 @@ package cases
 import java.util.ArrayList
 import kotlin.reflect.*
 import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.full.primaryConstructor
 
 typealias MyTypeAlias<T> = List<T>
 
@@ -53,7 +54,34 @@ private fun KType.shape(): String = buildString {
     if (isMarkedNullable) append('?')
 }
 
+class RecursiveConstructor<T : Comparable<T>>(val item: T) {
+    constructor(item: T, other: T) : this(item) { check(other == item) }
+}
+
+class ConstrainedConstructor<in K : Any, out V> where V : CharSequence, V : Comparable<K>
+
+private fun compareConstructors(type: KClass<*>) {
+    val parameters = type.typeParameters
+    val constructors = type.constructors.sortedBy { it.parameters.size } + checkNotNull(type.primaryConstructor)
+    val rows = constructors.map { ctor ->
+        val declared = ctor.typeParameters
+        val bounds = declared.map { parameter ->
+            val constraints = parameter.upperBounds.map { bound ->
+                val base = (bound.classifier as KClass<*>).simpleName
+                val arguments = bound.arguments.map { declared.indexOf(it.type?.classifier) }
+                "$base$arguments"
+            }
+            "${parameter.name}:${parameter.variance}:$constraints"
+        }
+        val arguments = ctor.returnType.arguments.map { declared.indexOf(it.type?.classifier) }
+        "${ctor.parameters.size}:${declared == parameters}:$bounds:$arguments"
+    }
+    println("case generic-constructors ${type.simpleName} $rows")
+}
+
 fun compareTypeShapes(type: KClass<*>) {
+    compareConstructors(RecursiveConstructor::class)
+    compareConstructors(ConstrainedConstructor::class)
     val members = type.declaredMemberFunctions.sortedBy { it.name }
     check(members.size == 23)
     checkAlias(members.single { it.name == "shape17" }.returnType, typeOf<List<String>>(), typeOf<MyTypeAlias<String>>())
