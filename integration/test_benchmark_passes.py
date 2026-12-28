@@ -38,7 +38,7 @@ class PassTest(unittest.TestCase):
             controls = (f"case value\ncontext dispatch target{suffix}\ncontext-access private\n"
                         "checked-grant hidden [true, false]\nchecked-grant secret isolated\n"
                         "direct-alias sample\ndirect-revoked sample\nenum entries sample\n"
-                        "suspend masks sample\nrevoked defaults sample\n")
+                        "typed-denied ctor IllegalAccessException\nsuspend masks sample\nrevoked defaults sample\n")
             (project / f"probe{suffix}.log").write_text(f"Probe runtime full={full} disabled=none\n" + controls)
             observed.append(f"Probe runtime full={full} disabled={','.join(sorted(PASSES))}\n" + controls)
         (project / "no-all.log").write_text("".join(observed))
@@ -56,6 +56,11 @@ class PassTest(unittest.TestCase):
                 target.write_text("".join(rows[:i] + rows[i + 1:]))
                 with self.subTest(index=i, missing=row), self.assertRaisesRegex(ValueError, target.name):
                     main()
+                if row.startswith("typed-denied "):
+                    changed = row.replace("IllegalAccessException", "IllegalStateException")
+                    target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))
+                    with self.subTest(index=i, denied=changed), self.assertRaisesRegex(ValueError, "typed-denied"):
+                        main()
                 if row.startswith("checked-grant hidden "):
                     for changed in (row.replace("true, false", "true, true"), row * 2):
                         target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))
