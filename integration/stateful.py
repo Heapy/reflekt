@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from gradle_preflight import kotlin_toolchain
-from replay import arguments, record
+from replay import Outcome, check_classpath, guarded, publish, read_manifest, record
 from stateful.builds import FIXTURE, PASSES, ROOT, Project
 from stateful.edits import State, generate, minimize, valid
 from stateful.oracle import Difference, render, save_diff, verify
@@ -26,10 +26,10 @@ class Failure:
         return trigger, self.difference.check, self.difference.witness
 
 
-def run(work, fixture, kotlin, passes, edits):
+def run(work, fixture, kotlin, passes, edits, *, saved=None):
     project = Project(work, fixture, kotlin, passes, any(e.get("mutant") for e in edits))
     (work / "edits.json").write_text(render(edits))
-    state = good = outputs = None
+    state = good = outputs = failure = None
     for number, edit in enumerate([{"op": "initial"}, *edits]):
         after = State() if not state else state.change(edit)
         folder = project.build(number, after, state, edit)
@@ -37,12 +37,46 @@ def run(work, fixture, kotlin, passes, edits):
             outputs = verify(folder, after, good, outputs, edit, state, kotlin)
         except Difference as error:
             save_diff(folder, error)
-            return Failure(edits[:number], error, folder, project.classpath)
+            failure = Failure(edits[:number], error, folder, project.classpath)
+            break
         if after.expected():
             good = after
         state = after
         print(f"{work.name} {number}/{len(edits)} {edit['op']} OK", flush=True)
-    return None
+    if saved is not None:
+        # The API JAR on this classpath can change during the history.
+        check_classpath(saved, project.classpath)
+    return failure
+
+
+def workspace(version, seed):
+    work = Path(tempfile.mkdtemp(prefix=f"stateful-{version}-{seed}-", dir=ROOT / "build"))
+    print(f"Evidence: {work}", flush=True)
+    kotlin_toolchain(work, version)
+    return work
+
+
+def replay_history(path):
+    data = read_manifest(path, "integration/stateful.py")
+    version, seed, passes, edits = (data[key] for key in ("kotlin", "seed", "passes", "edits"))
+    if (version not in ("2.4.21", "2.5.0") or not isinstance(seed, int) or not valid(edits)
+            or not set(passes) <= set(PASSES)):
+        raise ValueError("Invalid recorded history or compiler configuration")
+    publish(data)
+    work = workspace(version, seed)
+    failure = run(work / "history", path.resolve().parent / "fixture", version, passes, edits, saved=data)
+    if not failure:
+        return Outcome.CLEAN
+    diff = failure.difference
+    print(f"{failure.folder}\n{diff}", flush=True)
+    if diff.check == "build status" and json.loads(diff.actual) != 0:
+        return Outcome.ERROR
+    # Histories predating the check name can still compare the exact edit and both outputs.
+    if ("check" in data and diff.check != data["check"] or failure.edits != edits
+            or diff.expected != (path.parent / "expected.txt").read_text()
+            or diff.actual != (path.parent / "actual.txt").read_text()):
+        return Outcome.DIFFERENT
+    return Outcome.REPRODUCED
 
 
 def main():
@@ -58,15 +92,10 @@ def main():
     version, seed = options.kotlin, options.seed
     fixture, passes = FIXTURE, [p for p in PASSES if p not in options.disable]
     if options.replay:
-        if arguments(options.replay)[1] != "integration/stateful.py":
-            parser.error("Expected a stateful manifest")
-        data = json.loads(options.replay.read_text())
-        version, seed, passes = data["kotlin"], data["seed"], data["passes"]
-        fixture = options.replay.resolve().parent / "fixture"
-        edits = data["edits"]
-        if not set(passes) <= set(PASSES):
-            parser.error("The manifest refers to unavailable compiler passes")
-    elif options.prove:
+        outcome = guarded(replay_history, options.replay)
+        print(f"Replay: {outcome.name}", flush=True)
+        raise SystemExit(outcome)
+    if options.prove:
         edits = [{"op": "model", "value": 13}, {"op": "add", "value": "Removed"},
                  {"op": "delete", "value": None, "mutant": True}]
     else:
@@ -76,43 +105,48 @@ def main():
     if version not in ("2.4.21", "2.5.0") or not isinstance(seed, int) or not valid(edits):
         parser.error("Invalid stateful history")
 
-    work = Path(tempfile.mkdtemp(prefix=f"stateful-{version}-{seed}-", dir=ROOT / "build"))
-    print(f"Evidence: {work}", flush=True)
-    kotlin_toolchain(work, version)
-    def preserve(out, history, expected, actual, files):
+    work = workspace(version, seed)
+
+    def preserve(out, history, expected, actual, files, check=None):
         record(out, fixture=fixture, seed=seed, kotlin=version, passes=passes, classpath=files,
-               edits=history, expected=expected, actual=actual,
+               edits=history, expected=expected, actual=actual, check=check,
                command=["python3", "integration/stateful.py", "--replay", "{manifest}"])
 
     replay = work / "replay"
     try:
         failure = run(work / "history", fixture, version, passes, edits)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
-        if not options.replay:
-            preserve(replay / "original", edits, "Completed history", f"{type(error).__name__}: {error}", [])
+        preserve(replay / "original", edits, "Completed history", f"{type(error).__name__}: {error}", [])
         raise
     if not failure:
         if options.prove:
             raise SystemExit("Retained provider escaped detection")
         return
     print(f"{failure.folder}\n{failure.difference}", flush=True)
-    if options.replay:
-        raise SystemExit(1)
-
-    preserve(replay / "original", failure.edits, failure.difference.expected, failure.difference.actual, failure.classpath)
+    original = failure.edits
+    preserve(replay / "original", original, failure.difference.expected, failure.difference.actual,
+             failure.classpath, failure.difference.check)
     attempts = 0
 
-    def reproduces(candidate):
+    def reproduces(candidate, exact=False):
         nonlocal attempts, failure
         attempts += 1
         trial = run(work / f"reduce-{attempts}", fixture, version, passes, candidate)
         if not trial or trial.signature != failure.signature or trial.edits != candidate:
             return False
+        if exact and (trial.difference.expected != failure.difference.expected
+                      or trial.difference.actual != failure.difference.actual):
+            return False
         failure = trial
         return True
 
-    reduced = minimize(failure.edits, reproduces)
-    preserve(replay, reduced, failure.difference.expected, failure.difference.actual, failure.classpath)
+    if not reproduces(original, exact=True):
+        raise RuntimeError(f"Unstable original history, saved in {replay}")
+    reduced = minimize(original, reproduces)
+    if reduced != original and not reproduces(reduced, exact=True):
+        raise RuntimeError(f"Unstable reduction, original saved in {replay}")
+    preserve(replay, reduced, failure.difference.expected, failure.difference.actual,
+             failure.classpath, failure.difference.check)
     if options.prove and failure.difference.check == "retained provider" and [e["op"] for e in reduced] == ["add", "delete"]:
         print("Detected retained provider and reduced to add/delete")
         return

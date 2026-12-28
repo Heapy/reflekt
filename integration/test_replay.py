@@ -1,10 +1,19 @@
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import asdict, replace
+import io
 import json
 from pathlib import Path
+from runpy import run_path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from fuzz import runner
+from fuzz.build import BuildError
+from fuzz.observations import Difference
 import replay
 
 
@@ -63,3 +72,134 @@ class ReplayTest(unittest.TestCase):
             manifest.write_text(json.dumps({**data, key: value}))
             with self.assertRaises(ValueError):
                 replay.arguments(manifest)
+
+
+class DriverTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "build").mkdir()
+        self.sources = self.root / "inputs"
+        self.sources.mkdir()
+        (self.sources / "Full1.kt").write_text('observe("p1", "value")')
+        self.jar = self.root / "reflekt-runtime-1.jar"
+        self.jar.write_bytes(b"recorded")
+        self.target = Difference("p1", "value", "observe\tp1\tvalue\t12\t\t\t", "observe\tp1\tvalue\t13\t\t\t")
+        self.events = []
+        self.stderr = io.StringIO()
+        self.enterContext(redirect_stderr(self.stderr))
+        self.enterContext(redirect_stdout(io.StringIO()))
+        self.enterContext(patch.object(runner, "ROOT", self.root))
+        original = subprocess.run
+
+        def invoke(command, **kwargs):
+            if command[0] == "./gradlew":
+                self.assertIn("publishAllPublicationsToFixtureRepository", command)
+                self.assertTrue(kwargs["check"])
+                self.events.append("publish")
+                return subprocess.CompletedProcess(command, 0)
+            return original(command, **kwargs)
+
+        self.enterContext(patch.object(subprocess, "run", invoke))
+
+    def manifest(self, *, stateful=False):
+        if stateful:
+            command = ["python3", "integration/stateful.py", "--replay", "{manifest}"]
+            edits = [{"op": "model", "value": 13}]
+            expected, actual = "1\n", "2\n"
+        else:
+            command = runner.COMMAND
+            edits = [{"kind": "comparison", "surface": "full", "mode": "enabled",
+                      "target": asdict(self.target), "programs": [1]}]
+            expected, actual = self.target.expected + "\n", self.target.actual + "\n"
+        return replay.record(self.root / "record", fixture=self.sources, seed=3, kotlin="2.4.21",
+                             passes=runner.variants()["enabled"], classpath=[self.jar],
+                             edits=edits, expected=expected, actual=actual, command=command)
+
+    def test_publishes_then_compares_the_recorded_target_on_the_original_compiler(self):
+        path = self.manifest()
+        self.jar.write_bytes(b"rebuilt at same git revision")
+        different = replace(self.target, actual=self.target.actual.replace("13", "14"))
+        scenarios = [([], [], 0), ([self.target], [self.target], 1), ([self.target], [], 1),
+                     ([different], [], 2), ([], [self.target], 2), ([self.target], [different], 2),
+                     (BuildError("failed compilation"), [], 3), ([self.target], RuntimeError("JVM crashed"), 3),
+                     (subprocess.TimeoutExpired("java", 5), [self.target], 3)]
+        for primary, other, code in scenarios:
+            with self.subTest(primary=primary, other=other):
+                self.events.clear()
+
+                def evaluate(_, compiler, modes, surfaces):
+                    self.events.append(compiler)
+                    mismatches = primary if compiler == "2.4.21" else other
+                    if isinstance(mismatches, Exception):
+                        raise mismatches
+                    row = mismatches[0].actual if mismatches else self.target.expected
+                    yield runner.Result(surfaces[0], modes[0], self.target.expected + "\n",
+                                        row + "\n", mismatches, [self.jar])
+
+                with patch.object(runner, "evaluate", evaluate):
+                    self.assertEqual(code, runner.replay(path))
+                self.assertEqual(["publish", "2.4.21", "2.5.0"], self.events)
+        self.assertIn("SHA-256", self.stderr.getvalue())
+        self.assertIn(self.jar.name, self.stderr.getvalue())
+
+    def test_a_changed_reference_or_tampered_target_cannot_establish_a_fix(self):
+        path = self.manifest()
+        result = runner.Result("full", "enabled", "different", "different", [], [self.jar])
+        with patch.object(runner, "evaluate", return_value=[result]):
+            self.assertEqual(3, runner.replay(path))
+        data = json.loads(path.read_text())
+        data["edits"][0]["target"]["actual"] = "unrelated"
+        path.write_text(json.dumps(data))
+        self.events.clear()
+        with patch.object(runner, "evaluate") as evaluate:
+            self.assertEqual(3, runner.replay(path))
+            evaluate.assert_not_called()
+        self.assertFalse(self.events)
+
+    def test_missing_or_repeated_results_and_a_failed_publication_are_inconclusive(self):
+        path = self.manifest()
+        clean = runner.Result("full", "enabled", self.target.expected + "\n", self.target.expected + "\n", [], [self.jar])
+        for results in ([], [clean, clean], [replace(clean, surface="lite")], [replace(clean, mode="disabled")]):
+            with patch.object(runner, "evaluate", return_value=results):
+                self.assertEqual(3, runner.replay(path))
+        with patch.object(runner, "evaluate") as evaluate, \
+                patch.object(runner, "publish", side_effect=subprocess.CalledProcessError(1, ["./gradlew"])):
+            self.assertEqual(3, runner.replay(path))
+            evaluate.assert_not_called()
+
+    def test_revision_and_toolchain_changes_are_not_silent_and_do_not_block_replay(self):
+        path = self.manifest()
+        data = json.loads(path.read_text())
+        data["revision"] = "0" * 40
+        data["toolchain"]["java"] = "old JDK"
+        path.write_text(json.dumps(data))
+        clean = runner.Result("full", "enabled", self.target.expected + "\n", self.target.expected + "\n", [], [self.jar])
+        with patch.object(runner, "evaluate", return_value=[clean]):
+            self.assertEqual(0, runner.replay(path))
+        for text in ("revision", "toolchain", "old JDK"):
+            self.assertIn(text, self.stderr.getvalue())
+        self.assertNotIn("SHA-256", self.stderr.getvalue())
+
+    def test_stateful_republishes_before_project_creation_and_checks_the_same_edit(self):
+        path = self.manifest(stateful=True)
+        data = json.loads(path.read_text())
+        data["check"] = "route providers"
+        path.write_text(json.dumps(data))
+        main = run_path(str(replay.ROOT / "integration/stateful.py"))["main"]
+        driver = main.__globals__
+        for check, edits, code in (("route providers", data["edits"], 1), ("providers", data["edits"], 2),
+                                   ("route providers", [], 2), ("build status", data["edits"], 3)):
+            self.events.clear()
+
+            def run(*args, **kwargs):
+                self.events.append("run")
+                return driver["Failure"](edits, driver["Difference"](check, 1, 2), self.root, [self.jar])
+
+            with patch.dict(driver, ROOT=self.root, kotlin_toolchain=lambda *_: None, run=run), \
+                    patch.object(sys, "argv", ["stateful.py", "--replay", str(path)]), \
+                    self.assertRaises(SystemExit) as caught:
+                main()
+            self.assertEqual(code, caught.exception.code)
+            self.assertEqual(["publish", "run"], self.events)

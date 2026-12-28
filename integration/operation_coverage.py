@@ -17,7 +17,7 @@ from operation_evidence import (
     observations, same_control, verify_report,
 )
 from operation_examples import BASE, VERSIONS, generate, inventory, test_id
-from replay import ROOT, record
+from replay import ROOT, check_classpath, publish, read_manifest, record
 
 APIS = ("KOTLIN", "LITE", "DSL")
 MODULES = ("kotlin", "kotlinOriginal", "lite", "liteOriginal", "dsl")
@@ -282,15 +282,14 @@ def main():
     args = parser.parse_args()
     saved = None
     if args.replay:
-        saved = json.loads(args.replay.read_text(encoding="utf-8"))
+        saved = read_manifest(args.replay, "integration/operation_coverage.py")
     kotlin = saved["kotlin"] if args.replay else args.kotlin
     if kotlin not in VERSIONS:
         parser.error(f"Unsupported Kotlin version {kotlin}")
     project = ROOT / "build" / f"operations-{kotlin}"
     reset_evidence(project)
     if saved:
-        subprocess.run(["./gradlew", "publishAllPublicationsToFixtureRepository", ":reflekt-compiler:operationTable"],
-                       cwd=ROOT, check=True)
+        publish(saved, ":reflekt-compiler:operationTable")
     capabilities = ROOT / "compiler/build/capabilities"
     registries = {v: inventory(capabilities / f"operations-{v}.tsv", v) for v in VERSIONS}
     check_table((capabilities / "operations.html").read_text(), *registries.values())
@@ -315,6 +314,8 @@ def main():
         raise
     finally:
         (project / "matrix.json").write_text(json.dumps(list(rows.values()), indent=2) + "\n")
+        if saved:
+            check_classpath(saved, [p for cp in dependencies.values() for p in cp])
     print(f"Verified {len(rows)} registry entries on Kotlin {kotlin}")
 
 

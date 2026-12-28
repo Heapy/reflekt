@@ -93,7 +93,7 @@ class ReductionTest(Scratch):
         out = self.root / "failure"
         faults = [RuntimeError("VerifyError"), ValueError("oracle"),
                   subprocess.CalledProcessError(2, ["java"]), subprocess.TimeoutExpired(["java"], 1)]
-        pending = iter(faults)
+        pending = iter([None, *faults])
 
         def evaluate(*_):
             error = next(pending, None)
@@ -113,11 +113,28 @@ class ReductionTest(Scratch):
             self.assertEqual(arguments(path)[1], "integration/fuzz.py")
         self.assertGreater(len(json.loads((out / "manifest.json").read_text())["edits"]), 1)
 
+    def test_unstable_original_or_reduced_target_cannot_be_published_as_a_reproducer(self):
+        program = replace(seeded(731, 1), features=(), nesting=0, nullable=False)
+        case = Fixture((program,), focus=("full", program.key, "nested"))
+        target = Difference(program.key, "nested", "expected", "different")
+        failure = runner.Result("full", "enabled", "expected", "different", [target], [])
+        changed = replace(failure, actual="changed", mismatches=[replace(target, actual="changed")])
+        for i, sequence in enumerate(([changed], [failure, changed])):
+            runner.write_sources(self.root, case)
+            out = self.root / str(i)
+            with patch.object(runner, "failure_folder", return_value=out), \
+                    patch.object(runner, "evaluate", side_effect=[iter([item]) for item in sequence]), \
+                    self.assertRaisesRegex(RuntimeError, "Unstable"):
+                runner.reduce_failure(self.root, case, 731, KOTLIN[0], failure)
+            self.assertTrue((out / "original/manifest.json").is_file())
+            self.assertFalse((out / "manifest.json").exists())
 
     def test_drop_declarations_arguments_and_calls_but_preserve_the_exact_witness(self):
-        wide = replace(seeded(731, 15), supplied=(0, 2, 30, 31, 32))
+        wide = replace(seeded(731, 15), supplied=(0, 2, 30, 31, 32), features=("vararg", "secondary"))
         case = Fixture((seeded(731, 0), wide, seeded(731, 16)), tuple(FIXED))
-        mismatch = Difference(wide.key, "mixed", "ok", "wrong")
+        render(case, self.root / "original")
+        self.assertIn("class Numbers", (self.root / "original/Full15.kt").read_text())
+        mismatch = Difference(wide.key, "mixed", fold(wide), fold(wide, 31))
         rejected = []
 
         def trial(candidate):
@@ -126,11 +143,10 @@ class ReductionTest(Scratch):
             if not current.arguments:
                 rejected.append(current)
                 raise BuildError("invalid input")
-            if 31 not in current.supplied:
-                return [replace(mismatch, actual="unrelated divergence")]
-            return [mismatch]
+            return compare([fold(current)], fold(current, 31))
 
-        reduced, edits = minimize(case, "full", mismatch, trial)
+        reduced, edits, reduced_target = minimize(case, "full", mismatch, trial)
+        self.assertEqual([reduced_target], trial(reduced))
         self.assertTrue(rejected)
         self.assertTrue(edits)
         self.assertEqual((), reduced.fixed)
@@ -152,13 +168,14 @@ class ReductionTest(Scratch):
                 return [replace(mismatch, operation="stars")]
             return [mismatch]
 
-        reduced, _ = minimize(case, "full", mismatch, trial)
+        reduced, _, reduced_target = minimize(case, "full", mismatch, trial)
+        self.assertEqual(mismatch, reduced_target)
         types, hierarchy = reduced.programs
         self.assertEqual(("p1", "p6"), (types.key, hierarchy.key))
         self.assertEqual((0, (), False), (types.nesting, types.features, types.nullable))
         self.assertEqual(1, hierarchy.depth)
-        again, edits = minimize(reduced, "full", mismatch, trial)
-        self.assertEqual((reduced, []), (again, edits))
+        again, edits, repeated_target = minimize(reduced, "full", mismatch, trial)
+        self.assertEqual((reduced, [], mismatch), (again, edits, repeated_target))
 
     def test_focused_lite_case_retains_declarations_without_running_full(self):
         case = Fixture((seeded(731, 1),), focus=("lite", "p1", "nested"))
@@ -173,8 +190,137 @@ class ReductionTest(Scratch):
     def test_pinned_input_is_isolated_but_never_edited(self):
         case = Fixture((seeded(87, 0),), tuple(FIXED))
         mismatch = Difference("liteBoundary", "inner-default", "9", "8")
-        reduced, _ = minimize(case, "lite", mismatch, lambda trial: [mismatch])
+        reduced, _, reduced_target = minimize(case, "lite", mismatch, lambda trial: [mismatch])
+        self.assertEqual(mismatch, reduced_target)
         self.assertEqual(Fixture((), ("liteBoundary",)), reduced)
+
+
+def fold(program, forced=None, operation="mixed"):
+    supplied = program.supplied if operation != "omitted" else ()
+    if operation == "inner" and "default" not in program.features:
+        supplied = program.arguments
+    values, defaults = [], []
+    for index in program.arguments:
+        if index in supplied and index != forced:
+            values.append(-index)
+        else:
+            defaults.append(f"default{index}")
+            values.append(-999 if operation == "omitted" and index == forced else program.salt + len(defaults))
+    inner = operation == "inner"
+    events = ["receiver", *(f"arg{i}" for i in supplied), *defaults, "body" if inner else "fold"]
+    value = json.dumps([values, len(defaults)] + ([True] if inner else []), separators=(",", ":"))
+    counts = ",".join(f"{e}=1" for e in events)
+    return "\t".join(("observe", program.key, operation, value, "", counts, ",".join(events)))
+
+
+class DynamicWitnessTest(Scratch):
+    def test_only_the_parameter_with_a_changed_source_survives(self):
+        for operation, number in (("mixed", 15), ("omitted", 15), ("inner", 2)):
+            with self.subTest(operation=operation):
+                wide = seeded(227, number)
+                if operation == "inner":
+                    wide = replace(wide, arguments=(0, 30, 31, 32), supplied=(0, 31, 32))
+                case = Fixture((wide,))
+
+                def trial(candidate):
+                    program, = candidate.programs
+                    return compare([fold(program, operation=operation)], fold(program, 31, operation))
+
+                initial, = trial(case)
+                reduced, _, reduced_target = minimize(case, "full", initial, trial)
+                result, = reduced.programs
+                self.assertEqual((31,), result.arguments)
+                if operation == "mixed":
+                    self.assertEqual((31,), result.supplied)
+                final, = trial(reduced)
+                self.assertEqual(final, reduced_target)
+                self.assertIn("default31" if operation == "omitted" else "arg31", final.expected)
+                self.assertNotEqual(initial.expected, final.expected)
+                self.assertNotEqual(initial.actual, final.actual)
+
+    def test_rejects_another_parameter_exception_corrupt_count_and_reordered_calls(self):
+        wide = replace(seeded(731, 15), arguments=(31, 32), supplied=(31, 32), features=(), nullable=False)
+        case = Fixture((wide,), focus=("full", "p15", "mixed"))
+        initial = Difference("p15", "mixed", fold(wide), fold(wide, 31))
+
+        def trial(candidate):
+            program, = candidate.programs
+            failure = fold(program, 31).split("\t")
+            wrong = [
+                fold(program, 32),
+                "\t".join([*failure[:3], "-", "java.lang.IllegalArgumentException", *failure[5:]]),
+                fold(program, 31).replace("fold=1", "fold=2"),
+                fold(program, 31).replace("default31=1,", "").replace("fold=1", "fold=1,default31=1")
+                                 .replace("default31,", "") + ",default31",
+            ]
+            return [d for row in wrong for d in compare([fold(program)], row)]
+
+        self.assertEqual((case, [], initial), minimize(case, "full", initial, trial))
+
+    def test_a_positional_mask_bug_keeps_the_required_prefix(self):
+        for group, width in enumerate(WIDTHS):
+            for slot in (30, 31, 32, 62, 63, 64):
+                if slot >= width:
+                    continue
+                with self.subTest(width=width, slot=slot):
+                    wide = replace(seeded(227, 6 * group + 3), supplied=tuple(range(width)))
+                    case = Fixture((wide,))
+
+                    def trial(candidate):
+                        program, = candidate.programs
+                        if slot >= len(program.arguments):
+                            return []
+                        # Removing an earlier argument moves another parameter into the bad slot.
+                        forced = program.arguments[slot]
+                        return compare([fold(program)], fold(program, forced))
+
+                    reduced, _, target = minimize(case, "full", trial(case)[0], trial)
+                    self.assertEqual([target], trial(reduced))
+                    self.assertEqual(tuple(range(slot + 1)), reduced.programs[0].arguments)
+                    self.assertEqual((slot,), reduced.programs[0].supplied)
+
+    def test_wrong_default_in_the_wrong_order_is_a_second_defect(self):
+        wide = replace(seeded(227, 15), arguments=(0, 31, 32), supplied=(31,))
+        case = Fixture((wide,), focus=("full", "p15", "mixed"))
+        initial = Difference("p15", "mixed", fold(wide), fold(wide, 31))
+
+        def trial(candidate):
+            program, = candidate.programs
+            if program.arguments != (31, 32) or not program.supplied:
+                return []
+            # Both defaults now run, but in reverse order. Keep the numbers and
+            # event counts consistent with the new execution.
+            fields = fold(program, 31).split("\t")
+            fields[3] = f"[[{program.salt + 2},{program.salt + 1}],2]"
+            fields[5] = "receiver=1,arg31=1,default32=1,default31=1,fold=1"
+            fields[6] = "receiver,arg31,default32,default31,fold"
+            return compare([fold(program)], "\t".join(fields))
+
+        self.assertEqual((case, [], initial), minimize(case, "full", initial, trial))
+
+    def test_reduces_shared_type_layers_without_hiding_which_type_changed(self):
+        case = Fixture((replace(seeded(731, 1), nesting=3, features=("bound",)),))
+
+        def trial(candidate):
+            program, = candidate.programs
+
+            def value(leaf):
+                shape = leaf
+                for level in range(program.nesting):
+                    name = "List<" if (program.salt + level) % 2 else "Map<INVARIANT:String<>, "
+                    shape = f"{name}INVARIANT:{shape}>"
+                return f"s{len(shape)}:{shape}"
+
+            expected = value("T<>?" if program.nullable else "T<>")
+            actual = value("T<>" if program.nullable else "T<>?")
+            prefix = "observe\tp1\tnested\t"
+            reference = prefix + f"[{expected},{expected}]\t\t\t"
+            order = (actual, expected) if "bound" in program.features else (expected, actual)
+            return compare([reference], prefix + f"[{order[0]},{order[1]}]\t\t\t")
+
+        reduced, _, reduced_target = minimize(case, "lite", trial(case)[0], trial)
+        self.assertEqual(trial(reduced)[0], reduced_target)
+        self.assertEqual((replace(case.programs[0], nesting=0),), reduced.programs)
 
 
 class ObservationTest(Scratch):

@@ -33,6 +33,10 @@ def operations(source: Path):
     return re.findall(r'observe\("(\w+)", "([\w.-]+)"\)', source.read_text())
 
 
+def event_counts(events):
+    return ",".join(f"{name}={value}" for name, value in Counter(events).items())
+
+
 def expected(fixture: Path, version: str, surface: str, reference: str, *, throws=THROWS) -> list[str]:
     """Check the full transcript. Only fixed reference fixtures consult the discrepancy ledger."""
     sources = sorted(fixture.glob(surface.title() + "[0-9]*.kt"), key=lambda f: int(f.stem[4:]))
@@ -43,8 +47,7 @@ def expected(fixture: Path, version: str, surface: str, reference: str, *, throw
         if (len(fields) != 7 or fields[:3] != ["observe", key, operation] or not fields[3]
                 or fields[4] != throws.get(operation, "") or (fields[3] == "-") != bool(fields[4])):
             raise ValueError(f"Unexpected observation for {key}.{operation}: {line!r}")
-        counts = Counter(fields[6].split(",")) if fields[6] else {}
-        if fields[5] != ",".join(f"{name}={value}" for name, value in counts.items()):
+        if fields[5] != event_counts(fields[6].split(",") if fields[6] else []):
             raise ValueError(f"Invalid event counts for {key}.{operation}")
     # Reference discrepancies must match the complete, reviewed input and *both*
     # outputs. An upstream fix requires review even when the new answers now agree.

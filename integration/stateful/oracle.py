@@ -3,6 +3,7 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import unified_diff
 from hashlib import sha256
+from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -40,6 +41,14 @@ class Difference(AssertionError):
             keys = {k for k in expected.keys() | actual.keys()
                     if k not in actual or k not in expected or expected[k] != actual[k]}
             self.witness = tuple(render({k: table[k] for k in keys if k in table}) for table in (expected, actual))
+        elif check in ("fresh execution", "ic execution"):
+            # Preserve line and field identity even when a model edit changes a matching
+            # value in the same row as a stale library result.
+            def fields(rows):
+                return [re.split(r" (?=library=|indexed=)", row) for row in rows]
+            a, b = fields(expected), fields(actual)
+            self.witness = tuple((i, j, x, y) for i, (xs, ys) in enumerate(zip_longest(a, b, fillvalue=()))
+                                 for j, (x, y) in enumerate(zip_longest(xs, ys)) if x != y)
         else:
             self.witness = self.expected, self.actual
         self.diff = "".join(unified_diff(self.expected.splitlines(True), self.actual.splitlines(True),

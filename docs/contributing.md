@@ -34,7 +34,9 @@ For a new operation, add an example if the current generator has no suitable bin
 
 Unpack the complete failure directory, including `fixture/`, `expected.txt` and `actual.txt`. From the checkout under test run `python3 integration/replay.py /path/to/manifest.json`. Use the recorded revision to reproduce the original failure and run again on the proposed fix. Keep a reduced regression in the suite. Only replay trusted fixtures, as the tests compile and run their sources.
 
-The manifest records compiler, JDK, Gradle and Python versions, seed, edit order, passes and ordered classpath digests. The replay driver checks the saved sources and outputs before launching the specified test. It uses the current checkout's compiler and runtime so the same fixture can verify a fix.
+Replay verifies the saved sources and transcripts, then republishes the current checkout's compiler and runtime to the local fixture repository. A different revision, toolchain or resolved classpath produces a warning. Each manifest retains its seed, ordered edits, compiler passes and classpath digests. The reducer compares named argument sources and event traces while shrinking a case. The original and reduced inputs each have their own exact transcripts.
+
+For fuzzing and stateful histories, exit `0` means all checks passed, `1` means the recorded discrepancy reproduced, `2` means a different discrepancy and `3` means replay failed or the reference changed. Fuzzing checks the recorded compiler first and then the other supported compiler. A failure confined to the other compiler counts as a different discrepancy. An execution error takes precedence over either discrepancy.
 
 ## Checking provider failures
 

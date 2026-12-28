@@ -60,3 +60,24 @@ class StatefulTest(unittest.TestCase):
         self.assertEqual(["api/Dependency.kt"], new_default.dirty(baseline))
         added = baseline.change({"op": "add", "value": "Plugin"})
         self.assertEqual([], baseline.dirty(added))
+
+    def test_drop_unrelated_model_edit_without_switching_the_failing_field(self):
+        edits = [{"op": "model", "value": 13}, {"op": "library", "value": "changed"}]
+
+        def difference(history):
+            state = State()
+            for edit in history:
+                state = state.change(edit)
+            expected = state.expected()
+            actual = [row.replace("library=changed", "library=base") for row in expected]
+            return Difference("fresh execution", expected, actual)
+
+        witness = difference(edits).witness
+        reduced = minimize(edits, lambda candidate: difference(candidate).witness == witness)
+        self.assertEqual(edits[1:], reduced)
+        expected = State().change(edits[1]).expected()
+        for other in (list(reversed(expected)), expected[1:], expected * 2,
+                      [row.replace("library=changed", "library=stale") for row in expected],
+                      State().change(edits[0]).change(edits[1]).expected()):
+            self.assertNotEqual(expected, other)
+            self.assertNotEqual(witness, Difference("fresh execution", expected, other).witness)

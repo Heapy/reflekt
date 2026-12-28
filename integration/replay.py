@@ -1,5 +1,6 @@
 """Move a minimized failure between CI and a checkout without depending on build directories."""
 import argparse
+from enum import IntEnum
 import hashlib
 import json
 import os
@@ -48,8 +49,49 @@ def driver(command):
     return command[1]
 
 
+class Outcome(IntEnum):
+    CLEAN = 0
+    REPRODUCED = 1
+    DIFFERENT = 2
+    ERROR = 3
+
+
+def guarded(action, *args):
+    try:
+        return action(*args)
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as error:
+        print(f"Replay failed: {error}", file=sys.stderr)
+        return Outcome.ERROR
+
+
+def revision():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def artifacts(files):
+    return [{"name": p.name, "sha256": digest(p)} for p in files]
+
+
+def publish(data, *tasks):
+    for key, current in (("revision", revision()), ("toolchain", toolchain())):
+        if data[key] != current:
+            print(f"Replay warning: {key} changed from {data[key]} to {current}", file=sys.stderr)
+    subprocess.run(["./gradlew", "publishAllPublicationsToFixtureRepository", *tasks], cwd=ROOT, check=True)
+
+
+def check_classpath(data, files):
+    recorded, actual = data["classpath"], artifacts(files)
+    if recorded != actual:
+        def entries(items):
+            return {(item["name"], item["sha256"]) for item in items}
+
+        changed = sorted({name for name, _ in entries(recorded) ^ entries(actual)})
+        detail = ", ".join(changed) if changed else "order or multiplicity"
+        print(f"Replay warning: classpath SHA-256 comparison changed ({detail})", file=sys.stderr)
+
+
 def record(out: Path, *, fixture: Path, seed: int, kotlin: str, passes: list[str], classpath: list[Path],
-           edits: list[dict], expected: str, actual: str, command: list[str]) -> Path:
+           edits: list[dict], expected: str, actual: str, command: list[str], check: str | None = None) -> Path:
     script = driver(command)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "manifest.json").exists():
@@ -57,30 +99,39 @@ def record(out: Path, *, fixture: Path, seed: int, kotlin: str, passes: list[str
     shutil.copytree(fixture, out / "fixture")
     (out / "expected.txt").write_bytes(expected.encode("utf-8"))
     (out / "actual.txt").write_bytes(actual.encode("utf-8"))
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     data = {
-        "schema": 1, "revision": revision, "seed": seed, "kotlin": kotlin, "toolchain": toolchain(),
+        "schema": 1, "revision": revision(), "seed": seed, "kotlin": kotlin, "toolchain": toolchain(),
         "generator": script, "passes": passes, "edits": edits, "command": command,
-        "classpath": [{"name": p.name, "sha256": digest(p)} for p in classpath],
+        "classpath": artifacts(classpath),
         "sha256": {name: digest(out / name) for name in ("fixture", "expected.txt", "actual.txt")},
     }
+    if check is not None:
+        data["check"] = check
     manifest = out / "manifest.json"
     manifest.write_text(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Replay with python3 integration/replay.py \"{manifest}\"", file=sys.stderr)
     return manifest
 
 
-def arguments(path):
+def read_manifest(path, script=None):
     data = json.loads(path.read_text(encoding="utf-8"))
     if data["schema"] != 1 or driver(data["command"]) != data["generator"]:
         raise ValueError("Incompatible replay manifest")
     for name in ("fixture", "expected.txt", "actual.txt"):
         if digest(path.parent / name) != data["sha256"][name]:
             raise ValueError(f"Replay input changed: {name}")
+    if script is not None and script != data["generator"]:
+        raise ValueError(f"Expected a {script} manifest")
+    return data
+
+
+def arguments(path):
+    data = read_manifest(path)
     return [sys.executable, data["generator"], "--replay", str(path.resolve())]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
-    raise SystemExit(subprocess.call(arguments(parser.parse_args().manifest), cwd=ROOT))
+    path = parser.parse_args().manifest
+    raise SystemExit(guarded(lambda: subprocess.call(arguments(path), cwd=ROOT)))

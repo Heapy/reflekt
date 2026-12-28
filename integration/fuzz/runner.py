@@ -1,6 +1,5 @@
 """Run typed batches and retain portable, executable counterexamples."""
 from dataclasses import asdict, dataclass
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,7 +7,7 @@ import sys
 import tempfile
 
 from generate import seeded
-from replay import arguments, record
+from replay import Outcome, check_classpath, guarded, publish, read_manifest, record
 from .build import BuildError, KOTLIN, ROOT, build, classpath, prepare, run, variants, verify_bytecode
 from .observations import Difference, compare, expected
 from .programs import FIXED, SURFACES, Fixture, render
@@ -110,11 +109,14 @@ def reduce_failure(project, case, seed, version, failure):
                    actual=f"{type(error).__name__}: {error}", command=COMMAND)
             return []
 
-    smallest, edits = minimize(case, surface, target, compare_trial)
+    if target not in evaluate_trial(case).mismatches:
+        raise RuntimeError(f"Unstable original failure for {target.key}.{target.operation}, saved in {out}")
+    smallest, edits, target = minimize(case, surface, target, compare_trial)
     reduced = evaluate_trial(smallest)
     if target not in reduced.mismatches:
         raise RuntimeError(f"Unstable failure for {target.key}.{target.operation}, original saved in {out}")
     print(f"Reduced {len(case.programs)} programs to {len(smallest.programs)} in {len(edits)} edits", flush=True)
+    metadata["target"] = asdict(target)
     save(out, reduced, edits)
     for other in KOTLIN:
         if other != version:
@@ -128,38 +130,65 @@ def reduce_failure(project, case, seed, version, failure):
 
 
 def replay(path: Path) -> int:
-    if arguments(path)[1] != COMMAND[1]:
-        raise ValueError("Wrong replay driver")
-    data = json.loads(path.read_text())
+    return guarded(replay_fixture, path)
+
+
+def replay_fixture(path: Path):
+    data = read_manifest(path, COMMAND[1])
     options = data["edits"][0]
     seed, original = data["seed"], data["kotlin"]
     if original not in KOTLIN:
         raise ValueError(f"Unsupported Kotlin {original}")
+    if options["kind"] not in ("comparison", "execution"):
+        raise ValueError("Unknown failure kind")
     semantic = options["kind"] == "comparison"
     modes = [options["mode"]] if semantic else options["modes"]
     surfaces = [options["surface"]] if "surface" in options else SURFACES
-    if not all(name in variants() for name in modes) or data["passes"] != variants()[modes[0]]:
+    if not modes or not all(name in variants() for name in modes) or data["passes"] != variants()[modes[0]]:
         raise ValueError("The recorded optimizer configuration is unavailable")
     if not all(surface in SURFACES for surface in surfaces):
         raise ValueError("Unknown reflection API in manifest")
-    recorded = (path.parent / "expected.txt").read_text()
-    failed = False
+    target = None
+    if semantic:
+        target = Difference(**options["target"])
+        recorded = (path.parent / "expected.txt").read_text()
+        wanted = expected(path.parent / "fixture", original, options["surface"], recorded)
+        if target not in compare(wanted, (path.parent / "actual.txt").read_text()):
+            raise ValueError("The recorded target is absent from the saved transcripts")
+    publish(data)
+    outcome = Outcome.CLEAN
     with tempfile.TemporaryDirectory(prefix="fuzz-replay-", dir=ROOT / "build") as directory:
         project = Path(directory)
         prepare(project, modes)
         shutil.copytree(path.parent / "fixture", project / "fixture")
         for version in sorted(KOTLIN, key=lambda v: v != original):
             print(f"Replay seed {seed} on Kotlin {version}", flush=True)
+            current = Outcome.CLEAN
+            pending = {(api, mode) for api in surfaces for mode in modes}
             try:
                 for result in evaluate(project, version, modes, surfaces):
-                    if semantic and version == original and result.reference != recorded:
-                        raise ValueError("Original reference output changed")
+                    key = result.surface, result.mode
+                    if key not in pending:
+                        raise ValueError(f"Unexpected replay result {key}")
+                    pending.remove(key)
+                    if semantic and version == original:
+                        check_classpath(data, result.files)
+                        if result.reference != recorded:
+                            raise ValueError("Original reference output changed")
                     show(result)
-                    failed |= bool(result.mismatches)
+                    if result.mismatches:
+                        same = target in result.mismatches and (version == original or outcome == Outcome.REPRODUCED)
+                        current = max(current, Outcome.REPRODUCED if same else Outcome.DIFFERENT)
+                if pending:
+                    raise ValueError(f"Missing replay results {sorted(pending)}")
+                if not semantic and version == original:
+                    check_classpath(data, sorted(project.glob("*/build/bundle/*.jar")))
             except ERRORS as error:
                 print(error, file=sys.stderr)
-                failed = True
-    return int(failed)
+                current = Outcome.ERROR
+            print(f"Kotlin {version}: {current.name}", flush=True)
+            outcome = max(outcome, current)
+    return outcome
 
 
 def check(seed, version, modes, plan):
