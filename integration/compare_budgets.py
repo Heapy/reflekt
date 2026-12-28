@@ -13,13 +13,14 @@ import benchmark_typed as typed
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
-from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
+from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
+                            daemon_pairs)
 from benchmark_runtime_pair import (CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS, aggregate, engines, methods_for,
                                     paired_settings, schedule, validate_entry)
 from benchmark_workload import archived_workload, dependencies, require_same
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
-T95 = {2: 12.7062047364, 3: 4.3026527299, 4: 3.1824463053, 12: 2.2009851601}
+T95 = {2: 12.7062047364, 3: 4.3026527299, 4: 3.1824463053, 10: 2.2621571629, 12: 2.2009851601}
 
 
 def measured(path):
@@ -99,11 +100,15 @@ def validate_builds(data, work, profile):
 
 
 def read_builds(data, work, profile):
-    if "series" not in data and "buildPair" not in data:
+    if "series" not in data and "buildPair" not in data and "buildProtocol" not in data:
         return dict(scale=validate_builds(data, work, profile), daemon=data.get("daemon"))
     pair, entries = data.get("buildPair"), data.get("series")
+    protocol = data.get("buildProtocol")
+    if "buildProtocol" in data and (type(protocol) is not int or protocol != BUILD_PROTOCOL):
+        raise ValueError("Invalid daemon pair protocol")
+    count = 3 if protocol is None else daemon_pairs(profile, data.get("adapterBuilds", False))
     if (not isinstance(pair, str) or not re.fullmatch("[a-f0-9]{32}", pair)
-            or not isinstance(entries, list) or len(entries) != DAEMON_PAIRS
+            or not isinstance(entries, list) or len(entries) != count
             or data.get("profile") != profile or "classpathProtocol" not in data
             or {"daemon", "warmups", "results"}.intersection(data)):
         raise ValueError("Missing or inconsistent build series")
@@ -124,7 +129,7 @@ def read_builds(data, work, profile):
             raise ValueError("Build outputs or dependencies changed between daemon pairs")
         expected = identity
         series.append(scale)
-    return dict(buildPair=pair, daemons=daemons, series=series)
+    return dict(buildPair=pair, buildProtocol=protocol, daemons=daemons, series=series)
 
 
 def miss_protocol(protocol, digest):
@@ -412,7 +417,7 @@ def build_comparison(a, b, *, paired=False, profile="standard"):
 
 def daemon_comparison(old, new, x, y, profile, *, control="Full"):
     pairs = list(zip(old, new, x, y))
-    if not all(len(values) == DAEMON_PAIRS for values in (old, new, x, y)):
+    if len(pairs) not in (3, 10, 12) or not all(len(values) == len(pairs) for values in (old, new, x, y)):
         raise ValueError("Incomplete independent daemon pairs")
     if any(invalid_control(a, b) for a, b in zip(x, y)):
         return dict(verdict="incomparable" if profile == "standard" else "preview", interval=None,
@@ -431,6 +436,8 @@ def build_series(before, after):
     if ("series" in before) != ("series" in after):
         raise ValueError("Cannot mix historical and replicated builds")
     if "series" in before:
+        if before["buildProtocol"] != after["buildProtocol"]:
+            raise ValueError("Different daemon pair protocols")
         if before["buildPair"] != after["buildPair"]:
             raise ValueError("Different paired build runs")
         if before["daemons"] & after["daemons"]:

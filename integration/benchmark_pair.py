@@ -15,7 +15,14 @@ from benchmark_workload import dependencies, require_same, workload
 PROFILES = {"standard": (500, 5, 11), "quick": (500, 2, 3), "smoke": (3, 1, 1)}
 ENGINES = ("full", "reflekt")
 ADAPTER_ENGINES = (*ENGINES, "reflektFull", "lite", "reflektLite")
-DAEMON_PAIRS = 3
+BUILD_PROTOCOL = 2
+
+
+def daemon_pairs(profile, adapters):
+    # Cover every starting condition equally across processes. Short runs retain three pairs.
+    if profile != "standard":
+        return 3
+    return 10 if adapters else 12
 
 
 def trial_order(trial, engines=ENGINES):
@@ -90,9 +97,9 @@ def measure(projects, folders, profile, info, *, offset=0, adapters=False):
 def collect(roots, folders, profile, info, *, adapters=False):
     count, warmups, _ = PROFILES[profile]
     pair = uuid4().hex
-    reports = {key: dict(buildPair=pair, profile=profile, series=[]) for key in roots}
+    reports = {key: dict(buildPair=pair, buildProtocol=BUILD_PROTOCOL, profile=profile, series=[]) for key in roots}
     seen = set()
-    for i in range(DAEMON_PAIRS):
+    for i in range(daemon_pairs(profile, adapters)):
         destinations = {key: path / pair / str(i) for key, path in folders.items()}
         with ExitStack() as stack:
             projects = {key: stack.enter_context(consumer("pair-", root)) for key, root in roots.items()}

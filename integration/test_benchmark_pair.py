@@ -84,15 +84,16 @@ class PairTest(unittest.TestCase):
 
         with patch("benchmark_scale.compile_model", side_effect=compiled), patch("builtins.print"):
             reports = benchmark_pair.collect(roots, folders, "standard", info)
-        self.assertEqual(6, len(pids))
-        self.assertEqual(6, len(destinations))
+        self.assertEqual(24, len(pids))
+        self.assertEqual(24, len(destinations))
         self.assertTrue(all(not project.exists() for project in pids))
         self.assertEqual(reports["before"]["buildPair"], reports["after"]["buildPair"])
-        expected = [(side, engine, clean) for i in range(3) for trial in range(-5, 11)
+        expected = [(side, engine, clean) for i in range(12) for trial in range(-5, 11)
                     for side, engine in trial_order(trial + i) for clean in (True, False)]
         self.assertEqual(expected, calls)
         for run in reports.values():
-            self.assertEqual([0, 1, 2], [series["id"] for series in run["series"]])
+            self.assertEqual(2, run["buildProtocol"])
+            self.assertEqual(list(range(12)), [series["id"] for series in run["series"]])
             for entry in run["series"]:
                 self.assertEqual(5, entry["warmups"])
                 for row in entry["results"][500].values():

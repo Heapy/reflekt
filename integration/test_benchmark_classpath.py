@@ -131,6 +131,39 @@ class ClasspathTest(unittest.TestCase):
         rows = self.compare_series(self.series(), self.series(candidate=True, **candidate))
         return next(r for r in rows if r["metric"] == "Clean Kotlin overhead")
 
+    def replicated(self, candidate=False):
+        data = self.series(candidate=candidate, controls=(1000,) * 12,
+                           overheads=tuple(1400 + n if candidate else 2000 for n in range(-6, 6)))
+        data["buildProtocol"] = 2
+        return data
+
+    def test_twelve_daemon_pairs_use_only_twelve_independent_overhead_contrasts(self):
+        rows = self.compare_series(self.replicated(), self.replicated(True))
+        row = next(r for r in rows if r["metric"] == "Clean Kotlin overhead")
+        self.assertEqual(12, row["daemonPairs"])
+        self.assertEqual(list(range(-6, 6)), row["margins"])
+        self.assertEqual("uncertain", row["verdict"])
+        # Eleven degrees of freedom. Within-process trials do not shrink this interval.
+        radius = 2.20098516 * (13 / 12) ** .5
+        for observed, expected in zip(row["interval"], (-.5 - radius, -.5 + radius), strict=True):
+            self.assertAlmostEqual(expected, observed)
+
+    def test_daemon_replication_rejects_truncation_unknown_protocols_and_mixed_replays(self):
+        for protocol in (None, False, 2.0, 1, 2, 3):
+            with self.subTest(protocol=protocol), self.assertRaises(ValueError):
+                self.replay(dict(self.series(), buildProtocol=protocol))
+        for count in (0, 1, 2, 3, 4, 11, 13):
+            data = self.replicated()
+            data["series"] = (data["series"] * 2)[:count]
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                self.replay(data)
+        with self.assertRaisesRegex(ValueError, "protocol"):
+            self.compare_series(self.series(), self.replicated(True))
+        unsigned = self.replicated()
+        del unsigned["buildProtocol"]
+        with self.assertRaises(ValueError):
+            self.replay(unsigned)
+
     def test_only_the_daemon_pairs_are_independent_build_observations(self):
         # 33 apparent observations collapse to three independent values, −500, −500 and +100 ms.
         row = self.clean_overhead(overheads=(900, 900, 1500))
@@ -343,8 +376,8 @@ class ClasspathTest(unittest.TestCase):
         with self.subTest("byte"), self.assertRaises(ValueError):
             verify(full, stdlib)
 
-    def with_adapters(self, candidate=False):
-        data = self.series(candidate=candidate, overheads=(1000 if candidate else 2000,) * 3)
+    def with_adapters(self, candidate=False, count=3):
+        data = self.series(candidate=candidate, controls=(1000,) * count, overheads=(1000 if candidate else 2000,) * count)
         data["adapterBuilds"] = True
         modules = {name: record(name + "-1.jar", name.encode()) for name in ("reflekt-fallback", "reflekt-lite")}
         for name, jar in modules.items():
@@ -366,6 +399,15 @@ class ClasspathTest(unittest.TestCase):
                         ms = base + (extra // 2 if candidate else extra)
                         sample.update(kotlinMs=ms, wallMs=ms + 200)
         return data
+
+    def test_ten_adapter_daemon_pairs_form_a_complete_rotation(self):
+        before, after = [dict(self.with_adapters(side, 10), buildProtocol=2) for side in (False, True)]
+        rows = [r for r in self.compare_series(before, after) if "daemonPairs" in r]
+        self.assertEqual([10, 10, 10], [r["daemonPairs"] for r in rows])
+        with self.assertRaises(ValueError):
+            self.replay(dict(self.with_adapters(count=12), buildProtocol=2))
+        with self.assertRaises(ValueError):
+            self.replay(dict(self.series(controls=(900,) * 10, overheads=(1000,) * 10), buildProtocol=2))
 
     def test_build_report_measures_application_and_third_party_jars_separately(self):
         rows = {r["metric"]: r for r in self.compare_series(self.series(), self.series(candidate=True))}
