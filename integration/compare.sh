@@ -28,6 +28,9 @@ done
 for owner in Open Closed Maybe Text Concrete Rebound OpenList NonNullList; do
     test "$(grep -c "^case dnn-path ${owner}Arg " "$folder/oracle.txt")" -eq 1
 done
+grep -Fxq 'case borrowed-constructors wide 10 90' "$folder/oracle.txt"
+grep -Fxq 'case borrowed-constructors pair 3 90' "$folder/oracle.txt"
+grep -Fxq 'case borrowed-constructors short 6 null' "$folder/oracle.txt"
 test "$(grep -c '^case borrowed ' "$folder/oracle.txt")" -eq 24
 javap -p -c "$folder/probe/build/classes/kotlin/main/cases/JavaHandleKt.class" > "$folder/java-handle.txt"
 grep -Fq 'io/heapy/reflekt/resolution/CallableResolverKt.indexedCallable:' "$folder/java-handle.txt"

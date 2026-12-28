@@ -25,6 +25,25 @@ class ArrayTarget(val failure: RuntimeException) {
         set(value) { fail(value) }
 }
 
+private val wideSlots = arrayOf<Any?>(1, 2, 3, 4)
+private val shortSlots = arrayOf<Any?>(1, 2, 3)
+private val pairSlots = arrayOf<Any?>(1, 2)
+
+class BorrowedWide(a: Int, b: Int, c: Int, d: Int) {
+    companion object { init { wideSlots[3] = 90 } }
+    val sum = a + b + c + d
+}
+
+class BorrowedShort(a: Int, b: Int, c: Int = error("explicit argument lost")) {
+    companion object { init { shortSlots[2] = null } }
+    val sum = a + b + c
+}
+
+class BorrowedPair(a: Int, b: Int) {
+    companion object { init { pairSlots[1] = 90 } }
+    val sum = a + b
+}
+
 fun compareArrayArguments() {
     val fail = ArrayTarget::class.members.single { it.name == "fail" }
     val wide = forJava(ArrayTarget::class.members.single { it.name == "wide" })
@@ -36,6 +55,14 @@ fun compareArrayArguments() {
         override fun call(vararg args: Any?) = args === original
     }
     check(ArrayCaller.call(witness, original) == true)
+
+    // A class initializer can mutate an array supplied by a Java caller before the constructor runs.
+    val wideSum = (ArrayCaller.call(forJava(::BorrowedWide), wideSlots) as BorrowedWide).sum
+    println("case borrowed-constructors wide $wideSum ${wideSlots.last()}")
+    val pairSum = (ArrayCaller.call(forJava(::BorrowedPair), pairSlots) as BorrowedPair).sum
+    println("case borrowed-constructors pair $pairSum ${pairSlots.last()}")
+    val shortSum = (ArrayCaller.call(forJava(::BorrowedShort), shortSlots) as BorrowedShort).sum
+    println("case borrowed-constructors short $shortSum ${shortSlots.last()}")
 
     fun checkCall(label: String, callable: KCallable<*>, cause: RuntimeException, vararg values: Any?) {
         val target = ArrayTarget(cause)

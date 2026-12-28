@@ -58,7 +58,6 @@ internal class InvokerGenerator(
         val actual = target.invocationTarget()
         val bridge = symbols.dispatchBridge(plugin, target, actual)
         return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
-            if (target is IrConstructor) +prepareConstruction(target, symbols)
             when (defaults) {
                 DefaultArguments.Local -> localCall(actual, wrapper, args, bridge)
                 is DefaultArguments.KotlinDispatch -> {
@@ -96,7 +95,6 @@ internal class InvokerGenerator(
             addValueParameter("first", slot)
             addValueParameter("second", slot)
             body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-                if (target is IrConstructor) +prepareConstruction(target, symbols)
                 val actual = target.invocationTarget()
                 localCall(actual, this@apply, null, symbols.dispatchBridge(plugin, target, actual))
             }
@@ -160,22 +158,31 @@ internal class InvokerGenerator(
         +irReturn(invocationBoundary(wrapper, call, symbols.helper("invocationFailure")))
     }
 
-    private fun IrBuilderWithScope.read(wrapper: IrSimpleFunction, args: IrValueParameter?, index: Int): IrExpression =
-        if (args == null) irGet(wrapper.parameters[index]) else slot(args, index)
+    private fun IrBlockBodyBuilder.argumentReader(
+        target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?,
+    ): (Int) -> IrExpression {
+        if (target !is IrConstructor && args != null) return { slot(args, it) }
+        // A constructor's class initializer can change the Java caller's array. Capture raw slots
+        // before either ART preparation or JVM new. Conversions and defaults still belong after new.
+        val raw = if (args == null) wrapper.parameters else target.parameters.indices.map { irTemporary(slot(args, it)) }
+        if (target is IrConstructor) +prepareConstruction(target, symbols)
+        return { irGet(raw[it]) }
+    }
 
     private fun IrBlockBodyBuilder.localCall(
         target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?, bridge: IrClass? = null,
     ) {
+        val read = argumentReader(target, wrapper, args)
         val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
         val call = adapterCall(projected(target))
         val receiver = target.implicitDispatchReceiver
         val offset = if (receiver == null) 0 else {
-            +irAs(read(wrapper, args, 0), receiver.type.eraseTypeParameters())
+            +irAs(read(0), receiver.type.eraseTypeParameters())
             1
         }
         for ((i, p) in target.parameters.withIndex()) {
             val erased = p.slotType(bridge)
-            val input = read(wrapper, args, i + offset)
+            val input = read(i + offset)
             val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
             var maySpill = false
@@ -207,7 +214,7 @@ internal class InvokerGenerator(
                 else -> default
             }
             val argument = if (fallback == null) supplied
-                else irIfThenElse(erased, missing(read(wrapper, args, i + offset)), fallback, supplied)
+                else irIfThenElse(erased, missing(read(i + offset)), fallback, supplied)
             if (target is IrConstructor) {
                 // A JVM new initializes the owner before evaluating defaults. Keep each slot available
                 // to later defaults, but initialize it inside the corresponding constructor argument.
