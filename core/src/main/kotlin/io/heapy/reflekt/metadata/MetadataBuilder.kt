@@ -102,9 +102,7 @@ public class MetadataBuilder internal constructor() {
     }
 
     public fun extensionType(type: KType, marker: ExtensionFunctionType): KType =
-        if (type is TypeReference) TypeReference(type.classifier,
-            MarkedList(type.arguments, listOf(marker)), type.isMarkedNullable)
-        else type
+        TypeReference(requireNotNull(type.classifier), MarkedList(type.arguments, listOf(marker)), type.isMarkedNullable)
 
     public fun projection(variance: KVariance?, type: KType?): KTypeProjection =
         if (variance == null && type == null) KTypeProjection.STAR else KTypeProjection(variance, type)
@@ -266,7 +264,7 @@ public class MetadataBuilder internal constructor() {
         type: KClass<*>, modifiers: ClassModifiers, lookup: (KClass<*>) -> ClassMetadata?,
     ): ClassMetadata {
         val declared = completeness.bits ushr DECLARED_SHIFT and (COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
-        if (!modifiers.has(CLASS_LINK_MEMBERS) && declared == 0) return build()
+        if (!modifiers.has(CLASS_LINK_MEMBERS) && declared == 0) return publishFor(type)
         finishCallable()
         val slots = ArrayList<KTypeProjection>()
         for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
@@ -276,9 +274,9 @@ public class MetadataBuilder internal constructor() {
         var complete = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
         var resolved = false
         for (edge in supertypes.orEmpty()) {
-            val base = edge.classifier as? KClass<*> ?: return build()
+            val base = edge.classifier as? KClass<*> ?: return publishFor(type)
             if (base == Any::class) continue
-            if (base == type || !base.java.isAssignableFrom(type.java)) return build()
+            if (base == type || !base.java.isAssignableFrom(type.java)) return publishFor(type)
             val parent = lookup(base)
             if (skipInterface(base, modifiers, parent)) continue
             resolved = true
@@ -291,6 +289,12 @@ public class MetadataBuilder internal constructor() {
             complete(complete and declared)
             prune(complete, linked)
         }
+        return publishFor(type)
+    }
+
+    private fun publishFor(owner: KClass<*>): ClassMetadata {
+        // Keep the structural tokens during linking. Full must expose its own KTypes for symmetric equality.
+        if (fullReferences && supertypes?.any { it.hasReceiverType() } == true) supertypes = owner.supertypes
         return build()
     }
 
@@ -389,41 +393,5 @@ public class MetadataBuilder internal constructor() {
         is Function1<*, *> -> sharedFunctionReference(type, name, signature, 1)
         is Function2<*, *, *> -> sharedFunctionReference(type, name, signature, 2)
         else -> FunctionReferenceImpl((this as FunctionBase<*>).arity, type.java, name, signature, 0)
-    }
-
-    private fun GeneratedFunction.inherit(
-        key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
-    ): GeneratedFunction? {
-        var method = emptyList<KTypeParameter>()
-        val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
-            val currentParameters = ArrayList<KTypeParameter>(typeParameters.size)
-            // Declare every projected parameter before translating any recursive bounds.
-            for (old in typeParameters) {
-                val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
-                currentParameters.add(current)
-                put(old, KTypeProjection.invariant(Reflection.typeOf(current)))
-            }
-            for (i in currentParameters.indices) {
-                val old = typeParameters[i].upperBounds
-                val bounds = Array(old.size) { old[it].project(this) ?: return null }
-                Reflection.setUpperBounds(currentParameters[i], *bounds)
-            }
-            method = currentParameters.immutableCopy()
-        }
-        val inputs = ArrayList<KParameter>(parameters.size)
-        val types = ArrayList<KTypeProjection>(parameters.size + 1)
-        for (input in parameters) {
-            val type = if (input.index == 0) child else input.type.project(bindings) ?: return null
-            val slot = input as ParameterMetadata
-            val erased = if (slot.type != type) slot.erasedClass() else null
-            val original = input as? ErasedParameter
-            inputs.add(ErasedParameter(slot.index, slot.name, type, slot.modifiers, slot.metadata, key, flags.isSetter,
-                original?.direct ?: erased, original?.defaults ?: erased))
-            types.add(KTypeProjection.invariant(type))
-        }
-        types.add(KTypeProjection.invariant(returnType.project(bindings) ?: return null))
-        val signature = (signature.classifier as KClass<*>).token(types, false)
-        return GeneratedFunction(key, signature, FunctionModifiers(flags.bits and FUNCTION_DECLARED.inv()), metadata,
-            method, body, inputs.immutableCopy(), getterAnnotations, delegate)
     }
 }

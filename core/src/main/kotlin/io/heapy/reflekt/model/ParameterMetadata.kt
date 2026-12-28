@@ -1,14 +1,17 @@
 package io.heapy.reflekt.model
 
-import kotlin.jvm.internal.TypeReference
+import kotlin.jvm.internal.ClassReference
 import kotlin.reflect.*
 
+// The JVM factory can supply Full type tokens even when no fallback adapter is installed.
+@JvmField internal val fullReferences = Any::class !is ClassReference
+
 internal open class ParameterMetadata(
-    override val index: Int, override val name: String?, private val token: KType,
+    override val index: Int, override val name: String?, @JvmField val token: KType,
     val modifiers: ParameterModifiers,
     @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
 ) : KParameter {
-    override val type get() = if (!modifiers.hasMarkedType || token is TypeReference) token
+    override val type get() = if (!modifiers.hasMarkedType || !fullReferences) token
         else (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index].type
     override val kind get() = modifiers.kind
     override val isOptional get() = modifiers.isOptional

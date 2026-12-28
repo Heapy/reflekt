@@ -132,7 +132,9 @@ private fun <T : Any> inspect(type: KClass<T>, sample: T, full: Boolean) {
 }
 
 fun main(args: Array<String>) {
+    if (args.single() == "callbacks") return inspectCallbacks()
     if (args.single() == "raw") return inspectRaw()
+    inspectCallbacks()
     covariant()
     checkEdges()
     val full = args.single() == "oracle"

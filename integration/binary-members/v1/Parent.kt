@@ -58,3 +58,12 @@ interface Evolving
 open class KotlinParent {
     fun foo() = 1
 }
+
+interface ReceiverArgument<T> {
+    val handler: T
+    val certain: T & Any
+    fun pass(callback: T): T
+    val transform: (T, Int) -> T
+    val nested: List<(T, Int) -> T>
+    fun <U> certainPair(x: Pair<String.(Int) -> Unit, U & Any>): Pair<String.(Int) -> Unit, U & Any>
+}

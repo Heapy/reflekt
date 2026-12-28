@@ -42,8 +42,12 @@ class ProjectionTest {
         assertEquals(projected, ordinary)
         assertEquals(ordinary.hashCode(), projected.hashCode())
         for (type in listOf(handler, projected, assertNotNull(projected.asNullable()))) {
-            val carrier = assertIs<KAnnotatedElement>(type.arguments)
-            assertIs<ExtensionFunctionType>(carrier.annotations.single())
+            assertIs<ExtensionFunctionType>(type.annotationSource().annotations.single())
+            assertTrue(type.hasReceiverType())
+            val bound = builder.definiteParameterType(0).project(
+                mapOf(variable.classifier as KTypeParameter to KTypeProjection.invariant(type)))
+            assertIs<ExtensionFunctionType>(assertNotNull(bound).annotationSource().annotations.single())
+            assertTrue(bound.hasReceiverType())
         }
     }
 

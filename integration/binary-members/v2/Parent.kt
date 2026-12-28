@@ -87,3 +87,12 @@ open class KotlinParent {
     fun added() = 7
     val current get() = 12
 }
+
+interface ReceiverArgument<T> {
+    val handler: T
+    val certain: T & Any
+    fun pass(callback: T): T
+    val transform: T.(Int) -> T
+    val nested: List<T.(Int) -> T>
+    fun <U> certainPair(x: Pair<String.(Int) -> Unit, U & Any>): Pair<String.(Int) -> Unit, U & Any>
+}

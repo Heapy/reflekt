@@ -138,8 +138,13 @@ internal class MetadataGenerator(
                 arguments[0] = irGet(sink)
                 arguments[1] = ownerToken(owner)
             }
-        } else for (operation in storedOperations) {
-            val value = members.lower(this, initializer, owner, null, operation, generic?.let { it::token })
+            return
+        }
+        // typeOf erases receiver markers even on concrete parent arguments.
+        val tokens = generic ?: if (owner.typeParameters.isEmpty() && owner.superTypes.any { it.hasExtensionType() })
+            GenericTokens(symbols, this, sink, owner) else null
+        for (operation in storedOperations) {
+            val value = members.lower(this, initializer, owner, null, operation, tokens?.let { it::token })
             if (value != null) store(sink, operation, value)
         }
     }

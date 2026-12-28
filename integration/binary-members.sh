@@ -60,6 +60,9 @@ run() {
         done
     fi
     "$dir/bin/$module" "$module" > "$folder/$tag-$module.txt"
+    java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"
+    grep '^receiver-argument ' "$folder/$tag-$module.txt" > "$folder/$tag-$module-markers.txt"
+    diff -u "$folder/$tag-$module-markers.txt" "$folder/$tag-$module-callbacks.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt raw > "$folder/$tag-$module-raw.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.BoundariesKt full > "$folder/$tag-$module-boundary.txt"
 }
@@ -101,6 +104,9 @@ test_pair() {
         local baseline="$folder/$mode-$revision-oracle.txt"
         grep -Fxq 'captured [String]' "$baseline"
         grep -Fxq 'distinct [CharSequence, Number]' "$baseline"
+        grep -Fxq 'receiver-argument literal [true, true]' "$baseline"
+        grep -Fxq 'receiver-argument outside [true, true]' "$baseline"
+        test "$(grep -c '^receiver-argument ' "$baseline")" -eq 6
         test "$(grep -c '^covariant ' "$baseline")" -eq 4
         test "$(grep -c '^generic ' "$baseline")" -eq 2
         diff -u "$folder/$mode-$revision-oracle.txt" "$folder/$mode-$revision-probe.txt"

@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.TypeAnalyzer
+import io.heapy.reflekt.plugin.analysis.hasExtensionType
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -52,6 +53,24 @@ internal class ParentGenerator(
         return hierarchy.supertypes(owner, if (all) ClassOperation.ALL_SUPERTYPES else ClassOperation.SUPERTYPES)
     }
 
+    // An excluded class has no provider. Use the same token emitter as the directory.
+    private fun IrBuilderWithScope.markedEdge(
+        parent: IrDeclarationParent, owner: IrClass, type: IrType,
+    ): IrExpression? {
+        val target = symbols.function("io.heapy.reflekt.metadata", "declaredParent")
+        var emitted = false
+        val factory = lambda(plugin, parent, symbols.metadataBuilder.defaultType, target.owner.returnType) { _, sink ->
+            val edge = GenericTokens(symbols, this, sink, owner).token(type) ?: return@lambda
+            +irReturn(edge)
+            emitted = true
+        }
+        if (!emitted) return null
+        return irCall(target).apply {
+            arguments[0] = ownerToken(owner)
+            arguments[1] = factory
+        }
+    }
+
     private fun IrBuilderWithScope.rows(
         parent: IrDeclarationParent, owner: IrClass, types: Collection<IrType>, classes: Boolean,
         generic: ((IrType) -> IrExpression?)?,
@@ -64,6 +83,7 @@ internal class ParentGenerator(
             val value = when {
                 classes -> ownerToken(ancestor)
                 generic != null -> generic(type) ?: return null
+                type.hasExtensionType() -> markedEdge(parent, owner, type) ?: return null
                 else -> irCall(symbols.typeOf).apply { typeArguments[0] = type }
             }
             // A replacement JAR can remove a transitive ancestor altogether. It must not

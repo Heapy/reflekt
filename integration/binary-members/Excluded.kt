@@ -9,3 +9,9 @@ fun outsideFunctions() = Outside::class.memberFunctions
 fun outsideProperties() = Outside::class.memberProperties
 fun outsideDeclared() = Outside::class.declaredMembers
 fun outsideSingle() = Outside::class.members.single { it.name == "foo" }
+
+interface OutsideReceiver : shared.ReceiverArgument<String.(Int) -> String>
+fun outsideReceiverTypes() = listOf(
+    OutsideReceiver::class.supertypes.single { it.arguments.isNotEmpty() },
+    OutsideReceiver::class.allSupertypes.single { it.arguments.isNotEmpty() },
+).map { it.arguments.single().type!!.hasAnnotation<ExtensionFunctionType>() }

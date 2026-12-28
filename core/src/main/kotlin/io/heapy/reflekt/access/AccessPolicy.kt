@@ -9,7 +9,6 @@ import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.jvm.functions.FunctionN
 import kotlin.jvm.internal.CallableReference
-import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.FunctionReference
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference
@@ -158,9 +157,6 @@ internal fun ClassMetadata.requiresView(fn: GeneratedFunction): Boolean {
     val setter = setters[fn.reference] ?: return false
     return setter.visibility != KVisibility.PUBLIC
 }
-
-// The stdlib chooses one reflection backend per defining loader.
-private val fullReferences = Any::class !is ClassReference
 
 // These reference-shaped views own their grants. Resolving their declaration again would lose the grant.
 internal fun CallableReference.isAccessView(): Boolean = this is CheckedProperty || this is FunctionHandle

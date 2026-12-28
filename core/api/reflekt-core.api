@@ -118,6 +118,11 @@ public final class io/heapy/reflekt/metadata/ClassMetadata {
 	public final fun getTypeParameters ()Ljava/util/List;
 }
 
+public final class io/heapy/reflekt/metadata/ClassMetadataKt {
+	public static final synthetic fun annotationSource (Lkotlin/reflect/KAnnotatedElement;)Lkotlin/reflect/KAnnotatedElement;
+	public static final fun declaredParent (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KType;
+}
+
 public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun add (Lkotlin/reflect/KCallable;Lkotlin/reflect/KType;ILjava/util/List;Lkotlin/jvm/functions/Function1;)V
 	public final fun addAnyMethod (Lkotlin/reflect/KClass;Ljava/lang/String;I)V

@@ -60,3 +60,43 @@ internal fun covariant() {
         }.sortedBy { it.toString() })
     }
 }
+
+typealias Callback = String.(Int) -> String
+interface ReceiverLeaf : ReceiverArgument<Callback>
+interface ReceiverGeneric<X> : ReceiverArgument<Callback>
+interface OrdinaryLeaf : ReceiverArgument<(String, Int) -> String>
+interface SameModule<T> {
+    val handler: T
+    val certain: T & Any
+    fun pass(callback: T): T
+    val transform: T.(Int) -> T
+    val nested: List<T.(Int) -> T>
+    fun <U> certainPair(x: Pair<String.(Int) -> Unit, U & Any>): Pair<String.(Int) -> Unit, U & Any>
+}
+interface SameLeaf : SameModule<Callback>
+
+fun inspectCallbacks() {
+    println("receiver-argument outside " + excluded.outsideReceiverTypes())
+    val parent = ReceiverLeaf::class.supertypes.single { it.arguments.isNotEmpty() }
+    val implied = ReceiverLeaf::class.allSupertypes.single { it.arguments.isNotEmpty() }
+    println("receiver-argument literal " + listOf(parent, implied).map {
+        it.arguments.single().type!!.hasAnnotation<ExtensionFunctionType>()
+    })
+    for (owner in listOf(ReceiverLeaf::class, ReceiverGeneric::class, OrdinaryLeaf::class, SameLeaf::class)) {
+        val fields = owner.memberProperties
+        val callable = owner.memberFunctions.single { it.name == "pass" }
+        val transform = fields.single { it.name == "transform" }.returnType
+        val pair = owner.memberFunctions.single { it.name == "certainPair" }
+        val argument = owner.supertypes.single { it.arguments.isNotEmpty() }.arguments.single().type!!
+        val slots = listOf(fields.single { it.name == "handler" }.returnType,
+            fields.single { it.name == "certain" }.returnType, callable.returnType, callable.parameters.last().type,
+            transform, fields.single { it.name == "nested" }.returnType.arguments.single().type!!,
+            transform.arguments.first().type!!, pair.returnType.arguments.first().type!!,
+            pair.parameters.last().type.arguments.first().type!!, argument)
+        val raw = typeOf<(String, Int) -> String>()
+        val equivalent = listOf(slots.first(), slots.last()).map {
+            it == raw && raw == it && it.hashCode() == raw.hashCode()
+        }
+        println("receiver-argument ${owner.simpleName} " + slots.map { it.hasAnnotation<ExtensionFunctionType>() } + equivalent)
+    }
+}

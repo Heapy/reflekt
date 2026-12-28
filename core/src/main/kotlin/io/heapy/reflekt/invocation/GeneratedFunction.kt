@@ -1,9 +1,9 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.fullReferences
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
-import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
@@ -23,7 +23,7 @@ internal class GeneratedFunction(
         if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType: KType get() {
         val token = requireNotNull(signature.arguments.last().type)
-        return if (flags.hasMarkedReturn && token !is TypeReference) reference.returnType else token
+        return if (flags.hasMarkedReturn && fullReferences) reference.returnType else token
     }
     override val visibility get() = flags.visibility
     override val isFinal get() = flags.isFinal

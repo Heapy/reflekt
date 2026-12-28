@@ -1,8 +1,8 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.GeneratedFunction
-import io.heapy.reflekt.model.Completeness
-import io.heapy.reflekt.model.ParameterMetadata
+import io.heapy.reflekt.invocation.erasedClass
+import io.heapy.reflekt.model.*
 import java.util.Collections
 import java.util.StringTokenizer
 import kotlin.jvm.internal.ClassReference
@@ -132,6 +132,29 @@ internal class DefinitelyNotNull(val raw: KType) : KType by raw {
     override fun toString() = (classifier as? KTypeParameter)?.let { it.name + " & Any" } ?: raw.toString()
 }
 
+/** Materialize a marked edge for a literal whose owner can be outside the index. */
+public fun declaredParent(owner: KClass<*>, create: (MetadataBuilder) -> KType): KType {
+    val type = create(MetadataBuilder())
+    if (fullReferences) for (parent in owner.supertypes) if (parent.classifier == type.classifier) return parent
+    return type
+}
+
+/** Declared type-use markers are carried by generated tokens. Leave foreign type implementations untouched. */
+@JvmSynthetic
+public fun KAnnotatedElement.annotationSource(): KAnnotatedElement {
+    val type = if (this is DefinitelyNotNull) raw else this
+    return if (type is TypeReference) type.arguments as? MarkedList<*> ?: type else type
+}
+
+internal fun KType.hasReceiverType(): Boolean {
+    if (this is DefinitelyNotNull) return raw.hasReceiverType()
+    if (this !is TypeReference) return false
+    val slots = arguments
+    if (slots is MarkedList<*>) return true
+    for (slot in slots) if (slot.type?.hasReceiverType() == true) return true
+    return false
+}
+
 internal fun KType.isDefinite(parameter: KTypeParameter): Boolean {
     if (this is DefinitelyNotNull) return true
     if (isMarkedNullable) return false
@@ -213,6 +236,48 @@ internal fun GeneratedFunction.narrowerThan(other: GeneratedFunction): Boolean {
     val first = returnType.classifier as? KClass<*> ?: return false
     val second = other.returnType.classifier as? KClass<*> ?: return true
     return first != second && second.javaObjectType.isAssignableFrom(first.javaObjectType)
+}
+
+/** Bind each inherited signature against the concrete parent edge, including type-use markers. */
+internal fun GeneratedFunction.inherit(
+    key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
+): GeneratedFunction? {
+    var method = emptyList<KTypeParameter>()
+    val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
+        val currentParameters = ArrayList<KTypeParameter>(typeParameters.size)
+        // Declare every projected parameter before translating any recursive bounds.
+        for (old in typeParameters) {
+            val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
+            currentParameters.add(current)
+            put(old, KTypeProjection.invariant(Reflection.typeOf(current)))
+        }
+        for (i in currentParameters.indices) {
+            val old = typeParameters[i].upperBounds
+            val bounds = Array(old.size) { old[it].project(this) ?: return null }
+            Reflection.setUpperBounds(currentParameters[i], *bounds)
+        }
+        method = currentParameters.immutableCopy()
+    }
+    val inputs = ArrayList<KParameter>(parameters.size)
+    val types = ArrayList<KTypeProjection>(parameters.size + 1)
+    for (input in parameters) {
+        val slot = input as ParameterMetadata
+        val type = if (input.index == 0) child else slot.token.project(bindings) ?: return null
+        val erased = if (slot.token != type) slot.erasedClass() else null
+        val modifiers = if (input.index != 0 && type.hasReceiverType())
+            ParameterModifiers(slot.modifiers.bits or PARAMETER_MARKED_TYPE) else slot.modifiers
+        val original = input as? ErasedParameter
+        inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, flags.isSetter,
+            original?.direct ?: erased, original?.defaults ?: erased))
+        types.add(KTypeProjection.invariant(type))
+    }
+    val result = signature.arguments.last().type?.project(bindings) ?: return null
+    types.add(KTypeProjection.invariant(result))
+    val signature = (signature.classifier as KClass<*>).token(types, false)
+    val inherited = flags.bits and FUNCTION_DECLARED.inv()
+    val bits = if (result.hasReceiverType()) inherited or FUNCTION_MARKED_RETURN else inherited
+    return GeneratedFunction(key, signature, FunctionModifiers(bits), metadata,
+        method, body, inputs.immutableCopy(), getterAnnotations, delegate)
 }
 
 internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<KTypeParameter>): Boolean {

@@ -12,7 +12,7 @@ import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.isKotlinSubclass
 import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
-import kotlin.jvm.internal.TypeReference
+import io.heapy.reflekt.metadata.annotationSource
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
@@ -70,9 +70,6 @@ public fun indexedAnnotations(element: KAnnotatedElement): List<Annotation> = wh
     is KCallable<*> -> indexedCallable(element).annotations
     else -> element.annotationSource().annotations
 }
-
-private fun KAnnotatedElement.annotationSource(): KAnnotatedElement =
-    if (this is TypeReference) arguments as? KAnnotatedElement ?: this else this
 
 public inline fun <reified A : Annotation> indexedFindAnnotation(element: KAnnotatedElement): A? =
     indexedAnnotations(element).firstOrNull { it is A } as A?
