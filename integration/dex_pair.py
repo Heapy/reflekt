@@ -31,6 +31,8 @@ CASES = (("41", "add", 48), ("41", "subtract", 34), ("-5", "add", 2), ("-5", "su
 def checked_dex(archive):
     result = dex_files(archive)
     with ZipFile(archive) as source:
+        if len(set(source.namelist())) != len(source.namelist()) or source.testzip() is not None:
+            raise ValueError(f"Ambiguous or damaged archive {archive}")
         for item in result["files"]:
             data = source.read(item["name"])
             if (struct.unpack_from("<I", data, 8)[0] != zlib.adler32(data[12:])
@@ -43,9 +45,13 @@ def checked_dex(archive):
 
 def verify_release(archive, mapping):
     # Emitting an R8 mapping changes the debug information retained in the DEX.
-    key, _, content = mapping.read_bytes().partition(b"# pg_map_hash: SHA-256 ")[2].partition(b"\n")
+    header, _, payload = mapping.read_bytes().partition(b"# pg_map_hash: SHA-256 ")
+    key, _, content = payload.partition(b"\n")
     identity = hashlib.sha256(content).hexdigest()
-    if not content or key != identity.encode():
+    fields = {"compiler": "R8", "compiler_version": VERSION, "min_api": str(MIN_API), "pg_map_id": identity}
+    if (not content or key != identity.encode() or b"# pg_map_hash:" in content
+            or any(re.findall(rf"^# {name}: (.*)$", header.decode(), re.M) != [value]
+                   for name, value in fields.items())):
         raise ValueError(f"Incorrect R8 mapping hash in {mapping}")
     with ZipFile(archive) as source:
         markers = re.findall(rb"~~R8(\{[^\x00]+\})\x00", source.read("classes.dex"))
@@ -181,9 +187,10 @@ def verify_legacy_failure(code, output, identity):
               'getPackageName()Ljava/lang/String; in class Ljava/lang/Class; or its super classes')
     lines = output.splitlines()
     frame = rf"\s+at [^\s(]+\(r8-map-id-{re.escape(identity)}:\d+\)"
-    if (code != 1 or len(lines) < 3 or not lines[0].startswith(prefix)
+    origin = " (declaration of 'java.lang.Class' appears in /system/framework/core-oj.jar)"
+    if (type(code) is not int or code != 1 or len(lines) < 3 or lines[0] not in (prefix, prefix + origin)
             or not all(re.fullmatch(frame, line) for line in lines[1:])
-            or not any("at dexsample.ReflektIndex_" in line for line in lines[1:])
+            or not any(re.match(r"\s+at dexsample\.ReflektIndex_[0-9a-f]+\.", line) for line in lines[1:])
             or "at ReflektBootstrap.main(" not in lines[-1]):
         raise ValueError(f"Unexpected API 26 baseline result ({code}): {output!r}")
 

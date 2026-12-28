@@ -41,7 +41,9 @@ class DexPairTest(unittest.TestCase):
         mapping = self.root / "mapping.txt"
         body = b"ReflektBootstrap -> ReflektBootstrap:\n"
         identity = hashlib.sha256(body).hexdigest()
-        mapping.write_bytes(f"# pg_map_hash: SHA-256 {identity}\n".encode() + body)
+        header = (f"# compiler: R8\n# compiler_version: {VERSION}\n# min_api: 26\n"
+                  f"# pg_map_id: {identity}\n# pg_map_hash: SHA-256 {identity}\n").encode()
+        mapping.write_bytes(header + body)
         stamp = {"version": VERSION, "pg-map-id": identity, "compilation-mode": "release",
                  "backend": "dex", "r8-mode": "full", "min-api": 26}
 
@@ -55,7 +57,15 @@ class DexPairTest(unittest.TestCase):
                 verify_release(archive, mapping)
         write(stamp)
         verify_release(archive, mapping)
-        mapping.write_bytes(mapping.read_bytes() + b"swapped")
+        for broken in (header.replace(b"compiler: R8", b"compiler: D8"),
+                       header.replace(VERSION.encode(), b"old"),
+                       header.replace(b"26", b"35", 1),
+                       header.replace(identity.encode(), b"0" * 64, 1),
+                       b"# min_api: 35\n" + header):
+            mapping.write_bytes(broken + body)
+            with self.subTest(header=broken), self.assertRaisesRegex(ValueError, "mapping"):
+                verify_release(archive, mapping)
+        mapping.write_bytes(header + body + b"swapped")
         with self.assertRaisesRegex(ValueError, "mapping"):
             verify_release(archive, mapping)
 
@@ -67,6 +77,12 @@ class DexPairTest(unittest.TestCase):
         with ZipFile(archive, "w") as out:
             out.writestr("classes.dex", data)
         self.assertEqual(len(data), checked_dex(archive)["bytes"])
+        with ZipFile(archive, "a") as out:
+            out.writestr("META-INF/services/index", "original")
+            with self.assertWarns(UserWarning):
+                out.writestr("META-INF/services/index", "stale")
+        with self.assertRaisesRegex(ValueError, "archive"):
+            checked_dex(archive)
         for index in (8, 12, 118):
             corrupt = data.copy()
             corrupt[index] ^= 1
@@ -138,7 +154,8 @@ esac
         trace = (f"{signature}\n\tat dexsample.ReflektIndex_12.a(r8-map-id-{token}:68)\n"
                  f"\tat ReflektBootstrap.main(r8-map-id-{token}:37)\n")
         pair.verify_legacy_failure(1, trace, token)
-        for code, text in ((0, trace), (2, trace), (1, trace.replace("getPackageName", "other")),
+        for code, text in ((True, trace), (1.0, trace), (1, trace.replace(signature, signature + " WRONG")),
+                           (1, trace.replace("ReflektIndex_12", "ReflektIndex_impostor")), (0, trace), (2, trace), (1, trace.replace("getPackageName", "other")),
                            (1, trace.replace(token, "2" * 64, 1)), (1, trace.replace("ReflektIndex", "Other")),
                            (1, trace.replace("ReflektBootstrap", "Other")), (1, trace + "second failure\n"),
                            (1, trace + "DEX result 48\n"), (1, signature)):
