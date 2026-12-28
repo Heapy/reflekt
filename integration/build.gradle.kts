@@ -7,7 +7,7 @@ subprojects {
     plugins.withId("io.heapy.reflekt") {
         extensions.configure<io.heapy.reflekt.ReflektExtension> {
             disabledOptimizations.set(providers.gradleProperty("disabledOptimizations").map { setting ->
-                if (setting == "all") io.heapy.reflekt.Optimization.entries.toSet()
+                if (setting == "all") io.heapy.reflekt.Optimization.values().toSet()
                 else setting.split(",").map { io.heapy.reflekt.Optimization.valueOf(it) }.toSet()
             }.orElse(emptySet()))
         }
