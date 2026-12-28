@@ -1415,7 +1415,7 @@ KOTLIN
             grep -Fxq "required $required" "$folder/frozen-$value-plain.txt"
             diff -u "$folder/frozen-$value-"{plain,history}.txt
         done
-        bash integration/annotation-text/check.sh "$folder"
+        bash integration/annotation-text/check.sh "$folder" ${REFLEKT_ANNOTATION_JAVA:+"$REFLEKT_ANNOTATION_JAVA"}
         javap -p "$folder/outer/build/classes/kotlin/main/external/"ReflektAnnotation_*.class > "$folder/instances.bytecode"
         test "$(grep -c ' implements external.Text ' "$folder/instances.bytecode")" -eq 3
         # Typed.kt shares quoting across many implementations. Twin.kt keeps two local copies.
