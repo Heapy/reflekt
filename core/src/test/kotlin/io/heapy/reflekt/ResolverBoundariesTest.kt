@@ -178,6 +178,40 @@ class ResolverBoundariesTest {
         assertIs<UnsupportedOperationException>(failure())
     }
 
+    @Test fun enumBridgesPreferTheDeclaringLoadersProviderEvenWhenAnotherIsAvailable() {
+        val loader = ScopeClasses(AnnotationLoader(), State::class.java.name)
+        val owner = loader.loadClass(State::class.java.name)
+        val receiver = owner.enumConstants.single()
+        val provider = assertIs<AnnotationFallback>(Registry.of(owner).fallback)
+        val denied = IllegalAccessException("owner")
+        val calls = mutableListOf<String>()
+        provider.changeAccess = { handle, grant ->
+            assertTrue(grant)
+            assertEquals(owner.kotlin, assertIs<FunctionReferenceImpl>(handle).owner)
+            calls.add(handle.name)
+            throw denied
+        }
+        for (name in listOf("clone", "finalize")) {
+            val bridge = buildMetadata {
+                val signature = classType(Function1::class, false, false,
+                    KTypeProjection.invariant(classType(owner.kotlin, false, false)),
+                    KTypeProjection.invariant(if (name == "clone") typeOf<Any>() else typeOf<Unit>()))
+                registerInherited(this, name, signature, FUNCTION_PROTECTED)
+                plainParameter(null, PARAMETER_INSTANCE)
+            }.functions.values.single()
+            fun checkOwner() {
+                val failure = assertFailsWith<java.lang.reflect.InvocationTargetException> { bridge.call(receiver) }
+                assertSame(denied, failure.cause)
+            }
+            checkOwner()
+            withFallback {
+                assertNotSame(provider, Registry.context().fallback)
+                checkOwner()
+            }
+        }
+        assertEquals(listOf("clone", "clone", "finalize", "finalize"), calls)
+    }
+
     @Test fun enumBridgesRequestAccessForTheSpecificJvmSignatureBeforeCallingIt() {
         val denied = IllegalAccessException("rejected by fallback")
         val requests = mutableListOf<String>()

@@ -41,9 +41,9 @@ public interface IndexSink {
 
 public fun registerInherited(sink: MetadataBuilder, name: String, signature: KType, flags: Int) {
     if (name != "clone" && name != "finalize") return sink.inherited(name, signature, flags)
-    val owner = (signature.arguments.first().type!!.classifier as KClass<*>).java
-    val fn = ProtectedEnumMethod(owner, name)
-    sink.add(fn, signature, flags, emptyList()) { fn.invokeOpened(it[0]!!, fallback) }
+    val owner = signature.arguments.first().type!!.classifier as KClass<*>
+    val fn = ProtectedEnumMethod(owner.java, name)
+    sink.add(fn, signature, flags, emptyList()) { fn.invokeOpened(it[0]!!, fallback(owner)) }
 }
 
 /** Install generated contributors before the first lookup. Cannot replace a live index. */
@@ -62,12 +62,15 @@ private val local = AtomicReferenceArray<Any?>(128)
 // The defining registry already owns positive entries. A JDK WeakReference, unlike
 // the entry itself, cannot retain a plugin loader from a bootstrap ClassValue.
 private object InstalledClasses : ClassCache<WeakReference<TypeEntry>?>() {
-    // Parentless loaders share primary discovery. Only a fixed mapping can rule out a later hit.
-    override fun sharedParent(owner: ClassLoader?): Boolean =
-        owner == null || owner.parent == null && Registry.hasFixedNames
+    // A cleared JDK handle retries through Lookup without caching null or retaining a loader.
+    private val retry = WeakReference<TypeEntry>(null)
+
+    override fun sharedParent(owner: ClassLoader?): Boolean = owner?.parent == null
 
     override fun compute(type: Class<*>): WeakReference<TypeEntry>? {
-        val entry = Registry.of(type).lookup.entry(type.kotlin) ?: return null
+        val lookup = Registry.of(type).lookup
+        if (!lookup.fixedNames) return retry
+        val entry = lookup.entry(type.kotlin) ?: return null
         return WeakReference(entry)
     }
 
@@ -90,7 +93,7 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     if (missing === source) return null
     val entry = InstalledClasses.find(source)
     // Hidden classes and their arrays have a slash. An inline scan avoids loading kotlin.text here.
-    if (entry != null || missing == null) {
+    if (entry != null || missing == null && Registry.hasFixedNames) {
         // A directory can supply an equal KClass wrapper without a JVM class token.
         if (entry != null && entry.type !is ClassBasedDeclarationContainer) return entry
         for (c in source.name) if (c == '/') return entry

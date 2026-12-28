@@ -18,13 +18,19 @@ class InstalledClassesTest {
     @Test fun positiveTableIsBoundedAndNeverPinsAnotherLoader() = isolated(Probe::class.java)
     @Test fun repeatedOwnMissBypassesTheClassValueWithoutRetainingTheClass() = isolated(MissProbe::class.java)
 
-    private fun isolated(probe: Class<out Runnable>) {
+    private fun isolated(probe: Class<out Runnable>, classValue: Boolean = true) {
         // Gradle puts the Java and Kotlin parts of the runtime in different directories.
         val index = ReflektIndex::class.java
         val publication = Class.forName(PUBLICATION_CLASS, false, index.classLoader)
         val urls = listOf(probe, index, publication, Unit::class.java)
             .map { it.protectionDomain.codeSource.location }.distinct().toTypedArray()
-        URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
+        val isolated = object : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (!classValue && name == "java.lang.ClassValue") throw ClassNotFoundException(name)
+                return super.loadClass(name, resolve)
+            }
+        }
+        isolated.use { loader ->
             (loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable).run()
         }
     }
@@ -100,12 +106,47 @@ class InstalledClassesTest {
         }
     }
 
+    @Test fun dynamicDirectoryCanResolveAnEarlierMissForAnyLoader() = isolated(DynamicDirectory::class.java)
+
+    @Test fun dynamicMissesStillRetryWithoutClassValue() = isolated(DynamicDirectory::class.java, classValue = false)
+
+    class DynamicDirectory : Runnable {
+        override fun run() {
+            val name = HiddenModel::class.java.name
+            val child = ScopeClasses(javaClass.classLoader, name).loadClass(name)
+            val types = listOf(String::class, java.sql.Date::class, javaClass.kotlin, child.kotlin)
+            val failure = IllegalStateException("retry")
+            var available = false
+            var reads = 0
+            installReflektIndex(object : ReflektDirectory(1) {
+                override fun formatVersion() = IndexFormat.VERSION
+                override fun file(name: String): Int {
+                    if (++reads == 1) throw failure
+                    return if (available) 0 else -1
+                }
+                override fun provider(index: Int) = object : ReflektIndex {
+                    override fun formatVersion() = IndexFormat.VERSION
+                    override fun register(sink: IndexSink) {
+                        for (type in types) sink.addType(type, "", "", null, 0, null) {}
+                    }
+                }
+            })
+            check(runCatching { indexedEntry(String::class) }.exceptionOrNull() === failure)
+            repeat(2) { for (type in types) check(indexedEntry(type) == null) }
+            available = true
+            val stale = types.filter { indexedEntry(it) !== requireNotNull(lookup.entry(it)) }
+            check(stale.isEmpty()) { "Stale typed misses for $stale" }
+            check(reads == 1 + 3 * types.size) { "A failed read, two misses and one hit per class expected, got $reads" }
+        }
+    }
+
     class RepeatedBootMiss : Runnable {
         override fun run() {
             var attempts = 0
             val error = IllegalStateException("retry")
             installReflektIndex(object : ReflektDirectory(1) {
                 override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun hasFixedNames() = true
                 override fun file(name: String): Int {
                     if (++attempts == 1) throw error
                     return -1
@@ -116,7 +157,7 @@ class InstalledClassesTest {
             repeat(8) { check(indexedEntry(String::class) == null) }
             check(attempts == 2) { "Expected a retried miss, got $attempts lookups" }
             repeat(2) { check(indexedEntry(java.sql.Date::class) == null) }
-            check(attempts == 4) { "Foreign misses must still retry" }
+            check(attempts == 3) { "The fixed platform miss must also be cached" }
         }
     }
 
@@ -155,6 +196,7 @@ class InstalledClassesTest {
             var positives = 0
             installReflektIndex(object : ReflektDirectory(1) {
                 override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun hasFixedNames() = true
                 override fun file(name: String): Int {
                     if (name == HiddenModel::class.qualifiedName) {
                         positives++

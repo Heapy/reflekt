@@ -26,7 +26,8 @@ public class Lookup internal constructor(
             else if (!provider.hasFixedNames()) fixed = false
         }
         linked = directories
-        fixedNames = directories && fixed
+        // Non-directory providers publish one immutable catalog, without a name switch.
+        fixedNames = !linked || fixed
     }
 
     private val files = IdentityHashMap<ReflektDirectory, Array<Lazy<CatalogBuilder>?>>()
