@@ -7,6 +7,7 @@ import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.plugin.optimization.hasPlainSignature
 import io.heapy.reflekt.plugin.optimization.hasStandardAnyParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
@@ -30,12 +31,12 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitPlain(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, reference: IrExpression,
-        flags: Int, defaults: DefaultArguments, typedReference: Boolean,
+        flags: Int, defaults: DefaultArguments, sharedReader: Boolean,
     ) {
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
-        val reuseBody = typedReference && target.parameters.none { it.hasDefaultValue() || it.varargElementType != null }
-        val invoke = if (reuseBody) null else invokers.generate(this, parent, target, defaults)
-        +irCall(symbols.metadataMethod(if (reuseBody) "addShared" else "addPlain")).apply {
+        // FunctionN.invoke is a reflection boundary. The argument binder needs the raw target.
+        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults)
+        +irCall(symbols.metadataMethod(if (sharedReader) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
             arguments[2] = irInt(flags)
@@ -116,13 +117,16 @@ internal class CallableMetadataGenerator(
         if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true
         val inherited = inheritedAny || inheritedEnum
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
-        val reference = if (inherited) null else typed ?: reference(parent, target, property, anyOwner != null) ?: return false
-        if (compact && generic == null && reference != null && target.hasPlainSignature(property)) {
-            emitPlain(parent, sink, target, reference, flags, defaults, typedReference = typed != null)
+        val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
+        if (reference != null && target.compactSignature(generic, property)) {
+            emitPlain(parent, sink, target, reference, flags, defaults, sharedReader = typed != null && property != null)
             return true
         }
         emitFull(parent, sink, target, property, generic, reference, flags, defaults)
     }
+
+    private fun IrFunction.compactSignature(generic: GenericTokens?, property: IrProperty?) =
+        compact && generic == null && hasPlainSignature(property)
 
     private fun IrBlockBodyBuilder.emitAnyMethod(
         target: IrFunction, sink: IrValueParameter, generic: GenericTokens?, flags: Int,
@@ -147,10 +151,15 @@ internal class CallableMetadataGenerator(
     }
 
     private fun IrBuilderWithScope.reference(
-        parent: IrSimpleFunction, target: IrFunction, property: IrProperty?, anyMethod: Boolean,
-    ): IrExpression? =
-        if (property == null) callable(plugin, parent, target, symbols, checked = anyMethod)
-        else members.property(this, parent, property)
+        parent: IrSimpleFunction, target: IrFunction, property: IrProperty?,
+    ): IrExpression? {
+        if (property != null) return members.property(this, parent, property)
+        // The DSL can return a typed factory even for a constructor wider than Function22.
+        // Restricted references are keys for access-controlled handles only.
+        val exposed = target.exposedAsFunction() || target is IrConstructor && target.visibility == PUBLIC
+        val direct = if (exposed) invokers.projected(target.invocationTarget()) else null
+        return callable(plugin, parent, target, symbols, direct)
+    }
 
     private fun IrBlockBodyBuilder.emitFull(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,

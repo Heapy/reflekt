@@ -2,7 +2,7 @@ package io.heapy.reflekt.selection
 
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.isContextProperty
-import io.heapy.reflekt.access.requiresGrant
+import io.heapy.reflekt.access.requiresView
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.model.ClassOperation
@@ -20,7 +20,7 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
         references = buildList {
             for (fn in metadata.functions.values) {
                 if (!include(fn)) continue
-                if (metadata.requiresGrant(fn)) {
+                if (metadata.requiresView(fn)) {
                     if (positions == null) positions = ArrayList()
                     positions.add(size)
                 }
@@ -52,7 +52,7 @@ internal class MemberResolver(val metadata: ClassMetadata, private val fallback:
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {
             val fn = entry.value ?: continue
-            if (metadata.requiresGrant(fn)) {
+            if (metadata.requiresView(fn)) {
                 if (guarded == null) guarded = HashMap()
                 guarded[entry.key] = fn.reference
                 entry.setValue(null)

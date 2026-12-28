@@ -1,7 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
-import io.heapy.reflekt.plugin.analysis.invocationTarget
+import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -78,17 +78,24 @@ private fun IrBlockBodyBuilder.checkedArgument(
 ): IrExpression {
     val type = target.slotType()
     val builtins = context.irBuiltIns
+    // An inner constructor consumes its outer instance as a nullable JVM argument.
+    // Full validates a static object's logical receiver with the other argument types.
+    val receiver = target.kind == IrParameterKind.DispatchReceiver && target.parent !is IrConstructor
+    if (receiver && !target.isObjectReceiver()) {
+        +irCall(builtins.checkNotNullSymbol, builtins.anyType).apply {
+            typeArguments[0] = builtins.anyType
+            arguments[0] = irGet(source)
+        }
+    }
     if (type.widening() == null) {
         val erased = builtins.readOnlyClass(type.classOrNull)?.starProjectedType ?: type
-        val accepted = if (erased.isPrimitiveType()) erased else erased.makeNullable()
+        val accepted = if (receiver || erased.isPrimitiveType()) erased else erased.makeNullable()
         val reject = irCall(builtins.illegalArgumentExceptionSymbol).apply {
             arguments[0] = irString("argument type mismatch")
         }
         +irIfThen(builtins.unitType, irNotIs(irGet(source), accepted), reject)
     }
-    val cast = if (target.kind == IrParameterKind.DispatchReceiver) irAs(irGet(source), type)
-        else argument(irGet(source), type, symbols)
-    return irGet(irTemporary(cast))
+    return irGet(irTemporary(argument(irGet(source), type, symbols)))
 }
 
 /** The JVM backend lowers Owner::class.java to a class literal, without allocating a KClass. */
@@ -198,19 +205,27 @@ private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
     }
 }
 
+internal fun reflectedWrapper(
+    plugin: IrPluginContext, parent: IrDeclarationParent, target: IrFunction, symbols: CompilerSymbols,
+) = wrapper(plugin, parent, target, symbols, symbols.helper("invocationFailure")).apply {
+    // The target symbol retains the Kotlin signature. Match FunctionN.invoke to avoid a bridge.
+    returnType = plugin.irBuiltIns.anyNType
+}
+
 internal fun IrBuilderWithScope.callable(
-    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, symbols: CompilerSymbols, checked: Boolean = false,
+    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction, symbols: CompilerSymbols,
+    checkedTarget: IrFunction? = null,
 ): IrExpression {
     val builtins = plugin.irBuiltIns
-    val wrapper = if (!checked) wrapper(plugin, parentFunction, target, symbols, widenNumbers = false)
-        else wrapper(plugin, parentFunction, target.invocationTarget(), symbols, symbols.helper("invocationFailure"))
+    val wrapper = if (checkedTarget == null) wrapper(plugin, parentFunction, target, symbols, widenNumbers = false)
+        else reflectedWrapper(plugin, parentFunction, checkedTarget, symbols)
     val arity = wrapper.parameters.size
     return irRichFunctionReference(
         // Kotlin 2.4 folds KCallable.name from the invoke function of a rich reference.
         invokeFunction = wrapper.apply { name = target.name },
-        superType = (if (target.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
+        superType = (if (wrapper.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
         reflectionTargetSymbol = target.unboundTarget(plugin).symbol,
-        overriddenFunctionSymbol = (if (target.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,
+        overriddenFunctionSymbol = (if (wrapper.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,
         captures = emptyList(),
         origin = null,
     )

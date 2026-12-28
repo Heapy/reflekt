@@ -123,6 +123,26 @@ grep -Fxq 'case referenced-delegate true false' "$folder/oracle.txt"
 test "$(grep -c '^case .*modality ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case arity ' "$folder/oracle.txt")" -eq 18
 test "$(grep -c '^case arrays ' "$folder/oracle.txt")" -eq 18
+grep -Fxq 'case typed-results [true, 1, 42, null, result]' "$folder/oracle.txt"
+test "$(grep -Ec '^case typed-wide ordinary[.][a-z]+ \[null, 1, 1, 1\]$' "$folder/oracle.txt")" -eq 2
+test "$(grep -Ec '^case typed-wide (literal|indexed)[.][a-z]+ \[ClassCastException, 0, 1, 1\]$' "$folder/oracle.txt")" -eq 6
+test "$(grep -c '^case typed-grant ' "$folder/oracle.txt")" -eq 15
+test "$(grep -Ec '^case typed-grant [a-z]+ (true|false) true true 1$' "$folder/oracle.txt")" -eq 7
+test "$(grep -Ec '^case typed-grant [a-z]+ false true false 0$' "$folder/oracle.txt")" -eq 8
+for label in ctor private protected suspend; do
+    test "$(grep -Fxc "typed-denied $label IllegalCallableAccessException" "$folder/oracle.log")" -eq 2
+    for mode in probe probe-full; do
+        test "$(grep -Fxc "typed-denied $label IllegalAccessException" "$folder/$mode.log")" -eq 2
+    done
+done
+test "$(grep -c '^case typed-invoke ' "$folder/oracle.txt")" -eq 478
+grep -Fxq 'case typed-invoke inner.null.invoke [null, false, false, 1]' "$folder/oracle.txt"
+grep -Fxq 'case typed-invoke inner.fail.invoke [InvocationTargetException, false, true, 1]' "$folder/oracle.txt"
+grep -Fxq 'case typed-invoke object.null.invoke [IllegalArgumentException, false, false, 0]' "$folder/oracle.txt"
+test "$(grep -Ec '^case typed-invoke ordinary[.](topLevel|unbound|bound|ctor|user) \[[^,]+, true, false, 1\]$' "$folder/oracle.txt")" -eq 25
+for operation in declared.zero.invoke inherited.default.invoke literal.invoke binary.invoke indexed.empty.invoke declared.immediate; do
+    test "$(grep -Fxc "case typed-invoke $operation [InvocationTargetException, false, true, 1]" "$folder/oracle.txt")" -eq 5
+done
 test "$(grep -c '^case direct-access ' "$folder/oracle.txt")" -eq 26
 grep -Fxq 'case protected-ctor [12, 38, denied, denied, false] [45, 45] [denied, 45] 5' "$folder/oracle.txt"
 grep -Fxq 'case direct-kind [property, property, function]' "$folder/oracle.txt"
@@ -154,7 +174,7 @@ test "$(grep -c '^case bottom ' "$folder/oracle.txt")" -eq 4
 test "$(grep -c '^case scalarAnnotations ' "$folder/oracle.txt")" -eq 1
 grep -q '^case annotationSites ' "$folder/oracle.txt"
 grep -Fxq 'case createInstance [[InvocationTargetException, IllegalStateException], [InvocationTargetException, IllegalArgumentException], value, [default, body, value]]' "$folder/oracle.txt"
-javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,GeneratedKt,TargetFailuresKt,TypeShapesKt,TypeArityKt,SuspendAccessKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
+javap -c -p "$folder/probe/build/classes/kotlin/main/cases/"{ScenariosKt,GeneratedKt,TargetFailuresKt,TypedInvocationKt,TypeShapesKt,TypeArityKt,SuspendAccessKt,ContractsKt,BoundParametersKt,AccessorHandlesKt,AccessorAnnotationsKt,DirectConstructionKt,ContextsKt,ContextHierarchyKt,ContextPropertiesKt,ContextAccessKt,ContainersKt,MutableCollectionsKt,JvmTypesKt,InvocationErrorsKt,DirectAccessKt,DirectAccess,SameName}.class > "$folder/probe-bytecode.txt"
 if [[ "$version" = "2.5.0" ]]; then cat "$folder/capture.txt" >> "$folder/probe-bytecode.txt"; fi
 grep -q 'PropertyAdaptersKt.indexedDelegate:' "$folder/probe-bytecode.txt"
 for method in indexedGetter indexedSetter indexedContextParameters; do

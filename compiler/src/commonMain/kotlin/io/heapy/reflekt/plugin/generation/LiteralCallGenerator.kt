@@ -64,7 +64,8 @@ internal class LiteralCallGenerator(
                     }
                 }
                 FACTORY, DEPENDENCY_FACTORY -> {
-                    val direct = callable(this@LiteralCallGenerator.context, parent, requireNotNull(target.constructor), symbols)
+                    val constructor = requireNotNull(target.constructor)
+                    val direct = callable(this@LiteralCallGenerator.context, parent, constructor, symbols, constructor)
                     if (plan == FACTORY) direct else dependencyChoice(type, direct, call.type) { call }
                 }
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)

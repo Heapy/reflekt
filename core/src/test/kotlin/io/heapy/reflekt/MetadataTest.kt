@@ -3,6 +3,7 @@ package io.heapy.reflekt
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.types.allSupertypes
 import io.heapy.reflekt.index.unavailableDeclaration
+import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
@@ -68,13 +69,14 @@ class MetadataTest {
         }
         assertEquals(3, data.functions.size)
         for (fn in data.functions.values) {
-            // A member helper can make the compiler capture the builder in a direct or indexed invoker.
-            val direct = fn.reference.javaClass.declaredFields.single { Function::class.java.isAssignableFrom(it.type) }
-            direct.isAccessible = true
-            for (body in listOf(direct.get(fn.reference), fn.body)) {
-                val fields = body.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
-                assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
-            }
+            // The direct handle must use the final stateless invoker, never capture the mutable builder.
+            val direct = assertIs<SharedFunction>(fn.reference)
+            assertNull(direct.body)
+            assertSame(fn, direct.canonical)
+            val fields = fn.body.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
+            val captures = direct.javaClass.declaredFields.filter { Function::class.java.isAssignableFrom(it.type) }
+            assertEquals(setOf("canonical", "body"), captures.map { it.name }.toSet())
         }
     }
 

@@ -21,14 +21,17 @@ internal class SharedReferenceGenerator(
     ): IrExpression? = with(builder) {
         val owner = target.parent as? IrClass ?: return null
         val signature = signatures.signature(target, owner, property) ?: return null
-        val fn = wrapper(plugin, parent, target, symbols = symbols)
-        val type = types.functionN(fn.parameters.size).typeWith(fn.parameters.map { it.type } + fn.returnType)
-        irCall(symbols.helper(if (property == null) "sharedFunction" else "sharedProperty")).apply {
+        val body = if (property == null) irInt(target.parameters.size) else {
+            val fn = wrapper(plugin, parent, target, symbols)
+            val type = types.functionN(fn.parameters.size).typeWith(fn.parameters.map { it.type } + fn.returnType)
+            IrFunctionExpressionImpl(startOffset, endOffset, type, fn, IrStatementOrigin.LAMBDA)
+        }
+        irCall(symbols.helper(if (property == null) "sharedFunctionReference" else "sharedProperty")).apply {
             arguments[0] = IrClassReferenceImpl(startOffset, endOffset, types.kClassClass.starProjectedType,
                 owner.symbol, owner.symbol.starProjectedType)
             arguments[1] = irString((property ?: target).name.asString())
             arguments[2] = irString(signature)
-            arguments[3] = IrFunctionExpressionImpl(startOffset, endOffset, type, fn, IrStatementOrigin.LAMBDA)
+            arguments[3] = body
         }
     }
 }

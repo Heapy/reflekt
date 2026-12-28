@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
@@ -7,7 +8,9 @@ import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.sharedFunction
+import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.invocation.sharedProperty
+import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolveCallable
@@ -15,6 +18,91 @@ import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class SharedReferencesTest {
+    open class Parent {
+        open fun number() = 1
+        open fun sum(first: Int, second: Int) = first + second
+    }
+    class Child : Parent()
+
+    @Test fun anAddedParentMethodBindsToItsInstalledBodyWithoutACompiledChildKey() {
+        val source = buildMetadata {
+            typeParameters(emptyList())
+            addPlain(Parent::number, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), null) { 42 }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
+            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+        val fn = child.functions.values.single()
+        assertEquals(42, fn.call(Child()))
+        assertEquals(42, assertIs<SharedFunction>(child.expose(fn.reference)).invoke(Child()))
+    }
+
+    @Test fun anAddedParentMethodWithTwoValueParametersIsCallableAsFunctionThree() {
+        val source = buildMetadata {
+            typeParameters(emptyList())
+            add(Parent::sum, typeOf<(Parent, Int, Int) -> Int>(), FUNCTION_DECLARED, emptyList()) { args ->
+                (args[0] as Parent).sum(args[1] as Int, args[2] as Int)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("first", PARAMETER_VALUE)
+            plainParameter("second", PARAMETER_VALUE)
+        }
+        val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
+            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+        val fn = child.functions.values.single()
+        assertEquals(42, fn.call(Child(), 2, 40))
+        val handle = child.expose(fn.reference)
+        val invoke = Function3::class.java.getMethod("invoke", Any::class.java, Any::class.java, Any::class.java)
+        assertIs<Function3<*, *, *, *>>(handle)
+        assertEquals(42, invoke.invoke(handle, Child(), 2, 40))
+    }
+
+    @Test fun aSharedReferenceRejectsAnyArityItCannotImplement() {
+        for (invalid in listOf(-1, 3)) {
+            assertFailsWith<IllegalArgumentException> {
+                sharedFunctionReference(Parent::class, "sum", "sum(II)I", invalid)
+            }
+        }
+    }
+
+    @Test fun aReplacedInheritedDeclarationSuppliesTheTypedBodyAsWellAsCall() {
+        val source = buildMetadata {
+            typeParameters(emptyList())
+            addPlain(Parent::number, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), null) { 42 }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val cached = sharedFunctionReference(Child::class, "number", "number()I", 1)
+        val data = MetadataBuilder().apply {
+            supertypes(listOf(typeOf<Parent>()))
+            addPlain(cached, 0, typeOf<Int>(), typeOf<Child>(), null) { -1 }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+        val function = data.functions.getValue(cached)
+        assertSame(cached, function.reference)
+        assertEquals(42, function.call(Child()))
+        assertSame(function, indexedCallable(cached))
+        assertEquals(42, assertIs<SharedFunction>(cached).invoke(Child()))
+    }
+
+    @Test fun anotherTableCannotRetargetAPublishedHandle() {
+        val handle = sharedFunctionReference(Parent::class, "number", "number()I", 1)
+        fun build(value: Int) = buildMetadata {
+            addPlain(handle, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), null) { value }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val first = build(1)
+        assertFailsWith<IllegalStateException> { build(2) }
+        assertSame(first.functions.getValue(handle), indexedCallable(handle))
+        assertEquals(1, assertIs<SharedFunction>(handle).invoke(Parent()))
+    }
+
+    @Test fun aGeneratedReferenceCannotUseItselfAsItsRawBody() {
+        val handle = sharedFunctionReference(Parent::class, "number", "number()I", 1)
+        assertFailsWith<IllegalArgumentException> {
+            buildMetadata { addShared(handle, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), null) }
+        }
+    }
+
     class Empty
     class Item(val number: Int) {
         fun plus(delta: Int) = number + delta

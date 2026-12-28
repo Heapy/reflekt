@@ -72,7 +72,7 @@ internal class MemberGenerator(
         val values = selection.declarations.map { declaration ->
             when (declaration) {
                 is IrProperty -> property(this, parent, declaration) ?: return null
-                is IrFunction -> callable(plugin, parent, declaration, symbols)
+                is IrFunction -> callable(plugin, parent, declaration, symbols, declaration.invocationTarget())
                 else -> error("Unsupported declaration in callable selection")
             }
         }

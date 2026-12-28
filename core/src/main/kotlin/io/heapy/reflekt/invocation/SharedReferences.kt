@@ -9,17 +9,28 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty1
 
-/** A public unbound handle can remember its own declaration in the immutable installed registry. */
-internal abstract class SharedFunction protected constructor(
+/** FunctionReference supplies the arity check. Linked handles reuse the same binder as call. */
+internal class SharedFunction(
     arity: Int, val declaringClass: Class<*>, name: String, signature: String,
-) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0) {
+    @JvmField val body: ((Arguments) -> Any?)?,
+) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
+    Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
     var canonical: GeneratedFunction? = null
         private set
 
-    fun link(target: GeneratedFunction) {
-        if (target.reference === this) canonical = target
+    @Synchronized fun link(target: GeneratedFunction) {
+        if (target.reference !== this) return
+        check(canonical == null || canonical === target)
+        canonical = target
     }
+
+    private fun typed(vararg arguments: Any?): Any? =
+        if (body != null) body(arguments) else checkNotNull(canonical).dispatch(arguments, null)
+
+    override fun invoke() = typed()
+    override fun invoke(receiver: Any?) = typed(receiver)
+    override fun invoke(first: Any?, second: Any?) = typed(first, second)
 }
 
 internal class ReadOnlyProperty(
@@ -39,13 +50,6 @@ public fun sharedReadFailure(reference: KCallable<*>, receiver: Any?, failure: T
     if (receiver == null) return NullPointerException()
     require((reference as ReadOnlyProperty).declaringClass.isInstance(receiver))
     return invocationFailure(failure)
-}
-
-// The Kotlin owner identifies the reference, but the JVM methods are declared by Object.
-// FunctionN.invoke bypasses the reflective binder and needs its own target boundary.
-internal inline fun invokeAny(receiver: Any?, call: (Any) -> Any?): Any? {
-    val value = receiver ?: throw NullPointerException()
-    return try { call(value) } catch (failure: Throwable) { throw invocationFailure(failure) }
 }
 
 private val art = System.getProperty("java.vm.name") == "Dalvik"
@@ -77,19 +81,23 @@ private fun failedInitialization(owner: Class<*>): Boolean = try {
 }
 
 internal fun KCallable<*>.sharedBody(): (Arguments) -> Any? = when (this) {
-    is FunctionZero -> { _ -> invoke() }
-    is FunctionOne -> { a -> invoke(a[0]) }
-    is FunctionTwo -> { a -> invoke(a[0], a[1]) }
+    is SharedFunction -> requireNotNull(body)
     is ReadOnlyProperty -> { a -> read(a[0]) }
     else -> throw IllegalArgumentException("Expected a shared reference for $name")
+}
+
+/** A compiler-created reference belongs to its builder. It is linked before publication. */
+public fun sharedFunctionReference(type: KClass<*>, name: String, signature: String, arity: Int): KFunction<*> {
+    require(arity in 0..2)
+    return SharedFunction(arity, type.java, name, signature, null)
 }
 
 @Suppress("UNCHECKED_CAST")
 public fun sharedFunction(type: KClass<*>, name: String, signature: String, body: Function<*>): KFunction<*> =
     when (body) {
-        is Function0<*> -> FunctionZero(type.java, name, signature, body)
-        is Function1<*, *> -> FunctionOne(type.java, name, signature, body as (Any?) -> Any?)
-        is Function2<*, *, *> -> FunctionTwo(type.java, name, signature, body as (Any?, Any?) -> Any?)
+        is Function0<*> -> SharedFunction(0, type.java, name, signature) { body() }
+        is Function1<*, *> -> SharedFunction(1, type.java, name, signature) { (body as (Any?) -> Any?)(it[0]) }
+        is Function2<*, *, *> -> SharedFunction(2, type.java, name, signature) { (body as (Any?, Any?) -> Any?)(it[0], it[1]) }
         else -> error("Unsupported function arity for $signature")
     }
 

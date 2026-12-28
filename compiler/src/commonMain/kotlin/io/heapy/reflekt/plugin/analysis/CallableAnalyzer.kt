@@ -9,6 +9,11 @@ import org.jetbrains.kotlin.ir.util.*
 
 internal data class CallableSelection(val declarations: List<IrDeclaration>, val single: Boolean)
 
+// Full exposes the fixed JVM invoke interfaces through Function22. Wider source references
+// implement a separate vararg interface and must remain keys for indexed views.
+internal fun IrFunction.exposedAsFunction(): Boolean =
+    visibility == PUBLIC && reflectionParameters.size + (if (isSuspend) 1 else 0) <= 22
+
 /** A partial list is never a successful specialization. */
 internal fun analyzeCallables(owner: IrClass, operation: ClassOperation, singleName: String?): CallableSelection? {
     if (owner.typeParameters.isNotEmpty() || owner.isInner || owner.isValue ||
@@ -27,10 +32,10 @@ private fun IrClass.constructorsFor(operation: ClassOperation, single: Boolean):
     if (modality == Modality.ABSTRACT || modality == Modality.SEALED) return null
     if (operation == ClassOperation.PRIMARY_CONSTRUCTOR) {
         val primary = primaryConstructor ?: return null
-        return if (primary.visibility == PUBLIC) CallableSelection(listOf(primary), single = true) else null
+        return if (primary.exposedAsFunction()) CallableSelection(listOf(primary), single = true) else null
     }
     val all = constructors.toList()
-    if (all.any { it.visibility != PUBLIC } || (single && all.size != 1)) return null
+    if (all.any { !it.exposedAsFunction() } || (single && all.size != 1)) return null
     return CallableSelection(all, single)
 }
 
@@ -64,7 +69,7 @@ private fun MutableList<IrDeclaration>.addFunctions(
 ): Boolean {
     for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {
         if (!fn.isInstanceMethod() || operation.excludes(fn, name) || !operation.accepts(fn)) continue
-        if (fn.visibility != PUBLIC || fn.typeParameters.isNotEmpty() || fn.isSuspend) return false
+        if (!fn.exposedAsFunction() || fn.typeParameters.isNotEmpty() || fn.isSuspend) return false
         add(fn)
     }
     return true

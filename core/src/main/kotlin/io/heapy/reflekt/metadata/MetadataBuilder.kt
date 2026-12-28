@@ -162,7 +162,12 @@ public class MetadataBuilder internal constructor() {
             completeness = completeness,
             annotationDefaults = annotationDefaults,
             annotationTypes = annotationTypes?.snapshot { it.snapshot() },
-            functions = functions.snapshot(),
+            // Inheritance can replace a compiled fake override. Bind only the final declaration.
+            functions = functions.snapshot { function ->
+                val key = function.reference
+                if (key is SharedFunction && key.body == null) key.link(function)
+                function
+            },
             setters = setters.snapshot(),
         )
     }
@@ -205,19 +210,15 @@ public class MetadataBuilder internal constructor() {
         val owner = signature.arguments.first().type!!.classifier as KClass<*>
         when (name) {
             "equals" -> {
-                val fn = sharedFunction(owner, name, "equals(Ljava/lang/Object;)Z") { value: Any?, other: Any? ->
-                    invokeAny(value) { it.equals(other) }
-                }
+                val fn = sharedFunctionReference(owner, name, "equals(Ljava/lang/Object;)Z", 2)
                 add(fn, signature, flags, emptyList()) { it[0]!!.equals(it[1]) }
             }
             "hashCode" -> {
-                val fn = sharedFunction(owner, name, "hashCode()I") { value: Any? -> invokeAny(value) { it.hashCode() } }
+                val fn = sharedFunctionReference(owner, name, "hashCode()I", 1)
                 add(fn, signature, flags, emptyList()) { it[0]!!.hashCode() }
             }
             "toString" -> {
-                val fn = sharedFunction(owner, name, "toString()Ljava/lang/String;") { value: Any? ->
-                    invokeAny(value) { it.toString() }
-                }
+                val fn = sharedFunctionReference(owner, name, "toString()Ljava/lang/String;", 1)
                 add(fn, signature, flags, emptyList()) { it[0]!!.toString() }
             }
             else -> error("Unknown inherited method $name")
@@ -368,7 +369,8 @@ public class MetadataBuilder internal constructor() {
         is KProperty1<*, *> -> sharedProperty(type, name, signature, sharedReader(this) ?: this)
         is MutablePropertyReference2Impl -> InheritedMutableExtension(type.java, this)
         is PropertyReference2Impl -> InheritedExtension(type.java, this)
-        is Function1<*, *>, is Function2<*, *, *> -> sharedFunction(type, name, signature, this as Function<*>)
+        is Function1<*, *> -> sharedFunctionReference(type, name, signature, 1)
+        is Function2<*, *, *> -> sharedFunctionReference(type, name, signature, 2)
         else -> FunctionReferenceImpl((this as FunctionBase<*>).arity, type.java, name, signature, 0)
     }
 

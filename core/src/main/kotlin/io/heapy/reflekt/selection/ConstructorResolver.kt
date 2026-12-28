@@ -1,7 +1,7 @@
 package io.heapy.reflekt.selection
 
 import io.heapy.reflekt.access.expose
-import io.heapy.reflekt.access.requiresGrant
+import io.heapy.reflekt.access.requiresView
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.reflect.KCallable
 import kotlin.reflect.KParameter
@@ -12,7 +12,7 @@ internal class ConstructorResolver(val metadata: ClassMetadata) {
     }
 
     val single = if (metadata.completeness.constructors) {
-        candidate(requireDefaults = false)?.takeUnless(metadata::requiresGrant)
+        candidate(requireDefaults = false)?.takeUnless(metadata::requiresView)
     } else null
 
     private val selection by lazy { Selection(metadata) { it.flags.isConstructor } }
@@ -24,6 +24,6 @@ internal class ConstructorResolver(val metadata: ClassMetadata) {
 
     fun optionalConstructor(): KCallable<*>? {
         val target = candidate(requireDefaults = true) ?: return null
-        return if (metadata.requiresGrant(target)) metadata.expose(target.reference) else target
+        return if (metadata.requiresView(target)) metadata.expose(target.reference) else target
     }
 }

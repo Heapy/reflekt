@@ -12,3 +12,4 @@
 31	breaking	a3289330dc6f8835e1d9670493de653199d91a3aeb1ce1570dd7a0c3c32e7947	An installed annotation without defaults has an empty reader. Consumers defer missing elements to access and copy arrays. Rebuild all indexed modules.
 32	breaking	c5d0a4babe55b5ccc6165de39ed40f465c51077a07e1046f3b209bed99241238	Definitely non-null parameters use definiteParameterType. classType carries collection mutability. Recompile all producers and consumers.
 32	compatible	006550b6b31a019fd18840cbbb3ec99e10f8d7c49d9308e09020ba7595475045	The internal erasedClass helper returns a JVM slot. Only core calls it. Generated indexes keep their signatures.
+33	breaking	08dd5cc94943b70753d91324c19bdff1bde34d541d08bfedb0978c3e2d4e10ea	Generated typed references link to the installed invoker via sharedFunctionReference. Rebuild all indexed modules.

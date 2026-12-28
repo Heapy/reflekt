@@ -16,6 +16,11 @@ object Closed {
         contextualWelcome()
         val body = runCatching { ClosedBody::class.createInstance() }.exceptionOrNull()
         check(body is java.lang.reflect.InvocationTargetException && body.targetException === silent)
+        val source: () -> ClosedBody = ::ClosedBody
+        check(runCatching { source() }.exceptionOrNull() === silent)
+        val bodyFactory = Reflekt.constructor<ClosedBody, () -> ClosedBody>()
+        val viaFactory = runCatching { bodyFactory() }.exceptionOrNull()
+        check(viaFactory is java.lang.reflect.InvocationTargetException && viaFactory.targetException === silent)
         check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() === silent)
         check(runCatching { ClosedFailure::class.createInstance() }.exceptionOrNull() is NoClassDefFoundError)
         fun indexed(type: KClass<*>) = runCatching { type.constructors.single().call() }.exceptionOrNull()

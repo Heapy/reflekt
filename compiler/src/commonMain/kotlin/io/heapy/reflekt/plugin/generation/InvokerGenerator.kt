@@ -62,7 +62,7 @@ internal class InvokerGenerator(
         }
     }
 
-    private fun projected(target: IrFunction) = if (target.isSuspend) views.project(target) else target
+    fun projected(target: IrFunction) = if (target.isSuspend) views.project(target) else target
 
     private fun IrBuilderWithScope.continuation(args: IrValueParameter, target: IrFunction) =
         irImplicitCast(irCall(value.symbol, builtins.anyNType).apply {

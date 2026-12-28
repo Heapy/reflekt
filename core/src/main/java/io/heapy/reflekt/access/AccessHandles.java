@@ -5,7 +5,7 @@ import kotlin.jvm.internal.FunctionReference;
 import kotlin.reflect.*;
 
 // compute() supplies Full's declaration identity. Reflective operations keep the handle's grant.
-final class FunctionHandle extends FunctionReference implements AccessControlled {
+final class FunctionHandle extends FunctionReference implements CheckedCalls {
     final CheckedFunction reader;
     private final FunctionReference reference;
 
@@ -15,8 +15,6 @@ final class FunctionHandle extends FunctionReference implements AccessControlled
         this.reference = reference;
     }
 
-    @Override public AccessGrant getGrant() { return reader.getGrant(); }
-    @Override public KCallable<?> getIdentity() { return reference; }
     @Override public KDeclarationContainer getOwner() { return reference.getOwner(); }
     @Override public String getName() { return reference.getName(); }
     @Override public String getSignature() { return reference.getSignature(); }
@@ -24,7 +22,7 @@ final class FunctionHandle extends FunctionReference implements AccessControlled
     @Override public Object[] getBoundContextArguments() { return AccessPolicyKt.boundContexts(reference); }
     @Override protected KCallable<?> computeReflected() { return reference.compute(); }
     @Override protected KFunction<?> getReflected() { return reader; }
-    @Override public boolean equals(Object other) { return sameDeclaration(other); }
+    @Override public boolean equals(Object other) { return reader.equals(other); }
     @Override public int hashCode() { return reference.hashCode(); }
 }
 
@@ -41,7 +39,7 @@ class CheckedUnaryProperty extends CheckedProperty implements KProperty1 {
     @Override public Object get(Object receiver) { return getReader().call(receiver); }
     @Override public KProperty1.Getter<?, Object> getGetter() { return readHandle(); }
     @Override public Object getDelegate(Object receiver) {
-        return AccessPolicyKt.readDelegate(getTarget(), receiver, getGrant());
+        return AccessPolicyKt.readDelegate(getTarget(), receiver, getReader().getGrant());
     }
 }
 
