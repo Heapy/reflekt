@@ -32,14 +32,18 @@ internal class GeneratedFunction(
     override val isSuspend = flags.isSuspend
 
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
-        // A Java caller can pass an array which the target itself clears before throwing.
-        val borrowed = args === caller
-        if (borrowed) validateArguments(args)
+        // Java callers can alias their vararg array from inside a throwing target.
+        // Keep short calls in locals. Only longer borrowed arrays need eager validation.
+        val checkBefore = args.size > 3 && args === caller
+        if (checkBefore) validateArguments(args)
+        val first = args.getOrNull(0)
+        val second = args.getOrNull(1)
+        val third = args.getOrNull(2)
         return try {
             body(args)
         } catch (cause: Throwable) {
-            if (!borrowed && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
-                validateArguments(args)
+            if (!checkBefore && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
+                validateArguments(if (args === caller) arrayOf(first, second, third) else args)
             }
             throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
         }
