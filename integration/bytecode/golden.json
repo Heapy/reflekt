@@ -1,0 +1,328 @@
+{
+  "Dynamic.kt:findAndConstruct": {
+    "method": "golden/DynamicKt.findAndConstruct(Lkotlin/reflect/KClass;I)Lgolden/Target;",
+    "ir": [
+      "CALL kotlin.reflect.KCallable.call",
+      "CALL io.heapy.reflekt.runtime.indexedConstructorTarget",
+      "GET type",
+      "VARARG",
+      "GET input"
+    ],
+    "jvm": [
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC io/heapy/reflekt/runtime/ClassOperationsKt.indexedConstructorTarget(Lkotlin/reflect/KClass;)Lkotlin/reflect/KCallable;",
+      "PUSH ICONST_1",
+      "ALLOC ANEWARRAY java/lang/Object",
+      "PUSH ICONST_0",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "INVOKEINTERFACE kotlin/reflect/KCallable.call([Ljava/lang/Object;)Ljava/lang/Object;",
+      "TYPE CHECKCAST golden/Target",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|constructors|0||kotlin.collections.Collection|false Indexed risk",
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false Indexed risk"
+    ]
+  },
+  "Dynamic.kt:findAndInvoke": {
+    "method": "golden/DynamicKt.findAndInvoke(Lkotlin/reflect/KClass;Lgolden/Target;I)I",
+    "ir": [
+      "CALL kotlin.reflect.KCallable.call",
+      "CALL io.heapy.reflekt.runtime.indexedMemberTarget",
+      "GET type",
+      "CONST String \"plus\"",
+      "VARARG",
+      "GET target",
+      "GET input"
+    ],
+    "jvm": [
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC io/heapy/reflekt/runtime/ClassOperationsKt.indexedMemberTarget(Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;",
+      "PUSH ICONST_2",
+      "ALLOC ANEWARRAY java/lang/Object",
+      "PUSH ICONST_0",
+      "PUSH ICONST_1",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "INVOKEINTERFACE kotlin/reflect/KCallable.call([Ljava/lang/Object;)Ljava/lang/Object;",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNull(Ljava/lang/Object;Ljava/lang/String;)V",
+      "TYPE CHECKCAST java/lang/Integer",
+      "INVOKEVIRTUAL java/lang/Integer.intValue()I",
+      "CONTROL IRETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false Standard",
+      "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|members|0||kotlin.collections.Collection|false Indexed risk",
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false Indexed risk"
+    ]
+  },
+  "Dynamic.kt:liteInvoke": {
+    "method": "golden/DynamicKt.liteInvoke(Lkotlinx/reflect/lite/KClass;Lgolden/Target;I)I",
+    "ir": [
+      "CALL kotlinx.reflect.lite.KCallable.call",
+      "CALL io.heapy.reflekt.lite.liteSingleMember",
+      "GET type",
+      "CONST String \"plus\"",
+      "VARARG",
+      "GET target",
+      "GET input"
+    ],
+    "jvm": [
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC io/heapy/reflekt/lite/LiteKt.liteSingleMember(Lkotlinx/reflect/lite/KClass;Ljava/lang/String;)Lkotlinx/reflect/lite/KCallable;",
+      "PUSH ICONST_2",
+      "ALLOC ANEWARRAY java/lang/Object",
+      "PUSH ICONST_0",
+      "PUSH ICONST_1",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "INVOKEINTERFACE kotlinx/reflect/lite/KCallable.call([Ljava/lang/Object;)Ljava/lang/Object;",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNull(Ljava/lang/Object;Ljava/lang/String;)V",
+      "TYPE CHECKCAST java/lang/Integer",
+      "INVOKEVIRTUAL java/lang/Integer.intValue()I",
+      "CONTROL IRETURN"
+    ],
+    "decisions": [
+      "LITE|kotlinx.reflect.lite.KCallable|kotlinx.reflect.lite.KCallable|GET|name|0||kotlin.String|false Indexed risk",
+      "LITE|kotlinx.reflect.lite.KClass|kotlinx.reflect.lite.KClass|GET|members|0||kotlin.collections.Collection|false Indexed risk",
+      "LITE|kotlinx.reflect.lite.KCallable|kotlinx.reflect.lite.KCallable|FUNCTION|call|0|kotlin.Array...|*|false Indexed risk"
+    ]
+  },
+  "Dynamic.kt:liteType": {
+    "method": "golden/DynamicKt.liteType(Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;",
+    "ir": [
+      "CALL io.heapy.reflekt.lite.liteClass",
+      "GET type"
+    ],
+    "jvm": [
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V",
+      "INVOKESTATIC io/heapy/reflekt/lite/LiteKt.liteClass(Ljava/lang/Class;)Lkotlinx/reflect/lite/KClass;",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "LITE|kotlinx.reflect.lite.jvm|java.lang.Class|GET|kotlin|1||kotlinx.reflect.lite.KClass|false Indexed risk"
+    ]
+  },
+  "Dynamic.kt:literalCall": {
+    "method": "golden/DynamicKt.literalCall(I)Ljava/lang/Object;",
+    "ir": [
+      "CALL kotlin.reflect.KCallable.call",
+      "CALL io.heapy.reflekt.runtime.indexedMemberTarget",
+      "CLASS Target",
+      "CONST String \"plus\"",
+      "VARARG",
+      "CALL golden.receiver",
+      "GET input"
+    ],
+    "jvm": [
+      "INVOKESTATIC kotlin/jvm/internal/Reflection.getOrCreateKotlinClass(Ljava/lang/Class;)Lkotlin/reflect/KClass;",
+      "INVOKESTATIC io/heapy/reflekt/runtime/ClassOperationsKt.indexedMemberTarget(Lkotlin/reflect/KClass;Ljava/lang/String;)Lkotlin/reflect/KCallable;",
+      "PUSH ICONST_2",
+      "ALLOC ANEWARRAY java/lang/Object",
+      "PUSH ICONST_0",
+      "INVOKESTATIC golden/DynamicKt.receiver()Lgolden/Target;",
+      "PUSH ICONST_1",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "INVOKEINTERFACE kotlin/reflect/KCallable.call([Ljava/lang/Object;)Ljava/lang/Object;",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false Standard",
+      "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|members|0||kotlin.collections.Collection|false Indexed",
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false Indexed risk"
+    ]
+  },
+  "Static.kt:construct": {
+    "method": "golden/StaticKt.construct()Lgolden/Empty;",
+    "ir": [
+      "CALL io.heapy.reflekt.invocation.prepareConstruction",
+      "CALL kotlin.jvm.<get-java>",
+      "CLASS Empty",
+      "TRY",
+      "CONSTRUCTOR_CALL golden.Empty.<init>",
+      "THROW",
+      "CALL io.heapy.reflekt.invocation.invocationFailure",
+      "GET failure",
+      "CLASS Empty"
+    ],
+    "jvm": [
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.prepareConstruction(Ljava/lang/Class;)V",
+      "ALLOC NEW golden/Empty",
+      "INVOKESPECIAL golden/Empty.<init>()V",
+      "CONTROL GOTO -> ALOAD",
+      "INVOKESTATIC kotlin/jvm/internal/Reflection.getOrCreateKotlinClass(Ljava/lang/Class;)Lkotlin/reflect/KClass;",
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.invocationFailure(Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;",
+      "CONTROL ATHROW",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|FUNCTION|createInstance|1||*|false Direct"
+    ]
+  },
+  "Static.kt:factory": {
+    "method": "golden/StaticKt.factory()Lkotlin/jvm/functions/Function1;",
+    "ir": [
+      "FUNCTION_REFERENCE golden.Target.<init>",
+      "CALL io.heapy.reflekt.invocation.intArgument",
+      "GET arg0",
+      "CALL io.heapy.reflekt.invocation.prepareConstruction",
+      "CALL kotlin.jvm.<get-java>",
+      "CLASS Target",
+      "TRY",
+      "CONSTRUCTOR_CALL golden.Target.<init>",
+      "GET tmp#",
+      "THROW",
+      "CALL io.heapy.reflekt.invocation.invocationFailure",
+      "GET failure",
+      "CLASS Target"
+    ],
+    "jvm": [
+      "GETSTATIC golden/StaticKt$factory$#.INSTANCE:Lgolden/StaticKt$factory$#;",
+      "TYPE CHECKCAST kotlin/jvm/functions/Function1",
+      "CONTROL ARETURN",
+      "BODY golden/StaticKt$factory$#.invoke(Ljava/lang/Object;)Ljava/lang/Object;",
+      "INVOKESTATIC io/heapy/reflekt/invocation/ArgumentBinderKt.intArgument(Ljava/lang/Object;)I",
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.prepareConstruction(Ljava/lang/Class;)V",
+      "ALLOC NEW golden/Target",
+      "INVOKESPECIAL golden/Target.<init>(I)V",
+      "CONTROL GOTO -> ALOAD",
+      "INVOKESTATIC kotlin/jvm/internal/Reflection.getOrCreateKotlinClass(Ljava/lang/Class;)Lkotlin/reflect/KClass;",
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.invocationFailure(Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;",
+      "CONTROL ATHROW",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "DSL|io.heapy.reflekt.Reflekt|io.heapy.reflekt.Reflekt|FUNCTION|constructor|2||*|false Direct"
+    ]
+  },
+  "Static.kt:liteFlag": {
+    "method": "golden/StaticKt.liteFlag()Z",
+    "ir": [
+      "CONST Boolean true"
+    ],
+    "jvm": [
+      "PUSH ICONST_1",
+      "CONTROL IRETURN"
+    ],
+    "decisions": [
+      "LITE|kotlinx.reflect.lite.jvm|java.lang.Class|GET|kotlin|1||kotlinx.reflect.lite.KClass|false Indexed",
+      "LITE|kotlinx.reflect.lite.KClass|kotlinx.reflect.lite.KClass|GET|isFinal|0||kotlin.Boolean|false Constant"
+    ]
+  },
+  "Static.kt:literalFlag": {
+    "method": "golden/StaticKt.literalFlag()Z",
+    "ir": [
+      "CONST Boolean true"
+    ],
+    "jvm": [
+      "PUSH ICONST_1",
+      "CONTROL IRETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|isFinal|0||kotlin.Boolean|false Constant"
+    ]
+  },
+  "Static.kt:literalMember": {
+    "method": "golden/StaticKt.literalMember()Lkotlin/reflect/KCallable;",
+    "ir": [
+      "FUNCTION_REFERENCE golden.Target.plus",
+      "CALL kotlin.internal.ir.CHECK_NOT_NULL",
+      "GET arg0",
+      "GET arg0",
+      "CALL kotlin.internal.ir.illegalArgumentException",
+      "CONST String \"argument type mismatch\"",
+      "GET arg0",
+      "CALL io.heapy.reflekt.invocation.intArgument",
+      "GET arg1",
+      "TRY",
+      "CALL golden.Target.plus",
+      "GET tmp#",
+      "GET tmp#",
+      "THROW",
+      "CALL io.heapy.reflekt.invocation.invocationFailure",
+      "GET failure",
+      "CONST Null null"
+    ],
+    "jvm": [
+      "GETSTATIC golden/StaticKt$literalMember$#.INSTANCE:Lgolden/StaticKt$literalMember$#;",
+      "TYPE CHECKCAST kotlin/reflect/KCallable",
+      "CONTROL ARETURN",
+      "BODY golden/StaticKt$literalMember$#.invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNull(Ljava/lang/Object;)V",
+      "TYPE INSTANCEOF golden/Target",
+      "CONTROL IFNE -> ALOAD",
+      "ALLOC NEW java/lang/IllegalArgumentException",
+      "INVOKESPECIAL java/lang/IllegalArgumentException.<init>(Ljava/lang/String;)V",
+      "CONTROL ATHROW",
+      "TYPE CHECKCAST golden/Target",
+      "INVOKESTATIC io/heapy/reflekt/invocation/ArgumentBinderKt.intArgument(Ljava/lang/Object;)I",
+      "INVOKEVIRTUAL golden/Target.plus(I)I",
+      "CONTROL GOTO -> ILOAD",
+      "PUSH ACONST_NULL",
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.invocationFailure(Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;",
+      "CONTROL ATHROW",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false Standard",
+      "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|members|0||kotlin.collections.Collection|false Direct"
+    ]
+  },
+  "Static.kt:literalProperty": {
+    "method": "golden/StaticKt.literalProperty(I)Ljava/lang/String;",
+    "ir": [
+      "CALL kotlin.reflect.KProperty1.<get-name>",
+      "CALL kotlin.collections.elementAt",
+      "CALL kotlin.collections.listOf",
+      "PROPERTY_REFERENCE golden.Target.number",
+      "CALL kotlin.internal.ir.CHECK_NOT_NULL",
+      "GET arg0",
+      "GET arg0",
+      "CALL kotlin.internal.ir.illegalArgumentException",
+      "CONST String \"argument type mismatch\"",
+      "GET arg0",
+      "TRY",
+      "CALL golden.Target.<get-number>",
+      "GET tmp#",
+      "THROW",
+      "CALL io.heapy.reflekt.invocation.invocationFailure",
+      "GET failure",
+      "CONST Null null",
+      "GET index"
+    ],
+    "jvm": [
+      "GETSTATIC golden/StaticKt$literalProperty$#.INSTANCE:Lgolden/StaticKt$literalProperty$#;",
+      "INVOKESTATIC kotlin/collections/CollectionsKt.listOf(Ljava/lang/Object;)Ljava/util/List;",
+      "TYPE CHECKCAST java/lang/Iterable",
+      "INVOKESTATIC kotlin/collections/CollectionsKt.elementAt(Ljava/lang/Iterable;I)Ljava/lang/Object;",
+      "TYPE CHECKCAST kotlin/reflect/KProperty1",
+      "INVOKEINTERFACE kotlin/reflect/KProperty1.getName()Ljava/lang/String;",
+      "CONTROL ARETURN",
+      "BODY golden/StaticKt$literalProperty$#.get(Ljava/lang/Object;)Ljava/lang/Object;",
+      "INVOKESTATIC kotlin/jvm/internal/Intrinsics.checkNotNull(Ljava/lang/Object;)V",
+      "TYPE INSTANCEOF golden/Target",
+      "CONTROL IFNE -> ALOAD",
+      "ALLOC NEW java/lang/IllegalArgumentException",
+      "INVOKESPECIAL java/lang/IllegalArgumentException.<init>(Ljava/lang/String;)V",
+      "CONTROL ATHROW",
+      "TYPE CHECKCAST golden/Target",
+      "INVOKEVIRTUAL golden/Target.getNumber()I",
+      "CONTROL GOTO -> ILOAD",
+      "PUSH ACONST_NULL",
+      "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.invocationFailure(Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;",
+      "CONTROL ATHROW",
+      "INVOKESTATIC java/lang/Integer.valueOf(I)Ljava/lang/Integer;",
+      "CONTROL ARETURN"
+    ],
+    "decisions": [
+      "KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|GET|memberProperties|1||kotlin.collections.Collection|false Direct",
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false Standard"
+    ]
+  },
+  "Static.kt:main": {
+    "decisions": [
+      "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false Standard"
+    ]
+  }
+}
