@@ -37,18 +37,25 @@ import io.heapy.reflekt.portable.catalogOf
 fun query$name() = catalogOf(api.$name::class).types.single()
 KOTLIN
 done
+cat > "$lib/Value.kt" <<'KOTLIN'
+package api
+interface Value { val n: Int }
+var constructions = 0
+KOTLIN
 cat > "$app/Main.kt" <<'KOTLIN'
 package query
 fun main() {
     for (entry in listOf(queryLocal(), queryExternal())) {
+        api.constructions = 0
         val made = try {
-            entry.create()
-            true
+            entry.create() as api.Value
         } catch (_: IllegalArgumentException) {
-            false
+            null
         }
-        check(made == entry.canCreate)
-        println("factory " + entry.qualifiedName + " " + made)
+        check((made != null) == entry.canCreate)
+        check(made == null || made::class == entry.type)
+        val actual = made?.let { it::class.qualifiedName }
+        println("factory ${entry.qualifiedName} $actual ${made?.n} ${api.constructions}")
     }
 }
 KOTLIN
@@ -81,11 +88,11 @@ compare() {
     diff -u "$folder/$tag.bytecode" "$folder/$tag-clean.bytecode"
 }
 model() {
-    echo "package api; class $2$3" > "$1/$2.kt"
+    echo "package api; class $2$3 : Value { init { constructions++ } ${4:-} }" > "$1/$2.kt"
 }
-optional='(val n: Int = 1)'
-required='(val n: Int)'
-overload='(val n: Int = 1) { constructor(text: String = "") : this(text.length) }'
+optional='(override val n: Int = 1)'
+required='(override val n: Int)'
+overload='constructor(text: String = "") : this(text.length)'
 model "$app" Local "$optional"
 model "$lib" External "$optional"
 run baseline :app:clean :library:clean
@@ -94,12 +101,19 @@ compare required app/Local app/QueryLocal
 model "$app" Local "$optional"
 model "$lib" External "$required"
 compare restored app/Local app/QueryLocal library/External app/QueryExternal
-model "$app" Local "$overload"
+model "$app" Local "$optional" "$overload"
 model "$lib" External "$optional"
 compare overload app/Local app/QueryLocal library/External app/QueryExternal
-model "$lib" External "$overload"
+model "$lib" External "$optional" "$overload"
 compare external library/External app/QueryExternal
+expected_factory() {
+    if [[ $2 == true ]]; then
+        echo "factory api.$1 api.$1 1 1"
+    else
+        echo "factory api.$1 null null 0"
+    fi
+}
 for state in baseline:true:true required:false:true restored:true:false overload:false:true external:false:false; do
     IFS=: read -r tag first second <<< "$state"
-    printf 'factory api.Local %s\nfactory api.External %s\n' "$first" "$second" | diff -u - "$folder/$tag.txt"
+    { expected_factory Local "$first"; expected_factory External "$second"; } | diff -u - "$folder/$tag.txt"
 done
