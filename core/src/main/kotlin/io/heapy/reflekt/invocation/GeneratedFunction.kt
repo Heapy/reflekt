@@ -31,9 +31,10 @@ internal class GeneratedFunction(
         // Keep short calls in locals. Only longer borrowed arrays need eager validation.
         val checkBefore = args.size > 3 && args === caller
         if (checkBefore) validateArguments(args)
-        val first = args.getOrNull(0)
-        val second = args.getOrNull(1)
-        val third = args.getOrNull(2)
+        // Direct bounds checks avoid verifying the stdlib's array utilities on the first call.
+        val first = if (args.isNotEmpty()) args[0] else null
+        val second = if (args.size > 1) args[1] else null
+        val third = if (args.size > 2) args[2] else null
         return try {
             body(args)
         } catch (cause: Throwable) {
