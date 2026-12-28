@@ -1,7 +1,6 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.metadata.linking.buildFor
-import io.heapy.reflekt.metadata.linking.activeHeader
+import io.heapy.reflekt.index.activeHeader
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*

@@ -1,6 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*

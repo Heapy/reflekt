@@ -9,38 +9,13 @@ import java.util.Collections
 import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
-/** A compiled fake override describes the dependency as it was at compile time. Reuse its
- * typed handle, but select the installed declaration and call body before publishing the table. */
-internal fun MetadataBuilder.buildFor(
-    type: KClass<*>, modifiers: ClassModifiers, lookup: TypeLookup,
-): ClassMetadata = buildFor(type, modifiers, lookup, lookup)
-
-// A comparison can refer to its owner or reach it through a peer. Only the linking thread
-// may project this header. Inheriting rows must always go through the published parent.
-private val pending = ThreadLocal<java.util.IdentityHashMap<ClassModifiers, MetadataBuilder>>()
-
-internal fun ClassModifiers.activeHeader(): ClassMetadata? = pending.get()?.get(this)?.typeFacts()
-
-internal fun MetadataBuilder.buildFor(
-    type: KClass<*>, modifiers: ClassModifiers, lookup: TypeLookup, types: TypeLookup,
-): ClassMetadata {
-    val edges = parentEdges(modifiers) ?: return publishFor(type)
-    val active = pending.get() ?: java.util.IdentityHashMap<ClassModifiers, MetadataBuilder>().also(pending::set)
-    val outer = active.put(modifiers, this)
-    try {
-        with(types) { bindParents(type, modifiers, edges, lookup) }
-        return publishFor(type)
-    } finally {
-        if (outer == null) active.remove(modifiers) else active[modifiers] = outer
-        if (active.isEmpty()) pending.remove()
-    }
-}
-
 // One substitution per direct edge for both coverage checks and row projection.
 private typealias BoundParent = Pair<ClassMetadata, Map<KTypeParameter, KTypeProjection>>
 
+/** A compiled fake override describes the dependency as it was at compile time. Reuse its
+ * typed handle, but select the installed declaration and call body before publishing the table. */
 context(_: TypeLookup)
-private fun MetadataBuilder.bindParents(
+internal fun MetadataBuilder.bindParents(
     type: KClass<*>, modifiers: ClassModifiers, edges: List<KType>, lookup: TypeLookup,
 ) {
     val parents = arrayOfNulls<BoundParent>(edges.size)

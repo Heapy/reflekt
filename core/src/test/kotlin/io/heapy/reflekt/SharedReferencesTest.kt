@@ -1,6 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat

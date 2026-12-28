@@ -3,7 +3,6 @@ package io.heapy.reflekt
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.metadata.*
-import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.MutablePropertyReference1Impl

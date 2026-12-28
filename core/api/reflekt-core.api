@@ -68,14 +68,14 @@ public abstract interface annotation class io/heapy/reflekt/index/ReflektIndexMe
 	public abstract fun names ()Ljava/lang/String;
 }
 
-public final class io/heapy/reflekt/index/TypeEntry : io/heapy/reflekt/model/ClassModifiers {
+public final class io/heapy/reflekt/index/TypeEntry {
 	public final fun getAncestors ()Ljava/util/List;
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getConstructorDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getInstance ()Lkotlin/jvm/functions/Function0;
 	public final fun getType ()Lkotlin/reflect/KClass;
-	public fun has (I)Z
+	public final fun has (I)Z
 	public final fun has (Lio/heapy/reflekt/model/ClassOperation;)Z
 }
 

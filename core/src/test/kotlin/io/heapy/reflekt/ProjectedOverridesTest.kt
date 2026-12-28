@@ -1,6 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.metadata.linking.narrowerThan
 import io.heapy.reflekt.metadata.linking.overrides
 import io.heapy.reflekt.invocation.GeneratedFunction

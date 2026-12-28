@@ -1,6 +1,9 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.buildFor
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.types.graph.TypeLookup
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.invocation.ErasedParameter
@@ -9,7 +12,10 @@ import io.heapy.reflekt.metadata.buildMetadata
 import kotlin.reflect.*
 import kotlin.test.*
 
-internal fun linkingClass(flags: Int): ClassModifiers =
+internal fun MetadataBuilder.buildFor(type: KClass<*>, owner: TypeEntry, lookup: TypeLookup) =
+    buildFor(type, owner, lookup, lookup)
+
+internal fun linkingClass(flags: Int): TypeEntry =
     TypeEntry(Any::class, emptyList(), emptyList(), null, flags, null) { error("Opened the class being linked") }
 
 private class KeyOwner(var left: String, val right: Int) {

@@ -52,7 +52,8 @@ public enum class ClassOperation(
     internal val selectsMembers get() = (functions || properties) && !statics
 }
 
-/** Linking needs class flags but never opens the member table being assembled. */
-internal interface ClassModifiers {
-    fun has(flag: Int): Boolean
+/** Flag layout shared with the compiler. Index identity belongs to TypeEntry. */
+@JvmInline
+internal value class ClassModifiers(private val bits: Int) {
+    fun has(flag: Int): Boolean = bits and flag != 0
 }

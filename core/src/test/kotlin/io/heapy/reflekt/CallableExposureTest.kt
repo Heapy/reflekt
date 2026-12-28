@@ -1,6 +1,5 @@
 package io.heapy.reflekt
 
-import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.invocation.sharedProperty

@@ -1,7 +1,7 @@
 package io.heapy.reflekt.index
 
-import io.heapy.reflekt.metadata.linking.buildFor
-import io.heapy.reflekt.metadata.linking.activeHeader
+import io.heapy.reflekt.metadata.linking.bindParents
+import io.heapy.reflekt.types.graph.TypeLookup
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
@@ -17,7 +17,9 @@ public class TypeEntry internal constructor(
     private val modifiers: Int,
     constructors: ((MetadataBuilder) -> Unit)?,
     initialize: (MetadataBuilder) -> Unit,
-) : ClassModifiers {
+) {
+    internal val flags get() = ClassModifiers(modifiers)
+
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
     private val published by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -58,7 +60,7 @@ public class TypeEntry internal constructor(
 
     public val constructorDetails: ClassMetadata get() = constructors.metadata
     public val details: ClassMetadata get() = members.metadata
-    override fun has(flag: Int): Boolean = modifiers and flag != 0
+    public fun has(flag: Int): Boolean = flags.has(flag)
 
     public fun has(operation: ClassOperation): Boolean {
         require(operation.modifier != 0) { "$operation is not a class modifier" }
@@ -101,3 +103,25 @@ public class FunctionEntry internal constructor(
     public val completeFacade: Boolean,
     public val facade: KDeclarationContainer?,
 )
+
+// A comparison can refer to its owner or reach it through a peer. Only the linking thread
+// may project this header. Inheriting rows must always go through the published parent.
+private val pending = ThreadLocal<java.util.IdentityHashMap<TypeEntry, MetadataBuilder>>()
+
+internal fun TypeEntry.activeHeader(): ClassMetadata? = pending.get()?.get(this)?.typeFacts()
+
+internal fun MetadataBuilder.buildFor(
+    type: KClass<*>, entry: TypeEntry, lookup: TypeLookup, types: TypeLookup,
+): ClassMetadata {
+    val modifiers = entry.flags
+    val edges = parentEdges(modifiers) ?: return publishFor(type)
+    val active = pending.get() ?: java.util.IdentityHashMap<TypeEntry, MetadataBuilder>().also(pending::set)
+    val outer = active.put(entry, this)
+    try {
+        with(types) { bindParents(type, modifiers, edges, lookup) }
+        return publishFor(type)
+    } finally {
+        if (outer == null) active.remove(entry) else active[entry] = outer
+        if (active.isEmpty()) pending.remove()
+    }
+}
