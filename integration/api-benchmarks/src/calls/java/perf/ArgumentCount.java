@@ -10,8 +10,8 @@ public class ArgumentCount {
     @Param({"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"})
     public int count;
 
-    private int input = 1234;
-    private Arity calls;
+    int input = 1234;
+    Arity calls;
 
     @Setup
     public void setup() {

@@ -15,7 +15,7 @@ SUITES = ("calls", "receivers", "discovery")
 RECEIVERS = (1, 32, 256, 1024)
 
 
-def arities(project):
+def arities(project, *, paired=False):
     # Emit ordinary vararg calls, without an extra array copy from a spread operator.
     methods, cases = [], []
     for count in range(11):
@@ -23,11 +23,14 @@ def arities(project):
         parameters = ", ".join(f"{n}: Int" for n in names)
         methods.append(f"    fun m{count}({parameters}) = " + " + ".join(["number", *names]))
         cases.append(f'        {count} -> method.call(target{", input" * count}) as Int')
-    (project / "api-benchmarks/src/calls/kotlin/perf/Arity.kt").write_text(
+    source = "main" if paired else "calls"
+    proof = "    fun owner() = method.javaClass.name\n" if paired else ""
+    (project / f"api-benchmarks/src/{source}/kotlin/perf/Arity.kt").write_text(
         "package perf\n\nclass Methods(val number: Int) {\n" + "\n".join(methods) + "\n}\n\n"
         "internal class Arity(private val count: Int) {\n"
         "    private val target = Methods(456)\n"
         '    private val method = mirror(target.javaClass).members.single { it.name == "m$count" }\n'
+        f"{proof}"
         "    fun invoke(input: Int): Int = when (count) {\n" + "\n".join(cases) +
         '\n        else -> error("Invalid arity")\n    }\n}\n'
     )

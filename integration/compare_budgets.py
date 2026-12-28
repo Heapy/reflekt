@@ -14,7 +14,7 @@ from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
 from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
-from benchmark_runtime_pair import (CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS, aggregate, engines, methods_for,
+from benchmark_runtime_pair import (CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS, aggregate, engines, methods_for,
                                     paired_settings, schedule, validate_entry)
 from benchmark_workload import archived_workload, dependencies, require_same
 
@@ -559,13 +559,14 @@ def timing_row(label, a, b, controls, profile, interleaved, *, cold=False):
     return row
 
 
-def borrowed_rows(data, profile):
-    from benchmark_borrowed import CASES as shapes, ENGINES as routes, SIDES, SUITE
+def borrowed_rows(data, profile, *, suite="borrowed"):
+    from benchmark_borrowed import ENGINES as routes, SIDES
     from borrowed_checks import unsupported
+    shapes = tuple(case for group in CALL_SHARDS[suite].values() for case in group)
     expected = {(engine, case) for engine in routes for case in shapes}
     if set(data) != expected:
-        raise ValueError("Missing or unexpected borrowed call measurements")
-    forks = paired_settings(profile, None, SUITE)[0]
+        raise ValueError(f"Missing or unexpected {suite} call measurements")
+    forks = paired_settings(profile, None, suite)[0]
     for (engine, case), pair in data.items():
         for key, sample in zip(SIDES, pair, strict=True):
             if unsupported(key, engine, case):
@@ -580,32 +581,32 @@ def borrowed_rows(data, profile):
             before, after = data[engine, case]
             if before is None:
                 continue
-            label = f"{SUITE} · {engine} {case}"
+            label = f"{suite} · {engine} {case}"
             x, y = data[reference, case]
-            control = (f"{SUITE} · {reference} {case}", x[0], y[0])
+            control = (f"{suite} · {reference} {case}", x[0], y[0])
             rows.append(timing_row(label, before[0], after[0], [control], profile, True))
             for i, source in ((1, "JMH GC"), (2, "ThreadMXBean")):
                 rows.append(bytes_row(label, before[i], after[i], profile, True, source))
     return rows
 
 
-def compare_borrowed(folder, before, after, profile, *, output=None):
-    from benchmark_borrowed import SHARDS, read_shard
+def compare_borrowed(folder, before, after, profile, *, output=None, suite="borrowed"):
+    from benchmark_borrowed import read_shard
     output = output or folder
     output.mkdir(parents=True, exist_ok=True)
     (output / "budget-status.json").unlink(missing_ok=True)
     samples = {}
     identity = None
-    for name in SHARDS:
-        current, panel = read_shard(folder / f"borrowed-{name}-{profile}", name, before, after, profile)
+    for name in CALL_SHARDS[suite]:
+        current, panel = read_shard(folder / f"{suite}-{name}-{profile}", name, before, after, profile, suite=suite)
         if identity is not None and current != identity:
-            raise ValueError("Borrowed shards used different compiler, JVM or workload inputs")
+            raise ValueError(f"{suite} shards used different compiler, JVM or workload inputs")
         if samples.keys() & panel.keys():
-            raise ValueError("Duplicate borrowed shard measurements")
+            raise ValueError(f"Duplicate {suite} shard measurements")
         identity = current
         samples.update(panel)
-    rows = borrowed_rows(samples, profile)
-    return save_budget(output, rows, before, after, profile, "borrowed", verified_classpath=True)
+    rows = borrowed_rows(samples, profile, suite=suite)
+    return save_budget(output, rows, before, after, profile, suite, verified_classpath=True)
 
 
 def runtime_rows(before, after, profile, *, trials=None, selection=None):
@@ -671,9 +672,9 @@ def decision(rows, before, after, profile, scope):
 
 
 def summary(rows, outcome, *, verified_classpath=False):
-    borrowed = outcome["scope"] == "borrowed"
-    focused = borrowed or outcome["scope"] in SELECTIONS
-    host = "one runner per shard" if borrowed else "one runner"
+    sharded = outcome["scope"] in CALL_SHARDS
+    focused = sharded or outcome["scope"] in SELECTIONS
+    host = "one runner per shard" if sharded else "one runner"
     counts = ", ".join(f"{n} {key}" for key, n in sorted(outcome["counts"].items()))
     lines = ["# Reflekt Architecture 2.0", "",
              f"Compared `{outcome['before'][:9]}` with `{outcome['after'][:9]}` on {host} "
@@ -682,7 +683,11 @@ def summary(rows, outcome, *, verified_classpath=False):
     if outcome["scope"] == "startup":
         lines += ["Fresh JVM for each first use. The process measurement also includes launch and exit. "
                   "Filesystem caches remain warm. Original Full and Lite are controls.", ""]
-    elif borrowed:
+    elif outcome["scope"] == "arity":
+        lines += ["Kotlin KCallable.call receives a fresh array with the receiver and 0–10 boxed Int arguments. "
+                  "Standard runs use 12 pairs per engine and arity. Allocation totals include boxing. "
+                  "The boundary shard keeps arities 1, 2, 3 and 10 together.", ""]
+    elif outcome["scope"] == "borrowed":
         lines += ["Each shape uses 12 paired JVM forks in the standard profile. The arity excludes the receiver. "
                   "The original index rejects Short for widen and widenMore on both adapters. Those four failures "
                   "are checked separately and supply no timing baseline. Each measured pair uses one host.", ""]
@@ -811,13 +816,15 @@ def main():
     scope.add_argument("--builds-only", action="store_true")
     scope.add_argument("--adapter-builds", action="store_true")
     scope.add_argument("--selection", choices=SELECTIONS)
-    scope.add_argument("--borrowed", action="store_true", help="Verify and compare all four Java argument shards")
+    for suite in CALL_SHARDS:
+        scope.add_argument(f"--{suite}", dest="calls", action="store_const", const=suite,
+                           help=f"Verify and compare all {suite} argument shards")
     parser.add_argument("--output", type=Path, help="Write replay results separately from the source artifact")
     parser.add_argument("--require-met", action="store_true",
                         help="Fail after writing the report unless every budget in the measured scope is met")
     args = parser.parse_args()
-    if args.borrowed:
-        outcome = compare_borrowed(args.folder, args.before, args.after, args.profile, output=args.output)
+    if args.calls:
+        outcome = compare_borrowed(args.folder, args.before, args.after, args.profile, output=args.output, suite=args.calls)
     else:
         outcome = compare(args.folder, args.before, args.after, args.profile,
                           builds_only=args.builds_only or args.adapter_builds,
