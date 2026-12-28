@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fuzz.build import KOTLIN, ROOT, variants
 from fuzz.runner import batches, check, replay
+from replay import revision
 
 
 def main():
@@ -29,11 +30,13 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     if args.plan:
-        print(json.dumps({"kotlin": args.kotlin, "seed": args.seed, "modes": modes, "count": sum(map(len, plan)),
+        print(json.dumps({"revision": revision(), "kotlin": args.kotlin, "seed": args.seed,
+                          "modes": modes, "count": sum(map(len, plan)),
                           "batches": [[r.start, r.stop] for r in plan]}))
         return 0
     if not (ROOT / "build/repo").is_dir():
         parser.error("Run ./gradlew publishAllPublicationsToFixtureRepository first")
+    print(f"Revision {revision()}")
     return check(args.seed, args.kotlin, modes, plan)
 
 

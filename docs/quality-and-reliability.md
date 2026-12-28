@@ -39,7 +39,7 @@ Run `python3 integration/replay.py PATH/manifest.json` on a saved failure. Prese
 
 The pull request suite compares the same six programs on both targets in eight pass configurations. Each nightly target partitions 2,048 ordinals across four jobs. The [reference transcript](../integration/fuzz/reference.json) pins the input digest and both observed outputs for known [library defects](library-bugs.md).
 
-To audit a completed run, use its checkout and download all ten seed archives without merging them. The [offline verifier](../integration/generated_matrix.py) reconstructs the observation counts from the generated Kotlin sources, replays the build reports and ZIP inventories, and verifies that the deliberately retained provider matches the previous bytecode.
+To audit a completed run, use its checkout and download all ten seed archives without merging them. The [offline verifier](../integration/generated_matrix.py) checks the commit in each fuzz plan, execution log and reducer manifest against the requested SHA. It reconstructs observation counts from the Kotlin sources, replays build reports and ZIP inventories, and checks the deliberately retained provider against the previous bytecode.
 
 ```sh
 gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports

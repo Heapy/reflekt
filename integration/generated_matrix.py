@@ -42,15 +42,17 @@ def observations(seed, shard):
         return sum(len(operations(source)) for source in Path(work).glob("*.kt"))
 
 
-def check_fuzz(folder, version, seed, shard):
+def check_fuzz(folder, version, seed, shard, revision):
     # Reconstruct the interval independently of the sharding algorithm used by the producer.
     start = PER_SHARD * shard
     spans = [[i, i + 32] for i in range(start, start + PER_SHARD, 32)]
-    expected = dict(kotlin=version, seed=seed, modes=list(variants()), count=PER_SHARD, batches=spans)
+    expected = dict(revision=revision, kotlin=version, seed=seed, modes=list(variants()), count=PER_SHARD,
+                    batches=spans)
     if json.loads((folder / "batches.json").read_text()) != expected:
         raise ValueError(f"Unexpected plan for {version} shard {shard}")
     total = observations(seed, shard) * len(expected["modes"])
-    lines = [f"Kotlin {version}, seed {seed}, programs {a}..{b - 1}" for a, b in spans]
+    lines = [f"Revision {revision}"]
+    lines.extend(f"Kotlin {version}, seed {seed}, programs {a}..{b - 1}" for a, b in spans)
     lines.append(f"Matched {total} observations from {PER_SHARD} programs in {len(expected['modes'])} modes")
     if (folder / "seed.log").read_text().splitlines() != lines:
         raise ValueError(f"Incomplete results for {version} shard {shard}")
@@ -117,8 +119,7 @@ def check_history(folder, version, seed, revision):
         data = read_manifest(path / "manifest.json", "integration/stateful.py")
         for field, value in dict(seed=seed, kotlin=version, edits=edits, passes=list(PASSES)).items():
             equal("reducer " + field, value, data[field])
-        if revision:
-            equal("reducer revision", revision, data["revision"])
+        equal("reducer revision", revision, data["revision"])
         equal("control expected", failure.expected, (path / "expected.txt").read_text())
         equal("control actual", failure.actual, (path / "actual.txt").read_text())
     return errors
@@ -128,15 +129,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--seed", required=True)
-    parser.add_argument("--revision")
+    parser.add_argument("--revision", required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{1,9}", args.seed):
         parser.error("Use a one- to nine-digit seed")
+    if not re.fullmatch(r"[0-9a-f]{40}", args.revision):
+        parser.error("Use the full commit SHA")
     check_inventory(args.input, args.seed)
     seed = int(args.seed)
     for version in KOTLIN:
         prefix = f"seed-{args.seed}-{version}-"
-        matched = sum(check_fuzz(args.input / (prefix + str(s)), version, seed, s) for s in SHARDS)
+        matched = sum(check_fuzz(args.input / (prefix + str(s)), version, seed, s, args.revision) for s in SHARDS)
         errors = check_history(args.input / (prefix + "history"), version, seed, args.revision)
         print(f"- Kotlin {version} matched {matched:,} observations from {PER_SHARD * len(SHARDS):,} programs. "
               f"Replayed {EDITS} edits with {errors} expected failures. Reproduced the stale provider control.")
