@@ -80,6 +80,8 @@ Keep `summary.json`, `original/` (when present), `controls/`, `current-plan.json
 
 Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.
 
+`possible_if_all_survive` counts sites with an unused common input if every scheduled trial finishes unchanged. If this count is at least `minimum`, even that worst case cannot establish an impossible bound. Choose a larger pilot if it can resolve that question, or measure the full score.
+
 After replay, `summary.json` groups `current_score.closed_by_source` by source path. Filter `profile-results.json` by `availability` for line numbers and individual trials.
 
 | Availability | Interpretation for the frozen inputs |

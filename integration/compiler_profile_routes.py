@@ -103,6 +103,7 @@ def summarize(table, previous):
     historical = score([dict(status=v) for v in previous.values()], len(previous)) if previous else None
     return dict(current=len(table), historical=historical, minimum=minimum_kills(len(table)),
                 paired_sites=sum(bool(row["paired"]) for row in table),
+                possible_if_all_survive=sum(bool(set(row["paired"]) - set(row["planned"])) for row in table),
                 new=sorted(current - previous.keys()) if previous else None,
                 removed=sorted(previous.keys() - current) if previous else None,
                 available_pairs=sum(len(row["paired"]) for row in table),

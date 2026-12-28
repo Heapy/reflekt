@@ -66,6 +66,17 @@ class CeilingPilotTest(unittest.TestCase):
                              (6, 1, 1, exhausted, ceiling))
             self.assertFalse(grade["eligible"])
 
+    def test_preflight_bound_matches_replay_when_every_scheduled_mutation_survives(self):
+        for options, remaining in ((dict(pilot=2), 3), (dict(pilot=3), 1), (dict(hybrid=2), 2),
+                                   (dict(hybrid=3), 0), (dict(hybrid=3, max_sites=1), 4)):
+            with self.subTest(options=options):
+                table = self.select(**options)
+                budget = summarize(table, {})
+                trials = {row["id"]: {name: dict(status="survived") for name in row["planned"]} for row in table}
+                grade = current(self.plan, table, trials, self.hits, pilot=True)
+                self.assertEqual(grade["possible_with_remaining_inputs"], remaining)
+                self.assertEqual(budget["possible_if_all_survive"], remaining)
+
     def test_invalid_or_combined_selection_rejected(self):
         for cap in (True, 0, -1, 1.25, "1"):
             with self.subTest(cap=cap), self.assertRaises(ValueError):
