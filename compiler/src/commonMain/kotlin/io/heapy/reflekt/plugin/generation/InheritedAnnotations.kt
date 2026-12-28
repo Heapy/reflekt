@@ -3,7 +3,12 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.analysis.referencesClass
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.jvm.InlineClassAbi
+import org.jetbrains.kotlin.backend.jvm.hasMangledParameters
+import org.jetbrains.kotlin.backend.jvm.hasMangledReturnType
 import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
+import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
+import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
 import org.jetbrains.kotlin.descriptors.SourceElement
 import org.jetbrains.kotlin.ir.declarations.*
@@ -18,6 +23,8 @@ import org.jetbrains.kotlin.metadata.jvm.deserialization.ClassMapperLite
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
+import org.jetbrains.kotlin.types.Variance
+import org.jetbrains.org.objectweb.asm.Type
 
 // A fake override has copies of the declaring method's annotations. K2 drops the array
 // rank of explicit class literals when the declaring file was compiled in an earlier round.
@@ -68,8 +75,10 @@ private fun KotlinJvmBinaryClass.readArguments(
     val sites = owner.annotationSites().groupBy { it.name }
     visitBinaryMethods { name, desc ->
         val candidates = sites[name.asString()] ?: return@visitBinaryMethods null
-        val site = candidates.singleOrNull() ?: candidates.singleOrNull { it.matches(desc) }
-            ?: return@visitBinaryMethods null
+        // A shorter @JvmOverloads bridge can shift later parameter annotations onto omitted slots.
+        val site = if (candidates.size == 1) candidates.single().takeIf { it.arity == Type.getArgumentCount(desc) }
+            else candidates.singleOrNull { it.matches(desc) }
+        if (site == null) return@visitBinaryMethods null
         MemberAnnotations(site) { annotation ->
             if (!annotation.referencesClass { true }) return@MemberAnnotations null
             val copy = annotation.deepCopyWithSymbols(owner)
@@ -118,7 +127,10 @@ private class MemberAnnotations(
 private class AnnotationSite(private val function: IrSimpleFunction, private val property: IrProperty? = null) {
     private val accessor = function.correspondingPropertySymbol?.owner
     private val parameters = function.parameters.filter { it.kind != IrParameterKind.DispatchReceiver }
+    val arity = parameters.size + if (function.isSuspend) 1 else 0
     val name = (function.getJvmNameFromAnnotation() ?: when {
+        function.hasMangledParameters() || function.hasMangledReturnType ->
+            InlineClassAbi.mangledNameFor(function, mangleReturnTypes = true, useOldMangleRules = false).asString()
         accessor == null -> function.name.asString()
         accessor.getter == function -> JvmAbi.getterName(accessor.name.asString())
         else -> JvmAbi.setterName(accessor.name.asString())
@@ -128,23 +140,34 @@ private class AnnotationSite(private val function: IrSimpleFunction, private val
         if (index < 0) property ?: function else parameters.getOrNull(index)
 
     fun matches(descriptor: String): Boolean {
-        val prefix = buildString {
+        // @JvmName can put two distinct Kotlin declarations under the same name and JVM parameters.
+        val expected = buildString {
             append('(')
-            for (p in parameters) append(p.type.eraseTypeParameters().argumentDescriptor() ?: return false)
+            for (p in parameters) append(p.slotType().unboxInlineClass().argumentDescriptor() ?: return false)
             if (function.isSuspend) append("Lkotlin/coroutines/Continuation;")
             append(')')
+            append(when {
+                property != null -> "V"
+                function.isSuspend -> "Ljava/lang/Object;"
+                accessor?.getter != function && function.returnType.isUnit() -> "V"
+                else -> function.returnType.eraseTypeParameters().unboxInlineClass().argumentDescriptor() ?: return false
+            })
         }
-        return descriptor.startsWith(prefix)
+        return descriptor == expected
     }
 }
 
 private fun IrType.argumentDescriptor(box: Boolean = false): String? {
     if (isArray()) {
-        val component = (this as IrSimpleType).arguments.single().typeOrNull ?: return "[Ljava/lang/Object;"
-        return "[" + (component.argumentDescriptor(true) ?: return null)
+        val component = (this as IrSimpleType).arguments.single() as? IrTypeProjection
+        if (component == null || component.variance == Variance.IN_VARIANCE) return "[Ljava/lang/Object;"
+        return "[" + (component.type.argumentDescriptor(true) ?: return null)
     }
-    val id = classOrNull?.owner?.classId ?: return null
-    if (box || isNullable()) {
+    val owner = classOrNull?.owner ?: return null
+    // A suspend function argument has an extra Continuation slot on the JVM.
+    val id = if (isSuspendFunction()) StandardNames.getFunctionClassId(owner.typeParameters.size)
+        else owner.classId ?: return null
+    if (box || isNullable() || !isPrimitiveType()) {
         val java = JavaToKotlinClassMap.mapKotlinToJava(id.asSingleFqName().toUnsafe())
         if (java != null) return "L" + JvmClassName.byClassId(java).internalName + ";"
     }

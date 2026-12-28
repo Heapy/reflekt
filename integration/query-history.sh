@@ -1039,6 +1039,7 @@ class Visible { companion object { init { error("class literal initialized") } }
 @Repeatable annotation class Mark(val target: KClass<*>)
 annotation class Box(val nested: Array<KClass<*>>)
 annotation class Ref(val kind: KClass<*>, val values: Array<KClass<*>>, val other: Box)
+@JvmInline value class Key(val value: Int)
 interface Contract<T> {
     @Box([Array<Array<Long>>::class])
     fun convert(value: T): Int = 0
@@ -1063,12 +1064,41 @@ open class Parent : Contract<CharSequence> {
     @Box([Array<String>::class])
     @get:Box([Array<Array<String>>::class])
     val message get() = "ok"
+
+    @JvmOverloads
+    fun bridge(@Box([Array<Short>::class]) first: String = "", @Box([Array<Array<Char>>::class]) last: Int) = last
+    @JvmName("map") @Box([Array<Array<String>>::class])
+    fun input(@Box([Array<Visible>::class]) values: Array<in String>) = values.size
+    @JvmName("map") @Box([Array<Int>::class])
+    fun text(@Box([Array<Array<Visible>>::class]) values: Array<String>) = values.size
+
+    // Distinct Kotlin names can share JVM arguments and differ only by their JVM return type.
+    @JvmName("map") @Box([Array<Double>::class]) fun join(values: Array<String>) = values.joinToString()
+    @JvmName("map") @Box([Array<Char>::class]) fun raw(id: Key) = id.value
+    @JvmName("map") @Box([Array<Boolean>::class]) fun boxed(id: Key?) = id?.value
+
+    @Box([Array<Int>::class]) fun route(a: Unit) = 1
+    @Box([Array<Long>::class]) fun route(b: Array<*>) = 2
+    @Box([Array<Byte>::class]) fun route(c: Array<Array<in String>>) = 3
+    @Box([Array<Char>::class]) fun route(d: suspend (Int) -> Unit) = 4
+    @Box([Array<Float>::class]) fun route(e: Key) = 5
+    @Box([Array<Double>::class]) fun route(f: Key?) = 6
+    @Box([Array<Visible>::class]) suspend fun route(g: String) = 7
+
+    @Box([Array<Short>::class]) @get:Box([Array<Array<Boolean>>::class])
+    @set:Box([Array<Byte>::class]) @setparam:Box([Array<Array<Char>>::class])
+    var Array<in String>.payload: Int get() = size; set(value) {}
+    @Box([Array<Array<Short>>::class]) @get:Box([Array<Char>::class])
+    @set:Box([Array<Array<Byte>>::class]) @setparam:Box([Array<Visible>::class])
+    var Array<String>.payload: Int get() = size; set(value) {}
 }
 KOTLIN
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
 import literals.*
+import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KProperty
+import kotlin.reflect.KVariance
 import kotlin.reflect.full.findAnnotations
 class Plain : Parent()
 fun main() {
@@ -1079,6 +1109,10 @@ fun main() {
     val property = members.single { it.name == "message" } as KProperty<*>
     val single = members.single { it.name == "tagged" && it.parameters.size == 2 &&
         it.parameters.last().type.classifier == String::class }
+    val bridge = members.single { it.name == "bridge" }
+    val routes = members.filter { it.name == "route" }.sortedBy { it.parameters.last().name }
+    val payloads = members.filter { it.name == "payload" }.map { it as KMutableProperty<*> }
+        .sortedBy { it.parameters.last().type.arguments.single().variance != KVariance.IN }
     val names = listOf(ref.kind.java.name, ref.other.nested.single().java.name) +
         ref.values.map { it.java.name } + method.parameters.drop(1).map { it.annotations.box() } +
         members.filter { it.name == "tagged" && it.parameters.size == 2 }
@@ -1095,7 +1129,17 @@ fun main() {
         single.findAnnotations<Mark>().map { it.target.java.name } +
         members.single { it.name == "annotated" }.annotations.box() +
         (members.single { it.name == "annotated" } as KProperty<*>).getter.annotations.box() +
-        property.annotations.box() + property.getter.annotations.box()
+        property.annotations.box() + property.getter.annotations.box() +
+        bridge.parameters.drop(1).map { it.annotations.box() } +
+        listOf("input", "text").flatMap { name ->
+            val fn = members.single { it.name == name }
+            listOf(fn.annotations.box(), fn.parameters.last().annotations.box())
+        } + listOf("join", "raw", "boxed").map { name -> members.single { it.name == name }.annotations.box() } +
+        routes.map { it.annotations.box() } +
+        payloads.flatMap {
+            listOf(it.annotations.box(), it.getter.annotations.box(), it.setter.annotations.box(),
+                it.setter.parameters.last().annotations.box())
+        }
     println("state " + System.getProperty("lane", "ic") + " " + names.joinToString())
 }
 KOTLIN
@@ -1103,6 +1147,12 @@ KOTLIN
         expected+='[Ljava.lang.Long;, [Ljava.lang.Double;, [[Ljava.lang.String;, [[Ljava.lang.Boolean;, '
         expected+='[Ljava.lang.Object;, [[[I, [[Ljava.lang.Long;, [Ljava.lang.Character;, [[Ljava.lang.String;, [[Ljava.lang.Byte;, '
         expected+='[Ljava.lang.Short;, [Ljava.lang.String;, [[Ljava.lang.String;'
+        expected+=', [Ljava.lang.Short;, [[Ljava.lang.Character;, [[Ljava.lang.String;, [Lliterals.Visible;, '
+        expected+='[Ljava.lang.Integer;, [[Lliterals.Visible;, [Ljava.lang.Double;, [Ljava.lang.Character;, '
+        expected+='[Ljava.lang.Boolean;, [Ljava.lang.Integer;, [Ljava.lang.Long;, [Ljava.lang.Byte;, '
+        expected+='[Ljava.lang.Character;, [Ljava.lang.Float;, [Ljava.lang.Double;, [Lliterals.Visible;, '
+        expected+='[Ljava.lang.Short;, [[Ljava.lang.Boolean;, [Ljava.lang.Byte;, [[Ljava.lang.Character;, '
+        expected+='[[Ljava.lang.Short;, [Ljava.lang.Character;, [[Ljava.lang.Byte;, [Lliterals.Visible;'
         cross_check array-arguments "$expected" clean
         echo '// Only the fake overrides are rebuilt.' >> "$src/Query.kt"
         cross_check array-reread "$expected" Query
