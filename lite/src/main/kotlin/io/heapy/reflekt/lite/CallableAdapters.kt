@@ -76,7 +76,7 @@ internal abstract class CallableAdapter<R>(val original: KCallable<R>) : LiteCal
     override val isAbstract get() = target.isAbstract
     override val isSuspend get() = target.isSuspend
     override fun call(vararg args: Any?): R =
-        if (target is IndexedInvoker) target.dispatch(args, null) as R else target.call(*args)
+        if (target is IndexedInvoker) ArrayCall.invoke(target, args) else target.call(*args)
     override fun callBy(args: Map<LiteParameter, Any?>): R {
         require(!isSuspend) { "Use callSuspend for $name" }
         val keys = parameters

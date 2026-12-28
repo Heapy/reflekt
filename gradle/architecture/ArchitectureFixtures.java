@@ -105,13 +105,27 @@ final class ArchitectureFixtures {
     static void verify(Map<String, Bytecode> runtime, Map<String, Bytecode> compiler) throws Exception {
         dependencies();
         stages(compiler);
-        for (var pair : Map.of("lite/CallableAdapter", "dispatchBy", "invocation/InvocationView", "named",
-                "invocation/IndexedInvoker", "dispatch",
-                "runtime/CallableAdaptersKt", "invokeSuspendingBy", "invocation/GeneratedFunction", "positional").entrySet()) {
-            var bypass = mutate(runtime, pair.getKey(), node -> {
-                for (var method : node.methods) for (var insn : method.instructions)
-                    if (insn instanceof MethodInsnNode call && (call.name.equals(pair.getValue()) ||
-                        call.name.equals(pair.getValue() + "$default"))) call.name = "bypass";
+        record Edge(String owner, String method, String target) {}
+        for (var edge : List.of(
+                new Edge("lite/CallableAdapter", "callBy", "dispatchBy"),
+                new Edge("invocation/InvocationView", "dispatchBy", "named"),
+                new Edge("invocation/IndexedInvoker", "invokeSuspending", "dispatch"),
+                new Edge("runtime/CallableAdaptersKt", "indexedCallSuspendBy", "invokeSuspendingBy"),
+                new Edge("lite/CallableAdapter", "call", "invoke"),
+                new Edge("lite/ArrayCall", "invoke", "call"),
+                new Edge("invocation/GeneratedFunction", "call", "unboundArguments"),
+                new Edge("invocation/GeneratedFunction", "dispatch", "positional"),
+                new Edge("invocation/ArgumentBinderKt", "unboundArguments", "positional"),
+                new Edge("invocation/ArgumentBinderKt", "positional", "checkArity"),
+                new Edge("invocation/ArgumentBinderKt", "unboundArguments", "checkArity"))) {
+            var bypass = mutate(runtime, edge.owner(), node -> {
+                for (var method : node.methods) {
+                    if (!method.name.equals(edge.method()) && !method.name.equals(edge.method() + "$suspendImpl")) continue;
+                    for (var insn : method.instructions) {
+                        if (insn instanceof MethodInsnNode call && (call.name.equals(edge.target()) ||
+                            call.name.equals(edge.target() + "$default"))) call.name = "bypass";
+                    }
+                }
             });
             rejects("must call", () -> Boundaries.invocation(bypass));
         }

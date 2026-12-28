@@ -13,6 +13,18 @@ public typealias Arguments = Array<out Any?>
 internal val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
+private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
+    require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
+}
+
+// A plain call has neither a bound receiver nor an injected continuation. Keeping these
+// types out of its hot path lets the JVM eliminate a caller's fresh vararg array.
+internal fun GeneratedFunction.unboundArguments(args: Arguments): Arguments {
+    if (isSuspend) return positional(args, null, null)
+    checkArity(args, parameterCount)
+    return args
+}
+
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(
     args: Arguments, continuation: Continuation<Any?>?, view: InvocationView?,
@@ -20,7 +32,7 @@ internal fun GeneratedFunction.positional(
     val bound = view as? BoundFunction
     val rawSuspend = isSuspend && continuation == null
     val count = (bound?.parameters?.size ?: parameterCount) + if (rawSuspend) 1 else 0
-    require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
+    checkArity(args, count)
     if (view != null && bound == null) validateReceiver(args, defaults = false)
     view?.checkAccess()
     if (rawSuspend) {
