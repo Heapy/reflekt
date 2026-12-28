@@ -14,7 +14,7 @@ This proposal follows [Architecture 2.0](architecture.md) and [Quality & Reliabi
 | 4 | Expose information available during compilation | Generate a configuration schema with defaults and documentation |
 | 5 | Pay only for metadata and invocation paths in use | Compare a constructor-only application with a full index |
 
-These are product priorities. Delivery starts with shared reflection semantics. JVM dependency indexing and portable discovery can then proceed independently against the same contract.
+The table ranks product opportunities. The next engineering milestone after [Quality & Reliability](quality-and-reliability.md) is [Zero-overhead Reflection](#zero-overhead-reflection). Start with existing operations and workloads. Reuse its measurements and generation strategies as discovery, indexing and platform support expand.
 
 ## Evidence from users
 
@@ -30,6 +30,56 @@ The original project's issues describe concrete use cases. An open upstream issu
 | [Default parameter values](https://discuss.kotlinlang.org/t/retrieve-default-parameter-value-via-reflection/7314) | Distinguish inspectable constants from expressions that run when a function is called |
 
 Keep [incremental builds #69](https://github.com/JetBrains-Research/reflekt/issues/69) and [Kotlin version support #144](https://github.com/JetBrains-Research/reflekt/issues/144) as regression checks throughout the roadmap.
+
+## Zero-overhead Reflection
+
+**Goal** — bring eligible reflection calls close to direct Kotlin calls while preserving observable behavior. Keep the general invocation path for dynamic inputs. The targets below are research goals for this milestone. Existing [Architecture 2.0 performance gates](architecture.md#performance-gates) remain in force.
+
+### Invocation
+
+- [ ] **Typed invokers** — resolve a method, constructor or accessor once and reuse a signature-checked handle without packing arguments into a vararg array.
+- [ ] **Primitive specialization** — measure primitive arguments and returns before adding public interfaces. Inspect descriptors and boxing at both ends of the call.
+- [ ] **Named arguments** — specialize `callBy` when parameter keys are known and map construction can be eliminated safely. Preserve explicit nulls, argument evaluation order and errors.
+- [ ] **Default arguments** — emit direct calls for known omissions. Test dependent defaults, side effects, inherited defaults and mask boundaries at 31/32/33 and 63/64/65 parameters.
+- [ ] **Bound references** — avoid temporary wrappers when the handle cannot escape. Evaluate the receiver once and preserve access isolation and receiver lifetime.
+- [ ] **Suspend calls** — reduce adapter and continuation allocations. Compare immediate completion, real suspension, cancellation and exceptional resumption.
+- [ ] **Property access** — emit direct getter and setter calls where resolvable. Preserve virtual dispatch, custom accessors and delegated property semantics.
+- [ ] **Megamorphic dispatch** — measure lookup and cached invocation separately across 1, 32, 256 and 1,024 receiver classes on 1, 4 and 16 threads. Exercise cache collisions and loader isolation.
+- [ ] **Escape analysis** — compare generated code with JIT inlining and allocation profiles. Check whether temporary objects survive when the same call site sees many receiver classes.
+
+### Discovery and metadata
+
+- [ ] **Static queries** — precompute eligible [DSL selections](#3-compile-time-discovery-and-validation). Verify that the consumer performs no catalog scan or runtime predicate evaluation for fully resolved queries.
+- [ ] **Query fusion** — eliminate intermediate collections in eligible lookup and invocation chains. Preserve ordering, exceptions and predicate side effects.
+- [ ] **Demand-driven metadata** — explain which call or discovery root retains each metadata group. Compare a constructor-only consumer with a dynamic member query that must retain the full member set.
+- [ ] **Closed-world specialization** — resolve eligible lookups at link time when the complete application graph is available. Recheck results after replacing a contributing dependency.
+- [ ] **Metadata deduplication** — share immutable type and signature data without conflating declarations, loader identities or access grants.
+- [ ] **Lazy initialization** — measure the first lookup in a fresh JVM. Verify that unrelated providers and application singletons remain uninitialized.
+
+| Proposed strategy | Selection rule |
+|---|---|
+| `FULL` | Index every eligible declaration in scope |
+| `EXPLICIT` | Use producer-selected roots and packages, building on `indexIncludes` |
+| `DEMAND_DRIVEN` | Retain the facts required by known operations and any facts that can escape |
+| `CLOSED_WORLD` | Specialize against the complete application graph at link time |
+
+### Proposed performance budgets
+
+| Metric | Target | Control |
+|---|---:|---|
+| Warm typed invocation latency | ≤ 1.2× | Direct Kotlin call with identical arguments and result consumption |
+| Additional typed invocation allocation | 0 B/op | Same direct call |
+| Additional allocation for a statically resolved property access | 0 B/op | Direct getter or setter |
+| Additional allocation for a statically resolved `callBy` | 0 B/op | Direct call with the same omitted arguments |
+| Runtime filters in a fully static query | 0 | Consumer bytecode and execution trace |
+| Cached invocation across 1,024 receiver classes | Faster than both Full and Lite | Same receiver order, thread count and arguments |
+| Minimal JVM runtime | ≤ 150 KiB | Sum of compressed core and runtime JARs |
+| Compressed full index | ≥ 65% smaller | Pre-migration full index, 500 files |
+| Clean Kotlin compilation overhead | ≥ 65% lower | Pre-migration overhead, 500 files |
+
+Use [the pre-migration revision](https://github.com/Heapy/reflekt/tree/b3aed5f) for both reduction targets. Rebuild both revisions on the same host and JVM. Subtract the matching unindexed Full compile time from each indexed compile time. Keep all 500 providers in both full indexes. Report narrow indexes separately.
+
+**Acceptance** — compare each candidate with its disabled control and run the same differential tests on both paths. Publish raw measurements, fork-level uncertainty, allocations, startup, clean and incremental build costs, JAR and DEX sizes. Report met, missed and inconclusive targets separately. Retain an optimization only with reproducible benefit and unchanged semantics. Record the evidence and trade-offs for rejected experiments.
 
 ## 1. Reflection completeness
 
@@ -148,24 +198,7 @@ val providers = Reflekt.objects()
 
 **Acceptance** — the same consumer discovers shared and target-specific providers on JVM, Android, JS, Wasm and supported Native targets. A test adds a provider in a dependency without editing the consumer. Each target sees exactly its expected set and invokes a handler successfully.
 
-## 6. Invocation and metadata cost
-
-**Goal** — avoid repeated resolution, unnecessary argument arrays and unused metadata wherever the program permits.
-
-- [ ] Offer typed invokers for methods, constructors and property accessors. Resolve once, validate the signature and reuse the handle. Measure primitive-specialized interfaces before adding them to the public API.
-- [ ] Account for bound receivers, overloads, defaults, suspend calls and access changes. Preserve receiver lifetime and permission isolation.
-- [ ] Explain which call site or discovery root retains each metadata group. Retain a conservative superset for dynamic calls and escaping handles.
-
-| Proposed strategy | Selection rule |
-|---|---|
-| `FULL` | Index every eligible declaration in scope |
-| `EXPLICIT` | Use producer-selected roots and packages, building on `indexIncludes` |
-| `DEMAND_DRIVEN` | Retain the facts required by known operations and any facts that can escape |
-| `CLOSED_WORLD` | Specialize against the complete application graph at link time |
-
-**Acceptance** — a constructor-only fixture omits unrelated method invokers. A variant with dynamic member discovery retains all required declarations. Compare both against the full index on the same host, including compilation, first use, warm invocation, allocation, JAR and DEX size. Publish trade-offs against the [performance budgets](architecture.md#performance-gates).
-
-## 7. Developer experience
+## 6. Developer experience
 
 **Goal** — make every transformation and runtime dependency explainable at its use site.
 
@@ -175,7 +208,7 @@ val providers = Reflekt.objects()
 
 **Acceptance** — an IDE fixture and command-line REPORT agree on the same call sites. A developer can trace an unexpected fallback to a dependency and see which declaration retains a metadata group. A Maven consumer runs from a clean checkout without Gradle.
 
-## 8. Reflection SDK and ecosystem
+## 7. Reflection SDK and ecosystem
 
 **Goal** — let library authors describe discovery and validation using a stable API independent of Kotlin compiler internals.
 
@@ -185,6 +218,11 @@ val providers = Reflekt.objects()
 - [ ] Evaluate DI, configuration, event delivery, OpenAPI, GraphQL, CLI, RPC and MCP tool registration as external examples. Extract optional libraries only when examples demonstrate a reusable contract.
 
 **Acceptance** — two independent libraries use published Reflekt APIs to generate working applications without importing compiler classes or shipping their own processors. Adding either library leaves the minimal runtime dependency graph unchanged for other consumers.
+
+## Before the first public release
+
+- [ ] Reset [`IndexFormat.VERSION`](../shared/io/heapy/reflekt/contract/IndexFormat.kt) to **0** once, after freezing the release ABI. Record format 0 as the first public [ABI baseline](../gradle/generated-index-abi.tsv) and preserve the snapshot history separately. Document the required rebuild of all indexed modules. Resume monotonically increasing versions for incompatible changes after release.
+- [ ] Verify that the compiler, linker and runtime accept format 0 and reject missing versions and incompatible snapshot indexes, including when a future public version reuses a snapshot number.
 
 ## Completion rules
 
