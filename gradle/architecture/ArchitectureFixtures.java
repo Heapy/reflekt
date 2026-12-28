@@ -196,6 +196,9 @@ final class ArchitectureFixtures {
         for (var edge : List.of(
                 new Edge("lite/CallableAdapter", "callBy", "dispatchBy"),
                 new Edge("invocation/InvocationView", "dispatchBy", "named"),
+                new Edge("invocation/InvocationView", "dispatchPropertyBy", "named"),
+                new Edge("access/CheckedProperty", "call", "dispatch"),
+                new Edge("access/CheckedProperty", "callBy", "dispatchPropertyBy"),
                 new Edge("invocation/IndexedInvoker", "invokeSuspending", "dispatch"),
                 new Edge("runtime/CallableAdaptersKt", "indexedCallSuspendBy", "invokeSuspendingBy"),
                 new Edge("lite/CallableAdapter", "call", "invoke"),

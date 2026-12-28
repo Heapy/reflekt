@@ -61,15 +61,18 @@ final class Boundaries {
             paths.put(body, gates);
             for (var insn : body.instructions) {
                 if (!(insn instanceof MethodInsnNode call)) continue;
-                var callee = files.get(call.owner);
-                if (callee != null && callee.type.methods.stream()
-                    .noneMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc))) continue;
+                // javac can name a subclass (CheckedFunction) for a method declared by InvocationView.
+                var owner = call.owner;
+                for (var callee = files.get(owner); callee != null; callee = files.get(owner)) {
+                    if (callee.type.methods.stream().anyMatch(m -> m.name.equals(call.name) && m.desc.equals(call.desc))) break;
+                    owner = callee.type.superName;
+                }
                 if (call.owner.equals(file.type.name) && call.name.equals(method + "$suspendImpl")) {
                     gates.add(call);
                     continue;
                 }
-                if (!call.owner.equals(target) &&
-                    !(call.owner.equals(file.type.name) && file.type.interfaces.contains(target))) continue;
+                if (!owner.equals(target) &&
+                    !(owner.equals(file.type.name) && file.type.interfaces.contains(target))) continue;
                 for (String op : required) {
                     if (call.name.equals(op) || call.name.equals(op + "$default")) {
                         found.add(op);
@@ -79,7 +82,7 @@ final class Boundaries {
             }
         }
         check(found.containsAll(required), caller + "." + method + " must call " + target + "." + required);
-        if (caller.startsWith("invocation/"))
+        if (caller.startsWith("invocation/") || caller.equals("access/CheckedProperty"))
             paths.forEach((body, gates) -> BindingPaths.verify(file.type.name, body, gates));
     }
 
@@ -96,6 +99,10 @@ final class Boundaries {
             requireCall(files, type, "dispatch", binder, "positional");
             requireCall(files, type, "dispatchBy", binder, "named");
         }
+        String view = ROOT + "invocation/InvocationView";
+        requireCall(files, "access/CheckedProperty", "call", view, "dispatch");
+        requireCall(files, "access/CheckedProperty", "callBy", view, "dispatchPropertyBy");
+        requireCall(files, "invocation/InvocationView", "dispatchPropertyBy", binder, "named");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspending", invoker, "dispatch");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspendingBy", invoker, "dispatchBy");
         requireCall(files, "lite/CallableAdapter", "call", "kotlin/reflect/KCallable", "call");
