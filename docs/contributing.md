@@ -74,6 +74,14 @@ Since protocol 7 the receiver and private handle suites run a second JVM per JMH
 
 Both the caller and JMH GC budgets must pass. If GC misses while every paired single-worker caller reports zero bytes, inspect `allocationDiagnostics`. It estimates process B/s from each fork’s mean B/op and ns/op. A change interval covering zero is consistent with a fixed background rate. Both +0 B/op limits still apply.
 
+For standard `handles`, `cache-*` and `typed-invoke` archives, cross-check that estimate against JMH 1.37’s raw `gc.alloc.rate` in the same run. This command reads the raw forks and caller trials without writing a verdict.
+
+```sh
+python3 integration/gc_rates.py "$DIR" --scope handles --before "$BASE_SHA" --after "$HEAD_SHA"
+```
+
+`profilerBps` converts JMH’s MB/sec to B/s using 1,048,576 bytes per MB. The profiler measures a wider interval than the timed call. Its rate and GC B/op share the byte counter. When the matching Full or Lite control also has zero caller bytes in every trial, `constantRateScaleBop` multiplies its baseline B/s by the target’s latency change in seconds within each JVM pair. Compare this scale with `gcBop.change`. Each 95% interval uses paired fork means. Agreement cannot identify which thread allocated or distinguish a fixed cost per iteration from a constant rate at one iteration duration. Both budgets use the original samples.
+
 Every budgeted selection emits `budget-status.json`. An `all` run needs ten artifacts. Check the combined workload, adapter builds, focused calls, four receiver counts, unindexed lookups, generic types and private handles. Each pair runs on one machine. Private handles require `ab723b11` because the original runtime lacks this path. The other nine compare with `b3aed5fc`. For standalone cache, generic or misses runs, set `cumulative` to select this same original reference. By default a successful workflow means the measurements were collected and validated. Select `requireMet` to replay the evidence after upload and fail the workflow on any unmet budget in that scope. For acceptance, replay the unpacked artifact with the original revisions and require every measured budget to pass.
 
 ```bash

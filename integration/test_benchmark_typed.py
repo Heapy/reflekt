@@ -8,6 +8,7 @@ import benchmark_runtime_pair as pairs
 import benchmark_typed as typed
 from benchmark_inputs import CLASSPATH_PROTOCOL
 from compare_budgets import compare
+from gc_rates import diagnose
 from test_benchmark_runtime_pair import measurement
 
 SCOPE = "typed-invoke"
@@ -76,7 +77,7 @@ class TypedInvokeTest(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 typed.verify_pair_bodies(code.replace(old, new, 1))
 
-    def test_replay_raw_pairs_and_block_each_regression_independently(self):
+    def recorded_pair(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -128,10 +129,15 @@ class TypedInvokeTest(unittest.TestCase):
             a, b, x, y = events[i:i + 4]
             self.assertEqual((x, y), (("mx", *b[1:]), ("mx", *a[1:])))
 
+        pairs.summarize_pair(root, "standard", info, SCOPE)
+        return root, folders
+
+    def test_replay_raw_pairs_and_block_each_regression_independently(self):
+        root, folders = self.recorded_pair()
+
         def replay():
             return compare(root, typed.BASELINE, "a" * 40, "standard", selection=SCOPE)
 
-        pairs.summarize_pair(root, "standard", info, SCOPE)
         outcome = replay()
         self.assertEqual(outcome["counts"], {"met": 3, "missed": 3})
         self.assertFalse(outcome["met"])
@@ -159,3 +165,32 @@ class TypedInvokeTest(unittest.TestCase):
         (after / "forks/0/full-invoke-32.mx").unlink()
         with self.assertRaisesRegex(ValueError, "trials"):
             replay()
+
+    def test_optional_gc_profiler_data_cannot_change_a_paired_verdict(self):
+        root, folders = self.recorded_pair()
+
+        def replay():
+            return compare(root, typed.BASELINE, "a" * 40, "standard", selection=SCOPE)
+
+        outcome = replay()
+        # Ordinary replay also works for historical forks without the optional profiler metric.
+        with self.assertRaisesRegex(ValueError, "gc.alloc.rate"):
+            diagnose(root, typed.BASELINE, "a" * 40, SCOPE)
+        for side, folder in folders.items():
+            for path in folder.glob("forks/*/*-invoke-1.json"):
+                entry, = json.loads(path.read_text())
+                rate = 1.e8 / 1024**2 if side == "after" and path.name.startswith("reflekt-") else 0.
+                entry["secondaryMetrics"]["gc.alloc.rate"] = dict(rawData=[[rate] * 6], scoreUnit="MB/sec", score=rate)
+                path.write_text(json.dumps([entry]))
+        original = (root / "budget-status.json").read_bytes()
+        result = diagnose(root, typed.BASELINE, "a" * 40, SCOPE)
+        self.assertEqual(original, (root / "budget-status.json").read_bytes())
+        self.assertEqual(1.e8, result["diagnostics"][f"{SCOPE} · reflekt invoke-1"]["profilerBps"]["after"])
+        self.assertEqual(outcome, replay())
+        control = folders["after"] / "forks/0/full-invoke-1.json"
+        entry, = json.loads(control.read_text())
+        entry["secondaryMetrics"]["gc.alloc.rate"]["rawData"][0].pop()
+        control.write_text(json.dumps([entry]))
+        with self.assertRaisesRegex(ValueError, "gc.alloc.rate"):
+            diagnose(root, typed.BASELINE, "a" * 40, SCOPE)
+        self.assertEqual(outcome, replay())
