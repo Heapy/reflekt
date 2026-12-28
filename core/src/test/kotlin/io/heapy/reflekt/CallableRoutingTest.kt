@@ -6,6 +6,9 @@ import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.resolution.*
+import java.io.ByteArrayOutputStream
+import java.io.NotSerializableException
+import java.io.ObjectOutputStream
 import java.net.URL
 import java.net.URLClassLoader
 import java.util.Collections
@@ -269,6 +272,34 @@ class CallableRoutingTest {
         assertEquals(17, indexedGetter1(property).call(first))
         val original = LocalOwner::extra
         assertSame(original, indexedFunction(original))
+    }
+
+    @Test fun serializingAChildMethodCannotTransferTheGrantOrChangeItsOwner() {
+        val left = Isolated()
+        val right = Isolated()
+        val first = left.instance(17)
+        val second = right.instance(23)
+        fun method(owner: Isolated) = assertIs<SharedFunction>(
+            indexedEntry(owner.owner.kotlin)!!.details.functions.values.single { it.name == "read" }.reference
+        )
+        val target = method(left)
+        val sibling = method(right)
+        val thread = Thread.currentThread()
+        val host = thread.contextClassLoader
+        try {
+            thread.contextClassLoader = right
+            setIndexedAccessible(target, true)
+            assertFailsWith<NotSerializableException> {
+                ObjectOutputStream(ByteArrayOutputStream()).use { it.writeObject(target) }
+            }
+            assertTrue(indexedAccessible(target))
+            assertFalse(indexedAccessible(sibling))
+            assertEquals(17, target.invoke(first))
+            assertEquals(23, indexedCallable(sibling).call(second))
+            assertFailsWith<IllegalArgumentException> { target.invoke(second) }
+        } finally {
+            thread.contextClassLoader = host
+        }
     }
 
     @Test fun unindexedCallsUseTheOwnersFallbackBeforeConsultingTheThreadContext() {

@@ -9,7 +9,10 @@ import io.heapy.reflekt.resolution.callInherited
 import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.index.lookup
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.NotSerializableException
+import java.io.ObjectOutputStream
 import java.lang.ref.Reference
 import java.lang.ref.WeakReference
 import java.net.URL
@@ -93,7 +96,21 @@ private fun discovery(jar: URL, verify: (DiscoveryLoader) -> Unit): WeakReferenc
     }
 }
 
-private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
+private fun rejectSerialization(owner: KClass<*>, sibling: KClass<*>) {
+    val method = owner.members.single { it.name == "add" }
+    val item = owner.java.getDeclaredConstructor().newInstance()
+    val other = sibling.java.getDeclaredConstructor().newInstance()
+    method.isAccessible = true
+    val error = runCatching {
+        ObjectOutputStream(ByteArrayOutputStream()).use { it.writeObject(method) }
+    }.exceptionOrNull()
+    check(error is NotSerializableException && error.message == method.javaClass.name)
+    val typed = method as (Any, Int) -> Int
+    check(typed(item, 5) == 12 && method.call(item, 3) == 10 && method.isAccessible)
+    check(runCatching { method.call(other, 1) }.exceptionOrNull() is IllegalArgumentException)
+}
+
+private fun exercise(jar: URL, sharedReferences: Boolean): List<WeakReference<ClassLoader>> {
     val thread = Thread.currentThread()
     val host = thread.contextClassLoader
     check(Reflekt.findClass(NAME) == null)
@@ -114,6 +131,8 @@ private fun exercise(jar: URL): List<WeakReference<ClassLoader>> {
             verify(one)
             verify(two)
             try {
+                thread.contextClassLoader = right
+                if (sharedReferences) rejectSerialization(one, two)
                 for (loader in listOf(left, right, left)) {
                     thread.contextClassLoader = loader
                     val expected = if (loader === left) one else two
@@ -444,7 +463,8 @@ fun main(args: Array<String>) {
         discover(plugin)
         check(plugin.scans == scans) { "A live plugin repeated discovery after GC: $scans -> ${plugin.scans}" }
     }
-    val loaders = android + exercise(jar) + discovered + pluginReference() + isolatedRuntime() + firstIndexedLookup(args[1])
+    val loaders = android + exercise(jar, args[2].toBooleanStrict()) + discovered + pluginReference() +
+        isolatedRuntime() + firstIndexedLookup(args[1])
     awaitCollection(loaders + childFallback(jar, args[1]))
     println("Loader isolation OK")
 }

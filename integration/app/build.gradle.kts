@@ -63,11 +63,14 @@ dependencies {
     pluginFallback("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT")
     pluginFallback(kotlin("reflect"))
 }
+val sharedReferences = reflekt.disabledOptimizations.map { io.heapy.reflekt.Optimization.SHARED_REFERENCES !in it }
 tasks.register<JavaExec>("loaderIsolation") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "containers.LoadersKt"
     // Full caches KClass via SoftReference. Reclaim soft values at GC to test for strong loader roots.
     jvmArgs("-XX:+ClassUnloading", "-XX:-DisableExplicitGC", "-XX:SoftRefLRUPolicyMSPerMB=0")
     inputs.files(loaderFixture, pluginFallback)
-    argumentProviders.add(CommandLineArgumentProvider { listOf(loaderFixture.singleFile.absolutePath, pluginFallback.asPath) })
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(loaderFixture.singleFile.absolutePath, pluginFallback.asPath, sharedReferences.get().toString())
+    })
 }

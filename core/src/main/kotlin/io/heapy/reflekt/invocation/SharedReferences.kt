@@ -1,5 +1,6 @@
 package io.heapy.reflekt.invocation
 
+import java.io.NotSerializableException
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.InvocationTargetException
 import kotlin.jvm.internal.FunctionReferenceImpl
@@ -23,6 +24,11 @@ internal class SharedFunction(
         check(canonical == null || canonical === target)
         canonical = target
     }
+
+    // FunctionReferenceImpl inherits Serializable. A registry link and its owner-local access state
+    // cannot cross an object stream. Reject legacy streams that omitted the transient link too.
+    private fun writeReplace(): Any = throw NotSerializableException(javaClass.name)
+    private fun readResolve(): Any = writeReplace()
 
     private fun typed(vararg arguments: Any?): Any? =
         checkNotNull(canonical).dispatch(arguments, null)

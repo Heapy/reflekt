@@ -23,6 +23,7 @@
 <p class="lead">Rebuild every indexed library and its consumers together. Keep your Kotlin API calls and let the Gradle plugin choose the runtime components.</p>
 <p>For a first installation, follow <a href="./#start">the setup guide</a>. To upgrade an older snapshot, pin one plugin build and one supported Kotlin version in every build, including composite builds. Resolve the plugin marker and Reflekt libraries from the same repository.</p>
 <p>Use the <code>io.heapy.reflekt</code> plugin in modules that publish indexed declarations and in modules that use the rewrites. Remove dependencies on the old <code>runtime</code> artifact and manual exclusions that worked around its transitive reflection dependency. Keep the <code>io.heapy.reflekt.Reflekt</code> import for queries.</p>
+<p>Java object streams cannot persist shared method or constructor handles. Reading or writing one now throws <code>NotSerializableException</code>. Persist a declaration identifier and look up the handle again under the destination class loader. Grant access separately on each handle.</p>
 <p>For JVM modules using <code>kotlinx.serialization</code>, recompile serializable classes with both plugins. The Reflekt Gradle plugin orders serialization before indexing, regardless of the order in <code>plugins</code>. Remove any conflicting compiler flag. When invoking the compiler directly with both plugins, pass <code>-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization&gt;io.heapy.reflekt</code> as one quoted argument.</p>
 </section>
 <section id="adapters">

@@ -13,6 +13,9 @@ import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolveCallable
+import java.io.ByteArrayOutputStream
+import java.io.NotSerializableException
+import java.io.ObjectOutputStream
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -161,6 +164,17 @@ class SharedReferencesTest {
             addShared(read, 0, typeOf<Int>(), typeOf<Item>(), null)
             plainParameter(null, PARAMETER_INSTANCE)
         }.functions
+    }
+
+    @Test fun serializingAHandleCannotDetachItFromItsInvocationTarget(): Unit = with(References()) {
+        for (reference in listOf(zero, one, two)) {
+            val rejected = assertFailsWith<NotSerializableException> {
+                ObjectOutputStream(ByteArrayOutputStream()).use { it.writeObject(reference) }
+            }
+            assertEquals(reference.javaClass.name, rejected.message)
+            assertSame(functions.getValue(reference), indexedCallable(reference))
+        }
+        assertEquals(12, assertIs<SharedFunction>(two).invoke(Item(5), 7))
     }
 
     @Test fun typedAndOrdinaryInvokersUseTheSameInstalledBody(): Unit = with(References()) {
