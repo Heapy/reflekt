@@ -63,7 +63,8 @@ internal class SuspendViews(private val plugin: IrPluginContext, private val com
 }
 
 internal fun IrGeneratorContext.fileOwner(file: IrFile, origin: IrDeclarationOrigin) = irFactory.buildClass {
-    name = file.getFileClassInfo().fileClassFqName.shortName()
+    val info = file.getFileClassInfo()
+    name = (if (origin == IrDeclarationOrigin.FILE_CLASS) info.facadeClassFqName else info.fileClassFqName).shortName()
     this.origin = origin
 }.apply {
     parent = file

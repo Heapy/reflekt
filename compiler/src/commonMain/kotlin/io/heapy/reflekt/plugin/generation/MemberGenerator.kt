@@ -159,7 +159,7 @@ internal class MemberGenerator(
         val ref = propertyClass(getter.parameters.size, setter != null) ?: return null
         return IrRichPropertyReferenceImpl(
             startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()),
-            prop.symbol,
+            prop.referenceTarget(plugin).symbol,
             wrapper(plugin, parent, getter, symbols, failure), setter?.let { wrapper(plugin, parent, it, symbols, failure) },
         )
     }

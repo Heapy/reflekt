@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
+import io.heapy.reflekt.plugin.analysis.multifileFacade
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import io.heapy.reflekt.plugin.analysis.staticOwner
@@ -198,10 +199,12 @@ internal fun IrBuilderWithScope.invocationBoundary(
     return irTry(call.type, body, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }
 
-// K2 treats every context slot of a rich reference as captured. The index represents an
-// unbound JVM method instead. Project its descriptor without changing the declaration or its call.
-private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
-    if (parameters.none { it.kind == IrParameterKind.Context }) return this
+// K2 chooses a package-private part for a source reference and its public facade for a binary one.
+// Match the binary owner without changing the invocation. Keep private declarations in their own parts.
+internal fun IrFunction.referenceTarget(plugin: IrPluginContext, unbound: Boolean = false): IrFunction {
+    val source = parent
+    val facade = source is IrFile && visibility == DescriptorVisibilities.PUBLIC && source.multifileFacade
+    if (!facade && (!unbound || parameters.none { it.kind == IrParameterKind.Context })) return this
     val target = this
     return plugin.irFactory.buildFun {
         updateFrom(target)
@@ -210,7 +213,6 @@ private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
         isFakeOverride = false
         returnType = target.returnType.eraseTypeParameters()
     }.apply {
-        val source = target.parent
         parent = if (source is IrFile) plugin.fileOwner(source, IrDeclarationOrigin.FILE_CLASS) else source
         annotations = target.annotations
         copyTypeParametersFrom(target)
@@ -227,10 +229,18 @@ private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
             projected.getter = this
             correspondingPropertySymbol = projected.symbol
         }
-        for (parameter in parameters) {
+        // K2 treats every context slot of a rich reference as captured. The index represents an unbound method.
+        if (unbound) for (parameter in parameters) {
             if (parameter.kind != IrParameterKind.DispatchReceiver) parameter.kind = IrParameterKind.Regular
         }
     }
+}
+
+internal fun IrProperty.referenceTarget(plugin: IrPluginContext): IrProperty {
+    val method = getter ?: return this
+    val projected = method.referenceTarget(plugin)
+    if (method === projected) return this
+    return requireNotNull((projected as IrSimpleFunction).correspondingPropertySymbol).owner
 }
 
 internal fun reflectedWrapper(
@@ -252,7 +262,7 @@ internal fun IrBuilderWithScope.callable(
         // Kotlin 2.4 folds KCallable.name from the invoke function of a rich reference.
         invokeFunction = wrapper.apply { name = target.name },
         superType = (if (wrapper.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
-        reflectionTargetSymbol = target.unboundTarget(plugin).symbol,
+        reflectionTargetSymbol = target.referenceTarget(plugin, unbound = true).symbol,
         overriddenFunctionSymbol = (if (wrapper.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,
         captures = emptyList(),
         origin = null,

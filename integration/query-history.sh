@@ -6,11 +6,12 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
     private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion) ;;
-    private-this|companion-hybrid|binary-arguments|unindexed-arguments|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
+    private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
 if [[ ${2:-all} == all ]]; then
+    integration/query-history.sh "$version" multifile
     integration/query-history.sh "$version" unindexed-defaults
     integration/query-history.sh "$version" ordinary-access
     integration/query-history.sh "$version" unindexed-arguments
@@ -406,13 +407,16 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    private-this|companion-hybrid|binary-arguments|unindexed-arguments|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
+    private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
         mkdir -p "$folder/fresh" "$folder/plain"
         # Provider names include the Kotlin module. Match it so every generated class is comparable.
         echo 'kotlin.compilerOptions.moduleName.set("history")' >> "$folder/history/build.gradle.kts"
+        if [[ ${2:-all} == multifile ]]; then
+            echo 'reflekt { indexIncludes.set(setOf("query.*")) }' >> "$folder/history/build.gradle.kts"
+        fi
         cat "$folder/history/build.gradle.kts" integration/query-history-classes.gradle.kts > "$folder/fresh/build.gradle.kts"
         cat > "$folder/plain/build.gradle.kts" <<'GRADLE'
 plugins {
@@ -449,6 +453,13 @@ GRADLE
                 diff -u - "$folder/$tag-results.txt"
         }
         ;;&
+    multifile)
+        cp "$folder"/multifile/*.kt "$src/"
+        expected='[8, 42, title, changed, 1, 2, left, right]'
+        cross_check multifile-source "$expected" clean
+        echo '// Only the client recompiles and sees binary package parts.' >> "$src/Query.kt"
+        cross_check multifile-binary "$expected" Query
+        ;;
     private-this|history-controls|all)
         # A covariant use of the contravariant T restricts secret to this receiver.
         cat > "$src/Query.kt" <<'KOTLIN'

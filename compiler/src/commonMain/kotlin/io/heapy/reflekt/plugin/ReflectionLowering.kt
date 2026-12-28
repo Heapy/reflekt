@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
+import org.jetbrains.kotlin.ir.declarations.IrProperty
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
@@ -42,6 +43,7 @@ internal class ReflectionLowering(
         expression.getter?.let(recognizer::recognize)?.let {
             coverage.record(currentFile, expression, resolver.reference(it))
         }
+        if (rewriteStandard) expression.symbol = expression.symbol.owner.referenceTarget(context).symbol
         return super.visitPropertyReference(expression)
     }
 
@@ -50,7 +52,21 @@ internal class ReflectionLowering(
         target?.let(recognizer::recognize)?.let {
             coverage.record(currentFile, expression, resolver.reference(it))
         }
+        if (rewriteStandard) expression.reflectionTarget = expression.reflectionTarget?.owner?.referenceTarget(context)?.symbol
         return super.visitFunctionReference(expression)
+    }
+
+    // Both IR forms can reach the plugin before the JVM callable-reference lowering.
+    override fun visitRichPropertyReference(expression: IrRichPropertyReference): IrExpression {
+        val source = expression.reflectionTargetSymbol?.owner as? IrProperty
+        if (rewriteStandard && source != null) expression.reflectionTargetSymbol = source.referenceTarget(context).symbol
+        return super.visitRichPropertyReference(expression)
+    }
+
+    override fun visitRichFunctionReference(expression: IrRichFunctionReference): IrExpression {
+        val target = expression.reflectionTargetSymbol?.owner
+        if (rewriteStandard && target != null) expression.reflectionTargetSymbol = target.referenceTarget(context).symbol
+        return super.visitRichFunctionReference(expression)
     }
 
     override fun visitCall(expression: IrCall): IrExpression {
