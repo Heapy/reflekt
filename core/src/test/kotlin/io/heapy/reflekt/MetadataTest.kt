@@ -4,7 +4,7 @@ import io.heapy.reflekt.model.*
 import io.heapy.reflekt.types.allSupertypes
 import io.heapy.reflekt.index.unavailableDeclaration
 import io.heapy.reflekt.invocation.SharedFunction
-import io.heapy.reflekt.invocation.isArgumentOmitted
+import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
 import kotlin.reflect.*
@@ -173,7 +173,7 @@ class MetadataTest {
             annotations(source)
             add(Model::add, typeOf<(Model, Int) -> Int>(), FUNCTION_FINAL, source) { args ->
                 val value = args[0] as Model
-                if (isArgumentOmitted(args, 1)) value.add() else value.add(args[1] as Int)
+                if (isOmitted(args[1])) value.add() else value.add(args[1] as Int)
             }
             parameter(null, PARAMETER_INSTANCE, emptyList())
             parameter("number", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())

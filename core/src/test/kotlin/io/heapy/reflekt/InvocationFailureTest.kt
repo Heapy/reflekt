@@ -4,7 +4,7 @@ import io.heapy.reflekt.model.*
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.intArgument
-import io.heapy.reflekt.invocation.isArgumentOmitted
+import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.invocation.omittedArgument
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.resolution.indexedCallable
@@ -53,7 +53,7 @@ class InvocationFailureTest {
     private fun overriddenMethod() = buildMetadata {
         val flags = FUNCTION_PUBLIC or FUNCTION_DELEGATED_DEFAULTS
         add(Child::read, typeOf<(Child, Int) -> Int>(), flags, emptyList()) { args ->
-            if (isArgumentOmitted(args, 1)) parent.dispatch(args, null) else (args[0] as Child).read(args[1] as Int)
+            if (isOmitted(args[1])) parent.dispatch(args, null) else (args[0] as Child).read(args[1] as Int)
         }
         erasedParameter(null, PARAMETER_INSTANCE, emptyList(), null, Base::class)
         parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL or PARAMETER_OVERRIDE_DEFAULT, emptyList())
@@ -147,7 +147,7 @@ class InvocationFailureTest {
     private val metadata = buildMetadata {
         add(Target::fail, typeOf<(Target, Int) -> Int>(), FUNCTION_PRIVATE, emptyList()) { args ->
             val owner = args[0] as Target
-            if (isArgumentOmitted(args, 1)) owner.fail() else owner.fail(intArgument(args[1]))
+            if (isOmitted(args[1])) owner.fail() else owner.fail(intArgument(args[1]))
         }
         parameter(null, PARAMETER_INSTANCE, emptyList())
         parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
@@ -176,9 +176,9 @@ class InvocationFailureTest {
             override fun hashCode() = error("user hash")
         }
         val args = arrayOf(hostile, null, omittedArgument)
-        assertFalse(isArgumentOmitted(args, 0))
-        assertFalse(isArgumentOmitted(args, 1))
-        assertTrue(isArgumentOmitted(args, 2))
+        assertFalse(isOmitted(args[0]))
+        assertFalse(isOmitted(args[1]))
+        assertTrue(isOmitted(args[2]))
     }
 
     @Test fun synchronousTargetFailuresAreWrappedOnceAndRetainTheOriginalCause() {

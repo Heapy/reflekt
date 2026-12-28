@@ -214,6 +214,23 @@ if grep -E 'kotlin/reflect/(full/|jvm/)|java/lang/reflect/|Class.forName' "$fold
     exit 1
 fi
 providers=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
+# A borrowed array may change after the call starts. Resolve the vararg sentinel from the captured slot.
+for provider in "${providers[@]}"; do
+    if [[ "$provider" != *'$'* ]] && LC_ALL=C grep -aFq 'cases/ArrayTarget' "$provider"; then
+        javap -p -c "$provider"
+    fi
+done | awk '
+    !NF { reads = legacy = 0 }
+    /: aaload/ { ++reads }
+    /isArgumentOmitted:\(\[Ljava\/lang\/Object;I\)/ { ++legacy }
+    /Method cases\/ArrayTarget.wide:/ { ++calls; if (reads != 4 || legacy) ++failed }
+    END {
+        if (calls != 1 || failed) {
+            print "Expected one read of each ArrayTarget.wide slot, including the omitted vararg"
+            exit 1
+        }
+    }
+'
 test -f "${providers[0]}" || { echo 'Missing generated providers' >&2; exit 1; }
 grep -aFq 'getDecorated(Ljava/lang/CharSequence;ILjava/lang/String;)Ljava/lang/String;' "${providers[@]}"
 grep -aFq 'contextName(Ljava/lang/String;)Ljava/lang/String;' "${providers[@]}"

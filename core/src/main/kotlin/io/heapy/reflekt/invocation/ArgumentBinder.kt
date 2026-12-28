@@ -11,7 +11,7 @@ import kotlin.reflect.KTypeParameter
 public typealias Arguments = Array<out Any?>
 
 internal val omittedArgument = Any()
-public fun isArgumentOmitted(args: Arguments, index: Int): Boolean = args[index] === omittedArgument
+public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
 internal fun GeneratedFunction.positional(

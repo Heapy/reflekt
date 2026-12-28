@@ -58,8 +58,8 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
 }
 
-private fun IrBlockBodyBuilder.checkedArgument(
-    source: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
+internal fun IrBlockBodyBuilder.checkedArgument(
+    source: IrValueDeclaration, target: IrValueParameter, symbols: CompilerSymbols,
 ): IrExpression {
     val type = target.slotType()
     val builtins = context.irBuiltIns

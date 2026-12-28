@@ -3,7 +3,7 @@ package io.heapy.reflekt.fallback
 import io.heapy.reflekt.invocation.Arguments
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.access.declarationOwner
-import io.heapy.reflekt.invocation.isArgumentOmitted
+import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.platform.PlatformFallback
 import java.util.Collections
 import kotlin.coroutines.Continuation
@@ -36,7 +36,7 @@ public class FullFallback : PlatformFallback {
     override fun invokeInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any? {
         requireFull(declarationOwner(reference))
         val supplied = HashMap<KParameter, Any?>()
-        for (p in reference.parameters) if (!isArgumentOmitted(args, p.index)) supplied[p] = args[p.index]
+        for (p in reference.parameters) if (!isOmitted(args[p.index])) supplied[p] = args[p.index]
         if (completion == null) return reference.callBy(supplied)
         val invoke: suspend () -> Any? = { reference.callSuspendBy(supplied) }
         return invoke.startCoroutineUninterceptedOrReturn(completion)
