@@ -1,6 +1,8 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.*
+import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
+import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.fir.backend.FirMetadataSource
 import org.jetbrains.kotlin.fir.generatedContextParameterName
@@ -8,6 +10,8 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.SpecialNames
+import java.lang.annotation.RetentionPolicy
 
 /** Map physical slots in invocation order. Only named context and value parameters expose names. */
 internal enum class ParameterRole(val bits: Int, val named: Boolean = false) {
@@ -32,6 +36,10 @@ internal fun IrSimpleFunction.hasPropertyShape(): Boolean =
 
 internal val IrValueParameter.indexName: String?
     get() {
+        // K2 serializes an implicit setter parameter as "value" when its annotations survive in the binary.
+        if (name == SpecialNames.IMPLICIT_SET_PARAMETER &&
+            annotations.any { it.classSymbol.owner.getJvmAnnotationRetention() != RetentionPolicy.SOURCE }
+        ) return StandardNames.DEFAULT_VALUE_PARAMETER.asString()
         if (!kind.indexRole.named || name.isSpecial) return null
         return if (kind == IrParameterKind.Context && hasGeneratedName()) null else name.asString()
     }

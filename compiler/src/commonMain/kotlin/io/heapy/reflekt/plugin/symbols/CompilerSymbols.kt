@@ -48,6 +48,7 @@ internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSi
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val binaryArguments = mutableMapOf<IrClass, Map<IrAnnotation, IrAnnotation>>()
+    val binaryMethods = mutableMapOf<IrClass, Map<String, List<String>>>()
     val binaryDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrExpression>>()
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()

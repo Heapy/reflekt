@@ -1040,9 +1040,37 @@ KOTLIN
 fun main() = println("state " + System.getProperty("lane", "ic") + " " + binaryArguments())
 KOTLIN
         expected=$(cat "$arguments/expected.txt")
-        cross_check array-arguments "$expected" clean
-        echo '// Only the fake overrides are rebuilt.' >> "$src/Query.kt"
-        cross_check array-reread "$expected" Query
+        # In a separate library vary only the producer, leaving the consumer on its normal mode.
+        producers=(history fresh plain)
+        if [[ -n ${library:-} ]]; then producers=(ordinary cleanOrdinary); fi
+        for project in "${producers[@]}"; do
+            cat >> "$folder/$project/build.gradle.kts" <<'GRADLE'
+providers.gradleProperty("annotationJvmDefault").orNull?.let {
+    kotlin.compilerOptions.jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.valueOf(it))
+}
+GRADLE
+        done
+        for mode in NO_COMPATIBILITY DISABLE ENABLE; do
+            option="-PannotationJvmDefault=$mode"
+            # Full accepts a sibling implementation only if no JVM bridge in Parent owns the call.
+            other="wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, 99, 0, cast, cast, cast"
+            if [[ $mode == NO_COMPATIBILITY ]]; then
+                other="99, 99, 99, 4, 4, 4, 73, kotlin.Unit, kotlin.Unit, 42, 2, 0, kotlin.Unit, kotlin.Unit"
+            fi
+            # Each character reports a distinct declaration site. Full changed the method source in 2.5.
+            interfaceFirst="PPPPPP abstract/abstract -/-"
+            if [[ $version != 2.4.* ]]; then interfaceFirst="SSPSSS -/- -/concrete"; fi
+            result="$expected / $other / SSSSSS -/- concrete/concrete / $interfaceFirst"
+            cross_check "array-$mode" "$result" clean "$option"
+            owner=Contract
+            if [[ $mode != NO_COMPATIBILITY ]]; then owner='Contract$DefaultImpls'; fi
+            javap -p "$folder/${producers[0]}/build/classes/kotlin/main/literals/$owner.class" > "$folder/array-$mode.methods"
+            grep -Fq 'getMarker$annotations();' "$folder/array-$mode.methods"
+            grep -Fq 'getLabel$annotations(java.lang.String);' "$folder/array-$mode.methods"
+            grep -Fq 'getLabel$annotations(int);' "$folder/array-$mode.methods"
+            echo '// Only the fake overrides are rebuilt.' >> "$src/Query.kt"
+            cross_check "array-$mode-reread" "$result" Query "$option"
+        done
         ;;&
     external-defaults|all)
         # Keep both consumers frozen. Only their annotation library can supply the new defaults.

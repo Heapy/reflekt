@@ -85,12 +85,13 @@ internal class MemberGenerator(
     ): IrExpression? = with(builder) {
         var optional = false
         val element = plugin.irBuiltIns.annotationType
-        val instances = source.annotations.mapNotNull { annotation ->
+        val declaration = source.annotationDeclaration()
+        val instances = declaration.annotations.mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
             val file = (parent as? IrFile) ?: (parent as IrDeclaration).file
             val ctor = index.annotationAccess(file).constructor(annotation) ?: return null
-            val value = symbols.binaryArgument(plugin, source, annotation)
+            val value = symbols.binaryArgument(plugin, declaration, annotation)
             val call = AnnotationGenerator(plugin, symbols, index, parent, callSite).materialize(this, ctor, value)
             val instance = boundedPayload(plugin, parent, call)
             if (!type.mayBeMissing(parent)) instance else {

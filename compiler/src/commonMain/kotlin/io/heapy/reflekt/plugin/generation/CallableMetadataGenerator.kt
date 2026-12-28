@@ -53,6 +53,7 @@ internal class CallableMetadataGenerator(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, defaults: DefaultArguments, plain: Boolean,
     ) {
         val direct = target.invocationTarget()
+        val bridge = symbols.dispatchBridge(plugin, target, direct)
         val owner = when (defaults) {
             DefaultArguments.Local -> direct
             is DefaultArguments.KotlinDispatch -> defaults.declaration
@@ -69,8 +70,9 @@ internal class CallableMetadataGenerator(
         registrationBatches(plugin, parent, sink, "parameters", parameters.size, endOf = { parameters.batchEnd(it) }) {
                 part, input, start, end ->
             for (index in start until end) {
-                val actual = direct.differentErasure(target, index)
-                val omitted = owner.differentErasure(target, index)
+                val actual = if (bridge != null && parameters[index].kind == IrParameterKind.DispatchReceiver)
+                    bridge else direct.differentErasure(target, index)
+                val omitted = if (owner == direct) actual else owner.differentErasure(target, index)
                 emitParameter(part, input, parameters[index], plain, actual, omitted)
             }
         }

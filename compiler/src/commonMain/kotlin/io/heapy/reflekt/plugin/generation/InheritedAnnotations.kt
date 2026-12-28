@@ -10,7 +10,9 @@ import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
 import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
 import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
+import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.descriptors.SourceElement
+import org.jetbrains.kotlin.incremental.LocalFileKotlinClass
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
@@ -19,12 +21,32 @@ import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.load.java.JvmAbi
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinaryClass
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
+import org.jetbrains.kotlin.load.kotlin.header.KotlinClassHeader
 import org.jetbrains.kotlin.metadata.jvm.deserialization.ClassMapperLite
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.org.objectweb.asm.Type
+import java.io.File
+import java.util.zip.ZipFile
+
+// Full 2.5 checks the first declaration's annotation flag, then reads the actual
+// JVM method, including accessors. Parameter annotations have no such flag.
+internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
+    if (!KotlinVersion.CURRENT.isAtLeast(2, 5)) return this
+    val method = when (this) {
+        is IrSimpleFunction -> if (annotations.isEmpty()) return this else this
+        is IrValueParameter -> parent as? IrSimpleFunction ?: return this
+        else -> return this
+    }
+    if (!method.isFakeOverride || method.modality == Modality.ABSTRACT) return this
+    val first = method.resolveFakeOverrideMaybeAbstract() ?: return this
+    if (first.modality != Modality.ABSTRACT || !first.parentAsClass.isInterface) return this
+    val concrete = method.resolveFakeOverride() ?: return this
+    if (concrete.parentAsClass.isInterface) return this
+    return if (this is IrValueParameter) concrete.parameters.getOrNull(indexInParameters) ?: this else concrete
+}
 
 // A fake override has copies of the declaring method's annotations. K2 drops the array
 // rank of explicit class literals when the declaring file was compiled in an earlier round.
@@ -38,7 +60,6 @@ internal fun CompilerSymbols.binaryArgument(
         is IrValueParameter -> target.parent as? IrSimpleFunction
         else -> null
     } ?: return annotation
-    if (!method.isFakeOverride) return annotation
     val original = method.resolveFakeOverrideMaybeAbstract() ?: return annotation
     val owner = original.parentClassOrNull ?: return annotation
     val binary = (owner.source as? KotlinJvmBinarySourceElement)?.binaryClass ?: return annotation
@@ -72,21 +93,61 @@ private fun KotlinJvmBinaryClass.readArguments(
     plugin: IrPluginContext, owner: IrClass,
 ): Map<IrAnnotation, IrAnnotation> {
     val copies = mutableMapOf<IrAnnotation, IrAnnotation>()
-    val sites = owner.annotationSites().groupBy { it.name }
-    visitBinaryMethods { name, desc ->
-        val candidates = sites[name.asString()] ?: return@visitBinaryMethods null
-        // A shorter @JvmOverloads bridge can shift later parameter annotations onto omitted slots.
-        val site = if (candidates.size == 1) candidates.single().takeIf { it.arity == Type.getArgumentCount(desc) }
-            else candidates.singleOrNull { it.matches(desc) }
-        if (site == null) return@visitBinaryMethods null
-        MemberAnnotations(site) { annotation ->
-            if (!annotation.referencesClass { true }) return@MemberAnnotations null
+    val sites = owner.annotationSites()
+    fun collect(binary: KotlinJvmBinaryClass, declarations: List<AnnotationSite>) {
+        binary.visitSites(declarations) { annotation ->
+            if (annotation in copies || !annotation.referencesClass { true }) return@visitSites null
             val copy = annotation.deepCopyWithSymbols(owner)
             copies[annotation] = copy
             ArrayDimensions(plugin, copy)
         }
     }
+    collect(this, sites)
+    if (owner.isInterface) {
+        // Only property annotations can move. Getters and other interface methods keep their own sites.
+        val properties = sites.filter { it.property != null }
+        val missing = properties.any { site ->
+            site.property?.annotations.orEmpty().any { it !in copies && it.referencesClass { true } }
+        }
+        if (missing) defaultImpls()?.let { collect(it, properties) }
+    }
     return copies
+}
+
+private fun KotlinJvmBinaryClass.defaultImpls(): KotlinJvmBinaryClass? {
+    // Stay beside the selected class in the same JAR or IC output, even with duplicate dependencies.
+    if (!location.endsWith(".class")) return null
+    val sibling = location.removeSuffix(".class") + JvmAbi.DEFAULT_IMPLS_SUFFIX + ".class"
+    val file = File(sibling)
+    val contents = when {
+        File(location).isFile -> if (file.isFile) file.readBytes() else return null
+        "!/" in sibling -> {
+            val jar = File(sibling.substringBeforeLast("!/"))
+            if (!jar.isFile) return null
+            ZipFile(jar).use { zip ->
+                val entry = zip.getEntry(sibling.substringAfterLast("!/")) ?: return null
+                zip.getInputStream(entry).use { it.readBytes() }
+            }
+        }
+        else -> return null
+    }
+    val expected = JvmClassName.byClassId(classId).internalName + JvmAbi.DEFAULT_IMPLS_SUFFIX
+    return LocalFileKotlinClass.create(file, contents, classHeader.metadataVersion)?.takeIf {
+        it.classHeader.kind == KotlinClassHeader.Kind.SYNTHETIC_CLASS && JvmClassName.byClassId(it.classId).internalName == expected
+    }
+}
+
+private fun KotlinJvmBinaryClass.visitSites(
+    declarations: List<AnnotationSite>, element: (IrAnnotation) -> ArrayDimensions?,
+) {
+    val sites = declarations.groupBy { it.name }
+    visitBinaryMethods { name, desc ->
+        val candidates = sites[name.asString()] ?: return@visitBinaryMethods null
+        // A shorter @JvmOverloads bridge can shift later parameter annotations onto omitted slots.
+        val site = if (candidates.size == 1) candidates.single().takeIf { it.arity == Type.getArgumentCount(desc) }
+            else candidates.singleOrNull { it.matches(desc) }
+        site?.let { MemberAnnotations(it, element) }
+    }
 }
 
 private fun IrClass.annotationSites(): List<AnnotationSite> = buildList {
@@ -124,7 +185,12 @@ private class MemberAnnotations(
     }
 }
 
-private class AnnotationSite(private val function: IrSimpleFunction, private val property: IrProperty? = null) {
+internal fun IrSimpleFunction.definedIn(methods: Map<String, List<String>>): Boolean {
+    val method = AnnotationSite(this)
+    return methods[method.name].orEmpty().any(method::matches)
+}
+
+private class AnnotationSite(private val function: IrSimpleFunction, val property: IrProperty? = null) {
     private val accessor = function.correspondingPropertySymbol?.owner
     private val parameters = function.parameters.filter { it.kind != IrParameterKind.DispatchReceiver }
     val arity = parameters.size + if (function.isSuspend) 1 else 0

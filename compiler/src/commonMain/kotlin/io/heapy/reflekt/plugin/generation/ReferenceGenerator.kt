@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
+import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -31,7 +32,8 @@ internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
 
 // The use of T & Any is non-null, but its JVM signature still follows the original upper bound.
 // Widening and unboxing before the call would hide the null check inside the target.
-internal fun IrValueParameter.slotType(): IrType {
+internal fun IrValueParameter.slotType(bridge: IrClass? = null): IrType {
+    if (bridge != null && kind == IrParameterKind.DispatchReceiver) return bridge.symbol.starProjectedType
     val erased = type.eraseTypeParameters()
     if (erased.isPrimitiveType() && (type as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL) {
         val parameter = type.classifierOrNull?.owner as? IrTypeParameter
@@ -60,8 +62,9 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
 
 internal fun IrStatementsBuilder<*>.checkedArgument(
     source: IrValueDeclaration, target: IrValueParameter, symbols: CompilerSymbols,
+    bridge: IrClass? = null,
 ): IrExpression {
-    val type = target.slotType()
+    val type = target.slotType(bridge)
     val builtins = context.irBuiltIns
     // An inner constructor consumes its outer instance as a nullable JVM argument.
     // Full validates a static object's logical receiver with the other argument types.
@@ -105,15 +108,15 @@ internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols
 
 private fun IrBlockBodyBuilder.wrapperArgument(
     parameter: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
-    checked: Boolean, widenNumbers: Boolean, entered: IrVariable?, last: Boolean,
+    checked: Boolean, widenNumbers: Boolean, bridge: IrClass?, entered: IrVariable?, last: Boolean,
 ): IrExpression {
-    if (entered != null) return irBlock(resultType = target.slotType()) {
+    if (entered != null) return irBlock(resultType = target.slotType(bridge)) {
         // Keep validation after NEW. Only exceptions from the target body are wrapped.
-        val argument = checkedArgument(parameter, target, symbols)
+        val argument = checkedArgument(parameter, target, symbols, bridge)
         if (last) +irSet(entered, irTrue())
         +argument
     }
-    if (checked) return checkedArgument(parameter, target, symbols)
+    if (checked) return checkedArgument(parameter, target, symbols, bridge)
     val actual = irGet(parameter)
     val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
@@ -128,8 +131,9 @@ private fun IrBlockBodyBuilder.prepareConstructorEntry(
 }
 
 internal fun wrapper(
-    plugin: IrPluginContext, parentFunction: IrDeclarationParent, target: IrFunction,
+    plugin: IrPluginContext, parentFunction: IrDeclarationParent, visible: IrFunction,
     symbols: CompilerSymbols, failure: IrSimpleFunctionSymbol? = null, widenNumbers: Boolean = true,
+    target: IrFunction = if (failure == null) visible else visible.invocationTarget(),
 ) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
@@ -146,12 +150,13 @@ internal fun wrapper(
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
             val entered = prepareConstructorEntry(target, symbols, failure != null)
+            val bridge = symbols.dispatchBridge(plugin, visible, target)
             val call = adapterCall(target).apply {
                 val offset = parameters.size - target.parameters.size
                 for (i in target.parameters.indices) {
                     arguments[i] = wrapperArgument(
                         parameters[i + offset], target.parameters[i], symbols, failure != null,
-                        widenNumbers, entered, i == target.parameters.lastIndex,
+                        widenNumbers, bridge, entered, i == target.parameters.lastIndex,
                     )
                 }
             }
@@ -213,8 +218,8 @@ private fun IrFunction.unboundTarget(plugin: IrPluginContext): IrFunction {
 }
 
 internal fun reflectedWrapper(
-    plugin: IrPluginContext, parent: IrDeclarationParent, target: IrFunction, symbols: CompilerSymbols,
-) = wrapper(plugin, parent, target, symbols, symbols.helper("invocationFailure")).apply {
+    plugin: IrPluginContext, parent: IrDeclarationParent, visible: IrFunction, target: IrFunction, symbols: CompilerSymbols,
+) = wrapper(plugin, parent, visible, symbols, symbols.helper("invocationFailure"), target = target).apply {
     // The target symbol retains the Kotlin signature. Match FunctionN.invoke to avoid a bridge.
     returnType = plugin.irBuiltIns.anyNType
 }
@@ -225,7 +230,7 @@ internal fun IrBuilderWithScope.callable(
 ): IrExpression {
     val builtins = plugin.irBuiltIns
     val wrapper = if (checkedTarget == null) wrapper(plugin, parentFunction, target, symbols, widenNumbers = false)
-        else reflectedWrapper(plugin, parentFunction, checkedTarget, symbols)
+        else reflectedWrapper(plugin, parentFunction, target, checkedTarget, symbols)
     val arity = wrapper.parameters.size
     return irRichFunctionReference(
         // Kotlin 2.4 folds KCallable.name from the invoke function of a rich reference.

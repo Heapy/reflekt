@@ -8,8 +8,43 @@ annotation class Ref(val kind: KClass<*>, val values: Array<KClass<*>>, val othe
 interface Contract<T> {
     @Box([Array<Array<Long>>::class])
     fun convert(value: T): Int = 0
+
+    @Box([Array<Array<Long>>::class]) @get:Box([Array<Visible>::class])
+    var marker: Int get() = 0; set(value) { check(value == 42) }
+    var generic: T? get() = null; set(value) {}
+    @Box([Array<Visible>::class]) @get:Box([Array<Array<String>>::class])
+    val String.label: Int get() = length
+    @Box([Array<Array<Short>>::class]) @get:Box([Array<Byte>::class])
+    val Int.label: Int get() = this
 }
-open class Parent : Contract<CharSequence> {
+annotation class Edge(val owner: String)
+@Retention(AnnotationRetention.BINARY) annotation class BinaryEdge
+@Retention(AnnotationRetention.SOURCE) annotation class SourceEdge
+interface Protocol {
+    @Box([Array<Int>::class])
+    fun inherited(@Box([Array<Int>::class]) value: String): Int
+    @Box([Array<Int>::class]) @get:Box([Array<Int>::class])
+    @set:Box([Array<Int>::class]) @setparam:Box([Array<Int>::class])
+    var status: Int
+    @Edge("abstract") fun abstractOnly(@Edge("abstract") value: String)
+    fun concreteOnly(value: String)
+}
+open class Solid {
+    @Box([Array<Array<Visible>>::class])
+    fun inherited(@Box([Array<Array<Visible>>::class]) value: String): Int = value.length
+    @Box([Array<Array<Visible>>::class]) @get:Box([Array<Array<Visible>>::class])
+    @set:Box([Array<Array<Visible>>::class]) @setparam:Box([Array<Array<Visible>>::class])
+    var status = 0
+    @setparam:BinaryEdge var binaryEdge = 0
+    @setparam:SourceEdge var sourceEdge = 0
+    @set:Edge("setter") var setterOnly = 0
+    @setparam:Edge("explicit") var namedEdge = 0
+        set(next) { field = next }
+    @setparam:Edge("discard") var discard: Int get() = 0; set(_) {}
+    fun abstractOnly(value: String) {}
+    @Edge("concrete") fun concreteOnly(@Edge("concrete") value: String) {}
+}
+open class Parent : Solid(), Contract<CharSequence> {
     @Box([Array<Array<String>>::class])
     fun tagged(value: Int) = value
     @Box([Array<Array<Boolean>>::class])
