@@ -6,7 +6,6 @@ import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
-import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
@@ -61,7 +60,7 @@ internal class MemberGenerator(
     private fun IrBuilderWithScope.companion(owner: IrClass, call: IrCall?, operation: ClassOperation): IrExpression? {
         val companion = owner.companionDeclaration()
             ?: return irNull(call?.type ?: plugin.irBuiltIns.anyNType)
-        if (companion.visibility != PUBLIC) return null
+        if (!companion.hasAccessibleCompanionField()) return null
         return if (operation == ClassOperation.COMPANION_OBJECT) reference(companion)
             else irGetObjectValue(companion.defaultType, companion.symbol)
     }

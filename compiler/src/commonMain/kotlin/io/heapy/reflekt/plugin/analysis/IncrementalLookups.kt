@@ -34,6 +34,8 @@ internal class IncrementalLookups(private val context: IrPluginContext, configur
         // Include candidates that prevent specialization, so making them public retries the proof.
         when (target.query) {
             ClassOperation.ANNOTATIONS -> type.annotations.forEach { context.recordLookup(it.classSymbol.owner, file) }
+            ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE ->
+                type.companionDeclaration()?.let { context.recordLookup(it, file) }
             ClassOperation.NESTED_CLASSES -> type.declarations.forEach { if (it is IrClass) context.recordLookup(it, file) }
             ClassOperation.SEALED_SUBCLASSES -> type.sealedSubclasses.forEach { context.recordLookup(it.owner, file) }
             else -> Unit

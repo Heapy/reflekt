@@ -45,7 +45,7 @@ internal class LiteralTarget(
         return when (operation) {
             ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE, ClassOperation.STAR_PROJECTED_TYPE -> true
             ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE ->
-                type.companionDeclaration()?.let { it.visibility == PUBLIC } ?: true
+                type.companionDeclaration()?.hasAccessibleCompanionField() ?: true
             ClassOperation.ANNOTATIONS -> type.hasClassAnnotationTable() && type.annotations.all {
                 val annotation = it.classSymbol.owner
                 !annotation.isRuntimeAnnotation() || annotationAccess.constructor(it) != null

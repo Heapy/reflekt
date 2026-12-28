@@ -482,13 +482,14 @@ fun main() {
     println("state $lane $value")
 }
 KOTLIN
-        for phase in base hidden reread restored; do
+        for phase in base internal internal-reread exposed hidden reread restored; do
             visibility=public expected=Named dirty="Model Query"
             if [[ $phase == base ]]; then dirty=clean; fi
             if [[ $phase == hidden || $phase == reread ]]; then
                 visibility=private expected=unavailable
             fi
-            if [[ $phase == reread ]]; then
+            if [[ $phase == internal* ]]; then visibility=internal; fi
+            if [[ $phase == *reread ]]; then
                 echo '// No declaration participates in this round.' >> "$src/Query.kt"
                 dirty=Query
             else
@@ -640,15 +641,16 @@ fun main() {
     println("state " + System.getProperty("lane", "ic") + " " + type?.simpleName + "/" + instance)
 }
 KOTLIN
-        for phase in base hidden reread restored; do
+        for phase in base internal internal-reread exposed hidden reread restored; do
             tag=visibility-$phase
             visibility=public expected=Named/Named dirty="Model Query"
             if [[ $phase == base ]]; then dirty=clean; fi
             if [[ $phase == hidden || $phase == reread ]]; then
                 visibility=private expected=Named/java.lang.IllegalAccessException/null
             fi
-            if [[ $phase == reread ]]; then
-                echo '// Read the private companion from the previous class file.' >> "$src/Query.kt"
+            if [[ $phase == internal* ]]; then visibility=internal; fi
+            if [[ $phase == *reread ]]; then
+                echo "// Read the $visibility companion from the previous class file." >> "$src/Query.kt"
                 dirty=Query
             else
                 echo "package api; class Model { $visibility companion object Named }" > "$src/Model.kt"

@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.backend.jvm.ir.getJvmAnnotationRetention
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.INTERNAL
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
@@ -59,6 +60,9 @@ internal fun IrClass.modifierBits(): Int {
     if (isValue) flags = flags or CLASS_VALUE
     return flags
 }
+
+// Kotlin emits a public JVM field for an internal companion, even after a query-only rebuild.
+internal fun IrClass.hasAccessibleCompanionField(): Boolean = visibility == PUBLIC || visibility == INTERNAL
 
 internal fun IrClass.companionDeclaration() = declarations.singleOrNull { it is IrClass && it.isCompanion } as? IrClass
 

@@ -38,7 +38,8 @@ internal class IndexScope(
         !inCurrentModule(type) -> IndexOrigin.DEPENDENCY
         !included(type) || !generateSequence(type) { it.parent as? IrClass }.all(::visible) -> IndexOrigin.UNINDEXED
         // The owner stores the companion's type. Only the companion's own entry supplies the instance.
-        query == ClassOperation.COMPANION_OBJECT_INSTANCE && type.companionDeclaration()?.let(::included) == false ->
+        query == ClassOperation.COMPANION_OBJECT_INSTANCE &&
+            type.companionDeclaration()?.let { visible(it) && included(it) } == false ->
             IndexOrigin.UNINDEXED
         type.fileOrNull === file -> IndexOrigin.FILE
         else -> IndexOrigin.MODULE
