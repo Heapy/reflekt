@@ -38,6 +38,7 @@ jobs:
           [[ $seed =~ ^[0-9]{1,9}$ ]]
           echo "seed=$seed" >> "$GITHUB_OUTPUT"
           echo "2,048 programs and a 100-edit history per compiler with seed $seed" >> "$GITHUB_STEP_SUMMARY"
+      - run: python3 -u integration/gradle_preflight.py . --devkit
       - run: ./gradlew publishAllPublicationsToFixtureRepository
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

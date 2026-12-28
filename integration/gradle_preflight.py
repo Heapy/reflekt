@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def throttled_classpath(problem):
     # Gradle reports an unresolved POM with its dependency chain, a JAR as a direct download.
     lines = problem.splitlines()
+    if lines and re.fullmatch(r"Could not determine the dependencies of task ':reflekt-compiler:k[0-9]+Jar'\.", lines[0]):
+        return (len(lines) >= 6 and (len(lines) - 2) % 4 == 0
+                and lines[1] == "> Could not resolve all files for configuration ':reflekt-compiler:includedEntryPoint'."
+                and all(throttled_jar(lines[i:i + 4]) for i in range(2, len(lines), 4)))
     if len(lines) not in (6, 9):
         return False
     compile_jar = (len(lines) == 6 and lines[0] == "A problem occurred configuring project ':lib'."
@@ -35,15 +39,23 @@ def throttled_classpath(problem):
         file = f"{name}-{version}.pom"
         indent += "   "
     else:
-        jar = re.fullmatch(r"   > Could not download ([\w.+-]+\.jar) \(([\w.-]+):([\w.+-]+):([\w.+-]+)\)", lines[2])
-        if not jar:
-            return False
-        file, group, name, version = jar.groups()
-        if file != f"{name}-{version}.jar":
-            return False
+        return throttled_jar(lines[2:])
+    return throttled_resource(lines[-3:], group, name, version, file, indent)
 
+
+def throttled_jar(lines):
+    jar = re.fullmatch(r"   > Could not download ([\w.+-]+\.jar) \(([\w.-]+):([\w.+-]+):([\w.+-]+)\)", lines[0])
+    if not jar:
+        return False
+    file, group, name, version = jar.groups()
+    if file != f"{name}-{version}.jar":
+        return False
+    return throttled_resource(lines[1:], group, name, version, file, "      ")
+
+
+def throttled_resource(lines, group, name, version, file, indent):
     # Accept a Plugin Portal redirect only when it resolves the same resource on Maven Central.
-    resource, request, status = lines[-3:]
+    resource, request, status = lines
     path = re.fullmatch(indent + r"> Could not get resource 'https://(?:plugins\.gradle\.org/m2|repo\.maven\.apache\.org/maven2)/([\w./+-]+)'\.",
                         resource)
     if not path or path[1] != f"{group.replace('.', '/')}/{name}/{version}/{file}":
@@ -70,12 +82,13 @@ def missing_marker(problem, compiler):
     return False
 
 
-def help_only(gradle, project, retryable, *, waits=(30, 90), compiler=None):
+def resolve_only(gradle, project, retryable, *, waits=(30, 90), compiler=None, devkit=False):
     command = [*gradle, "-p", str(project), "--console=plain", "--no-configuration-cache", "--no-configure-on-demand"]
     if compiler:
         command.append(f"-Pcompiler={compiler}")
+    plan = ["--dry-run", ":reflekt-compiler:assemble"] if devkit else ["help"]
     for delay in (*waits, None):
-        result = subprocess.run([*command, "help"], cwd=project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        result = subprocess.run([*command, *plan], cwd=project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if result.returncode == 0:
             return
         output = result.stdout
@@ -96,7 +109,7 @@ def kotlin_toolchain(work, compiler):
     project = work / "toolchain"
     shutil.copytree(fixtures / "toolchain", project, ignore=shutil.ignore_patterns(".gradle", "build"))
     shutil.copy2(fixtures / "gradle.properties", project)
-    help_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler), compiler=compiler)
+    resolve_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler), compiler=compiler)
 
 
 def consumer_help(gradle, project, properties):
@@ -112,7 +125,7 @@ def consumer_help(gradle, project, properties):
         command = [*gradle, "--no-build-cache", "--project-cache-dir", cache,
                    *(f"-P{value}" for value in properties), "-PpreflightCompile=true",
                    f"-Pkotlin.build.report.file.output_dir={Path(cache) / 'reports'}"]
-        help_only(command, project, throttled_classpath)
+        resolve_only(command, project, throttled_classpath)
     changed = outputs() - before
     if changed:
         raise RuntimeError(f"Gradle help left consumer state: {sorted(map(str, changed))}")
@@ -121,7 +134,9 @@ def consumer_help(gradle, project, properties):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    parser.add_argument("-p", dest="consumer", type=Path)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("-p", dest="consumer", type=Path)
+    selection.add_argument("--devkit", action="store_true", help="Resolve compiler JAR inputs without running tasks")
     parser.add_argument("-P", dest="properties", action="append", default=[])
     args = parser.parse_args()
     folder = args.checkout.resolve()
@@ -130,4 +145,4 @@ if __name__ == "__main__":
     elif args.properties:
         parser.error("-P requires a consumer project (-p)")
     else:
-        help_only([wrapper(folder)], folder, throttled_classpath)
+        resolve_only([wrapper(folder)], folder, throttled_classpath, devkit=args.devkit)

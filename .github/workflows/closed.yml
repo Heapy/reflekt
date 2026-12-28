@@ -56,6 +56,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       # K2 verification already runs build on pushes and pull requests.
+      - run: python3 -u integration/gradle_preflight.py . --devkit
       - run: ./gradlew ${{ github.event_name == 'workflow_dispatch' && 'build' || '' }} publishAllPublicationsToFixtureRepository
       - if: matrix.target.kind == 'native'
         uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37

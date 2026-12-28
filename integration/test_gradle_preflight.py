@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from gradle_preflight import consumer_help, help_only, kotlin_toolchain, missing_marker, throttled_classpath
+from gradle_preflight import consumer_help, resolve_only, kotlin_toolchain, missing_marker, throttled_classpath
 
 
 def failed(details):
@@ -30,7 +30,7 @@ def marker(version="2.4.21", plugin="org.jetbrains.kotlin.jvm"):
 
 
 class PreflightTest(unittest.TestCase):
-    def attempts(self, output, retryable, *, failures=1, compiler=None):
+    def attempts(self, output, retryable, *, failures=1, compiler=None, devkit=False):
         script = """
 import sys
 from pathlib import Path
@@ -47,12 +47,16 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
             (root / "failures").write_text(str(failures))
             outcome = 0
             try:
-                help_only([sys.executable, "-c", script], root, retryable, waits=(0, 0), compiler=compiler)
+                resolve_only([sys.executable, "-c", script], root, retryable, waits=(0, 0),
+                             compiler=compiler, devkit=devkit)
             except subprocess.CalledProcessError as error:
                 outcome = error.returncode
             calls = (root / "attempts").read_text().splitlines()
             for call in calls:
-                self.assertEqual(call.split()[-1], "help")
+                if devkit:
+                    self.assertEqual(call.split()[-2:], ["--dry-run", ":reflekt-compiler:assemble"])
+                else:
+                    self.assertEqual(call.split()[-1], "help")
                 self.assertNotIn("reflektVersion", call)
                 self.assertNotIn("publishAllPublications", call)
             return outcome, calls
@@ -190,6 +194,33 @@ if sys.argv[-1] != "help":
             with self.subTest(failure=failure[:75]):
                 status, calls = self.attempts(failure, throttled_classpath)
                 self.assertEqual((24, 1), (status, len(calls)))
+
+    def test_devkit_assembly_retries_only_a_complete_set_of_throttled_entry_point_jars(self):
+        def artifact(name):
+            jar = name + "-0.2.3.jar"
+            url = f"https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compiler/plugin/devkit/{name}/0.2.3/{jar}"
+            return f"""   > Could not download {jar} (org.jetbrains.kotlin.compiler.plugin.devkit:{name}:0.2.3)
+      > Could not get resource '{url}'.
+         > Could not GET '{url}'.
+            > Received status code 429 from server: Too Many Requests"""
+
+        problem = """Could not determine the dependencies of task ':reflekt-compiler:k250Jar'.
+> Could not resolve all files for configuration ':reflekt-compiler:includedEntryPoint'."""
+        for name in ("compiler-plugin-runtime-k220_beta1", "compiler-plugin-runtime-compat-k220_beta1"):
+            problem += "\n" + artifact(name)
+            self.assertTrue(throttled_classpath(problem))
+        output = failed(problem)
+        code, calls = self.attempts(output, throttled_classpath, devkit=True)
+        self.assertEqual((0, 2), (code, len(calls)))
+        self.assertEqual(calls[0], calls[1])
+        for fault in (problem.replace("429", "500", 1), problem.replace("includedEntryPoint", "other"),
+                      problem.replace("k250Jar", "test"), problem.replace("beta1", "beta2", 1),
+                      problem.replace("devkit/", "unrelated/", 1), problem + "\n   > Unknown failure",
+                      problem.rsplit("\n", 1)[0]):
+            with self.subTest(fault=fault):
+                self.assertFalse(throttled_classpath(fault))
+        code, calls = self.attempts("> Task :test FAILED\n" + output, throttled_classpath, devkit=True)
+        self.assertEqual((24, 1), (code, len(calls)))
 
     def test_isolated_marker_recovers_after_a_short_repository_outage(self):
         elapsed = 0
