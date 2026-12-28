@@ -25,10 +25,11 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 | F7 | Both | [Create a list type](../integration/upstream/ForeignKType.kt) via `List::class.createType` with a `KType` delegated to `typeOf<String>()`. Creation succeeds. Comparing the result to `typeOf<List<Any>>()` throws `ClassCastException` in `ReflectTypeSystemContext.getType`, which expects the internal `KotlinTypeMarker`. | With a native `String` type argument the same comparison returns `false`. Compile and run this file with only stdlib and Full. |
 | F8 | Full 2.4.21 | [Read a member extension’s generic parameters](../integration/upstream/GenericGetter.kt). Both the regular and reified property report `T`, but both getters report an empty list. | Compile with either K2 build, then run that bytecode with matching stdlib and Full pairs. Only the runtime version matters. Full 2.5.0 preserves `T` and its reified flag on both getters. |
 | F9 | Both | [Invoke the defaulted primary constructor of a JVM value class](../integration/upstream/InlineDefault.kt). The parameter is optional, yet both `createInstance()` and `callBy(emptyMap())` throw `KotlinReflectionInternalError` with “This callable does not support a default call”. | Compile the file with matching stdlib and Full, without the plugin. Direct construction and the equivalent regular class return 9. An explicit `call(7)` returns 7. |
+| F10 | Both, also Lite 1.2.0-RC | [Read an object's `@JvmField`](../integration/upstream/ObjectField.kt). The property reports one instance parameter. Both `call(Fields)` and `callBy` with that parameter throw `IllegalArgumentException`, while `call()` reads 7. | A regular property and both indexed adapters accept the advertised receiver. To run the same source with Lite, import `kotlinx.reflect.lite.jvm.kotlin`. |
 
 ## kotlinx.reflect.lite 1.2.0-RC
 
-All rows reproduce on both Kotlin versions in [LiteBoundary.kt](https://github.com/Heapy/reflekt/blob/9687e5c87d51d2e708bc2ffbbed69b52d353a88c/integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
+L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](https://github.com/Heapy/reflekt/blob/9687e5c87d51d2e708bc2ffbbed69b52d353a88c/integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
 
 | ID | Operation | Lite observation | Full and generated result |
 |---|---|---|---|
@@ -37,6 +38,8 @@ All rows reproduce on both Kotlin versions in [LiteBoundary.kt](https://github.c
 | L3 | Inspect `Parent<V>.identity(V): V` inherited via `Parent<String?>` | Both classifiers and both nullability flags disagree with the applied type. The invocation still works. | Both types are `String?`. |
 | L4 | Omit a defaulted String and empty Int vararg via `callBy` | `NotImplementedError` before the default | One default evaluation, then the call with an empty array |
 | L5 | Invoke an inner constructor with a host, with and without its optional value | `IllegalArgumentException` before the body in both cases | Default value 9, explicit value 5 |
+| L6 | [Map a field to a Kotlin property](../integration/lite/src/main/kotlin/MethodFixture.kt) when a member extension with the same name is declared first | Both Kotlin versions return the extension. It has two parameters and a null `javaField`. Calling it with just the owner throws `IllegalArgumentException`. | Both declaration orders return the one-parameter property. Its `javaField` is the input field and calling it reads the stored value. |
+| L7 | Map static [fields of a named companion](../integration/lite/src/main/kotlin/MethodFixture.kt) declared on the enclosing class | Both Kotlin versions miss the plain field and select unrelated extension, computed or inherited properties on a name collision. The inherited property maps back to the field but reads 3 from an instance. A direct lookup on the companion finds `plain` with null `javaField` and throws `KotlinReflectionInternalError` on invocation. | Calling with the companion reads 9, 10, 11 and 12. All four properties map back to their fields. |
 
 ## Java annotation proxies
 
