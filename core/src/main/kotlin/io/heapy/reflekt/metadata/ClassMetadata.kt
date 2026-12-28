@@ -45,7 +45,7 @@ public class ClassMetadata internal constructor(
     public val superclasses: List<KClass<*>>?,
     @JvmSynthetic @JvmField internal val inheritedClasses: List<KClass<*>>?,
     public val supertypes: List<KType>?,
-    @JvmSynthetic @JvmField internal val inheritedTypes: List<KType>?,
+    @JvmSynthetic @JvmField internal val inheritedTypes: List<List<KType>>?,
     public val starProjectedType: KType?,
     public val typeParameters: List<KTypeParameter>?,
     public val nestedClasses: List<KClass<*>>?,

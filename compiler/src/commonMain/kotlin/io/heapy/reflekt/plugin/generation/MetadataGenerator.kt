@@ -143,8 +143,13 @@ internal class MetadataGenerator(
         // typeOf erases receiver markers even on concrete parent arguments.
         val tokens = generic ?: if (owner.typeParameters.isEmpty() && owner.superTypes.any { it.hasExtensionType() })
             GenericTokens(symbols, this, sink, owner) else null
+        val token = tokens?.let { it::token }
+        val branches = members.lower(this, initializer, owner, null, ClassOperation.ALL_SUPERTYPES, token)
         for (operation in storedOperations) {
-            val value = members.lower(this, initializer, owner, null, operation, tokens?.let { it::token })
+            // Complete branches already include the direct parent. Emit it separately only as a partial result.
+            if (operation == ClassOperation.SUPERTYPES && branches != null) continue
+            val value = if (operation == ClassOperation.ALL_SUPERTYPES) branches
+                else members.lower(this, initializer, owner, null, operation, token)
             if (value != null) store(sink, operation, value)
         }
     }

@@ -44,14 +44,34 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
         return if (edges.size > 1 && edges.first().isAny() && isFromJava()) edges.drop(1) + edges.first() else edges
     }
 
-    fun supertypes(owner: IrClass, operation: ClassOperation): Set<IrType>? {
+    fun supertypes(owner: IrClass, operation: ClassOperation): Set<IrType>? =
+        collect(owner, owner.typeParameters.map { it.defaultType }, operation == ClassOperation.ALL_SUPERTYPES)
+
+    // Each direct parent can be replaced independently. Deduplicate inside its closure only.
+    fun branches(direct: Collection<IrType>, erased: Boolean): List<Collection<IrType>>? {
+        val paths = ArrayList<Collection<IrType>>(direct.size)
+        for (edge in direct) {
+            val parent = edge.classOrNull?.owner?.classView() ?: return null
+            val path = if (erased) {
+                val classes = relatedClasses(parent, ClassOperation.ALL_SUPERCLASSES) ?: return null
+                classes.map { it.symbol.starProjectedType }
+            } else {
+                val args = (edge as IrSimpleType).arguments.map { it.typeOrNull ?: return null }
+                collect(parent, args, true) ?: return null
+            }
+            paths.add(listOf(edge) + path)
+        }
+        return paths
+    }
+
+    private fun collect(owner: IrClass, arguments: List<IrType>, transitive: Boolean): Set<IrType>? {
         val types = linkedSetOf<IrType>()
         fun visit(type: IrClass, arguments: List<IrType>): Boolean {
             val parents = type.parents().map { it.substitute(type.typeParameters, arguments) }
             for (superType in parents) {
                 val parentClass = superType.classOrNull?.owner ?: return false
                 if (parentClass.visibility != PUBLIC || parentClass.isInner) return false
-                if (types.add(superType) && operation == ClassOperation.ALL_SUPERTYPES) {
+                if (types.add(superType) && transitive) {
                     val args = (superType as IrSimpleType).arguments.map { it.typeOrNull ?: return false }
                     if (!visit(parentClass.classView(), args)) return false
                 }
@@ -61,7 +81,7 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
             }
             return true
         }
-        if (!visit(owner, owner.typeParameters.map { it.defaultType })) return null
+        if (!visit(owner, arguments)) return null
         return types
     }
 

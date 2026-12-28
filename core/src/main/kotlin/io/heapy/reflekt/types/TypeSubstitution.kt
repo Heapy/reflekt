@@ -49,21 +49,21 @@ public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>
 }
 
 /** Generated literal queries supply the direct edges of a class excluded from the runtime index. */
-public fun linkedSupertypes(direct: List<KType>, compiled: List<KType>): List<KType> =
-    expandParents(direct, compiled) ?: compiled
+public fun linkedSupertypes(compiled: List<List<KType>>): List<KType> =
+    expandParents(null, compiled) ?: compiled.flatten().distinct()
 
-public fun linkedSuperclasses(direct: List<KType>, compiled: List<KType>): List<KClass<*>> =
-    linkedSupertypes(direct, compiled).classes()
+public fun linkedSuperclasses(compiled: List<List<KType>>): List<KClass<*>> =
+    linkedSupertypes(compiled).classes()
 
 private fun List<KType>.classes(): List<KClass<*>> {
     val classes = ArrayList<KClass<*>>(size)
     for (type in this) classes.add(type.classifier as KClass<*>)
-    return classes
+    return java.util.Collections.unmodifiableList(classes)
 }
 
 /** Follow installed direct edges in declaration order. Compiled closures only fill branches without metadata. */
-internal fun expandParents(direct: List<KType>?, compiled: List<KType>?): List<KType>? {
-    if (direct == null || direct.singleOrNull()?.classifier == Any::class) return direct ?: compiled
+private fun expandParents(direct: List<KType>?, compiled: List<List<KType>>?): List<KType>? {
+    if (direct?.singleOrNull()?.classifier == Any::class) return direct
     // Keep declaration order. A compiled ancestor contributes to the result but may still need
     // expansion if an indexed sibling reaches it via a direct edge.
     val result = linkedMapOf<KType, Boolean>()
@@ -72,17 +72,20 @@ internal fun expandParents(direct: List<KType>?, compiled: List<KType>?): List<K
 }
 
 private fun collectParents(
-    direct: List<KType>, compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>,
+    direct: List<KType>?, compiled: List<List<KType>>?, bindings: Map<KTypeParameter, KTypeProjection>,
     result: MutableMap<KType, Boolean>, path: MutableSet<KClass<*>>?,
 ): Boolean {
-    for (raw in direct) {
+    val size = (direct ?: compiled ?: return false).size
+    for (index in 0 until size) {
+        val branch = compiled?.get(index)
+        val raw = if (direct != null) direct[index] else branch?.firstOrNull() ?: return false
         val edge = raw.project(bindings) ?: return false
         val owner = edge.classifier as? KClass<*> ?: return false
         // A cyclic provider can change arguments on every visit. Only the active path is an error.
         if (path?.contains(owner) == true) return false
         if (result.put(edge, true) == true || owner == Any::class) continue
         val parent = indexedEntry(owner)?.details
-        val expanded = if (parent == null) result.addCompiled(compiled, bindings, owner)
+        val expanded = if (parent == null) result.addCompiled(branch, bindings, owner)
             else parent.appendParents(owner, edge, result, path)
         if (!expanded) return false
     }
@@ -93,7 +96,7 @@ private fun ClassMetadata.appendParents(
     owner: KClass<*>, edge: KType, result: MutableMap<KType, Boolean>, path: MutableSet<KClass<*>>?,
 ): Boolean {
     val next = typeParameters.orEmpty().bind(edge.arguments) ?: return false
-    val edges = supertypes ?: return result.addCompiled(inheritedTypes, next, owner = null)
+    val edges = supertypes ?: return false
     val root = edges.singleOrNull()
     if (root?.classifier == Any::class) {
         result[root] = true
@@ -107,13 +110,13 @@ private fun ClassMetadata.appendParents(
 }
 
 private fun MutableMap<KType, Boolean>.addCompiled(
-    compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>, owner: KClass<*>?,
+    compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>, owner: KClass<*>,
 ): Boolean {
-    for (edge in compiled ?: return false) {
-        if (owner != null) {
-            val ancestor = edge.classifier as? KClass<*> ?: return false
-            if (!ancestor.java.isAssignableFrom(owner.java)) continue
-        }
+    if (compiled == null) return false
+    for (i in 1 until compiled.size) {
+        val edge = compiled[i]
+        val ancestor = edge.classifier as? KClass<*> ?: return false
+        if (!ancestor.java.isAssignableFrom(owner.java)) continue
         val projected = edge.project(bindings) ?: return false
         if (projected !in this) this[projected] = false
     }
@@ -122,6 +125,6 @@ private fun MutableMap<KType, Boolean>.addCompiled(
 
 public val ClassMetadata.allSuperclasses: List<KClass<*>>? get() =
     if (superclasses?.singleOrNull() == Any::class) superclasses
-    else allSupertypes?.classes()?.immutableCopy() ?: inheritedClasses
+    else allSupertypes?.classes() ?: inheritedClasses
 
 public val ClassMetadata.allSupertypes: List<KType>? get() = expandParents(supertypes, inheritedTypes)

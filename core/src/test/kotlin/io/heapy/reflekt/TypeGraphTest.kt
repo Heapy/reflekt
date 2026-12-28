@@ -28,6 +28,8 @@ private interface ForeignNode<T> : Collection<T?>
 private interface CompiledNode<T> : RootNode<T>
 private interface Bridge<T> : ForeignNode<T>, CompiledNode<T>
 private interface BridgeLeaf : Bridge<String>
+private interface PublishedRows : MutableList<Int>
+private interface PublishedValues : MutableCollection<Int>
 private interface AddedParent
 private interface SharedAncestor<T> : AddedParent
 private interface ForeignSide<T> : SharedAncestor<T>
@@ -81,16 +83,21 @@ class TypeGraphProvider : ReflektIndex {
         }
 
         // Only the foreign branch may use Bridge's compiled closure. Its sibling has a newer provider.
-        type(Bridge::class) { t ->
-            val foreign = edge(ForeignNode::class, t)
-            val nullable = parameterType(0, true)
-            allSupertypes(listOf(foreign, edge(Collection::class, nullable), edge(Iterable::class, nullable),
-                typeOf<Any>(), edge(CompiledNode::class, t), typeOf<RootNode<Int>>()))
-            listOf(foreign, edge(CompiledNode::class, t))
+        sink.addType(Bridge::class, "", "", null, 0, null) { builder ->
+            with(builder) {
+                declare(Bridge::class, "T", KVariance.INVARIANT)
+                val argument = parameterType(0, false)
+                val foreign = edge(ForeignNode::class, argument)
+                val nullable = parameterType(0, true)
+                allSupertypes(listOf(
+                    listOf(foreign, edge(Collection::class, nullable), edge(Iterable::class, nullable), typeOf<Any>()),
+                    listOf(edge(CompiledNode::class, argument), typeOf<RootNode<Int>>(), typeOf<Any>()),
+                ))
+            }
         }
         sink.addType(CompiledNode::class, "", "", null, 0, null) {
             it.declare(CompiledNode::class, "T", KVariance.INVARIANT)
-            it.allSupertypes(listOf(it.edge(RootNode::class, it.parameterType(0, false)), typeOf<Any>()))
+            it.allSupertypes(listOf(listOf(it.edge(RootNode::class, it.parameterType(0, false)), typeOf<Any>())))
         }
         sink.addType(BridgeLeaf::class, "", "", null, 0, null) {
             it.typeParameters(emptyList())
@@ -102,9 +109,9 @@ class TypeGraphProvider : ReflektIndex {
         type(IndexedSide::class) { t -> listOf(edge(SharedAncestor::class, t)) }
         sink.addType(MixedLeaf::class, "", "", null, 0, null) {
             it.typeParameters(emptyList())
-            it.supertypes(listOf(typeOf<ForeignSide<String>>(), typeOf<IndexedSide<String>>()))
-            it.allSupertypes(listOf(typeOf<ForeignSide<String>>(), typeOf<SharedAncestor<String>>(),
-                typeOf<Any>(), typeOf<IndexedSide<String>>()))
+            val shared = listOf(typeOf<SharedAncestor<String>>(), typeOf<Any>())
+            it.allSupertypes(listOf(listOf(typeOf<ForeignSide<String>>()) + shared,
+                listOf(typeOf<IndexedSide<String>>()) + shared))
         }
 
         // An invalid provider can loop while changing every projection. Stop a regression before stack overflow.
@@ -176,6 +183,71 @@ class TypeGraphTest {
         }
         val metadata = buildMetadata { supertypes(listOf(old)) }
         assertNull(metadata.allSupertypes)
+    }
+
+    @Test fun separateClosuresPreserveOrderAndDistinctKotlinViewsOfTheSameJavaClass() {
+        val root = typeOf<Any>()
+        val left = listOf(typeOf<PublishedRows>(), typeOf<MutableList<Int>>(), typeOf<Collection<Int>>(),
+            typeOf<Iterable<Int>>(), root)
+        val right = listOf(typeOf<PublishedValues>(), typeOf<MutableCollection<Int>>(), typeOf<Iterable<Int>>(), root)
+        for ((first, second) in listOf(left to right, right to left)) {
+            val branches = listOf(first, second, listOf(root))
+            val expected = (first + second).distinct()
+            assertEquals(expected, linkedSupertypes(branches))
+            assertEquals(expected.map { it.classifier }, linkedSuperclasses(branches))
+        }
+    }
+
+    @Test fun replacingTheFirstParentDoesNotDiscardOrLeakSharedTypes() {
+        val root = typeOf<Any>()
+        val replaced = typeOf<AddedParent>()
+        val old = listOf(replaced, typeOf<MutableList<Int>>(), typeOf<Collection<Int>>(), typeOf<Iterable<Int>>(), root)
+        val other = listOf(typeOf<PublishedValues>(), typeOf<MutableCollection<Int>>(), typeOf<Iterable<Int>>(), root)
+        assertEquals((listOf(replaced, root) + other).distinct(), linkedSupertypes(listOf(old, other, listOf(root))))
+    }
+
+    @Test fun aRemovedIndirectParentDoesNotDiscardLaterUnindexedEdges() {
+        val root = typeOf<Any>()
+        val rows = typeOf<PublishedRows>()
+        val parents = listOf(typeOf<MutableList<Int>>(), typeOf<Collection<Int>>(), typeOf<Iterable<Int>>(), root)
+        val path = listOf(rows, typeOf<AddedParent>()) + parents
+        assertEquals(listOf(rows) + parents, linkedSupertypes(listOf(path, listOf(root))))
+    }
+
+    @Test fun theBuilderFreezesTheBranchTableAndItsRows() {
+        val root = typeOf<Any>()
+        val rows = typeOf<PublishedRows>()
+        val path = mutableListOf(rows, typeOf<MutableList<Int>>(), typeOf<Collection<Int>>(), typeOf<Iterable<Int>>(), root)
+        val expected = path.toList()
+        val branches = mutableListOf(path, mutableListOf(root))
+        val data = buildMetadata { allSupertypes(branches) }
+        path.clear()
+        branches.clear()
+        assertEquals(listOf(rows, root), data.supertypes)
+        assertEquals(expected, data.allSupertypes)
+        assertFails { (data.inheritedTypes as MutableList<*>).clear() }
+        assertFails { (data.inheritedTypes!!.first() as MutableList<*>).clear() }
+    }
+
+    @Test fun aDirectReplacementDoesNotReuseAnOlderFallback() {
+        val root = typeOf<Any>()
+        val rows = typeOf<PublishedRows>()
+        val direct = mutableListOf(rows)
+        val data = buildMetadata {
+            allSupertypes(listOf(listOf(rows, typeOf<MutableList<Int>>(), root)))
+            supertypes(direct)
+        }
+        direct.clear()
+        assertEquals(listOf(rows), data.supertypes)
+        assertNull(data.allSupertypes)
+    }
+
+    @Test fun aMalformedReplacementKeepsTheOriginalLiteralClosureInOrder() {
+        cycleReads = 0
+        val root = typeOf<Any>()
+        val broken = typeOf<InvalidA<String>>()
+        val branches = listOf(listOf(broken, root), listOf(typeOf<PublishedValues>(), typeOf<MutableCollection<Int>>(), root))
+        assertEquals(branches.flatten().distinct(), linkedSupertypes(branches))
     }
 
     @Test fun aForeignBranchCannotRestoreStaleArgumentsFromAnIndexedSibling() {

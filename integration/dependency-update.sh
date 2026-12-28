@@ -7,11 +7,19 @@ folder=build/abi-$version
 python3 integration/sync_consumer.py "$folder"
 lib=$folder/lib/src/main/kotlin/Dependency.kt
 app=$folder/app/src/main/kotlin/Frozen.kt
+# Their compiled closures share erased classifiers, but the order of the foreign edges is stable.
+cat > "$folder/foreign/src/main/kotlin/Order.kt" <<'KOTLIN'
+package foreign
+interface Note
+interface Read : Collection<Int>, Note
+interface Write : Note, MutableCollection<Int>
+KOTLIN
 cat > "$app" <<'KOTLIN'
 package frozen
 
 import io.heapy.reflekt.Reflekt
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 import kotlin.reflect.full.allSuperclasses
 import kotlin.reflect.full.allSupertypes
 import kotlin.reflect.full.isSubtypeOf
@@ -28,6 +36,19 @@ class PublicAcross : Swapped(), wide.Loose
 internal class HiddenAcross : Swapped(), wide.Loose
 class DiamondChild : Branch<String>()
 class SplitChild : ChangingParent(), ChosenSide
+interface IndexedRead : FormerRead, FormerWrite, foreign.Read
+internal interface LiteralRead : FormerRead, FormerWrite, foreign.Read
+internal interface LiteralWrite : FormerRead, FormerWrite, foreign.Write
+interface DirectMissing : FormerRead, Wire<Selected>
+internal interface HiddenMissing : FormerRead, Wire<Selected>
+
+private fun projections(types: Collection<KType>) = types.map {
+    when (it) {
+        typeOf<MutableCollection<Int>>() -> "MutableCollection"
+        typeOf<Collection<Int>>() -> "Collection"
+        else -> (it.classifier as KClass<*>).simpleName
+    }
+}
 
 class Routes {
     @First fun route() = Unit
@@ -70,10 +91,29 @@ fun main(args: Array<String>) {
             typeOf<SplitChild>().isSubtypeOf(typeOf<Trait<Long>>())))
         return
     }
+    if (args.singleOrNull() == "missing") {
+        fun unavailable(query: () -> Any) {
+            val failure = runCatching(query).exceptionOrNull()
+            check(failure is NoClassDefFoundError && failure.cause is ClassNotFoundException)
+        }
+        unavailable { DirectMissing::class.allSupertypes }
+        unavailable { HiddenMissing::class.allSuperclasses }
+        println("missing argument")
+        return
+    }
+    if (args.singleOrNull() == "branch") {
+        println(projections(LiteralRead::class.allSupertypes))
+        return
+    }
     check(Reflekt.methods().declaredIn(Dense::class).withMetaAnnotation<wide.Route>().toList().size == 48)
     val dense = Reflekt.methods().declaredIn(DenseParameters::class).toList()
     check(dense.size == 48)
     check(io.heapy.reflekt.runtime.indexedValueParameters(dense.first()).map { it.annotations.size } == listOf(96, 96))
+    val read = projections(LiteralRead::class.allSupertypes)
+    check(read == projections(IndexedRead::class.allSupertypes))
+    check(LiteralWrite::class.allSuperclasses.toList() == LiteralWrite::class.allSupertypes.map { it.classifier })
+    println("read=$read")
+    println("write=" + projections(LiteralWrite::class.allSupertypes))
     println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
     check(HiddenGeneric::class.allSuperclasses.toSet() == Child::class.allSuperclasses.toSet())
@@ -143,6 +183,12 @@ interface Side<T> : Trait<T>
 typealias ChosenSide = Side<Int>
 open class ChangingParent : Trait<Int>
 open class Parent : Trait<Int>
+interface FormerMarker
+interface Payload<T>
+interface Wire<T> : Payload<List<T>>
+typealias Selected = FormerMarker
+interface FormerRead : Collection<Int>, FormerMarker
+interface FormerWrite : MutableCollection<Int>, FormerMarker
 interface BeforeLayer
 open class Swapped : BeforeLayer
 class Candidate
@@ -166,6 +212,8 @@ check_split() {
 }
 check_split '[[Int], 1, true, false, false]'
 "$installed/bin/app" > "$folder/before.txt"
+grep -Fx 'read=[FormerRead, Collection, Iterable, Any, FormerMarker, FormerWrite, MutableCollection, Read, Note]' "$folder/before.txt"
+grep -Fx 'write=[FormerRead, Collection, Iterable, Any, FormerMarker, FormerWrite, MutableCollection, Write, Note]' "$folder/before.txt"
 grep -Fx 'diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], List, true, true, true, false, true]' "$folder/before.txt"
 grep -Fx 'transitive=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
 grep -Fx 'hidden=[[Any, Parent, Trait], [Any, Parent, Trait], false]' "$folder/before.txt"
@@ -196,6 +244,11 @@ interface Side<T> : Trait<T>
 typealias ChosenSide = Side<String>
 open class ChangingParent : Trait<String>
 open class Parent : Trait<String>, Marker
+interface Payload<T>
+interface Wire<T> : Payload<List<T>>
+typealias Selected = String
+interface FormerRead
+interface FormerWrite
 interface AfterLayer
 open class Swapped : AfterLayer
 object Candidate
@@ -207,8 +260,18 @@ KOTLIN
 build :lib:jar
 cp "$folder/lib/build/libs/lib.jar" "$installed/lib/lib.jar"
 check_split '[[Int, String], 2, true, true, false]'
+# A missing direct type argument fails before any optional transitive ancestor is loaded.
+"$installed/bin/app" missing > "$folder/missing.txt" 2> "$folder/missing.log"
+grep -Fx 'missing argument' "$folder/missing.txt"
+[[ $(grep -cF 'because shared/FormerMarker is missing' "$folder/missing.log") == 0 ]]
+# A shared missing declaration must produce only one warning for a single literal query.
+"$installed/bin/app" branch > "$folder/branch.txt" 2> "$folder/branch.log"
+grep -Fx '[FormerRead, Any, FormerWrite, Read, Collection, Iterable, Note]' "$folder/branch.txt"
+[[ $(grep -cF 'Reflekt skipped shared.FormerMarker because shared/FormerMarker is missing' "$folder/branch.log") == 1 ]]
 "$installed/bin/app" > "$folder/after.txt"
 cat > "$folder/expected.txt" <<'EXPECTED'
+read=[FormerRead, Any, FormerWrite, Read, Collection, Iterable, Note]
+write=[FormerRead, Any, FormerWrite, Write, Note, MutableCollection, Iterable]
 diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], Set, true, true, false, true, true]
 transitive=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 replaced=[AfterLayer, Any, Loose, Stable, Swapped]
@@ -234,6 +297,9 @@ for variant in default disabled; do
     diff -u "$folder/expected.txt" "$folder/$variant-expanded.txt"
     cp "$folder/before.jar" "$installed/lib/lib.jar"
     check_split '[[Int, String], 2, true, true, false]'
+    "$installed/bin/app" branch > "$folder/$variant-branch.txt" 2> "$folder/$variant-branch.log"
+    grep -Fx '[FormerRead, Collection, Iterable, Any, FormerMarker, FormerWrite, MutableCollection, Read, Note]' "$folder/$variant-branch.txt"
+    [[ $(grep -cF 'Reflekt skipped shared.FormerMarker' "$folder/$variant-branch.log") == 0 ]]
     "$installed/bin/app" > "$folder/$variant-downgrade.txt"
     diff -u "$folder/before.txt" "$folder/$variant-downgrade.txt"
 done

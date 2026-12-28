@@ -318,8 +318,8 @@ public final class io/heapy/reflekt/types/TypeSubstitutionKt {
 	public static final fun getAllSuperclasses (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
 	public static final fun getAllSupertypes (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
 	public static final fun isKotlinSubclass (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
-	public static final fun linkedSuperclasses (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
-	public static final fun linkedSupertypes (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public static final fun linkedSuperclasses (Ljava/util/List;)Ljava/util/List;
+	public static final fun linkedSupertypes (Ljava/util/List;)Ljava/util/List;
 	public static final fun projectType (Lkotlin/reflect/KClassifier;Ljava/util/List;Z)Lkotlin/reflect/KType;
 }
 

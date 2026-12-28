@@ -26,7 +26,7 @@ public class MetadataBuilder internal constructor() {
     private var superclasses: List<KClass<*>>? = null
     private var allSuperclasses: List<KClass<*>>? = null
     private var supertypes: List<KType>? = null
-    private var allSupertypes: List<KType>? = null
+    private var allSupertypes: List<List<KType>>? = null
     private var starProjectedType: KType? = null
     private var typeParameters: List<KTypeParameter>? = null
     private var nestedClasses: List<KClass<*>>? = null
@@ -40,12 +40,10 @@ public class MetadataBuilder internal constructor() {
         annotations(emptyList())
         typeParameters(emptyList())
         starProjectedType(Reflection.typeOf(type.java))
-        val root = listOf(typeOf<Any>())
-        supertypes(root)
-        allSupertypes(root)
-        val classes = listOf(Any::class)
-        superclasses(classes)
-        allSuperclasses(classes)
+        supertypes = listOf(typeOf<Any>())
+        allSupertypes = null
+        superclasses = listOf(Any::class)
+        allSuperclasses = null
         nestedClasses(emptyList())
         sealedSubclasses(emptyList())
         companionObject(null)
@@ -55,8 +53,22 @@ public class MetadataBuilder internal constructor() {
     public fun annotations(value: List<Annotation>) { annotations = value }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
-    public fun supertypes(value: List<KType>) { supertypes = value }
-    public fun allSupertypes(value: List<KType>) { allSupertypes = value }
+    public fun supertypes(value: List<KType>) {
+        supertypes = value.immutableCopy()
+        allSupertypes = null
+    }
+    /** Each branch starts with its direct parent and preserves that parent's own traversal order. */
+    public fun allSupertypes(value: List<List<KType>>) {
+        val copy = ArrayList<List<KType>>(value.size)
+        val direct = ArrayList<KType>(value.size)
+        for (branch in value) {
+            val path = branch.immutableCopy()
+            direct.add(path.first())
+            copy.add(path)
+        }
+        allSupertypes = java.util.Collections.unmodifiableList(copy)
+        supertypes = java.util.Collections.unmodifiableList(direct)
+    }
     public fun starProjectedType(value: KType) { starProjectedType = value.freezeProjection() }
     public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value }
     public fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
@@ -154,8 +166,8 @@ public class MetadataBuilder internal constructor() {
             annotations = annotations?.immutableCopy(),
             superclasses = superclasses?.immutableCopy(),
             inheritedClasses = allSuperclasses?.immutableCopy(),
-            supertypes = supertypes?.immutableCopy(),
-            inheritedTypes = allSupertypes?.immutableCopy(),
+            supertypes = supertypes,
+            inheritedTypes = allSupertypes,
             starProjectedType = starProjectedType,
             typeParameters = typeParameters?.immutableCopy(),
             nestedClasses = nestedClasses?.immutableCopy(),
