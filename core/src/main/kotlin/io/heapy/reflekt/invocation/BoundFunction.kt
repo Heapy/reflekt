@@ -24,7 +24,7 @@ internal abstract class InvocationView(@JvmField val declaration: GeneratedFunct
     open fun checkAccess() = Unit
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        declaration.invoke(declaration.positional(args, continuation, this))
+        declaration.invoke(declaration.positional(args, continuation, this), args)
 
     override fun <P> dispatchBy(
         args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,

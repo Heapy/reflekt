@@ -31,18 +31,26 @@ internal class GeneratedFunction(
     override val isExternal get() = flags.isExternal
     override val isSuspend = flags.isSuspend
 
-    /** Binding and access checks happen outside the synchronous target boundary. */
-    internal fun invoke(args: Arguments): Any? = try {
-        body(args)
-    } catch (cause: Throwable) {
-        if (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException) {
-            validateArguments(args)
+    internal fun invoke(args: Arguments, caller: Arguments?): Any? {
+        // Java callers can alias their vararg array from inside a throwing target.
+        // Keep short calls in locals. Only longer borrowed arrays need eager validation.
+        val checkBefore = args.size > 3 && args === caller
+        if (checkBefore) validateArguments(args)
+        val first = args.getOrNull(0)
+        val second = args.getOrNull(1)
+        val third = args.getOrNull(2)
+        return try {
+            body(args)
+        } catch (cause: Throwable) {
+            if (!checkBefore && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
+                validateArguments(if (args === caller) arrayOf(first, second, third) else args)
+            }
+            throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
         }
-        throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        invoke(positional(args, continuation, null))
+        invoke(positional(args, continuation, null), args)
 
     override fun <P> dispatchBy(
         args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,

@@ -13,6 +13,9 @@ subprojects {
         }
     }
     plugins.withId("org.jetbrains.kotlin.jvm") {
+        if (project.name in setOf("oracle", "probe")) {
+            extensions.configure<SourceSetContainer> { named("main") { java.srcDir("../scenarios/java") } }
+        }
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
             if (project.name in setOf("oracle", "probe") && providers.gradleProperty("compiler").getOrElse("2.5.0") == "2.5.0") {
                 compilerOptions.freeCompilerArgs.add("-Xcallable-references-to-contextual")

@@ -95,10 +95,51 @@ class InvocationFailureTest {
         assertFailsWith<IllegalArgumentException> { function.callBy(mapOf(receiver to "bad")) }
     }
 
+    @Test fun borrowedArraysKeepTheOriginalArgumentsThroughAThrowAtEveryArity() {
+        val references = listOf(Target::zero, Target::fail, Target::two, Target::three, Target::four)
+        val signatures = listOf(
+            typeOf<(Target) -> Int>(), typeOf<(Target, Int) -> Int>(),
+            typeOf<(Target, Int, Int) -> Int>(), typeOf<(Target, Int, Int, Int) -> Int>(),
+            typeOf<(Target, Int, Int, Int, Int) -> Int>(),
+        )
+        for (size in references.indices) {
+            val fn = buildMetadata {
+                add(references[size], signatures[size], FUNCTION_PUBLIC, emptyList()) { args ->
+                    val owner = args[0] as Target
+                    for (i in 1 until args.size) intArgument(args[i])
+                    owner.fail()
+                }
+                parameter(null, PARAMETER_INSTANCE, emptyList())
+                repeat(size) { parameter("p$it", PARAMETER_VALUE, emptyList()) }
+            }.functions.values.single()
+            for (cause in listOf(NullPointerException(), IllegalArgumentException(), ClassCastException())) {
+                val receiver = Target(cause)
+                val args = Array<Any?>(size + 1) { if (it == 0) receiver else it.toShort() }
+                receiver.borrowed = args
+                if (size != 0) {
+                    args[size] = null
+                    assertFailsWith<IllegalArgumentException> { fn.dispatch(args, null) }
+                    assertEquals(0, receiver.calls)
+                    args[size] = size
+                }
+                val failure = assertFailsWith<InvocationTargetException> { fn.dispatch(args, null) }
+                assertSame(cause, failure.cause)
+                assertEquals(1, receiver.calls)
+                assertTrue(args.all { it == null })
+            }
+        }
+    }
+
     private class Target(val failure: Throwable) {
+        fun zero() = fail()
+        fun two(a: Int, b: Int) = fail(a + b)
+        fun three(a: Int, b: Int, c: Int) = fail(a + b + c)
+        fun four(a: Int, b: Int, c: Int, d: Int) = fail(a + b + c + d)
         var calls = 0
+        var borrowed: Array<Any?>? = null
         fun fail(input: Int = 0): Int {
             calls++
+            borrowed?.fill(null)
             throw failure
         }
     }
@@ -112,6 +153,22 @@ class InvocationFailureTest {
         parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
     }
     private val declaration = metadata.functions.getValue(Target::fail)
+
+    @Test fun clearingTheCallerArrayCannotHideATargetFailure() {
+        val handle = metadata.expose(Target::fail)
+        setIndexedAccessible(handle, true)
+        for (fn in listOf(declaration, indexedCallable(handle) as IndexedInvoker)) {
+            val target = Target(IllegalArgumentException("target"))
+            val args = arrayOf<Any?>(target, 1)
+            target.borrowed = args
+            assertFailsWith<IllegalArgumentException> { fn.dispatch(arrayOf(target, "bad"), null) }
+            assertEquals(0, target.calls)
+            val error = assertFailsWith<InvocationTargetException> { fn.dispatch(args, null) }
+            assertSame(target.failure, error.cause)
+            assertEquals(1, target.calls)
+            assertContentEquals(arrayOfNulls<Any>(2), args)
+        }
+    }
 
     @Test fun omissionUsesIdentityAndNeverRunsUserEquality() {
         val hostile = object {
