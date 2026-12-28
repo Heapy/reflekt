@@ -34,7 +34,40 @@ class HolderWithMarkers : FirstParent, SecondParent {
     class Second
 }
 
+class ScalarContainer {
+    annotation class Marker
+}
+
+annotation class ScalarName(val name: String)
+annotation class ScalarSymbol(val symbol: Char)
+annotation class ScalarNumber(val value: Int)
+annotation class ScalarType(val type: KClass<*>)
+annotation class ScalarOuter(val item: ScalarName = ScalarName("nested"))
+
+@FrontMarker
+@ScalarContainer.Marker
+@ScalarName("line\n")
+@ScalarSymbol('\t')
+@ScalarNumber(7)
+@ScalarType(Array<String>::class)
+@ScalarOuter
+class ScalarOwner
+
+private fun spelling(values: List<Annotation>) = values.map {
+    it.toString().replace("\n", "<LF>").replace("\t", "<TAB>")
+}.sorted()
+
+private inline fun <reified T : Annotation> selectedScalar() = ScalarOwner::class.annotations.filterIsInstance<T>().single()
+
+private fun compareScalarAnnotations(owner: KClass<*>) {
+    val literal = spelling(ScalarOwner::class.annotations)
+    val indexed = spelling(owner.annotations)
+    val nested = selectedScalar<ScalarOuter>().item
+    println("case scalarAnnotations " + listOf(literal, indexed, nested))
+}
+
 private fun compareLiteralLists() {
+    compareScalarAnnotations(ScalarOwner::class)
     var evaluations = 0
     val properties = OneProperty::class.memberProperties
     val results = listOf(-1, 0, 1, Int.MAX_VALUE).map { index ->

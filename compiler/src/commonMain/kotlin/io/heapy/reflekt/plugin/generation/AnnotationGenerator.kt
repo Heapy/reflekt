@@ -139,14 +139,6 @@ internal class AnnotationGenerator(
             irBlock { +fallback; +irUnit() }, irBlock { +read(reader, parameter); +irUnit() })
     }
 
-    private inline fun IrBuilderWithScope.construct(
-        ctor: IrConstructor, argument: (Int) -> IrExpression?,
-    ) = irCallConstructor(ctor.symbol, emptyList()).apply {
-        ctor.parameters.forEachIndexed { index, parameter ->
-            arguments[index] = argument(index) ?: nestedArgument(parameter)
-        }
-    }
-
     fun materialize(
         builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
     ): IrExpression = finish(builder, instance(builder, ctor, annotation))
@@ -163,10 +155,8 @@ internal class AnnotationGenerator(
             val parameter = ctor.parameters[position]
             return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
         }
-        val generated = hidden.isNotEmpty() || ctor.parameters.any {
-            it.hasDefaultValue() || it.type.isArray() || it.type.classOrNull in plugin.irBuiltIns.primitiveArrayElementTypes
-        }
-        if (!generated) return construct(ctor, argument = ::copy)
+        // A K2 annotation implementation uses Kotlin value spelling even for scalar arguments.
+        if (ctor.parameters.isEmpty() && type.parent !is IrClass) return irCallConstructor(ctor.symbol, emptyList())
         return irBlock(resultType = type.defaultType) {
             val reader = if (!live && hidden.isEmpty() || index.inCurrentModule(type)) null else irTemporary(
                 irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }

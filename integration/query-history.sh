@@ -1059,6 +1059,8 @@ GRADLE
         done
         echo 'reflekt.indexIncludes.set(setOf("query.Indexed", "typed.Indexed", "typed.MixedIndexed", "typed.Partial", "access.Indexed"))' \
             >> "$folder/history/build.gradle.kts"
+        echo 'reflekt.indexIncludes.add("shown.Indexed")' >> "$folder/history/build.gradle.kts"
+        cp integration/annotation-text/Shown.kt "$src/"
         cat > "$src/Access.kt" <<'KOTLIN'
 package access
 import external.*
@@ -1376,6 +1378,7 @@ KOTLIN
             grep -Fxq "required $required" "$folder/frozen-$value-plain.txt"
             diff -u "$folder/frozen-$value-"{plain,history}.txt
         done
+        bash integration/annotation-text/check.sh "$folder"
         javap -p "$folder/outer/build/classes/kotlin/main/external/"ReflektAnnotation_*.class > "$folder/instances.bytecode"
         test "$(grep -c ' implements external.Text ' "$folder/instances.bytecode")" -eq 3
         # Typed.kt shares quoting across many implementations. Twin.kt keeps two local copies.

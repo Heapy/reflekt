@@ -93,6 +93,18 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val joinerAdd by lazy { method(joiner, "add").symbol }
     val joinerText by lazy { method(joiner, "toString").symbol }
     val javaTypeName by lazy { method(javaClassGetter.owner.returnType.classOrFail.owner, "getTypeName").symbol }
+    val javaCanonicalName by lazy { method(javaClassGetter.owner.returnType.classOrFail.owner, "getCanonicalName").symbol }
+    val nonNullText by lazy {
+        jdkUtil("Objects").functions.single { it.name.asString() == "toString" && it.parameters.size == 2 }.symbol
+    }
+    val enumName by lazy {
+        requireNotNull(plugin.irBuiltIns.enumClass.owner.properties.single { it.name.asString() == "name" }.getter).symbol
+    }
+    val integerProperty by lazy {
+        requireNotNull(find("Integer", FqName("java.lang"))).functions.single {
+            it.name.asString() == "getInteger" && it.parameters.size == 2 && it.parameters.last().type == plugin.irBuiltIns.intType
+        }.symbol
+    }
     val stringFormat by lazy {
         plugin.finderForBuiltins().findFunctions(CallableId(FqName("kotlin.text"), Name.identifier("format"))).single {
             val parameters = it.owner.parameters

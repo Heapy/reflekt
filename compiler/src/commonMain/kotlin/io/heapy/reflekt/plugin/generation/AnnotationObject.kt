@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -109,15 +110,45 @@ internal class AnnotationObject(
     private fun IrBuilderWithScope.string(target: IrVariable) =
         irCall(symbols.joinerText).apply { arguments[0] = irGet(target) }
 
-    private fun IrBuilderWithScope.typeName(value: IrExpression) =
-        irCall(symbols.javaTypeName).apply { arguments[0] = value }
+    private fun IrType.versionSensitive(): Boolean {
+        val element = if (isArray()) (this as IrSimpleType).arguments.single().typeOrNull else this
+        val symbol = element?.classOrNull ?: return false
+        return symbol == builtins.kClassClass || symbol.owner.kind == ClassKind.ENUM_CLASS
+    }
+
+    // JDK-8281462 changed nested names and enum spelling in JDK 19. Select on the executing VM.
+    private fun IrStatementsBuilder<*>.legacyText(): IrVariable? {
+        if (owner.parent !is IrClass && ctor.parameters.none { it.type.versionSensitive() }) return null
+        val feature = irCall(symbols.integerProperty).apply {
+            arguments[0] = irString("java.specification.version")
+            arguments[1] = irInt(0)
+        }
+        return irTemporary(irCall(builtins.lessFunByOperandType.getValue(builtins.intClass)).apply {
+            arguments[0] = irImplicitCast(feature, builtins.intType)
+            arguments[1] = irInt(19)
+        })
+    }
+
+    private fun IrBuilderWithScope.typeName(value: IrExpression, legacy: IrVariable?): IrExpression {
+        if (legacy == null) return irCall(symbols.javaTypeName).apply { arguments[0] = value }
+        return irBlock(resultType = builtins.stringType) {
+            val type = irTemporary(value)
+            val canonical = irCall(symbols.javaCanonicalName).apply { arguments[0] = irGet(type) }
+            val name = irCall(symbols.nonNullText).apply {
+                arguments[0] = canonical
+                arguments[1] = irString("<no canonical name>")
+            }
+            +irIfThenElse(builtins.stringType, irGet(legacy), typeName(irGet(type), null), name)
+        }
+    }
 
     private fun text() {
         val method = method("toString", builtins.stringType)
         val self = requireNotNull(method.dispatchReceiverParameter)
         val annotationType = symbols.method(implementation, "annotationType")
         method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
-            val type = typeName(irCall(annotationType).apply { arguments[0] = irGet(self) })
+            val legacy = legacyText()
+            val type = typeName(irCall(annotationType).apply { arguments[0] = irGet(self) }, legacy.takeIf { owner.parent is IrClass })
             val prefix = irConcat().apply { arguments += irString("@"); arguments += type; arguments += irString("(") }
             val result = irTemporary(joiner(prefix, ")"))
             for ((i, parameter) in ctor.parameters.withIndex()) {
@@ -128,24 +159,31 @@ internal class AnnotationObject(
                         irIfNull(builtins.stringType, stored(self, j), next, irString("value="))
                     }
                 val value = irAs(stored(self, i), getters[i].returnType)
-                val entry = irConcat().apply { arguments += key; arguments += render(value) }
+                val entry = irConcat().apply { arguments += key; arguments += render(value, legacy) }
                 +irIfThen(builtins.unitType, irNotEquals(stored(self, i), irNull()), add(result, entry))
             }
             +irReturn(string(result))
         }
     }
 
-    private fun IrBuilderWithScope.render(value: IrExpression): IrExpression {
+    private fun IrBuilderWithScope.render(value: IrExpression, legacy: IrVariable?): IrExpression {
         val type = value.type
         val element = if (type.isArray()) (type as IrSimpleType).arguments.single().typeOrNull
             else type.classOrNull?.let { builtins.primitiveArrayElementTypes[it] }
-        if (element != null) return renderArray(value, element)
+        if (element != null) return renderArray(value, element, legacy)
         if (type.classOrNull == symbols.javaClassGetter.owner.returnType.classOrNull)
-            return irConcat().apply { arguments += typeName(value); arguments += irString(".class") }
+            return irConcat().apply { arguments += typeName(value, legacy); arguments += irString(".class") }
+        if (legacy != null && type.classOrNull?.owner?.kind == ClassKind.ENUM_CLASS) {
+            return irBlock(resultType = builtins.stringType) {
+                val entry = irTemporary(value)
+                val name = irCall(symbols.enumName).apply { arguments[0] = irGet(entry) }
+                +irIfThenElse(builtins.stringType, irGet(legacy), literals.render(this, irGet(entry)), name)
+            }
+        }
         return literals.render(this, value)
     }
 
-    private fun IrBuilderWithScope.renderArray(value: IrExpression, element: IrType) =
+    private fun IrBuilderWithScope.renderArray(value: IrExpression, element: IrType, legacy: IrVariable?) =
         irBlock(resultType = builtins.stringType) {
             val input = irTemporary(value)
             val array = value.type.classOrFail.owner
@@ -160,7 +198,7 @@ internal class AnnotationObject(
                         arguments[0] = irGet(input)
                         arguments[1] = irGet(index)
                     }
-                    +add(result, render(item))
+                    +add(result, render(item, legacy))
                     +irSet(index, irCall(builtins.intPlusSymbol).apply {
                         arguments[0] = irGet(index)
                         arguments[1] = irInt(1)
