@@ -11,6 +11,7 @@ public value class ClassModifiers internal constructor(internal val bits: Int) {
 
 @JvmInline
 internal value class FunctionModifiers(val bits: Int) {
+    val isPublic get() = bits and FUNCTION_VISIBILITY_MASK == FUNCTION_PUBLIC
     val visibility get() = when (bits and FUNCTION_VISIBILITY_MASK) {
         FUNCTION_PUBLIC -> KVisibility.PUBLIC
         FUNCTION_PROTECTED -> KVisibility.PROTECTED

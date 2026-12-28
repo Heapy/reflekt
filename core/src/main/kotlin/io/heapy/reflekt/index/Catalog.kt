@@ -184,7 +184,7 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
                 declarations = LinkedHashMap()
                 files[owner] = declarations
             }
-            declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
+            declarations[reference.signature] = Publication { buildMetadata(details) }
         }
     }
 }

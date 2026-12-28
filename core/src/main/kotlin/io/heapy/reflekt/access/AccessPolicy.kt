@@ -110,11 +110,11 @@ internal fun GeneratedFunction.isContextProperty(): Boolean {
 }
 
 internal fun ClassMetadata.requiresView(fn: GeneratedFunction): Boolean {
-    if (fn.isContextProperty() || fn.visibility != KVisibility.PUBLIC || fn.delegate != null) return true
+    if (fn.isContextProperty() || !fn.flags.isPublic || fn.delegate != null) return true
     // Wide source references implement a vararg interface. A newly inherited JVM key lacks invoke entirely.
     if (fn.reference is FunctionN<*> || fn.reference.javaClass == FunctionReferenceImpl::class.java) return true
     val setter = setters[fn.reference] ?: return false
-    return setter.visibility != KVisibility.PUBLIC
+    return !setter.flags.isPublic
 }
 
 // These reference-shaped views own their grants. Resolving their declaration again would lose the grant.

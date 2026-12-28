@@ -12,11 +12,8 @@ import kotlin.jvm.internal.TypeReference
 import kotlin.jvm.internal.markers.*
 import kotlin.reflect.*
 
-internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
-    0 -> emptyList()
-    1 -> listOf(first())
-    else -> Collections.unmodifiableList(ArrayList(this))
-}
+internal fun <T> List<T>.immutableCopy(): List<T> =
+    if (size <= 1) toList() else Collections.unmodifiableList(ArrayList(this))
 
 /** Avoid initializing Full metadata for ordinary top-level names. Custom mirrors own their names. */
 internal fun KClass<*>.qualifiedIndexName(): String? {
@@ -59,11 +56,8 @@ public class ClassMetadata internal constructor(
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
 )
 
-internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
-    0 -> emptyMap()
-    1 -> entries.first().let { Collections.singletonMap(it.key, it.value) }
-    else -> Collections.unmodifiableMap(LinkedHashMap(this))
-}
+internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> =
+    if (size <= 1) toMap() else Collections.unmodifiableMap(LinkedHashMap(this))
 
 internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when (size) {
     0 -> emptyMap()

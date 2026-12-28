@@ -153,7 +153,7 @@ public fun TypeEntry.matchingConstructors(matches: (KFunction<*>, KType) -> Bool
     if (!details.completeness.constructors) return null
     val result = ArrayList<KFunction<*>>()
     for (fn in details.functions.values) {
-        if (!fn.flags.isConstructor || fn.visibility != KVisibility.PUBLIC) continue
+        if (!fn.flags.isConstructor || !fn.flags.isPublic) continue
         val constructor = fn.reference as KFunction<*>
         if (matches(constructor, fn.signature)) result.add(constructor)
     }

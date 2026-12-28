@@ -28,6 +28,9 @@ class LockProbe : Runnable {
             }
         })
         assertFalse(lock.isHeldByCurrentThread)
+        val condition = Registry::class.java.getDeclaredField("finished")
+        check(condition.trySetAccessible())
+        assertNull(condition.get(Registry), "Uncontended requests initialized the condition")
     }
 }
 

@@ -18,7 +18,7 @@ public class TypeEntry internal constructor(
 ) {
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
-    internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    internal val members by Publication {
         val builder = MetadataBuilder()
         initialize(builder)
         val table = builder.buildFor(type, modifiers) { indexedEntry(it)?.details }
@@ -27,8 +27,8 @@ public class TypeEntry internal constructor(
     }
     // Generic constructors share their owner's type parameters. Each initializer captures only its source.
     internal val constructors by if (constructors == null)
-        lazy(LazyThreadSafetyMode.PUBLICATION) { ConstructorResolver(details) }
-    else lazy(LazyThreadSafetyMode.PUBLICATION) { ConstructorResolver(buildMetadata(constructors)) }
+        Publication { ConstructorResolver(details) }
+    else Publication { ConstructorResolver(buildMetadata(constructors)) }
     public val constructorDetails: ClassMetadata get() = constructors.metadata
     public val details: ClassMetadata get() = members.metadata
     public fun has(flag: Int): Boolean = modifiers.has(flag)

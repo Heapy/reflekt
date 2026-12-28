@@ -101,7 +101,7 @@ public class Lookup internal constructor(
         }
         val existing = group[position]
         if (existing != null) return existing
-        val pending = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val pending = Publication {
             val file = CatalogBuilder()
             try {
                 val provider = directory.provider(position)
