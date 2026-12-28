@@ -8,7 +8,8 @@ version=${1:-2.5.0}
 dir=build/visibility-$version
 clean=build/visibility-clean-$version
 src=src/main/kotlin
-for project in "$dir" "$clean" "$dir-members" "$clean-members" "$dir-rows" "$clean-rows"; do
+for project in "$dir" "$clean" "$dir-members" "$clean-members" "$dir-rows" "$clean-rows" \
+    "$dir-tokens" "$clean-tokens" "$dir-marker-rows" "$clean-marker-rows"; do
     mkdir -p "$project/$src"
     cp integration/gradle.properties "$project/"
     sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$project/settings.gradle.kts"
@@ -293,5 +294,133 @@ actual = Counter((Path(file.removeprefix("file://")).resolve().relative_to(Path.
 require_same(mode, expected, actual)
 PY
     done
+done
+
+compare_providers() {
+    local tag=$1 package=$2 project
+    for project in "$dir" "$clean"; do
+        (cd "$project/build/classes/kotlin/main" && shasum -a 256 "$package"/ReflektIndex_*.class | LC_ALL=C sort) \
+            > "$project/$tag.sha"
+    done
+    diff -u "$clean/$tag.sha" "$dir/$tag.sha" || failed=1
+}
+
+# A copied fake override can name types absent from its own file. Move each kind of
+# row independently between the child and parent by changing only token visibility.
+dir="${dir%-rows}-tokens"
+clean="${clean%-rows}-tokens"
+policy=REPORT
+echo 'package api; annotation class Tag(val type: kotlin.reflect.KClass<*>)' > "$dir/$src/Tag.kt"
+children=()
+for kind in Method Parameter Property Getter Setter SetParameter Array Nested Owner; do
+    echo "package child; class ${kind}Child : api.${kind}Base()" > "$dir/$src/${kind}Child.kt"
+    children+=("${kind}Child")
+done
+for kind in Return Argument Generic Bound; do
+    echo "package child; class ${kind}Child : api.Slots.${kind}Base()" > "$dir/$src/${kind}Child.kt"
+    children+=("${kind}Child")
+done
+for project in "$dir" "$clean"; do
+    mkdir -p "$project/src/main/java/api"
+    cat > "$project/src/main/java/api/Slots.java" <<'JAVA'
+package api;
+public class Slots {
+    public static class ReturnBase { public Slot value() { return null; } }
+    public static class ArgumentBase { public int value(Slot arg) { return 1; } }
+    public static class GenericBase { public java.util.List<Slot> value() { return null; } }
+    public static class BoundBase { public <T extends Slot> int value() { return 1; } }
+}
+JAVA
+done
+cat > "$dir/$src/TokenQuery.kt" <<'KOTLIN'
+package query
+import child.*
+import kotlin.reflect.full.*
+private fun read(block: () -> Int) = try { block().toString() } catch (_: UnsupportedOperationException) { "unavailable" }
+fun tokens() = listOf(
+    MethodChild::class.memberFunctions.size, ParameterChild::class.memberFunctions.size,
+    PropertyChild::class.memberProperties.size, GetterChild::class.memberProperties.size,
+    SetterChild::class.memberProperties.size, SetParameterChild::class.memberProperties.size,
+    ArrayChild::class.memberFunctions.size, NestedChild::class.memberFunctions.size, OwnerChild::class.memberFunctions.size,
+    read { ReturnChild::class.memberFunctions.size }, read { ArgumentChild::class.memberFunctions.size },
+    read { GenericChild::class.memberFunctions.size }, read { BoundChild::class.memberFunctions.size },
+)
+KOTLIN
+echo 'package query; fun main() = println("state " + tokens())' > "$dir/$src/Main.kt"
+for phase in public private restored; do
+    visibility=public
+    java_visibility=public
+    value=4
+    if [[ $phase == private ]]; then visibility=private; java_visibility=; value=unavailable; fi
+    cat > "$dir/$src/Base.kt" <<KOTLIN
+package api
+$visibility class Token
+$visibility class Vault { class Entry; annotation class Marker }
+open class MethodBase { @Tag(Token::class) fun route() = 0 }
+open class ParameterBase { fun route(@Tag(Token::class) n: Int) = n }
+open class PropertyBase { @Tag(Token::class) val count = 1 }
+open class GetterBase { @get:Tag(Token::class) val count = 1 }
+open class SetterBase { @set:Tag(Token::class) var count = 1 }
+open class SetParameterBase { @setparam:Tag(Token::class) var count = 1 }
+open class ArrayBase { @Tag(Array<Token>::class) fun route() = 0 }
+open class NestedBase { @Tag(Vault.Entry::class) fun route() = 0 }
+open class OwnerBase { @Vault.Marker fun route() = 0 }
+KOTLIN
+    for project in "$dir" "$clean"; do
+        echo "package api; $java_visibility class Slot {}" > "$project/src/main/java/api/Slot.java"
+    done
+    expected="state [4, 4, 1, 1, 1, 1, 4, 4, 4, $value, $value, $value, $value]"
+    if [[ $phase == public ]]; then
+        trial "$phase" "$expected" clean
+    else
+        trial "$phase" "$expected"
+        check_sources "$phase" Base "${children[@]}" TokenQuery
+    fi
+    compare_providers "$phase" child
+done
+
+# An unindexed interface with only private declarations supplies no inherited rows.
+# Re-read its ABI once from the query, then independently from the child provider.
+dir="${dir%-tokens}-marker-rows"
+clean="${clean%-tokens}-marker-rows"
+echo 'package api; private annotation class Hook; open class Included { @Hook val count=1; @Hook fun run()=0 }' \
+    > "$dir/$src/Parent.kt"
+echo 'package api; class Complete : Included(), Marker' > "$dir/$src/Child.kt"
+echo 'package query; fun main() = println("state " + rows())' > "$dir/$src/Main.kt"
+for policy in REPORT STRICT; do
+    echo 'package api; interface Marker { private fun helper() = 0; private val id get() = 0 }' > "$dir/$src/Marker.kt"
+    cat > "$dir/$src/RowsQuery.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.*
+private fun read(block: () -> Int) = try { block().toString() } catch (_: UnsupportedOperationException) { "unavailable" }
+fun rows() = listOf(read { Complete::class.memberFunctions.size }, read { Complete::class.memberProperties.size })
+KOTLIN
+    trial "$policy-marker" 'state [4, 1]' clean --info
+    compare_providers "$policy-marker" api
+    for target in RowsQuery Child; do
+        echo '// Read previously compiled marker.' >> "$dir/$src/$target.kt"
+        trial "$policy-$target" 'state [4, 1]' --info
+        check_sources "$policy-$target" "$target"
+        compare_providers "$policy-$target" api
+    done
+    if grep -F " Reflekt $policy: " "$dir"/"$policy"-{marker,RowsQuery,Child}.log \
+            "$clean"/"$policy"-{marker,RowsQuery,Child}.log; then
+        echo "$policy rejected a complete class with a private-only interface" >&2
+        exit 1
+    fi
+    # Public declarations make the interface a required provider again.
+    echo 'package api; interface Marker { fun helper() = 0; val id get() = 0 }' > "$dir/$src/Marker.kt"
+    if [[ $policy == STRICT ]]; then
+        trial "$policy-public" $'memberFunctions\nmemberProperties' --info
+    else
+        trial "$policy-public" 'state [unavailable, unavailable]' --info
+        compare_providers "$policy-public" api
+        check_sources "$policy-public" Marker Child RowsQuery
+        for project in "$dir" "$clean"; do
+            grep -Fq 'Reflekt REPORT: memberFunctions (indexed operation may require JVM fallback)' "$project/$policy-public.log"
+            grep -Fq 'Reflekt REPORT: memberProperties (indexed operation may require JVM fallback)' "$project/$policy-public.log"
+        done
+    fi
 done
 exit "$failed"

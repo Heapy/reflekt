@@ -97,7 +97,9 @@ internal class IndexScope(
     // Without a fallback, a compiled marker lets indexed siblings refresh their own rows.
     private fun IrClass.markerOrClass(): Boolean =
         kind != ClassKind.INTERFACE || superTypes.all { it.isAny() } && declarations.none {
-            it is IrProperty || it is IrSimpleFunction && !it.isFakeOverride && it.isInstanceMethod()
+            // Private helpers are not inherited and can disappear when K2 reads compiled output.
+            (it as? IrDeclarationWithVisibility)?.visibility != DescriptorVisibilities.PRIVATE &&
+                (it is IrProperty || it is IrSimpleFunction && !it.isFakeOverride && it.isInstanceMethod())
         }
 
     /** A local intermediate class does not make the methods of its external ancestors stable. */

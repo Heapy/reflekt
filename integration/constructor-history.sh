@@ -687,6 +687,7 @@ KOTLIN
         java_rows() {
             run "$@"
             shasum -a 256 "$folder/construction/build/classes/kotlin/main/query/QueryKt"*.class \
+                "$folder/construction/build/classes/kotlin/main/api/ReflektIndex_"*.class \
                 | LC_ALL=C sort > "$folder/$1.sha"
         }
         java_root ''
@@ -733,6 +734,32 @@ KOTLIN
         assert_incremental KotlinRoot IndexedLeaf Query
         diff -u "$folder/mixed-source.txt" "$folder/mixed-restored.txt"
         diff -u "$folder/mixed-source.sha" "$folder/mixed-restored.sha"
+
+        # A binary Java root can change behind a Java source that never appears in Kotlin's subtype map.
+        binary_src=$folder/foreign/src/main/java/api
+        mkdir -p "$binary_src"
+        binary_root() { echo "package api; public class BinaryRoot { $1 }" > "$binary_src/BinaryRoot.java"; }
+        echo 'package api; public class JavaBridge extends BinaryRoot {}' > "$java_src/JavaBridge.java"
+        binary_root ''
+        java_rows binary-source :construction:clean
+        diff -u "$folder/java-source.txt" "$folder/binary-source.txt"
+        binary_root 'public int added() { return 7; }'
+        java_rows binary-added
+        assert_incremental IndexedLeaf Query
+        java_rows binary-clean :construction:clean
+        diff -u "$folder/java-source-clean.txt" "$folder/binary-clean.txt"
+        diff -u "$folder/binary-clean.txt" "$folder/binary-added.txt"
+        diff -u "$folder/binary-clean.sha" "$folder/binary-added.sha"
+        binary_root 'public int added() { return 8; }'
+        java_rows binary-body
+        grep -Fxq '> Task :construction:compileKotlin UP-TO-DATE' "$folder/binary-body.log"
+        diff -u "$folder/java-source-body.txt" "$folder/binary-body.txt"
+        diff -u "$folder/binary-clean.sha" "$folder/binary-body.sha"
+        binary_root ''
+        java_rows binary-restored
+        assert_incremental IndexedLeaf Query
+        diff -u "$folder/binary-source.txt" "$folder/binary-restored.txt"
+        diff -u "$folder/binary-source.sha" "$folder/binary-restored.sha"
         ;;&
     parents|all)
         cat >> "$folder/construction/build.gradle.kts" <<'GRADLE'

@@ -47,10 +47,10 @@ internal class IncrementalLookups(private val context: IrPluginContext, configur
 
     fun ancestry(type: IrClass, file: IrFile): Set<IrClass> {
         val owners = context.ancestry(type, file)
-        // Kotlin IC cannot propagate a change in a Kotlin base through an unchanged Java source.
+        // An unchanged Java source can hide a member change in a Kotlin or binary Java ancestor.
         if (tracker != null && owners.any { it.isFromJava() }) {
             for (parent in owners) {
-                if (parent !== type && !parent.isFromJava() && parent !== context.irBuiltIns.anyClass.owner)
+                if (parent !== type && parent !== context.irBuiltIns.anyClass.owner)
                     recordMembers(parent, file)
             }
         }
