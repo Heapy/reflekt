@@ -1058,9 +1058,10 @@ GRADLE
                 other="99, 99, 99, 4, 4, 4, 73, kotlin.Unit, kotlin.Unit, 42, 2, 0, kotlin.Unit, kotlin.Unit"
             fi
             # Each character reports a distinct declaration site. Full changed the method source in 2.5.
-            interfaceFirst="PPPPPP abstract/abstract -/-"
-            if [[ $version != 2.4.* ]]; then interfaceFirst="SSPSSS -/- -/concrete"; fi
-            result="$expected / $other / SSSSSS -/- concrete/concrete / $interfaceFirst"
+            classFirst="SSSSSS -/- concrete/concrete get/set/arg get/set/arg"
+            interfaceFirst="PPPPPP abstract/abstract -/- -/-/- -/-/-"
+            if [[ $version != 2.4.* ]]; then interfaceFirst="SSPSSS -/- -/concrete -/set/- -/-/arg"; fi
+            result="$expected / $other / $classFirst / $interfaceFirst"
             cross_check "array-$mode" "$result" clean "$option"
             owner=Contract
             if [[ $mode != NO_COMPATIBILITY ]]; then owner='Contract$DefaultImpls'; fi

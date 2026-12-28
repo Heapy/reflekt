@@ -31,7 +31,13 @@ private fun competing(members: Collection<KCallable<*>>): String {
         val target = members.single { it.name == name }
         target.annotations.edge() + "/" + target.parameters.last().annotations.edge()
     }
-    return "$origin $edges"
+    val accessors = listOf("setterEdge", "parameterEdge").joinToString(" ") { name ->
+        val target = members.single { it.name == name } as KMutableProperty<*>
+        val setter = target.setter
+        listOf(target.getter.annotations, setter.annotations, setter.parameters.last().annotations)
+            .joinToString("/") { it.edge() }
+    }
+    return "$origin $edges $accessors"
 }
 class Other : Contract<CharSequence> {
     var writes = 0

@@ -27,7 +27,9 @@ interface Protocol {
     @set:Box([Array<Int>::class]) @setparam:Box([Array<Int>::class])
     var status: Int
     @Edge("abstract") fun abstractOnly(@Edge("abstract") value: String)
-    fun concreteOnly(value: String)
+    @SourceEdge fun concreteOnly(value: String)
+    @get:SourceEdge @set:BinaryEdge @setparam:SourceEdge var setterEdge: Int
+    @setparam:BinaryEdge var parameterEdge: Int
 }
 open class Solid {
     @Box([Array<Array<Visible>>::class])
@@ -43,6 +45,8 @@ open class Solid {
     @setparam:Edge("discard") var discard: Int get() = 0; set(_) {}
     fun abstractOnly(value: String) {}
     @Edge("concrete") fun concreteOnly(@Edge("concrete") value: String) {}
+    @get:Edge("get") @set:Edge("set") @setparam:Edge("arg") var setterEdge = 0
+    @get:Edge("get") @set:Edge("set") @setparam:Edge("arg") var parameterEdge = 0
 }
 open class Parent : Solid(), Contract<CharSequence> {
     @Box([Array<Array<String>>::class])

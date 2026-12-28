@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
 import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.declarations.IrAnnotationContainer
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
@@ -120,6 +121,9 @@ internal fun IrExpression.referencesClass(test: (IrClassReference) -> Boolean): 
 }
 
 internal fun IrClass.isRuntimeAnnotation() = getJvmAnnotationRetention() == RetentionPolicy.RUNTIME
+
+internal fun IrAnnotationContainer.hasBinaryAnnotations() =
+    annotations.any { it.classSymbol.owner.getJvmAnnotationRetention() != RetentionPolicy.SOURCE }
 
 internal fun IrClass.annotationConstructor() = if (visibility == PUBLIC && !isFromJava()) primaryConstructor else null
 

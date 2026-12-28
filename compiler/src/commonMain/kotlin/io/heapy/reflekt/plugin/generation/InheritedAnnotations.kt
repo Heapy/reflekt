@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.analysis.hasBinaryAnnotations
+import io.heapy.reflekt.plugin.analysis.indexName
 import io.heapy.reflekt.plugin.analysis.referencesClass
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -32,20 +34,25 @@ import java.io.File
 import java.util.zip.ZipFile
 
 // Full 2.5 checks the first declaration's annotation flag, then reads the actual
-// JVM method, including accessors. Parameter annotations have no such flag.
+// JVM method, including accessors. Ordinary parameters have no such flag.
 internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
     if (!KotlinVersion.CURRENT.isAtLeast(2, 5)) return this
-    val method = when (this) {
-        is IrSimpleFunction -> if (annotations.isEmpty()) return this else this
-        is IrValueParameter -> parent as? IrSimpleFunction ?: return this
-        else -> return this
-    }
+    val method = annotationMethod() ?: return this
     if (!method.isFakeOverride || method.modality == Modality.ABSTRACT) return this
     val first = method.resolveFakeOverrideMaybeAbstract() ?: return this
     if (first.modality != Modality.ABSTRACT || !first.parentAsClass.isInterface) return this
     val concrete = method.resolveFakeOverride() ?: return this
     if (concrete.parentAsClass.isInterface) return this
     return if (this is IrValueParameter) concrete.parameters.getOrNull(indexInParameters) ?: this else concrete
+}
+
+private fun IrAnnotationContainer.annotationMethod(): IrSimpleFunction? = when (this) {
+    is IrSimpleFunction -> takeIf { hasBinaryAnnotations() }
+    is IrValueParameter -> (parent as? IrSimpleFunction)?.takeUnless {
+        // Full synthesizes an empty parameter when Kotlin did not serialize the setter slot.
+        kind == IrParameterKind.Regular && it.correspondingPropertySymbol?.owner?.setter == it && indexName == null
+    }
+    else -> null
 }
 
 // A fake override has copies of the declaring method's annotations. K2 drops the array

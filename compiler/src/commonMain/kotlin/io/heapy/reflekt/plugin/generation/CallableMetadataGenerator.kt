@@ -214,7 +214,7 @@ internal class CallableMetadataGenerator(
     private fun IrBlockBodyBuilder.emitGetterAnnotations(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
     ) {
-        if (property?.getter != target || target.annotations.isEmpty()) return
+        if (property?.getter != target || !target.hasBinaryAnnotations()) return
         val annotations = members.annotations(this, parent, target)
         +irCall(symbols.metadataMethod("getterAnnotations")).apply {
             arguments[0] = irGet(sink)
