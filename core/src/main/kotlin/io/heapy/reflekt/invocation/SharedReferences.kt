@@ -11,8 +11,8 @@ import kotlin.reflect.KProperty1
 
 /** A public unbound handle can remember its own declaration in the immutable installed registry. */
 internal abstract class SharedFunction protected constructor(
-    arity: Int, override val declaringClass: Class<*>, name: String, signature: String,
-) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0), DeclaredReference {
+    arity: Int, val declaringClass: Class<*>, name: String, signature: String,
+) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0) {
     @Transient @Volatile
     var canonical: GeneratedFunction? = null
         private set
@@ -22,9 +22,9 @@ internal abstract class SharedFunction protected constructor(
     }
 }
 
-private class ReadOnlyProperty(
-    override val declaringClass: Class<*>, name: String, signature: String, val read: (Any?) -> Any?,
-) : PropertyReference1Impl(declaringClass, name, signature, 0), DeclaredReference {
+internal class ReadOnlyProperty(
+    val declaringClass: Class<*>, name: String, signature: String, val read: (Any?) -> Any?,
+) : PropertyReference1Impl(declaringClass, name, signature, 0) {
     override fun get(receiver: Any?) = try {
         read(receiver)
     } catch (failure: Throwable) {

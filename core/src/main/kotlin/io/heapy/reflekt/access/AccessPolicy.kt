@@ -166,6 +166,9 @@ internal fun ClassMetadata.requiresGrant(fn: GeneratedFunction): Boolean {
 // The stdlib chooses one reflection backend per defining loader.
 private val fullReferences = Any::class !is ClassReference
 
+// These reference-shaped views own their grants. Resolving their declaration again would lose the grant.
+internal fun CallableReference.isAccessView(): Boolean = this is CheckedProperty || this is FunctionHandle
+
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
     if (!requiresGrant(fn)) return reference
