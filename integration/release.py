@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -72,7 +73,8 @@ def main():
     native_probe = args.portable and args.kotlin == "2.4.21"
     catalog_wrapper = wrapper(work / "catalog-wrapper", PORTABLE_2421) if native_probe else None
     catalog_version = PORTABLE_2421 if native_probe else CURRENT
-    toolchain = {"jdk": version.splitlines(), "gradle": (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text(),
+    toolchain = {"host": {"os": platform.system(), "arch": platform.machine(), "kernel": platform.release()},
+                 "jdk": version.splitlines(), "gradle": (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text(),
                  "requested_kotlin": args.kotlin, "portable": args.portable}
     if args.portable:
         toolchain.update(catalog_gradle=catalog_version, catalog_checksum=CHECKSUMS[catalog_version])
