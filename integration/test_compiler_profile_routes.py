@@ -492,6 +492,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["binary-arguments"], ["indexed-layout"], ["binary-labels"]])
 
+    def test_jar_and_directory_lookups_need_their_own_paired_coverage(self):
+        names = ["binary-arguments", "archived-annotations"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["archived-annotations"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["defaultImpls", "defaultImpls", "argumentDescriptor"]):
+            for target in site["targets"].values():
+                target["path"] = "InheritedAnnotations.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["archived-annotations", "binary-arguments"], ["binary-arguments"], names])
+
     def test_binary_receivers_require_paired_reach_before_taking_priority(self):
         names = ["binary-arguments", "extension-annotations", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

@@ -150,6 +150,11 @@ PROFILES = {
         "get:Double[][INSTANCE:null=-, CONTEXT:row=row:Boolean[], EXTENSION_RECEIVER:null=key:int[][]]|"
         "set:Object[][INSTANCE:null=-, CONTEXT:row=row:Boolean[], EXTENSION_RECEIVER:null=key:int[][], VALUE:value=value:Float[]]",
     ),
+    "archived-annotations": (
+        "ArchivedRoutes", None, "boundary.ArchivedRoutesKt",
+        "archive.routes|[ids:Integer[][]/Long[], names:String[]/int[][]]|"
+        "[Int:String[][]/Double[], String:Boolean[][]/Byte[][]]",
+    ),
     "binary-arguments": ("BinaryArguments", None, "boundary.BinaryArgumentsKt",
                          "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),
     "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
@@ -256,6 +261,7 @@ OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
 LIBRARIES["extension-annotations"] = FIXTURES / "AnnotatedExtensions.kt"
+LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
@@ -269,6 +275,9 @@ def units(name):
 
 
 def dependencies(root, name):
+    # K2 writes a JAR when the destination ends in .jar. Keep the directory control as well.
+    if name == "archived-annotations":
+        return [root / (LIBRARIES[name].stem + "-external.jar")]
     suffix = "-indexed" if name in INDEXED_LIBRARIES else "-external"
     return [root / (LIBRARIES[name].stem + suffix)] if name in LIBRARIES else []
 

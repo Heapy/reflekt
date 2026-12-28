@@ -267,6 +267,21 @@ class CompilerInputTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.observations("method-owners", prefix + old, {}, False)
 
+    def test_archived_annotations_use_a_separate_unmodified_interface_jar(self):
+        name = "archived-annotations"
+        self.assertIn(name, profiles.PROFILES)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        root = Path("fixture")
+        self.assertEqual(profiles.dependencies(root, name), [root / "ArchivedContract-external.jar"])
+        for command in self.commands(name):
+            self.assertNotIn(profiles.LIBRARIES[name], command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "ArchivedRoutes.kt")
+        self.assertEqual(profiles.PROFILES[name][-1].split("|"), [
+            "archive.routes", "[ids:Integer[][]/Long[], names:String[]/int[][]]",
+            "[Int:String[][]/Double[], String:Boolean[][]/Byte[][]]",
+        ])
+
     def test_inherited_arguments_use_the_same_binary_dependency_query_and_response_as_ic(self):
         name = "binary-arguments"
         root = profiles.ROOT / "integration/binary-arguments"
