@@ -1,6 +1,8 @@
 """One source tree and one set of published binaries per measurement."""
 from contextlib import contextmanager
 import hashlib
+import json
+from math import isfinite
 import os
 from pathlib import Path
 import re
@@ -16,6 +18,27 @@ MODULES = (*RUNTIME, "compiler", "compiler-k250", "gradle-plugin")
 LEGACY = ("runtime", "compiler", "compiler-k250", "gradle-plugin")
 CLASSPATH_PROTOCOL = 1
 RUNTIME_MODULES = {f"reflekt-{name}" for name in RUNTIME} | {"runtime"}
+
+
+def same(actual, expected, context):
+    # Python equality treats True, 1 and 1.0 as interchangeable.
+    if json.dumps(actual, sort_keys=True, allow_nan=False) != json.dumps(expected, sort_keys=True, allow_nan=False):
+        raise ValueError(f"{context} differs from the original evidence")
+
+
+def raw_json(path):
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError(f"Duplicate key in {path}")
+        return dict(pairs)
+
+    def finite(token):
+        value = float(token)
+        if not isfinite(value):
+            raise ValueError(f"Non-finite number in {path}")
+        return value
+
+    return json.loads(path.read_text(), object_pairs_hook=unique, parse_float=finite, parse_constant=finite)
 
 
 def check_input(data, side, head):

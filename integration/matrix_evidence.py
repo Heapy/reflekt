@@ -6,11 +6,10 @@ import re
 from zipfile import BadZipFile, ZipFile
 
 from benchmark import PROFILES, check_call_sites, check_dependencies, index_entries
-from benchmark_inputs import ROOT, check_input, fingerprint, resolved_jars
+from benchmark_inputs import ROOT, check_input, fingerprint, raw_json, resolved_jars, same
 from benchmark_matrix import (ENGINES, MATRIX_PROTOCOL, SUITES, THREADS, collect, command, expected, jar_paths,
                               render_summary, verify_orders)
 from benchmark_workload import compiler, dependencies
-from memory_evidence import raw_json, same
 
 
 def check_binary(folder, entries, index_size, cases, files):

@@ -26,6 +26,19 @@ class ClasspathTest(unittest.TestCase):
         self.addCleanup(work.cleanup)
         self.project = Path(work.name)
 
+    def test_raw_evidence_rejects_repeated_fields_and_non_finite_samples(self):
+        from benchmark_inputs import raw_json, same
+        raw = self.project / "readings.json"
+        raw.write_text('{"fork":[{"ns":12.5}]}')
+        same(raw_json(raw), {"fork": [{"ns": 12.5}]}, raw)
+        for value in ('{"ns":3,"ns":12.5}', 'NaN', 'Infinity', '-Infinity', '1e500'):
+            raw.write_text('{"fork":[' + value + ']}')
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                raw_json(raw)
+        for value in (True, 1.0):
+            with self.assertRaises(ValueError):
+                same({"ns": value}, {"ns": 1}, raw)
+
     def test_isolated_engines_reject_duplicate_reflection_versions(self):
         jars = {"kotlin-reflect-2.5.0.jar": 3, "kotlin-reflect-2.4.21.jar": 3}
         with self.assertRaises(RuntimeError):

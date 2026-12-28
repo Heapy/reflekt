@@ -1,31 +1,16 @@
 """Replay paired Gradle and Kotlin compiler memory measurements without launching either JVM."""
 import argparse
-import json
 from pathlib import Path
 import re
 
 from benchmark import check_dependencies
-from benchmark_inputs import ROOT, check_input, verified_sizes
+from benchmark_inputs import ROOT, check_input, raw_json, same, verified_sizes
 from benchmark_scale import model_source, provider_count
 from benchmark_workload import dependencies, identity, require_same
 from compiler_daemon import daemon_identity, daemon_peak, daemon_pid
 from compiler_memory import (ENGINES, PROFILES, SAMPLE_PAUSE_MS, check_daemons, memory, report, same_settings,
                              schedule, task_digest)
 from scale_compilation import compilation
-
-
-def same(actual, expected, context):
-    # Python equality treats True, 1 and 1.0 as interchangeable.
-    if json.dumps(actual, sort_keys=True, allow_nan=False) != json.dumps(expected, sort_keys=True, allow_nan=False):
-        raise ValueError(f"{context} differs from the original evidence")
-
-
-def raw_json(path):
-    def unique(pairs):
-        if len(pairs) != len(dict(pairs)):
-            raise ValueError(f"Duplicate key in {path}")
-        return dict(pairs)
-    return json.loads(path.read_text(), object_pairs_hook=unique)
 
 
 def compile_identity(folder, text, engine, info):
