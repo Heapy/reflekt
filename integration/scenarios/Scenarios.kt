@@ -172,6 +172,7 @@ suspend fun main() {
     listOf(Root::class, Derived::class, Source::class, Access.Companion::class).forEach(::compareFlags)
     matrix()
     compareTypeShapes(TypeShapes::class)
+    compareTypeMarks()
     val endpoint = Endpoint()
     val handler = Endpoint::class.memberFunctions.single { it.name == "handle" }
     println("case suspend " + listOf(handler.isSuspend, handler.callSuspend(endpoint, "now"),

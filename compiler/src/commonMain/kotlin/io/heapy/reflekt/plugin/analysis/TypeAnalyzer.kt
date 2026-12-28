@@ -9,6 +9,13 @@ import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
 
+internal fun IrType.extensionMarker(): IrClass? = annotations.firstOrNull {
+    it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.ExtensionFunctionType"
+}?.classSymbol?.owner
+
+internal fun IrType.hasExtensionType(): Boolean =
+    extensionMarker() != null || (this as? IrSimpleType)?.arguments?.any { it.typeOrNull?.hasExtensionType() == true } == true
+
 // Full appends Any when Kotlin metadata declares only interfaces. Lite keeps the declared list.
 internal fun IrClass.hasImplicitAny() = superTypes.none { it.classOrNull?.owner?.kind == ClassKind.CLASS }
 

@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
 import kotlin.reflect.KVariance
@@ -9,7 +10,7 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.types.*
-import org.jetbrains.kotlin.ir.util.eraseTypeParameters
+import org.jetbrains.kotlin.ir.util.*
 
 /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
 internal class GenericTokens(
@@ -53,7 +54,6 @@ internal class GenericTokens(
 
     fun token(type: IrType): IrExpression? = with(body) {
         val simple = type as? IrSimpleType ?: return null
-        val nullable = irBoolean(simple.isMarkedNullable())
         when (val classifier = simple.classifier.owner) {
             is IrTypeParameter -> {
                 val index = when (classifier.parent) {
@@ -63,24 +63,29 @@ internal class GenericTokens(
                 }
                 if (simple.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL)
                     invoke("definiteParameterType", irInt(index))
-                else invoke("parameterType", irInt(index), nullable)
+                else invoke("parameterType", irInt(index), irBoolean(simple.isMarkedNullable()))
             }
-            is IrClass -> {
-                val projections = simple.arguments.map { arg ->
-                    if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
-                    else invoke("projection", irNull(), irNull())
-                }
-                val owner = if (classifier.symbol == builtins.arrayClass) {
-                    // A JVM array class keeps the erased component, including nested array dimensions.
-                    IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
-                        classifier.symbol, simple.eraseTypeParameters())
-                } else reference(classifier)
-                val mutable = builtins.readOnlyClass(classifier.symbol) != null
-                val result = invoke("classType", owner, nullable, irBoolean(mutable), array("classType", projections))
-                if (classifier.symbol != builtins.nothingClass) return result
-                irCall(symbols.nothingType).apply { arguments[0] = result }
-            }
+            is IrClass -> classToken(simple, classifier)
             else -> null
         }
+    }
+
+    private fun classToken(simple: IrSimpleType, classifier: IrClass): IrExpression? = with(body) {
+        val projections = simple.arguments.map { arg ->
+            if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
+            else invoke("projection", irNull(), irNull())
+        }
+        val owner = if (classifier.symbol == builtins.arrayClass) {
+            // A JVM array class keeps the erased component, including nested array dimensions.
+            IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
+                classifier.symbol, simple.eraseTypeParameters())
+        } else reference(classifier)
+        val mutable = builtins.readOnlyClass(classifier.symbol) != null
+        val result = invoke("classType", owner, irBoolean(simple.isMarkedNullable()), irBoolean(mutable), array("classType", projections))
+        val marker = simple.extensionMarker()
+        if (marker != null) return invoke("extensionType", result,
+            irCallConstructor(requireNotNull(marker.primaryConstructor).symbol, emptyList()))
+        if (classifier.symbol != builtins.nothingClass) return result
+        irCall(symbols.nothingType).apply { arguments[0] = result }
     }
 }

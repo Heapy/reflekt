@@ -108,6 +108,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
+Format 36 preserves `ExtensionFunctionType` on declared parameter and return types, including nested arguments and inherited generic substitutions. Two modifier bits select the affected signatures. With stdlib alone, a marked argument list carries the annotation without changing the equality or hash of the enclosing `KType`. The plugin reads the marker for `findAnnotation`, `findAnnotations` and `hasAnnotation`. [The differential fixture](../integration/scenarios/TypeMarks.kt) also checks untransformed Java callers. They read the platform's own `KType.annotations`, which is empty on a stdlib token. Full supplies the declared annotation. A `typeOf` literal has no declaration marker on either path.
+
 Format 35 gives each typed function reference exactly one invocation target. The builder links it to the canonical function before publishing metadata. A structurally equal reference can resolve that declaration but cannot acquire its cached target. Only a read-only property carries a separate typed reader. [Contract tests](../core/src/test/kotlin/io/heapy/reflekt/SharedReferencesTest.kt) cover receiver identity, arity, access and failures.
 
 A shared function handle belongs to its declaring loader. Like members returned by Full and Lite, it rejects Java object serialization with `NotSerializableException`. Older streams omitted the invocation target, so reading them is also rejected. Returning the catalog's original reference would share its access grant. Resolving from invocation would introduce a cycle with resolution. Keep a declaration identifier and request a new handle from the destination index.

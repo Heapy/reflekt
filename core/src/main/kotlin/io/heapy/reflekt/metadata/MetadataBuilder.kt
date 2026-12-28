@@ -101,6 +101,11 @@ public class MetadataBuilder internal constructor() {
         return if (mutable) token.asMutable() else token
     }
 
+    public fun extensionType(type: KType, marker: ExtensionFunctionType): KType =
+        if (type is TypeReference) TypeReference(type.classifier,
+            MarkedList(type.arguments, listOf(marker)), type.isMarkedNullable)
+        else type
+
     public fun projection(variance: KVariance?, type: KType?): KTypeProjection =
         if (variance == null && type == null) KTypeProjection.STAR else KTypeProjection(variance, type)
 

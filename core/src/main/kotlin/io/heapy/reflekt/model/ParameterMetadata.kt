@@ -1,12 +1,15 @@
 package io.heapy.reflekt.model
 
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 internal open class ParameterMetadata(
-    override val index: Int, override val name: String?, override val type: KType,
+    override val index: Int, override val name: String?, private val token: KType,
     val modifiers: ParameterModifiers,
     @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
 ) : KParameter {
+    override val type get() = if (!modifiers.hasMarkedType || token is TypeReference) token
+        else (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index].type
     override val kind get() = modifiers.kind
     override val isOptional get() = modifiers.isOptional
     val overrideDefault get() = modifiers.overrideDefault

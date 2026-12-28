@@ -20,6 +20,7 @@ internal fun IrFunction.modifierBits(property: IrProperty?): Int {
     }
     if (this is IrSimpleFunction) bits = bits or methodBits()
     if (isInline) bits = bits or FUNCTION_INLINE
+    if (returnType.hasExtensionType()) bits = bits or FUNCTION_MARKED_RETURN
     if (property?.isLateinit == true) bits = bits or FUNCTION_LATEINIT
     if (property?.isConst == true) bits = bits or FUNCTION_CONST
     if (property != null) bits = bits or if (property.setter == this) FUNCTION_SETTER else property.accessBits()

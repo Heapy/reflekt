@@ -109,6 +109,11 @@ internal fun KType.mutableProjection(owner: KClass<*>): Boolean? {
 }
 
 private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
+    if (this is TypeReference) {
+        val source = this.arguments
+        if (source is MarkedList)
+            return TypeReference(classifier, MarkedList(arguments.immutableCopy(), source.annotations), nullable)
+    }
     val type = classifier.token(arguments, nullable)
     if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
     return if (mutableProjection(classifier) ?: return null) type.asMutable() else type

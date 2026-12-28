@@ -12,6 +12,7 @@ import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.isKotlinSubclass
 import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 @Suppress("UNCHECKED_CAST")
@@ -67,8 +68,11 @@ public fun indexedSafeCast(type: KClass<*>, value: Any?): Any? = value.takeIf(ty
 public fun indexedAnnotations(element: KAnnotatedElement): List<Annotation> = when (element) {
     is KClass<*> -> indexedClassValue(element, ClassOperation.ANNOTATIONS) as List<Annotation>
     is KCallable<*> -> indexedCallable(element).annotations
-    else -> element.annotations
+    else -> element.annotationSource().annotations
 }
+
+private fun KAnnotatedElement.annotationSource(): KAnnotatedElement =
+    if (this is TypeReference) arguments as? KAnnotatedElement ?: this else this
 
 public inline fun <reified A : Annotation> indexedFindAnnotation(element: KAnnotatedElement): A? =
     indexedAnnotations(element).firstOrNull { it is A } as A?
@@ -88,7 +92,7 @@ public inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnno
     indexedAnnotationsOf(element, A::class)
 
 public fun <A : Annotation> indexedAnnotationsOf(element: KAnnotatedElement, annotation: KClass<A>): List<A> =
-    annotationMatches(element, annotation)
+    annotationMatches(element.annotationSource(), annotation)
 
 /** ABI for lowered KClass.cast. The receiver check works with the stdlib's JVM class reference. */
 @Suppress("UNCHECKED_CAST")

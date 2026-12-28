@@ -29,6 +29,7 @@ internal value class FunctionModifiers(val bits: Int) {
         else -> false
     }
 
+    val hasMarkedReturn get() = has(FUNCTION_MARKED_RETURN)
     val isPrimary get() = has(FUNCTION_PRIMARY)
     val isDeclared get() = has(FUNCTION_DECLARED)
     val isStatic get() = has(FUNCTION_STATIC)
@@ -58,6 +59,7 @@ internal value class ParameterModifiers(val bits: Int) {
     val isOptional get() = bits and PARAMETER_OPTIONAL != 0
     val overrideDefault get() = bits and PARAMETER_OVERRIDE_DEFAULT != 0
     val objectReceiver get() = bits and PARAMETER_OBJECT_RECEIVER != 0
+    val hasMarkedType get() = bits and PARAMETER_MARKED_TYPE != 0
     val anyErasure get() = bits and PARAMETER_ANY_ERASURE != 0
     val isVararg get() = bits and PARAMETER_VARARG != 0
 }

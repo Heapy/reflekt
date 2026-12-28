@@ -118,11 +118,20 @@ internal class CallableMetadataGenerator(
         val inherited = inheritedAny || inheritedEnum
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
         val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
-        if (reference != null && target.compactSignature(generic, property)) {
+        val tokens = signatureTokens(sink, target, flags, generic)
+        if (reference != null && target.compactSignature(tokens, property)) {
             emitPlain(parent, sink, target, reference, flags, defaults, sharedReader = typed != null && property != null)
             return true
         }
-        emitFull(parent, sink, target, property, generic, reference, flags, defaults)
+        emitFull(parent, sink, target, property, tokens, reference, flags, defaults)
+    }
+
+    private fun IrBlockBodyBuilder.signatureTokens(
+        sink: IrValueParameter, target: IrFunction, flags: Int, generic: GenericTokens?,
+    ): GenericTokens? {
+        if (generic != null || target is IrSimpleFunction && target.typeParameters.isNotEmpty()) return generic
+        if (flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasExtensionType() }) return null
+        return GenericTokens(symbols, this, sink, target.parentClassOrNull)
     }
 
     private fun IrFunction.compactSignature(generic: GenericTokens?, property: IrProperty?) =

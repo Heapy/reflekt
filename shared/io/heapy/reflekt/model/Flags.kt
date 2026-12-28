@@ -26,6 +26,7 @@ internal const val FUNCTION_DELEGATED_DEFAULTS = 1 shl 18
 internal const val FUNCTION_FIELD = 1 shl 19
 internal const val FUNCTION_GETTER_METHOD = 1 shl 20
 internal const val FUNCTION_SETTER_METHOD = 1 shl 21
+internal const val FUNCTION_MARKED_RETURN = 1 shl 22
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
 
 public const val CLASS_DATA: Int = 1
@@ -57,6 +58,7 @@ internal const val PARAMETER_VARARG = 1 shl 3
 internal const val PARAMETER_OVERRIDE_DEFAULT = 1 shl 4
 internal const val PARAMETER_OBJECT_RECEIVER = 1 shl 5
 internal const val PARAMETER_ANY_ERASURE = 1 shl 6
+internal const val PARAMETER_MARKED_TYPE = 1 shl 7
 
 internal const val COMPLETE_CONSTRUCTORS = 1
 internal const val COMPLETE_PRIMARY = 1 shl 1

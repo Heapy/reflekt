@@ -87,5 +87,6 @@ internal fun IrValueParameter.modifierBits(): Int {
     }
     if (varargElementType != null) bits = bits or PARAMETER_VARARG
     if (isObjectReceiver()) bits = bits or PARAMETER_OBJECT_RECEIVER
+    if (type.hasExtensionType()) bits = bits or PARAMETER_MARKED_TYPE
     return bits
 }

@@ -85,6 +85,11 @@ for module in oracle probe; do
 done
 test "$(grep -c '^case Sample' "$folder/oracle.txt")" -eq 24
 test "$(grep -c '^case shape' "$folder/oracle.txt")" -eq 23
+grep -Fxq 'case receiver-types [true, false, false, true, true]' "$folder/oracle.txt"
+grep -Fxq 'case receiver-property [true, true, true, true]' "$folder/oracle.txt"
+for owner in MarkedTypes MarkedGeneric MarkedChild; do
+    grep -Fxq "case receiver-owner $owner [true, false, true, false, true]" "$folder/oracle.txt"
+done
 grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
 grep -Fxq 'suspend masks [7, 7, 7, 7]' "$folder/probe.log"
 grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$folder/probe.log"
@@ -104,6 +109,9 @@ done
     { cat "$folder/probe-full.log"; exit 1; }
 grep '^case ' "$folder/probe-full.log" > "$folder/probe-full.txt"
 diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
+grep -Fxq 'external type annotations [1, 0, 1]' "$folder/oracle.log"
+grep -Fxq 'external type annotations [1, 0, 1]' "$folder/probe-full.log"
+grep -Fxq 'external type annotations [0, 0, 1]' "$folder/probe.log"
 # A Full implementation on the classpath must not cause equal handles to share access.
 for module in probe probe-full; do
     grep -Fxq 'checked-grant hidden [true, false, false, 1, IllegalAccessException, IllegalAccessException, 1]' "$folder/$module.log"

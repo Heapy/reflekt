@@ -19,6 +19,34 @@ class ProjectionTest {
     private val int = KTypeProjection.invariant(typeOf<Int>())
     private val text = KTypeProjection.invariant(typeOf<String>())
 
+    @Test fun externalArgumentsAreReadOnceDuringNullabilityProjection() {
+        var reads = 0
+        val external = object : KType by typeOf<ProjectionOwner<Int>>() {
+            override val arguments get() = listOf(int).also { reads++ }
+        }
+        assertEquals(typeOf<ProjectionOwner<Int>?>(), external.asNullable())
+        assertEquals(1, reads)
+    }
+
+    @Test fun inheritedReceiverFunctionRetainsItsMarkerDuringSubstitution() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "T", KVariance.INVARIANT)
+        builder.bounds(0, typeOf<Any?>())
+        val variable = builder.parameterType(0, false)
+        val input = KTypeProjection.invariant(variable)
+        val raw = builder.classType(Function2::class, false, false, input, int, input)
+        val handler = builder.extensionType(raw, ExtensionFunctionType())
+        val projected = assertNotNull(handler.project(mapOf(variable.classifier as KTypeParameter to text)))
+        val ordinary = typeOf<(String, Int) -> String>()
+        assertEquals(ordinary, projected)
+        assertEquals(projected, ordinary)
+        assertEquals(ordinary.hashCode(), projected.hashCode())
+        for (type in listOf(handler, projected, assertNotNull(projected.asNullable()))) {
+            val carrier = assertIs<KAnnotatedElement>(type.arguments)
+            assertIs<ExtensionFunctionType>(carrier.annotations.single())
+        }
+    }
+
     @Test fun arityOfArraysAndNestedDeclarationsUsesOnlyCapturedParameters() {
         for ((token, arity) in listOf(
             typeOf<ProjectionOwner<String>.Slot<Int>>() to 2, typeOf<ProjectionOwner.Nested<Int>>() to 1,

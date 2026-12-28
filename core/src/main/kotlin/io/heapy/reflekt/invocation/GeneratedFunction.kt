@@ -3,6 +3,7 @@ package io.heapy.reflekt.invocation
 import io.heapy.reflekt.model.FunctionModifiers
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
@@ -20,7 +21,10 @@ internal class GeneratedFunction(
     @JvmField val parameterCount = inputs.size
     override val annotations get() = metadata ?:
         if (flags.isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
-    override val returnType get() = requireNotNull(signature.arguments.last().type)
+    override val returnType: KType get() {
+        val token = requireNotNull(signature.arguments.last().type)
+        return if (flags.hasMarkedReturn && token !is TypeReference) reference.returnType else token
+    }
     override val visibility get() = flags.visibility
     override val isFinal get() = flags.isFinal
     override val isOpen get() = flags.isOpen
