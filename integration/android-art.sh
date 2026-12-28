@@ -36,8 +36,14 @@ emulator=$!
 trap 'kill "$emulator" 2>/dev/null || true' EXIT
 trap 'tail -80 "$work/reflekt-emulator.log" >&2' ERR
 timeout 240 "$adb" wait-for-device
-# shellcheck disable=SC2016 # Run getprop in the emulator.
-timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
+# A shell opened during boot can stall even after Android reports boot completion.
+# Bound each transport separately and keep the original deadline for the whole poll.
+# shellcheck disable=SC2016 # The inner shell receives the adb path as its first argument.
+timeout 180 bash -o pipefail -c '
+    until timeout 5 "$1" shell getprop sys.boot_completed | tr -d "\r" | grep -Fxq 1; do
+        sleep 1
+    done
+' wait-for-boot "$adb"
 "$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
 if [[ "${2:-closed}" = dex-pair ]]; then
     python3 integration/dex_pair.py android
