@@ -1,0 +1,157 @@
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from zipfile import ZipFile
+import zlib
+
+from benchmark_inputs import fingerprint
+from closed_r8 import VERSION, r8_jar
+from test_closed_sizes import dex
+from dex_pair import BASELINE, checked_dex, check_index, check_inputs, compare, device_sample, run_sample, verify_release
+
+
+class DexPairTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def test_corrupt_cached_shrinker_rejected_before_use(self):
+        (self.root / f"r8-{VERSION}.jar").write_bytes(b"wrong R8")
+        with self.assertRaisesRegex(ValueError, "R8 checksum"):
+            r8_jar(self.root)
+
+    def test_optional_call_in_a_checked_dex_is_rejected(self):
+        for descriptor in (b"Lkotlin/reflect/full/KClasses;", b"Lkotlinx/reflect/lite/KClass;"):
+            data = bytearray(dex())
+            data[-len(descriptor):] = descriptor
+            data[12:32] = hashlib.sha1(data[32:]).digest()
+            struct.pack_into("<I", data, 8, zlib.adler32(data[12:]))
+            archive = self.root / "app.zip"
+            with ZipFile(archive, "w") as out:
+                out.writestr("classes.dex", data)
+            with self.assertRaisesRegex(ValueError, "Full or Lite"):
+                checked_dex(archive)
+
+    def test_release_marker_binds_the_mapping_and_api_to_the_measured_dex(self):
+        archive = self.root / "app.zip"
+        mapping = self.root / "mapping.txt"
+        body = b"ReflektBootstrap -> ReflektBootstrap:\n"
+        identity = hashlib.sha256(body).hexdigest()
+        mapping.write_bytes(f"# pg_map_hash: SHA-256 {identity}\n".encode() + body)
+        stamp = {"version": VERSION, "pg-map-id": identity, "compilation-mode": "release",
+                 "backend": "dex", "r8-mode": "full", "min-api": 26}
+
+        def write(marker):
+            with ZipFile(archive, "w") as out:
+                out.writestr("classes.dex", b"~~R8" + json.dumps(marker).encode() + b"\0")
+
+        for key in stamp:
+            write(dict(stamp, **{key: "changed"}))
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "R8 release"):
+                verify_release(archive, mapping)
+        write(stamp)
+        verify_release(archive, mapping)
+        mapping.write_bytes(mapping.read_bytes() + b"swapped")
+        with self.assertRaisesRegex(ValueError, "mapping"):
+            verify_release(archive, mapping)
+
+    def test_only_complete_dex_is_counted(self):
+        archive = self.root / "app.zip"
+        data = bytearray(dex())
+        data[12:32] = hashlib.sha1(data[32:]).digest()
+        struct.pack_into("<I", data, 8, zlib.adler32(data[12:]))
+        with ZipFile(archive, "w") as out:
+            out.writestr("classes.dex", data)
+        self.assertEqual(len(data), checked_dex(archive)["bytes"])
+        for index in (8, 12, 118):
+            corrupt = data.copy()
+            corrupt[index] ^= 1
+            with ZipFile(archive, "w") as out:
+                out.writestr("classes.dex", corrupt)
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                checked_dex(archive)
+
+    def test_rejects_empty_broken_or_repackaged_full_and_lite_jars(self):
+        for entry, payload in (("nothing.txt", b"resource"), ("demo/A.class", b"oops"),
+                               ("kotlin/reflect/full/KClasses.class", b"hidden"),
+                               ("kotlinx/reflect/lite/KClass.class", b"hidden")):
+            jar = self.root / "runtime-2.0.jar"
+            with ZipFile(jar, "w") as out:
+                out.writestr(entry, payload)
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "class file|Full|Lite"):
+                check_inputs([jar], {"runtime": fingerprint(jar)}, "2.5.0", True)
+        with self.assertRaisesRegex(ValueError, "mismatched published"):
+            check_inputs([jar], {}, "2.5.0", True)
+
+    def test_generated_directory_must_be_packaged_and_linked(self):
+        program = self.root / "dex-pair.jar"
+        entry = self.root / "entry.jar"
+        service = "META-INF/services/io.heapy.reflekt.ReflektIndex"
+        provider = "io/heapy/reflekt/generated/ReflektDirectory_123"
+        for packaged, linked, rewritten in ((True, True, True), (False, True, True),
+                                            (True, False, True), (True, True, False)):
+            with ZipFile(program, "w") as app:
+                app.writestr(service, provider.replace("/", ".") + "\n")
+                if packaged:
+                    app.writestr(provider + ".class", b"provider")
+                app.writestr("dexsample/AppKt.class", b"io/heapy/reflekt/DetailsKt" if rewritten else b"raw")
+            with ZipFile(entry, "w") as bootstrap:
+                bootstrap.writestr("ReflektBootstrap.class", provider if linked else "unlinked")
+            if packaged and linked and rewritten:
+                check_index(program, entry)
+            else:
+                with self.assertRaisesRegex(ValueError, "linked index"):
+                    check_index(program, entry)
+
+    def test_device_must_receive_the_exact_verified_archive_before_launch(self):
+        archive = self.root / "app.zip"
+        archive.write_bytes(b"input")
+        adb = self.root / "adb"
+        adb.write_text("""#!/bin/sh
+set -eu
+case "$1" in
+    push|pull) cp "$2" "$3" ;;
+    shell)
+        test "$2" = dalvikvm && test "$3" = -cp && test "$5" = ReflektBootstrap || exit 1
+        test "$(cat "$4")" = input
+        case "$7" in add) n=7 ;; subtract) n=-7 ;; esac
+        echo "DEX result $(($6 + n))" ;;
+esac
+""")
+        adb.chmod(0o755)
+        remote = self.root / "remote.jar"
+        identity = fingerprint(archive)["sha256"]
+        self.assertEqual(4, len(device_sample(adb, archive, remote, identity)))
+        adb.write_text(adb.read_text().replace('push|pull)', 'push) echo stale > "$3" ;; pull)'))
+        with self.assertRaisesRegex(ValueError, "on device"):
+            device_sample(adb, archive, remote, identity)
+
+    def test_argument_and_method_must_both_affect_output(self):
+        sample = self.root / "sample"
+        sample.write_text('#!/bin/sh\necho "DEX result 48"\n')
+        sample.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "subtract"):
+            run_sample([sample])
+        sample.write_text('#!/bin/sh\ncase "$2" in add) n=7 ;; subtract) n=-7 ;; esac\necho "DEX result $(($1 + n))"\n')
+        self.assertEqual(["DEX result 48", "DEX result 34", "DEX result 2", "DEX result -12"], run_sample([sample]))
+
+    def test_pair_requires_identical_inputs_and_execution_on_both_architectures(self):
+        expected = ["DEX result 48", "DEX result 34", "DEX result 2", "DEX result -12"]
+        before = {"revision": BASELINE, "shared": {"kotlin": "2.5.0", "source": "a", "r8": "b", "android": "c",
+                                                   "rules": "d", "libraries": ["e"]},
+                  "dex": dict(bytes=200, compressedBytes=80, classDefs=10, methodIds=12), "jvm": expected, "art": expected}
+        after = dict(before, revision="a" * 40, dex=dict(before["dex"], bytes=210))
+        self.assertEqual(10, compare(before, after)["bytes"]["delta"])
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            compare(after, before)
+        for field in before["shared"]:
+            mismatch = dict(after, shared=dict(after["shared"], **{field: "different"}))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "inputs"):
+                compare(before, mismatch)
+        for field in ("jvm", "art"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "execution"):
+                compare(before, dict(after, **{field: before[field][:1]}))

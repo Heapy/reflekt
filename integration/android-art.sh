@@ -3,9 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 api=${1:-26}
+case "${2:-closed}" in
+    closed) ;;
+    dex-pair) [[ "$api" = 26 ]] || exit 2 ;;
+    *) exit 2 ;;
+esac
 case "$api" in
     26|36) ;;
-    *) echo "Usage: $0 [26|36]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [26|36] [closed|dex-pair]" >&2; exit 2 ;;
 esac
 sdk=${ANDROID_HOME:?}
 work=${RUNNER_TEMP:?}
@@ -29,6 +34,10 @@ timeout 240 "$adb" wait-for-device
 # shellcheck disable=SC2016 # Run getprop in the emulator.
 timeout 180 "$adb" shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done'
 "$adb" shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
+if [[ "${2:-closed}" = dex-pair ]]; then
+    python3 integration/dex_pair.py android
+    exit 0
+fi
 "$adb" push build/closed/app.zip /data/local/tmp/reflekt.jar
 "$adb" shell dalvikvm -cp /data/local/tmp/reflekt.jar ReflektBootstrap 2>&1 | tr -d '\r' | tee "$work/runtime.log"
 grep -Fx "Application paths OK" "$work/runtime.log"

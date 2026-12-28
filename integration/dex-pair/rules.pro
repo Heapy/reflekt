@@ -1,0 +1,3 @@
+-keep public class ReflektBootstrap { public static void main(java.lang.String[]); }
+-keepnames class dexsample.**
+-keepattributes InnerClasses,EnclosingMethod

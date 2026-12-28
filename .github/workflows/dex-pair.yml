@@ -1,0 +1,60 @@
+name: Android DEX comparison
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: API 26 · Kotlin ${{ matrix.kotlin }}
+    strategy:
+      fail-fast: false
+      matrix:
+        kotlin: ["2.4.21", "2.5.0"]
+    env:
+      COMPILER: ${{ matrix.kotlin }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: current
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b3aed5fc5fbef38a8e649a47406a275f5816a08d
+          path: original
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Test the comparison controls
+        run: python3 -m unittest discover -s integration -p 'test_dex_pair.py'
+      - name: Publish the two local fixture repositories
+        run: |
+          for repo in ../original .; do
+            python3 integration/gradle_preflight.py "$repo"
+            (cd "$repo" && ./gradlew publishAllPublicationsToFixtureRepository)
+          done
+      - name: Verify the JVM programs and shrink for API 26
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          python3 -u integration/dex_pair.py build ../original "$COMPILER"
+      - name: Verify both archives on the same Android VM and compare sizes
+        timeout-minutes: 12
+        run: |
+          if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; fi
+          bash integration/android-art.sh 26 dex-pair
+          cat build/dex-pair/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: dex-pair-${{ matrix.kotlin }}
+          path: current/build/dex-pair/
+          if-no-files-found: error

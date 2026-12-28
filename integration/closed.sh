@@ -29,15 +29,9 @@ case "$1" in
         ;;
     android)
         sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
-        # Build Tools 36 and 37 ship shrinkers that reject Kotlin 2.5 metadata.
-        version=9.5.35
-        sha256=2736a9475b3b9fb880580c2b81dc9daa837c871d3c01dff395249014adce666a
-        jar="$output/r8-$version.jar"
-        if [[ ! -f "$jar" ]]; then
-            curl -fsSL --retry 3 "https://storage.googleapis.com/r8-releases/raw/$version/r8.jar" -o "$jar.tmp"
-            mv "$jar.tmp" "$jar"
-        fi
-        printf '%s  %s\n' "$sha256" "$jar" | shasum -a 256 -c -
+        jar=$(python3 integration/closed_r8.py "$output")
+        version=${jar##*/r8-}
+        version=${version%.jar}
         r8=(java -Xmx2g -cp "$jar" com.android.tools.r8.R8 --release --pg-conf integration/closed.pro)
         "${r8[@]}" --classfile --lib "$JAVA_HOME" --output "$output/shrunk.jar" "${program[@]}"
         verify_application "$output/shrunk.log" java -Xverify:all -cp "$output/shrunk.jar" ReflektBootstrap

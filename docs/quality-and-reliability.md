@@ -210,6 +210,8 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 
 The [measurement workflow](../.github/workflows/performance-audit.yml) separates in-process memory from the `memory-daemon` run. The latter checks two distinct JVMs using their PIDs, logs and compiler options. Local two-class controls on both compiler versions verified the instrumentation. A controlled large-project comparison is still pending.
 
+The manual [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [constructor and member dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and API 26. The original monolith exported Full, so the sample excludes it from both runtime classpaths. Neither Full nor Lite is passed to R8. The workflow publishes `report.json` only after all four inputs produce the expected output on both JVMs and on the same Android emulator. Compare uncompressed DEX bytes within one Kotlin lane. This measurement has no size threshold.
+
 - [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
 - [ ] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
 - [ ] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
