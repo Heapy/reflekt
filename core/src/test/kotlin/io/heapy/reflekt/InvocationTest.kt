@@ -28,6 +28,28 @@ class InvocationTest {
         parameter("extras", PARAMETER_VALUE or PARAMETER_VARARG, emptyList())
     }.functions.getValue(Target::combine)
 
+    @Test fun onlyACompletePositionalCallCanReachTheCheckedBody() {
+        var received: Arguments? = null
+        val fn = buildMetadata {
+            add(Target::combine, typeOf<(Target, Int, IntArray) -> Int>(), FUNCTION_CHECKED_BODY, emptyList()) { args ->
+                received = args
+                42
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            plainParameter("extras", PARAMETER_VALUE or PARAMETER_VARARG)
+        }.functions.getValue(Target::combine)
+        val receiver = Target()
+        val accepted = arrayOf<Any?>(receiver, 1, intArrayOf(2))
+        for (size in listOf(0, 1, 2, 4)) {
+            val error = assertFailsWith<IllegalArgumentException> { fn.dispatch(accepted.copyOf(size), null) }
+            assertEquals("combine expects 3 arguments, got $size", error.message)
+            assertNull(received)
+        }
+        assertEquals(42, fn.dispatch(accepted, null))
+        assertSame(accepted, received)
+    }
+
     @Test fun namedBindingOnlyFetchesDescriptorsForOmissionsAndRequiredChecks() {
         val reads = mutableListOf<Int>()
         val inputs = object : AbstractList<KParameter>() {
