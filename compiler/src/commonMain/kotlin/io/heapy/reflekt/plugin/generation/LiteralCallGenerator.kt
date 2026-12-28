@@ -6,7 +6,6 @@ import io.heapy.reflekt.plugin.symbols.enumValue
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
-import io.heapy.reflekt.plugin.analysis.ancestry
 import io.heapy.reflekt.plugin.optimization.Specialization
 import io.heapy.reflekt.plugin.optimization.Specialization.*
 import io.heapy.reflekt.plugin.resolution.*
@@ -40,15 +39,12 @@ internal class LiteralCallGenerator(
         val type = target.type
         val symbol = type.symbol
         // Removing the member that prevented specialization must invalidate this call too.
-        lookups.record(target, file)
+        lookups.record(target, file, includeAncestors = plan == LIVE_PARENTS || plan == UNINDEXED_MEMBERS)
         val result = with(builder) {
             when (plan) {
                 is Constant -> emitConstant(call, plan)
                 MEMBERS, UNINDEXED_MEMBERS -> lowerMembers(target, parent, call, plan, singleName, single)
-                LIVE_PARENTS -> {
-                    this@LiteralCallGenerator.context.ancestry(type, file)
-                    members.parents.live(this, parent, type, requireNotNull(target.query))
-                }
+                LIVE_PARENTS -> members.parents.live(this, parent, type, requireNotNull(target.query))
                 CONSTRUCT, DEPENDENCY_CONSTRUCT -> {
                     val direct = if (target.invalidDependency) {
                         irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {

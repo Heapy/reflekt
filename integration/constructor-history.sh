@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|all) ;;
+    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|java-parents|recovery|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -663,6 +663,53 @@ KOTLIN
         assert_incremental Query foreign/Plain
         diff -u "$folder/value.txt" "$folder/value-restored.txt"
         ;;&
+    java-parents|all)
+        # Source Java edits invalidate class lookups directly. A classpath snapshot propagates member changes.
+        echo 'reflekt { indexIncludes.set(setOf("api.Sentinel", "api.IndexedLeaf")) }' >> "$folder/construction/build.gradle.kts"
+        java_src=$folder/construction/src/main/java/api
+        mkdir -p "$java_src"
+        java_root() { echo "package api; public class JavaRoot { $1 }" > "$java_src/JavaRoot.java"; }
+        echo 'package api; public class JavaBridge extends JavaRoot {}' > "$java_src/JavaBridge.java"
+        echo 'package api; class IndexedLeaf : JavaBridge()' > "$src/IndexedLeaf.kt"
+        echo 'package api; class LiteralLeaf : JavaBridge()' > "$src/LiteralLeaf.kt"
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.memberFunctions
+fun main() {
+    check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    val indexed = IndexedLeaf::class.memberFunctions
+    val literal = LiteralLeaf::class.memberFunctions
+    val value = indexed.singleOrNull { it.name == "added" }?.call(IndexedLeaf())
+    println("state " + literal.map { it.name }.sorted() + "/" + indexed.map { it.name }.sorted() + "/" + value)
+}
+KOTLIN
+        java_rows() {
+            run "$@"
+            shasum -a 256 "$folder/construction/build/classes/kotlin/main/query/QueryKt"*.class \
+                | LC_ALL=C sort > "$folder/$1.sha"
+        }
+        java_root ''
+        java_rows java-source :construction:clean
+        grep -Fxq 'state [equals, hashCode, toString]/[equals, hashCode, toString]/null' "$folder/java-source.txt"
+        java_root 'public int added() { return 7; }'
+        java_rows java-source-added
+        assert_incremental IndexedLeaf Query
+        java_rows java-source-clean :construction:clean
+        grep -Fxq 'state [added, equals, hashCode, toString]/[added, equals, hashCode, toString]/7' "$folder/java-source-clean.txt"
+        diff -u "$folder/java-source-clean.txt" "$folder/java-source-added.txt"
+        diff -u "$folder/java-source-clean.sha" "$folder/java-source-added.sha"
+        java_root 'public int added() { return 8; }'
+        java_rows java-source-body
+        assert_incremental IndexedLeaf Query
+        sed 's|/7$|/8|' "$folder/java-source-clean.txt" | diff -u - "$folder/java-source-body.txt"
+        diff -u "$folder/java-source-clean.sha" "$folder/java-source-body.sha"
+        java_root ''
+        java_rows java-source-restored
+        assert_incremental IndexedLeaf Query
+        diff -u "$folder/java-source.txt" "$folder/java-source-restored.txt"
+        diff -u "$folder/java-source.sha" "$folder/java-source-restored.sha"
+        ;;&
     parents|all)
         cat >> "$folder/construction/build.gradle.kts" <<'GRADLE'
 reflekt { indexIncludes.set(setOf("api.Sentinel")) }
@@ -715,5 +762,72 @@ KOTLIN
         run parents-restored
         assert_incremental Base Child LocalQuery Remote RemoteQuery lib/Payload
         diff -u "$folder/parents.txt" "$folder/parents-restored.txt"
+        ;;&
+    recovery|all)
+        # Keep the three proofs in separate files. Recompiling one must not refresh another.
+        echo 'reflekt { indexIncludes.set(setOf("api.Sentinel")) }' >> "$folder/construction/build.gradle.kts"
+        java_src=$folder/foreign/src/main/java/api
+        mkdir -p "$java_src"
+        echo 'package api; public class JavaMid extends JavaBase {}' > "$java_src/JavaMid.java"
+        echo 'package api; class KotlinLeaf : JavaMid()' > "$src/KotlinLeaf.kt"
+        recover_sources() {
+            echo "package api; internal class Hidden(val n: Int $1)" > "$src/Hidden.kt"
+            echo "package plain; class Subject(val n: Int) { $2 fun unchanged() = $4 }" \
+                > "$folder/foreign/src/main/kotlin/Subject.kt"
+            echo "package api; public class JavaBase { $3 }" > "$java_src/JavaBase.java"
+        }
+        unresolved() { recover_sources '' 'constructor(n: Number) : this(n.toInt());' '' 0; }
+        specialized() { recover_sources '= 7' '' "public int added() { return $1; }" "$1"; }
+        cat > "$src/CreateProbe.kt" <<'KOTLIN'
+package query
+import kotlin.reflect.full.createInstance
+fun createProbe() = try { api.Hidden::class.createInstance().n.toString() }
+    catch (_: UnsupportedOperationException) { "unavailable" }
+KOTLIN
+        cat > "$src/FactoryProbe.kt" <<'KOTLIN'
+package query
+import io.heapy.reflekt.Reflekt
+fun factoryProbe() = try { Reflekt.constructor<plain.Subject, (Int) -> plain.Subject>()(8).n.toString() }
+    catch (_: UnsupportedOperationException) { "unavailable" }
+KOTLIN
+        cat > "$src/MemberProbe.kt" <<'KOTLIN'
+package query
+import kotlin.reflect.full.memberFunctions
+fun memberProbe() = api.KotlinLeaf::class.memberFunctions.map { it.name }.sorted()
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+fun main() {
+    check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    println("state " + createProbe() + "/" + factoryProbe() + "/" + memberProbe())
+}
+KOTLIN
+        probes() {
+            run "$@"
+            shasum -a 256 "$folder/construction/build/classes/kotlin/main/query/"{Create,Factory,Member}ProbeKt*.class \
+                | LC_ALL=C sort > "$folder/$1.sha"
+        }
+        same_probes() {
+            diff -u "$folder/$1.txt" "$folder/$2.txt"
+            diff -u "$folder/$1.sha" "$folder/$2.sha"
+        }
+        unresolved
+        probes recovery :construction:clean
+        grep -Fxq 'state unavailable/unavailable/[equals, hashCode, toString]' "$folder/recovery.txt"
+        specialized 1
+        probes recovery-enabled
+        assert_incremental Hidden CreateProbe foreign/Subject FactoryProbe KotlinLeaf MemberProbe
+        probes recovery-clean :construction:clean
+        grep -Fxq 'state 7/8/[added, equals, hashCode, toString]' "$folder/recovery-clean.txt"
+        same_probes recovery-clean recovery-enabled
+        specialized 2
+        probes recovery-body
+        assert_incremental foreign/Subject
+        grep -Fxq '> Task :foreign:compileJava' "$folder/recovery-body.log"
+        same_probes recovery-clean recovery-body
+        unresolved
+        probes recovery-restored
+        assert_incremental Hidden CreateProbe foreign/Subject FactoryProbe KotlinLeaf MemberProbe
+        same_probes recovery recovery-restored
         ;;
 esac

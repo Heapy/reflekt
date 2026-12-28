@@ -18,9 +18,10 @@ import org.jetbrains.kotlin.resolve.sam.SAM_LOOKUP_NAME
 internal class IncrementalLookups(private val context: IrPluginContext, configuration: CompilerConfiguration) {
     private val tracker = configuration.lookupTracker
 
-    fun record(target: LiteralTarget, file: IrFile) {
+    fun record(target: LiteralTarget, file: IrFile, includeAncestors: Boolean = false) {
         val type = target.type
-        context.recordLookup(type, file)
+        // Edits to Java sources in this compilation dirty the declaring class, even through a Java intermediate.
+        if (includeAncestors) context.ancestry(type, file) else context.recordLookup(type, file)
         if (!target.needsMembers) return
         if (target.origin == IndexOrigin.DEPENDENCY && target.query == ClassOperation.CREATE_INSTANCE) {
             type.classId?.let { id ->
