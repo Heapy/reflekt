@@ -245,12 +245,11 @@ tasks.register<JavaExec>("checkGeneratedLinks") {
     mainClass.set("architecture.GeneratedLinks")
     val report = reports.get().file("generated-index-abi.txt")
     val base = layout.buildDirectory.dir(generatedCompiler.map { "operations-$it" })
-    val sites = listOf("kotlin", "lite", "dsl").map { module ->
-        base.map { it.dir("$module/build/classes/kotlin/main") }
-    }
-    inputs.file(report)
-    for (site in sites) inputs.dir(site)
+    val optimizations = reports.get().file("optimizations.txt")
+    val sites = base.map { it.dir("generated-links") }
+    inputs.files(report, optimizations)
+    inputs.dir(sites)
     argumentProviders.add(CommandLineArgumentProvider {
-        listOf(report.asFile.absolutePath) + sites.map { it.get().asFile.absolutePath }
+        listOf(report.asFile.absolutePath, optimizations.asFile.absolutePath, sites.get().asFile.absolutePath)
     })
 }

@@ -42,11 +42,19 @@ public final class GeneratedLinks {
     }
 
     public static void main(String[] args) throws Exception {
-        check(args.length > 1, "Missing generated consumer");
+        check(args.length == 3, "Expected ABI, optimization inventory and compiled fixtures");
         var surface = Files.readAllLines(Path.of(args[0]));
-        for (int i = 1; i < args.length; i++) {
-            System.out.println("Checking " + args[i]);
-            checkModule(surface, read(Path.of(args[i])));
+        var stages = new ArrayList<>(List.of("baseline", "incremental", "clean", "disabled"));
+        var passes = Files.readAllLines(Path.of(args[1]));
+        check(!passes.isEmpty(), "Missing optimization inventory");
+        for (var pass : passes) stages.add("without_" + pass);
+        var root = Path.of(args[2]);
+        for (var stage : stages) {
+            for (var module : List.of("kotlin", "lite", "dsl")) {
+                var files = root.resolve(stage).resolve(module);
+                System.out.println("Checking " + files);
+                checkModule(surface, read(files));
+            }
         }
     }
 }

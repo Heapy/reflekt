@@ -58,8 +58,9 @@ class Probe:
 
 
 def reset_evidence(project):
-    if (project / "src").exists():
-        shutil.rmtree(project / "src")
+    for folder in ("src", "generated-links"):
+        if (project / folder).exists():
+            shutil.rmtree(project / folder)
     for result in ("matrix.json", "incremental-report.txt", "strict.log"):
         (project / result).unlink(missing_ok=True)
     for name in STAGES:
@@ -233,10 +234,22 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
     return Probe(log, decisions, observed, methods)
 
 
+def save_links(project, tag):
+    # The next control overwrites classes and a failed STRICT compilation can delete them.
+    for api in APIS:
+        module = api.lower()
+        compiled = project / module / "build/classes/kotlin/main"
+        if not any(compiled.rglob("*.class")):
+            raise ValueError(f"No {module} JVM classes for {tag}")
+        shutil.copytree(compiled, project / "generated-links" / tag / module)
+
+
 def verify(project, kotlin, files, registry, rows, dependencies, history):
     def trial(tag, epoch):
         history.append(stage(tag, epoch))
-        return probe(project, kotlin, tag, epoch, files, registry, rows, dependencies)
+        result = probe(project, kotlin, tag, epoch, files, registry, rows, dependencies)
+        save_links(project, tag)
+        return result
 
     initial = trial("baseline", 11)
     edited = trial("incremental", 23)

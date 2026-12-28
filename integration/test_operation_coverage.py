@@ -126,7 +126,8 @@ class CoverageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as test:
             root = Path(test)
             old = ("src/common/Old.kt", "baseline-kotlinOriginal.txt", "clean-lite.txt",
-                   "strict.log", "matrix.json", "clean-lite.bytecode", "incremental-report.txt")
+                   "strict.log", "matrix.json", "clean-lite.bytecode", "incremental-report.txt",
+                   "generated-links/clean/kotlin/specimen/Old.class")
             for name in (*old, ".gradle/marker", "notes.md"):
                 (root / name).parent.mkdir(exist_ok=True, parents=True)
                 (root / name).touch()
@@ -134,6 +135,27 @@ class CoverageTest(unittest.TestCase):
             self.assertFalse(any((root / name).exists() for name in old))
             self.assertTrue((root / ".gradle/marker").is_file())
             self.assertTrue((root / "notes.md").is_file())
+
+    def test_link_evidence_survives_strict_removing_the_module_outputs(self):
+        from operation_coverage import save_links
+        with tempfile.TemporaryDirectory() as test:
+            root = Path(test)
+            for tag in ("clean", "without_DIRECT_INVOCATION"):
+                for module in ("kotlin", "lite", "dsl"):
+                    source = root / module / "build/classes/kotlin/main/specimen"
+                    source.mkdir(parents=True, exist_ok=True)
+                    (source / "ReflektIndex_1.class").write_bytes(tag.encode())
+                    (source / "OperationsKt.class").write_bytes(module.encode())
+                save_links(root, tag)
+            for module in ("kotlin", "lite", "dsl"):
+                for file in (root / module / "build").rglob("*.class"):
+                    file.unlink()
+                for tag in ("clean", "without_DIRECT_INVOCATION"):
+                    target = root / "generated-links" / tag / module / "specimen"
+                    self.assertEqual(tag.encode(), (target / "ReflektIndex_1.class").read_bytes())
+                    self.assertEqual(module.encode(), (target / "OperationsKt.class").read_bytes())
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                save_links(root, "incremental")
 
     def test_mismatch_reports_current_traces(self):
         from operation_coverage import failure_traces
