@@ -81,6 +81,12 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         requireNotNull(companion.properties.single { it.name.asString() == "CURRENT" }.getter)
     }
 
+    val coroutineSuspended by lazy {
+        val id = CallableId(FqName("kotlin.coroutines.intrinsics"), Name.identifier("COROUTINE_SUSPENDED"))
+        plugin.finderForBuiltins().findProperties(id).singleOrNull()?.owner?.getter?.symbol
+            ?: throw RuntimeMismatch("COROUTINE_SUSPENDED")
+    }
+
     val pairInvoker by lazy {
         find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
     }

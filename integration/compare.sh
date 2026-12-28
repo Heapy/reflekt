@@ -128,6 +128,16 @@ done
     { cat "$folder/probe-full.log"; exit 1; }
 grep '^case ' "$folder/probe-full.log" > "$folder/probe-full.txt"
 diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
+test "$(grep -c '^case suspend-result ' "$folder/oracle.txt")" -eq 84
+grep -Fxq 'case suspend-result echo.default true init;enter;resume;init;=Text(text=default7)' "$folder/oracle.txt"
+for path in pos map raw; do
+    grep -Fxq "F16 absent.$path false enter;=Text(text=null)" "$folder/oracle.log"
+    grep -Fxq "F17 load.$path false enter;init;=java.lang.IllegalArgumentException/null" "$folder/oracle.log"
+    for probe in probe probe-full; do
+        grep -Fxq "F16 absent.$path false enter;=null" "$folder/$probe.log"
+        grep -Fxq "F17 load.$path false enter;init;=Text(text=generic7)" "$folder/$probe.log"
+    done
+done
 grep -Fxq 'external type annotations [1, 0, 1]' "$folder/oracle.log"
 grep -Fxq 'external type annotations [1, 0, 1]' "$folder/probe-full.log"
 grep -Fxq 'external type annotations [0, 0, 1]' "$folder/probe.log"

@@ -151,6 +151,7 @@ suspend fun main() {
     modality()
     typeContracts()
     compareSuspendAccessors()
+    cases.suspendresults.compareSuspendResults(cases.suspendresults.Responses::class)
     compareMutableTypes()
     compareCollectionParents()
     compareDirectConstruction()

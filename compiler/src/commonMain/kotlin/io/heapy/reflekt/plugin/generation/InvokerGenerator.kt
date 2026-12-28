@@ -33,7 +33,7 @@ internal class InvokerGenerator(
     private val receivers = OuterReceivers(plugin)
     private val inherited by lazy { symbols.helper("callInherited") }
     private val completion by lazy { inherited.owner.parameters.last().type }
-    private val views by lazy { SuspendViews(plugin, completion) }
+    private val views by lazy { SuspendViews(plugin, completion, symbols) }
 
     fun kind(target: IrFunction, defaults: DefaultArguments, shared: Boolean): InvokerKind = when {
         defaults != DefaultArguments.Local -> InvokerKind.ARRAY
@@ -62,7 +62,8 @@ internal class InvokerGenerator(
                 DefaultArguments.Local -> localCall(actual, wrapper, args, bridge)
                 is DefaultArguments.KotlinDispatch -> {
                     val defaultTarget = if (target.isSuspend) views.project(defaults.declaration) else actual
-                    +irReturn(kotlinCall(projected(actual), args, defaults.slots, defaultTarget, bridge = bridge))
+                    val call = kotlinCall(projected(actual), args, defaults.slots, defaultTarget, bridge = bridge)
+                    +irReturn(suspendResult(actual, call))
                 }
                 is DefaultArguments.Inherited -> {
                     val missing = defaults.slots.map { missing(slot(args, it)) }.reduce { left, right ->
@@ -74,7 +75,7 @@ internal class InvokerGenerator(
                         arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
                     }
                     val direct = kotlinCall(projected(actual), args, emptyList(), bridge = bridge)
-                    +irReturn(irIfThenElse(builtins.anyNType, missing, inheritedCall, direct))
+                    +irReturn(irIfThenElse(builtins.anyNType, missing, inheritedCall, suspendResult(actual, direct)))
                 }
             }
         }
@@ -103,6 +104,9 @@ internal class InvokerGenerator(
             fn, IrStatementOrigin.LAMBDA)
         return typeOperator(type, lambda, IrTypeOperator.SAM_CONVERSION, type)
     }
+
+    private fun IrBuilderWithScope.suspendResult(target: IrFunction, call: IrExpression) =
+        if (target is IrSimpleFunction && target.isSuspend) views.result(this, target, call) else call
 
     fun projected(target: IrFunction) = if (target.isSuspend) views.project(target) else target
 
@@ -234,7 +238,7 @@ internal class InvokerGenerator(
             }
         }
         if (target.isSuspend) call.arguments[target.parameters.size] = continuation(checkNotNull(args), target)
-        +irReturn(if (target.isInline) inInitializedFile(target, call) else call)
+        +irReturn(suspendResult(target, if (target.isInline) inInitializedFile(target, call) else call))
     }
 
     private fun IrBlockBodyBuilder.isolateDefault(

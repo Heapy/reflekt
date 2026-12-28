@@ -1,20 +1,28 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.backend.jvm.InlineClassAbi
+import org.jetbrains.kotlin.backend.jvm.hasMangledReturnType
 import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
 import org.jetbrains.kotlin.backend.jvm.lower.getFileClassInfo
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
-import org.jetbrains.kotlin.ir.types.IrType
+import org.jetbrains.kotlin.ir.expressions.IrExpression
+import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.name.Name
 
 /** Project the existing JVM method without emitting a new declaration. A suspend lambda replaces the
  * supplied continuation and Kotlin's tail-call debug instrumentation rejects a raw null completion. */
-internal class SuspendViews(private val plugin: IrPluginContext, private val completion: IrType) {
+internal class SuspendViews(
+    private val plugin: IrPluginContext, private val completion: IrType, private val symbols: CompilerSymbols,
+) {
+    private val mangledView = IrDeclarationOriginImpl("REFLEKT_SUSPEND_VIEW", isSynthetic = true)
     private val facades = mutableMapOf<IrFile, IrClass>()
     private val views = mutableMapOf<IrFunction, IrSimpleFunction>()
 
@@ -24,8 +32,13 @@ internal class SuspendViews(private val plugin: IrPluginContext, private val com
             val source = target.parent
             plugin.irFactory.buildFun {
                 updateFrom(target)
-                name = target.name
-                origin = IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
+                // Projecting to Any? erases the return contribution to the member's JVM name.
+                // Keep the original suffix and prevent the backend from mangling arguments a second time.
+                val mangle = source is IrClass && target.hasMangledReturnType && target.getJvmNameFromAnnotation() == null
+                name = if (mangle) {
+                    InlineClassAbi.mangledNameFor(target, mangleReturnTypes = true, useOldMangleRules = false)
+                } else target.name
+                origin = if (mangle) mangledView else IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
                 isSuspend = false
                 isInline = false
                 isFakeOverride = false
@@ -37,6 +50,26 @@ internal class SuspendViews(private val plugin: IrPluginContext, private val com
                 copyParametersFrom(target)
                 addValueParameter("continuation", completion)
             }
+        }
+    }
+
+    // K2 boxes a primitive-backed result and any override whose ancestors require a boxed slot.
+    // For reference-backed values only the immediate result is raw. The continuation already gets the box.
+    fun result(builder: IrBuilderWithScope, target: IrSimpleFunction, call: IrExpression): IrExpression {
+        val type = target.returnType
+        val underlying = InlineClassAbi.unboxType(type) ?: return call
+        if (underlying.isPrimitiveType()) return call
+        val boxedOverride = target.allOverridden().any {
+            it.returnType.classOrNull != type.classOrNull || InlineClassAbi.unboxType(it.returnType) == null
+        }
+        if (boxedOverride) return call
+        val any = plugin.irBuiltIns.anyNType
+        return builder.irBlock(resultType = any) {
+            val value = irTemporary(call)
+            val raw = irAs(irGet(value), underlying.eraseTypeParameters())
+            val boxed = irReinterpretCast(raw, type.makeNotNull().eraseTypeParameters())
+            val result = if (type.isNullable()) irIfThenElse(any, irEqualsNull(irGet(value)), irNull(), boxed) else boxed
+            +irIfThenElse(any, irEqeqeq(irGet(value), irCall(symbols.coroutineSuspended)), irGet(value), result)
         }
     }
 
