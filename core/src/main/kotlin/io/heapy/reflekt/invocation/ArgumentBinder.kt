@@ -55,17 +55,18 @@ private fun <P> GeneratedFunction.bindNamed(
     var firstDefault = parameterCount
     for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
         val index = bound?.physical(i) ?: i
-        val parameter = parameters[index]
         val key = keys[i]
-        values[index] = when {
-            key in args -> args[key]
-            parameter.canOmit(useOverrideDefaults) -> {
-                if (index < firstDefault) firstDefault = index
-                omittedArgument
-            }
-            parameter.isVararg -> omittedArgument
-            else -> throw IllegalArgumentException("Missing argument $parameter for $name")
+        if (key in args) {
+            values[index] = args[key]
+            continue
         }
+        val parameter = parameters[index]
+        if (parameter.canOmit(useOverrideDefaults)) {
+            if (index < firstDefault) firstDefault = index
+        } else {
+            require(parameter.isVararg) { "Missing argument $parameter for $name" }
+        }
+        values[index] = omittedArgument
     }
     if (isSuspend) values[parameterCount] = continuation
     // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
