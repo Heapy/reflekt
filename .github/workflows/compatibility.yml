@@ -25,7 +25,7 @@ jobs:
           distribution: jdkfile
           jdk-file: ${{ steps.jdk.outputs.archive }}
           java-version: 17
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: ./.github/actions/setup-gradle
       - run: python3 -u integration/gradle_preflight.py . --devkit
       - run: ./gradlew publishAllPublicationsToFixtureRepository
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -67,7 +67,7 @@ jobs:
           java-version: ${{ matrix.jdk }}
           architecture: ${{ matrix.arch }}
           jdk-file: ${{ steps.jdk.outputs.archive }}
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: ./.github/actions/setup-gradle
       - shell: bash
         run: python integration/compatibility.py run ${{ matrix.index }}
       - if: always()
@@ -103,7 +103,7 @@ jobs:
           distribution: jdkfile
           jdk-file: ${{ steps.jdk.outputs.archive }}
           java-version: 17
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: ./.github/actions/setup-gradle
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
           bash integration/closed.sh android

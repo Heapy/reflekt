@@ -50,7 +50,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: ./after/.github/actions/setup-gradle
       - name: Build the selected revisions and verify both control adapters before timing
         shell: bash
         run: |

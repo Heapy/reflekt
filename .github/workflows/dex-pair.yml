@@ -33,7 +33,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: ./current/.github/actions/setup-gradle
       - name: Test the comparison controls
         run: python3 -m unittest discover -s integration -p 'test_dex_pair.py'
       - name: Publish the two local fixture repositories

@@ -1,0 +1,40 @@
+def mirrorUrl = System.getenv('REFLEKT_CENTRAL_MIRROR')
+if (!mirrorUrl) return
+
+def addMirror = { repositories ->
+    repositories.maven {
+        name = 'GoogleCentral'
+        url = mirrorUrl
+        // Only the replica may fail over to the build's original repositories.
+        if (GradleVersion.current() >= GradleVersion.version('9.3.0')) {
+            allowInsecureContinueWhenDisabled.set(true)
+        }
+        mavenContent { releasesOnly() }
+        content { excludeGroupByRegex('io[.]heapy[.]reflekt([.].*)?') }
+    }
+}
+
+def preferMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repo ->
+        if (repo.url.toString() != ArtifactRepositoryContainer.MAVEN_CENTRAL_URL) return
+        if (repositories.findByName('GoogleCentral')) return
+        // Preserve fixture priority and keep Central for releases still in transit.
+        def mirror = addMirror(repositories)
+        repositories.remove(mirror)
+        repositories.add(repositories.indexOf(repo), mirror)
+    }
+}
+
+beforeSettings { settings ->
+    // Settings plugins resolve before settingsEvaluated. Adding a mirror disables the implicit portal.
+    def plugins = settings.pluginManagement.repositories
+    def mirror = addMirror(plugins)
+    def portal = plugins.gradlePluginPortal { name = 'DefaultPluginPortal' }
+    settings.gradle.settingsEvaluated {
+        if (plugins.any { it != mirror && it != portal }) plugins.remove(portal)
+    }
+    preferMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+// Standalone probes may declare project repositories that override the settings repositories.
+beforeProject { project -> preferMirror(project.repositories) }

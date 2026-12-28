@@ -1,0 +1,19 @@
+name: Set up Gradle
+description: Restore Gradle caches and prefer Google's Maven Central mirror on shared runners.
+runs:
+  using: composite
+  steps:
+    - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+    - name: Check the Central mirror before enabling it
+      shell: bash
+      run: |
+        mirror=https://maven-central.storage-download.googleapis.com/maven2/
+        # Gradle 8.14 consumers cannot continue after a mirror connection failure.
+        if ! curl -fsSI --max-time 8 -o /dev/null "${mirror}org/jetbrains/kotlin/kotlin-stdlib/maven-metadata.xml"; then
+          echo "::warning::Google's mirror is unavailable. Using the original Gradle repositories."
+          exit 0
+        fi
+        init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init"
+        cp "$GITHUB_ACTION_PATH/central.init.gradle" "$init/reflekt-central.init.gradle"
+        echo "REFLEKT_CENTRAL_MIRROR=$mirror" >> "$GITHUB_ENV"
