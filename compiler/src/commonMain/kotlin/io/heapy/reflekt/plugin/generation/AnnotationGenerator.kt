@@ -139,14 +139,6 @@ internal class AnnotationGenerator(
             irBlock { +fallback; +irUnit() }, irBlock { +read(reader, parameter); +irUnit() })
     }
 
-    private inline fun IrBuilderWithScope.construct(
-        ctor: IrConstructor, argument: (Int) -> IrExpression?,
-    ) = irCallConstructor(ctor.symbol, emptyList()).apply {
-        ctor.parameters.forEachIndexed { index, parameter ->
-            arguments[index] = argument(index) ?: nestedArgument(parameter)
-        }
-    }
-
     fun materialize(
         builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
     ): IrExpression = finish(builder, instance(builder, ctor, annotation))
@@ -154,25 +146,21 @@ internal class AnnotationGenerator(
     private fun instance(
         builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
     ): IrExpression = with(builder) {
+        // Kotlin's annotation constructor uses source names and unquoted values.
+        // Even a nested marker needs the binary JVM name used by a declared annotation.
         val type = ctor.parentAsClass
         val live = requiresLookup(ctor, annotation)
         val hidden = ctor.parameters.filter {
             annotation.argument(it)?.needsInitialization(it) == true
         }
-        fun copy(position: Int): IrExpression? {
-            val parameter = ctor.parameters[position]
-            return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
-        }
-        val generated = hidden.isNotEmpty() || ctor.parameters.any {
-            it.hasDefaultValue() || it.type.isArray() || it.type.classOrNull in plugin.irBuiltIns.primitiveArrayElementTypes
-        }
-        if (!generated) return construct(ctor, argument = ::copy)
         return irBlock(resultType = type.defaultType) {
             val reader = if (!live && hidden.isEmpty() || index.inCurrentModule(type)) null else irTemporary(
                 irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }
             )
             for (parameter in hidden) +initialize(reader, parameter)
-            val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
+            val saved = ctor.parameters.map { parameter ->
+                annotation.argument(parameter)?.let { irTemporary(copyArgument(builder, it, parameter.type)) }
+            }
             val values = ctor.parameters.mapIndexed { i, parameter ->
                 val explicit = saved[i]
                 when {
