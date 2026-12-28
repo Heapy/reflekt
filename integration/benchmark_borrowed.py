@@ -3,6 +3,7 @@ import argparse
 from contextlib import ExitStack
 from pathlib import Path
 import platform
+import re
 import shutil
 from statistics import mean
 import subprocess
@@ -14,7 +15,7 @@ from benchmark_inputs import ROOT, consumer, fingerprint, inputs, resolved_jars,
 from benchmark_runtime_pair import (BORROWED_SHARDS as SHARDS, ORIGINAL, SIDES, aggregate, engines, matrix_bytecode,
                                     paired_settings, schedule, write)
 from benchmark_workload import dependencies, require_same, workload
-from borrowed_checks import handle, unsupported, verify_route, verify_setup
+from borrowed_checks import handle, unsupported, validate_setup, verify_failure_trace, verify_route, verify_route_code, verify_setup
 
 SUITE = "borrowed"
 ENGINES = engines(SUITE)
@@ -137,6 +138,69 @@ def samples(folder, key, engine, case, profile):
         mx.append(allocation(raw, key, engine, case, profile))
     return (list(map(mean, data["primaryMetric"]["rawData"])),
             list(map(mean, data["secondaryMetrics"]["gc.alloc.rate.norm"]["rawData"])), mx)
+
+
+def validate_plan(plan, cases, profile):
+    expected = [[list(trial) for trial in batch] for batch in trials(cases, profile)]
+    if not expected or plan != expected:
+        raise ValueError("Missing or altered paired Java schedule")
+
+
+def verify_archive(folder, key, engine, cases):
+    verify_route_code((folder / f"{engine}.borrowed.txt").read_text(), engine)
+    supported = []
+    for case in cases:
+        if unsupported(key, engine, case):
+            verify_failure_trace((folder / f"{engine}.{case}.txt").read_text(), engine)
+        else:
+            supported.append(case)
+    validate_setup((folder / f"{engine}.setup.txt").read_text(), key, engine, supported)
+
+
+def read_shard(folder, shard, before, after, profile):
+    from compare_budgets import checked_dependencies, measured
+    data = measured(folder / "inputs.json")
+    cases = SHARDS[shard]
+    info, work = data["inputs"], data["workload"]
+    if (before != ORIGINAL or not re.fullmatch("[a-f0-9]{40}", after) or before == after
+            or info["before"]["revision"] != before or info["after"]["revision"] != after
+            or any(info[key]["dirty"] is not False for key in SIDES)
+            or data["profile"] != profile or data["cases"] != list(cases)
+            or data["settings"] != list(paired_settings(profile, None, SUITE)[:4])
+            or data["jvmArgs"] != JAVA[1:] or data["mx"] != list(BATCHES[profile])
+            or not data["java"] or not data["platform"]):
+        raise ValueError(f"Unexpected {shard} inputs or profile")
+    validate_plan(data["plan"], cases, profile)
+    for group in ("variants", "bytecode"):
+        if (set(work[group]) != set(ENGINES)
+                or any(not re.fullmatch("[a-f0-9]{64}", digest) for digest in work[group].values())):
+            raise ValueError(f"Missing {group} identity for {shard}")
+    panel = {}
+    external = {}
+    for engine in ENGINES:
+        external[engine] = require_same({
+            key: checked_dependencies(work, engine, data["artifacts"][key][engine], info[key]) for key in SIDES})
+    vms = set()
+    for key in SIDES:
+        root = folder / key / SUITE
+        expected = set()
+        for engine in ENGINES:
+            verify_archive(root, key, engine, cases)
+            for case in cases:
+                sample = samples(root, key, engine, case, profile)
+                panel.setdefault((engine, case), []).append(sample)
+                if sample is None:
+                    continue
+                for i in range(len(data["plan"])):
+                    path = root / "forks" / str(i) / f"{engine}-invoke-{case}.json"
+                    entry, = measured(path)
+                    vms.add(tuple(entry[name] for name in ("jdkVersion", "vmName", "vmVersion")))
+                    expected.update((path, path.with_suffix(".mx")))
+        if expected != {p for p in (root / "forks").rglob("*") if p.is_file()}:
+            raise ValueError(f"Unexpected trial files in {shard} {key}")
+    if len(vms) != 1:
+        raise ValueError(f"Different benchmark JVMs in {shard}")
+    return (work, data["java"], data["platform"], vms.pop(), external, info), panel
 
 
 def summarize(output, folders, info, cases, profile):

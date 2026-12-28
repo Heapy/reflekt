@@ -407,12 +407,16 @@ def runtime(size):
     return sum(jars[name] for name in names)
 
 
+def bytes_row(label, a, b, profile, paired, source):
+    interval = margin(a, b, 1, paired=paired)
+    return dict(metric=label, unit="B/op", before=mean(a), after=mean(b), budget="+0", interval=interval,
+                verdict=status(interval) if profile == "standard" else "preview", source=source)
+
+
 def allocation_rows(key, a, b, profile, paired, trials):
     suite, engine, name = key
     label = f"{suite} · {engine} {name}"
-    interval = margin(a, b, 1, paired=paired)
-    gc = dict(metric=label, unit="B/op", before=mean(a), after=mean(b), budget="+0", interval=interval,
-              verdict=status(interval) if profile == "standard" else "preview", source="JMH GC")
+    gc = bytes_row(label, a, b, profile, paired, "JMH GC")
     if trials is None:
         return [gc]
     thread = allocation_change(**trials[key], profile=profile)
@@ -501,6 +505,64 @@ def report(before, after, profile, builds_only=False, *, trials=None, selection=
     return rows
 
 
+def timing_row(label, a, b, controls, profile, interleaved, *, cold=False):
+    unit, statistic, interval = ("ms", median, median_margin) if cold else ("ns/op", mean, margin)
+    excess = interval(a, b, 1.05, paired=interleaved)
+    row = dict(metric=label, unit=unit, before=statistic(a), after=statistic(b), budget="≤ +5%",
+               interval=excess, verdict=status(excess) if profile == "standard" else "preview")
+    assess_controls(row, a, b, controls, paired=interleaved, cold=cold)
+    return row
+
+
+def borrowed_rows(data, profile):
+    from benchmark_borrowed import CASES as shapes, ENGINES as routes, SIDES, SUITE
+    from borrowed_checks import unsupported
+    expected = {(engine, case) for engine in routes for case in shapes}
+    if set(data) != expected:
+        raise ValueError("Missing or unexpected borrowed call measurements")
+    forks = paired_settings(profile, None, SUITE)[0]
+    for (engine, case), pair in data.items():
+        for key, sample in zip(SIDES, pair, strict=True):
+            if unsupported(key, engine, case):
+                if sample is not None:
+                    raise ValueError("An unsupported numeric conversion cannot supply a baseline")
+            elif (not sample or len(sample) != 3 or any(len(values) != forks for values in sample)
+                  or any(not isfinite(x) or x < 0 for values in sample for x in values)):
+                raise ValueError(f"Incomplete or invalid {key} {engine} {case} JVM samples")
+    rows = []
+    for case in shapes:
+        for engine, reference in (("reflekt", "full"), ("reflektLite", "lite")):
+            before, after = data[engine, case]
+            if before is None:
+                continue
+            label = f"{SUITE} · {engine} {case}"
+            x, y = data[reference, case]
+            control = (f"{SUITE} · {reference} {case}", x[0], y[0])
+            rows.append(timing_row(label, before[0], after[0], [control], profile, True))
+            for i, source in ((1, "JMH GC"), (2, "ThreadMXBean")):
+                rows.append(bytes_row(label, before[i], after[i], profile, True, source))
+    return rows
+
+
+def compare_borrowed(folder, before, after, profile, *, output=None):
+    from benchmark_borrowed import SHARDS, read_shard
+    output = output or folder
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "budget-status.json").unlink(missing_ok=True)
+    samples = {}
+    identity = None
+    for name in SHARDS:
+        current, panel = read_shard(folder / f"borrowed-{name}-{profile}", name, before, after, profile)
+        if identity is not None and current != identity:
+            raise ValueError("Borrowed shards used different compiler, JVM or workload inputs")
+        if samples.keys() & panel.keys():
+            raise ValueError("Duplicate borrowed shard measurements")
+        identity = current
+        samples.update(panel)
+    rows = borrowed_rows(samples, profile)
+    return save_budget(output, rows, before, after, profile, "borrowed", verified_classpath=True)
+
+
 def runtime_rows(before, after, profile, *, trials=None, selection=None):
     if before.get("startupProtocol", 1) != after.get("startupProtocol", 1):
         raise ValueError("Cannot compare different startup protocols")
@@ -510,14 +572,6 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
     if before.get("jmhJvm") != after.get("jmhJvm"):
         raise ValueError("JMH used different JVMs")
     rows = []
-
-    def timing(label, a, b, controls, *, cold=False):
-        unit, statistic, interval = ("ms", median, median_margin) if cold else ("ns/op", mean, margin)
-        excess = interval(a, b, 1.05, paired=interleaved)
-        row = dict(metric=label, unit=unit, before=statistic(a), after=statistic(b), budget="≤ +5%",
-                   interval=excess, verdict=status(excess) if profile == "standard" else "preview")
-        assess_controls(row, a, b, controls, paired=interleaved, cold=cold)
-        rows.append(row)
 
     for suite in (SELECTIONS[selection] if selection else ("api", "dispatch")):
         if selection == "startup":
@@ -537,13 +591,14 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
             (ref_base, x), (ref_head, y) = [item[suite][reference] for item in (before, after)]
             label = f"{suite} · {engine}"
             if not selection or selection == "startup":
-                timing(f"{label} first use", a, b, [(f"{suite} · {reference} first use", x, y)], cold=True)
+                control = (f"{suite} · {reference} first use", x, y)
+                rows.append(timing_row(f"{label} first use", a, b, [control], profile, interleaved, cold=True))
             for name in sorted(base.keys() - {"direct"}):
                 (a, a_alloc), (b, b_alloc) = base[name], head[name]
                 controls = [(f"{suite} · {reference} {name}", ref_base[name][0], ref_head[name][0])]
                 if "direct" in base:
                     controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
-                timing(f"{label} {name}", a, b, controls)
+                rows.append(timing_row(f"{label} {name}", a, b, controls, profile, interleaved))
                 rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
     return rows
 
@@ -568,15 +623,21 @@ def decision(rows, before, after, profile, scope):
 
 
 def summary(rows, outcome, *, verified_classpath=False):
-    focused = outcome["scope"] in SELECTIONS
+    borrowed = outcome["scope"] == "borrowed"
+    focused = borrowed or outcome["scope"] in SELECTIONS
+    host = "one runner per shard" if borrowed else "one runner"
     counts = ", ".join(f"{n} {key}" for key, n in sorted(outcome["counts"].items()))
     lines = ["# Reflekt Architecture 2.0", "",
-             f"Compared `{outcome['before'][:9]}` with `{outcome['after'][:9]}` on one runner "
+             f"Compared `{outcome['before'][:9]}` with `{outcome['after'][:9]}` on {host} "
              f"using the {outcome['profile']} profile.", "",
              f"**{outcome['scope']}** · {outcome['checked']} budget checks, {counts}.", ""]
     if outcome["scope"] == "startup":
         lines += ["Fresh JVM for each first use. The process measurement also includes launch and exit. "
                   "Filesystem caches remain warm. Original Full and Lite are controls.", ""]
+    elif borrowed:
+        lines += ["Each shape uses 12 paired JVM forks in the standard profile. The arity excludes the receiver. "
+                  "The original index rejects Short for widen and widenMore on both adapters. Those four failures "
+                  "are checked separately and supply no timing baseline. Each measured pair uses one host.", ""]
     elif focused:
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]
@@ -674,9 +735,15 @@ def compare(folder, before, after, profile, *, builds_only=False, adapters=False
         trials = read_allocations(measured(samples), {"before": base, "after": head}, profile)
     rows = report(base, head, profile, builds_only, trials=trials, selection=selection)
     scope = "adapters" if adapters else "builds" if builds_only else "all"
-    outcome = decision(rows, before, after, profile, selection or scope)
+    return save_budget(output, rows, before, after, profile, selection or scope,
+                       verified_classpath=bool(base["classpathProtocol"]), details=details)
+
+
+def save_budget(output, rows, before, after, profile, scope, *, verified_classpath, details=""):
+    result = output / "budget-status.json"
+    outcome = decision(rows, before, after, profile, scope)
     (output / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
-    text = summary(rows, outcome, verified_classpath=bool(base["classpathProtocol"]))
+    text = summary(rows, outcome, verified_classpath=verified_classpath)
     (output / "summary.md").write_text(text + details)
     result.write_text(json.dumps(outcome, indent=2, allow_nan=False) + "\n")
     return outcome
@@ -692,12 +759,17 @@ def main():
     scope.add_argument("--builds-only", action="store_true")
     scope.add_argument("--adapter-builds", action="store_true")
     scope.add_argument("--selection", choices=SELECTIONS)
+    scope.add_argument("--borrowed", action="store_true", help="Verify and compare all four Java argument shards")
     parser.add_argument("--output", type=Path, help="Write replay results separately from the source artifact")
     parser.add_argument("--require-met", action="store_true",
                         help="Fail after writing the report unless every budget in the measured scope is met")
     args = parser.parse_args()
-    outcome = compare(args.folder, args.before, args.after, args.profile, builds_only=args.builds_only or args.adapter_builds,
-                      adapters=args.adapter_builds, selection=args.selection, output=args.output)
+    if args.borrowed:
+        outcome = compare_borrowed(args.folder, args.before, args.after, args.profile, output=args.output)
+    else:
+        outcome = compare(args.folder, args.before, args.after, args.profile,
+                          builds_only=args.builds_only or args.adapter_builds,
+                          adapters=args.adapter_builds, selection=args.selection, output=args.output)
     if args.require_met and not outcome["met"]:
         raise SystemExit(f"Unmet {outcome['scope']} budgets. See budget-status.json.")
 

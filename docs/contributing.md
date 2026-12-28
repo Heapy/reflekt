@@ -78,6 +78,14 @@ Select `handles` to compare private function and property lookups against `ab723
 
 The separate `adapters` scope rotates ten combinations on the same schedule. It compares minimal Reflekt and Reflekt with fallback to Full, and the Lite adapter to Lite. Both control JARs must be identical across revisions. The report separates application, compressed index, Reflekt libraries and third-party runtime sizes. Use `benchmark_pair.py --adapters` to collect and `compare_budgets.py --adapter-builds` to replay. The two-engine scope cannot satisfy this check.
 
+Use `Paired Java callable arrays` to check pre-resolved `KCallable.call(Object[])` from Java. The four shards cover 0–10 value arguments, bounds, nulls, numeric widening and varargs. Each pair shares a runner. The original implementation fails the two Short conversions for each Reflekt adapter, so replay verifies those four failures separately. The other 42 comparisons each have three budgets for time, total allocation and caller allocation. Use `checkOnly` to verify setup without taking measurements.
+
+```bash
+gh run download "$RUN_ID" -p 'borrowed-*-standard' -D evidence
+python3 integration/compare_budgets.py evidence --borrowed --profile standard \
+  --before b3aed5fc5fbef38a8e649a47406a275f5816a08d --after "$CANDIDATE_SHA" --require-met
+```
+
 The budget report retains separate +0 B/op rows for JMH GC and ThreadMXBean. Replaying a current report requires the raw per-thread samples, classpaths and matching JMH measurements. Inspect `allocations/summary.md` before attributing a fractional change to the caller. GC estimates include other threads and the caller probe's volatile result store can change JIT decisions. Each probe verifies 4,096 iterations each of an allocation-free store and an escaping array. Look for inlining and GC decisions in `allocations/<revision>-<suite>-<engine>-<operation>.inlining.log`. Only the standard profile launches these extra JVMs. Their samples never enter the estimates.
 
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.

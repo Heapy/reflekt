@@ -21,13 +21,19 @@ def unsupported(key, engine, case):
 
 
 def verify_failure(status, error, engine):
+    if status != 1:
+        raise ValueError(f"Unexpected exit code {status} in {engine}")
+    verify_failure_trace(error, engine)
+
+
+def verify_failure_trace(error, engine):
     adapter = r"\s+at io\.heapy\.reflekt\.CallableAdapter\.call\(Lite\.kt:\d+\)" if engine == "reflektLite" else ""
     trace = (r'^Exception in thread "main" java\.lang\.ClassCastException: class java\.lang\.Short '
              r'cannot be cast to class java\.lang\.Long\b[^\n]*'
              r'\s+at perf\.ReflektIndex_[a-f0-9]+\.register\S*\(BorrowedTarget\.kt(?::\d+)?\)'
              r'\s+at io\.heapy\.reflekt\.GeneratedFunction\.call\(Details\.kt:\d+\)' + adapter +
              r'\s+at perf\.Borrowed\.invoke\(Borrowed\.java:\d+\)')
-    if status != 1 or not re.search(trace, error, re.MULTILINE):
+    if not re.search(trace, error, re.MULTILINE):
         raise ValueError(f"Unverified original Short to Long failure in {engine}: {error}")
 
 
@@ -85,6 +91,10 @@ def verify_route(cp, engine, folder):
                                     "perf.BorrowedTarget", "perf.ApiKt", "perf.jmh_generated.Borrowed_invoke_jmhTest"],
                                    text=True)
     (folder / f"{engine}.borrowed.txt").write_text(code)
+    verify_route_code(code, engine)
+
+
+def verify_route_code(code, engine):
     verify_call(code, engine)
     setup = code.partition("class perf.BorrowedLookupKt {")[2].partition("\n}")[0]
     if engine == "reflekt":
