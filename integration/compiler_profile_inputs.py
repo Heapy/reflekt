@@ -7,6 +7,7 @@ from compiler_mutation.runner import SampleError
 
 FIXTURES = ROOT / "integration/compiler_oracles"
 BINARY_ARGUMENTS = ROOT / "integration/binary-arguments"
+BINARY_MEMBERS = ROOT / "integration/binary-members"
 FALLBACK = ROOT / "fallback/src/main"
 OUTER = ROOT / "integration/app/src/main/kotlin/OuterDefaults.kt"
 CATALOG = ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt"
@@ -65,6 +66,9 @@ PROFILES = {
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
                        "[receiver, plain]|[receiver, receiver]|xx"),
+    "internal-paths": ("InternalQueries", None, "boundary.InternalQueriesKt",
+                       "internal.paths|[INTERNAL:7, PUBLIC:row]|[INTERNAL:7, PUBLIC:row]|[local]|"
+                       "[INTERNAL:9]|[PUBLIC:12]|[86]|[87]|[92]"),
     "parent-shapes": ("ParentShapes", None, "boundary.ParentShapesKt", "parent.shapes|[LongAdder]|"
                       "[LongAdder, Striped64, Number, Any, Serializable]|"
                       "[BeanContext, BeanContextChild, Any, Collection, Iterable, DesignMode, Visibility]|"
@@ -242,6 +246,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
              "columns": "ColumnQueries"}
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
+INCLUDES["internal-paths"] = "boundary.Published|boundary.Own|boundary.Mutable|boundary.Shadow|boundary.Leaf"
 INCLUDES["scope"] = "|".join("boundary." + name for name in (
     "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
 ))
@@ -252,6 +257,8 @@ PARTIAL = {*UNINDEXED, "stored", "parent-rows", "foreign-defaults", "jvm-factori
            "bindings", "migration", "owned", "inherited", "creation-full", "restricted", "reified"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
+LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
+JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java"}
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
@@ -261,7 +268,7 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"indexed-layout"}
+INDEXED_LIBRARIES = {"indexed-layout", "internal-paths"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
@@ -319,7 +326,7 @@ GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueri
 def source_hashes(extra=()):
     runner = ROOT / "integration"
     files = {ADAPTER, SERVICE, CATALOG, binary_arguments.ARRAYS, runner / "binary_arguments.py", *ADDITIONAL_SOURCES.values(), *LIBRARIES.values(),
-             *FIXTURES.glob("*.kt"), *history.SOURCES.values(), runner / "compiler_profile_history.py", *extra}
+             *FIXTURES.glob("*.kt"), *JAVA_LIBRARIES.values(), *history.SOURCES.values(), runner / "compiler_profile_history.py", *extra}
     for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
         files.add(runner / f"compiler_{name}.py")
     return {p.relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(files)}

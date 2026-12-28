@@ -18,7 +18,7 @@ from compiler_mutation.runner import JVM, MARKER, Payload, SampleError, artifact
 from compiler_profile_diagnostics import emitted, observations as diagnostic_values
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
-    INCLUDES, INDEXED_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
+    INCLUDES, INDEXED_LIBRARIES, JAVA_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
     dependencies, member_contract, owner_dispatch, source_hashes, units,
 )
 
@@ -101,6 +101,12 @@ def support(root, name, cp, jar):
         log = root / ((target.name if indexed else library.stem) + ".log")
         if compile_source(cp, library, target, log, plugin=jar if indexed else None):
             raise ValueError(f"Could not compile the dependency for {name}")
+        if name in JAVA_LIBRARIES:
+            java = JAVA_LIBRARIES[name]
+            args = ["javac", "--release", "17", "-proc:none", "-classpath", os.pathsep.join((str(target), cp["runtime"])),
+                    "-d", target, java]
+            if execute(args, root / (java.stem + ".log"), 90):
+                raise ValueError(f"Could not compile the Java dependency for {name}")
         if indexed and not register_providers(target):
             raise ValueError(f"No generated provider for {name}")
     return libraries

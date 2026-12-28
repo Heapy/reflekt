@@ -25,6 +25,39 @@ class CompilerInputTest(unittest.TestCase):
                 audit.compile_source(cp, src, Path(work), "unused", plugin=plugin, profile=name, launch=launch)
         return commands
 
+    def test_internal_paths_freezes_the_binary_hierarchy_before_running_the_consumer(self):
+        name = "internal-paths"
+        self.assertEqual(passes(name), 1)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertIn(name, profiles.INDEXED_LIBRARIES)
+        root = Path("frozen")
+        self.assertEqual(profiles.dependencies(root, name), [root / "InternalParent-indexed"])
+        included = profiles.INCLUDES[name].split("|")
+        self.assertIn("boundary.Leaf", included)
+        self.assertNotIn("boundary.Branch", included)
+        self.assertNotIn("boundary.Fields", included)
+        pinned = profiles.source_hashes()
+        for source in ("InternalParent.kt", "InternalPaths.java"):
+            self.assertIn("integration/binary-members/" + source, pinned)
+        for command in self.commands(name):
+            self.assertEqual(command[-1], profiles.FIXTURES / "InternalQueries.kt")
+            self.assertNotIn(profiles.LIBRARIES[name], command)
+            self.assertNotIn(profiles.JAVA_LIBRARIES[name], command)
+
+    def test_hidden_parent_precedes_unrelated_lookups_when_paired(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        profiles = ["related-indexed", "internal-paths"]
+        rows = [dict(source=[file + ".kt:1"], paired=profiles, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("IndexScope", "hiddenMember"), ("IndexScope", "inheritedBy"),
+                    ("IndexScope", "missingInternals"), ("IndexScope", "overridingDeclarations"),
+                    ("CallableAnalyzer", "requiresParent"),
+                ))]
+        plan_inputs(rows, profiles, 1)
+        for row in rows:
+            self.assertEqual(row["planned"], ["internal-paths"])
+
     def test_suspend_results_pin_resumed_and_immediate_returns_without_full_fallback(self):
         name = "suspend-results"
         self.assertNotIn(name, profiles.PARTIAL)

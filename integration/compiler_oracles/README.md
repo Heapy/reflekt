@@ -57,6 +57,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | bindings | With Full available, enumerate declared members on local classes, extensions, contextual properties, an enum, an inner class and a generic owner. Verify the public warning for the generic lookup and the six safe lookups. |
 | facts | Isolate one non-default fact per owner. Read annotations from seven declaration sites and verify that retrieving a lazy delegate leaves it cold. |
 | parent-rows | Compile origins, children and queries in three rounds. Private annotations delegate rows to binary parents. Compare twelve results with Full and four REPORT warnings across missing parents, an unindexed marker and incomplete intermediate method or property groups. |
+| internal-paths | Resolve overloaded internal methods and inherited properties through a binary Java subclass. If the subclass has no index, query the indexed Kotlin contract. Check public Java and Kotlin overrides without a runtime fallback. |
 | parent-shapes | Compare JVM class order across raw interfaces and a package-private parent. Verify both public warnings for the hidden type and the safe transitive lookup on the raw interface. |
 | hierarchy | Compare direct and transitive class and type views of a diamond, including nullable generic arguments, implicit Any, nested classes and sealed children. |
 | keys | Use ordinary references as map keys for indexed callables. Check symmetric equality and matching hashes on primitive, boxed, generic, collection, renamed and JVM record signatures. |
