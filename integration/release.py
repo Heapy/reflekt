@@ -60,6 +60,12 @@ def main():
     (ROOT / "build").mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=f"release-{args.kotlin}-", dir=ROOT / "build"))
     print(f"Evidence: {work}", flush=True)
+    try:
+        current, prior = previous(work)
+    except (AssertionError, subprocess.CalledProcessError) as error:
+        # Keep a diagnostic artifact even when the preflight prevents both publications.
+        (work / "migration.log").write_text(f"{error}\n")
+        raise
     java = Path(os.environ["JAVA_HOME"]) / "bin/java" if os.environ.get("JAVA_HOME") else "java"
     version = subprocess.check_output([java, "-version"], stderr=subprocess.STDOUT, text=True)
     require('version "17.' in version, "Run the publication comparison with JDK 17")
@@ -87,8 +93,8 @@ def main():
     count = consumer(work, repo, args.kotlin)
     if args.portable:
         portable_consumer(work, repo, args.kotlin)
-    current, old_repo = previous(work)
-    migrate(work, args.kotlin, current, old_repo, repo)
+    gradle(prior, work / "previous.log", "publishAllPublicationsToFixtureRepository")
+    migrate(work, args.kotlin, current, prior / "build/repo", repo)
     check_service_removal(work, repo, args.portable, args.kotlin, (left, compilers))
     print(f"Verified {count} JVM samples and the upgrade from format {current - 1} to {current}")
 

@@ -56,7 +56,9 @@ See the [portable workflow](../.github/workflows/portable.yml) for Linux and App
 
 ## Checking publication contents
 
-Run `python3 integration/release.py --kotlin 2.5.0` with JDK 17 and repeat with `2.4.21`. On macOS with Xcode pass `--portable` to include every KLIB. This publishes only to local fixture repositories. Inspect `build/release-*/payloads.json` for differing ZIP entries and `original/links.json` for broken guide or Dokka references. The example applications use these publications. The upgrade probe changes the index format in an isolated producer build and checks both ordinary and linked execution before and after the documented rebuild.
+Run `python3 integration/release.py --kotlin 2.5.0` with JDK 17 and repeat with `2.4.21`. On macOS with Xcode pass `--portable` to include every KLIB. This publishes only to local fixture repositories. Inspect `build/release-*/payloads.json` for differing ZIP entries and `original/links.json` for broken guide or Dokka references. The example applications use these publications.
+
+Use a checkout with full Git history. Before building, the upgrade probe selects the last first-parent revision before the current index format and requires consecutive versions. For an uncommitted format change it uses HEAD. Inspect `build/release-*/migration.json` for the selected revision and versions. The probe builds both snapshots locally and checks ordinary and linked execution before and after the documented rebuild.
 
 Moving the catalog sources to another checkout reruns the JS, Wasm and Native compiler tasks. Kotlin uses the absolute source prefix to keep checkout paths out of KLIBs. Gradle includes this prefix in the cache key. Applications consuming a published catalog skip these producer tasks.
 

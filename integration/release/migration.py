@@ -10,8 +10,6 @@ from zipfile import ZipFile
 from . import GROUP, ROOT, VERSION, gradle, require
 from .site import examples
 
-# Last format-29 snapshot before annotation and ancestor relinking. Advance with the index format.
-PREVIOUS = "f8e9abdfbc5079e080fde284461f328426834ef3"
 FORMAT = "shared/io/heapy/reflekt/contract/IndexFormat.kt"
 LIBRARY = '''package domain
 class User(val name: String = "Ada") {
@@ -46,24 +44,41 @@ fun main() {
 '''
 
 
+def index_format(source):
+    declarations = re.findall(r"^\s*const val VERSION\s*=\s*(\d+)\s*(?://.*)?$", source, re.M)
+    require(len(declarations) == 1, f"Expected exactly one numeric VERSION in {FORMAT}")
+    return int(declarations[0])
+
+
 def previous(work):
-    # git archive uses the working directory as a path filter. Always export the whole pinned tree.
-    root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=ROOT, text=True).strip()
-    archive = subprocess.check_output(["git", "archive", "--format=zip", PREVIOUS], cwd=root)
+    """Choose the last complete first-parent tree before this index format appeared."""
+    current = index_format((ROOT / FORMAT).read_text())
+    require(f"Format {current} " in (ROOT / "docs/migration.html").read_text(), "Undocumented generated format")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    # Start with HEAD for a local, uncommitted bump. Unrelated commits can follow a
+    # format change, so the prior tree is the parent of the change, not the last edit.
+    history = git("log", "--first-parent", "--format=%P", "--", FORMAT).splitlines()
+    candidates = [git("rev-parse", "HEAD"), *(parents.split()[0] for parents in history if parents)]
+    for revision in candidates:
+        old = index_format(git("show", f"{revision}:{FORMAT}"))
+        if old != current:
+            break
+    else:
+        raise AssertionError(f"Missing history before format {current}. Check out with fetch-depth: 0")
+    require(old + 1 == current, f"Expected format {current - 1} before {current}, found {old}")
+
+    # git archive filters paths relative to its working directory. Export the entire selected tree.
+    archive = subprocess.check_output(["git", "archive", "--format=zip", revision], cwd=git("rev-parse", "--show-toplevel"))
     project = work / "previous"
     with ZipFile(BytesIO(archive)) as files:
         files.extractall(project)
-
-    def index_format(source):
-        return int(re.search(r"const val VERSION = (\d+)", (source / FORMAT).read_text())[1])
-
-    old, current = index_format(project), index_format(ROOT)
-    require(old + 1 == current, f"Update PREVIOUS for the transition to {current}, pinned snapshot is {old}")
-    require(f"Format {current} " in (ROOT / "docs/migration.html").read_text(), "Undocumented generated format")
-    report = {"revision": PREVIOUS, "previous": old, "current": current}
+    require(index_format((project / FORMAT).read_text()) == old, "Unexpected archived format")
+    report = {"revision": revision, "previous": old, "current": current}
     (work / "migration.json").write_text(json.dumps(report, indent=2) + "\n")
-    gradle(project, work / "previous.log", "publishAllPublicationsToFixtureRepository")
-    return current, project / "build/repo"
+    return current, project
 
 
 def executions(output, marker, failed=False):
