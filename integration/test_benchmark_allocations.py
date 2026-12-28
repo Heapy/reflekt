@@ -48,28 +48,50 @@ class AllocationTest(unittest.TestCase):
             # Any logging flag in a measured process breaks the machine-readable output.
             driver.write_text("""
 import sys
-_, *flags, cp, revision, main, action, count, warmups, batches = sys.argv
-if flags:
-    assert '-XX:+PrintInlining' in flags and '-Xlog:gc' in flags
-    print(revision, main, action)
+args = sys.argv[1:]
+if args[0].startswith("-Xlog:"):
+    log, cp, revision, collector, main, action, count, warmups, batches, tag = args
+    assert collector == "perf.AllocationTargets"
+    assert 'jit+inlining=debug' in log and 'jit+compilation=debug' in log and 'gc=info' in log
+    with open(log.split(":file=")[1].split(":pid,")[0], "w") as stream:
+        print(revision, main, action, file=stream)
+    print(tag)
 else:
+    cp, revision, main, action, count, warmups, batches = args
     print(4096, 0, 327680, count, *([1] * int(batches)))
 """)
             with patch.object(allocations, "JAVA", [sys.executable, "-S", str(driver)]):
-                paths = dict(before="old", after="new")
+                paths, revisions = {}, {"before": "old", "after": "new"}
+                for side, version in revisions.items():
+                    jar = output / side / "api-benchmarks.jar"
+                    jar.parent.mkdir()
+                    jar.write_text(version)
+                    paths[side] = str(jar)
+                inputs = {k: allocations.resolved_jars(v) for k, v in paths.items()}
+                report = dict(revisions={k: {"revision": v} for k, v in revisions.items()},
+                              classpaths={s: {e: inputs for e in ("reflekt", "reflektLite")}
+                                          for s in ("api", "dispatch")})
                 for suite, action in (("api", "invokeDefault"), ("dispatch", "findAndInvoke"),
                                       ("api", "read"), ("dispatch", "invoke")):
                     for engine in ("reflekt", "reflektLite"):
-                        results = probe(paths, suite, engine, action, "standard", output)
+                        results = probe(paths, suite, engine, action, "standard", output, report)
                         for side, revision in paths.items():
                             self.assertEqual(len(results[side]), 3)
                             self.assertTrue(all(f["bytes"] == [1] * 6 for f in results[side]))
                             log = output / f"{side}-{suite}-{engine}-{action}.inlining.log"
                             self.assertTrue(log.is_file(), log)
+                            tag = log.with_name(log.name.replace(".inlining.log", ".targets")).read_text().strip()
+                            self.assertTrue(tag.startswith(f"{side}-{suite}-{engine}-{action}-{revisions[side]}-"))
                             self.assertEqual(log.read_text().strip(),
                                              f"{revision} {allocations.DRIVERS[suite]} {action}")
-                probe(paths, "api", "full", "read", "standard", output)
-                probe(paths, "api", "reflekt", "findAndInvoke", "smoke", output)
+                probe(paths, "api", "full", "read", "standard", output, report)
+                probe(paths, "api", "reflekt", "findAndInvoke", "smoke", output, report)
+                with self.assertRaisesRegex(ValueError, "driver"):
+                    allocations.capture(output, report, "before", "api", "reflekt", "read",
+                                        ["-cp", paths["before"], "perf.AllocationProbe", "invoke", "262144", "8", "6"])
+                with self.assertRaisesRegex(ValueError, "classpath"):
+                    allocations.capture(output, report, "before", "api", "reflekt", "read",
+                                        ["-cp", paths["after"], "perf.AllocationProbe", "read", "262144", "8", "6"])
             self.assertEqual(16, len(list(output.glob("*.log"))))
 
     def test_forks_are_independent_and_fractional_changes_remain_visible(self):

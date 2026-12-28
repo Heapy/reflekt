@@ -141,6 +141,9 @@ jobs:
         run: |
           python3 -u after/integration/benchmark_allocations.py --baseline before --output results --profile "$PROFILE"
           cat results/allocations/summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$PROFILE" == standard ]]; then
+            python3 after/integration/allocation_diagnostics.py results/allocations >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Interleave clean and incremental builds in dedicated daemons
         if: matrix.selection == 'all' || matrix.selection == 'builds' || matrix.selection == 'adapters'
         run: |

@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 
+import allocation_diagnostics as diagnostics
 from benchmark import JAVA, PROFILES, endpoints, gradle
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import dependencies
@@ -44,7 +45,7 @@ def prepare(project, suite, engine, folder, report):
     return cp, entries
 
 
-def probe(classpaths, suite, engine, operation, profile, output):
+def probe(classpaths, suite, engine, operation, profile, output, report):
     count, warmups, batches = BATCHES[profile]
     results = {key: [] for key in classpaths}
     order = list(classpaths)
@@ -58,14 +59,23 @@ def probe(classpaths, suite, engine, operation, profile, output):
                 raise ValueError("Wrong number of operations in a thread allocation batch")
             results[key].append(sample)
         order.reverse()
-    if (profile == "standard" and engine in ("reflekt", "reflektLite")
-            and operation in ("read", "invoke", "invokeDefault", "findAndInvoke")):
-        # Extra diagnostic processes. Logging can affect compilation and is excluded from all measurements.
+    if profile == "standard" and engine in diagnostics.ENGINES and operation in diagnostics.ACTIONS:
+        # JVM compilation threads must not interleave their output with the caller's counters.
         for key, args in arguments.items():
-            with (output / f"{key}-{suite}-{engine}-{operation}.inlining.log").open("w") as log:
-                subprocess.run([*JAVA, "-XX:+UnlockDiagnosticVMOptions", "-XX:+PrintCompilation",
-                                "-XX:+PrintInlining", "-Xlog:gc", *args], stdout=log, check=True, timeout=180)
+            capture(output, report, key, suite, engine, operation, args)
     return results
+
+
+def capture(output, report, side, suite, engine, operation, args):
+    base = output / f"{side}-{suite}-{engine}-{operation}"
+    if args[2:] != [DRIVERS[suite], operation, *map(str, BATCHES["standard"])]:
+        raise ValueError(f"Different diagnostic driver or arguments for {base}")
+    if resolved_jars(args[1]) != report["classpaths"][suite][engine][side]:
+        raise ValueError(f"Different diagnostic classpath for {base}")
+    tag = diagnostics.identity(report, side, suite, engine, operation)
+    options = f"-Xlog:{diagnostics.LOG}:file={base}.inlining.log:pid,tags:filecount=0"
+    with base.with_suffix(".targets").open("w") as raw:
+        subprocess.run([*JAVA, options, *args[:2], "perf.AllocationTargets", *args[2:], tag], stdout=raw, check=True, timeout=180)
 
 
 def summary(rows, profile):
@@ -102,6 +112,8 @@ def main():
     java = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip()
     host = f"{platform.system()} {platform.machine()}"
     rows, artifacts = [], {}
+    report = dict(revisions=info, java=java, platform=host, jvmArgs=JAVA[1:], profile=args.profile,
+                  settings=BATCHES[args.profile], results=rows, classpaths=artifacts)
     for suite in DRIVERS:
         with ExitStack() as stack:
             artifacts[suite] = {}
@@ -109,6 +121,10 @@ def main():
             for path in ("main/java/perf/AllocationProbe.java", "dispatch/java/perf/DispatchAllocationProbe.java"):
                 source = Path("api-benchmarks/src") / path
                 shutil.copyfile(projects["after"] / source, projects["before"] / source)
+            if args.profile == "standard":
+                for project in projects.values():
+                    shutil.copyfile(Path(__file__).with_name("AllocationTargets.java"),
+                                    project / "api-benchmarks/src/main/java/perf/AllocationTargets.java")
             folders = {key: args.output.resolve() / key / suite for key in roots}
             reports = {}
             for key, project in projects.items():
@@ -123,15 +139,15 @@ def main():
                 for key, project in projects.items():
                     paths[key], entries[key] = prepare(project, suite, engine, folders[key], reports[key])
                 for name in sorted(OPERATIONS[suite]):
-                    raw = probe(paths, suite, engine, name, args.profile, output)
+                    raw = probe(paths, suite, engine, name, args.profile, output, report)
                     result = compare(raw["before"], raw["after"], args.profile)
                     gc = {key: report["warm"][engine][name]["bytes"] for key, report in reports.items()}
                     rows.append(dict(suite=suite, engine=engine, operation=name, gc=gc, forks=raw, **result))
                     print(suite, engine, name, result["verdict"])
     for key, root in roots.items():
         verify_inputs(info[key], root)
-    report = dict(revisions=info, java=java, platform=host, jvmArgs=JAVA[1:], profile=args.profile,
-                  settings=BATCHES[args.profile], results=rows, classpaths=artifacts)
+    if args.profile == "standard":
+        report["diagnostics"] = diagnostics.collect(output, report)
     (output / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     (output / "summary.md").write_text(summary(rows, args.profile))
 
