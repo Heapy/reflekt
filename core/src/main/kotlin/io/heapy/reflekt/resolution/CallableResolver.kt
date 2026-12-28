@@ -23,16 +23,12 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
             return protect(CheckedFunction(linked, publicGrant(this, linked.flags.bits)))
         }
         if (linked != null) return linked
-        val value = Registry.of(declaringClass).lookup.resolveCallable(this)
-        if (value is GeneratedFunction) link(value)
-        return value
     }
     if (this !is CallableReference || isAccessView()) return checkedAccessor(this, setter)
     val source = when {
         // The shared adapters live in the runtime loader. Their declarations may belong to a child.
         this is ReadOnlyProperty -> declaringClass
         this is ProtectedEnumMethod -> declaringClass
-        this is SharedFunction -> declaringClass
         else -> null
     }
     val known = if (source == null) null else Registry.of(source).lookup

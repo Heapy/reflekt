@@ -9,14 +9,18 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.name.Name
+
+internal enum class InvokerKind { ARRAY, CHECKED, PAIR }
 
 internal class InvokerGenerator(
     private val plugin: IrPluginContext,
@@ -31,17 +35,20 @@ internal class InvokerGenerator(
     private val completion by lazy { inherited.owner.parameters.last().type }
     private val views by lazy { SuspendViews(plugin, completion) }
 
-    fun checked(target: IrFunction, defaults: DefaultArguments): Boolean {
-        if (target !is IrSimpleFunction || target.isSuspend || target.isFakeOverride) return false
-        return defaults == DefaultArguments.Local && target.implicitDispatchReceiver == null &&
-            target.parameters.none { it.hasDefaultValue() }
+    fun kind(target: IrFunction, defaults: DefaultArguments, shared: Boolean): InvokerKind = when {
+        defaults != DefaultArguments.Local -> InvokerKind.ARRAY
+        shared && target.parameters.size == 2 -> InvokerKind.PAIR
+        target is IrSimpleFunction && !target.isSuspend && !target.isFakeOverride &&
+            target.implicitDispatchReceiver == null && target.parameters.none { it.hasDefaultValue() } -> InvokerKind.CHECKED
+        else -> InvokerKind.ARRAY
     }
 
     fun generate(
         builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments,
-        checked: Boolean,
+        kind: InvokerKind,
     ): IrExpression {
-        if (checked) return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
+        if (kind == InvokerKind.PAIR) return builder.pairInvoker(parent, target)
+        if (kind == InvokerKind.CHECKED) return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
             checkedCall(target, wrapper, args)
         }
         if (target.isSuspend && target.visibility == DescriptorVisibilities.PRIVATE) {
@@ -58,7 +65,7 @@ internal class InvokerGenerator(
                     +irReturn(kotlinCall(projected(actual), args, defaults.slots, defaultTarget))
                 }
                 is DefaultArguments.Inherited -> {
-                    val missing = defaults.slots.map { missing(args, it) }.reduce { left, right ->
+                    val missing = defaults.slots.map { missing(slot(args, it)) }.reduce { left, right ->
                         irIfThenElse(builtins.booleanType, left, irTrue(), right)
                     }
                     val bridge = irCall(inherited).apply {
@@ -73,6 +80,30 @@ internal class InvokerGenerator(
         }
     }
 
+    // A single lambda serves Function2.invoke and the array binder. The interface default method
+    // unpacks positional and named arguments, including the marker for each missing default.
+    private fun IrBuilderWithScope.pairInvoker(parent: IrSimpleFunction, target: IrFunction): IrExpression {
+        val type = symbols.pairInvoker.defaultType
+        val slot = builtins.anyNType
+        val fn = plugin.irFactory.buildFun {
+            name = Name.special("<anonymous>")
+            returnType = slot
+            visibility = DescriptorVisibilities.LOCAL
+            origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
+        }.apply {
+            this.parent = parent
+            addValueParameter("first", slot)
+            addValueParameter("second", slot)
+            body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
+                if (target is IrConstructor) +prepareConstruction(target, symbols)
+                localCall(target.invocationTarget(), this@apply, null)
+            }
+        }
+        val lambda = IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(2).typeWith(slot, slot, slot),
+            fn, IrStatementOrigin.LAMBDA)
+        return typeOperator(type, lambda, IrTypeOperator.SAM_CONVERSION, type)
+    }
+
     fun projected(target: IrFunction) = if (target.isSuspend) views.project(target) else target
 
     private fun IrBuilderWithScope.continuation(args: IrValueParameter, target: IrFunction) =
@@ -83,8 +114,8 @@ internal class InvokerGenerator(
         arguments[1] = irInt(index)
     }
 
-    private fun IrBuilderWithScope.missing(args: IrValueParameter, index: Int): IrExpression = irCall(omitted).apply {
-        arguments[0] = slot(args, index)
+    private fun IrBuilderWithScope.missing(input: IrExpression): IrExpression = irCall(omitted).apply {
+        arguments[0] = input
     }
 
     /** Leave absent arguments empty so Kotlin generates its own default dispatch in declaration order. */
@@ -93,7 +124,7 @@ internal class InvokerGenerator(
         depth: Int = 0, mask: Int = 0,
     ): IrExpression {
         if (depth < slots.size) return irIfThenElse(
-            target.returnType.eraseTypeParameters(), missing(args, slots[depth]),
+            target.returnType.eraseTypeParameters(), missing(slot(args, slots[depth])),
             kotlinCall(defaultTarget, args, slots, defaultTarget, depth + 1, mask or (1 shl depth)),
             kotlinCall(target, args, slots, defaultTarget, depth + 1, mask),
         )
@@ -105,7 +136,7 @@ internal class InvokerGenerator(
                 val supplied = argument(slot(args, i), type, symbols)
                 val element = parameter.varargElementType
                 arguments[i] = if (element == null || slot >= 0) supplied else irIfThenElse(
-                    type, missing(args, i), IrVarargImpl(startOffset, endOffset, type, element.eraseTypeParameters(), emptyList()), supplied,
+                    type, missing(slot(args, i)), IrVarargImpl(startOffset, endOffset, type, element.eraseTypeParameters(), emptyList()), supplied,
                 )
             }
         }
@@ -119,7 +150,7 @@ internal class InvokerGenerator(
             val input = irTemporary(slot(args, i))
             val element = parameter.varargElementType
             val actual = if (element == null) input else irTemporary(irIfThenElse(
-                builtins.anyNType, irCall(omitted).apply { arguments[0] = irGet(input) },
+                builtins.anyNType, missing(irGet(input)),
                 IrVarargImpl(startOffset, endOffset, parameter.slotType(), element.eraseTypeParameters(), emptyList()), irGet(input),
             ))
             call.arguments[i] = checkedArgument(actual, parameter, symbols)
@@ -127,17 +158,20 @@ internal class InvokerGenerator(
         +irReturn(invocationBoundary(wrapper, call, symbols.helper("invocationFailure")))
     }
 
-    private fun IrBlockBodyBuilder.localCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {
+    private fun IrBuilderWithScope.read(wrapper: IrSimpleFunction, args: IrValueParameter?, index: Int): IrExpression =
+        if (args == null) irGet(wrapper.parameters[index]) else slot(args, index)
+
+    private fun IrBlockBodyBuilder.localCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?) {
         val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
         val call = adapterCall(projected(target))
         val receiver = target.implicitDispatchReceiver
-        if (receiver != null) {
-            +irAs(slot(args, 0), receiver.type.eraseTypeParameters())
+        val offset = if (receiver == null) 0 else {
+            +irAs(read(wrapper, args, 0), receiver.type.eraseTypeParameters())
+            1
         }
-        val offset = if (receiver == null) 0 else 1
         for ((i, p) in target.parameters.withIndex()) {
             val erased = p.slotType()
-            val input = slot(args, i + offset)
+            val input = read(wrapper, args, i + offset)
             val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
             var maySpill = false
@@ -165,7 +199,7 @@ internal class InvokerGenerator(
             val fallback = if (target is IrConstructor && maySpill && default != null)
                 isolateDefault(wrapper, i, erased, default) else default
             val argument = if (fallback == null) supplied
-                else irIfThenElse(erased, missing(args, i + offset), fallback, supplied)
+                else irIfThenElse(erased, missing(read(wrapper, args, i + offset)), fallback, supplied)
             if (target is IrConstructor) {
                 // A JVM new initializes the owner before evaluating defaults. Keep each slot available
                 // to later defaults, but initialize it inside the corresponding constructor argument.
@@ -184,7 +218,7 @@ internal class InvokerGenerator(
                 call.arguments[i] = irGet(slot)
             }
         }
-        if (target.isSuspend) call.arguments[target.parameters.size] = continuation(args, target)
+        if (target.isSuspend) call.arguments[target.parameters.size] = continuation(checkNotNull(args), target)
         +irReturn(call)
     }
 

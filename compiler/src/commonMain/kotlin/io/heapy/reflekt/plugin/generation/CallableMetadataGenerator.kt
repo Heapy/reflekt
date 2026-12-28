@@ -32,11 +32,11 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitPlain(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, reference: IrExpression,
-        flags: Int, defaults: DefaultArguments, sharedReader: Boolean,
+        flags: Int, defaults: DefaultArguments, kind: InvokerKind, sharedReader: Boolean,
     ) {
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
         // FunctionN.invoke is a reflection boundary. The argument binder needs the raw target.
-        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults, flags and FUNCTION_CHECKED_BODY != 0)
+        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults, kind)
         +irCall(symbols.metadataMethod(if (sharedReader) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
@@ -110,7 +110,6 @@ internal class CallableMetadataGenerator(
     ): Int {
         if (inheritedEnum) return FUNCTION_PROTECTED or FUNCTION_FINAL
         var flags = modifierBits(property)
-        if (directInvocation && property == null && invokers.checked(this, defaults)) flags = flags or FUNCTION_CHECKED_BODY
         if (defaults is DefaultArguments.Inherited) flags = flags or FUNCTION_DELEGATED_DEFAULTS
         return flags
     }
@@ -121,19 +120,21 @@ internal class CallableMetadataGenerator(
     ): Boolean = with(body) {
         val defaults = target.analyzeDefaults()
         val inheritedEnum = target.isInheritedEnumMethod()
-        val flags = target.registrationFlags(property, defaults, inheritedEnum)
+        val base = target.registrationFlags(property, defaults, inheritedEnum)
         val anyOwner = target.anyMethodOwner()
         val inheritedAny = anyOwner?.symbol == builtins.anyClass && target.annotations.isEmpty()
-        if (inheritedAny && emitAnyMethod(target, sink, generic, flags)) return true
+        if (inheritedAny && emitAnyMethod(target, sink, generic, base)) return true
         val inherited = inheritedAny || inheritedEnum
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
         val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
+        val kind = if (directInvocation && property == null) invokers.kind(target, defaults, typed != null) else InvokerKind.ARRAY
+        val flags = if (kind == InvokerKind.CHECKED) base or FUNCTION_CHECKED_BODY else base
         val tokens = signatureTokens(sink, target, flags, generic)
         if (reference != null && target.compactSignature(tokens, property)) {
-            emitPlain(parent, sink, target, reference, flags, defaults, sharedReader = typed != null && property != null)
+            emitPlain(parent, sink, target, reference, flags, defaults, kind, sharedReader = typed != null && property != null)
             return true
         }
-        emitFull(parent, sink, target, property, tokens, reference, flags, defaults)
+        emitFull(parent, sink, target, property, tokens, reference, flags, defaults, kind)
     }
 
     private fun IrBlockBodyBuilder.signatureTokens(
@@ -182,7 +183,7 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitFull(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
-        generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments,
+        generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ): Boolean {
         val parameters = target.reflectionParameters
         val functionType = builtins.functionN(parameters.size)
@@ -199,7 +200,7 @@ internal class CallableMetadataGenerator(
             if (target.signatureSize() > REGISTRATION_LIMIT) boundedPayload(plugin, parent, value) else value
         }
         if (function != null && tokens?.declare(function) != true) return false
-        register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults)
+        register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults, kind)
         emitGetterAnnotations(parent, sink, target, property)
         emitParameters(parent, sink, target, defaults, plain = false)
         if (property?.isDelegated == true && property.getter == target) {
@@ -221,7 +222,7 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.register(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
-        reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments,
+        reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ) {
         if (reference == null) {
             +irCall(symbols.helper("registerInherited")).apply {
@@ -232,7 +233,7 @@ internal class CallableMetadataGenerator(
             }
         } else {
             val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
-            val invoke = invokers.generate(this, parent, target, defaults, flags and FUNCTION_CHECKED_BODY != 0)
+            val invoke = invokers.generate(this, parent, target, defaults, kind)
             +irCall(add).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference

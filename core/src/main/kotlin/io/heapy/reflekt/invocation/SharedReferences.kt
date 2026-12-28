@@ -12,18 +12,29 @@ import kotlin.reflect.KProperty1
 
 /** FunctionReference supplies the arity check. Linked handles reuse the same binder as call. */
 internal class SharedFunction(
-    arity: Int, @JvmField val declaringClass: Class<*>, name: String, signature: String,
+    arity: Int, declaringClass: Class<*>, name: String, signature: String,
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
     Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
     var canonical: IndexedInvoker? = null
         private set
 
+    @Transient @Volatile
+    private var pair: PairInvoker? = null
+
     @Synchronized fun link(target: GeneratedFunction) {
         if (target.reference !== this) return
         val installed = canonical
-        if (installed == null) canonical = target
-        else check(installed === target || installed is InvocationView && installed.declaration === target)
+        if (installed != null) {
+            check(installed === target || installed is InvocationView && installed.declaration === target)
+            return
+        }
+        val body = target.body as? PairInvoker
+        if (body != null) require(arity == 2 && target.parameterCount == 2 && !target.isSuspend)
+        // Publish the canonical target before its scalar entry. Racing calls can still use
+        // its array adapter, and failures always see metadata for the exact body invoked.
+        canonical = target
+        if (!target.flags.requiresAccess(defaults = false)) pair = body
     }
 
     // Only the resolver can provide a checked view for this handle. Racing lookups share
@@ -38,16 +49,24 @@ internal class SharedFunction(
     private fun writeReplace(): Any = throw NotSerializableException(javaClass.name)
     private fun readResolve(): Any = writeReplace()
 
-    private fun typed(vararg arguments: Any?): Any? {
+    private fun target(): IndexedInvoker {
         val target = checkNotNull(canonical)
         // A provider can invoke its retained handle before its first registry lookup.
         if (target is GeneratedFunction && target.flags.requiresAccess(defaults = false)) throw IllegalAccessException()
-        return target.dispatch(arguments, null)
+        return target
     }
 
-    override fun invoke() = typed()
-    override fun invoke(receiver: Any?) = typed(receiver)
-    override fun invoke(first: Any?, second: Any?) = typed(first, second)
+    override fun invoke() = target().dispatch(emptyArray(), null)
+    override fun invoke(receiver: Any?) = target().dispatch(arrayOf(receiver), null)
+    override fun invoke(first: Any?, second: Any?): Any? {
+        val invoke = pair
+        if (invoke != null) return try {
+            invoke.invokePair(first, second)
+        } catch (cause: Throwable) {
+            throw (target() as GeneratedFunction).failure(cause, false, null, first, second, null)
+        }
+        return target().dispatch(arrayOf(first, second), null)
+    }
 }
 
 internal class ReadOnlyProperty(

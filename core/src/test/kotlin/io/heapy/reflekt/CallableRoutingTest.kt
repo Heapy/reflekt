@@ -24,6 +24,7 @@ class LocalOwner(val value: Int) {
     val alias get() = value
     fun read() = value
     fun extra(delta: Int) = value + delta
+    fun plus(delta: Int) = value + delta
     fun format(prefix: String, delta: Int) = prefix + (value + delta)
 }
 
@@ -88,6 +89,11 @@ class LocalIndex : ReflektIndex {
                 (args[0] as LocalOwner).read()
             }
             members.plainParameter(null, PARAMETER_INSTANCE)
+            val plus = sharedFunctionReference(LocalOwner::class, "plus", "plus(I)I", 2)
+            members.addPlain(plus, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<LocalOwner>(), typeOf<Int>(),
+                PairInvoker { owner, delta -> (owner as LocalOwner).plus(delta as Int) })
+            members.plainParameter(null, PARAMETER_INSTANCE)
+            members.plainParameter("delta", PARAMETER_VALUE)
             members.add(LocalOwner::value, typeOf<(LocalOwner) -> Int>(), FUNCTION_PUBLIC, emptyList()) {
                 (it[0] as LocalOwner).value
             }
@@ -279,6 +285,35 @@ class CallableRoutingTest {
             }
             assertSame<KFunction<*>>(token, indexedFunction(token))
             assertSame<KCallable<*>>(token, indexedCallable(token))
+        }
+    }
+
+    @Test fun aHostPairUsesItsDeclaringLoaderWithoutLinkingEqualOrAbsentHandles() {
+        val left = Isolated()
+        val right = Isolated()
+        val owner = left.instance(17)
+        val other = right.instance(23)
+        fun handle(name: String) = sharedFunctionReference(left.owner.kotlin, name, "$name(I)I", 2) as SharedFunction
+        val equivalent = handle("plus")
+        val missing = handle("missing")
+        val thread = Thread.currentThread()
+        val context = thread.contextClassLoader
+        try {
+            thread.contextClassLoader = right
+            val method = assertIs<GeneratedFunction>(indexedFunction(equivalent))
+            val canonical = assertIs<SharedFunction>(method.reference)
+            assertSame(method, canonical.canonical)
+            assertNotSame(canonical, equivalent)
+            assertEquals(42, method.call(owner, 25))
+            assertEquals(42, canonical.invoke(owner, 25))
+            assertFailsWith<IllegalArgumentException> { canonical.invoke(other, 25) }
+            assertSame(missing, indexedFunction(missing))
+            for (handle in listOf(equivalent, missing)) {
+                assertNull(handle.canonical)
+                assertFailsWith<IllegalStateException> { handle.invoke(owner, 25) }
+            }
+        } finally {
+            thread.contextClassLoader = context
         }
     }
 

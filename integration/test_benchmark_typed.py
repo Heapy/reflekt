@@ -53,6 +53,29 @@ class TypedInvokeTest(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 typed.verify_bytecode(code.replace(old, new, 1), "before", "reflekt")
 
+    def test_new_candidate_must_dispatch_without_a_vararg_array(self):
+        old = self.code("after", "reflekt")
+        scalar = "io/heapy/reflekt/invocation/PairInvoker.invokePair:"
+        read = "getfield // Field pair:Lio/heapy/reflekt/invocation/PairInvoker;"
+        code = old.replace("; kotlin/jvm/functions/Function2.invoke:", f"; {read} {scalar} areturn anewarray")
+        typed.verify_pair_dispatch(code)
+        previous = [old, code.replace("Field pair:", "Field GeneratedFunction.pair:")]
+        previous.extend(code.replace(scalar, op + " " + scalar)
+                        for op in ("anewarray", "typed:", "instanceof", "checkcast", "getfield"))
+        for candidate in previous:
+            with self.assertRaises(ValueError):
+                typed.verify_pair_dispatch(candidate)
+
+    def test_each_provider_supplies_the_scalar_body_exactly_once(self):
+        link = ":invokePair:()Lio/heapy/reflekt/invocation/PairInvoker;"
+        code = "\n\n".join(f"{link} (java.lang.Object, java.lang.Object); Method perf/{owner}.plus:(I)I"
+                            for owner in ["Sample", *(f"TypedSample{i}" for i in range(1, 32))])
+        typed.verify_pair_bodies(code)
+        for old, new in [(link, ""), ("TypedSample1.", "Sample."), ("Method", "anewarray Method"),
+                         ("java.lang.Object,", "java.lang.Object[],")]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                typed.verify_pair_bodies(code.replace(old, new, 1))
+
     def test_replay_raw_pairs_and_block_each_regression_independently(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

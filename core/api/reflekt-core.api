@@ -96,6 +96,12 @@ public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kot
 	public fun invokeSuspendingBy (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class io/heapy/reflekt/invocation/PairInvoker : kotlin/jvm/functions/Function1 {
+	public synthetic fun invoke (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun invoke ([Ljava/lang/Object;)Ljava/lang/Object;
+	public abstract fun invokePair (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class io/heapy/reflekt/invocation/SharedReferencesKt {
 	public static final fun invocationFailure (Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;
 	public static synthetic fun invocationFailure$default (Ljava/lang/Throwable;Lkotlin/reflect/KClass;ILjava/lang/Object;)Ljava/lang/Throwable;

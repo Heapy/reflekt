@@ -5,6 +5,7 @@ import io.heapy.reflekt.Reflekt
 
 fun staticReflection(): Boolean {
     verifyFactoryBoundary()
+    verifyPairs(PairBoundary::class)
     val factory = Reflekt.constructor<User, (String, Int) -> User>()
     return Empty::class.createInstance().message == "ok" && Reflekt.createInstance<Empty>().message == "ok" &&
         User::class.isData && !User::class.isSealed && Local::class.objectInstance === Local &&
