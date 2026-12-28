@@ -1,0 +1,58 @@
+{
+  "inner32": {
+    "kotlin": [
+      "2.4.21",
+      "2.5.0"
+    ],
+    "sha256": "e62e6e50333790604b89783e0ef7a47c9d79e008498cf2b4c25a8312e487f50a",
+    "reference": [
+      "observe\tinner32\tmask\t-\tkotlin.reflect.jvm.internal.KotlinReflectionInternalError\thost=1\thost"
+    ],
+    "transformed": [
+      "observe\tinner32\tmask\t[[124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155],32]\t\thost=1\thost"
+    ]
+  },
+  "fullAccess": {
+    "kotlin": [
+      "2.4.21",
+      "2.5.0"
+    ],
+    "sha256": "d34112d55733aa59da73407ff05108a1175b4ed188e594512ea74f1141fe1536",
+    "reference": [
+      "observe\tfullAccess\tprivate\t-\tkotlin.reflect.full.IllegalCallableAccessException>java.lang.IllegalAccessException\tbody=1,grant=1,receiver=1,value=1\tbody,grant,receiver,value",
+      "observe\tfullAccess\tprotected\t-\tkotlin.reflect.full.IllegalCallableAccessException>java.lang.IllegalAccessException\tbody=1,grant=1,receiver=1,value=1\tbody,grant,receiver,value"
+    ],
+    "transformed": [
+      "observe\tfullAccess\tprivate\t-\tjava.lang.IllegalAccessException\tbody=1,grant=1,receiver=1,value=1\tbody,grant,receiver,value",
+      "observe\tfullAccess\tprotected\t-\tjava.lang.IllegalAccessException\tbody=1,grant=1,receiver=1,value=1\tbody,grant,receiver,value"
+    ]
+  },
+  "liteBoundary": {
+    "kotlin": [
+      "2.4.21",
+      "2.5.0"
+    ],
+    "sha256": "0fa9d109952d3fb8157d3640636975a8ffce30c8c776c59d71bb6cf0fdec4183",
+    "lite": "1.2.0-RC",
+    "reference": [
+      "observe\tliteBoundary\toverloads\t[1,null]\t\t\t",
+      "observe\tliteBoundary\tambiguous\t-\tjava.lang.IllegalArgumentException\treceiver=1\treceiver",
+      "observe\tliteBoundary\tinherited\t[1,false,s4:text]\t\tbase=1\tbase",
+      "observe\tliteBoundary\tprimitive\tfalse\t\t\t",
+      "observe\tliteBoundary\tsubstitution\t[false,false,false,false,s4:text]\t\t\t",
+      "observe\tliteBoundary\tempty-vararg\t-\tkotlin.NotImplementedError\thost=1\thost",
+      "observe\tliteBoundary\tinner-default\t-\tjava.lang.IllegalArgumentException\thost=1\thost",
+      "observe\tliteBoundary\tinner-explicit\t-\tjava.lang.IllegalArgumentException\thost=1,argument=1\thost,argument"
+    ],
+    "transformed": [
+      "observe\tliteBoundary\toverloads\t[2,7]\t\treceiver=1,argument=1,overload=1\treceiver,argument,overload",
+      "observe\tliteBoundary\tambiguous\t-\tjava.lang.IllegalArgumentException\t\t",
+      "observe\tliteBoundary\tinherited\t[2,true,s4:text]\t\tbase=1\tbase",
+      "observe\tliteBoundary\tprimitive\ttrue\t\t\t",
+      "observe\tliteBoundary\tsubstitution\t[true,true,true,true,s4:text]\t\t\t",
+      "observe\tliteBoundary\tempty-vararg\t[s7:default,[]]\t\thost=1,note=1,mixed=1\thost,note,mixed",
+      "observe\tliteBoundary\tinner-default\t9\t\thost=1,body=1\thost,body",
+      "observe\tliteBoundary\tinner-explicit\t5\t\thost=1,argument=1,body=1\thost,argument,body"
+    ]
+  }
+}
