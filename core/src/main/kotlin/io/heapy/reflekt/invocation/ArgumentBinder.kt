@@ -3,7 +3,9 @@ package io.heapy.reflekt.invocation
 import kotlin.coroutines.Continuation
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
+import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
+import kotlin.reflect.KTypeProjection
 
 // Match KCallable.call directly, including the trailing continuation of a suspend call.
 public typealias Arguments = Array<out Any?>
@@ -114,13 +116,17 @@ internal fun GeneratedFunction.validateArguments(args: Arguments) {
 }
 
 // A nullable use or bound anywhere in the chain selects the boxed JVM slot, even for T & Any.
-internal fun KParameter.erasedClass(): Class<*>? {
-    var current = type
+internal fun KType.erasedClass(): Class<*>? = erasedClass(null)
+
+internal fun KType.erasedClass(owner: Map<KTypeParameter, KTypeProjection>?): Class<*>? {
+    var current = this
     var boxed = current.isMarkedNullable
     while (true) {
         val classifier = current.classifier
         if (classifier is KClass<*>) return if (boxed) classifier.javaObjectType else classifier.javaPrimitiveType ?: classifier.java
         if (classifier !is KTypeParameter) return null
+        val replacement = owner?.get(classifier)
+        if (replacement != null) return replacement.type?.erasedClass()
         val bounds = classifier.upperBounds
         current = bounds.firstOrNull() ?: return null
         for (i in bounds.indices) {
@@ -133,6 +139,8 @@ internal fun KParameter.erasedClass(): Class<*>? {
         if (current.isMarkedNullable) boxed = true
     }
 }
+
+internal fun KParameter.erasedClass(): Class<*>? = type.erasedClass()
 
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
 private fun GeneratedFunction.validate(index: Int, value: Any?, defaults: Boolean) {

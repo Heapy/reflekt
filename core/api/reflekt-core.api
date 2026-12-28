@@ -68,14 +68,14 @@ public abstract interface annotation class io/heapy/reflekt/index/ReflektIndexMe
 	public abstract fun names ()Ljava/lang/String;
 }
 
-public final class io/heapy/reflekt/index/TypeEntry {
+public final class io/heapy/reflekt/index/TypeEntry : io/heapy/reflekt/model/ClassModifiers {
 	public final fun getAncestors ()Ljava/util/List;
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getConstructorDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getInstance ()Lkotlin/jvm/functions/Function0;
 	public final fun getType ()Lkotlin/reflect/KClass;
-	public final fun has (I)Z
+	public fun has (I)Z
 	public final fun has (Lio/heapy/reflekt/model/ClassOperation;)Z
 }
 
@@ -115,10 +115,13 @@ public final class io/heapy/reflekt/invocation/SharedReferencesKt {
 public final class io/heapy/reflekt/metadata/ClassMetadata {
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getCompanionObject ()Lkotlin/reflect/KClass;
-	public final fun getCompleteness-YMr6DKQ ()I
+	public final fun getKnowsConstructors ()Z
+	public final fun getKnowsMembers ()Z
+	public final fun getKnowsPrimary ()Z
 	public final fun getNestedClasses ()Ljava/util/List;
 	public final fun getPrimaryConstructor ()Lkotlin/reflect/KFunction;
 	public final fun getSealedSubclasses ()Ljava/util/List;
+	public final fun getStableMembers ()Z
 	public final fun getStarProjectedType ()Lkotlin/reflect/KType;
 	public final fun getSuperclasses ()Ljava/util/List;
 	public final fun getSupertypes ()Ljava/util/List;
@@ -150,6 +153,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun erasedParameter (Ljava/lang/String;ILjava/util/List;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)V
 	public final fun extensionType (Lkotlin/reflect/KType;Lkotlin/ExtensionFunctionType;)Lkotlin/reflect/KType;
 	public final fun getterAnnotations (Ljava/util/List;)V
+	public final fun inheritedFrom ([I)V
 	public final fun nestedClasses (Ljava/util/List;)V
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
 	public final fun parameterType (IZ)Lkotlin/reflect/KType;
@@ -206,27 +210,6 @@ public final class io/heapy/reflekt/model/ClassOperation : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/heapy/reflekt/model/ClassOperation;
 	public static fun values ()[Lio/heapy/reflekt/model/ClassOperation;
-}
-
-public final class io/heapy/reflekt/model/Completeness {
-	public static final synthetic fun box-impl (I)Lio/heapy/reflekt/model/Completeness;
-	public static synthetic fun constructor-impl$default (IILkotlin/jvm/internal/DefaultConstructorMarker;)I
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public static final fun getCompanion-impl (I)Z
-	public static final fun getConstructors-impl (I)Z
-	public static final fun getFunctions-impl (I)Z
-	public static final fun getMembers-impl (I)Z
-	public static final fun getPrimary-impl (I)Z
-	public static final fun getProperties-impl (I)Z
-	public static final fun getStableMembers-impl (I)Z
-	public static final fun getStatics-impl (I)Z
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
 }
 
 public final class io/heapy/reflekt/model/FlagsKt {

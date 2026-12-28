@@ -14,6 +14,8 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
+internal expect val internalEnumEntriesGetter: Boolean
+
 internal class CallableMetadataGenerator(
     private val plugin: IrPluginContext,
     private val symbols: CompilerSymbols,
@@ -107,11 +109,37 @@ internal class CallableMetadataGenerator(
     private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
         p.indexName?.let { irString(it) } ?: irNull()
 
+    // K2 copies the first declaration's flags into a fake override. Other parents
+    // can supply independent modifiers. Visit each node in a diamond once.
+    private val inheritedFlags = mutableMapOf<IrSimpleFunction, Int>()
+
+    private fun IrSimpleFunction.intersectionFlags(): Int {
+        if (!isFakeOverride) return functionFlags()
+        return inheritedFlags.getOrPut(this) {
+            var bits = 0
+            for (parent in overriddenSymbols) bits = bits or parent.owner.intersectionFlags()
+            bits and intersectionMask(lookupJvmMethodAnnotations)
+        }
+    }
+
     private fun IrFunction.registrationFlags(
         property: IrProperty?, defaults: DefaultArguments, inheritedEnum: Boolean,
     ): Int {
         if (inheritedEnum) return FUNCTION_PROTECTED or FUNCTION_FINAL
-        var flags = modifierBits(property)
+        // A class method supplies modality in Full 2.5. Properties and inherited
+        // interface defaults keep the Kotlin declaration's modality.
+        val fake = (this as? IrSimpleFunction)?.takeIf { lookupJvmMethodAnnotations && it.isFakeOverride }
+        val inherited = fake?.inheritedDeclaration()
+        val implementation = fake?.classImplementation()
+        var flags = modifierBits(property, if (property != null || implementation == null) inherited else null)
+        if (property == null && this is IrSimpleFunction && isFakeOverride)
+            flags = flags or intersectionFlags()
+        if (implementation != null && inherited?.usesBridge(implementation) == true)
+            flags = flags or FUNCTION_INHERITED_BRIDGE
+        if (internalEnumEntriesGetter && property?.getter == this &&
+            dispatchReceiverParameter == null && parentClassOrNull?.isEnumClass == true) {
+            flags = flags or FUNCTION_INTERNAL_GETTER
+        }
         if (defaults is DefaultArguments.Inherited) flags = flags or FUNCTION_DELEGATED_DEFAULTS
         return flags
     }

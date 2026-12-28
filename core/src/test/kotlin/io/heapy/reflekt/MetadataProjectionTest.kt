@@ -4,7 +4,6 @@ import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.metadata.immutableCopy
 import io.heapy.reflekt.metadata.projectArguments
 import io.heapy.reflekt.metadata.snapshot
-import io.heapy.reflekt.model.ClassModifiers
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.model.stored
 import io.heapy.reflekt.resolution.resolve
@@ -15,8 +14,8 @@ import kotlin.test.*
 class MetadataProjectionTest {
     @Test fun storedFactsKeepUnknownNullAndEmptyDistinct() {
         val owner = MetadataProjectionTest::class
-        val unknown = TypeEntry(owner, emptyList(), emptyList(), null, ClassModifiers(0), null) {}
-        val plain = TypeEntry(owner, emptyList(), emptyList(), null, ClassModifiers(0), null) { it.plainClass(owner) }
+        val unknown = TypeEntry(owner, emptyList(), emptyList(), null, 0, null) {}
+        val plain = TypeEntry(owner, emptyList(), emptyList(), null, 0, null) { it.plainClass(owner) }
         assertSame(Unavailable, unknown.resolve(ClassOperation.COMPANION_OBJECT_INSTANCE))
         assertNull(plain.resolve(ClassOperation.COMPANION_OBJECT_INSTANCE))
         for (operation in ClassOperation.entries.filter { it.stored }) {
@@ -36,7 +35,7 @@ class MetadataProjectionTest {
 
     @Test fun theCompanionClassDoesNotRequireAnInstanceProvider() {
         val known = WithCompanion.Companion::class
-        val owner = TypeEntry(WithCompanion::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+        val owner = TypeEntry(WithCompanion::class, emptyList(), emptyList(), null, 0, null) {
             it.companionObject(known)
         }
         assertEquals(known, owner.resolve(ClassOperation.COMPANION_OBJECT))

@@ -20,7 +20,7 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
         return result
     }
 
-    @JvmField val single = if (metadata.completeness.constructors) {
+    @JvmField val single = if (metadata.knowsConstructors) {
         val target = candidate(requireDefaults = false)
         if (target != null && !metadata.requiresView(target)) target else null
     } else null
@@ -32,13 +32,13 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
         selection ?: candidate.also { selection = it }
 
     fun primary(): Any? {
-        if (!metadata.completeness.primary) return Unavailable
+        if (!metadata.knowsPrimary) return Unavailable
         val reference = metadata.primaryConstructor ?: return null
         return metadata.expose(reference)
     }
 
     fun all(): Any {
-        if (!metadata.completeness.constructors) return Unavailable
+        if (!metadata.knowsConstructors) return Unavailable
         val plan = selection ?: publish(Selection(metadata, ClassOperation.CONSTRUCTORS))
         return plan.read(metadata)
     }

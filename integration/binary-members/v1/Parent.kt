@@ -67,3 +67,78 @@ interface ReceiverArgument<T> {
     val nested: List<(T, Int) -> T>
     fun <U> certainPair(x: Pair<String.(Int) -> Unit, U & Any>): Pair<String.(Int) -> Unit, U & Any>
 }
+
+interface Rule {
+    @Mark("rule-v1") fun ping(): Int
+    @Mark("contract-v1") val value: Int
+}
+open class Implementation {
+    @Mark("base-v1") fun ping() = 1
+    @Mark("get-v1") val value get() = 2
+}
+open class Incomplete {
+    @Mark("extra-v1") fun ping() = 3
+    @Mark("prop-v1") val value get() = 4
+    private inline fun <reified T> hidden() = T::class
+}
+
+interface First {
+    @Mark("first-v1") @get:Mark("first-get-v1") val items: List<Any>
+    @Mark("first-v1") fun lookup(@Mark("first-arg-v1") id: Int): String?
+}
+interface Second {
+    @Mark("second-v1") @get:Mark("second-get-v1") val items: List<String>
+    @Mark("second-v1") fun lookup(@Mark("second-arg-v1") key: Int): String
+}
+interface Indirect : Second
+
+interface Mapper<T> {
+    @Mark("map-v1") fun map(@Mark("input-v1") value: T): T
+    @Mark("label-v1")
+    @get:Mark("bridge-v1")
+    @set:Mark("save-v1")
+    @setparam:Mark("slot-v1")
+    var item: T
+}
+open class ConcreteMapper {
+    @Mark("method-v1") fun map(@Mark("arg-v1") value: String): String = value
+    @Mark("property-v1")
+    @get:Mark("reader-v1")
+    @set:Mark("writer-v1")
+    @setparam:Mark("new-v1")
+    var item = "result"
+}
+
+interface Projected<M, R> {
+    @Mark("items-v1") @get:Mark("items-get-v1") val items: M
+    @Mark("lookup-v1") fun lookup(@Mark("input-v1") key: Int): R
+}
+
+interface WideResult<out T> {
+    @Mark("wide-v1") val item: T
+    @Mark("wide-v1") fun fetch(): T
+}
+interface NarrowResult<out T> {
+    @Mark("narrow-v1") val item: T
+    @Mark("narrow-v1") fun fetch(): T
+}
+interface Packet<out T>
+
+open class FunctionBase {
+    val kept = 1
+    fun old() = 1
+}
+open class PropertyBase { fun kept() = 1 }
+open class PrivateBase { fun before() = 1 }
+
+open class EvolvingBase { open fun other() = 0 }
+interface EvolvingPort { fun anchor() }
+
+open class IntersectionBase {
+    val label = "v1"
+    var projected = "base"
+    fun plus(arg: Int) = arg
+    fun minus(arg: Int) = arg
+    inline fun applyAll(block: () -> Int) = block()
+    external fun nativeCall(): Int
+}

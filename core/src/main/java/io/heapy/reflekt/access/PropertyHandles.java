@@ -70,7 +70,13 @@ abstract class Accessor<R, V, P extends KProperty<V>> implements KFunction<R>, K
     @Override public final boolean isSuspend() { return function.isSuspend(); }
     @Override public final KType getReturnType() { return function.getReturnType(); }
     @Override public final List<KTypeParameter> getTypeParameters() { return function.getTypeParameters(); }
-    @Override public final KVisibility getVisibility() { return function.getVisibility(); }
+    @Override public final KVisibility getVisibility() {
+        // Full 2.5 distinguishes the discovered enum entries getter from the public callable reference.
+        if (function instanceof GeneratedFunction target && target.reference == property && target.getHasInternalGetter()) {
+            return KVisibility.INTERNAL;
+        }
+        return function.getVisibility();
+    }
     @Override public final boolean isFinal() { return function.isFinal(); }
     @Override public final boolean isOpen() { return function.isOpen(); }
     @Override public final boolean isAbstract() { return function.isAbstract(); }

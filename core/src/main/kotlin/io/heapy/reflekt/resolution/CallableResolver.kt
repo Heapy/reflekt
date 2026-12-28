@@ -145,7 +145,7 @@ public fun ClassMetadata.declaredCallables(): Sequence<KCallable<*>> =
 
 public fun TypeEntry.matchingConstructors(matches: (KFunction<*>, KType) -> Boolean): List<KFunction<*>>? {
     val details = constructorDetails
-    if (!details.completeness.constructors) return null
+    if (!details.knowsConstructors) return null
     val result = ArrayList<KFunction<*>>()
     for (fn in details.functions.values) {
         if (!fn.isConstructor || fn.visibility != KVisibility.PUBLIC) continue

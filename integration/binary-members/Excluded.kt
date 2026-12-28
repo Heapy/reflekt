@@ -18,3 +18,5 @@ fun outsideReceiverTypes() = listOf(
 
 class OutsideMethod : raw.MethodParent()
 fun outsideHidden() = OutsideMethod::class.memberFunctions.single { it.name == "hidden" }
+
+interface OutsideMapper : shared.Mapper<String>

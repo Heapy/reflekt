@@ -52,6 +52,16 @@ private fun keys(receiver: Any) = methods(receiver::class).filter { it.name == "
 private fun answer(receiver: Any) = receiver::class.memberProperties.single { it.name == "answer" }
     .let { it.visibility to it.call(receiver) }
 
+// Keep the same program and Full JAR, changing just the application's stdlib.
+fun main(args: Array<String>) {
+    checkShadows(args[1] == "probe", args[0].startsWith("2.5."))
+    inspectPropertyOrder()
+    inspectIntersections(args[1] == "oracle", args[0].startsWith("2.5."))
+    for (sample in listOf(ParentChoice(), ChildChoice(), InterfaceChoice(), OwnChoice())) {
+        println("method-order " + sample::class.simpleName + " " + keys(sample) + " " + answer(sample))
+    }
+}
+
 private fun checkCollisions(minimal: Boolean, indexed: Boolean) {
     val split = KotlinVersion.CURRENT.isAtLeast(2, 5)
     val internal = KVisibility.INTERNAL to 81
@@ -70,6 +80,11 @@ private fun checkCollisions(minimal: Boolean, indexed: Boolean) {
     }
     check(keys(PublishedChoice()) == listOf(public to 92))
     check(answer(JavaChoice()) == public to 86)
+    checkShadows(minimal, split)
+}
+
+private fun checkShadows(minimal: Boolean, split: Boolean) {
+    val public = KVisibility.PUBLIC
     for (sample in listOf(JavaChoice(), LocalChoice(), LocalCollisionLeaf())) {
         if (minimal && split) {
             check(runCatching { keys(sample) }.exceptionOrNull() is UnsupportedOperationException) { sample::class }

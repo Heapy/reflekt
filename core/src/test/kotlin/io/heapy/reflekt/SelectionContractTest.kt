@@ -31,7 +31,7 @@ class SelectionContractTest {
     private val byName: KFunction1<String, Resource> = ::Resource
 
     private fun entry(initialize: MetadataBuilder.() -> Unit) =
-        TypeEntry(Resource::class, emptyList(), emptyList(), null, ClassModifiers(0), null, initialize)
+        TypeEntry(Resource::class, emptyList(), emptyList(), null, 0, null, initialize)
 
     private fun MetadataBuilder.countConstructor(flags: Int = 0) {
         add(byCount, typeOf<(Int) -> Resource>(), FUNCTION_CONSTRUCTOR or flags, emptyList()) { Resource(it[0] as Int) }

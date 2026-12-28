@@ -1,28 +1,49 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.invocation.ErasedParameter
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.metadata.buildMetadata
 import kotlin.reflect.*
 import kotlin.test.*
 
-private class KeyOwner(var left: String, val right: Int)
+internal fun linkingClass(flags: Int): ClassModifiers =
+    TypeEntry(Any::class, emptyList(), emptyList(), null, flags, null) { error("Opened the class being linked") }
+
+private class KeyOwner(var left: String, val right: Int) {
+    fun read() = right
+}
+
+internal fun functionWithFlags(bits: Int) = GeneratedFunction(
+    KeyOwner::read, typeOf<(KeyOwner) -> Int>(), bits, emptyList(), emptyList(), { (it[0] as KeyOwner).read() },
+    listOf(parameterWithFlags(PARAMETER_INSTANCE)), emptyList(), null,
+)
+
+internal fun parameterWithFlags(bits: Int) =
+    ParameterMetadata(0, null, typeOf<KeyOwner>(), bits, emptyList(), KeyOwner::read, false)
 
 class ModelContractTest {
     @Test fun functionModifiersOccupyIndependentSlots() {
         val fields = listOf(
-            FUNCTION_FINAL to FunctionModifiers::isFinal, FUNCTION_OPEN to FunctionModifiers::isOpen,
-            FUNCTION_ABSTRACT to FunctionModifiers::isAbstract, FUNCTION_CONSTRUCTOR to FunctionModifiers::isConstructor,
-            FUNCTION_PRIMARY to FunctionModifiers::isPrimary, FUNCTION_DECLARED to FunctionModifiers::isDeclared,
-            FUNCTION_STATIC to FunctionModifiers::isStatic, FUNCTION_DELEGATED_DEFAULTS to FunctionModifiers::delegatesDefaults,
-            FUNCTION_SETTER to FunctionModifiers::isSetter, FUNCTION_EXTENSION to FunctionModifiers::isExtension,
-            FUNCTION_SUSPEND to FunctionModifiers::isSuspend, FUNCTION_INLINE to FunctionModifiers::isInline,
-            FUNCTION_OPERATOR to FunctionModifiers::isOperator, FUNCTION_INFIX to FunctionModifiers::isInfix,
-            FUNCTION_EXTERNAL to FunctionModifiers::isExternal, FUNCTION_LATEINIT to FunctionModifiers::isLateinit,
-            FUNCTION_CONST to FunctionModifiers::isConst,
+            FUNCTION_FINAL to GeneratedFunction::isFinal, FUNCTION_OPEN to GeneratedFunction::isOpen,
+            FUNCTION_ABSTRACT to GeneratedFunction::isAbstract, FUNCTION_CONSTRUCTOR to GeneratedFunction::isConstructor,
+            FUNCTION_PRIMARY to GeneratedFunction::isPrimary, FUNCTION_DECLARED to GeneratedFunction::isDeclared,
+            FUNCTION_STATIC to GeneratedFunction::isStatic, FUNCTION_DELEGATED_DEFAULTS to GeneratedFunction::delegatesDefaults,
+            FUNCTION_SETTER to GeneratedFunction::isSetter, FUNCTION_EXTENSION to GeneratedFunction::isExtension,
+            FUNCTION_SUSPEND to GeneratedFunction::isSuspend, FUNCTION_INLINE to GeneratedFunction::isInline,
+            FUNCTION_OPERATOR to GeneratedFunction::isOperator, FUNCTION_INFIX to GeneratedFunction::isInfix,
+            FUNCTION_EXTERNAL to GeneratedFunction::isExternal, FUNCTION_LATEINIT to GeneratedFunction::isLateinit,
+            FUNCTION_CONST to GeneratedFunction::isConst,
+            FUNCTION_METHOD_ANNOTATIONS to GeneratedFunction::hasMethodAnnotations,
+            FUNCTION_INHERITED_BRIDGE to GeneratedFunction::hasInheritedBridge,
+            FUNCTION_INTERNAL_GETTER to GeneratedFunction::hasInternalGetter,
+            FUNCTION_CHECKED_BODY to GeneratedFunction::checkedBody,
+            FUNCTION_MARKED_RETURN to GeneratedFunction::hasMarkedReturn,
         )
         for ((index, field) in fields.withIndex()) {
-            val value = FunctionModifiers(field.first or FUNCTION_PROTECTED)
+            val value = functionWithFlags(field.first or FUNCTION_PROTECTED)
             assertEquals(KVisibility.PROTECTED, value.visibility)
             assertEquals(listOf(index), fields.indices.filter { fields[it].second(value) })
         }
@@ -47,14 +68,38 @@ class ModelContractTest {
 
     @Test fun completenessRequiresEachRequestedMemberCategory() {
         for (mask in listOf(0, COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)) {
-            val available = Completeness(mask)
-            val functions = available.functions
-            val properties = available.properties
-            assertEquals(functions && properties, available.members)
+            val available = buildMetadata { complete(mask) }
+            val functions = available.knowsFunctions
+            val properties = available.knowsProperties
+            assertEquals(functions && properties, available.knowsMembers)
             assertEquals(functions && properties, available.covers(ClassOperation.MEMBERS, false))
             assertEquals(functions, available.covers(ClassOperation.DECLARED_FUNCTIONS, true))
             assertEquals(properties, available.covers(ClassOperation.DECLARED_MEMBER_PROPERTIES, true))
             assertFalse(available.covers(ClassOperation.MEMBERS, true))
+        }
+    }
+
+    @Test fun inheritedDeclaredAndStaticCoverageAreIndependent() {
+        for (mask in 0..511) {
+            val table = buildMetadata { complete(mask) }
+            fun present(bit: Int) = mask and bit != 0
+            assertEquals(present(COMPLETE_CONSTRUCTORS), table.knowsConstructors)
+            assertEquals(present(COMPLETE_PRIMARY), table.knowsPrimary)
+            assertEquals(present(COMPLETE_COMPANION), table.knowsCompanion)
+            assertEquals(present(COMPLETE_STATICS), table.knowsStatics)
+            val functions = present(COMPLETE_FUNCTIONS)
+            val properties = present(COMPLETE_PROPERTIES)
+            val declaredFunctions = functions || present(COMPLETE_DECLARED_FUNCTIONS)
+            val declaredProperties = properties || present(COMPLETE_DECLARED_PROPERTIES)
+            assertEquals(functions && properties && !present(UNINDEXED_PARENT), table.stableMembers)
+            for (fallback in listOf(false, true)) {
+                assertEquals(declaredFunctions, table.covers(ClassOperation.DECLARED_FUNCTIONS, fallback))
+                assertEquals(declaredProperties, table.covers(ClassOperation.DECLARED_MEMBER_PROPERTIES, fallback))
+                assertEquals(declaredFunctions && declaredProperties, table.covers(ClassOperation.DECLARED_MEMBERS, fallback))
+                assertEquals(!fallback && functions, table.covers(ClassOperation.MEMBER_FUNCTIONS, fallback))
+                assertEquals(!fallback && properties, table.covers(ClassOperation.MEMBER_PROPERTIES, fallback))
+                assertEquals(!fallback && functions && properties, table.covers(ClassOperation.MEMBERS, fallback))
+            }
         }
     }
 

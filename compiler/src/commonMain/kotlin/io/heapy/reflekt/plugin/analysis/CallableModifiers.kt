@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
 
-internal fun IrFunction.modifierBits(property: IrProperty?): Int {
+internal fun IrFunction.modifierBits(property: IrProperty?, accessor: IrSimpleFunction? = null): Int {
     var bits = when (visibility) {
         DescriptorVisibilities.PUBLIC -> FUNCTION_PUBLIC
         DescriptorVisibilities.PROTECTED -> FUNCTION_PROTECTED
@@ -18,8 +18,7 @@ internal fun IrFunction.modifierBits(property: IrProperty?): Int {
         bits = bits or FUNCTION_CONSTRUCTOR or FUNCTION_FINAL
         if (isPrimary) bits = bits or FUNCTION_PRIMARY
     }
-    if (this is IrSimpleFunction) bits = bits or methodBits()
-    if (isInline) bits = bits or FUNCTION_INLINE
+    if (this is IrSimpleFunction) bits = bits or methodBits(accessor ?: this)
     if (returnType.hasExtensionType()) bits = bits or FUNCTION_MARKED_RETURN
     if (property?.isLateinit == true) bits = bits or FUNCTION_LATEINIT
     if (property?.isConst == true) bits = bits or FUNCTION_CONST
@@ -46,18 +45,26 @@ private fun IrProperty.accessBits(): Int {
     return bits
 }
 
-private fun IrSimpleFunction.methodBits(): Int {
-    var bits = when (modality) {
+private fun IrSimpleFunction.methodBits(declaration: IrSimpleFunction): Int {
+    var bits = when (declaration.modality) {
         Modality.OPEN -> FUNCTION_OPEN
         Modality.ABSTRACT -> FUNCTION_ABSTRACT
         Modality.FINAL -> FUNCTION_FINAL
         Modality.SEALED -> error("A function cannot be sealed")
     }
+    if (declaration.modality == Modality.ABSTRACT && declaration.hasBinaryAnnotations())
+        bits = bits or FUNCTION_METHOD_ANNOTATIONS
     if (staticOwner != null) bits = bits or FUNCTION_STATIC
     if (!isFakeOverride) bits = bits or FUNCTION_DECLARED
+    if (isSuspend) bits = bits or FUNCTION_SUSPEND
+    return bits or functionFlags()
+}
+
+internal fun IrSimpleFunction.functionFlags(): Int {
+    var bits = 0
+    if (isInline) bits = bits or FUNCTION_INLINE
     if (isOperator) bits = bits or FUNCTION_OPERATOR
     if (isInfix) bits = bits or FUNCTION_INFIX
     if (isExternal) bits = bits or FUNCTION_EXTERNAL
-    if (isSuspend) bits = bits or FUNCTION_SUSPEND
     return bits
 }

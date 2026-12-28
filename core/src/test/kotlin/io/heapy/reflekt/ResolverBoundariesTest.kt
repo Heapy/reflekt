@@ -109,7 +109,7 @@ class ResolverBoundariesTest {
         }
         val first: KFunction1<Int, Options> = ::Options
         val second: KFunction1<String, Options> = ::Options
-        fun table(two: Boolean) = TypeEntry(Options::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+        fun table(two: Boolean) = TypeEntry(Options::class, emptyList(), emptyList(), null, 0, null) {
             it.complete(COMPLETE_CONSTRUCTORS)
             it.add(Options(1)::size, typeOf<() -> Int>(), 0, emptyList()) { error("Method selected") }
             it.add(first, typeOf<(Int) -> Options>(), FUNCTION_CONSTRUCTOR, emptyList()) { Options(2) }
@@ -233,7 +233,7 @@ class ResolverBoundariesTest {
     }
 
     @Test fun inheritedSelectionRechecksTheContextWithoutInvalidatingDeclaredOrStaticRows() {
-        fun entry(extra: Int) = TypeEntry(State::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_ENUM), null) {
+        fun entry(extra: Int) = TypeEntry(State::class, emptyList(), emptyList(), null, CLASS_ENUM, null) {
             it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES or COMPLETE_STATICS or extra)
             it.add(State::ordinal, typeOf<(State) -> Int>(), FUNCTION_PUBLIC, emptyList()) { State.ON.ordinal }
             it.plainParameter(null, PARAMETER_INSTANCE)
@@ -280,7 +280,7 @@ class ResolverBoundariesTest {
         assertEquals(listOf(MirrorOrigin("own")), annotationMatches(independent, MirrorOrigin::class))
     }
 
-    private fun propertyEntry() = TypeEntry(Resource::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+    private fun propertyEntry() = TypeEntry(Resource::class, emptyList(), emptyList(), null, 0, null) {
         it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
         it.add(Resource.token, typeOf<(Resource) -> Int>(), FUNCTION_PRIVATE, emptyList()) { args ->
             Resource.token.get(args[0] as Resource)

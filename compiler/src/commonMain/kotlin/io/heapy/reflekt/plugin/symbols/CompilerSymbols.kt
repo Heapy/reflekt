@@ -48,6 +48,7 @@ internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSi
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val binaryArguments = mutableMapOf<IrClass, Map<IrAnnotation, IrAnnotation>>()
+    val annotatedReceivers = mutableMapOf<IrValueParameter, Boolean>()
     val binaryMethods = mutableMapOf<IrClass, Map<String, List<String>>>()
     val binaryDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrExpression>>()
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
@@ -70,15 +71,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
             CompilerMessageSeverity.ERROR, IndexFormat.mismatch("compile classpath", actual),
         )
         return false
-    }
-
-    private val kotlinVersion by lazy { requireNotNull(find("KotlinVersion", FqName("kotlin"))) }
-    val versionAtLeast by lazy {
-        kotlinVersion.functions.single { it.name.asString() == "isAtLeast" && it.parameters.size == 3 }
-    }
-    val currentVersion by lazy {
-        val companion = kotlinVersion.declarations.filterIsInstance<IrClass>().single { it.isCompanion }
-        requireNotNull(companion.properties.single { it.name.asString() == "CURRENT" }.getter)
     }
 
     val coroutineSuspended by lazy {

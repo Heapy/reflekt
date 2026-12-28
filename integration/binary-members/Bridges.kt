@@ -1,0 +1,51 @@
+package frozen
+
+import kotlin.reflect.*
+import shared.*
+
+class Mapped : Mapper<String>, ConcreteMapper()
+class ReverseMapped : ConcreteMapper(), Mapper<String>
+
+interface AbstractMapper : Mapper<String>
+interface DefaultMapper : Mapper<String> {
+    override fun map(value: String) = value
+}
+abstract class ThroughDefault : AbstractMapper, DefaultMapper
+abstract class WithUnindexedParent : excluded.OutsideMapper, DefaultMapper
+
+// Both parent methods can appear in the same replacement JAR. A new merged row must
+// never eliminate itself when the second parent originally supplied the visible method.
+abstract class EvolvingChild : EvolvingBase(), EvolvingPort
+abstract class ReverseChild : EvolvingPort, EvolvingBase()
+abstract class EvolvingLeaf : EvolvingChild()
+
+fun main() {
+    for (type in listOf(EvolvingChild::class, ReverseChild::class, EvolvingLeaf::class)) {
+        // Full 2.5 enumerates equal Kotlin names in a JVM identity-dependent order.
+        // Compare both physical signatures, retaining multiplicity and every observable flag.
+        val members = type.members.filter { it.name == "read" }.sortedBy { it.visibility?.name }
+        println("evolving " + type.simpleName + " " + members.map {
+            listOf(it.visibility, it.isOpen, it.isAbstract, it.parameters[1].name, it.returnType.classifier == String::class)
+        })
+    }
+    for (type in listOf(ThroughDefault::class, WithUnindexedParent::class)) {
+        val method = type.members.single { it.name == "map" }
+        println("default-method " + type.simpleName + " " + listOf(method.isOpen, method.isAbstract))
+    }
+    fun List<Annotation>.mark() = filterIsInstance<Mark>().single().value
+    for (instance in listOf(Mapped(), ReverseMapped())) {
+        val members = instance::class.members
+        val method = members.single { it.name == "map" }
+        val property = members.single { it.name == "item" } as KMutableProperty<*>
+        val setter = property.setter
+        check(method.call(instance, "input") == "input")
+        check(property.call(instance) == "result")
+        setter.call(instance, "changed")
+        check(property.getter.call(instance) == "changed")
+        println("bridge " + instance::class.simpleName + " " + listOf(
+            method.annotations.mark(), method.parameters.last().annotations.mark(), method.isFinal,
+            property.annotations.mark(), property.getter.annotations.mark(), property.isAbstract,
+            setter.annotations.mark(), setter.parameters.last().annotations.mark(), setter.isAbstract,
+        ))
+    }
+}

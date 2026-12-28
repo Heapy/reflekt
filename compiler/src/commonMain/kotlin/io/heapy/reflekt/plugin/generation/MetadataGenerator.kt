@@ -12,12 +12,36 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 private const val ROWS_PER_METHOD = 48
 
 private val storedOperations = ClassOperation.entries.filter { it.stored }
+
+/** A missing private declaration invalidates the owner's queries but cannot reach its subclasses. */
+private class MemberCoverage(private val group: Int) {
+    private var complete = true
+    private var declared = true
+    private var inheritable = true
+
+    fun record(member: IrOverridableDeclaration<*>, emitted: Boolean): Boolean {
+        if (!emitted) {
+            complete = false
+            if (!member.isFakeOverride) declared = false
+            if (!DescriptorVisibilities.isPrivate(member.visibility)) inheritable = false
+        }
+        return emitted
+    }
+
+    fun mask(hidden: Boolean): Int = when {
+        complete && !hidden -> group
+        declared -> group shl DECLARED_SHIFT
+        inheritable && !hidden -> group shl INHERITABLE_SHIFT
+        else -> 0
+    }
+}
 
 /** Keep reflective operations in a separate lazy initializer for each indexed class. */
 internal class MetadataGenerator(
@@ -34,7 +58,22 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emit(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty? = null,
         generic: GenericTokens? = null,
-    ) = registrations.generate(this, parent, sink, target, property, generic)
+    ): Boolean {
+        if (!registrations.generate(this, parent, sink, target, property, generic)) return false
+        if (target is IrSimpleFunction && target.isFakeOverride && target.overriddenSymbols.size > 1 &&
+            property?.setter != target && index.linksMembers(target.parentAsClass)) {
+            val owners = target.overriddenSymbols.mapTo(mutableSetOf()) { it.owner.parentAsClass.symbol }
+            val edges = target.parentAsClass.superTypes.mapIndexedNotNull { ordinal, type ->
+                if (type.classOrNull in owners) irInt(ordinal) else null
+            }
+            val inheritedFrom = symbols.metadataMethod("inheritedFrom")
+            +irCall(inheritedFrom).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = IrVarargImpl(startOffset, endOffset, inheritedFrom.parameters.last().type, builtins.intType, edges)
+            }
+        }
+        return true
+    }
 
     fun property(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
         members.property(builder, parent, target)
@@ -63,25 +102,10 @@ internal class MetadataGenerator(
         }
     }
 
-    private fun IrBuilderWithScope.separatesJvmMethods(): IrExpression {
-        val companion = symbols.currentVersion.parentAsClass
-        val version = irCall(symbols.currentVersion).apply {
-            arguments[0] = irGetObjectValue(companion.defaultType, companion.symbol)
-        }
-        return irCall(symbols.versionAtLeast).apply {
-            arguments[0] = version
-            arguments[1] = irInt(2)
-            arguments[2] = irInt(5)
-        }
-    }
-
-    private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int, javaShadow: Boolean = false) {
+    private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int) {
         if (mask != 0) +irCall(complete).apply {
             arguments[0] = irGet(sink)
-            arguments[1] = if (!javaShadow) irInt(mask) else irIfThenElse(
-                builtins.intType, separatesJvmMethods(),
-                irInt(mask and COMPLETE_FUNCTIONS.inv() or COMPLETE_DECLARED_FUNCTIONS), irInt(mask),
-            )
+            arguments[1] = irInt(mask)
         }
     }
 
@@ -174,37 +198,34 @@ internal class MetadataGenerator(
     ) {
         val rows = owner.declarations.filterIsInstanceTo(ArrayList<IrOverridableDeclaration<*>>())
         owner.sortMembers(rows)
-        val missing = ArrayList<IrOverridableDeclaration<*>>(0)
+        val functions = MemberCoverage(COMPLETE_FUNCTIONS)
+        val properties = MemberCoverage(COMPLETE_PROPERTIES)
         emitRows(initializer, sink, generic, allowInline, "members", rows) { enclosing, input, tokens, member ->
             val emitted = when (member) {
                 is IrSimpleFunction -> !member.isInstanceMethod() || member.supportsMethodIndex() &&
                     member !in index.parentRows && emit(enclosing, input, member, generic = tokens)
                 is IrProperty -> member !in index.parentRows && emitProperty(enclosing, input, tokens, member)
             }
-            if (!emitted) missing.add(member)
-            emitted
+            val coverage = if (member is IrSimpleFunction) functions else properties
+            coverage.record(member, emitted)
         }
         val hidden = index.missingInternals(owner)
-        val functions = when {
-            missing.any { it is IrSimpleFunction && !it.isFakeOverride } -> 0
-            missing.any { it is IrSimpleFunction } || hidden.any { it.member is IrSimpleFunction && it.javaShadow == null } ->
-                COMPLETE_DECLARED_FUNCTIONS
-            else -> COMPLETE_FUNCTIONS
+        // Full 2.5 distinguishes an inherited internal method from a public Java namesake.
+        val missingMethod = hidden.any {
+            it.member is IrSimpleFunction && (it.javaShadow == null || lookupJvmMethodAnnotations)
         }
-        val properties = when {
-            missing.any { it is IrProperty && !it.isFakeOverride } -> 0
-            missing.any { it is IrProperty } || hidden.any { it.member is IrProperty } -> COMPLETE_DECLARED_PROPERTIES
-            else -> COMPLETE_PROPERTIES
-        }
-        markComplete(sink, functions or properties, functions == COMPLETE_FUNCTIONS && hidden.any { it.javaShadow != null })
+        val missingProperty = hidden.any { it.member is IrProperty }
+        markComplete(sink, functions.mask(missingMethod) or
+            properties.mask(missingProperty))
     }
+
     private fun IrBlockBodyBuilder.emitProperty(
         enclosing: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, property: IrProperty,
     ): Boolean {
         if (!property.supportsPropertyIndex()) return false
         val getter = requireNotNull(property.getter)
         if (getter.dispatchReceiverParameter == null) return true
-        val setter = property.setter
+        val setter = property.reflectiveSetter()
         val read = emit(enclosing, sink, getter, property, generic)
         return if (setter == null) read else emit(enclosing, sink, setter, property, generic) && read
     }

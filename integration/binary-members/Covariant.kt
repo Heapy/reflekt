@@ -8,6 +8,12 @@ class Redundant : Base(), Contract
 class Inverted : Contract, Base()
 interface Mixed : Contract, Narrow
 interface Flipped : Narrow, Contract
+interface MixedMarker : Contract, Narrow, java.io.Serializable
+interface FlippedMarker : java.io.Serializable, Narrow, Contract
+class WithMarker : Rule, Implementation(), java.io.Serializable
+class MarkerBefore : java.io.Serializable, Implementation(), Rule
+class WithIncomplete : Rule, Incomplete()
+class IncompleteFirst : Incomplete(), Rule
 class JsonCodec : Codec {
     override fun <R> encode(value: R): String = "json:$value"
     override fun <E : Comparable<E>> render(value: List<E?>) = value.joinToString()
@@ -21,7 +27,60 @@ class Rebound<B> : Captured<B> {
 
 interface Distinct : ByNumber, ByText
 
+interface FirstThenSecond : First, Indirect, java.io.Serializable
+interface SecondThenFirst : Indirect, First, java.io.Serializable
+interface ProjectedSecond : First, Projected<List<String>, String>
+
+private fun projections() {
+    fun List<Annotation>.mark() = filterIsInstance<Mark>().single().value
+    val owners = listOf(FirstThenSecond::class, SecondThenFirst::class, ProjectedSecond::class,
+        Position32::class, Position33::class, Position64::class)
+    for (type in owners) {
+        val members = type.members
+        val items = members.single { it.name == "items" } as KProperty<*>
+        val lookup = members.single { it.name == "lookup" }
+        val slot = lookup.parameters.last()
+        check(items.returnType.arguments.single().type == typeOf<String>())
+        check(lookup.returnType == typeOf<String>())
+        println("projection " + type.simpleName + " " + listOf(
+            items.annotations.mark(), items.getter.annotations.mark(), lookup.annotations.mark(), slot.name, slot.annotations.mark()))
+    }
+}
+
+interface Recursive<out T> : WideResult<Recursive<Any>>, NarrowResult<Recursive<String>>
+interface Mutual<out T> : WideResult<Peer<Any>>, NarrowResult<Peer<String>>
+interface Peer<out T> : WideResult<Mutual<Any>>, NarrowResult<Mutual<String>>
+interface External : WideResult<Packet<Any>>, NarrowResult<Packet<String>>
+
+private fun recursiveResults() {
+    for (owner in listOf(Recursive::class, Mutual::class, Peer::class, External::class)) {
+        for (name in listOf("item", "fetch")) {
+            val result = owner.members.single { it.name == name }
+            check(result.returnType.arguments.single().type == typeOf<String>())
+            val label = result.annotations.filterIsInstance<Mark>().single().value
+            println("recursive ${owner.simpleName} $name $label")
+        }
+    }
+}
+
+class ArrayChild : ArrayBase<String>()
+class BoxedChild : ArrayBase<Int>()
+
+private fun projectedArrays(owner: KClass<*>, receiver: Any, flat: KType, nested: KType) {
+    for (name in listOf("echo", "nested")) {
+        val fn = owner.members.single { it.name == name }
+        val expected = if (name == "echo") flat else nested
+        check(fn.parameters.last().type == expected && fn.returnType == expected)
+    }
+    val sum = owner.members.single { it.name == "wide" }.call(receiver, 1, 2, arrayOf<Any>("x"))
+    println("projected-array " + owner.simpleName + " " + sum)
+}
+
 internal fun covariant() {
+    projectedArrays(ArrayChild::class, ArrayChild(), typeOf<Array<String>>(), typeOf<Array<Array<String>>>())
+    projectedArrays(BoxedChild::class, BoxedChild(), typeOf<Array<Int>>(), typeOf<Array<Array<Int>>>())
+    recursiveResults()
+    projections()
     val result = Rebound::class.memberFunctions.filter { it.name == "pair" }.map {
         val sample = Rebound<String>()
         val input = "text" to 7
@@ -40,12 +99,19 @@ internal fun covariant() {
         val property = sample::class.memberProperties.single { it.name == "token" }
         check(property.call(sample) == "value")
     }
-    for (type in listOf(Redundant::class, Inverted::class, Mixed::class, Flipped::class)) {
+    for (type in listOf(Redundant::class, Inverted::class, Mixed::class, Flipped::class, MixedMarker::class, FlippedMarker::class)) {
         val members = type.members.filter { it.name == "make" || it.name == "token" }
         println("covariant " + type.simpleName + " " + members.map {
             listOf(it.name, (it.returnType.classifier as KClass<*>).simpleName,
                 it.isAbstract, it.annotations.filterIsInstance<Mark>().singleOrNull()?.value)
         }.sortedBy { it.toString() })
+    }
+    for (type in listOf(WithMarker::class, MarkerBefore::class, WithIncomplete::class, IncompleteFirst::class)) {
+        val members = type.members
+        val annotations = listOf("ping", "value").map { name ->
+            members.single { it.name == name }.annotations.filterIsInstance<Mark>().single().value
+        }
+        println("intersection " + type.simpleName + " " + annotations)
     }
     for (sample in listOf(JsonCodec(), ChildCodec())) {
         val type = sample::class

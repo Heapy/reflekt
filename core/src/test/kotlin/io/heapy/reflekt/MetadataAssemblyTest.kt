@@ -29,7 +29,7 @@ class MetadataAssemblyTest {
         assertEquals(emptyList(), data.sealedSubclasses)
         assertEquals(emptyList(), data.nestedClasses)
         assertNull(data.companionObject)
-        assertTrue(data.completeness.companion)
+        assertTrue(data.knowsCompanion)
     }
 
     @Test fun anInheritedAnyBodyInvokesTheActualOverrideThroughBothRoutes() {

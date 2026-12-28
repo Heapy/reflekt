@@ -18,7 +18,7 @@ import kotlin.test.*
 
 class MemberLookupTest {
     private fun entry(initialize: (MetadataBuilder) -> Unit) =
-        TypeEntry(MemberLookupTest::class, emptyList(), emptyList(), null, ClassModifiers(0), null, initialize)
+        TypeEntry(MemberLookupTest::class, emptyList(), emptyList(), null, 0, null, initialize)
 
     @Test fun aReentrantMetadataReadCanPublishTheNameTableBeforeTheOuterLookupResumes() {
         var calls = 0
@@ -49,7 +49,7 @@ class MemberLookupTest {
         val handle = object : FunctionReferenceImpl(1, Row::class.java, "read", "read()I", 0) {
             override fun hashCode() = super.hashCode().also { hashes++ }
         }
-        val subject = TypeEntry(Row::class, emptyList(), emptyList(), null, ClassModifiers(0), null) { builder ->
+        val subject = TypeEntry(Row::class, emptyList(), emptyList(), null, 0, null) { builder ->
             builder.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
             builder.addPlain(handle, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Row>(), null) { (it[0] as Row).read() }
             builder.plainParameter(null, PARAMETER_INSTANCE)

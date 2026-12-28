@@ -1,13 +1,21 @@
 package io.heapy.reflekt.invocation
 
-import io.heapy.reflekt.model.ParameterModifiers
+import io.heapy.reflekt.model.*
 import kotlin.reflect.*
 
 internal open class ParameterMetadata(
     override val index: Int, override val name: String?, @JvmField val token: KType,
-    bits: Int,
+    @JvmField val bits: Int,
     @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
-) : ParameterModifiers(bits), KParameter {
+) : KParameter {
+    final override val kind get() = parameterKind(bits)
+    final override val isOptional get() = bits and PARAMETER_OPTIONAL != 0
+    val overrideDefault get() = bits and PARAMETER_OVERRIDE_DEFAULT != 0
+    val objectReceiver get() = bits and PARAMETER_OBJECT_RECEIVER != 0
+    val hasMarkedType get() = bits and PARAMETER_MARKED_TYPE != 0
+    val anyErasure get() = bits and PARAMETER_ANY_ERASURE != 0
+    final override val isVararg get() = bits and PARAMETER_VARARG != 0
+
     override val type get() = if (!hasMarkedType || !fullReferences) token
         else declared().type
     override val annotations get() = metadata ?: declared().annotations

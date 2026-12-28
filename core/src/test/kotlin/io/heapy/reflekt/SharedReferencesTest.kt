@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.contract.IndexFormat
@@ -46,7 +47,7 @@ class SharedReferencesTest {
             plainParameter(null, PARAMETER_INSTANCE)
         }
         val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
-            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
+            .buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val fn = child.functions.values.single()
         assertEquals(42, fn.call(Child()))
         assertEquals(42, assertIs<SharedFunction>(child.expose(fn.reference)).invoke(Child()))
@@ -63,7 +64,7 @@ class SharedReferencesTest {
             plainParameter("second", PARAMETER_VALUE)
         }
         val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
-            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
+            .buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val fn = child.functions.values.single()
         assertEquals(42, fn.call(Child(), 2, 40))
         val handle = child.expose(fn.reference)
@@ -91,7 +92,7 @@ class SharedReferencesTest {
             supertypes(listOf(typeOf<Parent>()))
             addPlain(cached, 0, typeOf<Int>(), typeOf<Child>(), null) { -1 }
             plainParameter(null, PARAMETER_INSTANCE)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
+        }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val function = data.functions.getValue(cached)
         assertSame(cached, function.reference)
         assertEquals(42, function.call(Child()))
@@ -280,7 +281,7 @@ class SharedReferencesTest {
             addPlain(handle, 0, typeOf<Int>(), typeOf<Child>(), typeOf<Int>(), PairInvoker { _, _ -> error("stale") })
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { parent }
+        }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { parent }
         assertNull(handle.canonical)
         child.linkShared()
         val method = child.functions.getValue(handle)

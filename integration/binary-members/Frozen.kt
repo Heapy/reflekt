@@ -194,6 +194,8 @@ fun main(args: Array<String>) {
     inspectCallbacks()
     covariant()
     checkEdges()
+    inspectPropertyOrder()
+    inspectIntersections(full, KotlinVersion.CURRENT.isAtLeast(2, 5))
     println("literal=" + Child::class.members.map { it.name }.sorted())
     println("literal fields=" + Child::class.memberProperties.map { it.name }.sorted())
     println("literal functions=" + Child::class.memberFunctions.map { it.name }.sorted())

@@ -134,6 +134,12 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
+Format 41 records the zero-based supertype positions behind a merged member. The [linker](../core/src/main/kotlin/io/heapy/reflekt/metadata/linking/MemberLinker.kt) asks each contributing parent for a complete group or a matching projected slot. A partial parent may update a single signature without certifying the entire table. Rows with an unresolved contributor stay intact. The linker resolves covariant overrides against the current row on every pass, including after a previous merge changed its modality.
+
+A recursive return type may refer to a class being linked. Only the linking thread sees its frozen type parameters and supertypes. Member rows always come from a published table. The temporary lookup is restored on both failure and success. [Recursive types](../core/src/test/kotlin/io/heapy/reflekt/cycle/ReturnCycleTest.kt) and [concurrent publication](../core/src/test/kotlin/io/heapy/reflekt/ProviderPublicationTest.kt) exercise both paths.
+
+Projected array types describe the concrete component, including boxed primitives and nested arrays. The invocation binder uses the JVM declaration's erased slot. For example, an inherited vararg can expose an array of strings and still accept an object array when calling the generic declaration.
+
 Format 37 carries `ExtensionFunctionType` through concrete parent arguments and `T & Any`. Format 36 kept the marker on declarations but lost it when binding `Child : Parent<String.(Int) -> String>` across modules. [The frozen-client test](../integration/binary-members/Covariant.kt) compares both library versions, with and without Full, against a fresh Full build. An excluded class literal uses the same token emitter without requiring a catalog entry.
 
 With stdlib alone a marked argument list preserves structural `KType` equality and hashing. Core resolves annotations after substitution. When Full is present, callers receive its native declaration types so equality works in both directions. [The differential fixture](../integration/scenarios/TypeMarks.kt) checks `findAnnotation`, `findAnnotations` and `hasAnnotation`. Untransformed Java callers read the platform's own `KType.annotations`, which is empty on a stdlib token. A `typeOf` literal has no declaration marker on either path.
@@ -168,7 +174,7 @@ When a parent has no index, a child class loader can supply Full for a single lo
 
 Without Full, rebuild consumers after changing the members of an unindexed parent. Rebuild them in either mode when a change requires different JVM default-method bridges. A frozen child can contain an explicit call to the original interface and a copy of the original method annotations. Even Full can then differ from a clean build.
 
-For competing inherited declarations Reflekt targets the Full behavior of the installed Kotlin stdlib version. Full 2.4 merges modality into the first declaration. Full 2.5 favors concrete superclass methods over abstract interface methods and keeps interface order for properties. Align the stdlib and Full versions when comparing their results.
+The DevKit target of the consuming class selects how competing declarations are merged. Swapping the stdlib alone leaves that policy unchanged. Full 2.4 merges modality into the first declaration. Full 2.5 favors concrete superclass methods over abstract interface methods and keeps interface order for properties. Align the compiler, stdlib and Full versions when comparing results. For multiple inherited JVM signatures with one Kotlin name, compare physical signatures and multiplicity. Full 2.5 iteration order can vary between identical processes ([F18](library-bugs.md#kotlin-reflect)).
 
 ### Portable JVM catalogs
 

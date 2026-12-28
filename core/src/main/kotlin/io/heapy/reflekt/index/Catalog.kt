@@ -6,7 +6,6 @@ import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.metadata.qualifiedIndexName
 import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
-import io.heapy.reflekt.model.ClassModifiers
 import java.util.Collections
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
@@ -140,7 +139,7 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
     ) {
         if (done) return
         val entry = TypeEntry(type, annotations.qualifiedNames(), ancestors.qualifiedNames(),
-            instance, ClassModifiers(modifiers), constructors, details)
+            instance, modifiers, constructors, details)
         if (single == null && many == null) single = entry else entries().add(entry)
     }
 

@@ -96,3 +96,91 @@ interface ReceiverArgument<T> {
     val nested: List<T.(Int) -> T>
     fun <U> certainPair(x: Pair<String.(Int) -> Unit, U & Any>): Pair<String.(Int) -> Unit, U & Any>
 }
+
+interface Rule {
+    @Mark("rule-v2") fun ping(): Int
+    @Mark("contract-v2") val value: Int
+}
+open class Implementation {
+    @Mark("base-v2") fun ping() = 1
+    @Mark("get-v2") val value get() = 2
+}
+open class Incomplete {
+    @Mark("extra-v2") fun ping() = 3
+    @Mark("prop-v2") val value get() = 4
+    private inline fun <reified T> hidden() = T::class
+}
+
+interface First {
+    @Mark("first-v2") @get:Mark("first-get-v2") val items: List<String>
+    @Mark("first-v2") fun lookup(@Mark("first-arg-v2") id: Int): String
+}
+interface Second {
+    @Mark("second-v2") @get:Mark("second-get-v2") val items: List<Any>
+    @Mark("second-v2") fun lookup(@Mark("second-arg-v2") key: Int): String?
+}
+interface Indirect : Second
+
+interface Mapper<T> {
+    @Mark("map-v2") fun map(@Mark("input-v2") value: T): T
+    @Mark("label-v2")
+    @get:Mark("bridge-v2")
+    @set:Mark("save-v2")
+    @setparam:Mark("slot-v2")
+    var item: T
+}
+open class ConcreteMapper {
+    @Mark("method-v2") fun map(@Mark("arg-v2") value: String): String = value
+    @Mark("property-v2")
+    @get:Mark("reader-v2")
+    @set:Mark("writer-v2")
+    @setparam:Mark("new-v2")
+    var item = "result"
+}
+
+interface Projected<M, R> {
+    @Mark("items-v2") @get:Mark("items-get-v2") val items: M
+    @Mark("lookup-v2") fun lookup(@Mark("input-v2") key: Int): R
+}
+
+interface WideResult<out T> {
+    @Mark("wide-v2") val item: T
+    @Mark("wide-v2") fun fetch(): T
+}
+interface NarrowResult<out T> {
+    @Mark("narrow-v2") val item: T
+    @Mark("narrow-v2") fun fetch(): T
+}
+interface Packet<out T>
+
+open class FunctionBase {
+    val kept = 1
+    fun old() = 1
+    inline fun <reified T> find() = T::class
+}
+open class PropertyBase {
+    fun kept() = 1
+    inline val <reified T> T.marker: String get() = T::class.toString()
+}
+open class PrivateBase {
+    private inline fun <reified T> hidden() = T::class
+    fun after() = 2
+}
+
+open class EvolvingBase {
+    open fun other() = 0
+    internal open fun read(key: String) = key
+}
+interface EvolvingPort {
+    fun anchor()
+    fun read(key: String): String
+}
+
+open class IntersectionBase {
+    var label = "v2"
+    var projected = "base"
+    infix operator fun plus(arg: Int) = arg
+    fun minus(arg: Int) = arg
+    inline fun applyAll(block: () -> Int) = block()
+    external fun nativeCall(): Int
+}

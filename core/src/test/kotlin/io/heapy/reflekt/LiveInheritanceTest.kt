@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
+import io.heapy.reflekt.metadata.linking.activeHeader
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
@@ -56,7 +58,7 @@ class LiveInheritanceTest {
         builder.supertypes(edges)
         builder.complete(declared)
         builder.configure()
-        return builder.buildFor(LiveLeaf::class, ClassModifiers(flags)) { if (it == LiveParent::class) parent else null }
+        return builder.buildFor(LiveLeaf::class, linkingClass(flags)) { if (it == LiveParent::class) parent else null }
     }
 
     private fun MetadataBuilder.stale() {
@@ -71,6 +73,76 @@ class LiveInheritanceTest {
         plainParameter("value", PARAMETER_VALUE)
     }
 
+    @Test fun aFrozenChildCannotCertifyAGroupThatAnInstalledParentNoLongerCovers() {
+        for (missing in listOf(COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, members)) {
+            val builder = MetadataBuilder().apply {
+                complete(members)
+                supertypes(listOf(typeOf<LiveParent<String>>()))
+            }
+            val installed = parent(members and missing.inv())
+            val table = builder.buildFor(LiveLeaf::class, linkingClass(CLASS_LINK_MEMBERS)) { installed }
+            assertFalse(table.stableMembers)
+            assertFalse(table.covers(ClassOperation.MEMBERS, false))
+            assertTrue(table.covers(ClassOperation.DECLARED_MEMBERS, false))
+            assertEquals(missing and COMPLETE_FUNCTIONS == 0, table.covers(ClassOperation.MEMBER_FUNCTIONS, false))
+            assertEquals(missing and COMPLETE_PROPERTIES == 0, table.covers(ClassOperation.MEMBER_PROPERTIES, false))
+        }
+    }
+
+    @Test fun linkingHeadersAreIsolatedAndRestoredAfterALookupFailure() {
+        val owner = linkingClass(CLASS_LINK_MEMBERS)
+        fun builder() = MetadataBuilder().apply {
+            typeParameters(emptyList())
+            supertypes(listOf(typeOf<LiveParent<String>>()))
+            stale()
+        }
+        lateinit var previous: ClassMetadata
+        val error = IllegalStateException("dependency")
+        assertSame(error, assertFailsWith<IllegalStateException> {
+            builder().buildFor(LiveLeaf::class, owner) {
+                val header = assertNotNull(owner.activeHeader())
+                previous = header
+                assertSame(header, owner.activeHeader())
+                assertEquals(listOf(typeOf<LiveParent<String>>()), header.supertypes)
+                assertTrue(header.functions.isEmpty() && header.setters.isEmpty())
+                val foreign = java.util.concurrent.FutureTask { owner.activeHeader() }
+                kotlin.concurrent.thread(isDaemon = true) { foreign.run() }
+                assertNull(foreign.get(5, java.util.concurrent.TimeUnit.SECONDS))
+                builder().buildFor(LiveLeaf::class, owner) {
+                    assertNotSame(header, assertNotNull(owner.activeHeader()))
+                    parent()
+                }
+                assertSame(header, owner.activeHeader())
+                throw error
+            }
+        })
+        assertNull(owner.activeHeader())
+        val result = builder().buildFor(LiveLeaf::class, owner) {
+            assertNotSame(previous, assertNotNull(owner.activeHeader()))
+            parent()
+        }
+        assertNull(owner.activeHeader())
+        assertNotSame(previous, result)
+    }
+
+    @Test fun aParentWithDifferentArityCannotRenewAFrozenMembersClaim() {
+        val replacement = buildMetadata {
+            typeParameters(emptyList())
+            complete(members)
+        }
+        val table = child(replacement) {
+            complete(members or COMPLETE_CONSTRUCTORS or (members shl INHERITABLE_SHIFT))
+            stale()
+        }
+        assertFalse(table.stableMembers)
+        assertFalse(table.covers(ClassOperation.MEMBERS, false))
+        assertTrue(table.covers(ClassOperation.DECLARED_MEMBERS, false))
+        assertTrue(table.knowsConstructors)
+        assertEquals(0, table.completeness and (members shl INHERITABLE_SHIFT))
+        assertTrue(LiveLeaf::gone in table.functions)
+        assertTrue(LiveLeaf::past in table.setters)
+    }
+
     @Test fun pruningRemovesOnlyTheCategoriesWhoseParentsAreComplete() {
         val combinations = listOf(0, COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, members)
         for (mask in combinations) {
@@ -83,8 +155,8 @@ class LiveInheritanceTest {
             }
             val functions = mask and COMPLETE_FUNCTIONS == 0
             val properties = mask and COMPLETE_PROPERTIES == 0
-            assertEquals(!functions, result.completeness.functions)
-            assertEquals(!properties, result.completeness.properties)
+            assertEquals(!functions, result.knowsFunctions)
+            assertEquals(!properties, result.knowsProperties)
             assertEquals(functions, LiveLeaf::gone in result.functions)
             assertEquals(functions, LiveLeaf::gone in result.annotationTypes!!)
             assertEquals(properties, LiveLeaf::past in result.functions)
@@ -95,11 +167,24 @@ class LiveInheritanceTest {
         }
     }
 
+    @Test fun onlyPrivateHolesAllowRefreshAndCannotCrossAnUnresolvedParent() {
+        val privateOnly = members shl INHERITABLE_SHIFT
+        val owner = parent(privateOnly)
+        assertFalse(owner.knowsMembers)
+        val current = child(owner) { stale() }
+        assertTrue(current.stableMembers)
+        assertFalse(LiveLeaf::gone in current.functions)
+        assertFalse(LiveLeaf::past in current.functions)
+        val noEdges = MetadataBuilder().apply { complete(privateOnly) }
+            .buildFor(LiveLeaf::class, linkingClass(CLASS_LINK_MEMBERS)) { error("No parent edge") }
+        assertEquals(0, noEdges.completeness and privateOnly)
+    }
+
     @Test fun missingParentEdgesCannotCertifyACompleteLiveTable() {
         val builder = MetadataBuilder()
         builder.complete(members or declared or COMPLETE_CONSTRUCTORS)
-        val table = builder.buildFor(LiveLeaf::class, ClassModifiers(CLASS_LINK_MEMBERS)) { error("unknown parent") }
-        val mask = table.completeness.bits
+        val table = builder.buildFor(LiveLeaf::class, linkingClass(CLASS_LINK_MEMBERS)) { error("unknown parent") }
+        val mask = table.completeness
         assertEquals(0, mask and members)
         assertEquals(declared, mask and declared)
         assertTrue(mask and UNINDEXED_PARENT != 0)
@@ -110,30 +195,30 @@ class LiveInheritanceTest {
         val installed = parent()
         for (bad in listOf(typeOf<LiveLeaf>(), typeOf<String>(), typeOf<Any>(), typeOf<LiveMarker>())) {
             val result = child(installed, edges = listOf(bad)) { stale() }
-            assertFalse(result.completeness.members)
+            assertFalse(result.knowsMembers)
             assertTrue(LiveLeaf::gone in result.functions)
         }
         val parentEdge = typeOf<LiveParent<String>>()
-        assertFalse(child(null).completeness.members)
+        assertFalse(child(null).knowsMembers)
         val both = listOf(parentEdge, typeOf<LiveMarker>())
         val missing = child(installed, edges = both)
-        assertFalse(missing.completeness.members)
-        assertTrue(missing.completeness.bits and UNINDEXED_PARENT != 0)
+        assertFalse(missing.knowsMembers)
+        assertTrue(missing.completeness and UNINDEXED_PARENT != 0)
         val skipped = child(installed, CLASS_MARKER_INTERFACES, both)
-        assertTrue(skipped.completeness.members)
-        assertTrue(skipped.completeness.bits and UNINDEXED_PARENT != 0)
+        assertTrue(skipped.knowsMembers)
+        assertTrue(skipped.completeness and UNINDEXED_PARENT != 0)
         val bootstrap = child(installed, CLASS_MARKER_INTERFACES, listOf(typeOf<java.io.Serializable>(), parentEdge))
-        assertTrue(bootstrap.completeness.members)
-        assertEquals(0, bootstrap.completeness.bits and UNINDEXED_PARENT)
+        assertTrue(bootstrap.knowsMembers)
+        assertEquals(0, bootstrap.completeness and UNINDEXED_PARENT)
         val transitive = child(parent(members or UNINDEXED_PARENT))
-        assertTrue(transitive.completeness.bits and UNINDEXED_PARENT != 0)
+        assertTrue(transitive.completeness and UNINDEXED_PARENT != 0)
         val unbound = buildMetadata { typeParameters(emptyList()); complete(members) }
-        assertFalse(child(unbound).completeness.members)
+        assertFalse(child(unbound).knowsMembers)
         val missingSlot = buildMetadata { complete(members) }
-        assertFalse(child(missingSlot).completeness.members)
+        assertFalse(child(missingSlot).knowsMembers)
         val graph = MetadataBuilder()
         graph.declare(LiveLeaf::class, "Removed", KVariance.INVARIANT)
-        assertFalse(child(installed, edges = listOf(graph.parameterType(0, false))).completeness.members)
+        assertFalse(child(installed, edges = listOf(graph.parameterType(0, false))).knowsMembers)
     }
 
     @Test fun inheritedCallablesBindGenericReceiversAndPreserveInstalledBodies() {
@@ -333,7 +418,7 @@ class LiveInheritanceTest {
             plainParameter("item", PARAMETER_VALUE)
         }
         val partial = child(installed) { stale() }
-        assertFalse(partial.completeness.members)
+        assertFalse(partial.knowsMembers)
         assertEquals("old", partial.functions.getValue(LiveLeaf::gone).call(LiveLeaf()))
         assertFalse(partial.functions.containsKey(LiveLeaf::echo))
     }
@@ -362,24 +447,38 @@ class LiveInheritanceTest {
 
     @Test fun missingSuperclassesRemainRequiredEvenWhenInterfacesAreMarkers() {
         val table = child(null, flags = CLASS_LINK_MEMBERS or CLASS_MARKER_INTERFACES)
-        assertTrue(table.completeness.bits and UNINDEXED_PARENT != 0)
-        assertFalse(table.completeness.members)
+        assertTrue(table.completeness and UNINDEXED_PARENT != 0)
+        assertFalse(table.knowsMembers)
     }
 
     @Test fun anUnlinkedParentAndAMalformedEdgeNeverTriggerLookup() {
         fun builder() = MetadataBuilder().apply { supertypes(listOf(typeOf<LiveParent<String>>())) }
-        val table = builder().buildFor(LiveLeaf::class, ClassModifiers(0)) { error("Unexpected lookup of $it") }
-        assertFalse(table.completeness.members)
+        val table = builder().buildFor(LiveLeaf::class, linkingClass(0)) { error("Unexpected lookup of $it") }
+        assertFalse(table.knowsMembers)
         for (edge in listOf(typeOf<LiveLeaf>(), typeOf<Any>())) {
             val child = MetadataBuilder().apply {
                 complete(declared)
                 supertypes(listOf(edge))
             }
-            val result = child.buildFor(LiveLeaf::class, ClassModifiers(CLASS_LINK_MEMBERS)) {
+            val result = child.buildFor(LiveLeaf::class, linkingClass(CLASS_LINK_MEMBERS)) {
                 error("Unexpected lookup of $it")
             }
-            assertFalse(result.completeness.members)
+            assertFalse(result.knowsMembers)
         }
+    }
+
+    @Test fun aPartialJvmParentCannotRetireACompiledFunctionWithAnOpaqueDescriptor() {
+        val opaque = object : KFunction<String> by LiveLeaf::own {}
+        val original = parent(0) { owner, _ ->
+            addPlain(LiveParent<String>::own, FUNCTION_DECLARED, typeOf<String>(), owner, null) { "new" }
+            receiver()
+        }
+        val table = child(original, flags = CLASS_LINK_MEMBERS or CLASS_JVM_MEMBER_DISPATCH) {
+            addPlain(opaque, 0, typeOf<String>(), typeOf<LiveLeaf>(), null) { "old" }
+            receiver()
+        }
+        assertFalse(table.knowsFunctions)
+        assertEquals("old", table.functions.getValue(opaque).call(LiveLeaf()))
     }
 
     @Test fun aForeignCallableCannotBeReboundByGuessingItsOwner() {
@@ -389,7 +488,7 @@ class LiveInheritanceTest {
             receiver()
         }
         val result = child(original) { stale() }
-        assertFalse(result.completeness.members)
+        assertFalse(result.knowsMembers)
         assertEquals("old", result.functions.getValue(LiveLeaf::gone).call(LiveLeaf()))
     }
 }

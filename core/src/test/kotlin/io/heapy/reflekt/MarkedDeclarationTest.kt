@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
@@ -31,7 +32,7 @@ class MarkedDeclarationTest {
             val list = builder.classType(List::class, false, false, KTypeProjection.invariant(token))
             val edge = declaredParent(owner) { it.classType(Parent::class, false, false, KTypeProjection.invariant(list)) }
             val child = MetadataBuilder().apply { supertypes(listOf(edge)) }
-                .buildFor(owner, ClassModifiers(CLASS_LINK_MEMBERS)) { parent }
+                .buildFor(owner, linkingClass(CLASS_LINK_MEMBERS)) { parent }
             val fn = child.functions.values.single()
             assertFalse(fn.isDeclared)
             assertTrue(fn.isFinal)

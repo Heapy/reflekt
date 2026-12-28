@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
@@ -52,10 +53,10 @@ class SignatureIntegrityTest {
                 addPlain(original, 0, typeOf<String>(), typeOf<Child>(), typeOf<String>()) { "compiled" }
                 plainParameter(null, PARAMETER_INSTANCE)
                 plainParameter("value", PARAMETER_VALUE)
-            }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { installed }
+            }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { installed }
             val row = linked.functions.values.single()
             assertSame(original, row.reference)
-            assertEquals(missing == null, linked.completeness.functions)
+            assertEquals(missing == null, linked.knowsFunctions)
             assertEquals(typeOf<String>(), row.returnType)
             if (missing == null) {
                 val method = row.typeParameters.single()
@@ -75,7 +76,7 @@ class SignatureIntegrityTest {
         val linked = MetadataBuilder().apply {
             supertypes(listOf(typeOf<Parent<String>>()))
             complete(COMPLETE_DECLARED_FUNCTIONS)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
+        }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val method = linked.functions.values.single()
         val call = assertIs<Function2<Child, String, *>>(method.reference)
         val instance = Child()
@@ -88,8 +89,8 @@ class SignatureIntegrityTest {
             val linked = MetadataBuilder().apply {
                 if (edge != null) supertypes(listOf(edge))
                 complete(COMPLETE_DECLARED_FUNCTIONS)
-            }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { error("Opened $it") }
-            assertFalse(linked.completeness.functions)
+            }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { error("Opened $it") }
+            assertFalse(linked.knowsFunctions)
         }
     }
 

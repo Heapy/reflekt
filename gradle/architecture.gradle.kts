@@ -99,9 +99,10 @@ val coreLayers = linkedMapOf(
     "invocation" to setOf("model", "platform"),
     "metadata" to setOf("model", "invocation"),
     "types.graph" to setOf("metadata"),
+    "metadata.linking" to setOf("model", "invocation", "metadata", "types.graph"),
     "access" to setOf("model", "invocation", "metadata"),
     "selection" to setOf("model", "invocation", "metadata", "access"),
-    "index" to setOf("contract", "model", "invocation", "metadata", "selection", "platform"),
+    "index" to setOf("contract", "model", "invocation", "metadata", "metadata.linking", "selection", "platform"),
     "types" to setOf("index", "metadata", "types.graph"),
     "resolution" to setOf("model", "invocation", "metadata", "selection", "access", "index", "platform", "types"),
 )

@@ -289,14 +289,16 @@ class RegistryScopeTest {
         assertSame(context, Registry.of(owner.subject))
         assertSame(context, withContext(owner) { Registry.context() })
         val entry = assertNotNull(context.lookup.entry(owner.subject.kotlin))
-        assertEquals(CLASS_FINAL or CLASS_LINK_MEMBERS, entry.modifiers.bits)
+        assertTrue(entry.has(CLASS_FINAL))
+        assertTrue(entry.has(CLASS_LINK_MEMBERS))
+        assertFalse(entry.has((CLASS_FINAL or CLASS_LINK_MEMBERS).inv()))
         assertNotNull(context.lookup.entry(ParentContribution::class))
         withContext(other) {
             assertNotSame(context, Registry.context())
             assertNotSame(context.lookup, lookup)
             assertNull(lookup.entry(owner.subject.kotlin))
             assertSame(entry, indexedEntry(owner.subject.kotlin))
-            assertTrue(entry.details.completeness.members)
+            assertTrue(entry.details.knowsMembers)
             val own = indexedLookup(owner.subject).all
             assertSame(context.lookup.all, own)
             assertNotSame(catalog, own)

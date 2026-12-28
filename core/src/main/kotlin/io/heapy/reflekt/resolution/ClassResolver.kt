@@ -13,7 +13,7 @@ import kotlin.reflect.*
  * Once the provider owns selection, a partial constructor table cannot establish uniqueness. */
 public fun linkedConstructorOwner(type: KClass<*>): TypeEntry? {
     val entry = indexedEntry(type) ?: return null
-    if (!entry.has(CLASS_INNER or CLASS_ABSTRACT or CLASS_SEALED) && !entry.constructorDetails.completeness.constructors)
+    if (!entry.has(CLASS_INNER or CLASS_ABSTRACT or CLASS_SEALED) && !entry.constructorDetails.knowsConstructors)
         throw LinkageError("Incomplete Reflekt constructor metadata for $type")
     return entry
 }
@@ -26,7 +26,7 @@ public fun TypeEntry.resolve(operation: ClassOperation): Any? {
         operation == ClassOperation.VISIBILITY -> KVisibility.PUBLIC
         operation == ClassOperation.OBJECT_INSTANCE -> instance?.invoke()
         operation == ClassOperation.COMPANION_OBJECT_INSTANCE -> {
-            if (!details.completeness.companion) return Unavailable
+            if (!details.knowsCompanion) return Unavailable
             val companion = details.companionObject ?: return null
             val entry = indexedEntry(companion) ?: return Unavailable
             entry.instance?.invoke()
@@ -45,7 +45,7 @@ private fun TypeEntry.create(): Any? {
         if (has(CLASS_ABSTRACT_CREATOR)) throw InstantiationException()
     } else if (!has(CLASS_INNER)) {
         val table = constructors
-        if (!table.metadata.completeness.constructors) return Unavailable
+        if (!table.metadata.knowsConstructors) return Unavailable
         val constructor = table.optionalConstructor()
         if (constructor != null) return constructor.callBy(emptyMap())
     }
@@ -53,7 +53,7 @@ private fun TypeEntry.create(): Any? {
 }
 
 private fun ClassMetadata.fact(operation: ClassOperation): Any? {
-    if (operation == ClassOperation.COMPANION_OBJECT) return if (completeness.companion) companionObject else Unavailable
+    if (operation == ClassOperation.COMPANION_OBJECT) return if (knowsCompanion) companionObject else Unavailable
     return when {
         operation == ClassOperation.ANNOTATIONS -> annotations
         operation == ClassOperation.SUPERCLASSES -> superclasses

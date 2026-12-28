@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.invocation.sharedProperty
@@ -24,7 +25,7 @@ class CallableExposureTest {
     private fun linked(table: ClassMetadata) = MetadataBuilder().apply {
         complete(COMPLETE_DECLARED_PROPERTIES or COMPLETE_DECLARED_FUNCTIONS)
         supertypes(listOf(typeOf<Parent>()))
-    }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { table }
+    }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { table }
 
     // Equivalent JVM property keys need not advertise the same getter/setter interface.
     private fun guardedProperty(): ClassMetadata {
@@ -56,7 +57,7 @@ class CallableExposureTest {
 
     private fun checkSetter(table: ClassMetadata, receiver: Parent) {
         val reference = table.functions.values.single().reference
-        assertTrue(table.completeness.properties)
+        assertTrue(table.knowsProperties)
         assertFalse(reference is KMutableProperty<*>)
         val handle = assertIs<KMutableProperty1<*, *>>(table.expose(reference))
         assertTrue(hasAccessGrant(handle))

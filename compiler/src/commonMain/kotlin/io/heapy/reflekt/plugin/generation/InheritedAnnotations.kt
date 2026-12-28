@@ -37,17 +37,58 @@ import java.util.zip.ZipFile
 // The DevKit target selects the matching Full semantics even when Gradle supplies a newer stdlib.
 internal expect val lookupJvmMethodAnnotations: Boolean
 
-// Full 2.5 checks the first declaration's annotation flag, then reads the actual
-// JVM method, including accessors. Ordinary parameters have no such flag.
+// A fake override already carries the winning return type. Match it after substituting
+// the parent edge to distinguish equal JVM descriptors such as List<Any> and List<String>.
+internal fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {
+    if (overriddenSymbols.size < 2) return resolveFakeOverrideMaybeAbstract()
+    val winner = overriddenSymbols.firstOrNull {
+        val candidate = it.owner
+        val owner = candidate.parentAsClass
+        val edge = parentAsClass.superTypes.firstOrNull { type -> type.classOrNull == owner.symbol } as? IrSimpleType
+        val arguments = edge?.arguments?.map { projection -> projection.typeOrNull ?: return@firstOrNull false }
+        arguments != null && candidate.returnType.substitute(
+            owner.typeParameters + candidate.typeParameters, arguments + typeParameters.map { p -> p.defaultType },
+        ) == returnType
+    } ?: return resolveFakeOverrideMaybeAbstract()
+    return winner.owner.resolveFakeOverrideMaybeAbstract()
+}
+
+// A var can implement a val. Full 2.5 reports only the winning declaration's accessors.
+internal fun IrProperty.reflectiveSetter(): IrSimpleFunction? {
+    val writer = setter ?: return null
+    if (!lookupJvmMethodAnnotations || !isFakeOverride) return writer
+    val selected = getter?.inheritedDeclaration()?.correspondingPropertySymbol?.owner
+    return if (selected?.isVar == false) null else writer
+}
+
+internal fun IrSimpleFunction.classImplementation(): IrSimpleFunction? =
+    resolveFakeOverride()?.takeUnless { it.parentAsClass.isInterface }
+
+internal fun IrSimpleFunction.usesBridge(implementation: IrSimpleFunction): Boolean =
+    modality == Modality.ABSTRACT && !matchesDescriptor(implementation)
+
+// Full 2.5 first checks the winning declaration's annotation flag, then reads the
+// physical method. Parameters have no such flag. The child owns generated bridges.
 internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
     if (!lookupJvmMethodAnnotations) return this
-    val method = annotationMethod() ?: return this
-    if (!method.isFakeOverride || method.modality == Modality.ABSTRACT) return this
-    val first = method.resolveFakeOverrideMaybeAbstract() ?: return this
-    if (first.modality != Modality.ABSTRACT || !first.parentAsClass.isInterface) return this
-    val concrete = method.resolveFakeOverride() ?: return this
-    if (concrete.parentAsClass.isInterface) return this
-    return if (this is IrValueParameter) concrete.parameters.getOrNull(indexInParameters) ?: this else concrete
+    val method = annotationMethod()?.takeIf { it.isFakeOverride } ?: return this
+    val logical = method.inheritedDeclaration() ?: return this
+    val concrete = method.classImplementation()
+    val actual = if (concrete != null) {
+        if (logical.matchesDescriptor(concrete)) concrete else logical
+    } else {
+        method.overriddenSymbols.firstNotNullOfOrNull {
+            it.owner.resolveFakeOverrideMaybeAbstract()?.takeIf(logical::matchesDescriptor)
+        } ?: logical
+    }
+    return if (this is IrValueParameter) actual.parameters.getOrNull(indexInParameters) ?: this else actual
+}
+
+private fun IrSimpleFunction.matchesDescriptor(other: IrSimpleFunction): Boolean {
+    if (this === other) return true
+    val left = AnnotationSite(this)
+    val right = AnnotationSite(other)
+    return left.name == right.name && left.matches(right.descriptor() ?: return false)
 }
 
 private fun IrAnnotationContainer.annotationMethod(): IrSimpleFunction? = when (this) {
@@ -57,6 +98,33 @@ private fun IrAnnotationContainer.annotationMethod(): IrSimpleFunction? = when (
         kind == IrParameterKind.Regular && it.correspondingPropertySymbol?.owner?.setter == it && indexName == null
     }
     else -> null
+}
+
+// When receiver metadata is empty K2 reads JVM parameter zero. A context parameter can occupy
+// that slot. Confirm the extension slot in the declaring binary before copying those annotations.
+internal fun CompilerSymbols.annotationValues(source: IrAnnotationContainer): List<IrAnnotation> {
+    val values = source.annotations
+    if (values.isEmpty() || source !is IrValueParameter || source.kind != IrParameterKind.ExtensionReceiver) return values
+    val method = source.parent as? IrSimpleFunction ?: return values
+    if (method.parameters.none { it.kind == IrParameterKind.Context }) return values
+    val original = method.resolveFakeOverrideMaybeAbstract() ?: return values
+    val binary = (original.parentClassOrNull?.source as? KotlinJvmBinarySourceElement)?.binaryClass ?: return values
+    val receiver = original.parameters.firstOrNull { it.kind == IrParameterKind.ExtensionReceiver } ?: return values
+    val present = annotatedReceivers.getOrPut(receiver) {
+        binary.hasReceiverAnnotations(original, receiver)
+    }
+    return if (present) values else emptyList()
+}
+
+private fun KotlinJvmBinaryClass.hasReceiverAnnotations(method: IrSimpleFunction, receiver: IrValueParameter): Boolean {
+    val site = AnnotationSite(method)
+    var present = true
+    visitBinaryMethods { name, descriptor ->
+        if (site.name != name.asString() || !site.matches(descriptor)) return@visitBinaryMethods null
+        present = false
+        MemberAnnotations(site, { present = true; null }, receiver)
+    }
+    return present
 }
 
 // A fake override has copies of the declaring method's annotations. K2 drops the array
@@ -176,6 +244,7 @@ private fun IrClass.annotationSites(): List<AnnotationSite> = buildList {
 
 private class MemberAnnotations(
     private val site: AnnotationSite, private val element: (IrAnnotation) -> ArrayDimensions?,
+    private val parameter: IrValueParameter? = null,
 ) : KotlinJvmBinaryClass.MethodAnnotationVisitor {
     override fun visitAnnotation(classId: ClassId, source: SourceElement) = visitor(-1, classId)
     override fun visitParameterAnnotation(index: Int, classId: ClassId, source: SourceElement) = visitor(index, classId)
@@ -184,6 +253,7 @@ private class MemberAnnotations(
 
     private fun visitor(index: Int, id: ClassId): KotlinJvmBinaryClass.AnnotationArgumentVisitor? {
         val target = site.target(index) ?: return null
+        if (parameter != null && target !== parameter) return null
         val direct = target.annotation(id, 0)
         if (direct != null) return element(direct)
         // K2 expands repeatables in IR. The JVM stores them in the container's value array.
@@ -216,21 +286,22 @@ private class AnnotationSite(private val function: IrSimpleFunction, val propert
     fun target(index: Int): IrAnnotationContainer? =
         if (index < 0) property ?: function else parameters.getOrNull(index)
 
-    fun matches(descriptor: String): Boolean {
+    fun matches(descriptor: String): Boolean = descriptor == descriptor()
+
+    fun descriptor(): String? {
         // @JvmName can put two distinct Kotlin declarations under the same name and JVM parameters.
-        val expected = buildString {
+        return buildString {
             append('(')
-            for (p in parameters) append(p.slotType().unboxInlineClass().argumentDescriptor() ?: return false)
+            for (p in parameters) append(p.slotType().unboxInlineClass().argumentDescriptor() ?: return null)
             if (function.isSuspend) append("Lkotlin/coroutines/Continuation;")
             append(')')
             append(when {
                 property != null -> "V"
                 function.isSuspend -> "Ljava/lang/Object;"
                 accessor?.getter != function && function.returnType.isUnit() -> "V"
-                else -> function.returnType.eraseTypeParameters().unboxInlineClass().argumentDescriptor() ?: return false
+                else -> function.returnType.eraseTypeParameters().unboxInlineClass().argumentDescriptor() ?: return null
             })
         }
-        return descriptor == expected
     }
 }
 

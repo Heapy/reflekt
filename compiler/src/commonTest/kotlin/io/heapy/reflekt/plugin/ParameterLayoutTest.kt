@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin
 
-import io.heapy.reflekt.model.ParameterModifiers
+import io.heapy.reflekt.model.parameterKind
 import io.heapy.reflekt.plugin.analysis.indexRole
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import kotlin.reflect.KParameter
@@ -18,7 +18,7 @@ class ParameterLayoutTest {
         assertEquals(IrParameterKind.entries.toSet(), supported.map { it.first }.toSet())
         for ((input, expected) in supported) {
             val role = input.indexRole
-            assertEquals(expected, ParameterModifiers(role.bits).kind)
+            assertEquals(expected, parameterKind(role.bits))
             assertEquals(expected == KParameter.Kind.VALUE || expected == KParameter.Kind.CONTEXT, role.named)
         }
     }

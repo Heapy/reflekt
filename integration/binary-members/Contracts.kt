@@ -44,3 +44,31 @@ open class ContextParent {
         get() = saved + n
         set(value) { saved = value - n }
 }
+
+open class ForwardBounds {
+    fun <T : Comparable<Array<U>>, U : Number> run(value: T) = value
+}
+open class RecursiveBounds {
+    fun <T : Comparable<Array<T>>> run(value: T) = value
+}
+open class NestedBounds<C> {
+    fun <T : Comparable<Array<Array<out U?>>>, U : V, V : C> run(value: T) = value
+}
+open class MutualBounds {
+    fun <T : Comparable<Array<U>>, U : Comparable<Array<T>>> run(value: T) = value
+}
+
+open class ArrayBase<T> {
+    fun echo(values: Array<T>) = values
+    fun nested(values: Array<Array<T>>) = values
+    fun wide(a: Int, b: Int, vararg values: T) = a + b + values.size
+}
+
+interface IntersectionContract<T> {
+    val label: String
+    val projected: T
+    fun plus(arg: Int): Int
+    infix operator fun minus(arg: Int): Number
+    fun applyAll(block: () -> Int): Int
+    fun nativeCall(): Int
+}

@@ -30,8 +30,8 @@ internal fun IrClass.defaultConstructor(): IrConstructor? =
 internal fun IrClass.abstractCreation(): Int {
     if (kind != ClassKind.CLASS || isInner || modality != Modality.ABSTRACT && modality != Modality.SEALED) return 0
     val ctor = defaultConstructor() ?: return 0
-    val flags = FunctionModifiers(ctor.modifierBits(property = null))
-    return if (flags.requiresAccess(defaults = ctor.parameters.isNotEmpty())) CLASS_INACCESSIBLE_CREATOR
+    val flags = ctor.modifierBits(property = null)
+    return if (requiresAccess(flags, defaults = ctor.parameters.isNotEmpty())) CLASS_INACCESSIBLE_CREATOR
     else CLASS_ABSTRACT_CREATOR
 }
 

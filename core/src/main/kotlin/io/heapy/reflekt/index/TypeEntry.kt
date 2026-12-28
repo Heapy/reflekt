@@ -1,5 +1,7 @@
 package io.heapy.reflekt.index
 
+import io.heapy.reflekt.metadata.linking.buildFor
+import io.heapy.reflekt.metadata.linking.activeHeader
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
@@ -12,17 +14,20 @@ public class TypeEntry internal constructor(
     public val annotations: List<String>,
     public val ancestors: List<String>,
     public val instance: (() -> Any)?,
-    internal val modifiers: ClassModifiers,
+    private val modifiers: Int,
     constructors: ((MetadataBuilder) -> Unit)?,
     initialize: (MetadataBuilder) -> Unit,
-) {
+) : ClassModifiers {
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
     private val published by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val builder = MetadataBuilder()
         initialize(builder)
-        val table = builder.buildFor(type, modifiers) { indexedEntry(it)?.details }
-        val unindexed = table.completeness.bits and UNINDEXED_PARENT != 0
+        val table = builder.buildFor(type, this, { indexedEntry(it)?.details }) { target ->
+            val entry = indexedEntry(target) ?: return@buildFor null
+            entry.activeHeader() ?: entry.details
+        }
+        val unindexed = table.completeness and UNINDEXED_PARENT != 0
         MemberResolver(table, unindexed && Registry.of(type.java).fallback != null)
     }
     @Volatile private var linked: MemberResolver? = null
@@ -53,7 +58,7 @@ public class TypeEntry internal constructor(
 
     public val constructorDetails: ClassMetadata get() = constructors.metadata
     public val details: ClassMetadata get() = members.metadata
-    public fun has(flag: Int): Boolean = modifiers.has(flag)
+    override fun has(flag: Int): Boolean = modifiers and flag != 0
 
     public fun has(operation: ClassOperation): Boolean {
         require(operation.modifier != 0) { "$operation is not a class modifier" }

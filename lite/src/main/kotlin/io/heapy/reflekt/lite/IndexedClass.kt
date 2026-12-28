@@ -22,7 +22,7 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     private val details get() = entry.details
     // Metadata can wait on a class initializer that needs these same adapters. Publish outside monitors.
     private val sharedConstructors by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        if (!entry.constructorDetails.completeness.constructors) null
+        if (!entry.constructorDetails.knowsConstructors) null
         else PublicAdapters({
             val single = entry.uniqueConstructor(invoke = false)
             if (single != null) listOf(single) else indexedConstructors(source)
@@ -31,7 +31,7 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     private fun originals() = indexedClassValue(source, ClassOperation.MEMBERS) as Collection<KCallable<*>>
 
     private val sharedMembers by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        if (details.completeness.stableMembers) PublicAdapters({ originals() }, ::adapt) else null
+        if (details.stableMembers) PublicAdapters({ originals() }, ::adapt) else null
     }
     private val byName by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (sharedMembers == null) emptyMap() else uniqueNames(members, { it.name }) { member ->
@@ -65,7 +65,7 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     override val sealedSubclasses get() = details.sealedSubclasses?.let { it as List<KClass<T>> }
         ?.map { liteClass(it.java) } ?: native.sealedSubclasses
     val primary: LiteFunction<T>? get() {
-        if (!entry.constructorDetails.completeness.primary) return native.originalPrimary
+        if (!entry.constructorDetails.knowsPrimary) return native.originalPrimary
         val ctor = indexedClassValue(source, ClassOperation.PRIMARY_CONSTRUCTOR) as KFunction<T>? ?: return null
         return FunctionAdapter(ctor)
     }
@@ -83,7 +83,7 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     override val members: Collection<LiteCallable<*>> get() {
         val shared = sharedMembers
         if (shared != null) return shared.read() ?: native.members
-        if (!details.completeness.members) return native.members
+        if (!details.knowsMembers) return native.members
         // The current loader can change the order, number and access policy of these handles.
         val current = originals()
         return buildList(current.size) {

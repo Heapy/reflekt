@@ -17,7 +17,9 @@ done
 # Keep the raw interface out of the library index. Run the same probe with and without Full.
 cat >> "$folder/lib/build.gradle.kts" <<'EOF'
 reflekt {
-    val owners = if (providers.gradleProperty("internalIndex").orNull == "v2") setOf("raw.MethodParent", "raw.PropertyParent", "raw.CollisionParent") else emptySet()
+    val owners = if (providers.gradleProperty("internalIndex").orNull == "v2") {
+        setOf("raw.MethodParent", "raw.PropertyParent", "raw.CollisionParent", "raw.OrderContract", "raw.OrderBase")
+    } else setOf("raw.SplitContract", "raw.SplitBase")
     indexIncludes.set(setOf("shared.*") + owners)
 }
 EOF
@@ -31,8 +33,13 @@ dependencies {
     optional("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT")
     optional(kotlin("reflect"))
 }
+val other = if (providers.gradleProperty("compiler").get().startsWith("2.5.")) "2.4.21" else "2.5.0"
+val otherStdlib = configurations.detachedConfiguration(
+    dependencies.create("org.jetbrains.kotlin:kotlin-stdlib:$other")
+).apply { isTransitive = false }
 tasks.register<Sync>("optionalClasspath") {
     from(optional)
+    from(otherStdlib) { into("other") }
     into(layout.buildDirectory.dir("optional"))
 }
 if (providers.gradleProperty("policy").isPresent) {
@@ -46,9 +53,22 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded,Internal}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,Bridges,Context,Covariant,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
 cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
-cp "$folder"/binary-members/{Contracts,InternalParent}.kt "$folder/lib/src/main/kotlin/"
+# Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
+# six bits must fail when an unchanged client is run with the replacement library.
+{
+    echo 'package frozen'
+    parents='java.io.Serializable, java.util.RandomAccess'
+    for ((i = 3; i < 64; i++)); do
+        echo "interface Pad$i"
+        parents+=", Pad$i"
+        case $i in
+            31|32|63) echo "interface Position$((i + 1)) : $parents, shared.First, shared.Indirect" ;;
+        esac
+    done
+} > "$folder/frozen/Positions.kt"
+cp "$folder"/binary-members/{Contracts,InternalParent,OrderParents}.kt "$folder/lib/src/main/kotlin/"
 cp "$folder/binary-members/InternalPaths.java" "$folder/lib/src/main/java/external/"
 container=''
 if [[ $version == 2.5.0 ]]; then container='check(fn.container == type)'; fi
@@ -65,12 +85,40 @@ run() {
             esac
         done
     fi
+    java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.CoverageKt "${tag##*-}" full
+    if [[ $module == probe ]]; then
+        java -cp "$dir/lib/*" frozen.CoverageKt "${tag##*-}" bare
+    fi
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
+    java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
+    java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
+    test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
+    test "$(grep -c '^default-method ' "$folder/$tag-$module-bridges.txt")" -eq 2
+    test "$(grep -c '^evolving ' "$folder/$tag-$module-bridges.txt")" -eq 3
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"
     grep '^receiver-argument ' "$folder/$tag-$module.txt" > "$folder/$tag-$module-markers.txt"
     diff -u "$folder/$tag-$module-markers.txt" "$folder/$tag-$module-callbacks.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt raw > "$folder/$tag-$module-raw.txt"
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.BoundariesKt full > "$folder/$tag-$module-boundary.txt"
+}
+
+mixed_stdlib() {
+    local tag=$1 module dir jar cp baseline=$folder/$1-order.txt
+    local variants=("$folder/probe/build/optional/other"/kotlin-stdlib-*.jar)
+    [[ ${#variants[@]} == 1 && -s ${variants[0]} && ${variants[0]##*/} != kotlin-stdlib-"$version".jar ]]
+    java -cp "$folder/oracle/build/install/oracle/lib/*" frozen.InternalKt "$version" oracle > "$baseline"
+    test "$(grep -c '^method-order ' "$baseline")" -eq 4
+    test "$(grep -c '^property-order ' "$baseline")" -eq 4
+    for module in oracle probe; do
+        dir=$folder/$module/build/install/$module/lib
+        cp=${variants[0]}
+        for jar in "$dir"/*.jar; do
+            case ${jar##*/} in kotlin-stdlib-*.jar) continue ;; esac
+            cp=$cp:$jar
+        done
+        java -cp "$cp" frozen.InternalKt "$version" "$module" > "$folder/$tag-order-$module.txt"
+        diff -u "$baseline" "$folder/$tag-order-$module.txt"
+    done
 }
 
 lite_context() {
@@ -107,15 +155,25 @@ test_pair() {
             cp "$folder/$module/build/install/$module/lib/$module.jar" "$folder/$mode-$revision-$module.jar"
             run "$module" "$mode-$revision"
         done
+        if [[ $revision == v2 ]]; then mixed_stdlib "$mode-$revision"; fi
         local baseline="$folder/$mode-$revision-oracle.txt"
+        test "$(grep -c '^partial-order ' "$baseline")" -eq 2
+        test "$(grep -c '^property-order ' "$baseline")" -eq 4
+        test "$(grep -c '^intersection-order ' "$baseline")" -eq 4
         grep -Fxq 'captured [String]' "$baseline"
         grep -Fxq 'distinct [CharSequence, Number]' "$baseline"
         grep -Fxq 'receiver-argument literal [true, true]' "$baseline"
         grep -Fxq 'receiver-argument outside [true, true]' "$baseline"
         test "$(grep -c '^receiver-argument ' "$baseline")" -eq 6
-        test "$(grep -c '^covariant ' "$baseline")" -eq 4
+        test "$(grep -c '^covariant ' "$baseline")" -eq 6
+        grep -Fxq 'projected-array ArrayChild 4' "$baseline"
+        grep -Fxq 'projected-array BoxedChild 4' "$baseline"
+        test "$(grep -c '^projection ' "$baseline")" -eq 6
+        test "$(grep -c "^recursive .*-$revision$" "$baseline")" -eq 8
+        test "$(grep -c "^intersection .*-$revision, .*-$revision]" "$baseline")" -eq 4
         test "$(grep -c '^generic ' "$baseline")" -eq 2
         diff -u "$folder/$mode-$revision-oracle.txt" "$folder/$mode-$revision-probe.txt"
+        diff -u "$folder/$mode-$revision-oracle-bridges.txt" "$folder/$mode-$revision-probe-bridges.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-probe-raw.txt"
         diff -u "$folder/$mode-$revision-oracle-boundary.txt" "$folder/$mode-$revision-probe-boundary.txt"
         for module in oracle probe; do
@@ -136,6 +194,8 @@ test_pair() {
             diff -u "$folder/$mode-$change-oracle-raw.txt" "$folder/$mode-$base-$change-$module-raw.txt"
             diff -u "$folder/$mode-$change-oracle-boundary.txt" "$folder/$mode-$base-$change-$module-boundary.txt"
         done
+        # A synthetic JVM bridge belongs to the frozen child. Full can read its old annotations.
+        diff -u "$folder/$mode-$base-$change-oracle-bridges.txt" "$folder/$mode-$base-$change-probe-bridges.txt"
         cp "$folder/$mode-$base-lite.jar" "$folder/lite/build/install/lite/lib/lite.jar"
         cp "$folder/$mode-$change.jar" "$folder/lite/build/install/lite/lib/lib.jar"
         lite_context "$change"

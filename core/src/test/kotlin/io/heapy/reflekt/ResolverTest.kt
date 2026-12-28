@@ -17,7 +17,7 @@ class ResolverTest {
     }
 
     private fun record(metadata: MetadataBuilder.() -> Unit = {}) =
-        TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_FINAL), null, metadata)
+        TypeEntry(Record::class, emptyList(), emptyList(), null, CLASS_FINAL, null, metadata)
 
     class Owner<T> {
         inner class Inner
@@ -26,7 +26,7 @@ class ResolverTest {
     @Test fun anInnerConstructorAlwaysNeedsItsOwnerEvenWhenItsTableIsIncomplete() {
         val inner = TypeEntry(
             Owner.Inner::class, emptyList(), emptyList(), null,
-            ClassModifiers(CLASS_CONCRETE or CLASS_INNER), null, { error("Unrelated member table") },
+            CLASS_CONCRETE or CLASS_INNER, null, { error("Unrelated member table") },
         )
         assertFailsWith<IllegalArgumentException> { inner.resolve(ClassOperation.CREATE_INSTANCE) }
         assertSame(Unavailable, record().resolve(ClassOperation.CREATE_INSTANCE))
@@ -34,7 +34,7 @@ class ResolverTest {
 
     @Test fun blockedConstructionNeverLoadsAnInvokerOrRunsDefaults() {
         fun create(bits: Int) = TypeEntry(
-            Record::class, emptyList(), emptyList(), null, ClassModifiers(bits),
+            Record::class, emptyList(), emptyList(), null, bits,
             { error("No abstract invoker") }, { error("Unrelated member table") },
         ).resolve(ClassOperation.CREATE_INSTANCE)
 
@@ -59,7 +59,7 @@ class ResolverTest {
     }
 
     @Test fun resolvingAClassFlagOrConstructorDoesNotLoadMembers() {
-        val entry = TypeEntry(Record::class, emptyList(), emptyList(), null, ClassModifiers(CLASS_FINAL),
+        val entry = TypeEntry(Record::class, emptyList(), emptyList(), null, CLASS_FINAL,
             { it.complete(COMPLETE_CONSTRUCTORS) }, { error("Eagerly initialized unrelated metadata") })
         assertTrue(entry.resolve(ClassOperation.IS_FINAL) as Boolean)
         assertEquals(emptyList<Any>(), entry.resolve(ClassOperation.CONSTRUCTORS))

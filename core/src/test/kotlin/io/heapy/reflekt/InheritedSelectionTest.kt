@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.*
@@ -19,6 +20,7 @@ private class Diamond : AbstractPeer, Remote
 private open class Handler {
     open fun handle(): String = "class"
     val state get() = "class"
+    fun independent() = "class"
 }
 private class Active : Port, Handler()
 
@@ -53,7 +55,7 @@ class InheritedSelectionTest {
         complete(completeMembers)
     }
 
-    private fun link(type: KClass<*>, parents: List<KType>): ClassMetadata {
+    private fun link(type: KClass<*>, parents: List<KType>, jvm: Boolean): ClassMetadata {
         val tables = mapOf(
             Port::class to methods(typeOf<Port>(), Port::handle, Port::state, "port", FUNCTION_ABSTRACT),
             Handler::class to methods(typeOf<Handler>(), Handler::handle, Handler::state, "class", FUNCTION_OPEN),
@@ -64,41 +66,125 @@ class InheritedSelectionTest {
         val builder = MetadataBuilder()
         builder.supertypes(parents)
         builder.complete(declared)
-        return builder.buildFor(type, ClassModifiers(CLASS_LINK_MEMBERS), tables::get)
+        val flags = CLASS_LINK_MEMBERS or if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0
+        return builder.buildFor(type, linkingClass(flags), tables::get)
     }
 
     @Test fun anInterfaceDiamondKeepsTheFirstDeclarationsIdentity() {
-        for (reverse in listOf(false, true)) {
-            val edges = listOf(typeOf<AbstractPeer>(), typeOf<Remote>())
-            val result = link(Diamond::class, if (reverse) edges.reversed() else edges)
-            assertTrue(result.completeness.members)
-            assertEquals(2, result.functions.size)
-            for (method in result.functions.values) {
-                val expected = if (reverse) "remote" else "peer"
-                assertEquals(listOf(Origin(expected)), method.annotations)
-                assertEquals(expected, method.call(Diamond()))
-                assertEquals(!reverse && KotlinVersion.CURRENT.isAtLeast(2, 5), method.isAbstract)
-                assertEquals(!method.isAbstract, method.isOpen)
+        for (jvm in listOf(false, true)) {
+            for (reverse in listOf(false, true)) {
+                val edges = listOf(typeOf<AbstractPeer>(), typeOf<Remote>())
+                val result = link(Diamond::class, if (reverse) edges.reversed() else edges, jvm)
+                assertTrue(result.knowsMembers)
+                assertEquals(2, result.functions.size)
+                for (method in result.functions.values) {
+                    val expected = if (reverse) "remote" else "peer"
+                    assertEquals(listOf(Origin(expected)), method.annotations)
+                    assertEquals(expected, method.call(Diamond()))
+                    assertEquals(!reverse && jvm, method.isAbstract)
+                    assertEquals(!method.isAbstract, method.isOpen)
+                }
             }
+            val both = link(Diamond::class, listOf(typeOf<Port>(), typeOf<AbstractPeer>()), jvm)
+            assertTrue(both.functions.values.all { it.isAbstract && !it.isOpen })
         }
-        val both = link(Diamond::class, listOf(typeOf<Port>(), typeOf<AbstractPeer>()))
-        assertTrue(both.functions.values.all { it.isAbstract && !it.isOpen })
     }
 
     @Test fun classMethodsAndPropertiesHaveDifferentDiamondPrecedence() {
-        val edges = listOf(typeOf<Port>(), typeOf<Handler>())
-        val current = link(Active::class, edges)
-        val method = current.functions.getValue(Active::handle)
-        assertFalse(method.isAbstract)
-        assertTrue(method.isOpen)
-        val newOrder = KotlinVersion.CURRENT.isAtLeast(2, 5)
-        assertEquals(listOf(Origin(if (newOrder) "class" else "port")), method.annotations)
-        val property = current.functions.getValue(Active::state)
-        assertEquals(listOf(Origin("port")), property.annotations)
-        assertEquals(newOrder, property.isAbstract)
-        val reversed = link(Active::class, edges.reversed())
-        assertEquals(2, reversed.functions.size)
-        assertTrue(reversed.functions.values.all { it.annotations == listOf(Origin("class")) && it.isOpen })
+        for (jvm in listOf(false, true)) {
+            val edges = listOf(typeOf<Port>(), typeOf<Handler>())
+            val current = link(Active::class, edges, jvm)
+            val method = current.functions.getValue(Active::handle)
+            assertFalse(method.isAbstract)
+            assertTrue(method.isOpen)
+            assertEquals(listOf(Origin(if (jvm) "class" else "port")), method.annotations)
+            val property = current.functions.getValue(Active::state)
+            assertEquals(listOf(Origin("port")), property.annotations)
+            assertEquals(jvm, property.isAbstract)
+            val reversed = link(Active::class, edges.reversed(), jvm)
+            assertEquals(2, reversed.functions.size)
+            assertTrue(reversed.functions.values.all { it.annotations == listOf(Origin("class")) && it.isOpen })
+        }
+    }
+
+    @Test fun missingParentPreservesOnlySharedSlotsRegardlessOfParentOrder() {
+        for (reverse in listOf(false, true)) {
+            val edges = listOf(typeOf<Port>(), typeOf<Handler>())
+            val parent = buildMetadata {
+                typeParameters(emptyList())
+                for (ref in listOf(Handler::handle, Handler::independent)) {
+                    addPlain(ref, FUNCTION_DECLARED, typeOf<String>(), typeOf<Handler>(), null) { "new" }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                }
+                complete(completeMembers)
+            }
+            val sources = mutableListOf<KClass<*>>()
+            val builder = MetadataBuilder().apply {
+                complete(declared)
+                supertypes(if (reverse) edges.reversed() else edges)
+                addPlain(Active::handle, 0, typeOf<String>(), typeOf<Active>(), null) { "merged" }
+                inheritedFrom(0, 1)
+                plainParameter(null, PARAMETER_INSTANCE)
+                addPlain(Active::independent, 0, typeOf<String>(), typeOf<Active>(), null) { "old" }
+                plainParameter(null, PARAMETER_INSTANCE)
+            }
+            val result = builder.buildFor(Active::class, linkingClass(CLASS_LINK_MEMBERS)) {
+                sources.add(it)
+                if (it == Handler::class) parent else null
+            }
+            assertEquals(edges.map { it.classifier }.let { if (reverse) it.reversed() else it }, sources)
+            assertFalse(result.knowsMembers)
+            assertEquals("merged", result.functions.getValue(Active::handle).call(Active()))
+            assertEquals("new", result.functions.getValue(Active::independent).call(Active()))
+        }
+    }
+
+    @Test fun incompleteParentsOnlyFreezeTheMissingCategory() {
+        for (incomplete in listOf(COMPLETE_PROPERTIES, COMPLETE_FUNCTIONS)) {
+            val contract = buildMetadata {
+                typeParameters(emptyList())
+                val provided = if (incomplete == COMPLETE_FUNCTIONS) Port::state else Port::handle
+                addPlain(provided, FUNCTION_DECLARED or FUNCTION_ABSTRACT, typeOf<String>(), typeOf<Port>(), null) { "contract" }
+                plainParameter(null, PARAMETER_INSTANCE)
+                complete(completeMembers and incomplete.inv())
+            }
+            val base = methods(typeOf<Handler>(), Handler::handle, Handler::state, "base", FUNCTION_OPEN)
+            val tables = mapOf(Handler::class to base, Port::class to contract)
+            for (reverse in listOf(false, true)) {
+                val edges = listOf(typeOf<Port>(), typeOf<Handler>())
+                val builder = MetadataBuilder().apply {
+                    complete(declared)
+                    supertypes(if (reverse) edges.reversed() else edges)
+                    for (reference in listOf(Active::handle, Active::state)) {
+                        addPlain(reference, 0, typeOf<String>(), typeOf<Active>(), null) { "merged" }
+                        inheritedFrom(0, 1)
+                        plainParameter(null, PARAMETER_INSTANCE)
+                    }
+                }
+                val result = builder.buildFor(Active::class, linkingClass(CLASS_LINK_MEMBERS), tables::get)
+                val unverified = if (incomplete == COMPLETE_FUNCTIONS) Active::handle else Active::state
+                val verified = if (incomplete == COMPLETE_FUNCTIONS) Active::state else Active::handle
+                assertEquals(completeMembers and incomplete.inv(), result.completeness and completeMembers)
+                assertEquals("merged", result.functions.getValue(unverified).call(Active()))
+                assertEquals(if (reverse) "base" else "contract", result.functions.getValue(verified).call(Active()))
+            }
+        }
+    }
+
+    @Test fun invalidLastEdgeCannotLeaveAnEarlierParentInstalled() {
+        val installed = methods(typeOf<Handler>(), Handler::handle, Handler::state, "base", FUNCTION_OPEN)
+        for (invalid in listOf(typeOf<String>(), typeOf<Active>())) {
+            val builder = MetadataBuilder().apply {
+                complete(declared)
+                supertypes(listOf(typeOf<Handler>(), invalid))
+                addPlain(Active::handle, 0, typeOf<String>(), typeOf<Active>(), null) { "compiled" }
+                plainParameter(null, PARAMETER_INSTANCE)
+            }
+            val result = builder.buildFor(Active::class, linkingClass(CLASS_LINK_MEMBERS)) { installed }
+            assertFalse(result.knowsMembers)
+            assertEquals("compiled", result.functions.getValue(Active::handle).call(Active()))
+            assertFalse(result.functions.containsKey(Active::state))
+        }
     }
 
     private fun parent() = buildMetadata {
@@ -140,8 +226,8 @@ class InheritedSelectionTest {
                     plainParameter("input", PARAMETER_VALUE)
                 }
             }
-            val result = builder.buildFor(ConcreteMapper::class, ClassModifiers(CLASS_LINK_MEMBERS)) { parent() }
-            assertTrue(result.completeness.members)
+            val result = builder.buildFor(ConcreteMapper::class, linkingClass(CLASS_LINK_MEMBERS)) { parent() }
+            assertTrue(result.knowsMembers)
             assertEquals(listOf("other", "convert", "convert", "convert"), result.functions.values.map { it.name })
             val method = result.functions.values.single {
                 it.name == "convert" && it.parameters.getOrNull(1)?.type == typeOf<String>()

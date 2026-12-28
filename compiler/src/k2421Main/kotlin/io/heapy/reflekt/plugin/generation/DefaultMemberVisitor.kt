@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinaryClass
 import org.jetbrains.kotlin.name.Name
 
 internal actual val lookupJvmMethodAnnotations: Boolean get() = false
+internal actual val internalEnumEntriesGetter: Boolean get() = false
 
 internal actual fun KotlinJvmBinaryClass.visitBinaryMethods(
     method: (Name, String) -> KotlinJvmBinaryClass.MethodAnnotationVisitor?,

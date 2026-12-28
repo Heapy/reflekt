@@ -1,6 +1,6 @@
 package io.heapy.reflekt.invocation
 
-import io.heapy.reflekt.model.FunctionModifiers
+import io.heapy.reflekt.model.*
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -8,10 +8,43 @@ import kotlin.reflect.*
 
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
-    bits: Int, @JvmField val metadata: List<Annotation>?,
+    @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
-) : FunctionModifiers(bits), IndexedInvoker {
+) : IndexedInvoker {
+    override val visibility get() = when (bits and FUNCTION_VISIBILITY_MASK) {
+        FUNCTION_PUBLIC -> KVisibility.PUBLIC
+        FUNCTION_PROTECTED -> KVisibility.PROTECTED
+        FUNCTION_INTERNAL -> KVisibility.INTERNAL
+        else -> KVisibility.PRIVATE
+    }
+    override val isFinal get() = has(FUNCTION_FINAL)
+    override val isOpen get() = has(FUNCTION_OPEN)
+    override val isAbstract get() = has(FUNCTION_ABSTRACT)
+    val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
+
+    fun requiresAccess(defaults: Boolean) = requiresAccess(bits, defaults)
+
+    val hasInternalGetter get() = has(FUNCTION_INTERNAL_GETTER)
+    val hasMethodAnnotations get() = has(FUNCTION_METHOD_ANNOTATIONS)
+    val hasInheritedBridge get() = has(FUNCTION_INHERITED_BRIDGE)
+    val checkedBody get() = has(FUNCTION_CHECKED_BODY)
+    val hasMarkedReturn get() = has(FUNCTION_MARKED_RETURN)
+    val isPrimary get() = has(FUNCTION_PRIMARY)
+    val isDeclared get() = has(FUNCTION_DECLARED)
+    val isStatic get() = has(FUNCTION_STATIC)
+    val delegatesDefaults get() = has(FUNCTION_DELEGATED_DEFAULTS)
+    val isSetter get() = has(FUNCTION_SETTER)
+    val isExtension get() = has(FUNCTION_EXTENSION)
+    override val isSuspend = has(FUNCTION_SUSPEND)
+    override val isInline get() = has(FUNCTION_INLINE)
+    override val isOperator get() = has(FUNCTION_OPERATOR)
+    override val isInfix get() = has(FUNCTION_INFIX)
+    override val isExternal get() = has(FUNCTION_EXTERNAL)
+    val isLateinit get() = has(FUNCTION_LATEINIT)
+    val isConst get() = has(FUNCTION_CONST)
+    private fun has(mask: Int) = bits and mask != 0
+
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
     override val companionExtensionClass: KClass<*>? get() = null

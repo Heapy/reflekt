@@ -123,6 +123,11 @@ private fun checkPlainClass(type: KClass<Basic>) {
 
 enum class Shade { LIGHT, DARK }
 
+class EntriesOwner {
+    var entries: String = ""
+        internal set
+}
+
 class Contract(val id: Int) {
     var count = id
         private set
@@ -149,6 +154,13 @@ fun compareContracts(source: KClass<Contract>) {
     val values = enum.staticFunctions.single { it.name == "values" }
     val valueOf = enum.staticFunctions.single { it.name == "valueOf" }
     val entries = enum.staticProperties.single { it.name == "entries" }
+    fun entriesOf(type: KClass<*>) = type.staticProperties.single { it.name == "entries" }
+    val literal = Shade::class.staticProperties.single { it.name == "entries" }
+    val getters = listOf(entriesOf(enum), literal, Shade::entries).map { it.visibility to it.getter.visibility }
+    println("case enumGetters $getters")
+    val instance = EntriesOwner::class.members.single { it.name == "entries" } as kotlin.reflect.KMutableProperty<*>
+    val accessors = listOf(instance, EntriesOwner::entries, EntriesOwner()::entries)
+    println("case entriesAccessors " + accessors.map { it.getter.visibility to it.setter.visibility })
     println("case enum " + listOf((values.call() as Array<*>).toList(), valueOf.call("DARK"),
         valueOf.parameters.map { it.name }))
     // Kotlin 2.4.21 Full treats the static getter as an instance method. Assert its exact result separately.

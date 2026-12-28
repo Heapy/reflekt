@@ -6,10 +6,21 @@ import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.erasedClass
+import io.heapy.reflekt.invocation.sharedFunctionReference
+import io.heapy.reflekt.invocation.sharedProperty
+import io.heapy.reflekt.invocation.sharedReader
 import io.heapy.reflekt.model.*
+import java.lang.reflect.Array as JvmArray
 import java.util.Collections
 import java.util.StringTokenizer
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.FunctionBase
+import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.jvm.internal.MutablePropertyReference0Impl
+import kotlin.jvm.internal.MutablePropertyReference1Impl
+import kotlin.jvm.internal.MutablePropertyReference2Impl
+import kotlin.jvm.internal.PropertyReference0Impl
+import kotlin.jvm.internal.PropertyReference2Impl
 import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.ReflectionFactory
@@ -44,6 +55,8 @@ internal fun String.qualifiedNames(): List<String> {
     }
 }
 
+internal const val MEMBER_GROUPS = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+
 /** No references to the mutable registration state escape publication. */
 public class ClassMetadata internal constructor(
     public val annotations: List<Annotation>?,
@@ -57,12 +70,31 @@ public class ClassMetadata internal constructor(
     public val sealedSubclasses: List<KClass<*>>?,
     public val companionObject: KClass<*>?,
     public val primaryConstructor: KFunction<*>?,
-    public val completeness: Completeness,
+    @JvmSynthetic @JvmField internal val completeness: Int,
     @JvmSynthetic @JvmField internal val annotationDefaults: ((String) -> Any?)?,
     @JvmSynthetic @JvmField internal val annotationTypes: Map<KCallable<*>, Map<KClass<out Annotation>, List<String>>>?,
     @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
 ) {
+    // A null primary constructor or an empty collection can be definitive answers.
+    public val knowsConstructors: Boolean get() = knows(COMPLETE_CONSTRUCTORS)
+    public val knowsPrimary: Boolean get() = knows(COMPLETE_PRIMARY)
+    internal val knowsCompanion get() = knows(COMPLETE_COMPANION)
+    internal val knowsFunctions get() = knows(COMPLETE_FUNCTIONS)
+    internal val knowsProperties get() = knows(COMPLETE_PROPERTIES)
+    internal val knowsStatics get() = knows(COMPLETE_STATICS)
+    internal val inheritableGroups: Int
+        get() = completeness or (completeness ushr INHERITABLE_SHIFT and MEMBER_GROUPS)
+    public val knowsMembers: Boolean get() = knowsFunctions && knowsProperties
+    /** Complete local rows may still be replaced by a fallback in a different loader. */
+    public val stableMembers: Boolean get() = knowsMembers && !knows(UNINDEXED_PARENT)
+    internal fun covers(selection: ClassOperation, fallback: Boolean) =
+        (!fallback || selection.declaredOnly) &&
+            (!selection.functions || knowsFunctions || selection.declaredOnly && knows(COMPLETE_DECLARED_FUNCTIONS)) &&
+            (!selection.properties || knowsProperties || selection.declaredOnly && knows(COMPLETE_DECLARED_PROPERTIES))
+
+    private fun knows(mask: Int) = completeness and mask != 0
+
     // A provider can retain a handle across retries. Only a winning snapshot owns its invokers.
     internal fun linkShared(): ClassMetadata {
         for (fn in functions.values) (fn.reference as? SharedFunction)?.link(fn)
@@ -208,14 +240,34 @@ internal fun KType.asNullable(): KType? {
     return reproject(classifier ?: return null, arguments, true)
 }
 
-internal fun KType.projectArguments(bindings: Map<KTypeParameter, KTypeProjection>): List<KTypeProjection>? {
+private typealias Projections = Map<KTypeParameter, KTypeProjection>
+
+internal fun KType.projectArguments(bindings: Projections): List<KTypeProjection>? = projectArguments(bindings, null)
+
+private fun KType.projectArguments(bindings: Projections, owner: Projections?): List<KTypeProjection>? {
     val source = arguments
     val result = ArrayList<KTypeProjection>(source.size)
-    for (projection in source) result.add(substitute(projection, bindings) ?: return null)
+    for (projection in source) result.add(substitute(projection, bindings, owner) ?: return null)
     return result
 }
 
-private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParameter, KTypeProjection>): KTypeProjection? {
+// A projected array needs the boxed JVM component class as well as a new argument.
+private fun KClassifier.projectArray(source: KType, arguments: List<KTypeProjection>, owner: Projections?): KClassifier {
+    if (this !is KClass<*> || java.componentType?.isPrimitive != false) return this
+    val arg = arguments.single()
+    // Reading a fresh method parameter's bounds installs Any? permanently in the stdlib.
+    // Follow the original bounds through the parent substitution until all are assigned.
+    val element = if (owner == null) null else source.arguments.single().type
+    val component = when {
+        arg.variance == KVariance.IN || arg.type == null -> null
+        element?.classifier is KTypeParameter -> element.erasedClass(owner)
+        else -> arg.type?.erasedClass()
+    }?.kotlin?.javaObjectType ?: Any::class.java
+    if (java.componentType == component) return this
+    return JvmArray.newInstance(component, 0).javaClass.kotlin
+}
+
+private fun substitute(projection: KTypeProjection, arguments: Projections, owner: Projections?): KTypeProjection? {
     val type = projection.type ?: return projection
     val classifier = type.classifier ?: return null
     if (classifier is KTypeParameter) {
@@ -230,13 +282,16 @@ private fun substitute(projection: KTypeProjection, arguments: Map<KTypeParamete
         return KTypeProjection(variance, result)
     }
     if (type.arguments.isEmpty()) return projection
-    val nested = type.projectArguments(arguments) ?: return null
-    val result = type.reproject(classifier, nested, type.isMarkedNullable) ?: return null
+    val nested = type.projectArguments(arguments, owner) ?: return null
+    val key = classifier.projectArray(type, nested, owner)
+    val result = type.reproject(key, nested, type.isMarkedNullable) ?: return null
     return KTypeProjection(projection.variance, if (type is DefinitelyNotNull) DefinitelyNotNull(result) else result)
 }
 
-internal fun KType.project(bindings: Map<KTypeParameter, KTypeProjection>): KType? =
-    if (bindings.isEmpty()) this else substitute(KTypeProjection.invariant(this), bindings)?.type
+internal fun KType.project(bindings: Projections): KType? = project(bindings, null)
+
+internal fun KType.project(bindings: Projections, owner: Projections?): KType? =
+    if (bindings.isEmpty()) this else substitute(KTypeProjection.invariant(this), bindings, owner)?.type
 
 internal fun List<KTypeParameter>.bind(arguments: List<KTypeProjection>): Map<KTypeParameter, KTypeProjection>? {
     if (size != arguments.size) return null
@@ -259,103 +314,19 @@ internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
     else -> null
 }
 
-// A Kotlin declaration hides matching source signatures. For inherited intersections Full 2.5
-// uses JVM method names and resolves equal properties in supertype order, not file row order.
-internal fun overriddenKey(
-    first: GeneratedFunction, next: GeneratedFunction, linked: Set<KCallable<*>>,
-): KCallable<*>? {
-    val a = first.reference
-    val b = next.reference
-    if (first.isDeclared) return b
-    val jvm = KotlinVersion.CURRENT.isAtLeast(2, 5)
-    if (jvm && a is KFunction<*>) {
-        val left = (a as CallableReference).signature
-        val right = (b as CallableReference).signature
-        if (!left.regionMatches(0, right, 0, left.lastIndexOf('(') + 1)) return null
-    }
-    if (next.narrowerThan(first)) return a
-    if (jvm && a is KProperty<*> && !first.narrowerThan(next)) {
-        for (key in linked) {
-            if (key == a) break
-            if (key == b) return a
-        }
-    }
-    return b
+internal fun CallableReference.forOwner(type: KClass<*>): KCallable<*> = when (this) {
+    // A contextual property uses an arity-zero key. The row carries its actual call slots.
+    is MutablePropertyReference0Impl -> MutablePropertyReference0Impl(type, name, signature)
+    is PropertyReference0Impl -> PropertyReference0Impl(type, name, signature)
+    is MutablePropertyReference1Impl -> InheritedVariable(type.java, this)
+    is KProperty1<*, *> -> sharedProperty(type, name, signature, sharedReader(this) ?: this)
+    is MutablePropertyReference2Impl -> InheritedMutableExtension(type.java, this)
+    is PropertyReference2Impl -> InheritedExtension(type.java, this)
+    is Function1<*, *> -> sharedFunctionReference(type, name, signature, 1)
+    is Function2<*, *, *> -> sharedFunctionReference(type, name, signature, 2)
+    else -> FunctionReferenceImpl((this as FunctionBase<*>).arity, type.java, name, signature, 0)
 }
 
-// JVM signatures include return types. Kotlin overload resolution compares projected inputs.
-internal fun GeneratedFunction.narrowerThan(other: GeneratedFunction): Boolean {
-    val first = returnType.classifier as? KClass<*> ?: return false
-    val second = other.returnType.classifier as? KClass<*> ?: return true
-    return first != second && second.javaObjectType.isAssignableFrom(first.javaObjectType)
-}
-
-/** Bind each inherited signature against the concrete parent edge, including type-use markers. */
-internal fun GeneratedFunction.inherit(
-    key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
-): GeneratedFunction? {
-    var method = emptyList<KTypeParameter>()
-    val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
-        val currentParameters = ArrayList<KTypeParameter>(typeParameters.size)
-        // Declare every projected parameter before translating any recursive bounds.
-        for (old in typeParameters) {
-            val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
-            currentParameters.add(current)
-            put(old, KTypeProjection.invariant(Reflection.typeOf(current)))
-        }
-        for (i in currentParameters.indices) {
-            val old = typeParameters[i].upperBounds
-            val bounds = Array(old.size) { old[it].project(this) ?: return null }
-            Reflection.setUpperBounds(currentParameters[i], *bounds)
-        }
-        method = currentParameters.immutableCopy()
-    }
-    val inputs = ArrayList<KParameter>(parameters.size)
-    val types = ArrayList<KTypeProjection>(parameters.size + 1)
-    for (input in parameters) {
-        val slot = input as ParameterMetadata
-        val type = if (input.index == 0) child else slot.token.project(bindings) ?: return null
-        val erased = if (slot.token != type) slot.erasedClass() else null
-        val modifiers = if (input.index != 0 && type.hasReceiverType())
-            slot.bits or PARAMETER_MARKED_TYPE else slot.bits
-        val original = input as? ErasedParameter
-        inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, isSetter,
-            original?.direct ?: erased, original?.defaults ?: erased))
-        types.add(KTypeProjection.invariant(type))
-    }
-    val result = signature.arguments.last().type?.project(bindings) ?: return null
-    types.add(KTypeProjection.invariant(result))
-    val signature = (signature.classifier as KClass<*>).token(types, false)
-    val inherited = bits and FUNCTION_DECLARED.inv()
-    val bits = if (result.hasReceiverType()) inherited or FUNCTION_MARKED_RETURN else inherited
-    return GeneratedFunction(key, signature, bits, metadata,
-        method, body, inputs.immutableCopy(), getterAnnotations, delegate)
-}
-
-internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<KTypeParameter>): Boolean {
-    if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
-    if (parameters.size != parent.parameters.size || isSuspend != parent.isSuspend) return false
-    if (typeParameters.size != parent.typeParameters.size) return false
-    val binding = if (typeParameters.isEmpty()) emptyMap() else HashMap<KTypeParameter, KTypeProjection>().apply {
-        // Both views are already projected onto this owner. Only callable parameters change identity.
-        for (parameter in owner) put(parameter, KTypeProjection.invariant(Reflection.typeOf(parameter)))
-        for (i in typeParameters.indices) put(parent.typeParameters[i], KTypeProjection.invariant(Reflection.typeOf(typeParameters[i])))
-    }
-    for (i in typeParameters.indices) {
-        val left = typeParameters[i].upperBounds
-        val right = parent.typeParameters[i].upperBounds
-        if (left.size != right.size) return false
-        for (bound in right) if (bound.project(binding) !in left) return false
-    }
-    return sameInputs(parent, binding)
-}
-
-private fun GeneratedFunction.sameInputs(parent: GeneratedFunction, binding: Map<KTypeParameter, KTypeProjection>): Boolean {
-    for (index in parameters.indices) {
-        val own = parameters[index] as ParameterMetadata
-        val other = parent.parameters[index] as ParameterMetadata
-        if (own.kind != other.kind) return false
-        if (own.type != other.type && own.type != other.type.project(binding)) return false
-    }
-    return true
-}
+// A val and a var can have exactly the same getter descriptor.
+internal fun KCallable<*>.matchingKey(previous: KCallable<*>?): KCallable<*> =
+    if (previous != null && (previous is KMutableProperty<*>) == (this is KMutableProperty<*>)) previous else this

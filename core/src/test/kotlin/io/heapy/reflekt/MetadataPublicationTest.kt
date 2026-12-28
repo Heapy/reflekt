@@ -4,7 +4,6 @@ import io.heapy.reflekt.index.Catalog
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.MetadataBuilder
-import io.heapy.reflekt.model.ClassModifiers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
@@ -23,7 +22,7 @@ class MetadataPublicationTest {
             return { declaration.value }
         }
         val entry = TypeEntry(
-            MetadataPublicationTest::class, emptyList(), emptyList(), null, ClassModifiers(0), initialize, initialize,
+            MetadataPublicationTest::class, emptyList(), emptyList(), null, 0, initialize, initialize,
         )
         return if (target == Target.CONSTRUCTORS) ({ entry.constructorDetails }) else ({ entry.details })
     }

@@ -93,7 +93,7 @@ class ConstructorPublicationTest {
             annotations = null, superclasses = null, inheritedClasses = null, supertypes = null,
             inheritedTypes = null, starProjectedType = null, typeParameters = null, nestedClasses = null,
             sealedSubclasses = null, companionObject = null, primaryConstructor = null,
-            completeness = Completeness(COMPLETE_CONSTRUCTORS), annotationDefaults = null,
+            completeness = COMPLETE_CONSTRUCTORS, annotationDefaults = null,
             annotationTypes = null, functions = functions, setters = emptyMap(),
         )
         val resolver = ConstructorResolver(table)

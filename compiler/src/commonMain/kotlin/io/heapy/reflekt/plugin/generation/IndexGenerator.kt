@@ -5,6 +5,7 @@ import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.model.CLASS_JVM_MEMBER_DISPATCH
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.backend.jvm.lower.getFileClassInfo
@@ -25,6 +26,7 @@ internal class IndexGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols, scope: IndexScope,
     disabled: Set<Optimization>, references: SharedReferences?,
 ) {
+    private val memberPolicy = if (lookupJvmMethodAnnotations) CLASS_JVM_MEMBER_DISPATCH else 0
     private val lookups = scope.lookups
     private val builtins = context.irBuiltIns
     private val details = MetadataGenerator(context, symbols, scope, disabled,
@@ -95,7 +97,7 @@ internal class IndexGenerator(
                     arguments[4] = if (type.kind == ClassKind.OBJECT) {
                         supplier(this@IndexGenerator.context, method) { irGetObjectValue(type.defaultType, type.symbol) }
                     } else irNull(addType.parameters[4].type)
-                    arguments[5] = irInt(plan.modifiers.getValue(type))
+                    arguments[5] = irInt(plan.modifiers.getValue(type) or memberPolicy)
                     val constructors = details.constructors(this@irBlockBody, method, type)
                     arguments[6] = constructors ?: irNull(addType.parameters[6].type)
                     arguments[7] = details.generate(this@irBlockBody, method, type, constructors != null)

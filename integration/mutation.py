@@ -48,7 +48,7 @@ class Seed:
 
 
 CORE_SEEDS = (
-    Seed("invert-modifier", "shared/io/heapy/reflekt/model/Modifiers.kt",
+    Seed("invert-modifier", CORE + "invocation/GeneratedFunction.kt",
          "val isSuspend = has(FUNCTION_SUSPEND)", "val isSuspend = !has(FUNCTION_SUSPEND)",
          "ModifiersTest.visibilitySurvivesEveryCallableFlag"),
     Seed("omit-access", CORE + "invocation/ArgumentBinder.kt",

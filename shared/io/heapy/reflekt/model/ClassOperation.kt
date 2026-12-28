@@ -52,22 +52,7 @@ public enum class ClassOperation(
     internal val selectsMembers get() = (functions || properties) && !statics
 }
 
-/** Empty collections and null values are valid results. Missing groups must fall back as a whole. */
-@JvmInline
-public value class Completeness internal constructor(internal val bits: Int = 0) {
-    public val constructors: Boolean get() = has(COMPLETE_CONSTRUCTORS)
-    public val primary: Boolean get() = has(COMPLETE_PRIMARY)
-    public val companion: Boolean get() = has(COMPLETE_COMPANION)
-    public val functions: Boolean get() = has(COMPLETE_FUNCTIONS)
-    public val properties: Boolean get() = has(COMPLETE_PROPERTIES)
-    public val statics: Boolean get() = has(COMPLETE_STATICS)
-    public val members: Boolean get() = functions && properties
-    /** Complete local rows may still be replaced by a fallback in a different loader. */
-    public val stableMembers: Boolean get() = members && !has(UNINDEXED_PARENT)
-    internal fun covers(selection: ClassOperation, fallback: Boolean) =
-        (!fallback || selection.declaredOnly) &&
-            (!selection.functions || functions || selection.declaredOnly && has(COMPLETE_DECLARED_FUNCTIONS)) &&
-            (!selection.properties || properties || selection.declaredOnly && has(COMPLETE_DECLARED_PROPERTIES))
-
-    private fun has(mask: Int) = bits and mask != 0
+/** Linking needs class flags but never opens the member table being assembled. */
+internal interface ClassModifiers {
+    fun has(flag: Int): Boolean
 }

@@ -116,12 +116,15 @@ grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
 grep -Fxq 'suspend masks [7, 7, 7, 7]' "$folder/probe.log"
 grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$folder/probe.log"
 grep -Fxq 'revoked defaults [IllegalArgumentException, 9, [default, method]]' "$folder/oracle.log"
+grep -Fxq 'case entriesAccessors [(PUBLIC, INTERNAL), (PUBLIC, INTERNAL), (PUBLIC, INTERNAL)]' "$folder/oracle.txt"
 error=KotlinReflectionInternalError
 grep -Fxq "suspend masks [$error, $error, $error, $error]" "$folder/oracle.log"
 if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'enum entries ArrayIndexOutOfBoundsException' "$folder/oracle.log"
+    grep -Fxq 'case enumGetters [(PUBLIC, PUBLIC), (PUBLIC, PUBLIC), (PUBLIC, PUBLIC)]' "$folder/oracle.txt"
 else
     grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/oracle.log"
+    grep -Fxq 'case enumGetters [(PUBLIC, INTERNAL), (PUBLIC, INTERNAL), (PUBLIC, PUBLIC)]' "$folder/oracle.txt"
 fi
 diff -u "$folder/oracle.txt" "$folder/probe.txt"
 for name in hidden secret; do

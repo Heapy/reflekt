@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 
 internal actual val lookupJvmMethodAnnotations: Boolean get() = true
+internal actual val internalEnumEntriesGetter: Boolean get() = true
 
 internal actual fun KotlinJvmBinaryClass.visitBinaryMethods(
     method: (Name, String) -> KotlinJvmBinaryClass.MethodAnnotationVisitor?,

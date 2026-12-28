@@ -1,6 +1,8 @@
 package io.heapy.reflekt.model
 
-// Constants are inlined at the registration boundary. Decode through the corresponding typed value.
+import kotlin.reflect.KParameter
+
+// Wire values are explicit. Reordering source declarations must never change generated indexes.
 internal const val FUNCTION_PUBLIC = 0
 internal const val FUNCTION_PROTECTED = 1
 internal const val FUNCTION_INTERNAL = 2
@@ -28,7 +30,17 @@ internal const val FUNCTION_GETTER_METHOD = 1 shl 20
 internal const val FUNCTION_SETTER_METHOD = 1 shl 21
 internal const val FUNCTION_MARKED_RETURN = 1 shl 22
 internal const val FUNCTION_CHECKED_BODY = 1 shl 23
+// Kotlin serializes a method annotation flag even when every annotation has binary retention.
+internal const val FUNCTION_METHOD_ANNOTATIONS = 1 shl 24
+// A synthetic JVM bridge belongs to the consuming class and keeps its annotation payload.
+internal const val FUNCTION_INHERITED_BRIDGE = 1 shl 25
+internal const val FUNCTION_INTERNAL_GETTER = 1 shl 26
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
+
+// Descriptor-based Full inherits operator and infix from every overridden function.
+// Full 2.5 additionally combines inline and external across an intersection.
+internal fun intersectionMask(jvmDispatch: Boolean): Int = FUNCTION_OPERATOR or FUNCTION_INFIX or
+    if (jvmDispatch) FUNCTION_INLINE or FUNCTION_EXTERNAL else 0
 
 public const val CLASS_DATA: Int = 1
 public const val CLASS_INNER: Int = 1 shl 1
@@ -48,6 +60,8 @@ public const val CLASS_IMPLICIT_ANY: Int = 1 shl 14
 // Abstract owners carry the outcome of zero-argument selection without an illegal new instruction.
 internal const val CLASS_ABSTRACT_CREATOR = 1 shl 15
 internal const val CLASS_INACCESSIBLE_CREATOR = 1 shl 16
+// The consuming class selects the matching Full dispatch policy, even for mixed-version providers.
+internal const val CLASS_JVM_MEMBER_DISPATCH = 1 shl 17
 
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1
@@ -73,3 +87,21 @@ internal const val COMPLETE_DECLARED_FUNCTIONS = COMPLETE_FUNCTIONS shl DECLARED
 internal const val COMPLETE_DECLARED_PROPERTIES = COMPLETE_PROPERTIES shl DECLARED_SHIFT
 // Runtime-only. The compiler cannot see which ancestor providers will be installed.
 internal const val UNINDEXED_PARENT = 1 shl 8
+// The owner's own query is incomplete, but all inheritable declarations in this group were emitted.
+internal const val INHERITABLE_SHIFT = 6
+
+// A protected JVM constructor uses a public mask stub. Its explicit entry stays protected.
+internal fun requiresAccess(bits: Int, defaults: Boolean): Boolean = when (bits and FUNCTION_VISIBILITY_MASK) {
+    FUNCTION_PRIVATE -> true
+    FUNCTION_PROTECTED -> !defaults || bits and FUNCTION_CONSTRUCTOR == 0
+    else -> false
+}
+
+@OptIn(ExperimentalContextParameters::class)
+internal fun parameterKind(bits: Int): KParameter.Kind = when (bits and PARAMETER_KIND_MASK) {
+    PARAMETER_INSTANCE -> KParameter.Kind.INSTANCE
+    PARAMETER_EXTENSION -> KParameter.Kind.EXTENSION_RECEIVER
+    PARAMETER_VALUE -> KParameter.Kind.VALUE
+    PARAMETER_CONTEXT -> KParameter.Kind.CONTEXT
+    else -> error("Invalid parameter kind")
+}

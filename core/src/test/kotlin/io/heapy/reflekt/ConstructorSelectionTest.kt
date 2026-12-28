@@ -19,7 +19,7 @@ class ConstructorSelectionTest {
     @Test fun cachedConstructorPlansNeverPublishAGrantWithTheSharedDeclaration() {
         val source = sharedFunctionReference(Owner::class, "<init>", "<init>()V", 0)
         val entry = TypeEntry(
-            Owner::class, emptyList(), emptyList(), null, ClassModifiers(0), { builder ->
+            Owner::class, emptyList(), emptyList(), null, 0, { builder ->
                 builder.addPlain(source, FUNCTION_CONSTRUCTOR or FUNCTION_PRIVATE, typeOf<Owner>(), null, null) { Owner() }
                 builder.complete(COMPLETE_CONSTRUCTORS)
             },
@@ -43,7 +43,7 @@ class ConstructorSelectionTest {
         val text: KFunction1<String, Owner> = ::Owner
         val hidden: KFunction0<Owner> = ::Owner
         fun table(complete: Boolean) = TypeEntry(
-            Owner::class, emptyList(), emptyList(), null, ClassModifiers(0), null,
+            Owner::class, emptyList(), emptyList(), null, 0, null,
         ) { builder ->
             builder.add(text, typeOf<(String) -> Owner>(), FUNCTION_CONSTRUCTOR, null) { error("invoked") }
             builder.add(hidden, typeOf<() -> Owner>(), FUNCTION_CONSTRUCTOR or FUNCTION_PRIVATE, null) { error("invoked") }

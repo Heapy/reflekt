@@ -51,13 +51,13 @@ internal typealias NameTables = Pair<Map<String, GeneratedFunction?>, Map<String
 
 internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val fallback: Boolean) {
     // Only the owner policy is stable. A child loader can supply its own fallback for one query.
-    @JvmField val checkContext = !fallback && metadata.completeness.bits and UNINDEXED_PARENT != 0
+    @JvmField val checkContext = !fallback && metadata.completeness and UNINDEXED_PARENT != 0
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
     // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
     private var restricted: Map<String, KCallable<*>>? = null
 
     fun uniqueNames(): NameTables {
-        if (!metadata.completeness.stableMembers) return emptyMap<String, GeneratedFunction?>() to null
+        if (!metadata.stableMembers) return emptyMap<String, GeneratedFunction?>() to null
         val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.isConstructor) null else it }
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {
@@ -83,7 +83,7 @@ internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val
 
     fun select(operation: ClassOperation): List<KCallable<*>>? {
         val statics = operation.statics
-        if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(operation, fallback)) return null
+        if (statics && !metadata.knowsStatics || !statics && !metadata.covers(operation, fallback)) return null
         val cached = selections[operation]
         if (cached != null) return cached.read(metadata)
         val selection = Selection(metadata, operation)

@@ -1,5 +1,8 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.metadata.linking.buildFor
+import io.heapy.reflekt.metadata.linking.narrowerThan
+import io.heapy.reflekt.metadata.linking.overrides
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.metadata.*
@@ -47,8 +50,8 @@ class ProjectedOverridesTest {
             val result = MetadataBuilder().apply {
                 supertypes(order)
                 complete(COMPLETE_DECLARED_FUNCTIONS or COMPLETE_DECLARED_PROPERTIES)
-            }.buildFor(Combined::class, ClassModifiers(CLASS_LINK_MEMBERS), declarations::get)
-            assertTrue(result.completeness.members)
+            }.buildFor(Combined::class, linkingClass(CLASS_LINK_MEMBERS), declarations::get)
+            assertTrue(result.knowsMembers)
             assertEquals(2, result.functions.size)
             val read = result.functions.getValue(Combined::title)
             val render = result.functions.getValue(Combined::render)
@@ -92,7 +95,7 @@ class ProjectedOverridesTest {
             addPlain(Combined::title, 0, typeOf<String>(), typeOf<Combined>(), null) { error("stale property") }
             plainParameter(null, PARAMETER_INSTANCE)
             annotationType(Origin::class, "stale")
-        }.buildFor(Combined::class, ClassModifiers(CLASS_LINK_MEMBERS)) { installed }
+        }.buildFor(Combined::class, linkingClass(CLASS_LINK_MEMBERS)) { installed }
         val title = child.functions.values.single { it.name == "title" }
         assertEquals(typeOf<CharSequence>(), title.returnType)
         assertEquals("wide", title.call(Combined()))
@@ -103,6 +106,28 @@ class ProjectedOverridesTest {
         fun <V : T> pick(value: V): V
     }
     private interface Child<T> : Parent<T>
+
+    @Test fun parentDiscoveryCannotChangeTheTypeParametersAlreadyUsedToProjectTheReceiver() {
+        val child = MetadataBuilder()
+        child.declare(Child::class, "T", KVariance.INVARIANT)
+        val token = child.parameterType(0, false)
+        val parameter = assertIs<KTypeParameter>(token.classifier)
+        val parameters = mutableListOf(parameter)
+        child.typeParameters(parameters)
+        child.supertypes(listOf(child.classType(Parent::class, false, false, KTypeProjection.invariant(token))))
+        child.complete(COMPLETE_DECLARED_FUNCTIONS)
+        val table = child.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) {
+            parameters.clear()
+            buildMetadata {
+                declare(Parent::class, "A", KVariance.INVARIANT)
+                addAnyMethod(Parent::class, "hashCode", FUNCTION_DECLARED)
+                complete(COMPLETE_FUNCTIONS)
+            }
+        }
+        val receiver = table.functions.values.single().parameters.first().type
+        assertSame(parameter, receiver.arguments.single().type!!.classifier)
+        assertSame(parameter, table.typeParameters!!.single())
+    }
 
     @Test fun linkingAnOpenGenericOwnerSubstitutesEachMethodBoundWithTheChildParameter() {
         val parent = buildMetadata {
@@ -125,9 +150,9 @@ class ProjectedOverridesTest {
             val argument = KTypeProjection.invariant(parameterType(0, false))
             supertypes(listOf(classType(Parent::class, false, false, argument)))
             complete(COMPLETE_DECLARED_FUNCTIONS)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { parent }
+        }.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS)) { parent }
         val method = child.functions.values.single()
-        assertTrue(child.completeness.functions)
+        assertTrue(child.knowsFunctions)
         val owner = child.typeParameters!!.single()
         val parameter = method.typeParameters.single()
         assertEquals(owner, parameter.upperBounds.single().classifier)
@@ -178,7 +203,7 @@ class ProjectedOverridesTest {
         }
     }
 
-    @Test fun onlyAStrictlyMoreSpecificConcreteResultWins() {
+    @Test fun onlyAStrictlyMoreSpecificConcreteResultWins(): Unit = with<io.heapy.reflekt.types.graph.TypeLookup, Unit>({ null }) {
         val host = MetadataBuilder().apply { declare(Generic::class, "T", KVariance.INVARIANT) }
         val parameter = generic(host.parameterType(0, false), "Element", Shape.ORIGINAL)
         fun returning(type: KType) = buildMetadata {
@@ -194,5 +219,11 @@ class ProjectedOverridesTest {
         assertTrue(text.narrowerThan(parameter))
         assertFalse(parameter.narrowerThan(text))
         assertFalse(parameter.narrowerThan(parameter))
+        val strings = returning(typeOf<List<String>>())
+        val values = returning(typeOf<List<Any>>())
+        assertTrue(strings.narrowerThan(values))
+        assertFalse(values.narrowerThan(strings))
+        assertTrue(text.narrowerThan(returning(typeOf<String?>())))
+        assertFalse(returning(typeOf<String?>()).narrowerThan(text))
     }
 }

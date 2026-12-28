@@ -25,7 +25,7 @@ class ResolutionMatrixTest {
 
     private fun entry(
         type: KClass<*> = Item::class, flags: Int = CLASS_FINAL, initialize: MetadataBuilder.() -> Unit = {},
-    ) = TypeEntry(type, emptyList(), emptyList(), null, ClassModifiers(flags), null, initialize)
+    ) = TypeEntry(type, emptyList(), emptyList(), null, flags, null, initialize)
 
     @Test fun missingFactsDifferFromKnownEmptyCollectionsAndAbsentCompanions() {
         val unknown = entry()
@@ -65,7 +65,7 @@ class ResolutionMatrixTest {
     @Test fun staticSelectorsNeedEnumMetadataAndOnlyObjectInstanceLoadsTheObject() {
         var loads = 0
         val singleton = TypeEntry(Singleton::class, emptyList(), emptyList(), { loads++; Singleton },
-            ClassModifiers(CLASS_OBJECT), null) { error("Object query loaded member metadata") }
+            CLASS_OBJECT, null) { error("Object query loaded member metadata") }
         val choice = entry(Choice::class, CLASS_ENUM)
         for (operation in listOf(STATIC_FUNCTIONS, STATIC_PROPERTIES)) {
             assertSame(Unavailable, choice.resolve(operation))

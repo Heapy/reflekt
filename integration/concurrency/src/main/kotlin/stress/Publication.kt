@@ -40,7 +40,7 @@ class MemberState(private val inherited: Boolean = false) {
     private val handles = arrayOfNulls<Any>(2)
     // A plain JVM key, unlike a source reference, has no typed invoke. Its access view belongs to the reader.
     private val ref = if (inherited) FunctionReferenceImpl(1, javaClass, "value", "value()I", 0) else MemberState::value
-    private val entry = TypeEntry(MemberState::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+    private val entry = TypeEntry(MemberState::class, emptyList(), emptyList(), null, 0, null) {
         val payload = IntArray(1)
         it.add(ref, typeOf<(MemberState) -> Int>(), FUNCTION_PUBLIC, emptyList()) { payload[0] }
         it.parameter(null, PARAMETER_INSTANCE, emptyList())
@@ -53,7 +53,7 @@ class MemberState(private val inherited: Boolean = false) {
     fun read(actor: Int): Int {
         val table = if (actor == 0) entry.details else entry.constructorDetails
         snapshots[actor] = table
-        if (!table.completeness.members || table.functions.size != 1) return -1
+        if (!table.knowsMembers || table.functions.size != 1) return -1
         val target = entry.unique("value")
         if (inherited) {
             if (target != null) return -4
@@ -72,7 +72,7 @@ class MemberState(private val inherited: Boolean = false) {
 class RetainedState {
     private val snapshots = arrayOfNulls<ClassMetadata>(2)
     private val handle = sharedFunctionReference(RetainedState::class, "plus", "plus(I)I", 2) as SharedFunction
-    private val entry = TypeEntry(RetainedState::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+    private val entry = TypeEntry(RetainedState::class, emptyList(), emptyList(), null, 0, null) {
         val payload = IntArray(1)
         it.addPlain(handle, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<RetainedState>(), typeOf<Int>(),
             PairInvoker { _, delta -> payload[0] + (delta as Int) })

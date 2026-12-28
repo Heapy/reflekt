@@ -86,7 +86,7 @@ internal class MemberGenerator(
         var optional = false
         val element = plugin.irBuiltIns.annotationType
         val declaration = source.annotationDeclaration()
-        val instances = declaration.annotations.mapNotNull { annotation ->
+        val instances = symbols.annotationValues(declaration).mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
             val file = (parent as? IrFile) ?: (parent as IrDeclaration).file
@@ -135,7 +135,7 @@ internal class MemberGenerator(
     ): IrExpression = irBlock {
         val descriptor = symbols.callableReference
         val key = irTemporary(irAs(callable(plugin, parent, getter, symbols), descriptor.defaultType))
-        +irCallConstructor(symbols.propertyKey(prop.isVar), emptyList()).apply {
+        +irCallConstructor(symbols.propertyKey(prop.reflectiveSetter() != null), emptyList()).apply {
             arguments[0] = irCall(symbols.method(descriptor, "getOwner")).apply { arguments[0] = irGet(key) }
             arguments[1] = irString(prop.name.asString())
             arguments[2] = irCall(symbols.method(descriptor, "getSignature")).apply { arguments[0] = irGet(key) }
@@ -153,8 +153,8 @@ internal class MemberGenerator(
 
     fun property(builder: IrBuilderWithScope, parent: IrDeclarationParent, prop: IrProperty): IrExpression? = with(builder) {
         val getter = prop.getter ?: return null
-        val setter = prop.setter
-        if (prop.isVar && setter == null) return null
+        if (prop.isVar && prop.setter == null) return null
+        val setter = prop.reflectiveSetter()
         if (getter.hasContextSlots()) return contextPropertyKey(parent, prop, getter)
         val ref = propertyClass(getter.parameters.size, setter != null) ?: return null
         return IrRichPropertyReferenceImpl(
