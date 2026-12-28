@@ -95,7 +95,8 @@ internal fun IrClass.needsAnnotationAccessor(access: AnnotationAccess): Boolean 
 private fun IrClassReference.literalClass(): IrClass? {
     var type = classType
     while (type.isArray()) {
-        type = (type as IrSimpleType).arguments.single().typeOrNull ?: return symbol.owner as? IrClass
+        // A binary annotation default can expose Array::class without a component argument.
+        type = (type as IrSimpleType).arguments.singleOrNull()?.typeOrNull ?: return symbol.owner as? IrClass
     }
     return type.classOrNull?.owner ?: symbol.owner as? IrClass
 }

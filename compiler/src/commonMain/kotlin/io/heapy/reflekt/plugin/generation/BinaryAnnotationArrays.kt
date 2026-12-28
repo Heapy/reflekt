@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.SourceElement
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.isArray
 import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.ir.util.deepCopyWithSymbols
@@ -61,9 +62,14 @@ private class ArrayDimensions(private val plugin: IrPluginContext, private val e
 
     private fun restore(target: IrExpression?, value: ClassLiteralValue) {
         val depth = value.arrayNestedness
-        if (depth == 0 || target !is IrClassReference || target.classType.isArray()) return
+        if (depth == 0 || target !is IrClassReference) return
         val array = plugin.irBuiltIns.arrayClass
         var type = target.classType
+        if (type.isArray()) {
+            if ((type as IrSimpleType).arguments.isNotEmpty()) return
+            // Binary Object[] literals can arrive as Array without a component. Rebuild from the JVM rank.
+            type = plugin.irBuiltIns.anyType
+        }
         repeat(depth) { type = array.typeWith(type) }
         target.classType = type
         target.symbol = array

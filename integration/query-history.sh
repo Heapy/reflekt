@@ -919,11 +919,25 @@ KOTLIN
         # The reader stays in the library. Neither owner nor query mentions Inner in its source.
         cat > "$library/Outer.kt" <<'KOTLIN'
 package external
-annotation class Outer(val inner: Inner = Inner())
+import kotlin.reflect.KClass
+annotation class Outer(
+    val inner: Inner = Inner(),
+    val raw: KClass<*> = Array::class,
+    val columns: Array<KClass<*>> = [
+        Array::class, Array<Array<Any>>::class, Array<Array<String>>::class, Array<IntArray>::class,
+    ],
+)
 annotation class Leaf(val side: String, val left: Outer = Outer(), val right: Outer = Outer())
 annotation class Branch(val left: Leaf = Leaf("left"), val right: Leaf = Leaf("right"))
 annotation class Envelope(val entries: Array<Branch> = [Branch(), Branch()])
-fun read(tags: List<Annotation>) = (tags.single() as Outer).inner.value
+fun read(tags: List<Annotation>): String {
+    val outer = tags.single() as Outer
+    check(outer.raw.java.typeName == "java.lang.Object[]")
+    check(outer.columns.map { it.java.typeName } == listOf(
+        "java.lang.Object[]", "java.lang.Object[][]", "java.lang.String[][]", "int[][]",
+    ))
+    return outer.inner.value
+}
 fun readDeep(tags: List<Annotation>) = (tags.single() as Envelope).entries.flatMap {
     check(it.left.side == "left" && it.right.side == "right")
     listOf(it.left.left, it.left.right, it.right.left, it.right.right)

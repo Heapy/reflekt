@@ -15,6 +15,8 @@ annotation class Marker(
     val many: Array<KClass<*>> = [Array<Visible>::class, Array<Array<Visible>>::class],
     val strings: KClass<*> = Array<String>::class,
     val ints: KClass<*> = IntArray::class,
+    val raw: KClass<*> = Array::class,
+    val matrix: KClass<*> = Array<Array<Any>>::class,
 )
 KOTLIN
 cat > Client.kt <<'KOTLIN'
@@ -24,7 +26,7 @@ import api.Marker
 @Marker class Sample
 
 fun names(marker: Marker) =
-    (listOf(marker.type) + marker.many + marker.strings + marker.ints).map { it.java.typeName }
+    (listOf(marker.type) + marker.many + marker.strings + marker.ints + marker.raw + marker.matrix).map { it.java.typeName }
 
 fun main(args: Array<String>) {
     val lane = args.single()
@@ -32,8 +34,14 @@ fun main(args: Array<String>) {
     val direct = names(Marker())
     println("$lane declared $declared")
     println("$lane direct   $direct")
-    check(declared == listOf("api.Visible[]", "api.Visible[]", "api.Visible[][]", "java.lang.String[]", "int[]"))
-    val erased = listOf("api.Visible", "api.Visible", "api.Visible", "java.lang.String", "int[]")
+    check(declared == listOf(
+        "api.Visible[]", "api.Visible[]", "api.Visible[][]", "java.lang.String[]", "int[]",
+        "java.lang.Object[]", "java.lang.Object[][]",
+    ))
+    val erased = listOf(
+        "api.Visible", "api.Visible", "api.Visible", "java.lang.String", "int[]",
+        "java.lang.Object", "java.lang.Object",
+    )
     check(direct == if (lane == "together") declared else erased)
 }
 KOTLIN
