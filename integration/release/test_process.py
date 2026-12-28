@@ -6,10 +6,27 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from . import KOTLIN, examples, gradle, migration
+from . import KOTLIN, ROOT, examples, gradle, migration
 
 
 class ProcessTest(unittest.TestCase):
+    def test_native_error_remains_visible_even_when_gradle_exits_successfully(self):
+        def diagnostic(command, *, stdout, **kwargs):
+            stdout.write(f"> Configure project :catalog\ne: {error}\nBUILD SUCCESSFUL\n".encode())
+            return subprocess.CompletedProcess(command, 0)
+
+        for error in ("Deprecated Kotlin/Native Host", "The host platform is not supported by Kotlin/Native",
+                      "Kotlin Multiplatform publishing is disabled"):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run", diagnostic):
+                root = Path(work)
+                with self.assertRaisesRegex(AssertionError, error):
+                    gradle(root, root / "portable.log", "publishAllPublicationsToFixtureRepository")
+
+    def test_portable_publications_cannot_select_an_intel_host(self):
+        release = (ROOT / ".github/workflows/release-verification.yml").read_text()
+        self.assertIn("matrix.target == 'portable'", release)
+        self.assertNotIn("-intel", release)
+
     def test_public_java_handle_is_called_by_a_java_consumer_without_full(self):
         with tempfile.TemporaryDirectory() as work, patch.object(examples, "gradle", side_effect=InterruptedError):
             root = Path(work)

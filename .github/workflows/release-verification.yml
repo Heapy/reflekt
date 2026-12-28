@@ -6,7 +6,7 @@ on:
         description: macOS build host for both portable publications, with unchanged KLIB targets
         type: choice
         default: xcode-27
-        options: [xcode-27, macos-26, macos-26-intel]
+        options: [xcode-27, macos-26]
 
 permissions:
   contents: read
@@ -20,8 +20,7 @@ jobs:
         target: [jvm, portable]
     runs-on: >-
       ${{ matrix.target == 'portable' &&
-          (inputs.appleImage == 'macos-26-intel' && 'macos-26-intel' ||
-           inputs.appleImage == 'macos-26' && 'macos-26' || 'xcode-27') || 'ubuntu-24.04' }}
+          (inputs.appleImage == 'macos-26' && 'macos-26' || 'xcode-27') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

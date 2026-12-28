@@ -26,7 +26,8 @@ def gradle(project, log, *tasks, failure=None, wrapper=None):
     output = log.read_text()
     require(bool(result.returncode) == bool(failure) and (not failure or failure in output),
             f"Unexpected Gradle outcome in {log}\n{output[-2500:]}")
-    require(failure or not re.search(r"^e: ", output, re.M), f"Unexpected compiler error in {log}")
+    if not failure and (error := re.search(r"^e: .*", output, re.M)):
+        raise AssertionError(f"Unexpected compiler error in {log}\n{error.group()}")
     require("running out of JVM Metaspace" not in output, f"Gradle reported Metaspace pressure in {log}")
     require(" FROM-CACHE" not in output, f"Unexpected cache restoration in {log}")
     return output
