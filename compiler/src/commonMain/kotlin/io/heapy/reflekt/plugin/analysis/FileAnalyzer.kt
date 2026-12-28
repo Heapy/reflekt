@@ -10,6 +10,9 @@ internal data class FileIndex(
     val properties: List<IrProperty>, val completeFacade: Boolean, val modifiers: Map<IrClass, Int>,
 )
 
+internal val IrFile.multifileFacade: Boolean
+    get() = annotations.any { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
+
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
 internal class FileAnalyzer(private val scope: IndexScope, private val facts: IncrementalFacts) {
     val annotationAccessors = mutableListOf<IrClass>()
@@ -24,7 +27,7 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
 
         // A Lite file facade must never expose a partial list as its entire member set.
         val completeFacade = declared.size == functions.size && file.declarations.none { it is IrProperty } &&
-            file.annotations.none { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
+            !file.multifileFacade
 
         return FileIndex(file, classes, functions, properties, completeFacade, classes.associateWith(scope::classModifiers))
     }

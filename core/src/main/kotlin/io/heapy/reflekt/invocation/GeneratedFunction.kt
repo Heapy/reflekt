@@ -3,6 +3,7 @@ package io.heapy.reflekt.invocation
 import io.heapy.reflekt.model.FunctionModifiers
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
 internal class GeneratedFunction(
@@ -47,7 +48,9 @@ internal class GeneratedFunction(
         if (!checked && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
             validateArguments(owned ?: arrayOf(first, second, third))
         }
-        return invocationFailure(cause, if (isConstructor) container as? KClass<*> else null)
+        val owner = if (cause is Error && (isConstructor || isStatic))
+            (container as? ClassBasedDeclarationContainer)?.jClass?.kotlin else null
+        return invocationFailure(cause, owner)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

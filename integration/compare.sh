@@ -134,6 +134,18 @@ test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case target-error ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case class-init ' "$folder/oracle.txt")" -eq 2
+test "$(grep -c '^case static-init ' "$folder/oracle.txt")" -eq 28
+for module in oracle probe probe-full; do
+    log="$folder/$module.log"
+    test "$(grep -c '^enum entries init ' "$log")" -eq 2
+    if [[ $version == 2.4.21 && $module == oracle ]]; then
+        grep -Fxq 'enum entries init 0 [ArrayIndexOutOfBoundsException, null, []]' "$log"
+        grep -Fxq 'enum entries init 1 [ArrayIndexOutOfBoundsException, null, []]' "$log"
+    else
+        grep -Fxq 'enum entries init 0 [ExceptionInInitializerError, IllegalStateException, [entries]]' "$log"
+        grep -Fxq 'enum entries init 1 [NoClassDefFoundError, ExceptionInInitializerError, []]' "$log"
+    fi
+done
 grep -Fxq 'case enum-default empty 0 []' "$folder/oracle.txt"
 grep -Fxq 'case enum-default direct 0 [direct]' "$folder/oracle.txt"
 grep -Fxq 'case enum-default inner 0 [direct, inner]' "$folder/oracle.txt"

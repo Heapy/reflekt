@@ -30,6 +30,15 @@ internal fun IrFunction.modifierBits(property: IrProperty?): Int {
 
 internal expect fun IrProperty.emitsAccessor(accessor: IrSimpleFunction): Boolean
 
+// For multifile functions the reference points at the part. Full invokes the forwarding facade,
+// so the part's initialization is inside the target and its failures must stay wrapped.
+internal val IrSimpleFunction.staticOwner: IrDeclarationParent?
+    get() = if (dispatchReceiverParameter != null || implicitDispatchReceiver != null) null else when (val owner = parent) {
+        is IrClass -> owner
+        is IrFile -> owner.takeUnless { it.multifileFacade }
+        else -> null
+    }
+
 private fun IrProperty.accessBits(): Int {
     var bits = if (backingField != null) FUNCTION_FIELD else 0
     if (getter?.let(::emitsAccessor) == true) bits = bits or FUNCTION_GETTER_METHOD
@@ -44,8 +53,7 @@ private fun IrSimpleFunction.methodBits(): Int {
         Modality.FINAL -> FUNCTION_FINAL
         Modality.SEALED -> error("A function cannot be sealed")
     }
-    if (parent is IrClass && dispatchReceiverParameter == null && implicitDispatchReceiver == null)
-        bits = bits or FUNCTION_STATIC
+    if (staticOwner != null) bits = bits or FUNCTION_STATIC
     if (!isFakeOverride) bits = bits or FUNCTION_DECLARED
     if (isOperator) bits = bits or FUNCTION_OPERATOR
     if (isInfix) bits = bits or FUNCTION_INFIX

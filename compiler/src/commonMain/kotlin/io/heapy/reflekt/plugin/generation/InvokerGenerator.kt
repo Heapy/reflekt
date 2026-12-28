@@ -200,8 +200,12 @@ internal class InvokerGenerator(
                 })
             }
             // The JVM backend hoists try/catch expressions out of a constructor call, ahead of new.
-            val fallback = if (target is IrConstructor && maySpill && default != null)
-                isolateDefault(wrapper, i, erased, default) else default
+            val fallback = when {
+                default == null -> null
+                target is IrConstructor && maySpill -> isolateDefault(wrapper, i, erased, default)
+                p.defaultValue != null -> inInitializedFile(target, default)
+                else -> default
+            }
             val argument = if (fallback == null) supplied
                 else irIfThenElse(erased, missing(read(wrapper, args, i + offset)), fallback, supplied)
             if (target is IrConstructor) {
@@ -223,7 +227,7 @@ internal class InvokerGenerator(
             }
         }
         if (target.isSuspend) call.arguments[target.parameters.size] = continuation(checkNotNull(args), target)
-        +irReturn(call)
+        +irReturn(if (target.isInline) inInitializedFile(target, call) else call)
     }
 
     private fun IrBlockBodyBuilder.isolateDefault(

@@ -102,12 +102,12 @@ public fun prepareConstruction(owner: Class<*>) {
 }
 
 /** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
-public fun invocationFailure(failure: Throwable, constructor: KClass<*>? = null): Throwable {
-    if (constructor != null && failure is Error && failedInitialization(constructor.java)) return failure
+public fun invocationFailure(failure: Throwable, owner: KClass<*>? = null): Throwable {
+    if (owner != null && failure is Error && failedInitialization(owner.java)) return failure
     return InvocationTargetException(failure)
 }
 
-// Generated constructor calls evaluate defaults after new. If <clinit> failed, the JVM has
+// Generated calls enter the constructor or static owner before user code. If <clinit> failed, the JVM has
 // already marked this owner erroneous. Native Image has no general name lookup, and Android
 // lacks Lookup.ensureInitialized. Both paths reuse the loaded class and never retry <clinit>.
 private fun failedInitialization(owner: Class<*>): Boolean = try {

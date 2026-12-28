@@ -5,6 +5,7 @@ import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
+import io.heapy.reflekt.plugin.analysis.staticOwner
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
@@ -176,20 +177,25 @@ internal fun wrapper(
 
 /** A constructor starts its target body after the last validated slot. Other calls enter fully bound. */
 internal fun IrBuilderWithScope.invocationBoundary(
-    parent: IrDeclarationParent, call: IrExpression, failure: IrSimpleFunctionSymbol, entered: IrVariable? = null,
+    parent: IrDeclarationParent, call: IrFunctionAccessExpression, failure: IrSimpleFunctionSymbol,
+    entered: IrVariable? = null,
 ): IrExpression {
     val error = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
         Name.identifier("failure"), failure.owner.parameters.first().type)
-    val constructed = (call as? IrConstructorCall)?.symbol?.owner?.parentAsClass?.symbol
+    val target = call.symbol.owner
+    val owner = when (val declaration = (target as? IrSimpleFunction)?.staticOwner) {
+        is IrFile -> context.fileOwner(declaration, IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB)
+        is IrClass -> declaration
+        else -> (target as? IrConstructor)?.parentAsClass
+    }
     val mapped = irCall(failure).apply {
         arguments[0] = irGet(error)
-        arguments[1] = if (constructed == null) irNull() else IrClassReferenceImpl(
-            startOffset, endOffset, context.irBuiltIns.kClassClass.starProjectedType, constructed, constructed.starProjectedType,
-        )
+        arguments[1] = owner?.let { ownerToken(it) } ?: irNull()
     }
     val cause = if (entered == null) mapped else irIfThenElse(error.type, irGet(entered), mapped, irGet(error))
     val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, cause)
-    return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
+    val body = if (target.isInline) inInitializedFile(target, call) else call
+    return irTry(call.type, body, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }
 
 // K2 treats every context slot of a rich reference as captured. The index represents an
