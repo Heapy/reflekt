@@ -79,7 +79,7 @@ private class AnnotationInstance(
             }
         }
         implementation.addFunction("annotationType", token.typeWith(owner.defaultType)).apply {
-            body = DeclarationIrBuilder(plugin, symbol).irBlockBody { +irReturn(token()) }
+            body = DeclarationIrBuilder(plugin, symbol).irBlockBody { +irReturn(javaToken(symbols, owner)) }
         }
         val getters = ctor.parameters.mapIndexed { index, parameter ->
             getter(implementation, fields[index], parameter)
@@ -101,7 +101,7 @@ private class AnnotationInstance(
         method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
             val value = irTemporary(irGetField(irGet(requireNotNull(method.dispatchReceiverParameter)), field))
             val exception = irCallConstructor(symbols.incompleteAnnotation, emptyList()).apply {
-                arguments[0] = token()
+                arguments[0] = javaToken(symbols, owner)
                 arguments[1] = irString(label)
             }
             val report = IrThrowImpl(startOffset, endOffset, builtins.nothingType, exception)
@@ -121,8 +121,11 @@ private class AnnotationInstance(
         val copy = irCall(symbols.method(array, "clone").symbol, value.type).apply { arguments[0] = irGet(input) }
         +irIfThenElse(value.type, irEquals(length, irInt(0)), irGet(input), copy)
     }
+}
 
-    private fun IrBuilderWithScope.token() = irCall(symbols.javaClassGetter, token.typeWith(owner.defaultType)).apply {
+internal fun IrBuilderWithScope.javaToken(symbols: CompilerSymbols, owner: IrClass): IrCall {
+    val type = symbols.javaClassGetter.owner.returnType.classOrFail.typeWith(owner.defaultType)
+    return irCall(symbols.javaClassGetter, type).apply {
         typeArguments[0] = owner.defaultType
         arguments[0] = ownerToken(owner)
     }

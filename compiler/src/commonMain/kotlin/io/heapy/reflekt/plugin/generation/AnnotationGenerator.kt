@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
+import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrTransformer
@@ -33,6 +34,7 @@ internal class AnnotationGenerator(
         // where the declaration's default still carries locations from another Kotlin file.
         expression.startOffset = callSite?.startOffset ?: data.startOffset
         expression.endOffset = callSite?.endOffset ?: data.endOffset
+        if (expression is IrGetEnumValue) return data.enumConstant(expression)
         if (expression is IrConstructorCall) {
             val type = expression.type.classOrNull?.owner
             if (type?.kind == ClassKind.ANNOTATION_CLASS) {
@@ -42,6 +44,19 @@ internal class AnnotationGenerator(
             }
         }
         return super.visitExpression(expression, data)
+    }
+
+    // A recursive lookup from the enum's own initializer can see an unassigned static field.
+    // Fail before a scalar or array containing null can be published. Read the field just once.
+    private fun IrBuilderWithScope.enumConstant(value: IrGetEnumValue) = irBlock(resultType = value.type) {
+        val read = irTemporary(value)
+        val entry = value.symbol.owner
+        val error = irCallConstructor(symbols.missingEnumConstant, emptyList()).apply {
+            arguments[0] = javaToken(symbols, entry.parentAsClass)
+            arguments[1] = irString(entry.name.asString())
+        }
+        val missing = IrThrowImpl(startOffset, endOffset, plugin.irBuiltIns.nothingType, error)
+        +irIfNull(value.type, irGet(read), missing, irGet(read))
     }
 
     private val firstUse = mutableMapOf<IrValueParameter, IrContainerExpression>()

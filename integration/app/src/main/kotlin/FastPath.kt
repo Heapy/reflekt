@@ -1,9 +1,11 @@
 package demo
 
+import demo.publication.verifyPublication
 import kotlin.reflect.full.*
 import io.heapy.reflekt.Reflekt
 
 fun staticReflection(): Boolean {
+    verifyPublication()
     verifyFactoryBoundary()
     verifyPairs(PairBoundary::class)
     val factory = Reflekt.constructor<User, (String, Int) -> User>()

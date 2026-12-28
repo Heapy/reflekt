@@ -53,6 +53,14 @@ L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](../integration/fu
 
 Run `integration/upstream/annotation-equality.sh` with JDK 17 on `PATH`. Optional arguments are paths to `java` executables. The script compiles one Java 8 client and verifies its SHA-256 before every run. Kotlin and Reflekt are absent.
 
+**JDK3 · Reading an annotation while its enum constant is under construction.** In [EnumReentry.java](../integration/upstream/EnumReentry.java), `Mode.A` reads its own annotation value through `Host.class`. On Liberica 8u514, 11.0.33, 17.0.21, 21.0.13 and 25.0.5 the proxy throws `EnumConstantNotPresentException` both during initialization and afterwards. An untouched class carrying the same annotation returns `A`. Reflekt rejects the incomplete read before publishing metadata, so a later lookup can retry.
+
+```sh
+mkdir -p build/upstream
+javac --release 8 -d build/upstream integration/upstream/EnumReentry.java
+java -cp build/upstream EnumReentry
+```
+
 ## Compiler and build tooling
 
 **JVM1 · K2 JVM inliner, both versions.** Compile these files separately with ordinary Kotlin and no compiler plugins. Put the library output on the client classpath.
