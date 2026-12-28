@@ -6,6 +6,24 @@ import unittest
 import allocation_diagnostics as diagnostics
 
 
+def process_evidence(i, suite, op, tag, jar="sample.jar"):
+    caller = "perf.Route" if suite == "dispatch" else "perf.Workload"
+    targets = [f"perf.Handler{j}" for j in range(32)] if suite == "dispatch" else ["perf.Sample"]
+    log = [f"[{i}][gc] Using G1", f"[{i}][class,load] {caller} source: file:/app/{jar}",
+           f"[{i}][jit,compilation] 100   3  {caller}::{op} (17 bytes)",
+           f"[{i}][jit,inlining]   @ 9   {caller}::{op} (17 bytes)   inline (hot)",
+           f"[{i}][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 12M->3M(256M) 1.250ms",
+           f"[{i}][gc,heap,exit] Heap", f"[{i}][gc,heap,exit]   class space used 1M"]
+    actual = ["4096 0 327680 262144 0 0 0 0 0 0", f"{i} {tag}"]
+    for j, name in enumerate(targets):
+        body = f"perf.ReflektIndex_{j:024x}$$Lambda$" + str(j) + "/0x1234"
+        actual.append(f"{name} Wrapper {body}")
+        log.extend([f"[{i}][class,load] {name} source: file:/app/{jar}",
+                    f"[{i}][class,load] {body} source: perf.ReflektIndex_{j:024x}"])
+    log.append(f"[{i}][class,load] perf.AllocationTargets$Completed source: file:/app/{jar}")
+    return log, actual
+
+
 class DiagnosticTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -21,20 +39,7 @@ class DiagnosticTest(unittest.TestCase):
         for i, key in enumerate(diagnostics.cases(), start=1):
             side, suite, engine, op = key
             tag = diagnostics.identity(self.record, *key)
-            caller = "perf.Route" if suite == "dispatch" else "perf.Workload"
-            targets = [f"perf.Handler{j}" for j in range(32)] if suite == "dispatch" else ["perf.Sample"]
-            log = [f"[{i}][gc] Using G1", f"[{i}][class,load] {caller} source: file:/app/sample.jar",
-                   f"[{i}][jit,compilation] 100   3  {caller}::{op} (17 bytes)",
-                   f"[{i}][jit,inlining]   @ 9   {caller}::{op} (17 bytes)   inline (hot)",
-                   f"[{i}][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 12M->3M(256M) 1.250ms",
-                   f"[{i}][gc,heap,exit] Heap", f"[{i}][gc,heap,exit]   class space used 1M"]
-            actual = ["4096 0 327680 262144 0 0 0 0 0 0", f"{i} {tag}"]
-            for j, name in enumerate(targets):
-                body = f"perf.ReflektIndex_{j:024x}$$Lambda$" + str(j) + "/0x1234"
-                actual.append(f"{name} Wrapper {body}")
-                log.extend([f"[{i}][class,load] {name} source: file:/app/sample.jar",
-                            f"[{i}][class,load] {body} source: perf.ReflektIndex_{j:024x}"])
-            log.append(f"[{i}][class,load] perf.AllocationTargets$Completed source: file:/app/sample.jar")
+            log, actual = process_evidence(i, suite, op, tag)
             self.write(key, ".inlining.log", log)
             self.write(key, ".targets", actual)
         self.key = ("before", "dispatch", "reflektLite", "read")

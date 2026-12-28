@@ -126,22 +126,21 @@ def main():
                     shutil.copyfile(Path(__file__).with_name("AllocationTargets.java"),
                                     project / "api-benchmarks/src/main/java/perf/AllocationTargets.java")
             folders = {key: args.output.resolve() / key / suite for key in roots}
-            reports = {}
+            jmh = {}
             for key, project in projects.items():
                 if suite == "dispatch":
                     endpoints(project)
-                report = json.loads((folders[key] / "measurements.json").read_text())
-                check_inputs(report, info[key], suite, args.profile, java, host)
-                reports[key] = report
+                jmh[key] = json.loads((folders[key] / "measurements.json").read_text())
+                check_inputs(jmh[key], info[key], suite, args.profile, java, host)
             for engine in ENGINES:
                 paths = {}
                 entries = artifacts[suite][engine] = {}
                 for key, project in projects.items():
-                    paths[key], entries[key] = prepare(project, suite, engine, folders[key], reports[key])
+                    paths[key], entries[key] = prepare(project, suite, engine, folders[key], jmh[key])
                 for name in sorted(OPERATIONS[suite]):
                     raw = probe(paths, suite, engine, name, args.profile, output, report)
                     result = compare(raw["before"], raw["after"], args.profile)
-                    gc = {key: report["warm"][engine][name]["bytes"] for key, report in reports.items()}
+                    gc = {key: run["warm"][engine][name]["bytes"] for key, run in jmh.items()}
                     rows.append(dict(suite=suite, engine=engine, operation=name, gc=gc, forks=raw, **result))
                     print(suite, engine, name, result["verdict"])
     for key, root in roots.items():
