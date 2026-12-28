@@ -15,3 +15,7 @@ dependencies {
 }
 
 application { mainClass = 'app.MainKt' }
+
+// Capture the effective Gradle flags when configuring the consumer, including its offline cache entry.
+def flags = "offline=${gradle.startParameter.offline} parallel=${gradle.startParameter.parallelProjectExecutionEnabled}".toString()
+tasks.named('run') { doFirst { println "GRADLE $flags" } }

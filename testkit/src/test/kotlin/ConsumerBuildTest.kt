@@ -23,6 +23,7 @@ class ConsumerBuildTest {
             "-PlibraryCompiler=$library", *args, *tasks, ":app:run", ":library:compileKotlinJs", dir = dir, version = app,
         )
         result.expect(":app:run", SUCCESS)
+        assertEquals("offline=${"--offline" in args} parallel=true", result.line("GRADLE"), label)
         assertEquals(expected, result.line("HANDLERS"))
         assertEquals(app.substringBeforeLast('.') + "/" + library.substringBeforeLast('.'), result.line("VERSIONS"))
         assertEquals(if (app == library) app else "2.5.0", result.line("STDLIB"))

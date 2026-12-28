@@ -78,19 +78,35 @@ def equal(check, expected, actual):
         raise Difference(check, expected, actual)
 
 
+def compiled_sources(task, body, prefix, executed):
+    # A failed round can recompile an earlier file. Deletion can run a round with no sources.
+    rounds = re.findall(r"^  Compile iteration:(?:\n    [^\n]*)*", body, re.M)
+    equal(task + " compiler rounds", executed, bool(rounds))
+    counts = re.findall(r"^  Total compiler iteration: (\d+)$", body, re.M)
+    if counts:
+        equal(task + " compiler round count", [str(len(rounds))], counts)
+    # A misplaced input row cannot be silently discarded as unrelated log text.
+    rows = [line for block in rounds for line in block.splitlines()[1:]]
+    equal(task + " iteration rows", rows, re.findall(r"^    .+?\.kt(?: <-.*)?$", body, re.M))
+    paths = {line[4:].partition(" <- ")[0].replace("\\", "/") for line in rows}
+    equal(task + " unexpected sources", [], sorted(path for path in paths if not path.startswith(prefix)))
+    return sorted(path.removeprefix(prefix) for path in paths)
+
+
 def check_report(folder, log, dirty, recovery, deletion):
     report = (folder / "kotlin.txt").read_text()
-    tasks = dict(re.findall(r"^Task '([^']+)'.*?\n(.*?)(?=^Task '|\Z)", report, re.M | re.S))
+    tasks = re.findall(r"^Task '([^']+)'.*?\n(.*?)(?=^Task '|\Z)", report, re.M | re.S)
     inputs = json.loads((folder / "sources.json").read_text())
     actual = {}
     for side in ("ic", "fresh"):
         for module in ("app", "api"):
             task = f":{side}:{module}:compileKotlin"
-            body = tasks.get(task, "")
+            sections = [text for name, text in tasks if name == task]
             outcome = re.findall(r"^> Task " + task + r"(?: ([A-Z-]+))?$", log, re.M)
-            equal(task + " report", True, task in tasks and len(outcome) == 1)
+            equal(task + " report", True, len(sections) == 1 and len(outcome) == 1)
+            body = sections[0]
             prefix = f"{side}/{module}/src/main/kotlin/"
-            compiled = sorted(set(re.findall(r"^    " + prefix + r"(\S+\.kt)(?: <-.*)?$", body, re.M)))
+            compiled = compiled_sources(task, body, prefix, outcome != ["UP-TO-DATE"])
             # Gradle can discard input history on failure before KGP receives InputChanges.
             # Only that explicit Gradle decision permits a full recovery of the failed module.
             previous_failure = (recovery and task == ":ic:app:compileKotlin" and
