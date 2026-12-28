@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.index.ClassCache
+import java.lang.ref.WeakReference
 import java.net.URLClassLoader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
@@ -93,6 +94,50 @@ class ClassCacheTest {
             published.countDown()
             assertSame(value, miss.get(10, TimeUnit.SECONDS))
             assertSame(value, cache[key])
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test fun aDelayedWeakMissRechecksEvictionBeforeChoosingThePublishedValue() {
+        val key = java.sql.Date::class.java
+        val worker = Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }
+        try {
+            for (evictAgain in listOf(false, true)) {
+                val started = CountDownLatch(1)
+                val resume = CountDownLatch(1)
+                val calls = AtomicInteger()
+                val cache = object : ClassCache<Any>() {
+                    override fun compute(type: Class<*>): Any {
+                        assertFalse(Thread.holdsLock(this))
+                        if (calls.incrementAndGet() == 2) {
+                            started.countDown()
+                            check(resume.await(10, TimeUnit.SECONDS))
+                        }
+                        return Any()
+                    }
+                }
+                fun reference() = assertIs<WeakReference<*>>(cache.weakEntries()?.get(key))
+                val original = cache[key]
+                assertSame(original, reference().get())
+                reference().clear()
+                val pending = worker.submit<Any> { cache[key] }
+                val earlier = try {
+                    assertTrue(started.await(5, TimeUnit.SECONDS))
+                    cache[key].also {
+                        assertNotSame(original, it)
+                        assertSame(it, reference().get())
+                        if (evictAgain) reference().clear()
+                    }
+                } finally {
+                    resume.countDown()
+                }
+                val published = pending.awaitPublication(5)
+                if (evictAgain) assertNotSame(earlier, published) else assertSame(earlier, published)
+                assertSame(published, reference().get())
+                assertSame(published, cache[key])
+                assertEquals(3, calls.get())
+            }
         } finally {
             worker.shutdownNow()
         }
