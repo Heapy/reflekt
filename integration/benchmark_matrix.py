@@ -2,17 +2,19 @@
 import argparse
 import json
 from math import isfinite, sqrt
+from pathlib import Path
 import re
 from statistics import mean, stdev
 import subprocess
 
+import receiver_order
 from benchmark import JAVA, PROFILES, endpoints, prepare_api
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from receiver_order import RECEIVERS
 
 OUTPUT = ROOT / "build/matrix-results"
 ENGINES = ("reflekt", "full", "lite", "reflektLite")
 SUITES = ("calls", "receivers", "discovery")
-RECEIVERS = (1, 32, 256, 1024)
 
 
 def arities(project, *, paired=False):
@@ -89,7 +91,20 @@ def jmh(classpath, suite, engine, threads, profile, folder, cases=None):
     return collect(json.loads(target.read_text()), suite, engine, threads, profile, cases)
 
 
+def verify_orders(folder, report):
+    suites = {name.partition("-")[0] for name in report["artifacts"] if name.startswith(("cache-", "receivers-"))}
+    engines = report.get("receiverEngines", ())
+    if len(suites) != 1 or not engines or len(set(engines)) != len(engines) or not set(engines) <= set(ENGINES):
+        raise ValueError("Missing or invalid receiver matrix selection")
+    suite, = suites
+    artifacts = {name.removeprefix(suite + "-"): item for name, item in report["artifacts"].items()
+                 if name.startswith(suite + "-")}
+    receiver_order.verify(folder / suite, report.get("receiverOrder"), artifacts, engines)
+
+
 def summary(report):
+    if any(k.startswith(("cache-", "receivers-")) for k in report["artifacts"]):
+        verify_orders(OUTPUT, report)
     lines = ["# Extended JVM measurements", "", f"Revision {report['revision']}, {report['profile']} run, dirty checkout {report['dirty']}", "",
              "Only a clean standard run is suitable for comparison. Each receiver group shares callable handles.",
              "Times are per thread, with a 95% interval across JVM forks for standard runs.", "",
@@ -109,7 +124,11 @@ def main():
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     parser.add_argument("--engines", nargs="+", choices=ENGINES, default=ENGINES)
     parser.add_argument("--threads", nargs="+", type=int, choices=[1, 4, 16], default=[1, 4, 16])
+    parser.add_argument("--verify-order", type=Path, help="Check archived receiver order without starting JMH")
     args = parser.parse_args()
+    if args.verify_order:
+        verify_orders(args.verify_order, json.loads((args.verify_order / "measurements.json").read_text()))
+        return
     suites = SUITES if args.suite == "all" else (args.suite,)
     if "discovery" in suites and "reflekt" not in args.engines:
         parser.error("Catalog discovery requires the reflekt engine")
@@ -133,6 +152,10 @@ def main():
                                        published=report["published"])
                 report["artifacts"][f"{suite}-{engine}"] = size
                 classpaths[engine] = cp
+            if matrix == "receivers":
+                artifacts = {e: report["artifacts"][f"{suite}-{e}"] for e in engines}
+                report["receiverEngines"] = list(engines)
+                report["receiverOrder"] = receiver_order.capture(directory, classpaths, artifacts)
             for engine, cp in classpaths.items():
                 for threads in args.threads if matrix == "receivers" else [1]:
                     report["results"].extend(jmh(cp, suite, engine, threads, args.profile, directory))

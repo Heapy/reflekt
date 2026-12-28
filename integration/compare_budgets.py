@@ -16,8 +16,8 @@ from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
 from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
                             daemon_pairs)
-from benchmark_runtime_pair import (CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS, aggregate, engines, methods_for,
-                                    paired_settings, schedule, validate_entry)
+from benchmark_runtime_pair import (CACHE_ORDER_PROTOCOL, CACHE_SHARDS, CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS,
+                                    aggregate, engines, methods_for, paired_settings, schedule, validate_entry, verify_cache)
 from benchmark_workload import archived_workload, dependencies, require_same
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
@@ -206,9 +206,11 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
         tested = engines(suite, selection)
+        if suite == "cache":
+            verify_cache(folder / suite, data, selection)
         if suite == typed.SUITE:
             result["caller"] = typed.read_mx(folder / suite, folder.name, data, profile, settings[0])
-        elif protocol == callers.PROTOCOL:
+        elif protocol in (callers.PROTOCOL, CACHE_ORDER_PROTOCOL):
             result["caller"] = callers.read(folder / suite, folder.name, data, profile, tested, methods, settings[0])
             result["probe"] = data["caller"]
         elif ("caller" in data or (folder / suite / "caller").exists()
@@ -472,6 +474,18 @@ def bytes_row(label, a, b, profile, paired, source):
                 verdict=status(interval) if profile == "standard" else "preview", source=source)
 
 
+def paired_allocations(label, before, after, profile, paired, *, threads=1):
+    gc = bytes_row(label, before[1], after[1], profile, paired, "JMH GC")
+    caller = bytes_row(label, before[2], after[2], profile, paired, "ThreadMXBean")
+    # Average per-worker latency cannot recover aggregate throughput with multiple workers.
+    if (threads == 1 and paired and gc["verdict"] == "missed"
+            and all(value == 0 for sample in (before, after) for value in sample[2])):
+        a, b = [[size * 1e9 / ns for size, ns in zip(sizes, times, strict=True)]
+                for times, sizes, _ in (before, after)]
+        gc["rate"] = dict(before=mean(a), after=mean(b), interval=margin(a, b, 1, paired=True))
+    return gc, caller
+
+
 def allocation_rows(key, a, b, profile, paired, trials):
     suite, engine, name = key
     label = f"{suite} · {engine} {name}"
@@ -599,8 +613,7 @@ def borrowed_rows(data, profile, *, suite="borrowed"):
             x, y = data[reference, case]
             control = (f"{suite} · {reference} {case}", x[0], y[0])
             rows.append(timing_row(label, before[0], after[0], [control], profile, True))
-            for i, source in ((1, "JMH GC"), (2, "ThreadMXBean")):
-                rows.append(bytes_row(label, before[i], after[i], profile, True, source))
+            rows.extend(paired_allocations(label, before, after, profile, True))
     return rows
 
 
@@ -661,10 +674,12 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
                 if "direct" in base:
                     controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
                 rows.append(timing_row(f"{label} {name}", a, b, controls, profile, interleaved))
-                rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
-                if suite == typed.SUITE or before.get("startupProtocol") == callers.PROTOCOL:
-                    rows.append(bytes_row(f"{label} {name}", before["caller"][engine, name], after["caller"][engine, name],
-                                          profile, interleaved, "ThreadMXBean"))
+                if suite == typed.SUITE or before.get("startupProtocol") in (callers.PROTOCOL, CACHE_ORDER_PROTOCOL):
+                    rows.extend(paired_allocations(f"{label} {name}", (a, a_alloc, before["caller"][engine, name]),
+                                                   (b, b_alloc, after["caller"][engine, name]), profile, interleaved,
+                                                   threads=CASES.get(name, {}).get("threads", 1)))
+                else:
+                    rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
     return rows
 
 
@@ -672,7 +687,7 @@ def bounds(values):
     return "–" if values is None else " … ".join(f"{n:+.4g}" for n in dict.fromkeys(values))
 
 
-def decision(rows, before, after, profile, scope):
+def decision(rows, before, after, profile, scope, *, protocol=None):
     checks = [row for row in rows if row["budget"] != "monitor"]
     if not checks:
         raise ValueError("No performance budgets were measured")
@@ -683,8 +698,21 @@ def decision(rows, before, after, profile, scope):
         if "legacyVerdict" in row and row["verdict"] == "met":
             blockers.append(dict(metric=row["metric"], unit=row["unit"], verdict="ineligible",
                                  reason="Historical builds lack independent daemon pairs"))
+    evidence = {}
+    if scope == "handles" or scope in CACHE_SHARDS:
+        methods = Counter(r["metric"] for r in checks if r["unit"] == "ns/op")
+        observed = Counter(r["metric"] for r in checks if r.get("source") == "ThreadMXBean")
+        supported = protocol == callers.PROTOCOL or (scope in CACHE_SHARDS and protocol == CACHE_ORDER_PROTOCOL)
+        coverage = "verified" if supported and methods and observed == methods else "missing"
+        evidence = dict(startupProtocol=protocol, callerAllocation=coverage)
+        if coverage == "missing":
+            blockers.append(dict(metric=scope, unit="B/op", source="ThreadMXBean", verdict="ineligible",
+                                 reason="missing caller allocation"))
+    rates = {r["metric"]: r["rate"] for r in checks if "rate" in r}
+    if rates:
+        evidence["allocationDiagnostics"] = rates
     return dict(before=before, after=after, profile=profile, scope=scope, checked=len(checks),
-                met=profile == "standard" and not blockers, counts=counts, blockers=blockers)
+                met=profile == "standard" and not blockers, counts=counts, blockers=blockers, **evidence)
 
 
 def summary(rows, outcome, *, verified_classpath=False):
@@ -696,6 +724,8 @@ def summary(rows, outcome, *, verified_classpath=False):
              f"Compared `{outcome['before'][:9]}` with `{outcome['after'][:9]}` on {host} "
              f"using the {outcome['profile']} profile.", "",
              f"**{outcome['scope']}** · {outcome['checked']} budget checks, {counts}.", ""]
+    if "callerAllocation" in outcome:
+        lines += [f"Runtime protocol {outcome['startupProtocol']}. Caller allocation evidence {outcome['callerAllocation']}.", ""]
     if outcome["scope"] == "startup":
         lines += ["Fresh JVM for each first use. The process measurement also includes launch and exit. "
                   "Filesystem caches remain warm. Original Full and Lite are controls.", ""]
@@ -761,6 +791,16 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines.append(f"| {row['metric']}{source} | {row['unit']} | "
                      f"{row['before']:{precision}} | {row['after']:{precision}} | "
                      f"{row['budget']} | {bounds(row['interval'])} | {row['verdict']} |")
+    if "allocationDiagnostics" in outcome:
+        lines += ["", "## GC misses with zero measured caller allocations", "",
+                  "Single-worker fork means of B/op divided by ns/op estimate process B/s. A paired 95% change "
+                  "interval covering zero is consistent with a fixed background rate. It does not establish "
+                  "the cause or waive either allocation limit.", "",
+                  "| Metric | Before B/s | After B/s | Change B/s | Includes zero |", "|---|---:|---:|---:|---|"]
+        for label, rate in outcome["allocationDiagnostics"].items():
+            low, high = rate["interval"]
+            lines.append(f"| {label} | {rate['before']:.6g} | {rate['after']:.6g} | "
+                         f"{bounds(rate['interval'])} | {'yes' if low <= 0 <= high else 'no'} |")
     paired_builds = [row for row in rows if "daemonChanges" in row]
     if paired_builds:
         lines += ["", "## Paired build changes", "",
@@ -812,13 +852,15 @@ def compare(folder, before, after, profile, *, builds_only=False, adapters=False
     rows = report(base, head, profile, builds_only, trials=trials, selection=selection)
     scope = "adapters" if adapters else "builds" if builds_only else "all"
     return save_budget(output, rows, before, after, profile, selection or scope,
-                       verified_classpath=bool(base["classpathProtocol"]), details=details)
+                       verified_classpath=bool(base["classpathProtocol"]), details=details,
+                       protocol=base.get("startupProtocol"))
 
 
-def save_budget(output, rows, before, after, profile, scope, *, verified_classpath, details=""):
+def save_budget(output, rows, before, after, profile, scope, *, verified_classpath, details="", protocol=None):
     result = output / "budget-status.json"
-    outcome = decision(rows, before, after, profile, scope)
-    (output / "budgets.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
+    outcome = decision(rows, before, after, profile, scope, protocol=protocol)
+    budgets = [{k: v for k, v in row.items() if k != "rate"} for row in rows]
+    (output / "budgets.json").write_text(json.dumps(budgets, indent=2, allow_nan=False) + "\n")
     text = summary(rows, outcome, verified_classpath=verified_classpath)
     (output / "summary.md").write_text(text + details)
     result.write_text(json.dumps(outcome, indent=2, allow_nan=False) + "\n")

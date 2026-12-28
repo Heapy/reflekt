@@ -53,12 +53,18 @@ class MatrixAllocationsTest(unittest.TestCase):
         for suite, selection in (("cache", "cache-1024"), ("handles", "handles")):
             before = schedule(suite, "standard", 4, selection=selection)
             self.assertEqual(before, schedule(suite, "standard", 7, selection=selection))
-            for invalid in (5, 6, 8, 7.0):
+            if suite == "cache":
+                self.assertEqual(before, schedule(suite, "standard", 8, selection=selection))
+            else:
+                with self.assertRaises(ValueError):
+                    schedule(suite, "standard", 8, selection=selection)
+            for invalid in (5, 6, 9, 7.0, 8.0):
                 with self.assertRaises(ValueError):
                     schedule(suite, "standard", invalid, selection=selection)
         for suite, selection in (("api", "defaults"), ("cache", None), ("generic", "generic")):
             with self.assertRaises(ValueError):
                 schedule(suite, "standard", 7, selection=selection)
+        self.assertEqual(schedule("cache", "standard", 4), schedule("cache", "standard", 8))
 
     def test_driver_lineage_and_all_trial_files_are_rechecked_before_scoring(self):
         with tempfile.TemporaryDirectory() as work:

@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 import benchmark_typed as typed
 import matrix_allocations as callers
+import receiver_order
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
@@ -28,6 +29,9 @@ STARTUP_PROTOCOL = 4
 MISSES_PROTOCOL = 5
 # Protocol 6 expands only the independent cold-start study. Keep the integrated matrix replayable.
 COLD_STUDY_PROTOCOL = 6
+# Cache protocol 8 adds an independent receiver-order receipt. Shards retain protocol 7's caller probe.
+CACHE_ORDER_PROTOCOL = 8
+CACHE_PAIR_PREFIX = f"cache-v{CACHE_ORDER_PROTOCOL}-"
 ORIGINAL_MISS_CASES = ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16")
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
@@ -94,6 +98,8 @@ def measure_callers(suite, selection):
 
 
 def current_protocol(suite, selection=None):
+    if suite == "cache":
+        return CACHE_ORDER_PROTOCOL
     if selection == "startup":
         return COLD_STUDY_PROTOCOL
     return MISSES_PROTOCOL if suite == "misses" else STARTUP_PROTOCOL
@@ -132,7 +138,8 @@ def schedule(suite, profile, startup_protocol=None, *, selection=None):
     if startup_protocol is None:
         startup_protocol = current_protocol(suite, selection)
     matrix = startup_protocol == callers.PROTOCOL and measure_callers(suite, selection)
-    if (type(startup_protocol) is not int or not (matrix or 1 <= startup_protocol <= current_protocol(suite, selection))
+    if (type(startup_protocol) is not int or not (matrix or 1 <= startup_protocol <= STARTUP_PROTOCOL
+                                                  or startup_protocol == current_protocol(suite, selection))
             or selection == "startup" and (startup_protocol == MISSES_PROTOCOL or suite not in SELECTIONS["startup"])
             or suite == "misses" and startup_protocol == 1):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
@@ -312,11 +319,37 @@ def write(target, data):
     target.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
+def receiver_counts(selection):
+    return (int(selection.removeprefix("cache-")),) if selection in CACHE_SHARDS else RECEIVERS
+
+
+def verify_cache(folder, data, selection):
+    protocol = data.get("startupProtocol", 1)
+    if str(data.get("runtimePair", "")).startswith(CACHE_PAIR_PREFIX) != (protocol == CACHE_ORDER_PROTOCOL):
+        raise ValueError("Receiver order protocol conflicts with the runtime pair")
+    if protocol == CACHE_ORDER_PROTOCOL:
+        if (type(protocol) is not int or data.get("suite") != "cache" or type(data.get("classpathProtocol")) is not int
+                or data.get("classpathProtocol") != callers.CLASSPATH_PROTOCOL):
+            raise ValueError("Unverified receiver order workload")
+        receiver_order.verify(folder, data.get("receiverOrder"), data["artifacts"],
+                              engines("cache", selection), receiver_counts(selection))
+    elif "receiverOrder" in data or any(folder.rglob("*.order")):
+        raise ValueError("Unexpected receiver order evidence for a legacy protocol")
+
+
 def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None, caller_probe=False):
     runner = runner or run_jmh
-    protocol = callers.PROTOCOL if caller_probe else current_protocol(suite, selection)
+    protocol = callers.PROTOCOL if caller_probe and suite != "cache" else current_protocol(suite, selection)
     plan = schedule(suite, profile, protocol, selection=selection)
     run = paired_settings(profile, selection, suite, protocol)
+    if protocol == CACHE_ORDER_PROTOCOL:
+        if caller_probe != measure_callers(suite, selection):
+            raise ValueError("Cache shards require caller allocation counters")
+        # Also bind the protocol to each raw MX header. Removing receipts cannot turn these into v7 trials.
+        audit = CACHE_PAIR_PREFIX + audit
+        for side in SIDES:
+            reports[side]["receiverOrder"] = receiver_order.capture(
+                folders[side], paths[side], reports[side]["artifacts"], receiver_counts(selection))
     if caller_probe:
         callers.prepare(paths, folders, reports, suite, profile)
     settings = (1, *run[1:])
@@ -417,6 +450,20 @@ def main():
 def summarize_pair(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
     matrix = "cache" if suite in CACHE_SHARDS else suite
+    protocol = STARTUP_PROTOCOL
+    if matrix == "cache":
+        protocols = {}
+        for side in SIDES:
+            folder = output / side / matrix
+            data = json.loads((folder / "measurements.json").read_text())
+            verify_cache(folder, data, suite)
+            protocols[side] = data.get("startupProtocol", 1)
+        protocol = require_same(protocols)
+        rounds = schedule("cache", profile, protocol, selection=suite if suite in CACHE_SHARDS else None)
+        for side in SIDES:
+            folders = {f.name for f in (output / side / matrix / "forks").iterdir() if f.is_dir()}
+            if folders != set(map(str, range(len(rounds["warm"])))):
+                raise ValueError("Unexpected number of cache forks")
     title = {typed.SUITE: "typed invocation of indexed members", "handles": "private member lookup and invocation",
              "generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
@@ -453,7 +500,7 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
         lines.extend(["| Engine | Before ns/op | After ns/op | Δ 95% ns/op | Before B/op | After B/op |",
                       "| --- | ---: | ---: | ---: | ---: | ---: |"])
         for engine in engines(work, suite):
-            before, after = [aggregate(output / side / work, engine, work, name, profile, suite) for side in SIDES]
+            before, after = [aggregate(output / side / work, engine, work, name, profile, suite, protocol) for side in SIDES]
             a, b = [list(map(mean, x["primaryMetric"]["rawData"])) for x in (before, after)]
             x, y = [m["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] for m in (before, after)]
             interval = "n/a"
