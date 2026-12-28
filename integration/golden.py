@@ -42,6 +42,9 @@ def ir_event(line: str):
     literal = re.search(r"\bCONST (\w+) type=\S+ value=(.*)", line)
     if literal:
         return f"CONST {literal[1]} {literal[2]}"
+    guard = re.search(r"\b(GET|SET)_VAR 'var (\w+):", line)
+    if guard:
+        return guard[1] + " var " + re.sub(r"^tmp\d+$", "tmp#", guard[2])
     argument = re.search(r"\bGET_VAR '(?:val )?(\w+):", line)
     if argument:
         return "GET " + re.sub(r"^tmp\d+$", "tmp#", argument[1])
@@ -51,7 +54,7 @@ def ir_event(line: str):
     node = re.search(r"\b(VARARG|TRY|THROW) type=", line)
     if node:
         return node[1]
-    if re.search(r"\b(?:CALL|CONSTRUCTOR_CALL|RICH_\w+_REFERENCE|CLASS_REFERENCE|CONST|GET_VAR)\b", line):
+    if re.search(r"\b(?:CALL|CONSTRUCTOR_CALL|RICH_\w+_REFERENCE|CLASS_REFERENCE|CONST|GET_VAR|SET_VAR)\b", line):
         raise ValueError(f"Unrecognized IR event: {line}")
 
 

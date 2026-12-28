@@ -58,7 +58,7 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
 }
 
-internal fun IrBlockBodyBuilder.checkedArgument(
+internal fun IrStatementsBuilder<*>.checkedArgument(
     source: IrValueDeclaration, target: IrValueParameter, symbols: CompilerSymbols,
 ): IrExpression {
     val type = target.slotType()
@@ -105,12 +105,26 @@ internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols
 
 private fun IrBlockBodyBuilder.wrapperArgument(
     parameter: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
-    checked: Boolean, widenNumbers: Boolean,
+    checked: Boolean, widenNumbers: Boolean, entered: IrVariable?, last: Boolean,
 ): IrExpression {
+    if (entered != null) return irBlock(resultType = target.slotType()) {
+        // Keep validation after NEW. Only exceptions from the target body are wrapped.
+        val argument = checkedArgument(parameter, target, symbols)
+        if (last) +irSet(entered, irTrue())
+        +argument
+    }
     if (checked) return checkedArgument(parameter, target, symbols)
     val actual = irGet(parameter)
     val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
+}
+
+private fun IrBlockBodyBuilder.prepareConstructorEntry(
+    target: IrFunction, symbols: CompilerSymbols, checked: Boolean,
+): IrVariable? {
+    if (target !is IrConstructor) return null
+    +prepareConstruction(target, symbols)
+    return if (checked && target.parameters.isNotEmpty()) irTemporary(irFalse(), isMutable = true) else null
 }
 
 internal fun wrapper(
@@ -131,22 +145,23 @@ internal fun wrapper(
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
+            val entered = prepareConstructorEntry(target, symbols, failure != null)
             val call = adapterCall(target).apply {
                 val offset = parameters.size - target.parameters.size
                 for (i in target.parameters.indices) {
                     arguments[i] = wrapperArgument(
-                        parameters[i + offset], target.parameters[i], symbols, failure != null, widenNumbers,
+                        parameters[i + offset], target.parameters[i], symbols, failure != null,
+                        widenNumbers, entered, i == target.parameters.lastIndex,
                     )
                 }
             }
-            if (target is IrConstructor) +prepareConstruction(target, symbols)
-            +irReturn(if (failure == null) call else invocationBoundary(this@apply, call, failure))
+            +irReturn(if (failure == null) call else invocationBoundary(this@apply, call, failure, entered))
         }
     }
 
-/** Wrap only target execution. Receiver and argument evaluation stays outside this region. */
+/** A constructor starts its target body after the last validated slot. Other calls enter fully bound. */
 internal fun IrBuilderWithScope.invocationBoundary(
-    parent: IrDeclarationParent, call: IrExpression, failure: IrSimpleFunctionSymbol,
+    parent: IrDeclarationParent, call: IrExpression, failure: IrSimpleFunctionSymbol, entered: IrVariable? = null,
 ): IrExpression {
     val error = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
         Name.identifier("failure"), failure.owner.parameters.first().type)
@@ -157,7 +172,8 @@ internal fun IrBuilderWithScope.invocationBoundary(
             startOffset, endOffset, context.irBuiltIns.kClassClass.starProjectedType, constructed, constructed.starProjectedType,
         )
     }
-    val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, mapped)
+    val cause = if (entered == null) mapped else irIfThenElse(error.type, irGet(entered), mapped, irGet(error))
+    val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, cause)
     return irTry(call.type, call, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
 }
 

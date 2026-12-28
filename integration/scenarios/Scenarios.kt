@@ -152,6 +152,7 @@ suspend fun main() {
     compareMutableTypes()
     compareCollectionParents()
     compareDirectConstruction()
+    cases.construction.compareInitialization()
     compareContexts(ContextOwner::class)
     compareContextInheritance()
     compareContainerTypes(Containers::class)

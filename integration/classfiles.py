@@ -83,7 +83,7 @@ class Report:
 
 def inspect(mode, *jars, save=None):
     libraries = TOOLS / "build/install/reflekt-bytecode/lib"
-    cmd = [JAVA, "-cp", str(libraries / "*"), "io.heapy.reflekt.check.Audit", mode, *jars]
+    cmd = [JAVA, "-Xverify:all", "-cp", str(libraries / "*"), "io.heapy.reflekt.check.Audit", mode, *jars]
     output = subprocess.check_output(cmd, text=True, cwd=ROOT)
     if save is not None:
         save.write_text(output)

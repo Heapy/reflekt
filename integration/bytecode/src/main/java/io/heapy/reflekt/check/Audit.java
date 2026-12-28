@@ -88,6 +88,13 @@ public final class Audit {
         if (!diagnostics.toString().isBlank()) {
             throw new IllegalStateException(reader.getClassName() + "\n" + diagnostics);
         }
+        // Resolving declared methods forces JVM verification without executing <clinit>.
+        // ASM's analyzer infers its own frames even when the stored StackMapTable is wrong.
+        try {
+            Class.forName(node.name.replace('/', '.'), false, loader).getDeclaredMethods();
+        } catch (ClassNotFoundException missing) {
+            throw new IllegalStateException("Absent consumer class " + node.name, missing);
+        }
         if (node.signature != null) row("SIGNATURE", node.name, node.signature);
         for (var field : node.fields) {
             row("FIELD", node.name, field.name, field.desc, field.access, field.signature);
@@ -134,8 +141,9 @@ public final class Audit {
             switch (args[0]) {
                 case "consumer" -> {
                     var urls = new ArrayList<URL>();
+                    urls.add(jar.toUri().toURL());
                     try (var directory = Files.newDirectoryStream(jar.getParent(), "*.jar")) {
-                        for (var path : directory) urls.add(path.toUri().toURL());
+                        for (var path : directory) if (!path.equals(jar)) urls.add(path.toUri().toURL());
                     }
                     try (var loader = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
                         scan(jar, args[0], loader);

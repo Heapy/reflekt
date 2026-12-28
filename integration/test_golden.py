@@ -26,6 +26,14 @@ class GoldenTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "decisions"):
                 compare("decisions", expected, source_decisions(changed))
 
+    def test_mutable_entry_guard_distinguishes_writes_from_reads(self):
+        field = "'var tmp7: kotlin.Boolean [var] declared in fixture.Factory'"
+        self.assertEqual(ir_event("SET_VAR " + field), "SET var tmp#")
+        self.assertEqual(ir_event("GET_VAR " + field), "GET var tmp#")
+        self.assertEqual(ir_event("GET_VAR 'val tmp8: kotlin.Int'"), "GET tmp#")
+        with self.assertRaisesRegex(ValueError, "Unrecognized"):
+            ir_event("SET_VAR 'unknown shape'")
+
     def test_ir_stops_at_next_declaration_and_preserves_receiver_count(self):
         key = "Dynamic.kt:literalCall"
         header = "  FILE fqName:golden fileName:/tmp/Dynamic.kt\n    FUN name:literalCall visibility:public\n"

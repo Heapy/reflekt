@@ -3,6 +3,7 @@ package io.heapy.reflekt.check;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
@@ -50,6 +51,49 @@ final class AuditTest {
         var shape = new Classfile(new ClassReader(bytes));
         var error = assertThrows(IllegalStateException.class, () -> shape.rejectCompilerApi(bytes));
         assertTrue(error.getMessage().contains("IrElement"));
+    }
+
+    // ASM recomputes frames from instructions. Only the JVM verifies the stored StackMapTable.
+    private static void branch(int frame) {
+        var writer = specimen(1);
+        var init = writer.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+        init.visitCode();
+        init.visitInsn(ACONST_NULL);
+        init.visitInsn(ATHROW);
+        init.visitMaxs(1, 0);
+        init.visitEnd();
+        var method = writer.visitMethod(ACC_PUBLIC | ACC_STATIC, "unused", "(Z)V", null, null);
+        var done = new Label();
+        method.visitCode();
+        method.visitVarInsn(ILOAD, 0);
+        method.visitJumpInsn(IFEQ, done);
+        method.visitInsn(RETURN);
+        method.visitLabel(done);
+        if (frame == F_SAME) method.visitFrame(F_SAME, 0, null, 0, null);
+        if (frame == F_SAME1) method.visitFrame(F_SAME1, 0, null, 1, new Object[]{INTEGER});
+        method.visitInsn(RETURN);
+        method.visitMaxs(1, 1);
+        method.visitEnd();
+        var bytes = writer.toByteArray();
+        ClassLoader loader = new ClassLoader(ClassLoader.getPlatformClassLoader()) {
+            @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
+                if (!name.equals("specimen.Foo")) throw new ClassNotFoundException(name);
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+        Audit.consumer(new ClassReader(bytes), loader);
+    }
+
+    @Test void missingFrameInUncalledMethodIsFatal() {
+        assertThrows(VerifyError.class, () -> branch(-1));
+    }
+
+    @Test void wrongStoredStackIsFatal() {
+        assertThrows(VerifyError.class, () -> branch(F_SAME1));
+    }
+
+    @Test void verificationDoesNotInitializeTheClass() {
+        branch(F_SAME);
     }
 
     @Test void analyzerDiagnosticsAreFatal() {
