@@ -41,31 +41,46 @@ internal class Entries {
     @JvmField val functions = mutableListOf<FunctionEntry>()
     @JvmField val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
 
-    // A KClass can reenter registration from hashCode, equals or qualifiedName.
-    // Finish both writes before a nested insertion can resize a map in use.
-    // The shared empty list marks a write without allocating a queue on the normal path.
-    private var pending: List<TypeEntry>? = null
+    // A provider key can register more declarations during hashCode, equals or qualifiedName.
+    // Finish the active map write before a nested insertion can replace or resize its bucket.
+    // null is idle. The empty list marks an active write until its first deferred registration.
+    private var pending: List<() -> Unit>? = null
 
-    fun add(entry: TypeEntry) {
-        val later = pending
-        if (later != null) {
-            if (later is ArrayList) later.add(entry) else pending = arrayListOf(entry)
-            return
-        }
+    private inline fun publish(action: () -> Unit) {
         pending = emptyList()
         try {
-            var next: TypeEntry? = entry
+            action()
             var position = 0
-            while (next != null) {
-                val type = next.type
-                val name = type.qualifiedIndexName()
-                types[type] = next
-                if (name != null) names[name] = type
-                next = pending?.getOrNull(position++)
-            }
+            while (true) (pending?.getOrNull(position++) ?: break).invoke()
         } finally {
             pending = null
         }
+    }
+
+    fun write(action: () -> Unit) {
+        val later = pending
+        if (later == null) publish(action)
+        else if (later is ArrayList) later.add(action)
+        else pending = arrayListOf(action)
+    }
+
+    // Ordinary type registration allocates no queue or closure.
+    fun add(entry: TypeEntry) {
+        if (pending != null) return write { insert(entry) }
+        publish { insert(entry) }
+    }
+
+    private fun insert(entry: TypeEntry) {
+        val type = entry.type
+        val name = type.qualifiedIndexName()
+        types[type] = entry
+        if (name != null) names[name] = type
+    }
+
+    fun registerTopLevel(reference: CallableReference, details: (MetadataBuilder) -> Unit) {
+        val declarations = topLevel.getOrPut(reference.owner) { LinkedHashMap() }
+        // Only a published initializer may link handles.
+        declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
     }
 }
 
@@ -130,13 +145,15 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
         val first = file.single
         if (first != null) aggregate.add(first)
         val data = file.many ?: return
-        // Overwriting an existing type does not move it to the end of the insertion order.
-        aggregate.types.putAll(data.types)
-        aggregate.names.putAll(data.names)
-        aggregate.functions += data.functions
-        for ((key, members) in data.topLevel) {
-            val declarations = aggregate.topLevel[key]
-            if (declarations == null) aggregate.topLevel[key] = LinkedHashMap(members) else declarations.putAll(members)
+        aggregate.write {
+            // Overwriting an existing type does not move it to the end of the insertion order.
+            aggregate.types.putAll(data.types)
+            aggregate.names.putAll(data.names)
+            aggregate.functions += data.functions
+            for ((key, members) in data.topLevel) {
+                val declarations = aggregate.topLevel[key]
+                if (declarations == null) aggregate.topLevel[key] = LinkedHashMap(members) else declarations.putAll(members)
+            }
         }
     }
 
@@ -144,30 +161,20 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
     override fun addFunction(function: KFunction<*>, annotations: String, signature: KType, details: (MetadataBuilder) -> Unit, typed: Boolean, completeFacade: Boolean) {
         if (done) return
         val data = entries()
-        registerTopLevel(function, details)
-        // A custom reference may return a different owner after its signature is evaluated.
-        val complete = completeFacade && function is CallableReference
-        val owner = if (complete) function.owner else null
-        data.functions += FunctionEntry(function, if (typed) annotations.qualifiedNames() else emptyList(),
-            if (typed) signature else null, complete, owner)
+        data.write {
+            if (function is CallableReference) data.registerTopLevel(function, details)
+            // A custom reference may return a different owner after its signature is evaluated.
+            val complete = completeFacade && function is CallableReference
+            val owner = if (complete) function.owner else null
+            data.functions += FunctionEntry(function, if (typed) annotations.qualifiedNames() else emptyList(),
+                if (typed) signature else null, complete, owner)
+        }
     }
 
     @Synchronized
     override fun addProperty(property: KProperty<*>, details: (MetadataBuilder) -> Unit) {
-        if (!done) registerTopLevel(property, details)
-    }
-
-    private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
-        if (reference is CallableReference) {
-            val files = entries().topLevel
-            val owner = reference.owner
-            var declarations = files[owner]
-            if (declarations == null) {
-                declarations = LinkedHashMap()
-                files[owner] = declarations
-            }
-            // The initializer can lose to a concurrent or recursive lookup. Only its winner may link handles.
-            declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
-        }
+        if (done || property !is CallableReference) return
+        val data = entries()
+        data.write { data.registerTopLevel(property, details) }
     }
 }

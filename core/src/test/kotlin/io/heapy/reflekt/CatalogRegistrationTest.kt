@@ -1,13 +1,124 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.Catalog
 import io.heapy.reflekt.index.CatalogBuilder
+import io.heapy.reflekt.index.IndexSink
+import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.resolution.resolveCallable
 import kotlin.jvm.internal.FunctionReference
+import kotlin.jvm.internal.PropertyReference0
+import kotlin.reflect.KCallable
 import kotlin.reflect.KDeclarationContainer
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class CatalogRegistrationTest {
+    private class Facade : KDeclarationContainer {
+        override val members: Collection<KCallable<*>> get() = emptyList()
+        var onHash: (() -> Unit)? = null
+        var onCompare: (() -> Unit)? = null
+        override fun equals(other: Any?): Boolean {
+            onCompare?.invoke()
+            return this === other
+        }
+        override fun hashCode(): Int {
+            val callback = onHash
+            onHash = null
+            callback?.invoke()
+            return 17
+        }
+    }
+
+    private class Top(private val source: Facade, private val label: String) : FunctionReference(0) {
+        override fun getOwner() = source
+        override val name get() = label
+        override fun getSignature() = "$label()Ljava/lang/String;"
+    }
+
+    private fun verify(expected: List<Top>, registrations: ((Top) -> Unit) -> Unit) {
+        val index = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                registrations { ref ->
+                    sink.addFunction(ref, "", typeOf<() -> String>(), {
+                        it.addPlain(ref, 0, typeOf<String>(), null, null) { ref.name }
+                    }, false, true)
+                }
+            }
+        }))
+        assertEquals(expected.size, index.all.functions.size)
+        for (ref in expected) {
+            assertEquals(ref.name, assertNotNull(index.resolveCallable(ref), ref.name).call())
+        }
+    }
+
+    @Test fun hashingAFacadeCannotDiscardASecondDeclarationInTheSameFile() {
+        val owner = Facade()
+        val outer = Top(owner, "outer")
+        val nested = Top(owner, "nested")
+        verify(listOf(outer, nested)) { record ->
+            owner.onHash = { record(nested) }
+            record(outer)
+        }
+    }
+
+    @Test fun comparingFacadesCannotLoseADeclarationAcrossNestedRegistrations() {
+        val neighbor = Top(Facade(), "neighbor")
+        val owner = Facade()
+        val outer = Top(owner, "outer")
+        val second = Top(owner, "second")
+        val nested = List(12) { Top(Facade(), "item$it") }
+        var compared = 0
+        verify(listOf(outer, second, neighbor) + nested) { record ->
+            record(neighbor)
+            owner.onCompare = {
+                // Reenter put, after the initial lookup, and force a resize with colliding keys.
+                if (++compared == 2) {
+                    owner.onCompare = null
+                    nested.forEach(record)
+                }
+            }
+            record(outer)
+            record(second)
+        }
+    }
+
+    @Test fun aThrowingFacadeCannotLeaveQueuedDeclarationsInTheCatalog() {
+        val owner = Facade()
+        val valid = Top(owner, "kept")
+        val failure = IllegalStateException("in hashCode")
+        verify(listOf(valid)) { record ->
+            owner.onHash = {
+                record(Top(owner, "discarded"))
+                throw failure
+            }
+            assertSame(failure, assertFails { record(Top(owner, "failed")) })
+            record(valid)
+        }
+    }
+
+    @Test fun hashingAPropertyFacadePreservesBothLazyInitializers() {
+        val owner = Facade()
+        val property = object : PropertyReference0() {
+            override fun getOwner() = owner
+            override fun getSignature() = "getLabel()Ljava/lang/String;"
+            override val name get() = "label"
+            override fun get() = "label"
+        }
+        val nested = Top(owner, "nested")
+        val catalog = Catalog {
+            owner.onHash = {
+                addFunction(nested, "", typeOf<() -> String>(), { error("eager nested") }, false, true)
+            }
+            addProperty(property) { error("eager getter") }
+        }
+        val registered = catalog.topLevel.getValue(owner)
+        assertEquals(setOf(property.signature, nested.signature), registered.keys)
+        assertTrue(registered.values.none { it.isInitialized() })
+    }
+
     private class Synthetic : FunctionReference(0) {
         val events = mutableListOf<String>()
         override fun getOwner(): KDeclarationContainer? {
