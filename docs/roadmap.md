@@ -1,6 +1,6 @@
 # Reflekt delivery plan
 
-Reflekt lets Kotlin programs discover declarations, inspect metadata and invoke code through familiar reflection APIs. A router and a schema generator should be able to share the same compiler plugin.
+**End goal** — a JVM application adds one Gradle plugin and measurably reduces reflection costs across its own code and third-party libraries. Developers keep their source code and published dependencies. The build explains which calls it optimized and where runtime reflection remains.
 
 This file owns the work order, checklists and acceptance criteria. [Architecture](architecture.md) records design decisions. [Quality and reliability](quality-and-reliability.md) records test procedures, measurements and failures. The [guide](https://heapy.github.io/reflekt/) and [operation table](https://heapy.github.io/reflekt/operations.html) describe shipped behavior. Examples of future APIs below are proposals.
 
@@ -20,9 +20,10 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 | 8 | [Extended metadata](#extended-metadata) | Generate a schema with defaults and documentation without executing initializers. |
 | 9 | [Developer experience](#developer-experience) | IDE, CLI and build reports explain the same decisions. |
 | 10 | [Reflection SDK and ecosystem](#reflection-sdk-and-ecosystem) | A router and a schema generator consume stable contracts without compiler dependencies. |
+| 11 | [Whole-program optimization](#whole-program-optimization) | Accelerate real applications using precompiled libraries without source changes or upstream rebuilds. |
 | Release | [First public release](#before-the-first-public-release) | Freeze the release ABI, reset the format once and verify upgrades before publication. |
 
-The first external discovery example uses the standard handles from step 4. Steps 5 and 6 establish which declarations are available before step 7 validates a complete application. Step 8 supplies schema data. Extract SDK contracts only after concrete consumers exercise them. The release checklist applies to the first approved release scope.
+The first external discovery example uses the standard handles from step 4. Steps 5 and 6 establish which declarations are available before step 7 validates a complete application. Step 8 supplies schema data. Extract SDK contracts only after concrete consumers exercise them. Capture real JVM baselines during step 5 and use the linked graph from step 7 to validate step 11. The release checklist applies to the first approved release scope.
 
 ## How to close a milestone
 
@@ -385,6 +386,31 @@ sealed interface DefaultValue {
 - [ ] Evaluate DI, configuration, event delivery, OpenAPI, GraphQL, CLI, RPC and MCP tool registration as external examples. Extract optional libraries only when examples demonstrate a reusable contract.
 
 **Acceptance** — two independent libraries use published Reflekt APIs to generate working applications without importing compiler classes or shipping their own processors. Adding either library leaves the minimal runtime dependency graph unchanged for other consumers.
+
+## Whole-program optimization
+
+**Goal** — optimize reflection inside precompiled JVM dependencies. Universal indexing makes declarations discoverable. This step also rewrites the library code that consumes those declarations.
+
+### Real applications first
+
+Pin published artifacts and matching upstream tests. Profile these paths before choosing transformations. Treat each expected gain as a hypothesis.
+
+| Library | Workload | Primary measurements |
+|---|---|---|
+| [Jdbi KotlinMapper](https://github.com/jdbi/jdbi/blob/4a4f74593297594ce9d366dbe131555df4f15e0c/kotlin/src/main/kotlin/org/jdbi/v3/core/kotlin/KotlinMapper.kt#L362-L365) | Run the existing H2 mapping tests, then stream large results with nested objects and writable properties through the cached mapper. | Rows/s and allocated bytes/row |
+| [Jackson Kotlin](https://github.com/FasterXML/jackson-module-kotlin/blob/6fccb8685702a7d48a18960c335bf423cb142b90/src/main/kotlin/tools/jackson/module/kotlin/ValueCreator.kt#L52-L55) | Deserialize nested JSON arrays with a reused mapper. Exercise complete arguments, omitted defaults and explicit nulls. | Objects/s and allocated bytes/object |
+| [Hoplite](https://github.com/sksamuel/hoplite/blob/8ed7a950769d2684bf5a4489e2b52f6dc82ea6b3/hoplite-core/src/main/kotlin/com/sksamuel/hoplite/decoder/DataClassDecoder.kt#L208) | Load nested configuration in fresh JVMs. Compare defaults, constructor selection and invalid-input diagnostics. | Time to first configuration, retained heap and packaged size |
+
+### Implementation order
+
+- [ ] Resolve the application runtime classpath, including transitive dependencies. Inventory reflection call sites and link them to indexed targets without loading user classes. Report unresolved edges and duplicate definitions.
+- [ ] Share operation signatures, eligibility decisions and diagnostics between Kotlin IR and a JVM bytecode backend. Trace handles from lookup through parameter binding, access checks and invocation. Start with Jdbi constructors and setters.
+- [ ] Use ASM in an opt-in, cacheable Gradle artifact transform. Write separate runtime artifacts, preserve original JARs and keep application-specific linking outside reusable per-JAR transforms. Verify that only one variant of each class reaches the runtime.
+- [ ] Generate legal cross-module invokers and remove unused metadata only when reachability is proven. Cover Kotlin and Lite handles, Java mappings and eligible Java method and constructor calls. Preserve receiver identity, evaluation order, exceptions and access semantics.
+- [ ] Preserve the original path for unknown targets in HYBRID. Diagnose unsupported sites in STRICT and identify the artifact, method, decision and reason in REPORT. Test signed and multi-release JARs, JPMS, isolated class loaders, proxies and dynamically loaded types. Never strip signatures to permit rewriting.
+- [ ] Verify transformed bytecode and run matching upstream tests against the published and transformed artifacts. Compare clean, incremental and cache-restored outputs after dependency replacement, removal and reordering. Include a negative control that bypasses a rewrite.
+
+**Acceptance** — run all three workloads with identical application sources and dependency versions in three configurations — stock, Reflekt with dependency rewriting disabled, and Reflekt with rewriting enabled. Verify equivalent outputs, failures and side effects. Prove the transformed sites execute and record fallback counts. Compare on the same host and JVM using independent forks and uncertainty intervals. Publish runtime, artifact size and build costs including regressions. Demonstrate a reproducible end-to-end gain attributable to dependency rewriting in at least one workload before claiming success. Report each library separately.
 
 ## Before the first public release
 
