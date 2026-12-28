@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, replace
+from enum import IntEnum
 import io
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ from fuzz import runner
 from fuzz.build import BuildError
 from fuzz.observations import Difference
 import replay
+from stateful.builds import FIXTURE
 
 
 class ReplayTest(unittest.TestCase):
@@ -113,7 +115,10 @@ class DriverTest(unittest.TestCase):
             edits = [{"kind": "comparison", "surface": "full", "mode": "enabled",
                       "target": asdict(self.target), "programs": [1]}]
             expected, actual = self.target.expected + "\n", self.target.actual + "\n"
-        return replay.record(self.root / "record", fixture=self.sources, seed=3, kotlin="2.4.21",
+        return replay.record(self.root / "record", fixture=FIXTURE if stateful else self.sources, seed=3,
+                             check="route providers" if stateful else None, kotlin="2.4.21",
+                             layout={name: replay.digest(self.jar) for name in ("000-initial", "001-model")}
+                             if stateful else None,
                              passes=runner.variants()["enabled"], classpath=[self.jar],
                              edits=edits, expected=expected, actual=actual, command=command)
 
@@ -185,8 +190,6 @@ class DriverTest(unittest.TestCase):
     def test_stateful_republishes_before_project_creation_and_checks_the_same_edit(self):
         path = self.manifest(stateful=True)
         data = json.loads(path.read_text())
-        data["check"] = "route providers"
-        path.write_text(json.dumps(data))
         main = run_path(str(replay.ROOT / "integration/stateful.py"))["main"]
         driver = main.__globals__
         for check, edits, code in (("route providers", data["edits"], 1), ("providers", data["edits"], 2),
@@ -203,3 +206,91 @@ class DriverTest(unittest.TestCase):
                 main()
             self.assertEqual(code, caught.exception.code)
             self.assertEqual(["publish", "run"], self.events)
+
+    def test_a_driver_crash_or_an_untyped_process_exit_cannot_certify_reproduction(self):
+        path = self.manifest()
+        for error in (ImportError("missing driver dependency"), subprocess.CalledProcessError(1, ["gradle"]),
+                      SystemExit(1)):
+            with self.subTest(error=error), patch.object(replay, "run_path", side_effect=error):
+                self.assertEqual(3, replay.guarded(replay.dispatch, path))
+        class Other(IntEnum):
+            FAILURE = 1
+
+        for result in (1, Other.FAILURE):
+            with patch.object(replay, "run_path", return_value={"replay": lambda _: result}):
+                self.assertEqual(3, replay.guarded(replay.dispatch, path))
+
+    def test_stateful_failure_requires_matching_toolchain_and_unmodified_current_fixture(self):
+        path = self.manifest(stateful=True)
+        driver = run_path(str(replay.ROOT / "integration/stateful.py"))["replay_history"]
+        original = json.loads(path.read_text())
+        for field in ("java", "gradle", "python"):
+            data = json.loads(json.dumps(original))
+            data["toolchain"][field] = "different"
+            path.write_text(json.dumps(data))
+            with self.subTest(field=field):
+                self.assertEqual(3, replay.guarded(driver, path))
+                self.assertIn(field, self.stderr.getvalue())
+        path.write_text(json.dumps(original))
+        with patch.dict(driver.__globals__, FIXTURE=self.sources):
+            self.assertEqual(3, replay.guarded(driver, path))
+        self.assertFalse(self.events)
+
+    def test_compiler_failure_witness_distinguishes_errors_at_the_same_step(self):
+        driver = run_path(str(replay.ROOT / "integration/stateful.py"))["replay_history"]
+        mod = driver.__globals__
+        edits = [{"op": "model", "value": 2147483648}]
+        task = ":ic:app:compileKotlin"
+        text = "e: app/src/main/kotlin/Model.kt:3:24 Initializer type mismatch"
+        cause = dict(status=1, failures={task: "Kotlin compiler: INITIALIZER_TYPE_MISMATCH"},
+                     diagnostics={"ic": [text], "fresh": []})
+        diff = mod["Difference"]("build status", 0, cause)
+        path = replay.record(self.root / "record", fixture=FIXTURE, seed=3, kotlin="2.5.0",
+                             passes=[], classpath=[], edits=edits, check=diff.check,
+                             layout={name: replay.digest(self.jar) for name in ("000-initial", "001-model")},
+                             expected=diff.expected, actual=diff.actual,
+                             command=["python3", "integration/stateful.py", "--replay", "{manifest}"])
+        for messages, failure_edits, code in (([text], edits, 1), ([text, "extra"], edits, 2),
+                                              (["other"], edits, 2), ([text], [], 2)):
+            actual = {**cause, "diagnostics": {"ic": messages, "fresh": []}}
+            result = mod["Failure"](failure_edits, mod["Difference"]("build status", 0, actual), self.root, [])
+            with self.subTest(messages=messages, step=failure_edits), patch.dict(
+                mod, ROOT=self.root, kotlin_toolchain=lambda *_: None, run=lambda *a, **k: result
+            ):
+                self.assertEqual(code, replay.guarded(driver, path))
+        stale = path.parent / "actual.txt"
+        stale.write_text("1\n")
+        data = json.loads(path.read_text())
+        data["sha256"]["actual.txt"] = replay.digest(stale)
+        path.write_text(json.dumps(data))
+        self.assertEqual(3, replay.guarded(driver, path))
+
+    def test_stateful_identical_edit_needs_the_same_generated_sources(self):
+        path = self.manifest(stateful=True)
+        driver = run_path(str(replay.ROOT / "integration/stateful.py"))["replay_history"]
+        original = self.jar.read_bytes()
+
+        class Project:
+            classpath = []
+
+            def __init__(self, work, *args):
+                self.work = work
+                work.mkdir()
+
+            def build(self, number, after, before, edit):
+                folder = self.work / f"{number:03}-{edit['op']}"
+                folder.mkdir()
+                (folder / "sources.json").write_bytes(original if number != changed else b"shift")
+                return folder
+
+        for changed, expected in ((None, 0), (0, 3), (1, 3)):
+            with self.subTest(step=changed), patch.dict(driver.__globals__, ROOT=self.root, Project=Project,
+                                                      kotlin_toolchain=lambda *_: None, verify=lambda *_: []):
+                self.assertEqual(expected, replay.guarded(driver, path))
+        data = json.loads(path.read_text())
+        del data["sha256"]["scenario"]
+        path.write_text(json.dumps(data))
+        self.events.clear()
+        with patch.dict(driver.__globals__, workspace=lambda *_: self.fail("Started an unbound history")):
+            self.assertEqual(3, replay.guarded(driver, path))
+        self.assertFalse(self.events)

@@ -17,12 +17,14 @@ from operation_evidence import (
     observations, same_control, verify_report,
 )
 from operation_examples import BASE, VERSIONS, generate, inventory, test_id
-from replay import ROOT, check_classpath, publish, read_manifest, record
+from replay import (ROOT, Outcome, check_classpath, compilation_failures, digest, guarded, publish,
+                    read_failure, record, require_compilation, require_fixture)
 
 APIS = ("KOTLIN", "LITE", "DSL")
 MODULES = ("kotlin", "kotlinOriginal", "lite", "liteOriginal", "dsl")
 CONTROLS = tuple(name for name in variants() if name != "enabled")
 STAGES = ("baseline", "incremental", "clean", *CONTROLS)
+COMMAND = ["python3", "integration/operation_coverage.py", "--replay", "{manifest}"]
 
 
 def disabled_options(tag):
@@ -70,14 +72,49 @@ def reset_evidence(project):
                 (project / f"{name}-{module}.{ext}").unlink(missing_ok=True)
 
 
-def failure_traces(project, error):
-    expected, actual = [], [str(error)]
+def samples(project, name):
+    for module in MODULES:
+        result = project / f"{name}-{module}.txt"
+        if result.is_file():
+            yield module.endswith("Original"), f"{result.name}\n{result.read_text()}"
+
+
+def verify_reference(project, path):
+    # A successful run can have more stages than the first failing run.
+    # Require the saved prefix to end exactly at a complete original JVM output.
+    expected = (path.parent / "expected.txt").read_text()
+    if expected == "All registry checks pass":
+        return
+    seen = []
     for name in STAGES:
-        for module in MODULES:
-            result = project / f"{name}-{module}.txt"
-            if result.is_file():
-                traces = expected if module.endswith("Original") else actual
-                traces.append(f"{result.name}\n{result.read_text()}")
+        for original, text in samples(project, name):
+            if original:
+                seen.append(text)
+                if "\n".join(seen) == expected:
+                    return
+    raise ValueError("The reference observations changed since recording")
+
+
+def failure_traces(project, error):
+    def normalize(text):
+        return text.replace(project.as_uri(), "<project>").replace(str(project), "<project>")
+
+    expected, actual = [], [normalize(str(error))]
+    for name in (*STAGES, "strict"):
+        log = project / f"{name}.log"
+        if log.is_file():
+            # Gradle can interleave the modules. Compare every occurrence, including duplicate diagnostics.
+            lines = sorted(normalize(line) for line in log.read_text().splitlines() if line.startswith(("i: ", "w: ", "e: ")))
+            actual.extend([log.name, *lines])
+        if name == "strict":
+            continue
+        if isinstance(error, ProbeFailure) and error.axis in ("incremental", "bytecode"):
+            for module in MODULES:
+                listing = project / f"{name}-{module}.bytecode"
+                if listing.is_file():
+                    actual.append(f"{listing.name} {digest(listing)}")
+        for original, text in samples(project, name):
+            (expected if original else actual).append(text)
     return "\n".join(expected) or "All registry checks pass", "\n".join(actual)
 
 
@@ -105,8 +142,17 @@ def prepare(project, registry, kotlin):
     return files
 
 
-def gradle(project, kotlin, tag, epoch, strict=False, clean=False):
+def write_epoch(project, epoch):
     (project / "src/common/Edit.kt").write_text(f"package specimen\nconst val EPOCH = {epoch}\n")
+
+
+def layout(project, files):
+    scripts = {name: digest(project / name) for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties")}
+    return dict(scripts=scripts, bindings={name: {str(i): op for i, op in rows.items()} for name, rows in files.items()})
+
+
+def gradle(project, kotlin, tag, epoch, strict=False, clean=False):
+    write_epoch(project, epoch)
     tasks = [":" + m + (":compileKotlin" if strict else ":writeClasspath") for m in MODULES
              if not strict or not m.endswith("Original")]
     cmd = ["./gradlew", "-p", str(project), f"-Pcompiler={kotlin}", "--console=plain", "--info",
@@ -121,9 +167,19 @@ def gradle(project, kotlin, tag, epoch, strict=False, clean=False):
     path = project / f"{tag}.log"
     with path.open("w") as log:
         process = subprocess.run(cmd + tasks, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-    if bool(process.returncode) != strict:
+    log = path.read_text()
+    if strict:
+        if not process.returncode:
+            require_compilation(log, tasks)
+            raise ProbeFailure("STRICT", "diagnostic", "STRICT unexpectedly accepted every risky operation")
+        try:
+            errors = diagnostics(log, "STRICT")
+        except ValueError as error:
+            raise RuntimeError(f"Invalid STRICT compilation in {path}: {error}") from error
+        compilation_failures(log, process.returncode, {f":{Path(e[0]).parent.name}:compileKotlin" for e in errors})
+    elif process.returncode:
         raise RuntimeError(f"Unexpected Gradle exit {process.returncode} in {path}")
-    return path.read_text()
+    return log
 
 
 def classpath(project, module, kotlin):
@@ -212,14 +268,18 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
         try:
             bytecode_check(row, methods[module][name], methods.get(original, {}).get(name, ""))
         except (ValueError, KeyError) as error:
-            cells["bytecode"] = cell("failed", str(error))
-            raise
+            raise ProbeFailure(name, "bytecode", str(error)) from error
         cells["bytecode"] = cell("passed", f"{module} {name} verified with -Xverify:all")
         if row["path"] == "Platform":
             continue
         actual = observed[module][name]
         expected = "true" if module == "dsl" else observed[original][name]
-        compare_sample(row, tag, actual, expected)
+        try:
+            compare_sample(row, tag, actual, expected)
+        except ProbeFailure:
+            raise
+        except ValueError as error:
+            raise ProbeFailure(name, "positive", str(error)) from error
         cells["negative"] = cell("passed", "Throwing receiver evaluated exactly once")
         cells["adapter"] = cell("passed", f"Isolated {module} JVM on Kotlin {kotlin}")
     return Probe(log, decisions, observed, methods)
@@ -249,8 +309,7 @@ def verify(project, kotlin, files, registry, rows, dependencies, history):
         name, module = row["id"], key.split("|")[0].lower()
         if (edited.evidence(key, name) != clean.evidence(key, name)
                 or edited.methods[module][name] != clean.methods[module][name]):
-            row["cells"]["incremental"] = cell("failed", "IC and clean differ")
-            raise ValueError(f"IC and clean differ in {name}")
+            raise ProbeFailure(name, "incremental", f"IC and clean differ in {name}")
         row["cells"]["incremental"] = cell("passed", "EPOCH 11 to 23, same decisions, output and method bytecode")
     for tag in CONTROLS:
         control = trial(tag, 23)
@@ -262,10 +321,12 @@ def verify(project, kotlin, files, registry, rows, dependencies, history):
         row["cells"]["controls"] = cell("passed", ", ".join(CONTROLS))
     history.append(stage("strict", 23))
     strict = gradle(project, kotlin, "strict", 23, strict=True)
-    if any(line.startswith("e: ") and "Reflekt STRICT:" not in line for line in strict.splitlines()):
-        raise ValueError("Unexpected STRICT compilation errors")
+    rejected = Counter(diagnostics(strict, "STRICT"))
     for run in (initial, edited, clean):
-        require_same("STRICT vs REPORT", Counter(diagnostics(run.log, "REPORT")), Counter(diagnostics(strict, "STRICT")))
+        try:
+            require_same("STRICT vs REPORT", Counter(diagnostics(run.log, "REPORT")), rejected)
+        except ValueError as error:
+            raise ProbeFailure("STRICT", "diagnostic", str(error)) from error
     for key, row in rows.items():
         reason = clean.decisions[key][1]
         row["cells"]["diagnostic"] = cell("passed", reason or "No risk at the observed site")
@@ -274,49 +335,83 @@ def verify(project, kotlin, files, registry, rows, dependencies, history):
     no_gaps(rows, registry)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--kotlin", choices=VERSIONS)
-    source.add_argument("--replay", type=Path)
-    args = parser.parse_args()
-    saved = None
-    if args.replay:
-        saved = read_manifest(args.replay, "integration/operation_coverage.py")
-    kotlin = saved["kotlin"] if args.replay else args.kotlin
-    if kotlin not in VERSIONS:
-        parser.error(f"Unsupported Kotlin version {kotlin}")
+def stages():
+    return [stage(tag, 11 if tag == "baseline" else 23) for tag in (*STAGES, "strict")]
+
+
+def replay_coverage(path):
+    saved = read_failure(path, COMMAND[1])
+    kotlin, history = saved["kotlin"], saved["edits"]
+    plan = stages()
+    if (kotlin not in VERSIONS or saved["seed"] != 0 or not history or history != plan[:len(history)]
+            or saved["passes"] != history[-1]["passes"]):
+        raise ValueError("Invalid recorded operation stages or compiler configuration")
+    publish(saved, ":reflekt-compiler:operationTable")
+    return run(kotlin, saved, path)
+
+
+def run(kotlin, saved=None, path=None):
     project = ROOT / "build" / f"operations-{kotlin}"
     reset_evidence(project)
-    if saved:
-        publish(saved, ":reflekt-compiler:operationTable")
     capabilities = ROOT / "compiler/build/capabilities"
     registries = {v: inventory(capabilities / f"operations-{v}.tsv", v) for v in VERSIONS}
     check_table((capabilities / "operations.html").read_text(), *registries.values())
     registry = registries[kotlin]
     files = prepare(project, registry, kotlin)
     if saved:
-        shutil.copytree(args.replay.parent / "fixture", project / "src", dirs_exist_ok=True)
+        write_epoch(project, saved["edits"][-1]["EPOCH"])
+        require_fixture(saved, project / "src")
+        if saved["layout"] != layout(project, files):
+            raise ValueError("Operation bindings or Gradle scripts changed since recording")
     rows, dependencies, history = matrix(registry), {}, []
     try:
         verify(project, kotlin, files, registry, rows, dependencies, history)
     except Exception as error:
+        check = None
         if isinstance(error, ProbeFailure):
             mark_failed(rows, error)
+            check = f"{error.identity}/{error.axis}"
+        elif saved:
+            raise
+        expected, actual = failure_traces(project, error)
+        if saved:
+            print(error, flush=True)
+            if (history != saved["edits"] or check != saved["check"]
+                    or expected != (path.parent / "expected.txt").read_text()
+                    or actual != (path.parent / "actual.txt").read_text()):
+                return Outcome.DIFFERENT
+            require_fixture(saved, project / "src")
+            return Outcome.REPRODUCED
         failures = ROOT / "build/operation-failures"
         failures.mkdir(parents=True, exist_ok=True)
         destination = Path(tempfile.mkdtemp(prefix=f"operations-{kotlin}-", dir=failures))
-        expected, actual = failure_traces(project, error)
         record(destination, fixture=project / "src", seed=0, kotlin=kotlin, passes=history[-1]["passes"],
                classpath=[p for cp in dependencies.values() for p in cp],
-               edits=history, expected=expected, actual=actual,
-               command=["python3", "integration/operation_coverage.py", "--replay", "{manifest}"])
+               edits=history, expected=expected, actual=actual, command=COMMAND, check=check, layout=layout(project, files))
         raise
     finally:
         (project / "matrix.json").write_text(json.dumps(list(rows.values()), indent=2) + "\n")
         if saved:
             check_classpath(saved, [p for cp in dependencies.values() for p in cp])
+    if history != stages():
+        raise ValueError("Incomplete coverage history")
+    if saved:
+        verify_reference(project, path)
     print(f"Verified {len(rows)} registry entries on Kotlin {kotlin}")
+    return Outcome.CLEAN
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--kotlin", choices=VERSIONS)
+    source.add_argument("--replay", type=Path)
+    args = parser.parse_args()
+    if args.replay:
+        outcome = guarded(replay_coverage, args.replay)
+        print(f"Replay: {outcome.name}", flush=True)
+        raise SystemExit(outcome)
+    run(args.kotlin)
 
 
 if __name__ == "__main__":

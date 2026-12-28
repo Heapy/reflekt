@@ -6,12 +6,18 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
+from runpy import run_path
 import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DRIVERS = ("integration/fuzz.py", "integration/stateful.py", "integration/operation_coverage.py")
+DRIVERS = {
+    "integration/fuzz.py": "replay",
+    "integration/stateful.py": "replay_history",
+    "integration/operation_coverage.py": "replay_coverage",
+}
 
 
 def digest(path):
@@ -59,7 +65,7 @@ class Outcome(IntEnum):
 def guarded(action, *args):
     try:
         return action(*args)
-    except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as error:
+    except Exception as error:
         print(f"Replay failed: {error}", file=sys.stderr)
         return Outcome.ERROR
 
@@ -75,8 +81,44 @@ def artifacts(files):
 def publish(data, *tasks):
     for key, current in (("revision", revision()), ("toolchain", toolchain())):
         if data[key] != current:
+            if key == "toolchain" and data["generator"] != "integration/fuzz.py":
+                for name in ("gradle", "java", "python"):
+                    if data[key].get(name) != current[name]:
+                        raise ValueError(f"Replay requires recorded {name} {data[key].get(name)}, found {current[name]}")
             print(f"Replay warning: {key} changed from {data[key]} to {current}", file=sys.stderr)
     subprocess.run(["./gradlew", "publishAllPublicationsToFixtureRepository", *tasks], cwd=ROOT, check=True)
+
+
+def require_compilation(log, tasks):
+    completed = set(re.findall(r"^> Task (\S+:compileKotlin)$", log, re.M))
+    if (not set(tasks) <= completed or not re.search(r"^BUILD SUCCESSFUL in ", log, re.M)
+            or re.search(r"^(?:e: |> Task \S+ FAILED$)", log, re.M)):
+        raise RuntimeError(f"No successful compilation of {sorted(tasks)}")
+
+
+def compilation_failures(log, status, rejected):
+    # A compiler rejection needs both Gradle's failed task and a source diagnostic
+    # for the same module. Transport, daemon and mixed failures are inconclusive.
+    failed = re.findall(r"^> Task (\S+) FAILED$", log, re.M)
+    causes = re.findall(r"^\* What went wrong:\nExecution failed for task '([^']+)'[^\n]*\n"
+                        r"> A failure occurred while executing [^\n]+\n"
+                        r"   > (Kotlin compiler(?: error|: [A-Z_0-9]+))$", log, re.M)
+    if (status != int(bool(failed)) or set(failed) != rejected or len(failed) != len(rejected)
+            or len(causes) != len(failed) or set(dict(causes)) != rejected
+            or log.count("* What went wrong:") != len(causes)):
+        raise RuntimeError(f"Exit {status} is not explained by Kotlin compilation of {sorted(rejected)}")
+    return dict(causes)
+
+
+def require_fixture(data, fixture):
+    if digest(fixture) != data["sha256"]["fixture"]:
+        raise ValueError(f"Current {data['generator']} fixture differs from the recorded sources")
+
+
+def scenario(data):
+    fields = ("generator", "seed", "kotlin", "passes", "edits", "check", "layout")
+    encoded = json.dumps({k: data.get(k) for k in fields}, sort_keys=True).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def check_classpath(data, files):
@@ -91,7 +133,8 @@ def check_classpath(data, files):
 
 
 def record(out: Path, *, fixture: Path, seed: int, kotlin: str, passes: list[str], classpath: list[Path],
-           edits: list[dict], expected: str, actual: str, command: list[str], check: str | None = None) -> Path:
+           edits: list[dict], expected: str, actual: str, command: list[str], check: str | None = None,
+           layout: dict | None = None) -> Path:
     script = driver(command)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "manifest.json").exists():
@@ -107,6 +150,10 @@ def record(out: Path, *, fixture: Path, seed: int, kotlin: str, passes: list[str
     }
     if check is not None:
         data["check"] = check
+    if layout is not None:
+        data["layout"] = layout
+    if script != "integration/fuzz.py":
+        data["sha256"]["scenario"] = scenario(data)
     manifest = out / "manifest.json"
     manifest.write_text(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Replay with python3 integration/replay.py \"{manifest}\"", file=sys.stderr)
@@ -120,8 +167,17 @@ def read_manifest(path, script=None):
     for name in ("fixture", "expected.txt", "actual.txt"):
         if digest(path.parent / name) != data["sha256"][name]:
             raise ValueError(f"Replay input changed: {name}")
+    if "scenario" in data["sha256"] and scenario(data) != data["sha256"]["scenario"]:
+        raise ValueError("Replay history, configuration or failure witness changed")
     if script is not None and script != data["generator"]:
         raise ValueError(f"Expected a {script} manifest")
+    return data
+
+
+def read_failure(path, script):
+    data = read_manifest(path, script)
+    if not data.get("check") or "scenario" not in data["sha256"] or not data.get("layout"):
+        raise ValueError(f"{script} needs a recorded failure identity and source history")
     return data
 
 
@@ -130,8 +186,23 @@ def arguments(path):
     return [sys.executable, data["generator"], "--replay", str(path.resolve())]
 
 
+def dispatch(path):
+    # A Python process can exit 1 on an import error. Only a driver's explicit outcome
+    # can certify a reproduced failure.
+    script = arguments(path)[1]
+    try:
+        result = run_path(str(ROOT / script))[DRIVERS[script]](path.resolve())
+    except SystemExit as error:
+        raise RuntimeError(f"Replay driver {script} exited without a result") from error
+    if not isinstance(result, IntEnum) or result.name != Outcome(result).name:
+        raise ValueError(f"Missing replay outcome from {script}")
+    return Outcome(result)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     path = parser.parse_args().manifest
-    raise SystemExit(guarded(lambda: subprocess.call(arguments(path), cwd=ROOT)))
+    outcome = guarded(dispatch, path)
+    print(f"Replay: {outcome.name}", flush=True)
+    raise SystemExit(outcome)

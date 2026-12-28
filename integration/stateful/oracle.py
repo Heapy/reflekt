@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from replay import compilation_failures, require_compilation
+
 SERVICE = "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
 PROVIDER = re.compile(r"/ReflektIndex_[0-9a-f]{24}\.class$")
 AMBIGUOUS = ("e: app/src/main/kotlin/Construction.kt:5:27 Reflekt requires one public constructor "
@@ -132,7 +134,7 @@ def check_report(folder, log, dirty, recovery, deletion):
     (folder / "invalidation.json").write_text(render(actual))
 
 
-def diagnostics(folder, log):
+def diagnostic_rows(folder, log):
     by_side = {"ic": [], "fresh": []}
     project = folder.parent / "project"
     for line in re.findall(r"^(?:[ew]: |i: file:).+$", log, re.M):
@@ -142,7 +144,12 @@ def diagnostics(folder, log):
                 entries.append(line[:3] + line[3 + len(prefix):])
                 break
         else:
-            raise Difference("unattributed diagnostic", [], [line])
+            raise RuntimeError(f"Unattributed compiler diagnostic in {folder}: {line}")
+    return by_side
+
+
+def diagnostics(folder, log):
+    by_side = diagnostic_rows(folder, log)
     equal("diagnostics", by_side["fresh"], by_side["ic"])
     return by_side["fresh"]
 
@@ -218,10 +225,30 @@ def compare_outputs(folder, state, old):
     return ic
 
 
+def build_result(folder, log, status):
+    if not status:
+        require_compilation(log, [":ic:app:compileKotlin", ":fresh:app:compileKotlin"])
+    messages = diagnostic_rows(folder, log)
+    rejected = set()
+    for side, lines in messages.items():
+        for line in lines:
+            if line.startswith("e: "):
+                match = re.match(r"e: (app|api)/src/main/kotlin/.+\.kt:\d+:\d+ .+", line)
+                if not match:
+                    raise RuntimeError(f"Unrecognized error in {folder}: {line}")
+                rejected.add(f":{side}:{match[1]}:compileKotlin")
+    causes = compilation_failures(log, status, rejected)
+    return dict(status=status, failures=causes, diagnostics=messages)
+
+
 def verify(folder, state, last_good, previous, edit, before, kotlin):
     log = (folder / "build.log").read_text()
     expected_failure = not state.expected()
-    equal("build status", int(expected_failure), int((folder / "exit.txt").read_text()))
+    status = int((folder / "exit.txt").read_text())
+    if status or expected_failure:
+        evidence = build_result(folder, log, status)
+        if status != int(expected_failure):
+            raise Difference("build status", int(expected_failure), evidence)
     equal("cache used", [], re.findall(r"^> Task .+ FROM-CACHE$", log, re.M))
     errors = diagnostics(folder, log)
     if state.broken:

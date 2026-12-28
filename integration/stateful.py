@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from gradle_preflight import kotlin_toolchain
-from replay import Outcome, check_classpath, guarded, publish, read_manifest, record
+from replay import Outcome, check_classpath, digest, guarded, publish, read_failure, record, require_fixture
 from stateful.builds import FIXTURE, PASSES, ROOT, Project
 from stateful.edits import State, generate, minimize, valid
 from stateful.oracle import Difference, render, save_diff, verify
@@ -19,6 +19,10 @@ class Failure:
     difference: Difference
     folder: Path
     classpath: list
+
+    @property
+    def layout(self):
+        return {p.parent.name: digest(p) for p in self.folder.parent.glob("*/sources.json")}
 
     @property
     def signature(self):
@@ -33,6 +37,8 @@ def run(work, fixture, kotlin, passes, edits, *, saved=None):
     for number, edit in enumerate([{"op": "initial"}, *edits]):
         after = State() if not state else state.change(edit)
         folder = project.build(number, after, state, edit)
+        if saved is not None and saved["layout"].get(folder.name) != digest(folder / "sources.json"):
+            raise ValueError(f"Generated stateful sources changed at {folder.name}")
         try:
             outputs = verify(folder, after, good, outputs, edit, state, kotlin)
         except Difference as error:
@@ -57,11 +63,14 @@ def workspace(version, seed):
 
 
 def replay_history(path):
-    data = read_manifest(path, "integration/stateful.py")
+    data = read_failure(path, "integration/stateful.py")
     version, seed, passes, edits = (data[key] for key in ("kotlin", "seed", "passes", "edits"))
-    if (version not in ("2.4.21", "2.5.0") or not isinstance(seed, int) or not valid(edits)
-            or not set(passes) <= set(PASSES)):
+    if (version not in ("2.4.21", "2.5.0") or type(seed) is not int or not valid(edits)
+            or len(data["layout"]) != len(edits) + 1 or passes != [name for name in PASSES if name in passes]):
         raise ValueError("Invalid recorded history or compiler configuration")
+    require_fixture(data, FIXTURE)
+    if data.get("check") == "build status" and not isinstance(json.loads((path.parent / "actual.txt").read_text()), dict):
+        raise ValueError("A status-only recording cannot identify a compiler failure")
     publish(data)
     work = workspace(version, seed)
     failure = run(work / "history", path.resolve().parent / "fixture", version, passes, edits, saved=data)
@@ -69,10 +78,9 @@ def replay_history(path):
         return Outcome.CLEAN
     diff = failure.difference
     print(f"{failure.folder}\n{diff}", flush=True)
-    if diff.check == "build status" and json.loads(diff.actual) != 0:
-        return Outcome.ERROR
-    # Histories predating the check name can still compare the exact edit and both outputs.
-    if ("check" in data and diff.check != data["check"] or failure.edits != edits
+    if diff.check == "build status" and not isinstance(json.loads(diff.actual), dict):
+        raise ValueError("Missing compiler failure witness")
+    if (diff.check != data["check"] or failure.edits != edits
             or diff.expected != (path.parent / "expected.txt").read_text()
             or diff.actual != (path.parent / "actual.txt").read_text()):
         return Outcome.DIFFERENT
@@ -107,9 +115,9 @@ def main():
 
     work = workspace(version, seed)
 
-    def preserve(out, history, expected, actual, files, check=None):
+    def preserve(out, history, expected, actual, files, check=None, layout=None):
         record(out, fixture=fixture, seed=seed, kotlin=version, passes=passes, classpath=files,
-               edits=history, expected=expected, actual=actual, check=check,
+               edits=history, expected=expected, actual=actual, check=check, layout=layout,
                command=["python3", "integration/stateful.py", "--replay", "{manifest}"])
 
     replay = work / "replay"
@@ -125,7 +133,7 @@ def main():
     print(f"{failure.folder}\n{failure.difference}", flush=True)
     original = failure.edits
     preserve(replay / "original", original, failure.difference.expected, failure.difference.actual,
-             failure.classpath, failure.difference.check)
+             failure.classpath, failure.difference.check, failure.layout)
     attempts = 0
 
     def reproduces(candidate, exact=False):
@@ -134,7 +142,7 @@ def main():
         trial = run(work / f"reduce-{attempts}", fixture, version, passes, candidate)
         if not trial or trial.signature != failure.signature or trial.edits != candidate:
             return False
-        if exact and (trial.difference.expected != failure.difference.expected
+        if exact and (trial.layout != failure.layout or trial.difference.expected != failure.difference.expected
                       or trial.difference.actual != failure.difference.actual):
             return False
         failure = trial
@@ -146,7 +154,7 @@ def main():
     if reduced != original and not reproduces(reduced, exact=True):
         raise RuntimeError(f"Unstable reduction, original saved in {replay}")
     preserve(replay, reduced, failure.difference.expected, failure.difference.actual,
-             failure.classpath, failure.difference.check)
+             failure.classpath, failure.difference.check, failure.layout)
     if options.prove and failure.difference.check == "retained provider" and [e["op"] for e in reduced] == ["add", "delete"]:
         print("Detected retained provider and reduced to add/delete")
         return
