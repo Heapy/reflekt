@@ -29,6 +29,10 @@ class LitePublicationTest {
         private constructor() : this(42)
         companion object { val hidden: KFunction0<Mixed> = ::Mixed }
     }
+    private class Borrowed {
+        var received: Array<out Any?>? = null
+        fun sum(first: Int, second: Int, third: Int) = first + second + third
+    }
     private class Named
     class Item(private val read: () -> String?) {
         var calls = 0
@@ -107,6 +111,18 @@ class LitePublicationTest {
                 }
                 it.complete(COMPLETE_CONSTRUCTORS)
             }) {}
+            sink.addType(Borrowed::class, "", "", null, 0, null) {
+                it.add(Borrowed::sum, typeOf<(Borrowed, Int, Int, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
+                    val receiver = args[0] as Borrowed
+                    receiver.received = args
+                    receiver.sum(args[1] as Int, args[2] as Int, args[3] as Int)
+                }
+                it.plainParameter(null, PARAMETER_INSTANCE)
+                it.plainParameter("first", PARAMETER_VALUE)
+                it.plainParameter("second", PARAMETER_VALUE)
+                it.plainParameter("third", PARAMETER_VALUE)
+                it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            }
             sink.addType(Named::class, "", "", null, 0, null) {
                 named.pause()
                 it.addAnyMethod(Named::class, "toString", FUNCTION_OPEN)
@@ -117,6 +133,18 @@ class LitePublicationTest {
 
     private fun property(name: String = "value") =
         assertIs<PropertyAdapter>(liteSingleMember(liteClass(Item::class.java), name))
+
+    @Test fun positionalCallsValidateTheBorrowedJavaArrayWithoutCopyingIt() {
+        val target = liteSingleMember(liteClass(Borrowed::class.java), "sum")
+        val item = Borrowed()
+        val args = arrayOf<Any?>(item, 1, 2, 3)
+        assertEquals(6, JavaCaller.call(target, args))
+        assertSame(args, item.received)
+        item.received = null
+        args[3] = "wrong"
+        assertFailsWith<IllegalArgumentException> { JavaCaller.call(target, args) }
+        assertNull(item.received)
+    }
 
     @Test fun changingTheCallersArrayCannotTurnATargetFailureIntoAnArgumentError() {
         val cause = IllegalArgumentException()
