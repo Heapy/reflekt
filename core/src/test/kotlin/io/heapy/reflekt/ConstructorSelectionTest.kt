@@ -1,8 +1,12 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.indexedAccessible
 import io.heapy.reflekt.resolution.matchingConstructors
+import io.heapy.reflekt.resolution.setIndexedAccessible
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -10,6 +14,28 @@ class ConstructorSelectionTest {
     class Owner(val id: Int) {
         constructor(text: String) : this(text.length)
         constructor() : this(0)
+    }
+
+    @Test fun cachedConstructorPlansNeverPublishAGrantWithTheSharedDeclaration() {
+        val source = sharedFunctionReference(Owner::class, "<init>", "<init>()V", 0)
+        val entry = TypeEntry(
+            Owner::class, emptyList(), emptyList(), null, ClassModifiers(0), { builder ->
+                builder.addPlain(source, FUNCTION_CONSTRUCTOR or FUNCTION_PRIVATE, typeOf<Owner>(), null, null) { Owner() }
+                builder.complete(COMPLETE_CONSTRUCTORS)
+            },
+        ) { error("constructor query requested members") }
+        fun handle() = assertIs<KFunction<*>>(assertIs<List<*>>(entry.constructors.all()).single())
+        val first = handle()
+        assertTrue(hasAccessGrant(first))
+        assertFailsWith<IllegalAccessException> { first.call() }
+        setIndexedAccessible(first, true)
+        assertIs<Owner>(first.call())
+        val second = handle()
+        assertNotSame(first, second)
+        assertFalse(hasAccessGrant(source))
+        assertTrue(hasAccessGrant(second))
+        assertFalse(indexedAccessible(second))
+        assertFailsWith<IllegalAccessException> { second.call() }
     }
 
     @Test fun matchingUsesOnlyPublicConstructorsInRegistrationOrder() {

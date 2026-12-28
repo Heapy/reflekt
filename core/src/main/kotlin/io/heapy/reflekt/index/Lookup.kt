@@ -12,7 +12,14 @@ public class Lookup internal constructor(
 ) {
     private val providers = sources.toList()
     // Direct construction and class queries never look up a callable by reference.
-    internal val calls by lazy { CallableCache() }
+    @Volatile private var callCache: CallableCache? = null
+    private val cacheLock = Any()
+    internal val calls: CallableCache get() = callCache ?: loadCalls()
+
+    private fun loadCalls(): CallableCache = synchronized(cacheLock) {
+        callCache ?: CallableCache().also { callCache = it }
+    }
+
     private val linked: Boolean
     init {
         var directories = true
@@ -29,7 +36,7 @@ public class Lookup internal constructor(
 
     // Load in service order even when individual files were requested in a different order.
     // Reusing the entries preserves KParameter identity and the ownership of access grants.
-    private val complete = lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private fun loadCatalog(): Catalog {
         val result = Catalog {
             for (provider in providers) {
                 if (linked && provider is ReflektDirectory) {
@@ -45,9 +52,11 @@ public class Lookup internal constructor(
             files.clear()
             names.clear()
         }
-        result
+        return result
     }
-    public val all: Catalog get() = catalog ?: Registry.publish(complete)
+
+    // This lookup and its individual files own separate publication keys.
+    public val all: Catalog get() = catalog ?: Registry.serialize(this) { catalog ?: loadCatalog() }
 
     public fun entry(type: KClass<*>): TypeEntry? {
         if (!linked || catalog != null) return all.types[type]

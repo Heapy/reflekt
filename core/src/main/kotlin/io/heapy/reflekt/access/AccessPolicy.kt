@@ -6,6 +6,7 @@ import io.heapy.reflekt.invocation.InvocationView
 import io.heapy.reflekt.invocation.validateArguments
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
+import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.jvm.functions.FunctionN
 import kotlin.jvm.internal.CallableReference
@@ -180,7 +181,8 @@ internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     }
 }
 
-public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference.grant() != null
+// A generated declaration never owns a handle's grant. Its checked view does.
+public fun hasAccessGrant(reference: KCallable<*>): Boolean = reference !is SharedFunction && reference.grant() != null
 
 internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): CheckedFunction? =
     when (reference) {

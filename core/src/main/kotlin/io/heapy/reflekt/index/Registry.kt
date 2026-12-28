@@ -30,12 +30,19 @@ internal object Registry {
             return null
         }
 
-        private val fallbacks = lazy(LazyThreadSafetyMode.PUBLICATION) {
-            ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
-        }
         val lookup: Lookup get() = publish(indexes)
         val publishedLookup: Lookup? get() = if (indexes.isInitialized()) indexes.value else null
-        val fallback: PlatformFallback? get() = publish(fallbacks)
+
+        private var provider: PlatformFallback? = null
+        // Publish even an absent provider, but let a failed service lookup retry.
+        @Volatile private var discovered = false
+        val fallback: PlatformFallback? get() = if (discovered) provider else serialize(this) {
+            if (!discovered) {
+                provider = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
+                discovered = true
+            }
+            provider
+        }
     }
 
     private val primary = Scope(ReflektIndex::class.java.classLoader)
