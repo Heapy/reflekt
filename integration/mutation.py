@@ -472,20 +472,31 @@ def report(folder, pit, seeds):
     lines = ["# Reflekt mutation testing", "",
              "Only reviewed equivalents leave the denominator. PIT scopes overlap. Seeded defects are separate.",
              "Compiler seeds measure the selected defects. Full compiler mutation coverage is unmeasured.", "",
-             "| Scope | Killed | Survived | Uncovered | Timed out | Equivalent | Error | Score | Proposed |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Scope | Killed | Survived | Uncovered | Timed out | Equivalent | Error | Score | Target | Verdict |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    failed = False
     for group, values in counts.items():
         n = values["denominator"]
         rate = f"{values['killed'] / n:.1%}" if n else "n/a"
-        target = f"{values['target']}%" if values["target"] else "—"
+        threshold = values["target"]
+        target = f"{threshold}%" if threshold else "All"
+        if values["error"]:
+            verdict = "Error"
+        elif not n:
+            verdict = "No applicable mutants"
+        elif threshold is None:
+            verdict = "Pass" if values["killed"] == values["total"] else "Missed seed"
+        else:
+            verdict = "Pass" if 100 * values["killed"] >= threshold * n else "Below target"
+        failed |= verdict != "Pass"
         cells = " | ".join(str(values[key]) for key in OUTCOMES)
-        lines.append(f"| {group} | {cells} | {rate} | {target} |")
+        lines.append(f"| {group} | {cells} | {rate} | {target} | {verdict} |")
     for row in seeds:
         lines.append(f"\n- {row['id']}  {row['status']}  {row['test']}  {row['path']}:{row['line']}")
     text = "\n".join(lines) + "\n"
     (folder / "summary.md").write_text(text)
     print(text)
-    return int(any(row["status"] != "killed" for row in seeds) or any(row["status"] == "error" for row in pit))
+    return int(failed)
 
 
 def main():

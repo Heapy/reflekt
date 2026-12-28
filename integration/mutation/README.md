@@ -34,7 +34,7 @@ A runtime seed requires an assertion in its exact named JUnit test. A compiler s
 * `unresolved.tsv` lists every row without kill credit. Reproduce a seeded failure from its directory of Gradle logs and JUnit XML or JVM output. The exact edit, per-version outcomes, expected and altered compiler observations and optional pass name are in `mutants.json`.
 * To exclude a reviewed PIT survivor, append an object with `id` and `reason` to `equivalent.json`. Explain why no observable behavior can change. IDs include the source file digest. Missing reasons, stale IDs, duplicates and decisions for uncovered mutants fail validation.
 
-The [quality plan](../../docs/quality-and-reliability.md#3-mutation-testing) proposes targets. Calibrate them on comparable runs before making them release gates.
+Each PIT scope must meet the [quality plan](../../docs/quality-and-reliability.md#3-mutation-testing) on unrounded counts. A missing scope, no applicable mutants or an execution error fails verification. The report retains individual verdicts and unresolved rows for diagnosis. Every seeded defect must reach its named witness.
 
 ## Calibration on b371dd43
 

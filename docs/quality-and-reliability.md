@@ -86,14 +86,14 @@ The [owner initialization tests](../core/src/test/kotlin/io/heapy/reflekt/Invoca
 - [x] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
 - [x] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
 
-| Area | Proposed minimum mutation score |
+| Area | Minimum mutation score |
 |---|---:|
 | Core overall | 90% |
 | Type system and argument binding, each | 95% |
 | Resolution | 90% |
 | Compiler transformations | 85% |
 
-Calibrate against a baseline before enforcing these targets. Count uncovered applicable mutants in the denominator.
+PIT enforces all four JVM thresholds on exact counts. A scope without applicable mutants fails. Uncovered and timed-out cases stay in the denominator. The [calibration run](https://github.com/Heapy/reflekt/actions/runs/52277885890) scored 1,889/2,111 (89.5%) and passed under the earlier reporting-only policy. Replaying its archive now fails the core gate. With accessor and bound parameter tests at `bd9e7a23`, local PIT on JDK 17 reached 1,912/2,115 (90.4%), including 32 uncovered sites and 15 timeouts. Compiler campaigns assess their own denominator separately.
 
 #### Compiler calibration
 

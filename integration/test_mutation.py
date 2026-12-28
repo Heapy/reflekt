@@ -215,6 +215,35 @@ class PitEvidenceTest(TestCase):
             with self.assertRaises(ValueError):
                 areas(missing, [])
 
+    def test_pit_gates_use_exact_applicable_counts_in_each_overlapping_scope(self):
+        types = CORE + "types/Relation.kt"
+        binder = CORE + "invocation/ArgumentBinder.kt"
+        resolution = JAVA + "resolution/Getter.java"
+
+        def verify(expected, misses, others=40, status="survived"):
+            rows = []
+            for path, size, missed in zip((types, binder, resolution, "shared/Flags.kt"),
+                                          (20, 20, 20, others), misses, strict=True):
+                for i in range(size):
+                    rows.append(dict(id=str(len(rows)), path=path, line=i + 1, test="", detail={},
+                                     status=status if i < missed else "killed"))
+            with redirect_stdout(StringIO()):
+                self.assertEqual(expected, report(self.root, rows, []))
+            return (self.root / "summary.md").read_text()
+
+        verify(0, [1, 1, 2, 6])
+        verify(1, [1, 1, 2, 7])
+        verify(1, [2, 0, 0, 0], status="uncovered")
+        verify(1, [0, 2, 0, 0], status="timed_out")
+        verify(1, [0, 0, 3, 0])
+        verify(1, [0, 0, 0, 1], status="error")
+        verify(0, [3, 3, 3, 4], status="equivalent")
+        verify(1, [0, 0, 20, 0], status="equivalent")
+        # 1,800 of 2,001 rounds to 90.0% and falls short.
+        rounded = verify(1, [0, 0, 0, 201], others=1941)
+        self.assertIn("90.0%", rounded)
+        self.assertIn("Below target", rounded)
+
     def test_seed_gate_does_not_inflate_pit_or_count_one_defect_per_compiler(self):
         seeds = [dict(id=s.code, path=s.path, line=1, test=s.test, status="killed", detail={})
                  for s in (*CORE_SEEDS, *COMPILER_SEEDS)]
