@@ -73,7 +73,7 @@ jobs:
       COMPILER: ${{ matrix.kotlin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install a second JVM for annotation proxies
+      - name: Install a second JVM for annotation proxies and core contracts
         if: matrix.suite == 'consumer'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -91,6 +91,9 @@ jobs:
         with:
           name: fixture-repository
           path: build/repo/
+      - name: Run core contracts against the JDK 25 class library
+        if: matrix.suite == 'consumer' && matrix.kotlin == '2.5.0'
+        run: ./gradlew :reflekt-core:jdk25Test
       - name: Verify application behavior and compilation histories
         if: matrix.suite == 'consumer'
         run: integration/check.sh "$COMPILER" consumer

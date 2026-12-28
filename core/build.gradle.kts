@@ -22,6 +22,15 @@ java { withSourcesJar() }
 publishing { publications.create<MavenPublication>("core") { from(components["java"]) } }
 tasks.test { useJUnitPlatform() }
 
+tasks.register<Test>("jdk25Test") {
+    description = "Run core contracts against the JDK 25 class library, including sequenced collections."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+    useJUnitPlatform()
+}
+
 tasks.register<Test>("collisionTest") {
     description = "Run callable identity tests under forced identity hash collisions on HotSpot."
     group = "verification"
