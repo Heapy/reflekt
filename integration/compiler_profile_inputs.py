@@ -1,0 +1,234 @@
+"""Source fixtures, compiler inputs and independently specified application responses."""
+from compiler_mutation.plan import ROOT, TOOLS, file_hash
+
+
+FIXTURES = ROOT / "integration/compiler_oracles"
+BINARY_ARGUMENTS = ROOT / "integration/binary-arguments"
+ARGUMENT_RESPONSE = BINARY_ARGUMENTS / "expected.txt"
+FALLBACK = ROOT / "fallback/src/main"
+OUTER = ROOT / "integration/app/src/main/kotlin/OuterDefaults.kt"
+CATALOG = ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt"
+ADAPTER = FALLBACK / "kotlin/io/heapy/reflekt/fallback/FullFallback.kt"
+SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.PlatformFallback"
+# Producer, optional unmodified caller, entrypoint, and an independently specified response.
+PROFILES = {
+    "parent-shapes": ("ParentShapes", None, "boundary.ParentShapesKt", "parent.shapes|[LongAdder]|"
+                      "[LongAdder, Striped64, Number, Any, Serializable]|"
+                      "[BeanContext, BeanContextChild, Any, Collection, Iterable, DesignMode, Visibility]|"
+                      "[LongAdder, Striped64, Number, Any, Serializable]"),
+    "stored": ("StoredOwner", None, "boundary.StoredQueriesKt",
+               "indexed.records|[[cell, equals, hashCode, key, read, secret, toString], [key, secret], [cell], [read]]|"
+               "[[accepts, equals, hashCode, label, route, submit, toString], [label], [accepts, submit], [route]]|"
+               "[equals, hashCode, toString, value]|0"),
+    "dsl-owners": ("DslOwners", None, "boundary.DslOwnersKt",
+                   "dsl.owners|7:7:7|1:true|7|[factory, toolkit, toolkit]"),
+    "enum-layers": ("EnumLayers", None, "boundary.EnumLayersKt",
+                    "enum.layers|[]|[DONE, DRAFT, EAST, WEST]|0|default:0"),
+    "omissions": ("Omissions", None, "boundary.OmissionsKt", "request.omissions|[M/MP/MPQ, X/XP/XPQ, M/-/-Q, "
+                  "X/-/-Q, M/MP/?, X/XP/?, M/-/?, X/-/?]|[MPQPQMQQMPPM]"),
+    "class-queries": ("ClassQueries", None, "boundary.ClassQueriesKt",
+                      "class.queries|[true, true, [live], true, true, true, true]|[0, 1, 2, 1, 2]|[9, 1, true, true]"),
+    "bindings": ("Bindings", None, "boundary.BindingsKt",
+                 "bindings.inventory|[[secret, token, visible], [score], [weight], [load, reset], [distance], [run], [item]]"),
+    "facts": ("MetadataFacts", None, "boundary.MetadataFactsKt", "metadata.facts|[type]|[Item]|[T]|[Endpoint]|"
+              "[[constructor], [action], [argument], [field], [read], [write], [input]]|false|data|true"),
+    "hierarchy": ("Hierarchy", None, "boundary.HierarchyKt", "stream.hierarchy|[Any, Left<T>, Right<T>]|"
+                  "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
+                  "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
+                  "[Envelope]|[Any, Envelope, Left, Right, Stream]|[Any, Stream]|[Closed, Created]|[Closed, Created, Expired]|true"),
+    "keys": ("Keys", None, "boundary.KeysKt", "registry.keys|29|29|29|[]|[]"),
+    "aliases": ("Aliases", None, "boundary.AliasesKt",
+                "routes.alias|left/1|left|left|right|true|no match|no match|no match"),
+    "actions": ("Actions", None, "boundary.ActionsKt", "actions.registry|"
+                "[dispatch:PUBLIC:[abstract], emit:INTERNAL:[final, infix], get:PRIVATE:[final, operator], "
+                "nativeCall:PUBLIC:[final, external], receive:PROTECTED:[open], submit:PUBLIC:[final, inline], "
+                "waitFor:PUBLIC:[final, suspend]]|"
+                "[id:false:false, id:false:false, priority:true:false, labels:false:true, block:false:false]|[route]|"
+                "[DEFAULT:true:false, current:false:false, key:false:false, tag:false:true]|[key]"),
+    "callbacks": ("Callbacks", None, "boundary.CallbacksKt",
+                  "handlers.callbacks|[3, 5, 3, 7, 11]|276|0|0|rejected|20|rejected"),
+    "definite": ("Definite", None, "boundary.DefiniteKt", "codec.definite|"
+                 "[true, true, false, true, true, true, false, true, true]|1:2:3|"
+                 "[true, false, false, true, false, true]|rejected"),
+    "wide-signature": ("MatrixQueries", None, "boundary.MatrixQueriesKt", "packet.shape|8|true|true|8:done"),
+    "array-roles": ("ArrayRoles", None, "boundary.ArrayRolesKt",
+                    "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true"),
+    "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
+    "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
+                "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),
+    "owned": ("Owned", None, "boundary.OwnedKt", "owned.registry|true|orders|ready"),
+    "migration": ("Migration", None, "boundary.MigrationKt", "migration.handlers|true|"
+                  "[dispatch, equals, hashCode, key, toString]|[key]|true"),
+    "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",
+               "module.queries|[[Ljava.lang.String;|[Branch, Factory, Leaf]|[Branch, Leaf]|ambiguous|wide:code"),
+    "java-owners": ("JavaOwners", None, "boundary.JavaOwnersKt",
+                    "java.owners|[Any, Callable, Runnable]|[0, 0, 1]|[call, run]|2:2|0"),
+    "restricted": ("Restricted", None, "boundary.RestrictedKt",
+                   "restricted.shapes|[secret]|[delayed:true, lengthCopy:true, number:true]|true|PRIVATE|"
+                   "[boundary.Internal, boundary.Middle, kotlin.Any]"),
+    "binary-slots": ("BinarySlots", None, "boundary.SlotQueriesKt", "binary.slots|Hidden|visible|ambiguous"),
+    "compound": ("Compound", None, "kotlinx.reflect.lite.foreign.CompoundKt", "report.compound|2|true|OK|empty"),
+    "spelling": ("Spelling", None, "boundary.SpellingKt",
+                 "annotation.spelling|@boundary.Space(name=\"line\\n\")|@boundary.Symbol(symbol='\\t')|[]|[fresh, fresh, fresh]"),
+    "dispatch": ("Dispatch", None, "kotlinx.reflect.lite.DispatchKt", "dispatch.calls|true|1|5|8|true|17|action"),
+    "bridges": ("Bridges", None, "boundary.BridgesKt", "method.bridges|[get, nativeFlag, render, scale]|"
+                "[CharSequence, Comparable]|[null, 6, two]|[3, 8.0, 5.0]|true:12|6:true"),
+    "links": ("Links", None, "boundary.LinksKt", "binary.links|[Any, Library, Marker]|[List<Int>]|"
+              "[local, remote]|remote|true:true|9:true:true:false:4|id"),
+    "accessors": ("Accessors", None, "boundary.AccessorsKt",
+                  "accessors.read|false:open:false|L:false:value:true|2|7|[tag]"),
+    "abstract": ("Abstract", None, "boundary.AbstractKt", "class.creation|"
+                 "[abstract, denied, abstract, required, denied]|[abstract, sealed, abstract fun, final value, "
+                 "final inner, open, final companion, final data]"),
+    "binary-layout": ("SheetReader", None, "boundary.SheetReaderKt", "binary.layout|[]:[INITIAL, FINAL]|0|"
+                      "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"
+                      "[name, value]|[id]:true:[Ljava.lang.Object;"),
+    "binary-arguments": ("BinaryArguments", None, "boundary.BinaryArgumentsKt",
+                         "binary.arguments|" + ARGUMENT_RESPONSE.read_text().rstrip("\n")),
+    "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
+                      "binary.labels|units|[id+key:[Ljava.lang.Integer;, event:[[Ljava.lang.String;]"),
+    "binary-arrays": ("ArrayDefaults", None, "boundary.ArrayDefaultsKt",
+                      "binary.arrays|[Ljava.lang.String;/[[I:[Ljava.lang.String;:"
+                      "[[[Ljava.lang.String;/[I, [[I/[Ljava.lang.Integer;]|[[[I"),
+    "scope": ("Scoped", None, "boundary.ScopedKt", "scope.prefix|"
+              "[Branch, Child, Factory, Holder, Lists, Parent, Selected, Tag, Uses]|[indexed]|[id, required]|true|"
+              "[channels, cursor, dictionary, letters, names, stream]"),
+    "private-table": ("PrivateOwner", None, "boundary.PrivateQueriesKt",
+                      "binary.private-table|[PRIVATE, PUBLIC]|PRIVATE|[Hidden, Nested]|Hidden|[id, secret]|"
+                      "[extension]|[shout]|concealed:visible|ambiguous"),
+    "payload": ("Payload", None, "boundary.PayloadKt", "payload.tables|true:true|true:true|"
+                "[first=1, middle=2, tail=3]|[false:false, true:true, false:false]"),
+    "creation": ("Creation", None, "boundary.CreationKt", "binary.creation|default|rejected|mixed|rejected"),
+    "defaults": ("Defaults", None, "boundary.DefaultsKt",
+                 "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]"),
+    "generic": ("Generic", None, "boundary.GenericKt",
+                "generic.tokens|[In:IN:CharSequence, Out:OUT:Number, Key:INVARIANT:Comparable]|T:true:true|true:true:IN|"
+                "[[Ljava.lang.Comparable;|true|[Out, T]|(7, 3)|[9]|false"),
+    "slots": ("Slots", None, "boundary.SlotsKt",
+              "context.slots|[null, null, count, prefix]|row/5|$context-String:k|"
+              "[INSTANCE, CONTEXT, EXTENSION_RECEIVER, VALUE]|start:end|[null, unit]|[null, unit]|18"),
+    "handles": ("Handles", None, "boundary.HandlesKt", "handles.read|test|test|3:10|2|false:false|6:15|15|1:test|1:15"),
+    "catalog": ("CatalogQueries", None, "boundary.CatalogQueriesKt",
+                "catalog.queries|[Data, UnitTask]|[Data, UnitTask]|true|row|true|boundary.Group.Data|[Data, UnitTask]|true"),
+    "enums": ("Enums", None, "boundary.EnumsKt", "enum.operations|PUBLIC|1|OUT|0|true"),
+    "foreign": ("ForeignEnum", None, "kotlinx.reflect.lite.foreign.ForeignEnumKt", "enum.foreign|7|true"),
+    "outer": ("OuterArguments", None, "boundary.OuterArgumentsKt",
+              "outer.defaults|true|Ar1|C?|[r2, B, BC?, D]|AAr1Cr3|[1, 2, 3]"),
+    "outer-local": ("OuterLocal", None, "boundary.OuterLocalKt", "outer.local|ABC/local|ABC/local"),
+    "selectors": ("Selectors", None, "boundary.SelectorsKt", "selector.name|left|1|[left, right]|no match"),
+    "partitions": ("Parts", "PartitionCaller", "boundary.PartitionCallerKt",
+                   "index.parts|[First, Last]|97|4656|true"),
+    "related": ("Related", None, "boundary.RelatedKt",
+                "index.related|[written]|true|[Named, Nested]|Named|[code]|8|4"),
+    "masks": ("Masks", None, "boundary.MasksKt", "mask.inherited|31|47|55"),
+    "classes": ("Library", "Consumer", "boundary.ConsumerKt", "binary.descendants|1|[boundary.Draft, boundary.Ready]"),
+    "arguments": ("Functions", "FunctionCaller", "boundary.FunctionCallerKt", "binary.arguments|[join[parts], keep[value]]"),
+    "diagnostics": ("Diagnostics", None, "kotlinx.reflect.lite.foreign.DiagnosticsKt", "diagnostic.values|15"),
+    "portable-binary": ("PortablePublisher", None, "boundary.PortableReaderKt",
+                        "portable.binary|[SourceSignal, BinarySignal, HiddenSignal, PublicSignal]|[PublicSignal]|"
+                        "[Published, Alternate]|[Published, Alternate]|[Published, CompanionEntry]|"
+                        "[Any, Number, Serializable, Striped64]|[jdk.internal.ValueBased]|default"),
+    "portable": ("Local", None, "boundary.LocalKt", "portable.local|[]"),
+    "portable-views": ("PortableViews", None, "boundary.PortableViewsKt",
+                       "portable.views|[Edit, Plain, Nested]|[Edit, Plain, Nested]|[Edit, Idle]|[Edit, Idle]"),
+    "js": ("PortableJs", None, "node", "portable.js|1|1"),
+    "lite-shadow": ("LiteShadow", None, "kotlinx.reflect.lite.jvm.LiteShadowKt", "lite.shadow|true|true|1"),
+    "lite": ("Lite", None, "boundary.LiteKt", "lite.literal|false|1"),
+    "foreign-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
+                         "foreign.readers|foreign.Secret|int|java.lang.String|[foreign.Secret]|[long]"),
+    "jvm-factories": ("JavaFactories", None, "boundary.JavaFactoriesKt", "jvm.factories|start|finish|true|1|17"),
+    "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
+    "derivations": ("Derivations", None, "boundary.DerivationsKt",
+                    "derivations.links|[group, item, remote]|[item]|[item]|[item]|[equals, hashCode, run, toString]|[group, remote]"),
+    "compatibility": ("Compatibility", None, "boundary.CompatibilityKt", "compatibility.links|true|true|true|true|true"),
+    "columns": ("Columns", None, "reader.ColumnQueriesKt", "columns.axes|"
+                "[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|"
+                "[[I, [Lboundary.Internal$Entry;]"),
+    "facades": ("Facades", None, "boundary.FacadesKt",
+                "lite.facades|[main, names, revision]|[moduleRoute, privateRoute, publicRoute]"),
+    "serialization": ("Serializable", None, "boundary.SerializableKt",
+                      "serialization.parameters|[[INSTANCE, VALUE, VALUE, VALUE]]"),
+    "literals": ("Literals", None, "boundary.LiteralsKt", "literal.metadata|[Named, Nested]|Named|[written]|[mutable]"),
+    "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[hidden, visible]|visible|1"),
+    "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
+}
+PROFILES["related-indexed"] = PROFILES["related"]
+PROFILES["creation-full"] = PROFILES["creation"]
+PROFILES["indexed-layout"] = PROFILES["binary-layout"]
+PROFILE_NAMES = PROFILES.keys() | {"suite"}
+ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
+ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
+ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
+PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary"}
+LITE_PROFILES = {"lite", "lite-shadow", "facades"}
+ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
+UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
+             "columns": "ColumnQueries"}
+FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
+INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "compatibility")}
+INCLUDES["scope"] = "|".join("boundary." + name for name in (
+    "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
+))
+PARTIAL = {*UNINDEXED, "stored", "foreign-defaults", "jvm-factories", "derivations", "compatibility", "parent-shapes", "dsl-owners", "class-queries",
+           "bindings", "migration", "owned", "inherited", "creation-full", "restricted", "reified"}
+LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
+LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
+LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
+LIBRARIES["creation-full"] = LIBRARIES["creation"]
+LIBRARIES["links"] = LIBRARIES["inherited"]
+LIBRARIES["compatibility"] = LIBRARIES["inherited"]
+LIBRARIES["derivations"] = LIBRARIES["inherited"]
+LIBRARIES["replacement"] = LIBRARIES["inherited"]
+LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
+LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
+LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
+INDEXED_LIBRARIES = {"indexed-layout"}
+LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
+LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
+LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
+
+
+def units(name):
+    source = PROFILES[name][0]
+    return [source, FOLLOW_UP[name]] if name in FOLLOW_UP else [source]
+
+
+def dependencies(root, name):
+    suffix = "-indexed" if name in INDEXED_LIBRARIES else "-external"
+    return [root / (LIBRARIES[name].stem + suffix)] if name in LIBRARIES else []
+
+
+def partition_source():
+    # Cross the 96 declarations per provider limit with all three declaration kinds.
+    header = "package boundary\nclass First\nclass Last\nval flag = true\n"
+    return header + "".join(f"fun entry{i}() = {i}\n" for i in range(97))
+
+
+def payload_source():
+    # Separate the cost of one large array from the combined cost of two smaller arguments.
+    def numbers(start, end):
+        return ",".join(map(str, range(start, end)))
+    annotations = (f"@Series({numbers(0, 1025)})\n"
+                   f"@Halves([{numbers(0, 512)}], [{numbers(512, 1025)}])\n")
+    return ((FIXTURES / "Payload.kt").read_text() + "\n" + annotations +
+            "class Chunk {\nfun first() = 1\n" + annotations + "fun middle() = 2\nfun tail() = 3\n}\n")
+
+
+def matrix_source():
+    # Eight parameters with 64 nested array types cross the 1,024-token signature boundary.
+    variables = ", ".join(f"T{i}" for i in range(64))
+    arguments = ", ".join(["Array<Int>", "Array<String?>"] * 32)
+    return ((FIXTURES / "MatrixQueries.kt").read_text() + f"\nclass Matrix<{variables}>\n"
+            f"typealias Shape = Matrix<{arguments}>\n")
+
+
+GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueries": matrix_source}
+
+
+def source_hashes(extra=()):
+    runner = ROOT / "integration"
+    files = {ADAPTER, SERVICE, CATALOG, ARGUMENT_RESPONSE, *ADDITIONAL_SOURCES.values(), *LIBRARIES.values(),
+             *FIXTURES.glob("*.kt"), *extra}
+    for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
+        files.add(runner / f"compiler_{name}.py")
+    return {p.relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(files)}

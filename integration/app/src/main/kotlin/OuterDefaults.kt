@@ -16,6 +16,10 @@ class Envelope(private val prefix: String) {
         @get:JvmName("\$reflekt\$outer")
         val enclosing: Envelope get() = this@Envelope
 
+        // The extension also reserves the JVM signature of the first suffixed static accessor.
+        @get:JvmName("access\$\$reflekt\$outer_")
+        val Message.reservedOwner: Envelope get() = this@Envelope
+
         fun render(
             first: String = this@Envelope.next(),
             second: String = first + next(),
@@ -50,6 +54,7 @@ fun outerDefaults() {
         }
         val value = ctor.callBy(arguments(ctor, outer))
         check(value.enclosing === outer)
+        check(with(value) { value.reservedOwner } === outer)
         check(listOf(value.a, value.b, value.c, value.d) == expected("!"))
         check(outer.reads == expectedReads)
         check(fn.callBy(arguments(fn, value)) == expected(value.d))
