@@ -12,6 +12,10 @@ ADAPTER = FALLBACK / "kotlin/io/heapy/reflekt/fallback/FullFallback.kt"
 SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.PlatformFallback"
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
+                       "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
+                       "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
+                       "[receiver, plain]|[receiver, receiver]|xx"),
     "parent-shapes": ("ParentShapes", None, "boundary.ParentShapesKt", "parent.shapes|[LongAdder]|"
                       "[LongAdder, Striped64, Number, Any, Serializable]|"
                       "[BeanContext, BeanContextChild, Any, Collection, Iterable, DesignMode, Visibility]|"

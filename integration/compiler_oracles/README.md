@@ -15,6 +15,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 
 | Profile | Observable contract |
 | --- | --- |
+| receiver-types | Distinguish extension callbacks from ordinary functions of the same JVM shape. Inspect constructor and optional arguments, property accessors, nested types and inherited signatures, then invoke a callback. |
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |

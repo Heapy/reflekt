@@ -335,6 +335,31 @@ class ProfileRoutesTest(unittest.TestCase):
             ["hierarchy", "generic"], ["hierarchy", "generic"],
         ])
 
+    def test_receiver_signatures_need_annotation_observations_on_both_compilers(self):
+        names = ["generic", "slots", "receiver-types"]
+        hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}
+        hits["receiver-types"][VERSIONS[-1]].remove(4)
+        for site, owner, method in zip(self.plan["sites"], [
+            "TypeAnalyzer", "TypeAnalyzer", "ParentGenerator", "CallableMetadataGenerator", "CallableMetadataGenerator",
+        ], ["extensionMarker", "hasExtensionType", "markedEdge", "signatureTokens", "signatureTokens"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table], [["receiver-types"]] * 4 + [["slots"]])
+
+    def test_modifier_observations_include_the_receiver_marker_alongside_callable_flags(self):
+        names = ["actions", "slots", "receiver-types", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["receiver-types"][VERSIONS[-1]].remove(2)
+        for site, owner in zip(self.plan["sites"], ["CallableModifiers", "ParameterLayout", "ParameterLayout"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
+
     def test_hierarchy_traversal_and_live_replacement_need_different_inputs(self):
         names = ["generic", "inherited", "hierarchy"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
