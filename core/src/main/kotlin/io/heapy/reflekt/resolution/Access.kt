@@ -9,7 +9,7 @@ private fun KCallable<*>.accessGrant(): AccessGrant? {
     val grant = target.grant()
     if (grant != null) return grant
     val resolved = target as? IndexedInvoker ?: target.lookup() ?: return null
-    return publicGrant(target, declarationOf(resolved)?.bits ?: 0)
+    return AccessKey.resolve(target, declarationOf(resolved)?.bits ?: 0)
 }
 
 public fun indexedAccessible(reference: KCallable<*>): Boolean =
@@ -19,7 +19,3 @@ public fun setIndexedAccessible(reference: KCallable<*>, value: Boolean) {
     val grant = reference.accessGrant()
     if (grant == null) callableFallback(reference).setAccessible(reference, value) else grant[reference] = value
 }
-
-// A declaration's public flag never authorizes a restricted call.
-internal fun publicGrant(target: KCallable<*>, modifiers: Int): AccessGrant =
-    AccessKey.resolve(target, modifiers)

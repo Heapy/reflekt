@@ -5,7 +5,6 @@ import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.intArgument
 import io.heapy.reflekt.invocation.isOmitted
-import io.heapy.reflekt.invocation.omittedArgument
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.invocation.IndexedInvoker
@@ -194,13 +193,22 @@ class InvocationFailureTest {
 
     @Test fun omissionUsesIdentityAndNeverRunsUserEquality() {
         val hostile = object {
-            override fun equals(other: Any?) = error("user equals")
-            override fun hashCode() = error("user hash")
+            override fun equals(other: Any?): Boolean = error("user equals")
+            override fun hashCode(): Int = error("user hash")
         }
-        val args = arrayOf(hostile, null, omittedArgument)
-        assertFalse(isOmitted(args[0]))
-        assertFalse(isOmitted(args[1]))
-        assertTrue(isOmitted(args[2]))
+        assertFalse(isOmitted(hostile))
+        assertFalse(isOmitted(null))
+        val function = buildMetadata {
+            add(Base::read, typeOf<(Base, Int) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
+                if (isOmitted(args[1])) 1 else args[1] as Int
+            }
+            parameter(null, PARAMETER_INSTANCE, emptyList())
+            parameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL, emptyList())
+        }.functions.values.single()
+        val (receiver, value) = function.parameters
+        val instance = Child()
+        assertEquals(1, function.callBy(mapOf(receiver to instance)))
+        assertEquals(2, function.callBy(mapOf(receiver to instance, value to 2)))
     }
 
     @Test fun synchronousTargetFailuresAreWrappedOnceAndRetainTheOriginalCause() {

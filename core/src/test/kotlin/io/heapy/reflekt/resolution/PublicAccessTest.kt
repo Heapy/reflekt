@@ -1,12 +1,13 @@
-package io.heapy.reflekt
+package io.heapy.reflekt.resolution
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.*
 import io.heapy.reflekt.model.*
-import io.heapy.reflekt.resolution.*
+import java.lang.ref.WeakReference
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 import kotlin.reflect.typeOf
 import kotlin.test.*
@@ -67,12 +68,12 @@ class PublicAccessTest {
             val tasks = List(start.parties) {
                 workers.submit<Any> {
                     start.await(10, TimeUnit.SECONDS)
-                    publicGrant(reference, 0)
+                    AccessKey.resolve(reference, 0)
                 }
             }
             val grant = tasks.first().get(10, TimeUnit.SECONDS)
             for (task in tasks) assertSame(grant, task.get(10, TimeUnit.SECONDS))
-            assertSame(grant, publicGrant(reference, 0))
+            assertSame(grant, AccessKey.resolve(reference, 0))
         } finally {
             workers.shutdownNow()
         }
@@ -84,12 +85,65 @@ class PublicAccessTest {
         val second = receiver::read
         assertNotSame(first, second)
         assertEquals(first, second)
-        publicGrant(first, 0)[first] = true
-        assertTrue(publicGrant(first, 0)[first])
-        assertFalse(publicGrant(second, 0)[second])
-        publicGrant(second, 0)[second] = true
-        publicGrant(first, 0)[first] = false
-        assertFalse(publicGrant(first, 0)[first])
-        assertTrue(publicGrant(second, 0)[second])
+        AccessKey.resolve(first, 0)[first] = true
+        assertTrue(AccessKey.resolve(first, 0)[first])
+        assertFalse(AccessKey.resolve(second, 0)[second])
+        AccessKey.resolve(second, 0)[second] = true
+        AccessKey.resolve(first, 0)[first] = false
+        assertFalse(AccessKey.resolve(first, 0)[first])
+        assertTrue(AccessKey.resolve(second, 0)[second])
+    }
+
+    @Test fun theNextAccessLookupDrainsExpiredKeysWithoutRevokingAnEqualLiveReference() {
+        val row = Receiver()
+        val first = row::read
+        val second = row::read
+        assertEquals(first, second)
+        val owner = AccessKey::class.java
+        synchronized(owner) {
+            val table = owner.getDeclaredField("grants").apply { isAccessible = true }.get(null) as Map<*, *>
+            val old = AccessKey.resolve(first, 0)
+            val live = AccessKey.resolve(second, 0)
+            assertNotSame(old, live)
+            live[second] = true
+            // Enqueue only this test's key. No dependence on GC timing or unrelated outstanding grants.
+            val key = table.keys.filterIsInstance<WeakReference<*>>().single { it.get() === first }
+            key.clear()
+            assertTrue(key.enqueue())
+            assertSame(live, AccessKey.resolve(second, 0))
+            assertTrue(live[second])
+            assertFalse(table.keys.any { it === key })
+            assertNotSame(old, AccessKey.resolve(first, 0))
+        }
+    }
+
+    @Test fun weakPermissionKeysRetainTheirHashButNeverConflateClearedReceivers() {
+        // Exercise the private table's key contract deterministically, without triggering a GC or expiring live grants.
+        val constructor = AccessKey::class.java
+            .getDeclaredConstructor(KCallable::class.java).apply { isAccessible = true }
+        fun key(target: KCallable<*>) = constructor.newInstance(target) as WeakReference<*>
+        val row = Receiver()
+        val first = row::read
+        val second = row::read
+        assertEquals(first, second)
+        assertNotSame(first, second)
+        val a = key(first)
+        val b = key(first)
+        val independent = key(second)
+        assertEquals(System.identityHashCode(first), a.hashCode())
+        assertEquals(System.identityHashCode(second), independent.hashCode())
+        assertTrue(a.equals(a))
+        assertTrue(a.equals(b))
+        assertTrue(b.equals(a))
+        assertFalse(a.equals(independent))
+        assertFalse(a.equals(null))
+        assertFalse(a.equals(first))
+        a.clear()
+        assertTrue(a.equals(a))
+        assertFalse(a.equals(b))
+        assertFalse(b.equals(a))
+        b.clear()
+        assertFalse(a.equals(b))
+        assertEquals(System.identityHashCode(first), a.hashCode())
     }
 }

@@ -10,15 +10,14 @@ internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     bits: Int, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
-    private val inputs: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
+    override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : FunctionModifiers(bits), IndexedInvoker {
     override val name get() = reference.name
     @OptIn(ExperimentalCompanionExtensions::class)
     override val companionExtensionClass: KClass<*>? get() = null
     override val container: KDeclarationContainer? get() = (reference as? CallableReference)?.owner
-    override val parameters: List<KParameter> get() = inputs
     // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
-    @JvmField val parameterCount = inputs.size
+    @JvmField val parameterCount = parameters.size
     override val annotations get() = metadata ?:
         if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     override val returnType: KType get() {
@@ -26,7 +25,12 @@ internal class GeneratedFunction(
         return if (hasMarkedReturn && fullReferences) reference.returnType else token
     }
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
-        if (checkedBody) return body(args)
+        if (checkedBody) return try {
+            body(args)
+        } catch (bad: IllegalArgumentException) {
+            initializeOwner()
+            throw bad
+        }
         // Java callers can alias their vararg array from inside a throwing target.
         // Keep short calls in locals. Only longer borrowed arrays need eager validation.
         val checkBefore = args.size > 3 && args === caller
@@ -48,9 +52,16 @@ internal class GeneratedFunction(
         if (!checked && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
             validateArguments(owned ?: arrayOf(first, second, third))
         }
-        val owner = if (cause is Error && (isConstructor || isStatic))
-            (container as? ClassBasedDeclarationContainer)?.jClass?.kotlin else null
-        return invocationFailure(cause, owner)
+        return invocationFailure(cause, if (cause is Error) initializationOwner()?.kotlin else null)
+    }
+
+    private fun initializationOwner(): Class<*>? =
+        if (isConstructor || isStatic) (container as? ClassBasedDeclarationContainer)?.jClass else null
+
+    // Reflection enters the owner after binding but before converting supplied arguments.
+    // A valid new or invokestatic already does this. A rejected conversion needs an explicit check.
+    internal fun initializeOwner() {
+        initialize(initializationOwner() ?: return)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

@@ -1,5 +1,8 @@
 package cases.staticinit
 
+import java.lang.reflect.InvocationTargetException
+import kotlin.reflect.KFunction
+import kotlin.reflect.KParameter
 import kotlin.reflect.full.callSuspend
 import kotlin.reflect.full.staticFunctions
 import kotlin.reflect.full.staticProperties
@@ -42,7 +45,88 @@ fun enterBody(cause: Error): Int {
 
 fun useDependency() = BrokenDependency
 
+enum class EnumWithEffects {
+    BAD;
+    companion object { init { note("enum") } }
+}
+
+private val bodyRejection = IllegalArgumentException("target", NullPointerException())
+
+class LateConstructor(first: Int = note("ctor-default"), last: Int) {
+    companion object { init { note("ctor-owner") } }
+    val sum = first + last + note("ctor-body")
+    init { if (last == 7) throw bodyRejection }
+}
+
+class WideConstructor(a: Int, b: Int, c: Int, d: Int) {
+    companion object { init { note("wide-owner") } }
+    val sum = a + b + c + d + note("wide-body")
+}
+
+class BrokenConstructor(first: Int = note("ctor-default"), last: Int) {
+    companion object { init { breakOwner("broken-ctor") } }
+    val sum = first + last
+}
+
+// Each Order*.kt has a fresh static owner. Binding errors precede initialization, conversion errors follow it.
+private fun checkArgumentOrder() {
+    fun result(label: String, evaluate: () -> Any?) {
+        events.clear()
+        val out = runCatching { evaluate() }.fold({ it.toString() }, {
+            it.javaClass.simpleName + "/" + it.cause?.javaClass?.simpleName
+        })
+        println("case static-init " + listOf(label, out, events))
+    }
+    val enum = EnumWithEffects::class.staticFunctions.single { it.name == "valueOf" }
+    val badMap = object : Map<KParameter, Int> by mapOf(::checkInvalid.parameters.single() to 1) {
+        override fun get(key: KParameter): Int {
+            note("read")
+            throw IllegalArgumentException()
+        }
+    }
+    repeat(2) { n ->
+        val value = if (n == 0) "bad" else 7
+        result("wrong-count") { ::checkInvalid.call(4, value) }
+        result("required") { ::checkInvalid.callBy(emptyMap()) }
+        result("map") { ::checkInvalid.callBy(badMap) }
+        result("broken") { ::checkInvalid.call(value) }
+        result("checked") { ::checked.call(value) }
+        result("ordinary") { ::normal.call(0, value) }
+        result("long") { ::longCall.call(0, 0, 2, value) }
+        result("named") {
+            val fn = ::namedCall
+            fn.callBy(mapOf(fn.parameters[0] to 0, fn.parameters[1] to value))
+        }
+        result("explicit") {
+            val fn = ::explicit
+            fn.callBy(mapOf(fn.parameters[0] to 0, fn.parameters[1] to value))
+        }
+        result("enum") { enum.call(if (n == 0) 7 else "BAD") }
+    }
+    for (fn in listOf<KFunction<*>>(::lateHealthy, ::lateBroken, ::latePart, ::earlyHealthy, ::lateWide)) {
+        val parameter = fn.parameters.single { it.name == "last" }
+        for (arg in listOf("bad", null, 6, "again")) {
+            result("${fn.name} $arg") { fn.callBy(mapOf(parameter to arg)) }
+        }
+    }
+    for (arg in listOf(null, "bad", 4, "again")) {
+        result("ctor-default $arg") {
+            ::LateConstructor.callBy(mapOf(::LateConstructor.parameters.last() to arg)).sum
+        }
+        result("ctor-wide $arg") { ::WideConstructor.call(1, 2, 3, arg).sum }
+        result("ctor-broken $arg") {
+            ::BrokenConstructor.callBy(mapOf(::BrokenConstructor.parameters.last() to arg)).sum
+        }
+    }
+    events.clear()
+    val failure = runCatching { ::LateConstructor.callBy(mapOf(::LateConstructor.parameters.last() to 7)) }.exceptionOrNull()
+    check(failure is InvocationTargetException && failure.cause === bodyRejection)
+    check(events == listOf("ctor-default", "ctor-body"))
+}
+
 suspend fun compareStaticInitialization() {
+    checkArgumentOrder()
+
     suspend fun fail(name: String, action: suspend () -> Any?) {
         repeat(2) { attempt ->
             events.clear()

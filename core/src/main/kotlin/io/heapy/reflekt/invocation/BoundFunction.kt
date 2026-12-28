@@ -5,7 +5,7 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 
 internal class ViewParameter(
-    val original: KParameter, private val owner: Any?, override val index: Int,
+    @JvmField val original: KParameter, private val owner: Any?, override val index: Int,
 ) : KParameter by original {
     // A getter changes the callable identity without binding or reindexing any receiver.
     constructor(parameter: KParameter) : this(parameter, kotlin.jvm.internal.CallableReference.NO_RECEIVER, parameter.index)
@@ -62,14 +62,11 @@ internal class BoundFunction(
         }
     }
 
-    fun fill(values: Array<Any?>, args: Arguments) {
-        fill(values)
-        for (i in parameters.indices) values[physical(i)] = args[i]
-    }
-
-    fun fill(values: Array<Any?>) {
+    /** Named calls fill the unbound slots from their parameter map after the captured slots. */
+    fun fill(values: Array<Any?>, positional: Arguments?) {
         if (receiverSlot >= 0) values[receiverSlot] = receiver
         contexts?.copyInto(values, contextStart)
+        if (positional != null) for (i in parameters.indices) values[physical(i)] = positional[i]
     }
 
     fun physical(index: Int): Int = (parameters[index] as ViewParameter).original.index

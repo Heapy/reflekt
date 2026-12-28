@@ -134,7 +134,7 @@ test "$(grep -c '^case errors[.]access[012][.]' "$folder/oracle.txt")" -eq 94
 test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case target-error ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case class-init ' "$folder/oracle.txt")" -eq 2
-test "$(grep -c '^case static-init ' "$folder/oracle.txt")" -eq 28
+test "$(grep -c '^case static-init ' "$folder/oracle.txt")" -eq 80
 # Java getDeclaredMethod selects by name and parameters, ignoring a different return type.
 javap -p "$folder/probe/build/classes/kotlin/main/cases/staticinit/BrokenDefaultKt.class" > "$folder/file-entry.txt"
 for getter in '$reflekt$initialize' 'access$$reflekt$initialize_'; do

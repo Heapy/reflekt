@@ -19,7 +19,7 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     if (this is SharedFunction && !setter) {
         val linked = canonical
         if (linked is GeneratedFunction && linked.restricted) {
-            return protect(CheckedFunction(linked, publicGrant(this, linked.bits)))
+            return protect(CheckedFunction(linked, AccessKey.resolve(this, linked.bits)))
         }
         if (linked != null) return linked
     }
@@ -100,7 +100,7 @@ private fun CallableReference.matches(other: CallableReference) =
 
 // The getter owns both accessor flags, even when the first lookup requests the setter.
 private fun ClassMetadata.grantFor(fn: GeneratedFunction, ref: CallableReference): AccessGrant? =
-    if (fn.restricted) publicGrant(ref, functions.getValue(fn.reference).bits) else null
+    if (fn.restricted) AccessKey.resolve(ref, functions.getValue(fn.reference).bits) else null
 
 /** Reuse the bound slots. Only an unindexed parent needs Full's own named argument keys. */
 public fun callInherited(reference: KFunction<*>, args: Arguments, completion: Continuation<Any?>?): Any? {

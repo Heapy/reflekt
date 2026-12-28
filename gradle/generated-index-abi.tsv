@@ -30,3 +30,4 @@
 40	compatible	f58bb85f4bbef929b524381e814e47408e119076a4bc7ff078f07b922d19a115	Add the internal unbound argument binder to the JVM facade. All generated call descriptors and payloads are unchanged.
 40	compatible	13b22c3071a1eaf613b7ea6eff3f93a89a100419d3728f5797828d15a3008683	Record existing Classes, Functions and Objects types referenced by generated DSL consumers. No descriptor or provider change.
 40	compatible	b7ffe27bba3d9dd246f80baf360f9a17a76defc84519e9b823471c1a7d92b9d5	Move internal reference detection and projected override selection to their owning facades. Generated code uses neither symbol.
+40	compatible	83db7a1f27e2db398cd3c7ee88bf2e5eadd2dad3fa8c4cd644a60599e38885c8	Keep the omitted sentinel private, unify owner initialization and use the access key directly. No generated calls target these internal helpers.

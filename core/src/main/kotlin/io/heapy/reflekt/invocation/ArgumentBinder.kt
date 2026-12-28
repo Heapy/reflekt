@@ -8,7 +8,7 @@ import kotlin.reflect.KTypeParameter
 // Match KCallable.call directly, including the trailing continuation of a suspend call.
 public typealias Arguments = Array<out Any?>
 
-internal val omittedArgument = Any()
+private val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
@@ -49,51 +49,41 @@ internal fun <P> GeneratedFunction.named(
     args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
     useOverrideDefaults: Boolean,
 ): Any? {
-    val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
-    val defaults = bindNamed(args, keys, continuation, view, useOverrideDefaults, values)
-    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (defaults && delegatesDefaults) body(values) else invoke(values, caller = null)
-}
-
-/** Finish all user map reads and validation before entering the target. Returns whether defaults were omitted. */
-private fun <P> GeneratedFunction.bindNamed(
-    args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
-    useOverrideDefaults: Boolean, values: Array<Any?>,
-): Boolean {
+    val values = if (isSuspend) {
+        val slots = arrayOfNulls<Any?>(parameterCount + 1)
+        slots[parameterCount] = continuation
+        slots
+    } else arrayOfNulls(parameterCount)
     val bound = view as? BoundFunction
-    bound?.fill(values)
+    bound?.fill(values, positional = null)
     var firstDefault = parameterCount
     for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
         val index = bound?.physical(i) ?: i
         val key = keys[i]
-        if (key in args) {
-            values[index] = args[key]
-            continue
+        values[index] = if (key in args) args[key] else {
+            val parameter = parameters[index]
+            if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
+                firstDefault = minOf(index, firstDefault)
+            } else require(parameter.isVararg) { "Missing argument $parameter for $name" }
+            omittedArgument
         }
-        val parameter = parameters[index]
-        if (parameter.canOmit(useOverrideDefaults)) {
-            if (index < firstDefault) firstDefault = index
-        } else {
-            require(parameter.isVararg) { "Missing argument $parameter for $name" }
-        }
-        values[index] = omittedArgument
     }
-    if (isSuspend) values[parameterCount] = continuation
-    // A user-supplied argument map can revoke access while binding. Validate only the completed snapshot.
-    val defaults = firstDefault < parameterCount
-    if (view != null && bound == null) validateReceiver(values, defaults)
-    if (view != null && requiresAccess(defaults)) view.checkAccess()
-    // The default stub may execute user code. Validate any following explicit arguments first.
-    for (index in firstDefault + 1 until parameterCount) {
-        val value = values[index]
-        if (value !== omittedArgument) parameters[index].validate(value, defaults = true)
-    }
-    return defaults
+    val defaults = bindNamed(values, view, firstDefault)
+    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
+    return if (defaults && delegatesDefaults) body(values) else invoke(values, caller = null)
 }
 
-// Only inspect the override policy on omission. Probing the map ahead of time can run user code twice.
-private fun KParameter.canOmit(useOverrideDefaults: Boolean) =
-    isOptional && (useOverrideDefaults || !hasOverrideDefault())
+/** Access is checked against the completed snapshot. Map lookups can revoke a grant. */
+private fun GeneratedFunction.bindNamed(values: Arguments, view: InvocationView?, firstDefault: Int): Boolean {
+    val defaults = firstDefault < parameterCount
+    if (view != null) {
+        if (view !is BoundFunction) validateReceiver(values, defaults)
+        if (requiresAccess(defaults)) view.checkAccess()
+    }
+    // The default stub may execute user code. Validate any following explicit arguments first.
+    for (index in firstDefault + 1 until parameterCount) validate(index, values[index], defaults = true)
+    return defaults
+}
 
 private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean) {
     val receiver = parameters.firstOrNull() ?: return
@@ -117,7 +107,7 @@ internal fun GeneratedFunction.validateArguments(args: Arguments) {
         }
     }
     validateReceiver(args, defaults)
-    for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
+    for (i in 0 until parameterCount) validate(i, args[i], defaults)
 }
 
 // A nullable use or bound anywhere in the chain selects the boxed JVM slot, even for T & Any.
@@ -142,24 +132,27 @@ internal fun KParameter.erasedClass(): Class<*>? {
 }
 
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
-private fun KParameter.validate(value: Any?, defaults: Boolean) {
-    if (this is ParameterMetadata && anyErasure) return
-    val original = if (this !is ErasedParameter) null else if (defaults) this.defaults else direct
-    val target = original ?: erasedClass() ?: return
-    if (!target.isPrimitive) {
-        require(value == null || target.isInstance(value))
-        return
-    }
-    when (target) {
-        Boolean::class.java -> require(value is Boolean)
-        Char::class.java -> require(value is Char)
-        Byte::class.java -> require(value is Byte)
-        Short::class.java -> shortArgument(value)
-        Int::class.java -> intArgument(value)
-        Long::class.java -> longArgument(value)
-        Float::class.java -> floatArgument(value)
-        Double::class.java -> doubleArgument(value)
-        else -> throw IllegalArgumentException()
+private fun GeneratedFunction.validate(index: Int, value: Any?, defaults: Boolean) {
+    if (value === omittedArgument) return
+    val parameter = parameters[index]
+    if (parameter is ParameterMetadata && parameter.anyErasure) return
+    val original = if (parameter !is ErasedParameter) null else if (defaults) parameter.defaults else parameter.direct
+    val target = original ?: parameter.erasedClass() ?: return
+    try {
+        when (target) {
+            Boolean::class.java -> require(value is Boolean)
+            Char::class.java -> require(value is Char)
+            Byte::class.java -> require(value is Byte)
+            Short::class.java -> shortArgument(value)
+            Int::class.java -> intArgument(value)
+            Long::class.java -> longArgument(value)
+            Float::class.java -> floatArgument(value)
+            Double::class.java -> doubleArgument(value)
+            else -> require(!target.isPrimitive && (value == null || target.isInstance(value)))
+        }
+    } catch (bad: IllegalArgumentException) {
+        initializeOwner()
+        throw bad
     }
 }
 

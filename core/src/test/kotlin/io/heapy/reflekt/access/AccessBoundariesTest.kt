@@ -3,7 +3,6 @@ package io.heapy.reflekt.access
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.*
-import java.lang.ref.WeakReference
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
@@ -77,58 +76,5 @@ class AccessBoundariesTest {
         assertEquals("allowed", indexedCallable(checked).call(Row("allowed")))
         setIndexedAccessible(reader, false)
         assertFalse(indexedAccessible(checked))
-    }
-
-    @Test fun theNextAccessLookupDrainsExpiredKeysWithoutRevokingAnEqualLiveReference() {
-        val row = Row("same")
-        val first = row::read
-        val second = row::read
-        assertEquals(first, second)
-        val owner = Class.forName("io.heapy.reflekt.resolution.AccessKey")
-        synchronized(owner) {
-            val table = owner.getDeclaredField("grants").apply { isAccessible = true }.get(null) as Map<*, *>
-            val old = publicGrant(first, 0)
-            val live = publicGrant(second, 0)
-            assertNotSame(old, live)
-            live[second] = true
-            // Enqueue only this test's key. No dependence on GC timing or unrelated outstanding grants.
-            val key = table.keys.filterIsInstance<WeakReference<*>>().single { it.get() === first }
-            key.clear()
-            assertTrue(key.enqueue())
-            assertSame(live, publicGrant(second, 0))
-            assertTrue(live[second])
-            assertFalse(table.keys.any { it === key })
-            assertNotSame(old, publicGrant(first, 0))
-        }
-    }
-
-    @Test fun weakPermissionKeysRetainTheirHashButNeverConflateClearedReceivers() {
-        // Exercise the private table's key contract deterministically, without triggering a GC or expiring live grants.
-        val constructor = Class.forName("io.heapy.reflekt.resolution.AccessKey")
-            .getDeclaredConstructor(KCallable::class.java).apply { isAccessible = true }
-        fun key(target: KCallable<*>) = constructor.newInstance(target) as WeakReference<*>
-        val row = Row("same")
-        val first = row::read
-        val second = row::read
-        assertEquals(first, second)
-        assertNotSame(first, second)
-        val a = key(first)
-        val b = key(first)
-        val independent = key(second)
-        assertEquals(System.identityHashCode(first), a.hashCode())
-        assertEquals(System.identityHashCode(second), independent.hashCode())
-        assertTrue(a.equals(a))
-        assertTrue(a.equals(b))
-        assertTrue(b.equals(a))
-        assertFalse(a.equals(independent))
-        assertFalse(a.equals(null))
-        assertFalse(a.equals(first))
-        a.clear()
-        assertTrue(a.equals(a))
-        assertFalse(a.equals(b))
-        assertFalse(b.equals(a))
-        b.clear()
-        assertFalse(a.equals(b))
-        assertEquals(System.identityHashCode(first), a.hashCode())
     }
 }

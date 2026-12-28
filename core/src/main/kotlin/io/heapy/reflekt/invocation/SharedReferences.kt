@@ -103,22 +103,23 @@ public fun prepareConstruction(owner: Class<*>) {
 
 /** Used only at the reflective invocation boundary. A resumed coroutine delivers its result directly. */
 public fun invocationFailure(failure: Throwable, owner: KClass<*>? = null): Throwable {
-    if (owner != null && failure is Error && failedInitialization(owner.java)) return failure
+    if (owner != null && failure is Error) try {
+        initialize(owner.java)
+    } catch (_: NoClassDefFoundError) {
+        return failure
+    }
     return InvocationTargetException(failure)
 }
 
 // Generated calls enter the constructor or static owner before user code. If <clinit> failed, the JVM has
 // already marked this owner erroneous. Native Image has no general name lookup, and Android
 // lacks Lookup.ensureInitialized. Both paths reuse the loaded class and never retry <clinit>.
-private fun failedInitialization(owner: Class<*>): Boolean = try {
+internal fun initialize(owner: Class<*>) {
     if (System.getProperty("org.graalvm.nativeimage.imagecode") == "runtime") {
         MethodHandles.privateLookupIn(owner, MethodHandles.lookup()).ensureInitialized(owner)
     } else {
         Class.forName(owner.name, true, owner.classLoader)
     }
-    false
-} catch (_: NoClassDefFoundError) {
-    true
 }
 
 /** A handle belongs to one declaration in one registry. Create a fresh handle inside each metadata builder. */
