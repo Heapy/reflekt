@@ -55,20 +55,35 @@ class StressResultsTest(unittest.TestCase):
                 stress.check_ordered("\n".join(edited))
 
     def test_retention_rejects_missing_windows_and_drift_after_warmup(self):
-        def result(growth):
-            return "".join(f"window {i} receivers={i * 50_000} loaders={i * 50} heap={2**21 + (growth if i > 15 else 0)}\n"
+        def result(growth=0, step=0, limit=1_200):
+            return "".join(f"window {i} receivers={i * 50_000} loaders={i * 50} owners={i * 50} "
+                           f"unloaded={min(limit, i * 60)} heap={2**21 + step * i + (growth if i > 15 else 0)}\n"
                            for i in range(1, 21)) + "retention passed\n"
         data = result(512 * 1024)
-        self.assertEqual(stress.check_heap(data)["median_growth_bytes"], 512 * 1024)
+        summary = stress.check_heap(data)
+        self.assertEqual(summary["median_growth_bytes"], 512 * 1024)
+        self.assertEqual((1_000_000, 1_000, 1_000), (summary["receivers"], summary["loaders"], summary["owners"]))
+        self.assertEqual(1_200, summary["unloaded_classes"][-1])
+        self.assertEqual(0, stress.check_heap(result())["median_growth_bytes"])
+        self.assertLess(stress.check_heap(result(step=-200))["median_growth_bytes"], 0)
+        with self.assertRaisesRegex(ValueError, "every"):
+            stress.check_heap(result(step=50_000))
         for bad in (result(512 * 1024 + 1), data.replace("loaders=1000", "loaders=900"),
-                    data.replace("window 1 ", ""), data.replace("retention passed", "")):
+                    data.replace("owners=1000", "owners=999"), data.replace("unloaded=600 ", "unloaded=1 "),
+                    data.replace("window 1 ", ""), data.replace("retention passed", ""),
+                    data + "retention passed\n", data + "window forged\n",
+                    data + 'Exception in thread "worker" java.lang.OutOfMemoryError\n',
+                    data.replace("unloaded=", "unloaded=0 extra="),
+                    result(limit=999)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_heap(bad)
 
     def test_only_the_deliberately_retained_reference_can_fail_a_control(self):
-        log = ('Exception in thread "main" java.lang.IllegalStateException: retention receiver live=1 '
-               'enqueued=4095 expected=4096\n\tat stress.Pending.await(Pressure.kt:20)\n'
-               '\tat stress.RetentionKt.main(Retention.kt:60)')
+        released = "control receiver retainedIndex=0 reclaimed=4096\n"
+        log = released + ('Exception in thread "main" java.lang.IllegalStateException: retention receiver live=1 '
+                          'enqueued=4095 expected=4096\n\tat stress.Pending.await(Pressure.kt:20)\n'
+                          '\tat stress.RetentionKt.control(Retention.kt:50)\n'
+                          '\tat stress.RetentionKt.main(Retention.kt:60)')
         stress.check_control("receiver", log)
         for kind in ("loader", "lite"):
             small = log.replace("receiver", kind).replace("4095", "7").replace("4096", "8")
@@ -76,7 +91,10 @@ class StressResultsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stress.check_control(kind, log)
         for bad in (log.replace("4095", "4094"), log.replace("live=1", "live=2"), "OutOfMemoryError",
+                    log.removeprefix(released), released + log, log.replace("retainedIndex=0", "retainedIndex=1"),
+                    log.replace("reclaimed=4096", "reclaimed=4095"), log + "\nretention passed",
                     log.replace("stress.Pending.await", "other.Method"),
+                    log.replace("stress.RetentionKt.control", "other.Method"),
                     log + '\nException in thread "worker" java.lang.OutOfMemoryError'):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_control("receiver", bad)

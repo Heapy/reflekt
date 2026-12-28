@@ -84,24 +84,41 @@ def check_ordered(output):
     return len(seen)
 
 
+def retention_events(output):
+    return [line for line in output.splitlines()
+            if line.startswith(("window ", "control ", "retention ", "Exception in thread "))]
+
+
 def check_control(kind, output):
     count = {"receiver": 4096, "loader": 8, "lite": 8}[kind]
+    proof = f"control {kind} retainedIndex=0 reclaimed={count}"
     expected = f"java.lang.IllegalStateException: retention {kind} live=1 enqueued={count - 1} expected={count}"
-    require(re.findall(r'^Exception in thread "(.+?)" (.*)$', output, re.M) == [("main", expected)]
-            and "at stress.Pending.await(" in output and "at stress.RetentionKt.main(" in output,
+    frames = re.findall(r"^\s+at stress\.([\w.]+)\(", output, re.M)
+    require(retention_events(output) == [proof, f'Exception in thread "main" {expected}']
+            and frames == ["Pending.await", "RetentionKt.control", "RetentionKt.main"],
             f"The {kind} retention control failed for another reason")
 
 
 def check_heap(output):
-    windows = re.findall(r"^window (\d+) receivers=(\d+) loaders=(\d+) heap=(\d+)$", output, re.M)
-    expected = [(i, i * 50_000, i * 50) for i in range(1, 21)]
-    require([tuple(map(int, row[:3])) for row in windows] == expected and "retention passed" in output.splitlines(),
-            "Incomplete retention workload")
-    used = [int(row[3]) for row in windows]
+    events = retention_events(output)
+    rows = re.findall(r"^window (\d+) receivers=(\d+) loaders=(\d+) owners=(\d+) unloaded=(\d+) heap=(\d+)$",
+                      output, re.M)
+    windows = [tuple(map(int, row)) for row in rows]
+    expected = [(i, i * 50_000, i * 50, i * 50) for i in range(1, 21)]
+    require([row[:4] for row in windows] == expected and len(events) == len(windows) + 1
+            and events[-1] == "retention passed", "Incomplete retention workload")
+    _, receivers, loaders, owners, _, _ = windows[-1]
+    unloaded = [row[4] for row in windows]
+    require(unloaded == sorted(unloaded) and unloaded[-1] >= owners, "Missing class unloading evidence")
+    used = [row[5] for row in windows]
     require(all(0 < sample <= 64 * 1024**2 for sample in used), "Invalid retained heap")
     first, last = median(used[5:10]), median(used[-5:])
     require(last - first <= 512 * 1024, f"Retained heap grew from {first} to {last} bytes")
-    return {"receivers": 1_000_000, "loaders": 1_000, "heap_bytes": used, "median_growth_bytes": last - first}
+    # A slow ramp can fit under the median bound without ever reaching a plateau.
+    require(not all(b > a for a, b in zip(used[5:], used[6:])),
+            "Retained heap grew at every observation after warmup")
+    return {"receivers": receivers, "loaders": loaders, "owners": owners, "unloaded_classes": unloaded,
+            "heap_bytes": used, "median_growth_bytes": last - first}
 
 
 def check_classpath(cp, payload):

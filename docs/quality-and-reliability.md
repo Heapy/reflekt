@@ -154,6 +154,10 @@ The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539)
 
 The [Kotlin 2.5.0 consumer run](https://github.com/Heapy/reflekt/actions/runs/52241884539) reported 9,368 bytes of median heap growth over 20 batches and completed both deliberate retention checks. Local runs on both K2 versions also exercise retained Lite references. The artifact includes counts and heap samples in `summary.json`.
 
+Current probes count queue deliveries for receivers, loaders and their `payload.Owner` classes. Each negative control must fail on the selected reference alone and reclaim it after releasing its handle. A JVM-wide class-unload counter corroborates the queue evidence. It cannot identify individual payloads.
+
+The heap check compares medians of windows 6–10 and 16–20. Its 512 KiB limit spans 500 loaders and 500,000 receivers. Growth at every post-warmup observation also requires investigation. A pass cannot exclude smaller, irregular leaks or attribute growth to a particular class.
+
 - [x] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
 - [x] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
 - [x] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.

@@ -48,37 +48,59 @@ private fun boundBatch(offset: Int, count: Int, leak: Boolean = false): Pending<
     return pending
 }
 
-private fun loaderBatch(jar: URL, count: Int, control: String? = null): Pending<ClassLoader> {
+private fun loaderBatch(
+    jar: URL, count: Int, control: String? = null, owners: Pending<Class<*>>? = null,
+): Pending<ClassLoader> {
     val pending = Pending<ClassLoader>(control ?: "loader")
     repeat(count) { i ->
         child(jar).use { loader ->
             pending.track(loader)
             val entry = inspect(loader, "owner$i", i % 2 == 0)
+            owners?.track(entry.type.java)
             if (control != null && i == 0) retained = if (control == "lite") retainLiteView(entry.type) else entry
         }
     }
     return pending
 }
 
+private fun control(kind: String, pending: Pending<*>) {
+    try {
+        pending.await()
+    } catch (failure: IllegalStateException) {
+        // Prove the selected reference alone accounts for the failure, then release it.
+        check(retained != null && pending.isLive(0))
+        retained = null
+        val reclaimed = pending.await()
+        println("control $kind retainedIndex=0 reclaimed=$reclaimed")
+        throw failure
+    }
+}
+
 private fun exercise(jar: URL) {
     val active = BoundTarget("control").let { WeakReference(it) to it::render }
     val loaded = child(jar).use { WeakReference(it) to inspect(it, "control", false).type }
     val memory = ManagementFactory.getMemoryMXBean()
+    val loading = ManagementFactory.getClassLoadingMXBean()
+    val baseline = loading.unloadedClassCount
     var receivers = 0
     var loaders = 0
+    var owners = 0
     repeat(20) { window ->
         val limit = receivers + 50_000
         while (receivers < limit) {
             val count = minOf(BATCH, limit - receivers)
-            boundBatch(receivers, count).await()
-            receivers += count
+            val reclaimed = boundBatch(receivers, count).await()
+            check(reclaimed == count)
+            receivers += reclaimed
         }
-        loaderBatch(jar, 50).await()
-        loaders += 50
+        val payload = Pending<Class<*>>("payload")
+        loaders += loaderBatch(jar, 50, owners = payload).await()
+        owners += payload.await()
         System.gc()
         val used = memory.heapMemoryUsage.used
         check(active.first.get() != null && loaded.first.get() != null)
-        println("window ${window + 1} receivers=$receivers loaders=$loaders heap=$used")
+        val unloaded = loading.unloadedClassCount - baseline
+        println("window ${window + 1} receivers=$receivers loaders=$loaders owners=$owners unloaded=$unloaded heap=$used")
     }
     Reference.reachabilityFence(active.second)
     Reference.reachabilityFence(loaded.second)
@@ -93,8 +115,8 @@ fun main(args: Array<String>) {
                 staggeredDelivery()
                 exercise(jar)
             }
-            "receiver" -> boundBatch(0, BATCH, leak = true).await()
-            "loader", "lite" -> loaderBatch(jar, 8, args[1]).await()
+            "receiver" -> control("receiver", boundBatch(0, BATCH, leak = true))
+            "loader", "lite" -> control(args[1], loaderBatch(jar, 8, args[1]))
             else -> error("Unknown retention control")
         }
     } finally {

@@ -9,13 +9,15 @@ import java.util.concurrent.TimeUnit.NANOSECONDS
 /** One cohort, with no strong reference to any of its members. */
 class Pending<T : Any>(private val kind: String, private val queue: ReferenceQueue<T> = ReferenceQueue()) {
     private val references = ArrayList<WeakReference<T>>()
+    private var cleared = 0
 
     fun track(value: T) = WeakReference(value, queue).also { references += it }
 
-    fun await() {
+    fun isLive(index: Int) = references[index].get() != null
+
+    fun await(): Int {
         check(references.isNotEmpty())
         val pressure = arrayOfNulls<ByteArray>(8)
-        var cleared = 0
         for (i in 0 until 256) {
             while (queue.poll() != null) cleared++
             if (cleared == references.size) break
@@ -38,5 +40,6 @@ class Pending<T : Any>(private val kind: String, private val queue: ReferenceQue
         }
         Reference.reachabilityFence(pressure)
         Reference.reachabilityFence(references)
+        return cleared
     }
 }
