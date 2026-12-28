@@ -47,6 +47,22 @@ class CacheContractTest {
         assertNull(cache[handles.last().reference as CallableReference])
     }
 
+    @Test fun growthLeavesTheLastPublishedTableIntact() {
+        val cache = CallableCache()
+        val handles = List(65, ::handle)
+        for ((i, entry) in handles.withIndex()) {
+            val table = cache.slots()
+            val full = i == table.length() / 2
+            val before = if (full) List(table.length(), table::get) else null
+            cache.remember(entry.reference as CallableReference, entry, CallableReference.NO_RECEIVER)
+            if (before == null) continue
+            assertNotSame(table, cache.slots())
+            // A failed allocation must leave room for a miss even if another writer retries growth.
+            before.forEachIndexed { index, value -> assertSame(value, table[index]) }
+            for (known in handles.take(i + 1)) assertSame(known, cache[known.reference as CallableReference])
+        }
+    }
+
     @Test fun onlyNewCanonicalHandlesCountTowardsTableGrowth() {
         val cache = CallableCache()
         val initial = cache.slots()

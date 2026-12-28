@@ -20,15 +20,19 @@ internal class CallableCache {
     // Entries never move in a published array. Readers may finish in the old array during growth.
     @Synchronized private fun add(target: GeneratedFunction) {
         val old = slots
-        if (probe(old, target.reference, target) != null) return
-        size++
-        if (size <= old.length() / 2) return
-        val next = AtomicReferenceArray<GeneratedFunction?>(old.length() * 2)
-        for (i in 0 until old.length()) {
-            val entry = old[i] ?: continue
-            probe(next, entry.reference, entry)
+        val grow = size >= old.length() / 2
+        if (probe(old, target.reference, if (grow) null else target) != null) return
+        if (grow) {
+            // A failed resize must leave an empty slot for readers, even after repeated retries.
+            val next = AtomicReferenceArray<GeneratedFunction?>(old.length() * 2)
+            for (i in 0 until old.length()) {
+                val entry = old[i] ?: continue
+                probe(next, entry.reference, entry)
+            }
+            probe(next, target.reference, target)
+            slots = next
         }
-        slots = next
+        size++
     }
 
     // A missing key returns null, optionally filling the first empty slot under the writer lock.
@@ -36,8 +40,7 @@ internal class CallableCache {
         table: AtomicReferenceArray<GeneratedFunction?>, key: Any, insert: GeneratedFunction?,
     ): GeneratedFunction? {
         val mask = table.length() - 1
-        // The initial table holds at most two handles. Its third insert rehashes all
-        // three and leaves a free slot for readers still probing the retired array.
+        // Scan the first two handles linearly. The third insert moves them to a hashed table.
         var position = if (mask == 3) 0 else System.identityHashCode(key) and mask
         while (true) {
             val value = table[position]
