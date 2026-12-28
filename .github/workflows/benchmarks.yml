@@ -58,6 +58,9 @@ jobs:
             mkdir -p build/benchmark/results
             lscpu > build/benchmark/results/cpu.txt
             python3 -u integration/benchmark.py --profile "$PROFILE" --suite "$workload"
+            if [[ "$PROFILE" == standard && ( "$workload" == all || "$workload" == dispatch ) ]]; then
+              python3 integration/comparison_evidence.py --replay build/benchmark/results --after "$GITHUB_SHA" --suite "$workload"
+            fi
             cat build/benchmark/results/summary.md >> "$GITHUB_STEP_SUMMARY"
             mv build/benchmark/results "build/jmh-$workload"
           done

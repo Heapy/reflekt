@@ -11,8 +11,8 @@ import subprocess
 import time
 from zipfile import ZipFile
 
-from benchmark_forks import CLASSES, JAVA, OPERATIONS, elapsed, merge_forks, validate_entry
-from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
+from benchmark_forks import CLASSES, JAVA, OPERATIONS, elapsed, merge_forks, reported_metrics
+from benchmark_inputs import ROOT, consumer, fingerprint, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 
 REPORT = ROOT / "build/benchmark/results"
@@ -185,23 +185,35 @@ def check_call_sites(engine, dispatch, matrix, bytecode):
         raise RuntimeError(f"Unexpected Kotlin call sites for {engine}")
 
 
-def first_use(cp, *main):
-    start = time.perf_counter_ns()
-    result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
-    wall = time.perf_counter_ns() - start
-    sample = {"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6}
+def first_use_sample(start, end, output):
+    sample = {"wallMs": (end - start) / 1e6, "firstUseMs": int(output.strip()) / 1e6}
     elapsed(sample)
     return sample
 
 
-def cold(cases, repeats):
-    times = {key: [] for key in cases}
+def first_use(cp, *main, observations=None):
+    start = time.perf_counter_ns()
+    result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
+    end = time.perf_counter_ns()
+    if observations is not None:
+        observations.append(dict(startNs=start, endNs=end, stdout=result, main=main))
+    return first_use_sample(start, end, result)
+
+
+def cold_order(cases, repeats):
     order = list(cases)
     shuffle = random.Random(42)
     for _ in range(repeats):
         shuffle.shuffle(order)
-        for key in order:
-            times[key].append(first_use(*cases[key]))
+        yield from order
+
+
+def cold(cases, repeats, *, observations=None):
+    times = {key: [] for key in cases}
+    for key in cold_order(cases, repeats):
+        times[key].append(first_use(*cases[key], observations=observations))
+        if observations is not None:
+            observations[-1]["case"] = key
     for key, samples in times.items():
         first = statistics.median(s["firstUseMs"] for s in samples)
         wall = statistics.median(s["wallMs"] for s in samples)
@@ -259,22 +271,26 @@ def interleaved(classpaths, suite, profile):
             name = method.split(".")[-1]
             target = destination / f"{engine}-{name}.json"
             entry, = run_jmh(classpaths[engine], method, target, settings)
-            validate_entry(entry, method, settings)
+            reported_metrics(entry, method, settings)
     results = {}
     for engine in classpaths:
-        kind = workload_for(engine, suite)
-        combined = {name: merge_forks(REPORT, engine, name, f"{CLASSES[kind]}.{name}", PROFILES[profile])
-                    for name in sorted(OPERATIONS[kind])}
-        (REPORT / f"jmh-{engine}.json").write_text(json.dumps(list(combined.values()), allow_nan=False))
-        results[engine] = {
-            name: dict(ns=data["primaryMetric"]["score"], error=None,
-                       forkCI95=fork_ci(data["primaryMetric"]["rawData"]),
-                       bytes=data["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
-            for name, data in combined.items()}
+        combined, results[engine] = combined_results(REPORT, engine, suite, profile)
+        (REPORT / f"jmh-{engine}.json").write_text(json.dumps(combined, allow_nan=False))
     return plan, results
 
 
-def summary(report):
+def combined_results(folder, engine, suite, profile):
+    kind = workload_for(engine, suite)
+    combined = {name: merge_forks(folder, engine, name, f"{CLASSES[kind]}.{name}", PROFILES[profile])
+                for name in sorted(OPERATIONS[kind])}
+    rows = {name: dict(ns=data["primaryMetric"]["score"], error=None,
+                       forkCI95=fork_ci(data["primaryMetric"]["rawData"]),
+                       bytes=data["secondaryMetrics"]["gc.alloc.rate.norm"]["score"])
+            for name, data in combined.items()}
+    return list(combined.values()), rows
+
+
+def render_summary(report):
     lines = ["# Reflekt JVM benchmarks", "",
              f"Commit `{report['revision']}`, {report['profile']} run, {report['platform']}",
              "", report["java"].splitlines()[0], ""]
@@ -295,7 +311,25 @@ def summary(report):
         first = statistics.median(s["firstUseMs"] for s in samples)
         wall = statistics.median(s["wallMs"] for s in samples)
         lines.append(f"| {engine} | {first:.2f} | {wall:.2f} |")
-    (REPORT / "summary.md").write_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
+
+
+def comparison_inputs(folder, report, classpaths):
+    cpu = folder / "cpu.txt"
+    return dict(revision=report["revision"], suite=report["suite"], java=report["java"], platform=report["platform"],
+                jvmArgs=JAVA[1:], classpaths=classpaths, cpu=fingerprint(cpu) if cpu.exists() else None,
+                bytecode={engine: fingerprint(folder / f"{engine}.bytecode.txt") for engine in classpaths},
+                forks=[[fingerprint(folder / "forks" / str(i) / f"{engine}-{method.split('.')[-1]}.json")
+                        for engine, method in group] for i, group in enumerate(report["forkOrder"])])
+
+
+def cold_mains(suite):
+    mains = {}
+    if suite in ("handles", "all"):
+        mains.update({f"handles.{case}": ("perf.Cold", case) for case in HANDLES})
+    if suite != "handles":
+        mains.update({engine: ("perf.DispatchCalls" if suite == "dispatch" else "perf.FirstUse",) for engine in API})
+    return mains
 
 
 def main():
@@ -317,11 +351,14 @@ def measure(project, args):
         "platform": f"{platform.system()} {platform.machine()}",
         "suite": args.suite, "profile": args.profile, "settings": PROFILES[args.profile], "artifacts": {}, "warm": {},
     }
-    classpaths, cases = {}, {}
+    record = args.suite in ("all", "dispatch") and args.profile == "standard"
+    classpaths = {}
     if args.suite in ("handles", "all"):
         classpaths["handles"], report["build"] = prepare_handles(project, report["published"])
-        for case in HANDLES:
-            cases[f"handles.{case}"] = (classpaths["handles"], "perf.Cold", case)
+        if record:
+            code = subprocess.check_output(["javap", "-c", "-p", "-classpath", classpaths["handles"],
+                                            "perf.Construct", "perf.Cold"], text=True)
+            (REPORT / "handles.bytecode.txt").write_text(code)
     dispatch = args.suite == "dispatch"
     if dispatch:
         endpoints(project)
@@ -329,13 +366,20 @@ def measure(project, args):
         for engine in API:
             classpaths[engine], report["artifacts"][engine] = prepare_api(
                 project, engine, dispatch, published=report["published"])
-            cases[engine] = (classpaths[engine], "perf.DispatchCalls" if dispatch else "perf.FirstUse")
     verify_inputs(report)
-    report["cold"] = cold(cases, PROFILES[args.profile][-1])
+    cases = {key: (classpaths[key.split(".")[0]], *main) for key, main in cold_mains(args.suite).items()}
+    observations = [] if record else None
+    report["cold"] = cold(cases, PROFILES[args.profile][-1], observations=observations)
     (REPORT / "measurements.json").write_text(json.dumps(report, indent=2))
     report["forkOrder"], report["warm"] = interleaved(classpaths, args.suite, args.profile)
     verify_inputs(report)
-    summary(report)
+    if record:
+        jars = {engine: resolved_jars(cp, application=None) for engine, cp in classpaths.items()}
+        raw = dict(cold=observations, inputs=comparison_inputs(REPORT, report, jars))
+        target = REPORT / "observations.json"
+        target.write_text(json.dumps(raw, allow_nan=False))
+        report["observations"] = fingerprint(target)
+    (REPORT / "summary.md").write_text(render_summary(report))
     (REPORT / "measurements.json").write_text(json.dumps(report, indent=2, allow_nan=False))
 
 
