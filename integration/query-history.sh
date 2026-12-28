@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection) ;;
     private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
@@ -352,6 +352,47 @@ KOTLIN
         diff -u "$folder/fused-edited.txt" "$folder/unfused.txt"
         bytecode unfused
         grep -q 'iterator:' "$folder/unfused.bytecode"
+        ;;&
+    selection|all)
+        # A reified sibling prevents complete enumeration. A unique literal name still has a direct answer.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+class Plain {
+    inline fun <reified T> hidden(): T? = null
+    fun hidden(i: Int) = i
+    fun ok() = 42
+}
+class Excluded {
+    inline fun <reified T> hidden(): T? = null
+    val value = 42
+}
+fun included() = Plain::class.members.single { it.name == "ok" }
+fun excluded() = Excluded::class.members.single { "value" == it.name }
+fun main() {
+    check(Thread.currentThread().contextClassLoader.getResource("kotlin/reflect/full/KClasses.class") == null)
+    println("state " + listOf(included().name, excluded().name))
+}
+KOTLIN
+        compile selection :history:clean -Pmode=STRICT
+        grep -Fxq 'state [ok, value]' "$folder/selection.txt"
+        for pass in MEMBER_LOOKUP_FUSION QUERY_SPECIALIZATION all; do
+            compile "selection-$pass" -Pmode=STRICT -PdisabledOptimizations="$pass"
+            diff -u "$folder/selection.txt" "$folder/selection-$pass.txt"
+        done
+        compile selection-report -Pmode=REPORT -PdisabledOptimizations=all --info
+        diff -u "$folder/selection.txt" "$folder/selection-report.txt"
+        grep -Fq 'Reflekt compilation report: calls=6 constants=0 direct=2 standard=4 indexed=0 fallback=0 unsupported=0 ' \
+            "$folder/selection-report.log"
+        if grep -Fq 'Reflekt REPORT:' "$folder/selection-report.log"; then exit 1; fi
+        # A matching unsupported overload or an effectful predicate still needs a complete collection.
+        cat >> "$src/Query.kt" <<'KOTLIN'
+fun duplicate() = Plain::class.members.single { it.name == "hidden" }
+fun effect() = Plain::class.members.single { println(it.name); it.name == "ok" }
+KOTLIN
+        log="$folder/selection-negative.log"
+        if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode=STRICT -PdisabledOptimizations=all \
+            --console=plain --no-build-cache :history:compileKotlin >"$log" 2>&1; then exit 1; fi
+        python3 integration/mode_diagnostics.py "$log" --query STRICT --expect members:17:32 members:18:29
         ;;&
     companion|all)
         # Outer and Model are included without their companions. Catalog includes its nested classes.

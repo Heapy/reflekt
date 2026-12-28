@@ -32,8 +32,8 @@ internal class ReflectionLowering(
     private val disabled = configuration.get(disabledOptimizations, emptySet())
     private val recognizer = ReflectionRecognizer(context.irBuiltIns.throwableClass.owner)
     private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
-    private val fusion = if (rewriteStandard && Optimization.MEMBER_LOOKUP_FUSION !in disabled)
-        MemberLookupFusion(context, recognizer) else null
+    private val fusion = if (rewriteStandard) MemberLookupFusion(context, recognizer) else null
+    private val fuseMembers = Optimization.MEMBER_LOOKUP_FUSION !in disabled
     private val literals = LiteralAnalyzer(context, index, recognizer)
     private val lookups = index.lookups
     private val literalCalls = LiteralCallGenerator(context, symbols, index, lookups, annotationAccessors)
@@ -135,14 +135,22 @@ internal class ReflectionLowering(
         return literals.analyze(expression, operation, currentFile, lite ?: return null)
     }
 
+    private fun MemberLookup.literalPlan(target: LiteralTarget, route: Resolution.Indexed): Specialization? {
+        if (receiver !is IrClassReference || lite) return null
+        // A reified sibling can prevent enumeration while the exact named member is still provable.
+        val required = name != null && route.mayFallback
+        if (!required && !fuseMembers) return null
+        return target.specialize(disabled, requireSelection = required)
+    }
+
     private fun fuse(
         expression: IrCall, lookup: MemberLookup, scope: IrSymbol, parent: IrDeclarationParent,
     ): IrExpression? {
         val target = analyzeLiteral(lookup.access, lookup.operation)
         val decision = resolve(lookup.access, lookup.operation, target)
         if (decision.resolution !is Resolution.Indexed) return null
-        if (lookup.receiver is IrClassReference && !lookup.lite) {
-            target?.specialize(disabled)?.let { plan ->
+        if (target != null) {
+            lookup.literalPlan(target, decision.resolution)?.let { plan ->
                 // A suspend or generic member may need the index even when its name is known.
                 literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
                     singleName = lookup.name ?: "<init>", single = expression)?.let {
@@ -153,6 +161,7 @@ internal class ReflectionLowering(
                 if (target.origin == IndexOrigin.UNINDEXED) return null
             }
         }
+        if (!fuseMembers) return null
         recordConsumed(lookup.read)
         val receiver = lookup.receiver.transform(this, null)
         coverage.record(currentFile, lookup.access, decision)

@@ -30,7 +30,7 @@ internal sealed interface Specialization {
 }
 
 /** Choose a shorter path only when its facts survive dependency and incremental edits. */
-internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specialization? {
+internal fun LiteralTarget.specialize(disabled: Set<Optimization>, requireSelection: Boolean = false): Specialization? {
     if (!stable()) return guardedMembers()
     // An unindexed declaration has no alternate provider. Its lowering is mandatory.
     val skip = if (origin == IndexOrigin.UNINDEXED) emptySet() else disabled
@@ -40,7 +40,7 @@ internal fun LiteralTarget.specialize(disabled: Set<Optimization>): Specializati
     if (query == ClassOperation.CREATE_INSTANCE) return creation(skip)
     if (rule == Rule.Intrinsic.CONSTRUCTOR) return factory(skip)
     if (type.isFromJava() && rule is Rule.ClassQuery) return null
-    if (query?.emittedByMembers == true && Optimization.QUERY_SPECIALIZATION !in skip) {
+    if (query?.emittedByMembers == true && (requireSelection || Optimization.QUERY_SPECIALIZATION !in skip)) {
         return if (query.transitive) Specialization.LIVE_PARENTS else Specialization.MEMBERS
     }
     if (Optimization.DIRECT_INVOCATION in skip && !type.isFromJava()) return null
