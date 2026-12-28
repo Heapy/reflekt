@@ -111,6 +111,8 @@ java -cp "$KGP:$GRADLE_HOME/lib/*:$GRADLE_HOME/lib/plugins/*" integration/upstre
 
 Use a separate writable `GRADLE_USER_HOME` per parallel build. A shared read-only dependency cache can still supply artifacts.
 
+**G2 · Kotlin Gradle Plugin 2.4.21 and 2.5.0, Gradle 9.9.4.** In a JVM project with `kotlin { abiValidation() }` and a single public class, running `updateKotlinAbi checkKotlinAbi` in one invocation fails task validation. The checker reads the API dump written by the update task without a declared ordering dependency. Reproduced without Reflekt. Run `updateKotlinAbi` separately, inspect the diff, then run `checkKotlinAbi`. CI should only check the committed dump.
+
 ## JDK serialization
 
 **JDK1 · A queued serialization descriptor can retain a closed class loader.** [SerializationQueue.java](../integration/upstream/SerializationQueue.java) writes the class token of a child-loaded type and forces soft-reference collection while the class is still live. The loader remains reachable after close and 40 subsequent GC requests. A JDK 17 heap dump traces the path from `ObjectStreamClass$Caches.localDescs` through its reference queue to `ClassCache$CacheRef.type` and the defining loader. Another `ObjectStreamClass.lookup(String.class)` drains the queue. The control releases the loader before GC or skips serialization.
