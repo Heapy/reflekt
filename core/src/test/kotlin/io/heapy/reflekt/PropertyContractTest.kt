@@ -8,6 +8,7 @@ import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.*
 import java.util.concurrent.Callable
+import kotlin.jvm.internal.MutablePropertyReference
 import kotlin.jvm.internal.MutablePropertyReference2Impl
 import kotlin.jvm.internal.PropertyReference1Impl
 import kotlin.reflect.*
@@ -97,6 +98,19 @@ class ContractProvider : ReflektIndex {
 
 class PropertyContractTest {
     private val table get() = assertNotNull(indexedEntry(Cell::class)).details
+
+    @Test fun basePropertyAccessorsDoNotResolveAnOwnerOrProbeTheIndex() {
+        val read = IllegalStateException("getter")
+        val write = IllegalStateException("setter")
+        val property = object : MutablePropertyReference() {
+            override fun computeReflected(): KCallable<*> = this
+            override fun getOwner(): KDeclarationContainer = error("No JVM owner")
+            override val getter: KProperty.Getter<Any?> get() = throw read
+            override val setter: KMutableProperty.Setter<Any?> get() = throw write
+        }
+        assertSame(read, assertFailsWith<IllegalStateException> { indexedGetter(property) })
+        assertSame(write, assertFailsWith<IllegalStateException> { indexedSetter(property) })
+    }
 
     @Test fun erasedGetterAndSetterPreserveTheArityAndTheTypedResult() {
         val owner = Cell("first")

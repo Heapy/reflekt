@@ -181,3 +181,22 @@ public fun doubleArgument(value: Any?): Double = when (value) {
     is Float -> value.toDouble()
     else -> longArgument(value).toDouble()
 }
+
+// Getters change key identity while bound references omit the captured slots.
+@OptIn(ExperimentalContextParameters::class)
+internal fun parameterKeys(
+    parameters: List<KParameter>, identity: Any?, receiverSlot: Int, captureContexts: Boolean,
+): List<KParameter> = buildList {
+    for (parameter in parameters) {
+        if (receiverSlot >= 0 && parameter.index == receiverSlot) continue
+        if (captureContexts && parameter.kind == KParameter.Kind.CONTEXT) continue
+        val index = if (receiverSlot >= 0 || captureContexts) size else parameter.index
+        add(ViewParameter(parameter, identity, index))
+    }
+}
+
+internal fun KParameter.annotationTable(): List<Annotation>? = when (this) {
+    is ViewParameter -> annotations
+    is ParameterMetadata -> metadata
+    else -> null
+}

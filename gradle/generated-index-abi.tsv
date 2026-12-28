@@ -31,3 +31,4 @@
 40	compatible	13b22c3071a1eaf613b7ea6eff3f93a89a100419d3728f5797828d15a3008683	Record existing Classes, Functions and Objects types referenced by generated DSL consumers. No descriptor or provider change.
 40	compatible	b7ffe27bba3d9dd246f80baf360f9a17a76defc84519e9b823471c1a7d92b9d5	Move internal reference detection and projected override selection to their owning facades. Generated code uses neither symbol.
 40	compatible	83db7a1f27e2db398cd3c7ee88bf2e5eadd2dad3fa8c4cd644a60599e38885c8	Keep the omitted sentinel private, unify owner initialization and use the access key directly. No generated calls target these internal helpers.
+40	compatible	de605e698da7dcb35016309a1c1bd009d983c13652280ee65693b4c1ea7bef22	Unify internal property accessors and parameter keys. Generated property bridges and invocation descriptors are unchanged.

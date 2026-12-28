@@ -141,6 +141,21 @@ class InvocationTest {
         assertEquals(5, bound.call(3, intArrayOf(2)))
     }
 
+    @Test fun comparingAliasesDelegatesEqualityEvenForTheSameBoundOwner() {
+        var comparisons = 0
+        val owner = object {
+            override fun equals(other: Any?): Boolean { comparisons++; return this === other }
+            override fun hashCode(): Int = error("Unexpected bound owner hash")
+        }
+        val subject = Target()
+        fun key() = BoundFunction(method, subject, null, owner, null).parameters.first()
+        val left = key()
+        assertTrue(left == left)
+        assertEquals(0, comparisons)
+        assertTrue(left == key())
+        assertEquals(1, comparisons)
+    }
+
     @Test fun namedKeysIncludeTheBindingAndForeignKeysLeaveDefaultsIntact() {
         val target = Target()
         val first = BoundFunction(method, target)

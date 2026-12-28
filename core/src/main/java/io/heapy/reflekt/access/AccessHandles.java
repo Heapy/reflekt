@@ -4,7 +4,6 @@ import io.heapy.reflekt.invocation.GeneratedFunction;
 import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
-import kotlin.Unit;
 import kotlin.jvm.internal.CallableReference;
 import kotlin.jvm.internal.FunctionReference;
 import kotlin.jvm.internal.PropertyReference;
@@ -44,7 +43,6 @@ class CheckedProperty extends PropertyReference {
     }
 
     final GeneratedFunction getTarget() { return reader.declaration; }
-    final KFunction<Unit> getCheckedWriter() { return AccessPolicyKt.unitResult(writer); }
 
     // User-supplied properties can have no JVM declaration. A real declaration can itself
     // have a null receiver, which differs from the NO_RECEIVER sentinel.
@@ -91,13 +89,13 @@ class CheckedProperty extends PropertyReference {
 
     @Override public Object call(Object... args) { return reader.dispatch(args, null); }
     @Override public Object callBy(Map args) { return reader.dispatchPropertyBy(args); }
-    @Override public KProperty.Getter<Object> getGetter() { return AccessPolicyKt.readProperty(this, reader); }
+    @Override public KProperty.Getter<?> getGetter() { return new io.heapy.reflekt.access.Getter<>((KProperty<?>) this, reader); }
 }
 
 final class CheckedContextVariable extends CheckedProperty implements KMutableProperty {
     CheckedContextVariable(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
     @Override public KMutableProperty.Setter<?> getSetter() {
-        return new io.heapy.reflekt.access.Setter<>((KMutableProperty<?>) this, getCheckedWriter());
+        return new io.heapy.reflekt.access.Setter<>((KMutableProperty<?>) this, writer);
     }
 }
 
@@ -105,8 +103,8 @@ class CheckedUnaryProperty extends CheckedProperty implements KProperty1 {
     CheckedUnaryProperty(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
     @Override public Object invoke(Object receiver) { return get(receiver); }
     @Override public Object get(Object receiver) { return reader.call(receiver); }
-    @Override public KProperty1.Getter<?, Object> getGetter() {
-        return AccessPolicyKt.readMember((KProperty1<?, ?>) this, reader);
+    @Override public KProperty1.Getter<?, ?> getGetter() {
+        return new Getter1<>((KProperty1<?, ?>) this, reader);
     }
     @Override public Object getDelegate(Object receiver) {
         return AccessPolicyKt.readDelegate(getTarget(), receiver, reader.grant);
@@ -116,7 +114,7 @@ class CheckedUnaryProperty extends CheckedProperty implements KProperty1 {
 final class CheckedUnaryVariable extends CheckedUnaryProperty implements KMutableProperty1 {
     CheckedUnaryVariable(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
     @Override public KMutableProperty1.Setter<?, ?> getSetter() {
-        return AccessPolicyKt.writeMember((KMutableProperty1<?, ?>) this, getCheckedWriter());
+        return new Setter1<>((KMutableProperty1<?, ?>) this, writer);
     }
-    @Override public void set(Object receiver, Object value) { getCheckedWriter().call(receiver, value); }
+    @Override public void set(Object receiver, Object value) { writer.call(receiver, value); }
 }

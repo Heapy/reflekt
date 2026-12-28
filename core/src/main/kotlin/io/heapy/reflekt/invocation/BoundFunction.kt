@@ -4,20 +4,6 @@ import kotlin.coroutines.Continuation
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 
-internal class ViewParameter(
-    @JvmField val original: KParameter, private val owner: Any?, override val index: Int,
-) : KParameter by original {
-    // A getter changes the callable identity without binding or reindexing any receiver.
-    constructor(parameter: KParameter) : this(parameter, kotlin.jvm.internal.CallableReference.NO_RECEIVER, parameter.index)
-
-    override fun equals(other: Any?) = this === other ||
-        (other is ViewParameter && original == other.original && owner == other.owner)
-
-    // Kotlin's named-argument keys never execute a user receiver's hashCode.
-    override fun hashCode() = original.hashCode()
-    override fun toString() = original.toString()
-}
-
 /** Bound receivers and access grants belong to a single view. Only its declaration can enter a cache. */
 internal abstract class InvocationView(@JvmField val declaration: GeneratedFunction) :
     IndexedInvoker, KFunction<Any?> by declaration {
@@ -54,13 +40,7 @@ internal class BoundFunction(
         contextStart == 1 -> 0
         else -> contexts?.size ?: 0
     }
-    override val parameters: List<KParameter> = buildList {
-        for (parameter in declaration.parameters) {
-            if (parameter.index == receiverSlot) continue
-            if (contexts != null && parameter.kind == KParameter.Kind.CONTEXT) continue
-            add(ViewParameter(parameter, identity, size))
-        }
-    }
+    override val parameters = parameterKeys(declaration.parameters, identity, receiverSlot, contexts != null)
 
     /** Named calls fill the unbound slots from their parameter map after the captured slots. */
     fun fill(values: Array<Any?>, positional: Arguments?) {

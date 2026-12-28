@@ -149,15 +149,20 @@ internal fun checkedAccessor(reference: KCallable<*>, setter: Boolean): CheckedF
 internal fun KCallable<*>.grant(): AccessGrant? =
     if (this is BoundFunction) guard as? AccessGrant else checkedReader()?.grant
 
-// Both the indexed setter slot and the checked writer have the JVM return type Unit.
+internal fun readMember(property: KProperty<*>, function: KFunction<*>): KProperty.Getter<*> = when (property) {
+    is KProperty0<*> -> Getter0(property, function)
+    is KProperty1<*, *> -> Getter1(property, function)
+    is KProperty2<*, *, *> -> Getter2(property, function)
+    else -> property.getter
+}
+
+internal fun writeMember(property: KMutableProperty<*>, function: KFunction<*>): KMutableProperty.Setter<*> = when (property) {
+    is KMutableProperty0<*> -> Setter0(property, function)
+    is KMutableProperty1<*, *> -> Setter1(property, function)
+    is KMutableProperty2<*, *, *> -> Setter2(property, function)
+    else -> property.setter
+}
+
+// The accessor supplies the declared result type of both call and callBy on the same indexed function.
 @Suppress("UNCHECKED_CAST")
-internal fun KFunction<*>.unitResult(): KFunction<Unit> = this as KFunction<Unit>
-
-internal fun readProperty(property: KProperty<*>, function: KFunction<Any?>): KProperty.Getter<Any?> =
-    Getter(property, function)
-
-internal fun <T, V> readMember(property: KProperty1<T, V>, function: KFunction<V>): KProperty1.Getter<T, V> =
-    Getter1(property, function)
-
-internal fun <T, V> writeMember(property: KMutableProperty1<T, V>, function: KFunction<Unit>): KMutableProperty1.Setter<T, V> =
-    Setter1(property, function)
+internal fun <R> Accessor<R, *, *>.accessorResult(value: Any?): R = value as R

@@ -125,8 +125,8 @@ public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annota
     val table = when (element) {
         is KClass<*> -> indexedEntry(element)?.details?.annotations
             ?: return fallback(element).annotations(element, annotation)
-        is IndexedInvoker, is ViewParameter -> element.annotations
-        is ParameterMetadata -> element.metadata
+        is IndexedInvoker -> element.annotations
+        is KParameter -> element.annotationTable()
         is KCallable<*> -> element.lookup()?.annotations
         else -> null
     }
