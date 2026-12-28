@@ -7,7 +7,7 @@ import subprocess
 from benchmark import JAVA
 from benchmark_workload import require_same
 
-MISS_TARGETS = ("jdk", "kotlin")
+MISS_TARGETS = ("jdk", "kotlin", "platform")
 
 
 def install_misses(project, source=Path(__file__).parent / "api-benchmarks/src/misses"):
