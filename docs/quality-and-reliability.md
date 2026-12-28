@@ -38,10 +38,12 @@ Run `python3 integration/replay.py PATH/manifest.json` on a saved failure. Prese
 
 The pull request suite compares the same six programs on both targets in eight pass configurations. Each nightly target partitions 2,048 ordinals across four jobs. The [reference transcript](../integration/fuzz/reference.json) pins the input digest and both observed outputs for known [library defects](library-bugs.md).
 
-- [ ] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
-- [ ] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
-- [ ] Compare return values, exception types and causes, side effects, evaluation order and invocation counts. Preserve meaningful collection ordering. Normalize only unspecified differences.
-- [ ] Minimize failures by removing declarations, arguments and type complexity while preserving compilation and the same mismatch. Replay the reduced fixture on both supported compiler targets.
+The [seed 2026362 run](https://github.com/Heapy/reflekt/actions/runs/52241884539) matched 156,984 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+
+- [x] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
+- [x] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
+- [x] Compare return values, exception types and causes, side effects, evaluation order and invocation counts. Preserve meaningful collection ordering. Normalize only unspecified differences.
+- [x] Minimize failures by removing declarations, arguments and type complexity while preserving compilation and the same mismatch. Replay the reduced fixture on both supported compiler targets.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -56,21 +58,21 @@ Record reference-library discrepancies by exact version, fixture and expected re
 
 ### 2. Metamorphic testing
 
-Check invariants independently of the reference implementations.
+Each version passed 232 [invariant checks](../integration/metamorphic.py) across eight configurations. The [bytecode check](../integration/metamorphic_bytecode.py) verifies the six passes at specific executed calls. Compilation reports and Kotlin module names prevent a second copy of the enabled JAR from passing as a disabled build. Arbitrary generated programs need not trigger every optimization.
 
-- [ ] For pure functions, positional calls agree with equivalent named calls using all required arguments.
-- [ ] Bound calls agree with unbound calls supplied the same receiver.
-- [ ] Subtyping is reflexive and transitive for supported types. Subtype and supertype checks agree in opposite directions.
-- [ ] Declared members appear in the corresponding complete member collection. Equal callable references have equal hash codes.
-- [ ] Disabling any optional transformation preserves results and evaluation traces. Include throwing receivers and arguments that make ordering observable.
+- [x] For pure functions, positional calls agree with equivalent named calls using all required arguments.
+- [x] Bound calls agree with unbound calls supplied the same receiver.
+- [x] Subtyping is reflexive and transitive for supported types. Subtype and supertype checks agree in opposite directions.
+- [x] Declared members appear in the corresponding complete member collection. Equal callable references have equal hash codes.
+- [x] Disabling any optional transformation preserves results and evaluation traces. Include throwing receivers and arguments that make ordering observable.
 
 ### 3. Mutation testing
 
-The [Linux PIT pilot](https://github.com/Heapy/reflekt/actions/runs/52241884539) at `8592e8d6` killed 1,837 of 2,031 core mutations (90.4%). The denominator includes 147 survivors, 32 uncovered sites and 15 timeouts. No equivalent mutations were excluded. Type relations reached 311/323, binding 136/137 and resolution 293/306. See `mutants-pit` for locations. All four seeded core faults were detected. The compiler has its own [calibration](#compiler-calibration).
+The [Linux PIT pilot](https://github.com/Heapy/reflekt/actions/runs/52241884539) at `8592e8d6` killed 1,837 of 2,031 core mutations (90.4%). The denominator includes 147 survivors, 32 uncovered sites and 15 timeouts. No equivalent mutations were excluded. Type relations reached 311/323, binding 136/137 and resolution 293/306. See `mutants-pit` for locations. Named tests caught all 15 seeded faults across core (4), compiler (5) and optional passes (6). The [artifact guide](../integration/mutation/README.md#reading-the-evidence) explains the separate outcome files and review requirements. The compiler has its own [calibration](#compiler-calibration).
 
 - [x] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
-- [ ] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
-- [ ] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
+- [x] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
+- [x] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
 
 | Area | Proposed minimum mutation score |
 |---|---:|
@@ -89,21 +91,27 @@ A [Linux replay](https://github.com/Heapy/reflekt/actions/runs/52221388199) chec
 
 This bound applies only to that compiler and those inputs. New fixtures or a different compiler require fresh controls and a complete rescore. Reproduce the [original plan](https://github.com/Heapy/reflekt/blob/688acc77743edaf3d9741c999e1b4be009a5a620/.github/workflows/compiler-profiles.yml) and [remaining input selection](https://github.com/Heapy/reflekt/blob/7bd4ff8797d39d57e5440fc95fbb143a931c9b0d/.github/workflows/last-paired.yml) from the respective revisions. The archived results are `paired-input-evidence` and `last-paired-evidence`.
 
+A [71-input campaign](https://github.com/Heapy/reflekt/actions/runs/52226548993) at [`1b078c70`](https://github.com/Heapy/reflekt/tree/1b078c7092f43390899c56fd7c44eee9119b03de) scored 850/3,036 (28.0%). Replaying the evidence from all 48 shards confirmed 539 application changes and 311 public report changes on both compilers. Of the rest, 217 sites had no common input, 279 exhausted all inputs, 1,690 had unused inputs and four hit harness errors or a timeout. Even crediting every unused opportunity and all four failures gives at most 2,540 of the required 2,581. The suite needs new observable scenarios before another full campaign.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing
 
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 
-- [ ] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
-- [ ] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
-- [ ] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
-- [ ] Compare execution, diagnostics, provider inventory, invokers and normalized bytecode. Retain raw diffs. Ignore only documented, nonsemantic debug attributes. Verify that deleted providers disappear.
-- [ ] Check the incremental compiler report against the expected invalidation set. Reduce a failing edit sequence to the shortest reproducible prefix and remove unrelated edits.
+The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52241884539) for seed 2026362 each had 92 successful builds including the baseline, nine expected failures and nine recoveries. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
+
+- [x] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
+- [x] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
+- [x] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
+- [x] Compare execution, diagnostics, provider inventory, invokers and normalized bytecode. Retain raw diffs. Ignore only documented, nonsemantic debug attributes. Verify that deleted providers disappear.
+- [x] Check the incremental compiler report against the expected invalidation set. Reduce a failing edit sequence to the shortest reproducible prefix and remove unrelated edits.
 
 ### 5. Gradle TestKit
 
 [ConsumerBuildTest](../testkit/src/test/kotlin/ConsumerBuildTest.kt) runs a composite and a multi-module project against the local publications. [PublishedAdaptersTest](../testkit/src/test/kotlin/PublishedAdaptersTest.kt) changes plugin settings and adapter combinations. The JVM outputs must relocate from cache. The [KLIB source prefix](contributing.md#checking-publication-contents) is a path-sensitive Kotlin compiler input, so moving a JS checkout recompiles it and the test checks that the original path is absent.
+
+The [TestKit jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) passed on both supported versions. The offline control adds a source, and the relocation control changes selection after the cache hit. Settings tests check the changed application result or compiler diagnostic.
 
 | Scenario | Acceptance check |
 |---|---|
@@ -115,7 +123,7 @@ The [runner](../integration/stateful.py) checks 22 edits per pull request and 10
 | Offline build after dependency resolution | Successful build without network access |
 | Changed Reflekt settings | Affected tasks rerun and the new mode, selection or pass settings take effect |
 
-- [ ] Exercise every row with a negative control that changes a real task input. Verify the consumer sees the change.
+- [x] Exercise every row with a negative control that changes a real task input. Verify the consumer sees the change.
 
 ## P0 · Runtime reliability
 
@@ -152,15 +160,19 @@ On each K2 target, 11 scenarios run in separate JVMs under each of three policie
 
 ### 9. Structural bytecode verification
 
-- [ ] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
-- [ ] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
+The [verification driver](../integration/verify_bytecode.py) checked 25 STRICT and 41 REPORT classes per compiler, including 19 and 33 synthetic classes respectively. Both [stress jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) passed the method and constant-pool checks. A missing frame and a wrong frame each failed verification locally.
+
+- [x] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
+- [x] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
 - [ ] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
-- [ ] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
+- [x] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
 
 ### 10. IR and bytecode golden tests
 
-- [ ] For representative transformations keep the source, normalized IR fragment, bytecode assertions and expected coverage decision together.
-- [ ] Assert semantic properties such as one receiver evaluation, direct invocation and absence of runtime filtering. Normalize compiler-generated names and offsets. Keep version-specific expectations small and reviewed.
+The [goldens](../integration/bytecode/golden.json) and [verifier](../integration/golden.py) keep JVM and IR expectations together. Both versions passed the packaged programs after the invocation and reference changes. Replacing the receiver load or dropping the access check must fail.
+
+- [x] For representative transformations keep the source, normalized IR fragment, bytecode assertions and expected coverage decision together.
+- [x] Assert semantic properties such as one receiver evaluation, direct invocation and absence of runtime filtering. Normalize compiler-generated names and offsets. Keep version-specific expectations small and reviewed.
 
 ## P1 · Real consumers and compatibility
 
@@ -189,6 +201,8 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 
 ### 13. Performance regressions
 
+The [measurement workflow](../.github/workflows/performance-audit.yml) separates in-process memory from the `memory-daemon` run. The latter checks two distinct JVMs using their PIDs, logs and compiler options. Local two-class controls on both compiler versions verified the instrumentation. A controlled large-project comparison is still pending.
+
 - [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
 - [ ] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
 - [ ] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
@@ -209,7 +223,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
 
-Local replay at `0b82d78b` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
+Local replay at `7df58fe8` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -227,7 +241,7 @@ As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexed
 
 ### 16. Published artifacts
 
-A local JVM rehearsal compared 43 files by SHA-256 and checked 11,157 links in each checkout. Both K2 versions ran 18 examples and recovered after a format 39 → 40 upgrade. The previous snapshot now comes from first-parent history. The [initial hosted run](https://github.com/Heapy/reflekt/actions/runs/52241888345) caught a stale format-29 pin. Hosted verification of the fix, including portable artifacts, is pending.
+A local JVM rehearsal compared 43 files by SHA-256 and checked 11,157 links in each checkout. Both K2 versions ran 18 examples and recovered after a format 39 → 40 upgrade. The previous snapshot now comes from first-parent history. The [initial hosted run](https://github.com/Heapy/reflekt/actions/runs/52241888345) caught a stale format-29 pin. The [corrected verification](https://github.com/Heapy/reflekt/actions/runs/52248783493) passed both JVM jobs. Portable verification remains open. On macOS, 79 files matched per Kotlin version and seven published targets compiled. Swapping the iOS and Linux metadata or selecting a sources JAR for compilation failed the new variant checks.
 
 - [ ] Build twice from independent checkout paths with fixed toolchains. Compare artifact hashes and report differing ZIP entries.
 - [ ] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
