@@ -16,6 +16,7 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
@@ -45,6 +46,12 @@ internal class LiteralCallGenerator(
                 is Constant -> emitConstant(call, plan)
                 MEMBERS, UNINDEXED_MEMBERS -> lowerMembers(target, parent, call, plan, singleName, single)
                 LIVE_PARENTS -> members.parents.live(this, parent, type, requireNotNull(target.query))
+                DENIED_CONSTRUCT -> {
+                    val error = irCallConstructor(symbols.illegalAccess, emptyList()).apply {
+                        arguments[0] = irString("Cannot access the constructor of ${type.fqNameWhenAvailable}")
+                    }
+                    IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, error)
+                }
                 CONSTRUCT, DEPENDENCY_CONSTRUCT -> {
                     val direct = if (target.invalidDependency) {
                         irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {

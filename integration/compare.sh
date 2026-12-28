@@ -11,6 +11,8 @@ for module in oracle probe; do
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
+grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
+grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
 test "$(grep -c '^case generic-constructors ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case value-argument ' "$folder/oracle.txt")" -eq 161
@@ -128,6 +130,8 @@ grep -Fxq 'external type annotations [1, 0, 1]' "$folder/probe-full.log"
 grep -Fxq 'external type annotations [0, 0, 1]' "$folder/probe.log"
 # A Full implementation on the classpath must not cause equal handles to share access.
 for module in probe probe-full; do
+    # Neither classpath installs the optional Full fallback adapter for unindexed dynamic queries.
+    grep -Fxq 'private dynamic [[UnsupportedOperationException, UnsupportedOperationException], []]' "$folder/$module.log"
     grep -Fxq 'checked-grant hidden [true, false, false, 1, IllegalAccessException, IllegalAccessException, 1]' "$folder/$module.log"
     grep -Fxq 'checked-grant secret [true, false, false, 7, IllegalAccessException, IllegalAccessException, 0]' "$folder/$module.log"
 done

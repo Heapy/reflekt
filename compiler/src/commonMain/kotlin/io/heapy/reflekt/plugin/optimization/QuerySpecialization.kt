@@ -6,6 +6,7 @@ import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.analysis.IndexOrigin
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
 import io.heapy.reflekt.plugin.recognition.*
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.ir.util.*
 
 internal sealed interface Specialization {
@@ -17,6 +18,7 @@ internal sealed interface Specialization {
     data object MEMBERS : Specialization
     data object UNINDEXED_MEMBERS : Specialization
     data object CONSTRUCT : Specialization
+    data object DENIED_CONSTRUCT : Specialization
     data object DEPENDENCY_CONSTRUCT : Specialization
     data object FACTORY : Specialization
     data object DEPENDENCY_FACTORY : Specialization
@@ -59,6 +61,8 @@ private fun LiteralTarget.factory(skip: Set<Optimization>): Specialization? = wh
 private fun LiteralTarget.creation(skip: Set<Optimization>): Specialization? = when {
     invalidDependency -> Specialization.DEPENDENCY_CONSTRUCT
     constructor == null -> null
+    // A public nested JVM class can be accessible even when its enclosing class is private.
+    type.visibility == PRIVATE -> Specialization.DENIED_CONSTRUCT
     type.isFromJava() -> Specialization.CONSTRUCT
     // A plain Kotlin dependency may have no index, so its direct fallback is mandatory.
     origin == IndexOrigin.DEPENDENCY -> Specialization.DEPENDENCY_CONSTRUCT

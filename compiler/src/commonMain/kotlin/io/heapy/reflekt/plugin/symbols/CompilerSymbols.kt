@@ -151,6 +151,10 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val incompleteAnnotation by lazy {
         requireNotNull(find("IncompleteAnnotationException", FqName("java.lang.annotation"))).constructors.single().symbol
     }
+    val illegalAccess by lazy {
+        requireNotNull(find("IllegalAccessException", FqName("java.lang")))
+            .constructors.single { it.parameters.size == 1 }.symbol
+    }
     val missingEnumConstant by lazy {
         requireNotNull(find("EnumConstantNotPresentException", FqName("java.lang"))).constructors.single().symbol
     }
