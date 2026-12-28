@@ -19,6 +19,7 @@ for rewrite in false true; do
     grep -Fxq 'lite protected-ctor [12, 38, denied, denied, false] [45, 45] [denied, 45] 5' "$log"
     test "$(grep -Ec '^lite checked-identity [a-z]+ \[true, true, true, 2, 1\]$' "$folder/lite-$rewrite.txt")" -eq 7
     grep -Fxq 'lite value arguments OK' "$log"
+    grep -Fxq 'lite suspend results OK' "$log"
     grep -Fxq 'lite accessor grants OK' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite jvmSetter ' "$folder/lite-$rewrite.txt")" -eq 5
     test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 155

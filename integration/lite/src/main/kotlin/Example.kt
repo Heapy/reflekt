@@ -71,6 +71,7 @@ suspend fun main() {
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val expected = System.getProperty("expectIndexed").toBoolean()
     compareLiteValueArguments(expected)
+    lite.suspendresults.compareLiteSuspendResults(expected)
     compareReturnTypes(expected)
     liteInvocationErrors(expected)
     compareAccessorHandles(expected)
