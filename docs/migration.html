@@ -39,6 +39,7 @@
 <dt>Discovery</dt><dd><code>dsl.set(true)</code> adds <code>reflekt-dsl</code> to the module using the DSL. Other producer modules can publish indexes with the default configuration.</dd>
 </dl>
 <p>Other dependencies can require Full even when Reflekt does not. A third-party JAR keeps calls that were compiled without the plugin.</p>
+<p>For value class parameters, pass the Kotlin wrapper to <code>call</code> and <code>callBy</code>. Rewritten Lite uses the same convention as Full. Original Lite can accept the unboxed JVM value instead. Validate nullable inputs before invoking a non-null value class parameter. For example, Full and Reflekt both pass zero for an explicit <code>null</code> in an <code>Int</code>-backed slot, bypassing the value class initializer.</p>
 <p>When Java invokes a public Kotlin member with <code>KCallable.call</code>, resolve the handle in Kotlin before passing it across the boundary. Calling a raw JVM reference from Java can throw <code>KotlinReflectionNotSupportedError</code> without Full.</p>
 <pre><code>import io.heapy.reflekt.resolution.indexedCallable
 

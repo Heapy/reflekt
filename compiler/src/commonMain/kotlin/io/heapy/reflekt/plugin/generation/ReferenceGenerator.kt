@@ -7,6 +7,7 @@ import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
+import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
@@ -14,9 +15,11 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.types.isNullable
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.Name
 
@@ -55,6 +58,13 @@ private fun IrType.widening() = when {
 // JVM reflection accepts null for all reference slots. A Kotlin null check belongs to the target,
 // after defaults are evaluated. Primitives require unboxing, with JVM widening where applicable.
 internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symbols: CompilerSymbols): IrExpression {
+    // Full passes the JVM zero of an unboxed value class for an explicit null. No constructor runs.
+    if (!type.isNullable() && type.classOrNull?.owner?.isValue == true) return irBlock(resultType = type) {
+        val slot = irTemporary(value)
+        val raw = type.unboxInlineClass().eraseTypeParameters()
+        val zero = IrConstImpl.defaultValueForType(startOffset, endOffset, raw)
+        +irIfThenElse(type, irEqualsNull(irGet(slot)), irReinterpretCast(zero, type), irImplicitCast(irGet(slot), type))
+    }
     val conversion = type.widening()
     if (conversion != null) return irCall(symbols.helper(conversion)).apply { arguments[0] = value }
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)

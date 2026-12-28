@@ -70,6 +70,7 @@ suspend fun main() {
     println("Lite classpath $jars")
     check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
     val expected = System.getProperty("expectIndexed").toBoolean()
+    compareLiteValueArguments(expected)
     compareReturnTypes(expected)
     liteInvocationErrors(expected)
     compareAccessorHandles(expected)

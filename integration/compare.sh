@@ -12,6 +12,7 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+test "$(grep -c '^case value-argument ' "$folder/oracle.txt")" -eq 161
 grep -Fxq 'case hidden-parent [[Parent], [own], 1, Hook, cases.parent.Token, cases.parent.Token, 3, Hook, cases.parent.Token, 4]' "$folder/oracle.txt"
 indexes=("$folder"/probe/build/classes/kotlin/main/cases/ReflektIndex_*.class)
 test -f "${indexes[0]}"
