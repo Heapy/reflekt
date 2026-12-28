@@ -3,9 +3,9 @@ package frozen
 import intermediate.*
 import plain.Plain
 
-@Ann @Many("key") class Model
-@Ann @Many("key") class Literal
-@Ann(Plain(Int::class)) @Many("key", [Plain(Int::class)]) class Explicit
+@Marker @Tag @Ann @Many("key") class Model
+@Tag @Ann @Many("key") class Literal
+@Tag(9) @Ann(Plain(Int::class)) @Many("key", [Plain(Int::class)]) class Explicit
 
 private inline fun observe(block: () -> String): String = try {
     block()
@@ -25,4 +25,8 @@ fun main() {
     println("indexed=" + observe { read(Model::class.annotations) })
     println("literal=" + observe { read(Literal::class.annotations) })
     println("explicit=" + observe { read(Explicit::class.annotations) })
+    println("tag-indexed=" + observe { inspect(Model::class.annotations.filterIsInstance<Tag>().single()) })
+    println("tag-literal=" + observe { inspect(Literal::class.annotations.filterIsInstance<Tag>().single()) })
+    println("marker=" + observe { value(Model::class.annotations.filterIsInstance<Marker>().single()).toString() })
+    println("tag-explicit=" + observe { inspect(Explicit::class.annotations.filterIsInstance<Tag>().single()) })
 }

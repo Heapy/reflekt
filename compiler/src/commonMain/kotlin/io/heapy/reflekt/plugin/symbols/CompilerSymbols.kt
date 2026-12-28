@@ -42,9 +42,12 @@ internal val bridgePackages = listOf(
     "io.heapy.reflekt.runtime", LITE_BRIDGE,
 )
 
+internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSimpleFunction)
+
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val binaryDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrExpression>>()
+    val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
     private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
     private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()

@@ -11,7 +11,7 @@ echo 'plugins { kotlin("jvm") }' > "$folder/ordinary/build.gradle.kts"
 cat >> "$folder/lib/build.gradle.kts" <<'GRADLE'
 dependencies { implementation(project(":ordinary")) }
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
-reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many")) }
+reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag", "intermediate.Marker")) }
 GRADLE
 for lane in oracle probe; do
     cat >> "$folder/$lane/build.gradle.kts" <<'GRADLE'
@@ -65,15 +65,36 @@ run_clients() {
         diff -u "$folder/$tag-oracle.txt" "$folder/$tag-minimal.txt"
     fi
 }
-for phase in initial opaque removed; do
+for phase in initial added opaque removed; do
     case $phase in
-        initial) scalar=' = Plain(String::class)' array=' = [Plain(String::class)]' expected=java.lang.String ;;
+        initial|added) scalar=' = Plain(String::class)' array=' = [Plain(String::class)]' expected=java.lang.String ;;
         opaque) scalar=' = Plain()' array=' = [Plain()]' expected=plain.Secret ;;
         removed) scalar='' array='' expected='!IncompleteAnnotationException' ;;
     esac
+    element='' marker='' extra=''
+    markerValue='fun value(tag: Marker) = 0'
+    reader='fun readB(tag: Tag) = 0'
+    if [[ $phase == added ]]; then
+        # A generated entry point must survive changes to the first declaration in the file.
+        extra='internal class First'
+        element=', val b: Int = 2'
+        marker='(val codes: IntArray = [2, 3])'
+        markerValue='fun value(tag: Marker): Int { tag.codes[0] = 9; return tag.codes.first() }'
+        reader='fun readB(tag: Tag) = tag.b'
+    fi
     cat > "$folder/library/Annotation.kt" <<KOTLIN
 package intermediate
 import plain.Plain
+$extra
+annotation class Marker$marker
+$markerValue
+annotation class Tag(val a: Int = 1$element)
+$reader
+fun inspect(tag: Tag): String {
+    val peer = Tag(a = tag.a)
+    return listOf(tag.a, readB(tag), tag == peer, peer == tag, tag.hashCode(),
+        tag.hashCode() == peer.hashCode(), tag.toString()).joinToString("/")
+}
 annotation class Ann(val box: Plain$scalar)
 annotation class Many(val name: String, val boxes: Array<Plain>$array, val control: Int = 7)
 private class Own
@@ -97,6 +118,12 @@ KOTLIN
     done
     grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-oracle.txt"
     grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-minimal.txt"
+    if [[ $phase == added ]]; then
+        grep -Fxq 'marker=2' "$folder/$phase-oracle.txt"
+        grep -Eq '^tag-indexed=1/2/true/true/-?[0-9]+/true/@intermediate.Tag' "$folder/$phase-oracle.txt"
+        grep -Eq '^tag-literal=1/2/true/true/-?[0-9]+/true/@intermediate.Tag' "$folder/$phase-oracle.txt"
+        grep -Eq '^tag-explicit=9/2/true/true/-?[0-9]+/true/@intermediate.Tag' "$folder/$phase-oracle.txt"
+    fi
 done
 
 # A restricted sibling in Both requires a reader for own. Its holder must never be
@@ -115,4 +142,4 @@ build holder -Pfrozen :probe:installDist :oracle:installDist
 cmp "$folder/original.jar" "$probe/original.jar"
 run_clients holder
 grep -Fxq 'intermediate.Own/plain.Secret' "$folder/holder-oracle.txt"
-echo "Verified live and removed defaults and independent annotation readers on $version"
+echo "Verified added annotation elements, live and removed defaults and independent readers on $version"

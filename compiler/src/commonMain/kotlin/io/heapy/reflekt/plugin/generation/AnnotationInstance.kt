@@ -27,14 +27,21 @@ internal fun IrBuilderWithScope.annotationInstance(
 ): IrExpression {
     val file = (enclosing as? IrFile) ?: (enclosing as IrDeclaration).file
     val owner = ctor.parentAsClass
-    val implementation = symbols.annotationClass(file, owner) {
-        val id = generatedSuffix("${file.annotationOwner()}/${owner.fqNameWhenAvailable}")
-        AnnotationInstance(plugin, symbols, ctor).generate(file, "ReflektAnnotation_$id")
-    }
+    val implementation = annotationClass(plugin, symbols, ctor, file)
     val instance = irCallConstructor(implementation.constructors.single().symbol, emptyList()).apply {
         values.forEachIndexed { index, value -> arguments[index] = irImplicitCast(value, plugin.irBuiltIns.anyNType) }
     }
     return irImplicitCast(instance, owner.defaultType)
+}
+
+internal fun annotationClass(
+    plugin: IrPluginContext, symbols: CompilerSymbols, ctor: IrConstructor, file: IrFile,
+): IrClass {
+    val owner = ctor.parentAsClass
+    return symbols.annotationClass(file, owner) {
+        val id = generatedSuffix("${file.annotationOwner()}/${owner.fqNameWhenAvailable}")
+        AnnotationInstance(plugin, symbols, ctor).generate(file, "ReflektAnnotation_$id")
+    }
 }
 
 private class AnnotationInstance(

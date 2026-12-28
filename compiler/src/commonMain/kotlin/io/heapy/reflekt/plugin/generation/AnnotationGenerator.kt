@@ -4,6 +4,7 @@ import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.annotationConstructor
 import io.heapy.reflekt.plugin.analysis.argument
 import io.heapy.reflekt.plugin.analysis.needsInitialization
+import io.heapy.reflekt.plugin.symbols.AnnotationFactory
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -42,11 +43,6 @@ internal class AnnotationGenerator(
         }
         return super.visitExpression(expression, data)
     }
-
-    // K2 can reload a local annotation from the current module's binary directory during IC.
-    // These uses are invalidated with their defaults. A frozen consumer needs the library's value.
-    private fun requiresLookup(ctor: IrConstructor, call: IrConstructorCall) =
-        !index.inCurrentModule(ctor.parentAsClass) && ctor.parameters.any { call.argument(it) == null && it.hasDefaultValue() }
 
     private val firstUse = mutableMapOf<IrValueParameter, IrContainerExpression>()
     private val helpers = mutableMapOf<IrValueParameter, IrSimpleFunction>()
@@ -131,13 +127,8 @@ internal class AnnotationGenerator(
         return symbols.binaryDefault(plugin, this)
     }
 
-    private fun IrBuilderWithScope.read(reader: IrVariable, parameter: IrValueParameter): IrExpression {
-        val invoke = symbols.method(context.irBuiltIns.functionN(1), "invoke")
-        return irCall(invoke.symbol, context.irBuiltIns.anyNType).apply {
-            arguments[0] = irImplicitCast(irGet(reader), reader.type.makeNotNull())
-            arguments[1] = irString(parameter.name.asString())
-        }
-    }
+    private fun IrBuilderWithScope.read(reader: IrVariable, parameter: IrValueParameter) =
+        readElement(symbols, reader, irString(parameter.name.asString()))
 
     private fun IrBuilderWithScope.fallback(parameter: IrValueParameter): IrExpression =
         plugin.defaultReader(symbols, (parameter.parent as IrConstructor).parentAsClass, parameter)?.let { irCall(it) }
@@ -160,7 +151,11 @@ internal class AnnotationGenerator(
         builder: IrBuilderWithScope, ctor: IrConstructor, annotation: IrConstructorCall,
     ): IrExpression = with(builder) {
         val type = ctor.parentAsClass
-        val live = requiresLookup(ctor, annotation)
+        // K2 can reload a local annotation from the current module's binary directory during IC.
+        // Its uses are invalidated with its defaults. A frozen client needs the library's value.
+        val local = index.inCurrentModule(type)
+        val factory = if (local) null else plugin.annotationFactory(symbols, ctor)
+        val omitted = ctor.parameters.any { annotation.argument(it) == null && it.hasDefaultValue() }
         val hidden = ctor.parameters.filter {
             annotation.argument(it)?.needsInitialization(it) == true
         }
@@ -169,23 +164,42 @@ internal class AnnotationGenerator(
             return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
         }
         // A K2 annotation implementation uses Kotlin value spelling even for scalar arguments.
-        if (ctor.parameters.isEmpty() && type.parent !is IrClass) return irCallConstructor(ctor.symbol, emptyList())
+        if (factory == null && ctor.parameters.isEmpty() && type.parent !is IrClass) {
+            return irCallConstructor(ctor.symbol, emptyList())
+        }
         return irBlock(resultType = type.defaultType) {
-            val reader = if (!live && hidden.isEmpty() || index.inCurrentModule(type)) null else irTemporary(
+            val reader = if (local || !omitted && hidden.isEmpty()) null else irTemporary(
                 irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }
             )
             for (parameter in hidden) +initialize(reader, parameter)
             val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
-            val values = ctor.parameters.mapIndexed { i, parameter ->
-                val explicit = saved[i]
-                when {
-                    explicit != null -> irGet(explicit)
-                    reader == null -> fallback(parameter)
-                    else -> irIfNull(plugin.irBuiltIns.anyNType, irGet(reader),
-                        irImplicitCast(fallback(parameter), plugin.irBuiltIns.anyNType), read(reader, parameter))
-                }
-            }
-            +annotationInstance(plugin, symbols, parent, ctor, values)
+            +construct(ctor, saved, reader, factory)
         }
+    }
+
+    private fun IrBuilderWithScope.construct(
+        ctor: IrConstructor, saved: List<IrVariable?>, reader: IrVariable?, factory: AnnotationFactory?,
+    ): IrExpression {
+        if (factory == null) return embedded(ctor, saved, reader)
+        val create = irCall(factory.create).apply {
+            arguments[0] = elementReader(plugin, symbols, parent, ctor, saved, reader, factory)
+        }
+        if (reader == null) return create
+        return irIfNull(ctor.parentAsClass.defaultType, irGet(reader), embedded(ctor, saved, null), create)
+    }
+
+    private fun IrBuilderWithScope.embedded(
+        ctor: IrConstructor, saved: List<IrVariable?>, reader: IrVariable?,
+    ): IrExpression {
+        val values = ctor.parameters.mapIndexed { i, parameter ->
+            val explicit = saved[i]
+            when {
+                explicit != null -> irGet(explicit)
+                reader == null -> fallback(parameter)
+                else -> irIfNull(plugin.irBuiltIns.anyNType, irGet(reader),
+                    irImplicitCast(fallback(parameter), plugin.irBuiltIns.anyNType), read(reader, parameter))
+            }
+        }
+        return annotationInstance(plugin, symbols, parent, ctor, values)
     }
 }

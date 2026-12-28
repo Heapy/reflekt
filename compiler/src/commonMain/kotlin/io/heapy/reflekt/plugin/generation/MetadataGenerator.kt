@@ -6,6 +6,7 @@ import io.heapy.reflekt.plugin.optimization.hasPlainClassFacts
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.*
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -98,22 +99,35 @@ internal class MetadataGenerator(
 
     // Evaluate only the requested default. An enum initializer may itself query a provider.
     private fun IrBlockBodyBuilder.emitDefaults(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
-        val parameters = owner.primaryConstructor?.parameters.orEmpty()
-        val defaults = parameters.filter { it.defaultValue != null }
+        val defaults = owner.primaryConstructor?.parameters.orEmpty().filter { it.defaultValue != null }
+        val factory = owner.annotationConstructor()?.let { plugin.annotationFactory(symbols, it) }
+        val method = factory?.default
+        if (method != null) {
+            method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
+                defaultReader(method, method.parameters.single(), defaults)
+            }
+        }
         if (defaults.isEmpty()) return
         val read = lambda(plugin, initializer, builtins.stringType, builtins.anyNType) { parent, name ->
-            val annotations = AnnotationGenerator(plugin, symbols, index, parent, null)
-            for (parameter in defaults) {
-                val value = annotations.declaredDefault(this, parameter)
-                +irIfThen(builtins.unitType, irEquals(irGet(name), irString(parameter.name.asString())),
-                    irReturn(irImplicitCast(value, builtins.anyType)))
-            }
-            +irReturn(irNull())
+            if (method == null) defaultReader(parent, name, defaults)
+            else +irReturn(irCall(method).apply { arguments[0] = irGet(name) })
         }
         +irCall(symbols.metadataMethod("annotationDefaults")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = read
         }
+    }
+
+    private fun IrBlockBodyBuilder.defaultReader(
+        parent: IrSimpleFunction, name: IrValueParameter, defaults: List<IrValueParameter>,
+    ) {
+        val annotations = AnnotationGenerator(plugin, symbols, index, parent, null)
+        for (parameter in defaults) {
+            val value = annotations.declaredDefault(this, parameter)
+            +irIfThen(builtins.unitType, irEquals(irGet(name), irString(parameter.name.asString())),
+                irReturn(irImplicitCast(value, builtins.anyType)))
+        }
+        +irReturn(irNull())
     }
 
     private fun IrBlockBodyBuilder.emitClassFacts(
