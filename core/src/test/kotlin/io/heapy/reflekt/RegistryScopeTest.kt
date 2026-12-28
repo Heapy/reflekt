@@ -226,7 +226,8 @@ class RegistryScopeTest {
         val absent = ScopeLoader(useFallback = false)
         val local = assertIs<ScopeFallback>(Registry.of(owner.subject).fallback)
         withContext(other) {
-            val ambient = assertIs<ScopeFallback>(fallback)
+            val ambient = assertIs<ScopeFallback>(Registry.of(other.subject).fallback)
+            assertSame(ambient, fallback)
             assertNotSame(local, ambient)
             assertSame(local, fallback(owner.subject.kotlin))
             assertSame(ambient, fallback(WrappedType(owner.subject.kotlin)))

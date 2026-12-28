@@ -52,15 +52,31 @@ class FirstContentionProbe : Runnable {
                 super.interrupt()
             }
         }
-        Registry.serialize(token) {
+        val signal = Registry.serialize(token) {
             waiter.isDaemon = true
             waiter.start()
             val deadline = System.nanoTime() + SECONDS.toNanos(5)
-            while (!result.isDone && waiter.state != Thread.State.WAITING && System.nanoTime() < deadline) Thread.yield()
+            while (!result.isDone && System.nanoTime() < deadline) {
+                if (waiter.state == Thread.State.WAITING && !waiter.isInterrupted) {
+                    val pending = synchronized(table("owners")) { table("waiting")[waiter] }
+                    if (pending != null) return@serialize assertIs<CountDownLatch>(pending)
+                }
+                Thread.yield()
+            }
             if (result.isDone) result.get()
-            assertEquals(Thread.State.WAITING, waiter.state)
+            fail("Contender never waited for the owner")
+        }
+        if (signal.count != 0L) {
+            signal.countDown()
+            fail("Released publication did not wake its contender")
         }
         assertTrue(result.get(5, SECONDS))
+    }
+
+    private fun table(name: String): Map<*, *> {
+        val field = Class.forName(PUBLICATION_CLASS, true, javaClass.classLoader).getDeclaredField(name)
+        check(field.trySetAccessible())
+        return assertIs<Map<*, *>>(field.get(null))
     }
 }
 
