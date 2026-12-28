@@ -26,7 +26,7 @@ RULES = (
      "receiver-types hierarchy generic"),
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types slots generic"),
     (r"TypeAnalyzer\.parents$", "parent-shapes hierarchy generic"),
-    (r"TypeAnalyzer\.supertypes\$visit$", "hierarchy parent-shapes generic inherited"),
+    (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),
     (r"TypeAnalyzer\.|ParentGenerator\.(lower|typed|erased|rows)$", "hierarchy generic inherited links"),
     (r"\.(mayMissInterface|local)$|ParentGenerator\.", "inherited links java-owners"),
     (r"AnnotationAccess\.canRead$", "foreign-defaults columns array-roles"),
@@ -55,7 +55,7 @@ RULES = (
     (r"IndexPartitions\.|IndexGenerator\.", "partitions scope"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
     (r"ReferenceGenerator\.checkedArgument$|CompilerSymbols\.jvmFunction$", "callbacks handles bridges"),
-    (r"ReferenceGenerator\.slotType$", "definite bridges"),
+    (r"(ReferenceGenerator|ParameterLayout)\.slotType$", "definite bridges"),
     (r"GenericTokens\.", "generic definite generic-key wide-signature reified"),
     (r"PortableJvmTokens\.", "portable-binary portable-views catalog"),
     (r"Portable\.matchesSubtype", "portable-views portable catalog"),
@@ -83,6 +83,23 @@ RULES = (
 PREFERENCES = [(re.compile(pattern), names.split()) for pattern, names in RULES]
 
 
+def first_match(scope, method, preferences):
+    target = scope + "." + method
+    return next((i for i, (rule, _) in enumerate(preferences) if rule.search(target)), None)
+
+
+def check_preferences(sites, preferences=PREFERENCES):
+    """Check on the full inventory, including sites without a paired input."""
+    active = set()
+    for site in sites:
+        if site["scope"] == "body":
+            source = min(t["path"] for t in site["targets"].values())
+            active.add(first_match(Path(source).stem, site["method"], preferences))
+    stale = [rule.pattern for i, (rule, _) in enumerate(preferences) if i not in active]
+    if stale:
+        raise ValueError(f"Unmatched or shadowed compiler profile rules: {stale}")
+
+
 def plan_inputs(table, profiles, limit, coverage=None):
     """For ambiguous sites, favor a profile exercising nearby branches.
 
@@ -101,10 +118,10 @@ def plan_inputs(table, profiles, limit, coverage=None):
         if not row["paired"]:
             continue
         scope = Path(row["source"][0].rsplit(":", 1)[0]).stem
-        target = scope + "." + row["method"]
         inputs = files[scope]
         touched = set()
-        preferred = next((names for rule, names in PREFERENCES if rule.search(target)), [])
+        index = first_match(scope, row["method"], PREFERENCES)
+        preferred = PREFERENCES[index][1] if index is not None else []
         options = set(row["paired"]) - {"suite"}
         # Pair a focused input with the fresh multi-probe program before trying more narrow variants.
         if "suite" in row["paired"] and (not options or not options.intersection(preferred)):

@@ -120,9 +120,34 @@ class CompilerInputTest(unittest.TestCase):
                 self.assertNotIn(name, profiles.PARTIAL)
                 self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
                 self.assertEqual(profiles.LIBRARIES[name], profiles.FIXTURES / "MethodParents.kt")
-                self.assertIn("members", reports.WARNINGS[name])
+                self.assertTrue(any(" members " in warning for warning in reports.observations(name)["REPORT.fallback"]))
                 self.assertNotIn(profiles.LIBRARIES[name], plugin)
         self.assertEqual("OwnerReader", profiles.PROFILES["method-owners"][1])
+
+    def test_binary_method_reports_match_complete_getter_signatures_and_totals(self):
+        profile = "method-parameters"
+        source = "MethodParameters.kt"
+        summary = ("i: Reflekt compilation report: calls=3 constants=0 direct=0 standard=0 indexed=3 "
+                   "fallback=0 unsupported=0 supportedCoverage=100.0%")
+        rows = [summary]
+        calls = (("30:19", "KCallable", "parameters", "kotlin.collections.List"),
+                 ("36:47", "KClass", "members", "kotlin.collections.Collection"),
+                 ("38:66", "KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter"))
+        for index, (site, owner, name, result) in enumerate(calls, 1):
+            rows.append(f"i: {source}:{site} Reflekt decision {index} KOTLIN|kotlin.reflect.{owner}|"
+                        f"kotlin.reflect.{owner}|GET|{name}|0||{result}|false Indexed risk=false")
+        observed = "\n".join(rows)
+        for bad in (observed.replace("KClass", "KParameter"), observed.replace("|GET|setter", "|FUNCTION|setter"),
+                    observed.replace("kotlin.collections.List", "kotlin.Unit"),
+                    observed.replace("kotlin.reflect.KMutableProperty.Setter", "kotlin.reflect.KProperty.Getter")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                reports.observations(profile, bad)
+        # A smaller, internally consistent public report is evidence of missing calls.
+        self.assertEqual(reports.observations(profile, observed), {"REPORT.calls": 3, "REPORT.fallback": []})
+        for name, calls, risks in (("method-owners", 31, 17), ("method-parameters", 13, 3)):
+            valid = reports.observations(name)
+            self.assertEqual(valid["REPORT.calls"], calls)
+            self.assertEqual(len(valid["REPORT.fallback"]), risks)
 
     def test_inherited_dispatch_keeps_the_wrong_release_and_independent_changes_visible(self):
         old = ("F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
@@ -308,6 +333,12 @@ class CompilerInputTest(unittest.TestCase):
                 reports.risks(bad, "outer-local")
 
     def test_literal_diagnostic_anchors_still_point_at_the_expected_calls(self):
+        for profile, (signatures, _) in reports.SOURCE_CONTRACTS.items():
+            filename = profiles.units(profile)[-1] + ".kt"
+            source = (profiles.FIXTURES / filename).read_text().splitlines()
+            for (row, col), (_, signature) in signatures.items():
+                name = signature.split("|")[1]
+                self.assertEqual(source[row - 1][col - 2:col + len(name) - 1], "." + name, (profile, signature))
         for profile, warnings in reports.WARNINGS.items():
             anchors = warnings + reports.SAFE_SITES.get(profile, [])
             self.assertEqual(len(set(anchors)), len(anchors), profile)

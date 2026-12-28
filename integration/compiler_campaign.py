@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from compiler_mutation.evidence import combine, controls, decide, execute, save, score
 from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest, file_hash, java_tools, plan, write_selection, write_source_tables
 from compiler_mutation.runner import Payload, SOURCES, prepare_inputs
+from compiler_profile_hybrid import check_preferences
 
 
 def inputs(path):
@@ -243,6 +244,8 @@ def main():
         if args.action == "plan":
             if original.exists() or any(out.glob("part-*")):
                 parser.error("Use a fresh output directory for a new plan")
+            if args.population == "full":
+                check_preferences(calculated["sites"])
             save(original, calculated)
             table(out / "inventory.tsv", calculated, [])
             (out / "methods.tsv").write_text("version\towner\tmethod\tdescriptor\tscope\tsource\tcandidates\n"

@@ -3,6 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import json
+import re
+
+import compiler_profile_hybrid as hybrid
 
 from compiler_mutation.evidence import save, score
 from compiler_mutation.plan import VERSIONS, digest, file_hash
@@ -321,11 +324,29 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["facades"], ["scope"], ["suite"]])
 
+    def test_inventory_rejects_stale_and_shadowed_routing_rules(self):
+        sites = population("ab")["sites"]
+        for site, method in zip(sites, ["collect$visit", "branches"]):
+            site["method"] = method
+            for target in site["targets"].values():
+                target["path"] = "analysis/TypeAnalyzer.kt"
+        visit = (re.compile(r"TypeAnalyzer\.collect\$visit$"), ["parent-shapes"])
+        general = (re.compile(r"TypeAnalyzer\."), ["generic"])
+        hybrid.check_preferences(sites, [visit, general])
+        with self.assertRaisesRegex(ValueError, "collect"):
+            hybrid.check_preferences(sites, [general, visit])
+        sites[0]["method"] = "renamed"
+        with self.assertRaisesRegex(ValueError, "collect"):
+            hybrid.check_preferences(sites, [visit, general])
+        sites[0].update(method="collect$visit", scope="bridge")
+        with self.assertRaisesRegex(ValueError, "collect"):
+            hybrid.check_preferences(sites, [visit, general])
+
     def test_java_hierarchy_warnings_complement_full_indexed_kotlin_traversal(self):
         names = ["generic", "hierarchy", "parent-shapes"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
         hits["parent-shapes"][VERSIONS[-1]] = [0, 1, 3]
-        for site, method in zip(self.plan["sites"], ["parents", "supertypes$visit", "parents", "hasImplicitAny"]):
+        for site, method in zip(self.plan["sites"], ["parents", "collect$visit", "parents", "hasImplicitAny"]):
             for target in site["targets"].values():
                 target["path"] = "TypeAnalyzer.kt"
             site["method"] = method
@@ -365,7 +386,7 @@ class ProfileRoutesTest(unittest.TestCase):
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
         for site, owner, method in zip(self.plan["sites"], [
             "TypeAnalyzer", "ParentGenerator", "ParentGenerator", "GenericTokens",
-        ], ["supertypes$visit", "typed", "live", "lower"]):
+        ], ["collect$visit", "typed", "live", "lower"]):
             for target in site["targets"].values():
                 target["path"] = owner + ".kt"
             site["method"] = method
@@ -419,15 +440,15 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]], [["callbacks"], ["callbacks"], ["handles"]])
 
     def test_generic_jvm_slots_use_the_bound_sensitive_input_on_both_compilers(self):
-        names = ["handles", "bridges", "definite"]
-        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
-        hits["definite"][VERSIONS[-1]].remove(1)
-        for site in self.plan["sites"][:2]:
+        names = ["handles", "bridges", "definite", "slots"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["definite"][VERSIONS[-1]] = [0, 2]
+        for i, site in enumerate(self.plan["sites"][:4]):
             for target in site["targets"].values():
-                target["path"] = "ReferenceGenerator.kt"
+                target["path"] = "ReferenceGenerator.kt" if i < 2 else "ParameterLayout.kt"
             site["method"] = "slotType"
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
-        self.assertEqual([row["planned"] for row in table[:2]], [["definite"], ["bridges"]])
+        self.assertEqual([row["planned"] for row in table[:4]], [["definite"], ["bridges"]] * 2)
 
     def test_binary_annotation_profiles_prioritize_their_consumer_operations(self):
         names = ["binary-layout", "binary-labels", "indexed-layout", "binary-arguments"]

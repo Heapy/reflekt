@@ -9,11 +9,6 @@ from mode_diagnostics import diagnostics
 
 
 WARNINGS = {
-    "method-owners": ["19:34 parameters", "21:38 parameters", "22:35 setter", "22:42 parameters",
-                      "23:37 getter", "23:64 setter", "30:40 annotations", "32:39 annotations",
-                      "33:39 getter", "33:46 annotations", "34:39 setter", "34:46 annotations",
-                      "isAbstract", "isFinal", "isOpen", "members", "returnType"],
-    "method-parameters": ["members", "parameters", "setter"],
     "foreign-defaults": ["14:33 annotations", "17:30 annotations"],
     "jvm-factories": [],
     "derivations": ["18:33 memberProperties", "20:29 memberProperties", "23:32 memberProperties"],
@@ -122,6 +117,60 @@ DISPATCH = {
 COMPOUND = ["12:5 uses get", "12:5 uses set", "13:19 uses get", "13:19 uses get #2", "13:19 uses set",
             "16:29 getDeclaredMethod", "18:24 invoke", "20:16 invoke"]
 WIRE = ["%7C", "%25", "%2C", "été"]
+
+
+def method_contract(standard, indexed):
+    # The same property name can denote a different operation on KParameter and KCallable.
+    signatures = {(line, col): (owner, f"GET|{name}|0||{result}")
+                  for owner, name, result, *positions in (*standard, *indexed) for line, col in positions}
+    warnings = sorted(f"{line}:{col} {name} (indexed operation may require JVM fallback)"
+                      for _, name, _, *positions in indexed for line, col in positions)
+    return signatures, warnings
+
+
+SOURCE_CONTRACTS = {
+    "migration": (MIGRATION, MIGRATION_WARNINGS),
+    "owned": (OWNED, []),
+    "method-owners": method_contract(
+        [
+            ("KType", "classifier", "kotlin.reflect.KClassifier", (15, 34)),
+            ("KClass", "simpleName", "kotlin.String", (15, 59), (40, 8)),
+            ("KCallable", "name", "kotlin.String", (18, 72), (18, 95), (19, 24), (20, 80), (25, 51)),
+            ("KParameter", "type", "kotlin.reflect.KType", (19, 52), (26, 86)),
+            ("KParameter", "name", "kotlin.String", (26, 54)),
+            ("KParameter", "kind", "kotlin.reflect.KParameter.Kind", (26, 70)),
+            ("KParameter", "annotations", "kotlin.collections.List", (31, 42), (35, 40)),
+        ],
+        [
+            ("KCallable", "parameters", "kotlin.collections.List", (19, 34), (21, 38), (22, 42)),
+            ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (22, 35), (23, 64), (34, 39)),
+            ("KProperty", "getter", "kotlin.reflect.KProperty.Getter", (23, 37), (33, 39)),
+            ("KCallable", "returnType", "kotlin.reflect.KType", (25, 67)),
+            ("KCallable", "isAbstract", "kotlin.Boolean", (28, 21)),
+            ("KCallable", "isOpen", "kotlin.Boolean", (28, 56)),
+            ("KCallable", "isFinal", "kotlin.Boolean", (28, 87)),
+            ("KCallable", "annotations", "kotlin.collections.List", (30, 40), (32, 39), (33, 46), (34, 46)),
+            ("KClass", "members", "kotlin.collections.Collection", (40, 34)),
+        ],
+    ),
+    "method-parameters": method_contract(
+        [
+            ("KParameter", "annotations", "kotlin.collections.List", (31, 23)),
+            ("KParameter", "name", "kotlin.String", (32, 24)),
+            ("KParameter", "index", "kotlin.Int", (32, 35)),
+            ("KParameter", "kind", "kotlin.reflect.KParameter.Kind", (32, 47)),
+            ("KParameter", "type", "kotlin.reflect.KType", (32, 59)),
+            ("KType", "classifier", "kotlin.reflect.KClassifier", (32, 64)),
+            ("KClass", "simpleName", "kotlin.String", (32, 89)),
+            ("KCallable", "name", "kotlin.String", (38, 41), (39, 34), (39, 57)),
+        ],
+        [
+            ("KCallable", "parameters", "kotlin.collections.List", (30, 19)),
+            ("KClass", "members", "kotlin.collections.Collection", (36, 47)),
+            ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (38, 66)),
+        ],
+    ),
+}
 
 
 def wire(log):
@@ -377,10 +426,10 @@ def selector_call_count(log):
     return actual.total()
 
 
-def migration(log, profile):
-    signatures = MIGRATION if profile == "migration" else OWNED
+def source_report(log, profile):
+    signatures, expected = SOURCE_CONTRACTS[profile]
     if log is None:
-        return {"REPORT.calls": len(signatures), "REPORT.fallback": MIGRATION_WARNINGS if profile == "migration" else []}
+        return {"REPORT.calls": len(signatures), "REPORT.fallback": expected}
     rows = source_decisions(log, profile)
     reasons = {
         "Indexed": {"indexed operation may require JVM fallback"},
@@ -398,18 +447,18 @@ def migration(log, profile):
         else:
             owner, signature = signatures.get(site, (None, None))
             if not owner or row.operation != f"KOTLIN|kotlin.reflect.{owner}|kotlin.reflect.{owner}|{signature}|false":
-                raise ValueError("Unexpected migration call or signature")
+                raise ValueError("Unexpected source call or signature")
         if row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk):
-            raise ValueError("Invalid migration decision")
+            raise ValueError("Invalid source decision")
         if row.risk:
             risks[row.source, row.line, row.column, row.operation.split("|")[4]] = reasons.get(row.route, set())
     warnings = []
     for path, line, col, name, reason in diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else ():
         if reason not in risks.pop((path, line, col, name), ()):
-            raise ValueError("Unexpected migration warning")
+            raise ValueError("Unexpected source warning")
         warnings.append(f"{line}:{col} {name} ({reason})")
     if risks:
-        raise ValueError("Missing migration warning")
+        raise ValueError("Missing source warning")
     return {"REPORT.calls": len(rows), "REPORT.fallback": sorted(warnings)}
 
 
@@ -425,8 +474,8 @@ def check_report(log):
 def observations(name, log=None):
     """With no log, return the fixture contract. Every supplied log must pass independent checks."""
     values = {}
-    if name in {"migration", "owned"}:
-        return migration(log, name)
+    if name in SOURCE_CONTRACTS:
+        return source_report(log, name)
     if name in UNSUPPORTED:
         key, expected = UNSUPPORTED[name]
         values[key] = expected if log is None else unsupported_warnings(log, name)
