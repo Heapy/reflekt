@@ -12,7 +12,7 @@ BLOCKING = {"timed_out", "harness_error", "unstable"}
 STATUSES = CHANGES | BLOCKING | {
     "survived", "compiler_error", "application_error", "report_error", "version_disagreement",
 }
-PUBLIC = {"REPORT.enums", "REPORT.dispatch", "REPORT.compound", "REPORT.fallback", "REPORT.calls"}
+PUBLIC = {"REPORT.enums", "REPORT.dispatch", "REPORT.compound", "REPORT.fallback", "REPORT.calls", "REPORT.portable"}
 REQUIRED = PROFILES.keys() - {"js"}
 
 
@@ -69,6 +69,8 @@ def witness(profile, trial):
             if (before.partition("|")[0] != after.partition("|")[0] or not all(after.split("|"))
                     or len(after.splitlines()) != 1 or before.count("|") != after.count("|")):
                 raise ValueError("Invalid application observation")
+        elif key == "REPORT.portable" and after != []:
+            raise ValueError("Incomplete portable lookup evidence")
         elif isinstance(after, list) and any(type(item) is not str or not item for item in after):
             raise ValueError("Malformed diagnostic entries")
     if "application" in changes:

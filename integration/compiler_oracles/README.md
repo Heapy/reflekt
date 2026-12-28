@@ -62,6 +62,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | callbacks | Dispatch a multi-arity function, a read-only list and JVM continuation through typed methods and a setter. Observe a side-effecting arity getter, reject a forged unary callback and require the logical owner of a static method. |
 | foreign-defaults | Read private class literals from a plain library with no generated accessors. Use explicit overrides and a public default as controls, including nested array arguments. |
 | jvm-factories | Construct separate Java builders, an atomic counter and a class with Kotlin defaults. Keep Full present so a change in fallback diagnostics can be checked after a successful invocation. |
+| portable-binary | Read SOURCE, BINARY and private annotations from a JVM producer without its compile-only dependency. Check saved and fused catalogs against Full and the producer declarations. Verify the [public lookup messages](../../docs/architecture.md#portable-jvm-catalogs) at both call sites. |
 | portable-views | Compare literal and saved queries against Full for transitive collection interfaces, JVM aliases, repeated roots and annotations. |
 | replacement | Compile the consumer against an unindexed library. Replace its parent with the same JVM getter exposed as a Kotlin function. Compare inherited properties and functions with and without a plain marker interface. Run the generated path without Full or Lite. |
 | derivations | Resolve inherited and declared slots on a transitive plain dependency, a binary marker, a local class and a platform interface. A transitive parent must need a warning with and without a direct marker interface. |
@@ -83,7 +84,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |
 | literals | A class excluded from the index exposes its annotations, companion, nested classes and mutable property shape. |
-| js | A Node.js consumer compares a generated portable subtype query with a Kotlin language check. |
+| js | A Node.js consumer compares the size and selected class names of a portable subtype query against Kotlin type checks. Selecting Other instead of Child preserves the size. |
 | portable | A local filter type with no stable class ID must not match an unrelated root. |
 | lite-shadow | The official Class.kotlin getter resolves the anchor. A same-package CharSequence overload must keep its side effect and return null. |
 | lite | The official Lite runtime and its Reflekt adapter agree on a literal and ordinary visibility enum calls. |
@@ -106,6 +107,8 @@ The lite and serialization profiles also require these optional fixture inputs.
 ./gradlew :reflekt-lite:publishAllPublicationsToFixtureRepository
 ./gradlew --configuration-cache -p integration/compiler_mutation mutationAdapters
 ```
+
+The portable-binary reader needs JDK 17. To confirm loss of lookup diagnostics, both REPORT messages about `jdk.internal.ValueBased` must disappear while the two SOURCE warnings and K2's independent version INFO remain. Replay validates the actual compiler flags in `processes.json`. A partial loss, wrong position or unavailable channel cannot establish a changed diagnostic.
 
 The js profile requires Node.js and the two matching Kotlin/JS standard libraries. It compiles a fresh KLIB, links without the plugin, then runs the program under Node.js. The uninstrumented confirmation must reproduce both the KLIB contents and generated JavaScript. Report this result separately from JVM application outcomes.
 

@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from collections import Counter
 import importlib.util
+from inspect import signature
 import json
 from pathlib import Path
 import sys
@@ -11,11 +12,11 @@ from tempfile import TemporaryDirectory
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd() / "integration"))
 
-from compiler_audit import sample
+from compiler_audit import observations as original_observations
 from compiler_campaign import part_folder
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
-from compiler_mutation.runner import artifact, normalize
+from compiler_mutation.runner import artifact
 from compiler_observability import write_map
 from compiler_profile_control import controls, equal, load, sources
 from compiler_profile_evidence import decide
@@ -77,20 +78,23 @@ def verify(archive, identifier, plan_id, results_sha, summary_sha):
     return plan, manifest, before
 
 
-def updated(folder, profile):
+def updated(folder, profile, version=None):
     row = load(folder / "receipt.json")
     if row["status"] != "ok":
         raise ValueError("Only successful applications can supply a new observation")
     logs = row.pop("logs")
     if logs != {p.name: file_hash(p) for p in folder.glob("*.log")}:
         raise ValueError("Raw output changed after original verification")
-    response = sample((folder / "application.log").read_text(), PROFILES[profile][-1])
+    # Reuse the trusted launcher's application normalization. Older launchers predate target-specific values.
+    target = {"version": version} if "version" in signature(original_observations).parameters else {}
+    runtime = (folder / "application.log").read_text()
+    response = original_observations(profile, runtime, {}, False, **target)["values"]["application"]
     equal(response, row["values"]["application"], "application response")
     try:
-        for unit in units(profile):
-            output = normalize((folder / (unit + ".log")).read_text())
-            reviewed.check_report(output)
-        values = dict(application=response, **reviewed.observations(profile, output))
+        if profile == "portable-binary" and "REPORT.portable" not in row["values"]:
+            raise ValueError("Archived launcher did not verify portable REPORT options")
+        raw = {unit: (folder / (unit + ".log")).read_text() for unit in units(profile)}
+        values = dict(application=response, **reviewed.emitted(profile, raw, version))
     except ValueError as failure:
         return dict(status="report_error", reason=str(failure))
     return dict(row, values=values)
@@ -98,7 +102,7 @@ def updated(folder, profile):
 
 def assess(root, profile, slot, before, original):
     def phase(role):
-        return {v: updated(root / v / role, profile) for v in VERSIONS}
+        return {v: updated(root / v / role, profile, v) for v in VERSIONS}
 
     marked = phase("marked")
     result = decide(before, slot, marked)
@@ -120,7 +124,7 @@ def recheck(archive, identifier, plan_id, results_sha, summary_sha):
             original, hits = before[profile][v]
             expected = dict(application=PROFILES[profile][-1], **reviewed.observations(profile))
             for role in ("control", "coverage", "restored"):
-                row = updated(archive / "controls" / v / profile / role, profile)
+                row = updated(archive / "controls" / v / profile / role, profile, v)
                 if row["status"] != "ok" or row["values"] != expected:
                     raise ValueError(f"Strengthened control failed on {v} {profile} {role}")
             before[profile][v] = dict(original, values=expected), hits

@@ -86,7 +86,7 @@ python3 -I -B "$reviewed/integration/recheck_compiler_profiles.py" \
   --results-sha "$ledger_sha" --summary-sha "$result_sha" --out "$fresh_output"
 ```
 
-The original launcher replays every shard and verifies the controls, sources, result ledger and summary. The reviewed observer then compares public reports on successful JVM runs. No new score is assigned. A changed previously credited observation requires investigation and returns failure. A new difference without unmarked repeats goes into `needs_new_trials`. Use a separate `--pilot-sites` run for that profile on the identical compiler, source and classpath, keeping both archives. Never add those votes to the earlier score.
+The original launcher replays every shard and verifies the controls, sources, result ledger and summary. The reviewed observer then compares public reports on successful JVM runs, using the original launcher's target-specific application values. A portable-binary archive must already include verified REPORT options and observations. Rebuild the controls if that proof is absent. No new score is assigned. A changed previously credited observation requires investigation and returns failure. A new difference without unmarked repeats goes into `needs_new_trials`. Use a separate `--pilot-sites` run for that profile on the identical compiler, source and classpath, keeping both archives. Never add those votes to the earlier score.
 
 ## Prioritize a small follow-up
 

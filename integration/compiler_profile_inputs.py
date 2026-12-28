@@ -185,11 +185,11 @@ PROFILES = {
     "portable-binary": ("PortablePublisher", None, "boundary.PortableReaderKt",
                         "portable.binary|[SourceSignal, BinarySignal, HiddenSignal, PublicSignal]|[PublicSignal]|"
                         "[Published, Alternate]|[Published, Alternate]|[Published, CompanionEntry]|"
-                        "[Any, Number, Serializable, Striped64]|[jdk.internal.ValueBased]|default"),
+                        "[Any, Number, Serializable, Striped64]|[jdk.internal.ValueBased]|default|[OptionalLong, CompanionEntry]"),
     "portable": ("Local", None, "boundary.LocalKt", "portable.local|[]"),
     "portable-views": ("PortableViews", None, "boundary.PortableViewsKt",
                        "portable.views|[Edit, Plain, Nested]|[Edit, Plain, Nested]|[Edit, Idle]|[Edit, Idle]"),
-    "js": ("PortableJs", None, "node", "portable.js|1|1"),
+    "js": ("PortableJs", None, "node", "portable.js|1|1|[Child]|[Child]"),
     "lite-shadow": ("LiteShadow", None, "kotlinx.reflect.lite.jvm.LiteShadowKt", "lite.shadow|true|true|1"),
     "lite": ("Lite", None, "boundary.LiteKt", "lite.literal|false|1"),
     "foreign-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",

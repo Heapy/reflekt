@@ -13,8 +13,8 @@ from compiler_campaign import build_plan, inputs
 from compiler_observability import suite_coverage, write_map
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, file_hash, java_tools, write_selection
-from compiler_mutation.runner import JVM, MARKER, Payload, SampleError, artifact, execute, normalize
-from compiler_profile_diagnostics import check_report, observations as diagnostic_values
+from compiler_mutation.runner import JVM, MARKER, Payload, SampleError, artifact, execute
+from compiler_profile_diagnostics import emitted, observations as diagnostic_values
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
@@ -45,6 +45,8 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
             flags = ("jvmIndex=false", "portable=true")
             if profile == "portable-binary":
                 flags += ("mode=REPORT",)
+                if src.stem == "PortableReader":
+                    args.append("-version")  # Require an independent INFO from this K2 invocation.
         for value in flags:
             args.extend(["-P", "plugin:io.heapy.reflekt:" + value])
         if profile in INCLUDES:
@@ -187,11 +189,7 @@ def observations(name, runtime, logs, plugin, *, version=None):
     values = {"application": observed}
     if plugin:
         try:
-            for unit in units(name):
-                output = normalize(logs[unit])
-                if name not in PORTABLE_PROFILES and name != "js":
-                    check_report(output)
-            values.update(diagnostic_values(name, output))
+            values.update(emitted(name, logs, version))
         except ValueError as failure:
             return dict(status="report_error", reason=str(failure))
     hits = {key: sorted(map(int, MARKER.findall(text))) for key, text in logs.items()}

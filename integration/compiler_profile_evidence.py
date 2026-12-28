@@ -41,7 +41,13 @@ def record(cp, folder, name, plugin, controls):
             status = execute(command, log, timeout)
             return status
         finally:
-            processes.append([log.stem, status])
+            row = [log.stem, status]
+            if name == "portable-binary" and plugin and log.stem in units(name):
+                # Retain K2 switches and plugin options, excluding machine-specific input and output paths.
+                args = command[command.index("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler") + 1:]
+                row.append(["-Xplugin" if arg.startswith("-Xplugin=") and arg[9:] else arg
+                            for arg in map(str, args) if arg.startswith(("-", "plugin:", "@"))])
+            processes.append(row)
 
     extra = dependencies(controls, name)
     result = audit.attempt(cp, folder, name, plugin, extra, launch=launch, controls=controls)
@@ -60,11 +66,22 @@ def verify_commands(folder, name, role):
     actual = json.loads((folder / "processes.json").read_text())
     if not actual or len(actual) > len(phases):
         raise ValueError(f"Unexpected or missing commands in {folder}")
-    for i, (phase, code) in enumerate(actual):
+    for i, (phase, code, *options) in enumerate(actual):
+        if name == "portable-binary" and role != "oracle" and phase in units(name):
+            # Reject silent, unconfigured or overridden REPORT even if a log resembles a lost lookup.
+            expected = ["-no-stdlib", "-no-reflect", "-jvm-target", "-Xverify-ir=error", "-d", "-Xplugin"]
+            if phase == "PortableReader":
+                expected.append("-version")
+            for value in ("jvmIndex=false", "portable=true", "mode=REPORT"):
+                expected.extend(("-P", "plugin:io.heapy.reflekt:" + value))
+            if options != [[*expected, "-classpath"]]:
+                raise ValueError(f"Unverified portable REPORT options in {folder}")
+        elif options:
+            raise ValueError(f"Unexpected compiler options in {folder}")
         if (phase != phases[i] or (code is not None and type(code) is not int)
                 or (code != 0 and i != len(actual) - 1)):
             raise ValueError(f"Invalid phase order or status in {folder}")
-    expected = {p + ".log" for p, _ in actual}
+    expected = {row[0] + ".log" for row in actual}
     if expected != {p.name for p in folder.glob("*.log")}:
         raise ValueError(f"Incomplete or unrelated logs in {folder}")
     if code is None:

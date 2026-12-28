@@ -3,7 +3,9 @@ from collections import Counter
 import re
 from urllib.parse import unquote
 
-from compiler_profile_inputs import FIXTURES, units
+from compiler_mutation.plan import VERSIONS
+from compiler_mutation.runner import MARKER, normalize
+from compiler_profile_inputs import FIXTURES, PORTABLE_PROFILES, units
 from decision_trace import read_trace
 from mode_diagnostics import diagnostics
 
@@ -473,9 +475,51 @@ def check_report(log):
         raise ValueError("Public REPORT warnings do not match the recorded operations")
 
 
-def observations(name, log=None):
+def emitted(name, logs, version):
+    """Use the same reporting mode when recording a run and when reviewing its raw logs."""
+    if name == "portable-binary":
+        return observations(name, logs["PortableReader"], version=version)
+    if name in PORTABLE_PROFILES or name == "js":
+        return {}
+    for unit in units(name):
+        output = normalize(logs[unit])
+        check_report(output)
+    return observations(name, output)
+
+
+def portable_report(log, version):
+    # Both live queries need an unavailable SOURCE marker and a concealed JDK annotation.
+    # An absent lookup is evidence only with both independent warnings and a live INFO channel.
+    complete, warnings, lookups = [], [], []
+    for location, root in (("37:18", "Optional"), ("39:74", "OptionalLong")):
+        where = f"integration/compiler_oracles/PortableReader.kt:{location}:"
+        warning = (f"{where} warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation "
+                   "publish.CompileOnlyMarker on domain.CompanionEntry. Add the marker to the consumer classpath to include it.")
+        lookup = f"catalogOf (java.util.{root} requires loading inaccessible JVM type jdk.internal.ValueBased by name)"
+        warnings.append(warning)
+        info = f"{where} info: reflekt REPORT: {lookup}"
+        # The fused query visits OptionalLong first. Its trailing warning also detects truncated output.
+        complete.extend((warning, info) if root == "Optional" else (info, warning))
+        lookups.append(f"{location} {lookup}")
+    if log is None:
+        return lookups
+    lines = [line for line in log.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")
+             and not MARKER.fullmatch(line)]
+    if (version not in VERSIONS or not lines or not log.endswith("\n")
+            or not re.fullmatch(rf"info: kotlinc-jvm {re.escape(version)} \(JRE 17(?:[.+-][^()]+)?\)", lines[0])):
+        raise ValueError("Missing portable reader K2/JDK 17 INFO")
+    if lines[1:] == warnings:
+        return []
+    if lines[1:] != complete:
+        raise ValueError("Missing, unexpected or misplaced portable REPORT messages")
+    return lookups
+
+
+def observations(name, log=None, *, version=None):
     """With no log, return the fixture contract. Every supplied log must pass independent checks."""
     values = {}
+    if name == "portable-binary":
+        return {"REPORT.portable": portable_report(log, version)}
     if name in SOURCE_CONTRACTS:
         return source_report(log, name)
     if name in UNSUPPORTED:

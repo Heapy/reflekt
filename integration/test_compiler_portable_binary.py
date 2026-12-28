@@ -1,15 +1,38 @@
 """Producer, binary-only consumer and process boundaries of the portable retention profile."""
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import compiler_audit as audit
+from compiler_mutation.plan import VERSIONS
+import compiler_profile_evidence as evidence
+from compiler_profile_grade import witness
 from compiler_profile_hybrid import plan_inputs
 import compiler_profile_inputs as fixtures
 from compiler_profile_routes import passes
 
 NAME = "portable-binary"
+
+
+def messages(version):
+    lines = [f"info: kotlinc-jvm {version} (JRE 17.0.21+5)"]
+    for site, root in (("37:18", "Optional"), ("39:74", "OptionalLong")):
+        where = f"integration/compiler_oracles/PortableReader.kt:{site}:"
+        lines += [f"{where} warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation "
+                  "publish.CompileOnlyMarker on domain.CompanionEntry. Add the marker to the consumer classpath to include it.",
+                  f"{where} info: reflekt REPORT: catalogOf (java.util.{root} requires loading inaccessible JVM type "
+                  "jdk.internal.ValueBased by name)"]
+    return [*lines[:3], lines[4], lines[3]]
+
+
+def observation(version, lines, marker=False):
+    log = ("Reflekt mutation site 7\n" if marker else "") + "\n".join(lines) + "\n"
+    result = audit.observations(NAME, fixtures.PROFILES[NAME][-1], {"PortablePublisher": "", "PortableReader": log},
+                                True, version=version)
+    return dict(result, caller=None)
 
 
 def classpath(command):
@@ -35,11 +58,12 @@ class PortableBinaries(unittest.TestCase):
                     if log.stem == "application":
                         log.write_text(fixtures.PROFILES[NAME][-1] + "\n")
                     else:
-                        log.write_text("")
+                        log.write_text("\n".join(messages(VERSIONS[0])) + "\n"
+                                       if plugin and log.stem == "PortableReader" else "")
                     return 0
 
                 root = Path(work) / "sample"
-                result = audit.observe(cp, root, NAME, plugin, [source], capture, Path(work))
+                result = audit.observe(cp, root, NAME, plugin, [source], capture, Path(work) / VERSIONS[0])
                 self.assertEqual(result["status"], "ok")
                 first, second, runtime = commands
                 self.assertIn(str(source), classpath(first))
@@ -51,6 +75,7 @@ class PortableBinaries(unittest.TestCase):
                 self.assertNotIn(fixtures.CATALOG, first)
                 self.assertNotIn(fixtures.ROOT / path, first)
                 self.assertEqual(second[-3:-1], [fixtures.CATALOG, fixtures.ROOT / path])
+                self.assertEqual("-version" in second, plugin is not None)
                 for command in (first, second):
                     self.assertEqual("plugin:io.heapy.reflekt:portable=true" in command, plugin is not None)
                     self.assertEqual("plugin:io.heapy.reflekt:mode=REPORT" in command, plugin is not None)
@@ -61,3 +86,60 @@ class PortableBinaries(unittest.TestCase):
                      paired=["portable", NAME, "catalog"], planned=[])]
         plan_inputs(rows, ["portable", "catalog", NAME], 1)
         self.assertEqual(rows[0]["planned"], [NAME])
+
+    def test_only_a_repeated_loss_at_both_reported_sites_is_public_evidence(self):
+        before, marked, plain = {}, {}, {}
+        for v in VERSIONS:
+            lines = messages(v)
+            before[v] = observation(v, lines), {"PortablePublisher": [], "PortableReader": [7]}
+            marked[v] = observation(v, [lines[i] for i in (0, 1, 4)], True)
+            plain[v] = observation(v, [lines[i] for i in (0, 1, 4)])
+        self.assertEqual(evidence.decide(before, 7, marked)["status"], "repeat")
+        outcome = evidence.decide(before, 7, marked, plain)
+        self.assertEqual(witness(NAME, outcome), "REPORT.portable")
+        outcome["witnesses"]["REPORT.portable"][1] = ["unknown"]
+        with self.assertRaises(ValueError):
+            witness(NAME, outcome)
+        plain[VERSIONS[-1]] = before[VERSIONS[-1]][0]
+        self.assertEqual(evidence.decide(before, 7, marked, plain)["status"], "unstable")
+
+    def test_truncation_configuration_and_misplaced_messages_cannot_earn_credit(self):
+        v = VERSIONS[0]
+        banner, first, left, right, second = messages(v)
+        missing = [banner, first, second]
+        for lines in ([], [first, second], [banner], [banner, first], [banner, second], [banner, second, second],
+                      [*missing, left], [*missing, right], [*missing, left, left], [*missing, banner],
+                      [banner.replace(v, VERSIONS[-1]), first, second], [banner.replace("17.", "21."), first, second],
+                      [banner, first.replace("REPORT", "HYBRID"), second], [banner, first, second.replace("39:74", "39:22")],
+                      [banner, first.replace("PortableReader", "Another"), second], [*missing, left.replace("info", "warning")],
+                      [banner, first, left, right.replace("OptionalLong", "Optional"), second]):
+            with self.subTest(lines=lines):
+                self.assertEqual(observation(v, lines)["status"], "report_error")
+
+    def test_replay_validates_the_actual_compiler_options_even_with_complete_logs(self):
+        def capture(command, log, timeout):
+            log.write_text({"PortableReader": "\n".join(messages(v)) + "\n",
+                            "application": fixtures.PROFILES[NAME][-1] + "\n"}.get(log.stem, ""))
+            return 0
+
+        v = VERSIONS[0]
+        cp = dict(runtime="runtime", full="full", compiler="K2", dsl="dsl")
+        with tempfile.TemporaryDirectory() as work, patch.object(evidence, "execute", capture):
+            root = Path(work) / v
+            folder = root / "control"
+            evidence.record(cp, folder, NAME, "plugin.jar", root)
+            self.assertIsNone(evidence.verify_commands(folder, NAME, "control"))
+            file = folder / "processes.json"
+            original = file.read_text()
+            report = "plugin:io.heapy.reflekt:mode=REPORT"
+            for phase, option in ((0, report), (1, report), (1, "-version"), (1, "-nowarn"), (1, "-Xwarning-level=all:disabled")):
+                with self.subTest(phase=phase, option=option):
+                    commands = json.loads(original)
+                    flags = commands[phase][2]
+                    if option in (report, "-version"):
+                        flags.remove(option)
+                    else:
+                        flags.append(option)
+                    file.write_text(json.dumps(commands))
+                    with self.assertRaisesRegex(ValueError, "portable"):
+                        evidence.verify_commands(folder, NAME, "control")

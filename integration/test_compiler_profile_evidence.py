@@ -3,10 +3,11 @@ from zipfile import ZipFile
 from tempfile import TemporaryDirectory
 import unittest
 
+from compiler_audit import observations
 from compiler_profile_inputs import PROFILES
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, file_hash
-from compiler_mutation.runner import artifact
+from compiler_mutation.runner import SampleError, artifact
 from compiler_profile_evidence import archive_digest, compact, decide, replay
 from test_compiler_profile_reports import selector_log
 
@@ -89,6 +90,19 @@ class EvidenceTest(unittest.TestCase):
         outcome = decide(before, 5, dict.fromkeys(VERSIONS, parsed))
         self.assertEqual(outcome["status"], "harness_error")
 
+
+    def test_js_detects_replacing_a_subtype_without_changing_cardinality(self):
+        def read(member, marked=False):
+            log = "Reflekt mutation site 5\n" if marked else ""
+            row = observations("js", f"portable.js|1|1|[Child]|[{member}]", {"PortableJs": log}, True)
+            return dict(row, caller=None)
+
+        before = {v: (read("Child"), {"PortableJs": [5]}) for v in VERSIONS}
+        marked = {v: read("Other", True) for v in VERSIONS}
+        plain = {v: read("Other") for v in VERSIONS}
+        self.assertEqual(decide(before, 5, marked, plain)["status"], "value_change")
+        with self.assertRaises(SampleError):
+            observations("js", "portable.js|1|1", {"PortableJs": ""}, True)
 
     def test_js_has_a_second_compilation_and_separately_pinned_klib(self):
         target = self.folder / "javascript"

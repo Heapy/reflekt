@@ -4,7 +4,9 @@ import unittest
 
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, file_hash
-from compiler_profile_inputs import PROFILES
+from compiler_profile_inputs import PROFILES, units
+from compiler_profile_diagnostics import observations
+from test_compiler_portable_binary import messages
 from recheck_compiler_profiles import assess, updated
 from test_compiler_profile_reports import selector_log
 
@@ -30,6 +32,46 @@ class ArchiveReviewTest(unittest.TestCase):
                        logs={f.name: file_hash(f) for f in folder.glob("*.log")})
         save(folder / "receipt.json", receipt)
         return folder
+
+    def control(self, profile, version, lines, raw=None, diagnosed=True):
+        folder = self.root / version / profile / "control"
+        folder.mkdir(parents=True)
+        expected = PROFILES[profile][-1]
+        (folder / "application.log").write_text((raw or expected) + "\n")
+        for unit, text in zip(units(profile), lines, strict=True):
+            (folder / (unit + ".log")).write_text(text)
+        values = {"application": expected}
+        if diagnosed:
+            values.update(observations(profile))
+        save(folder / "receipt.json", dict(status="ok", values=values,
+                                          logs={f.name: file_hash(f) for f in folder.glob("*.log")}))
+        return folder
+
+    def test_normalize_only_the_valid_original_target_before_comparing_with_the_receipt(self):
+        profile = "member-contract"
+        summary = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
+                   "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a\n")
+        for version, getter, other in [("2.4.21", "PUBLIC", "2.5.0"), ("2.5.0", "INTERNAL", "2.4.21")]:
+            raw = PROFILES[profile][-1].replace("matches target",
+                f"[<get-entries>[]:EnumEntries<Phase>:{getter}/final, entries[]:EnumEntries<Phase>:PUBLIC/final]")
+            folder = self.control(profile, version, [summary], raw)
+            self.assertEqual(updated(folder, profile, version)["status"], "ok")
+            with self.assertRaisesRegex(ValueError, "application response"):
+                updated(folder, profile, other)
+
+    def test_portable_controls_use_raw_messages_without_inventing_a_jvm_index_summary(self):
+        version = VERSIONS[0]
+        views = self.control("portable-views", version, [""])
+        self.assertEqual(updated(views, "portable-views", version)["status"], "ok")
+        reader = self.control("portable-binary", version, ["", "\n".join(messages(version)) + "\n"])
+        values = updated(reader, "portable-binary", version)["values"]
+        self.assertEqual(len(values["REPORT.portable"]), 2)
+        self.assertEqual(updated(reader, "portable-binary", VERSIONS[-1])["status"], "report_error")
+
+    def test_archive_without_verified_report_mode_cannot_gain_portable_evidence(self):
+        version = VERSIONS[0]
+        reader = self.control("portable-binary", version, ["", "\n".join(messages(version)) + "\n"], diagnosed=False)
+        self.assertEqual(updated(reader, "portable-binary", version)["status"], "report_error")
 
     def test_new_difference_without_plain_repeats_needs_fresh_confirmation(self):
         for v in VERSIONS:
