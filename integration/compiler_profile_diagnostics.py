@@ -626,7 +626,7 @@ def emitted(name, logs, version):
         return observations(name, logs["PortableReader"], version=version)
     if name in PORTABLE_PROFILES or name == "js":
         return {}
-    for unit in units(name):
+    for unit in (logs if name == "java-history" else units(name)):
         output = normalize(logs[unit])
         check_report(output)
     return observations(name, output)

@@ -5,6 +5,7 @@ import shutil
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import compiler_audit as audit
+import compiler_profile_history as history
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, digest, file_hash
 from compiler_mutation.runner import MARKER, SampleError, artifact, execute
@@ -62,7 +63,7 @@ def verify_commands(folder, name, role):
         phases.append("link")
     if role == "oracle" and PROFILES[name][1]:
         phases.append("caller")
-    phases.append("application")
+    phases.extend(history.RUNTIME if name == history.NAME else ["application"])
     actual = json.loads((folder / "processes.json").read_text())
     if not actual or len(actual) > len(phases):
         raise ValueError(f"Unexpected or missing commands in {folder}")
@@ -87,7 +88,7 @@ def verify_commands(folder, name, role):
     if code is None:
         return dict(status="timed_out")
     if code != 0:
-        if phase == "application":
+        if phase == "application" or (name == history.NAME and phase in history.RUNTIME):
             return dict(status="application_error", exit=code)
         return dict(status="compiler_error", exit=code, unit=phase)
     if phase != "application":
@@ -99,6 +100,12 @@ def checked_failure(folder, name, role, result, slot, coverage):
     """Distinguish a failed launch from an observed compiler, application or diagnostic failure."""
     logs = {phase: (folder / f"{phase}.log").read_text() for phase in units(name)
             if (folder / f"{phase}.log").is_file()}
+    if name == history.NAME and "HistoryEdit" in logs:
+        try:
+            logs = history.split(logs)
+        except (KeyError, SampleError):
+            return dict(result, status="harness_error", failure=result["status"],
+                        reason="Incomplete incremental compiler history")
     expected = {key: [slot] if role == "marked" and slot in coverage[key] else [] for key in logs}
     hits = {key: list(map(int, MARKER.findall(text))) for key, text in logs.items()}
     if hits != expected or (role == "marked" and not any(hits.values())):
@@ -132,6 +139,8 @@ def replay(folder, name, role, controls=None, *, checked=None):
     expected = verify_commands(folder, name, role)
     if expected is None:
         raw = {u: (folder / (u + ".log")).read_text() for u in units(name)}
+        if name == history.NAME:
+            raw.update({u: (folder / (u + ".log")).read_text() for u in ("initial", "clean")})
         try:
             expected = audit.observations(name, (folder / "application.log").read_text(), raw, role != "oracle",
                                           version=controls.name if controls else None)

@@ -37,7 +37,8 @@ def passes(profile):
     # JVM phases compile into the same output directory. JS adds a separate linking invocation.
     if profile == "suite":
         return 1
-    return len(units(profile)) + int(profile == "js")
+    # Java history enters K2 twice within its edit process.
+    return len(units(profile)) + int(profile in {"js", "java-history"})
 
 
 def weight(row):

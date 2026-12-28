@@ -88,12 +88,17 @@ def updated(folder, profile, version=None):
     # Reuse the trusted launcher's application normalization. Older launchers predate target-specific values.
     target = {"version": version} if "version" in signature(original_observations).parameters else {}
     runtime = (folder / "application.log").read_text()
-    response = original_observations(profile, runtime, {}, False, **target)["values"]["application"]
+    raw = {unit: (folder / (unit + ".log")).read_text() for unit in units(profile)}
+    if profile == "java-history":
+        from compiler_profile_history import split
+        raw.update({u: (folder / (u + ".log")).read_text() for u in ("initial", "clean")})
+    response = original_observations(profile, runtime, raw, False, **target)["values"]["application"]
     equal(response, row["values"]["application"], "application response")
     try:
         if profile == "portable-binary" and "REPORT.portable" not in row["values"]:
             raise ValueError("Archived launcher did not verify portable REPORT options")
-        raw = {unit: (folder / (unit + ".log")).read_text() for unit in units(profile)}
+        if profile == "java-history":
+            raw = split(raw)
         values = dict(application=response, **reviewed.emitted(profile, raw, version))
     except ValueError as failure:
         return dict(status="report_error", reason=str(failure))

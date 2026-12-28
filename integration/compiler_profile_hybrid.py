@@ -8,6 +8,7 @@ from compiler_profile_inputs import PROFILES, units
 # Order by what a program can observe, never by mutation ID or a previous score. More specific
 # rules come first. A preferred input is usable only if the instrumented controls on both K2s hit.
 RULES = (
+    (r"IncrementalLookups\.ancestry$", "java-history"),
     (r"ReflectionResolver\.resolve$|OperationRegistry\.classes$", "migration related-indexed dispatch"),
     (r"ReflectionRecognizer\.(surface|recognize)$", "owned dispatch migration"),
     (r"ReflectionRecognizer\.enumOperation", "enums foreign"),

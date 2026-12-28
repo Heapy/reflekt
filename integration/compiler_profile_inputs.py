@@ -1,5 +1,6 @@
 """Source fixtures, compiler inputs and independently specified application responses."""
 import binary_arguments
+import compiler_profile_history as history
 from compiler_mutation.plan import ROOT, TOOLS, file_hash
 from compiler_mutation.runner import SampleError
 
@@ -114,6 +115,7 @@ PROFILES = {
                   "[dispatch, equals, hashCode, key, toString]|[key]|true"),
     "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",
                "module.queries|[[Ljava.lang.String;|[Branch, Factory, Leaf]|[Branch, Leaf]|ambiguous|wide:code"),
+    history.NAME: (history.PHASES[0], None, "query.QueryKt", history.NEW),
     "java-owners": ("JavaOwners", None, "boundary.JavaOwnersKt",
                     "java.owners|[Any, Callable, Runnable]|[0, 0, 1]|[call, run]|2:2|0"),
     "restricted": ("Restricted", None, "boundary.RestrictedKt",
@@ -258,6 +260,8 @@ LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
 
 
 def units(name):
+    if name == history.NAME:
+        return list(history.PHASES)
     source = PROFILES[name][0]
     return [source, FOLLOW_UP[name]] if name in FOLLOW_UP else [source]
 
@@ -297,7 +301,7 @@ GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueri
 def source_hashes(extra=()):
     runner = ROOT / "integration"
     files = {ADAPTER, SERVICE, CATALOG, binary_arguments.ARRAYS, runner / "binary_arguments.py", *ADDITIONAL_SOURCES.values(), *LIBRARIES.values(),
-             *FIXTURES.glob("*.kt"), *extra}
+             *FIXTURES.glob("*.kt"), *history.SOURCES.values(), runner / "compiler_profile_history.py", *extra}
     for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
         files.add(runner / f"compiler_{name}.py")
     return {p.relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(files)}

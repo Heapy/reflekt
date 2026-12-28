@@ -30,6 +30,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | migration | A service discovers handlers while Full is still installed. Match seven explicit operations against the public call count and source warnings. A change in the internal lowering strategy alone earns no credit. |
 | module | A query in another file reads nested and sealed classes plus an internal array annotation. Two same-arity constructors test signature ambiguity against Full parameter subtyping. |
 | java-owners | A Callable and a Runnable share mutable state. Verify their JVM supertypes, invocation order and a platform no-argument constructor with no fallback installed. |
+| java-history | Rename a Kotlin method behind an unchanged Java superclass. Compare both literal and indexed queries and invoke the renamed method after a real K2 incremental build, then repeat from clean sources. |
 | restricted | Protected inherited properties and three extensions with restricted access need complete lists. Check KProperty2, two primary constructors and non-public supertypes against Full. Pin each fallback warning to its call. |
 | binary-slots | A separate producer owns an annotation default containing a private array type and an overloaded method with one private candidate. Recheck that candidate, a unique lookup and the warning for each site. |
 | compound | Distinguish dropped and consumed increments, duplicate getter labels, Java method discovery and invocation, and a caught exception accessor. |
@@ -93,6 +94,8 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |
 | inherited | An external parent without a provider must preserve the property list and warn about a possible fallback. |
 | diagnostics | Four unsupported functions use separators and Unicode. The opt-in decision keys must retain their canonical spelling. |
+
+The [Java history](../compiler_profile_history.py) uses the same classes as the [Gradle seed](../mutation/README.md). Each K2 arm runs four compiler iterations in three processes. The initial compilation populates the lookup cache. Editing only `Ancestor.kt` recompiles it and invalidates a separate constant reader in `Canary.kt`. This guarantees a refresh even if the mutant loses both ancestor lookups. The clean compilation uses a fresh cache. Replay verifies the dirty sources, markers and REPORT for each iteration. Only the edited application's returned value can earn credit, with the original and clean results fixed.
 
 The masks profile compares both omissions to ordinary Kotlin calls and checks an explicit 32-argument call against Full. With omitted arguments, kotlin-reflect 2.4.21 and 2.5.0 throw `KotlinReflectionInternalError`. To observe this separately, reuse the unmodified classes from a masks run. Set `out` to the audit directory and `inputs` to its classpath configuration.
 
