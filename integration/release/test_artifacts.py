@@ -158,6 +158,9 @@ class ReleaseTest(unittest.TestCase):
             for page in ("index", "operations", "performance", "migration"):
                 (root / f"{page}.html").write_text('<p id="calls">KCallable.callSuspendBy</p>')
             (root / "measurements.json").write_text("{}")
+        api = site / VERSION / "api"
+        api.mkdir()
+        (api / "index.html").write_text("<p>API</p>")
         for module in LIBRARIES:
             folder = site / VERSION / "api" / f"reflekt-{module}"
             folder.mkdir(parents=True)
@@ -168,6 +171,19 @@ class ReleaseTest(unittest.TestCase):
         output = self.root / "links.json"
         document.write_text(f'<a href="{url}">Operations</a>')
         self.assertEqual(len(LIBRARIES) + 1, links(site, output))
+        for page in (document, api / "index.html", api / "reflekt-core/index.html"):
+            original = page.read_text()
+            page.write_text("")
+            with self.subTest(page=page), self.assertRaisesRegex(AssertionError, "Empty or missing"):
+                links(site, output)
+            page.write_text(original)
+        owner = api / "reflekt-core/type.html"
+        owner.write_text('<a href="../reflekt-core/internal/-class-modifiers/index.html">Base</a>')
+        with self.assertRaisesRegex(AssertionError, "Broken site references"):
+            links(site, output)
+        self.assertEqual([[str(owner.relative_to(site)), "../reflekt-core/internal/-class-modifiers/index.html",
+                           "missing file"]], json.loads(output.read_text())["invalid"])
+        owner.write_text("<p>Class</p>")
         document.write_text(f'<a href="{url}-missing">Broken</a><img src="absent.png">')
         with self.assertRaisesRegex(AssertionError, "Broken site references"):
             links(site, output)

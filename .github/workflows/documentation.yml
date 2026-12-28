@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - 'docs/**'
+      - 'integration/release/site.py'
       - 'compiler/**'
       - 'runtime/**'
       - 'core/**'
@@ -33,18 +34,8 @@ jobs:
           java-version: 17
       - uses: ./.github/actions/setup-gradle
       - run: ./gradlew site
-      - name: Check both guides and benchmark snapshots
-        run: |
-          test -s build/site/index.html
-          test -s build/site/*/api/index.html
-          for name in core runtime lite fallback dsl; do
-            test -s build/site/*/api/reflekt-$name/index.html
-          done
-          cmp build/site/operations.html build/site/*/operations.html
-          grep -q 'KCallable.callSuspendBy' build/site/operations.html
-          cmp build/site/performance.html build/site/*/performance.html
-          cmp build/site/measurements.json build/site/*/measurements.json
-          python3 -m json.tool build/site/measurements.json >/dev/null
+      - name: Check both guides, benchmark snapshots and every generated API link
+        run: PYTHONPATH=integration python3 -B -m release.site
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: build/site

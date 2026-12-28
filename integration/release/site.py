@@ -77,9 +77,12 @@ def links(site, output):
     json.loads((site / "measurements.json").read_bytes())
     require("KCallable.callSuspendBy" in (site / "operations.html").read_text(), "Missing operation table")
     api = site / VERSION / "api"
+    for root in (site, site / VERSION, api, *(api / f"reflekt-{name}" for name in LIBRARIES)):
+        index = root / "index.html"
+        require(index in docs and index.stat().st_size, f"Empty or missing {index}")
     for module in LIBRARIES:
         folder = api / f"reflekt-{module}"
-        require(folder / "index.html" in docs and len(list(folder.rglob("*.html"))) > 1, f"No Dokka API for {module}")
+        require(len(list(folder.rglob("*.html"))) > 1, f"No Dokka API for {module}")
 
     problems, external = [], set()
     count = 0
@@ -144,3 +147,8 @@ def examples(source=ROOT, pages=None):
     for command in ("checkout", "commands", "publish_catalog", "verify", "measure", "upgrade"):
         subprocess.run(["bash", "-n"], input=snippets[command], text=True, check=True)
     return snippets
+
+
+if __name__ == "__main__":
+    count = links(ROOT / "build/site", ROOT / "build/site-links.json")
+    print(f"Verified {count} local documentation references")
