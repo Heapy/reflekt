@@ -16,7 +16,7 @@ import gradle_timing
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
 from benchmark_forks import elapsed
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
-from benchmark_workload import compiler
+from benchmark_workload import compiler, dependencies
 from scale_compilation import compilation, source_inventory
 
 ENGINES = [*API, "reflektNarrow"]
@@ -167,6 +167,26 @@ def measure(project, count, repeats, fresh, engines, heap_mib, published, *, out
     return results
 
 
+def check_size(size, engine, count):
+    index, directories, jar = (size.get(k) for k in ("indexCompressedBytes", "directories", "jarBytes"))
+    expected = provider_count(engine, count)
+    if (not all(type(n) is int for n in (index, directories, jar, size.get("providers")))
+            or not 0 <= index < jar or directories < 0
+            or (index > 0) != bool(expected) or (directories > 0) != bool(expected)
+            or size["providers"] != expected):
+        raise ValueError(f"Invalid index or control size for {engine} with {count} classes")
+
+
+def check_application(sample, engine, phase, size, apps):
+    app = sample.get("application")
+    if (not isinstance(app, dict) or app.get("name") != "scale.jar" or verified_sizes([app], {})["scale.jar"] <= 0
+            or (phase == "clean" and app["bytes"] != size["jarBytes"])
+            or apps.setdefault(phase, app) != app):
+        raise ValueError(f"Missing or inconsistent {engine} {phase} application")
+    if len(apps) == 2 and apps["clean"]["sha256"] == apps["incremental"]["sha256"]:
+        raise ValueError(f"Source edit did not change the {engine} application")
+
+
 def check_trials(row, engine, count):
     def series(samples, length):
         return isinstance(samples, list) and len(samples) == length and all(isinstance(s, dict) for s in samples)
@@ -176,26 +196,38 @@ def check_trials(row, engine, count):
                    for phase in ("clean", "incremental"))):
         raise ValueError("Missing or repeated scale warmup, measured build or fresh JVM")
     size = row.get("size")
-    if (not isinstance(size, dict) or type(size.get("providers")) is not int
-            or size["providers"] != provider_count(engine, count)):
-        raise ValueError(f"Unexpected provider count for {engine} with {count} classes")
+    if not isinstance(size, dict):
+        raise ValueError(f"Missing footprint for {engine}")
+    check_size(size, engine, count)
+    apps = {}
+    for part in (row["warmup"], row):
+        for phase in ("clean", "incremental"):
+            for sample in part[phase]:
+                check_application(sample, engine, phase, size, apps)
     for sample in row["cold"]:
         elapsed(sample)
 
 
-def validate_standard(data, folder):
+def validate_standard(data, folder, *, large=False):
     """Replay the execution order, including the excluded pairs, before publishing a scale curve."""
+    if large:
+        counts, expected, heap = [1000, 10000], ["full", "reflekt", "reflektNarrow"], 8192
+    else:
+        counts, expected, heap = [1, 100, 500], ENGINES, None
     protocol, run = data.get("scaleProtocol"), data.get("scaleRun")
     sizes, engines = data.get("classes"), data.get("engines")
     if (type(protocol) is not int or protocol != SCALE_PROTOCOL or not isinstance(run, str)
             or not re.fullmatch("[a-f0-9]{32}", run) or type(data.get("warmups")) is not int
             or data["warmups"] != WARMUPS or not isinstance(sizes, list) or not all(type(n) is int for n in sizes)
-            or sorted(sizes) != [1, 100, 500] or not isinstance(data.get("results"), dict)
-            or set(data["results"]) != set(map(str, sizes)) or data.get("heapMiB") is not None
+            or sorted(sizes) != counts or not isinstance(data.get("results"), dict)
+            or set(data["results"]) != set(map(str, sizes)) or data.get("heapMiB") != heap
             or not isinstance(engines, list) or not all(isinstance(e, str) for e in engines)
-            or sorted(engines) != sorted(ENGINES)):
+            or sorted(engines) != sorted(expected)):
         raise ValueError("Invalid standard scale protocol, class counts, engines or warmups")
-    pids = {}
+    if "classpathProtocol" not in data:
+        raise ValueError("Missing scale classpath protocol")
+    pids, classpaths = {}, {}
+    work = dict(kotlin=compiler((ROOT / "integration/settings.gradle.kts").read_bytes()))
     previous = 0
     for count in size_order(sizes):
         group = data["results"][str(count)]
@@ -203,6 +235,10 @@ def validate_standard(data, folder):
             raise ValueError("Incomplete scale configurations")
         for engine, row in group.items():
             check_trials(row, engine, count)
+            dependencies(work, row, data)
+            check_dependencies(engine, row["size"]["dependencies"])
+            if classpaths.setdefault(engine, row["runtimeJars"]) != row["runtimeJars"]:
+                raise ValueError(f"Different dependencies across {engine} sizes")
         for trial, order in rounds(engines, WARMUPS, 5):
             for engine in order:
                 row = group[engine]
@@ -211,6 +247,8 @@ def validate_standard(data, folder):
                     previous = gradle_timing.validate(sample, engine, phase == "clean", previous)
                     gradle_timing.check_daemons(pids, count, sample["daemon"])
         check_selection(folder / run / str(count), pids[count])
+    if (folder / "summary.md").read_text() != summary(data):
+        raise ValueError("Scale summary differs from recorded measurements")
 
 
 def summary(data):
@@ -232,7 +270,7 @@ def summary(data):
             lines.append(f"| {count} | {values['clean'][0]['daemon']} | {engine} | {pair(lambda s: s['kotlinMs'])} | "
                          f"{pair(lambda s: s['wallMs'])} | {pair(gradle_timing.outside)} | {index} | "
                          f"{values['size']['jarBytes'] / 1024:.1f} | {first:.1f} |")
-    (OUTPUT / "summary.md").write_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -264,7 +302,7 @@ def main():
         verify_inputs(data)
         data["results"][str(count)] = results
         (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")
-        summary(data)
+        (OUTPUT / "summary.md").write_text(summary(data))
 
 
 if __name__ == "__main__":

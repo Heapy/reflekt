@@ -15,7 +15,7 @@ import matrix_allocations as callers
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_forks import elapsed
-from benchmark_inputs import verified_sizes
+from benchmark_scale import check_application, check_size
 from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
                             daemon_pairs, trial_order)
 from benchmark_runtime_pair import (CACHE_ORDER_PROTOCOL, CACHE_SHARDS, CALL_SHARDS, CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS,
@@ -67,12 +67,7 @@ def validate_builds(data, work, profile):
     for engine in engines:
         size = scale[engine]["size"]
         indexed = engine in ENGINES
-        index, directories, jar = (size.get(k) for k in ("indexCompressedBytes", "directories", "jarBytes"))
-        if (not all(type(n) is int for n in (index, directories, jar, size.get("providers")))
-                or not 0 <= index < jar or directories < 0
-                or (index > 0) != indexed or (directories > 0) != indexed
-                or size["providers"] != (count if indexed else 0)):
-            raise ValueError(f"Invalid full-index or control size for {engine}")
+        check_size(size, engine, count)
         apps = {}
         for phase in ("clean", "incremental"):
             samples = scale[engine][phase]
@@ -88,19 +83,12 @@ def validate_builds(data, work, profile):
                 elif "gradle" in sample:
                     raise ValueError("Gradle timing evidence requires build protocol 3")
                 if verified:
-                    app = sample.get("application", {})
-                    if (app.get("name") != "scale.jar" or verified_sizes([app], {})["scale.jar"] <= 0
-                            or (phase == "clean" and app["bytes"] != jar)
-                            or apps.setdefault(phase, app["sha256"]) != app["sha256"]):
-                        raise ValueError(f"Missing or inconsistent {engine} {phase} application")
-        if verified:
-            if apps["clean"] == apps["incremental"]:
-                raise ValueError(f"Source edit did not change the {engine} application")
-            if not indexed:
-                # Both the Full and Lite controls must match between revisions and across JVMs.
-                controls = work.setdefault("controlApplications", {})
-                if controls.setdefault(engine, apps) != apps:
-                    raise ValueError(f"Unstable {engine} control")
+                    check_application(sample, engine, phase, size, apps)
+        if verified and not indexed:
+            # Both the Full and Lite controls must match between revisions and across JVMs.
+            controls = work.setdefault("controlApplications", {})
+            if controls.setdefault(engine, apps) != apps:
+                raise ValueError(f"Unstable {engine} control")
     return scale
 
 

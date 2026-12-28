@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import benchmark_scale as scale
+from benchmark_inputs import MODULES
 from export_benchmarks import snapshot
 
 
@@ -22,13 +23,19 @@ class ScaleProtocolTest(unittest.TestCase):
         (self.root / "cpu.txt").write_text("Model name: local")
         self.enterContext(redirect_stdout(io.StringIO()))
         self.enterContext(patch.object(scale, "OUTPUT", self.root))
-        self.enterContext(patch.object(scale, "inputs", return_value=dict(revision="r", published={}, dirty=False)))
+        self.info = dict(bytes=1024, sha256="d" * 64)
+        self.enterContext(patch.object(scale, "inputs", return_value=dict(
+            revision="r", published={"reflekt-" + name: self.info for name in MODULES},
+            classpathProtocol=1, dirty=False,
+        )))
         self.enterContext(patch.object(scale, "verify_inputs"))
         self.enterContext(patch.object(scale.subprocess, "check_output", return_value="JDK"))
         self.enterContext(patch.object(scale, "consumer", self.consumer))
         self.enterContext(patch.object(scale, "build", self.build))
         self.enterContext(patch.object(scale, "footprint", side_effect=lambda cp, engine, count: {
             "jarBytes": 1024, "providers": 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0,
+            "directories": int(engine.startswith("reflekt")), "indexCompressedBytes": 50 if engine.startswith("reflekt") else 0,
+            "dependencies": {jar["name"]: jar["bytes"] for jar in self.jars(engine)},
         }))
         self.enterContext(patch.object(scale, "cold", side_effect=lambda cases, n: {
             engine: [dict(firstUseMs=1, wallMs=12) for _ in range(n)] for engine in cases
@@ -45,6 +52,20 @@ class ScaleProtocolTest(unittest.TestCase):
             (folder / "settings.gradle.kts").touch()
             self.hosts.append(folder)
             yield folder
+
+    def jars(self, engine):
+        names = ["kotlin-stdlib-2.5.0.jar"]
+        if engine.startswith("reflekt"):
+            names += ["reflekt-core-2.jar", "reflekt-runtime-2.jar"]
+        if engine in ("full", "reflektFull"):
+            names.append("kotlin-reflect-2.5.0.jar")
+        if engine in ("lite", "reflektLite"):
+            names.append("kotlinx.reflect.lite-1.jar")
+        if engine == "reflektLite":
+            names.append("reflekt-lite-2.jar")
+        if engine == "reflektFull":
+            names.append("reflekt-fallback-2.jar")
+        return [dict(name=name, **self.info) for name in names]
 
     def build(self, project, engine, clean, heap, row, published):
         config = (project / "gradle.properties").read_text()
@@ -64,7 +85,10 @@ class ScaleProtocolTest(unittest.TestCase):
             tasks[":scale:clean"] = [start - 1, start, "executed"]
         if engine.startswith("reflekt"):
             tasks[":scale:indexReflekt"] = [start + 1, start + 2, "executed" if clean else "up-to-date"]
-        return (engine,), dict(kotlinMs=1, wallMs=7, gradle=dict(daemon=pid, engine=engine, tasks=tasks))
+        row["runtimeJars"] = self.jars(engine)
+        app = dict(name="scale.jar", bytes=1024, sha256=("c" if clean else "e") * 64)
+        return (engine,), dict(kotlinMs=1, wallMs=7, application=app,
+                              gradle=dict(daemon=pid, engine=engine, tasks=tasks))
 
     def collect(self, *args):
         with patch.object(sys, "argv", ["benchmark_scale.py", *args]):
@@ -92,6 +116,56 @@ class ScaleProtocolTest(unittest.TestCase):
             self.failure = failure
             with self.subTest(failure=failure), self.assertRaises(ValueError):
                 self.collect("--classes", "1", "3", "--engines", "reflekt", "--repeats", "1", "--cold", "1")
+
+    def test_export_replays_jars_after_the_edit_and_during_warmup(self):
+        data = self.collect()
+        scale.validate_standard(data, self.root)
+        for change in ("missing", "foreign", "clean", "warmup", "no edit", "size", "index", "directories", "summary"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                raw = copy.deepcopy(data)
+                row = raw["results"]["100"]["reflekt"]
+                if change == "missing":
+                    row["runtimeJars"].pop()
+                elif change == "foreign":
+                    row["runtimeJars"][-1]["sha256"] = "0" * 64
+                elif change == "clean":
+                    del row["clean"][-1]["application"]
+                elif change == "warmup":
+                    row["warmup"]["incremental"][1]["application"]["sha256"] = "b" * 64
+                elif change == "no edit":
+                    for part in (row, row["warmup"]):
+                        for trial in part["incremental"]:
+                            trial["application"] = row["clean"][0]["application"]
+                elif change == "size":
+                    row["size"]["jarBytes"] += 1
+                elif change == "index":
+                    row["size"]["indexCompressedBytes"] = 1024
+                elif change == "directories":
+                    row["size"]["directories"] = 0
+                elif change == "summary":
+                    (self.root / "summary.md").write_text("stale")
+                scale.validate_standard(raw, self.root)
+
+    def test_large_profile_is_distinct_and_checks_the_same_daemon_contract(self):
+        with patch.object(scale, "write_model", lambda *_: None):
+            data = self.collect("--classes", "1000", "10000", "--engines", "full", "reflekt", "reflektNarrow",
+                                "--heap-mib", "8192")
+        scale.validate_standard(data, self.root, large=True)
+        with self.assertRaises(ValueError):
+            scale.validate_standard(data, self.root)
+        for change in ("classes", "daemon", "heap", "providers"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                raw = copy.deepcopy(data)
+                row = raw["results"]["10000"]["reflektNarrow"]
+                if change == "classes":
+                    raw["classes"] = [1, 100, 500]
+                elif change == "daemon":
+                    row["incremental"][-1]["daemon"] += 1
+                elif change == "heap":
+                    raw["heapMiB"] = 4096
+                else:
+                    row["size"]["providers"] = 10000
+                scale.validate_standard(raw, self.root, large=True)
 
     def test_standard_export_replays_warmups_and_execution_order(self):
         data = self.collect()
