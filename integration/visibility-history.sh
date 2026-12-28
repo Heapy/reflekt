@@ -50,7 +50,7 @@ echo 'package api; sealed interface State' > "$dir/$src/State.kt"
 echo 'package api; @Tag class Model' > "$dir/$src/Model.kt"
 query sealedQuery 'State::class.sealedSubclasses.size'
 query nestedQuery 'Catalog::class.nestedClasses.size'
-query companionQuery 'Owner::class.companionObject != null'
+query companionQuery 'Owner::class.companionObject?.simpleName'
 query annotationsQuery 'Model::class.annotations.size'
 cat > "$dir/$src/Main.kt" <<'KOTLIN'
 package query
@@ -109,15 +109,15 @@ trial() {
     fi
 }
 
-visible='state [1, 1, true, 1]'
+visible='state [1, 1, Named, 1]'
 for policy in HYBRID STRICT; do
     model public RUNTIME
     trial "$policy-public" "$visible" clean
     model internal RUNTIME
     if [[ $policy == STRICT ]]; then
-        trial "$policy-internal" $'annotations\ncompanionObject\nnestedClasses\nsealedSubclasses'
+        trial "$policy-internal" $'annotations\nnestedClasses\nsealedSubclasses'
     else
-        trial "$policy-internal" 'state [unavailable, unavailable, unavailable, unavailable]'
+        trial "$policy-internal" 'state [unavailable, unavailable, Named, unavailable]'
     fi
     affected=(Catalog Loading Owner State Tag Model annotationsQuery companionQuery nestedQuery)
     if [[ $policy == STRICT ]]; then affected+=(sealedQuery); fi
@@ -126,8 +126,22 @@ for policy in HYBRID STRICT; do
     trial "$policy-restored" "$visible"
     # Kotlin performs a clean compilation after the expected STRICT compilation failure.
     if [[ $policy == HYBRID ]]; then check_sources "$policy-restored" "${affected[@]}"; fi
+    # Isolate the companion from other failing queries so STRICT has to execute the internal case.
+    echo 'package api; class Owner { internal companion object Named }' > "$dir/$src/Owner.kt"
+    trial "$policy-internal-owner" "$visible"
+    check_sources "$policy-internal-owner" Owner companionQuery
+    echo 'package api; class Owner { private companion object Named }' > "$dir/$src/Owner.kt"
+    if [[ $policy == STRICT ]]; then
+        trial "$policy-private-owner" 'companionObject'
+    else
+        trial "$policy-private-owner" 'state [1, 1, unavailable, 1]'
+    fi
+    check_sources "$policy-private-owner" Owner companionQuery
+    model public RUNTIME
+    trial "$policy-public-owner" "$visible"
+    if [[ $policy == HYBRID ]]; then check_sources "$policy-public-owner" Owner companionQuery; fi
     model public BINARY
-    trial "$policy-binary" 'state [1, 1, true, 0]'
+    trial "$policy-binary" 'state [1, 1, Named, 0]'
     check_sources "$policy-binary" Tag Model annotationsQuery
     model public RUNTIME
     trial "$policy-runtime" "$visible"
@@ -137,5 +151,5 @@ done
 echo 'package api; open class Root; fun localCount() = Root::class.sealedSubclasses.size' > "$dir/$src/State.kt"
 echo 'package api; object Loading : Root()' > "$dir/$src/Loading.kt"
 query sealedQuery 'listOf(Root::class.sealedSubclasses.size, localCount())'
-trial nonsealed 'state [[0, 0], 1, true, 1]'
+trial nonsealed 'state [[0, 0], 1, Named, 1]'
 exit "$failed"
