@@ -16,13 +16,21 @@ internal class SharedFunction(
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
     Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
-    var canonical: GeneratedFunction? = null
+    var canonical: IndexedInvoker? = null
         private set
 
     @Synchronized fun link(target: GeneratedFunction) {
         if (target.reference !== this) return
-        check(canonical == null || canonical === target)
-        canonical = target
+        val installed = canonical
+        if (installed == null) canonical = target
+        else check(installed === target || installed is InvocationView && installed.declaration === target)
+    }
+
+    // Only the resolver can provide a checked view for this handle. Racing lookups share
+    // the same installed view, never a grant belonging to a different declaration.
+    @Synchronized fun protect(view: InvocationView): IndexedInvoker {
+        if (canonical === view.declaration) canonical = view
+        return checkNotNull(canonical)
     }
 
     // FunctionReferenceImpl inherits Serializable. A registry link and its owner-local access state
@@ -30,8 +38,12 @@ internal class SharedFunction(
     private fun writeReplace(): Any = throw NotSerializableException(javaClass.name)
     private fun readResolve(): Any = writeReplace()
 
-    private fun typed(vararg arguments: Any?): Any? =
-        checkNotNull(canonical).dispatch(arguments, null)
+    private fun typed(vararg arguments: Any?): Any? {
+        val target = checkNotNull(canonical)
+        // A provider can invoke its retained handle before its first registry lookup.
+        if (target is GeneratedFunction && target.flags.requiresAccess(defaults = false)) throw IllegalAccessException()
+        return target.dispatch(arguments, null)
+    }
 
     override fun invoke() = typed()
     override fun invoke(receiver: Any?) = typed(receiver)

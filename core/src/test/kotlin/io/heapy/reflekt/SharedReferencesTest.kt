@@ -11,7 +11,9 @@ import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.invocation.sharedProperty
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.resolution.indexedAccessible
 import io.heapy.reflekt.resolution.indexedCallable
+import io.heapy.reflekt.resolution.setIndexedAccessible
 import io.heapy.reflekt.resolution.resolveCallable
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -19,7 +21,11 @@ import java.io.NotSerializableException
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.ObjectStreamClass
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.reflect.KCallable
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -145,6 +151,73 @@ class SharedReferencesTest {
         indexHandle.link(target)
         assertSame(target, indexHandle.canonical)
         assertSame(target, indexedCallable(indexHandle))
+    }
+
+    @Test fun restrictedHandlesRequireTheirOwnGrantForTypedAndReflectiveDispatch() {
+        for (access in listOf(FUNCTION_PRIVATE, FUNCTION_PROTECTED)) {
+            val handle = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2)
+            var calls = 0
+            fun publish(flags: Int) = buildMetadata {
+                addPlain(handle, flags, typeOf<Int>(), typeOf<Item>(), typeOf<Int>()) { ++calls }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("delta", PARAMETER_VALUE)
+            }
+            val table = publish(access)
+            val item = Item(40)
+            val first = table.expose(handle)
+            val second = table.expose(handle)
+            setIndexedAccessible(first, true)
+            assertEquals(1, first.call(item, 2))
+            assertFailsWith<IllegalAccessException> { second.call(item, 2) }
+            val typed = assertIs<SharedFunction>(handle)
+            assertFailsWith<IllegalAccessException> { typed.invoke(item, 2) }
+            val resolved = indexedCallable(handle)
+            assertSame(resolved, indexedCallable(handle))
+            assertFalse(indexedAccessible(handle))
+            assertFailsWith<IllegalAccessException> { resolved.call(item, 2) }
+            assertFailsWith<IllegalAccessException> { typed.invoke(item, 2) }
+            assertEquals(1, calls)
+            setIndexedAccessible(handle, true)
+            assertEquals(2, typed.invoke(item, 2))
+            assertEquals(3, resolved.call(item, 2))
+            assertFailsWith<IllegalAccessException> { second.call(item, 2) }
+            assertFailsWith<IllegalStateException> { publish(FUNCTION_PUBLIC) }
+            setIndexedAccessible(handle, false)
+            assertFailsWith<IllegalAccessException> { typed.invoke(item, 2) }
+            assertFailsWith<IllegalAccessException> { resolved.call(item, 2) }
+            assertEquals(3, calls)
+        }
+    }
+
+    @Test fun firstResolutionPublishesOneCheckedHandleAcrossThreads() {
+        val handle = sharedFunctionReference(Parent::class, "number", "number()I", 1)
+        buildMetadata {
+            addPlain(handle, FUNCTION_PRIVATE, typeOf<Int>(), typeOf<Parent>(), null) { 42 }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val start = CyclicBarrier(8)
+        val workers = Executors.newFixedThreadPool(start.parties)
+        val receiver = Parent()
+        try {
+            val tasks = List(start.parties) {
+                workers.submit<KCallable<*>> {
+                    start.await(10, TimeUnit.SECONDS)
+                    val target = indexedCallable(handle)
+                    assertFailsWith<IllegalAccessException> { target.call(receiver) }
+                    target
+                }
+            }
+            val installed = tasks.first().get(10, TimeUnit.SECONDS)
+            for (task in tasks) assertSame(installed, task.get(10, TimeUnit.SECONDS))
+            val args = mapOf(installed.parameters.single() to receiver)
+            setIndexedAccessible(installed, true)
+            assertTrue(indexedAccessible(handle))
+            assertEquals(42, installed.callBy(args))
+            setIndexedAccessible(handle, false)
+            assertFailsWith<IllegalAccessException> { installed.callBy(args) }
+        } finally {
+            workers.shutdownNow()
+        }
     }
 
     @Test fun aLinkedReferenceHasNoSecondInvokerSlot() {

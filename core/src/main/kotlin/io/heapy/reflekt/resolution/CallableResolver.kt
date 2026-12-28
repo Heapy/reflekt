@@ -19,6 +19,9 @@ import kotlin.reflect.*
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     if (this is SharedFunction && !setter) {
         val linked = canonical
+        if (linked is GeneratedFunction && linked.restricted) {
+            return protect(CheckedFunction(linked, publicGrant(this, linked.flags.bits)))
+        }
         if (linked != null) return linked
         val value = Registry.of(declaringClass).lookup.resolveCallable(this)
         if (value is GeneratedFunction) link(value)
