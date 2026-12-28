@@ -2,6 +2,7 @@ package io.heapy.reflekt.types
 
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.*
+import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.markers.KMappedMarker
 import kotlin.reflect.*
 
@@ -177,29 +178,22 @@ private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean)
     }
 }
 
+// Star and out projections accept only Nothing. Java supertypes can make this bound flexible.
+private val writeBottom: KType = Reflection.nothingType(typeOf<Void>())
+
 private fun projectionMatches(
     given: KTypeProjection, target: KClass<*>, index: Int, variance: KVariance, expected: KType, visiting: Visiting,
     javaSource: KClass<*>?,
 ): Boolean? {
     val platform = javaSource != null
     if (variance == KVariance.OUT) return given.readableAs(target, index, expected, visiting, platform)
-    val argument = given.type ?: return false
-    if (given.variance == KVariance.OUT) return false
-    val value = argument.writeBound(javaSource, target, expected) ?: return null
-    if (variance == KVariance.IN) return subtype(expected, value, visiting)
-    if (given.variance == KVariance.INVARIANT) return equivalent(value, expected, visiting)
-    // A lower-bounded projection is exact only when its upper bound also fits.
+    val lower = if (given.variance == KVariance.OUT) null else given.type
+    val value = (lower ?: writeBottom).writeBound(javaSource, target, expected) ?: return null
+    val writes = subtype(expected, value, visiting)
+    if (writes == false || variance == KVariance.IN) return writes
+    // Invariance requires both directions. Either bound can reject an otherwise unknown relation.
     val reads = given.readableAs(target, index, expected, visiting, platform)
-    return if (reads == true) subtype(expected, value, visiting) else reads
-}
-
-// Invariant arguments can denote the same type without structural equality, e.g. List<*> and List<Any?>.
-private fun equivalent(first: KType, second: KType, visiting: Visiting): Boolean? {
-    if (first == second) return true
-    val forward = subtype(first, second, visiting)
-    if (forward == false) return false
-    val reverse = subtype(second, first, visiting)
-    return if (forward == null && reverse != false) null else reverse
+    return if (writes == null && reads != false) null else reads
 }
 
 private fun KType.writeBound(javaSource: KClass<*>?, target: KClass<*>, expected: KType): KType? {
@@ -216,6 +210,8 @@ private fun KTypeProjection.readableAs(
     if (value != null && variance != KVariance.IN) {
         val direct = subtype(value, expected, visiting)
         if (direct != false || !platform || variance != KVariance.OUT) return direct
+        // A captured Java out T reads as T & Any!. Check T <: Expected? to keep nested nullability.
+        return subtype(value, expected.asNullable() ?: return null, visiting)
     }
     // The upper bound of a captured Java argument is Any!, whereas Kotlin defaults to Any?.
     if (platform) return subtype(typeOf<Any>(), expected, visiting)
