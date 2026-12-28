@@ -48,6 +48,16 @@ def receipt(folder, *, marked=False, changed=(), scenario=None, percentage="0.0%
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_multi_probe_uses_the_same_receiver_identity_as_each_named_sample(self):
+        source = next(p for p in SOURCES if p.name == "Program.kt").read_text()
+        parts = re.split(r'^    probe\("([^"]+)"\)', source, flags=re.M)
+        probes = parts[1::2]
+        self.assertTrue(probes)
+        self.assertEqual(len(probes), len(set(probes)))
+        for name, body in zip(probes, parts[2::2], strict=True):
+            identifiers = re.findall(r'\bobserve\(.*?, "([^"]+)", [0-9]+\)', body)
+            self.assertEqual([name], identifiers, name)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

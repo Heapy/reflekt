@@ -30,6 +30,12 @@ jobs:
           ./gradlew -p integration/compiler_mutation mutationInputs
           python3 integration/compiler_campaign.py plan --population full \
             --jar "compiler/build/libs/reflekt-compiler-k250-$version.jar" --out build/compiler-inventory
+      - name: Compare all named mutation probes with Full on both compilers
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          python3 -u integration/compiler_profile_shards.py --bundle "$RUNNER_TEMP/fixture-control" \
+            pack --fresh --jar "compiler/build/libs/reflekt-compiler-k250-$version.jar" \
+            --shards 12 --pilot 3 --profiles suite
       - name: Compile the concurrency probes against this core
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)
