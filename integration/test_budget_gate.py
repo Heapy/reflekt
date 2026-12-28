@@ -8,6 +8,11 @@ from unittest.mock import patch
 
 from benchmark import JAVA
 from benchmark_runtime_pair import collect, engines, schedule
+from compare_budgets import compare, read_run
+
+
+ORIGINAL_MISSES = "2f0fb2188ca6f57836c119715ca53e82ebf6ff75eeb30d3292bb756fcde14787"
+PLATFORM_MISSES = "9a4464b91812f45297c52778285465a5eea05db3510bf94c58c068f094277f92"
 
 
 class BudgetGateTest(unittest.TestCase):
@@ -44,7 +49,7 @@ class BudgetGateTest(unittest.TestCase):
             tested = engines(suite, selection)
             paths = {side: {engine: (side, engine) for engine in tested} for side in ("before", "after")}
             runs = {side: dict(revision=side, suite=suite, profile=profile, platform="Linux", java="jdk",
-                               workload=dict(sha256="identical", kotlin="2.5.0", origin="fixture"),
+                               workload=dict(sha256="a" * 64, kotlin="2.5.0", origin="fixture"),
                                artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in tested})
                     for side in paths}
             def start(path, _):
@@ -97,10 +102,91 @@ class BudgetGateTest(unittest.TestCase):
         self.assertIn("Unmet misses budgets", result.stderr)
         output = (self.root / "summary.md").read_text()
         for engine in ("reflektFull", "reflektLite"):
-            for name in ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16"):
+            for name in ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16", "platform-1", "platform-16"):
                 self.assertIn(f"misses · {engine} {name}", output)
         self.assertNotIn("misses · reflekt jdk", output)
         self.assertFalse((self.root / "after" / "misses" / "jmh-reflekt.json").exists())
+
+    def miss_history(self, protocol, digest, *, platform):
+        self.record(100, selection="misses")
+        for side in ("before", "after"):
+            folder = self.root / side / "misses"
+            path = folder / "measurements.json"
+            data = json.loads(path.read_text())
+            data["startupProtocol"] = protocol
+            data["workload"]["sha256"] = digest
+            if not platform:
+                # Model a complete old archive, including its independently pinned order.
+                data["schedule"] = schedule("misses", "standard", 4, selection="misses")
+                for engine, cases in data["warm"].items():
+                    for target in ("platform-1", "platform-16"):
+                        del cases[target]
+                    combined = folder / f"jmh-{engine}.json"
+                    rows = json.loads(combined.read_text())
+                    combined.write_text(json.dumps([r for r in rows if not r["benchmark"].endswith(".platform")]))
+                for entry in folder.glob("forks/*/*-platform-*.json"):
+                    entry.unlink()
+            path.write_text(json.dumps(data))
+
+    def replay_misses(self):
+        return compare(self.root, "before", "after", "standard", selection="misses")
+
+    def test_both_published_protocol_four_layouts_replay_without_changing_their_scope(self):
+        for digest, platform, expected in ((ORIGINAL_MISSES, False, 16), (PLATFORM_MISSES, True, 24)):
+            with self.subTest(platform=platform):
+                self.miss_history(4, digest, platform=platform)
+                self.assertEqual(expected, self.replay_misses()["checked"])
+                rows = json.loads((self.root / "budgets.json").read_text())
+                self.assertEqual(platform, any("platform" in row["metric"] for row in rows))
+
+    def test_truncating_every_platform_row_cannot_downgrade_a_new_run(self):
+        for protocol, digest in ((4, PLATFORM_MISSES), (5, PLATFORM_MISSES), (5, "a" * 64)):
+            with self.subTest(protocol=protocol, digest=digest):
+                self.miss_history(protocol, digest, platform=False)
+                with self.assertRaises(ValueError):
+                    self.replay_misses()
+
+    def test_digest_conflicts_are_rejected_on_their_own_even_when_the_two_sides_match(self):
+        first_fixture = "5995c10d6d94195a2f97e704a88f1ce1d747647c731e52512956aa98560da607"
+        for protocol, digest in ((4, "a" * 64), (5, "invalid"), (5, ORIGINAL_MISSES), (5, first_fixture)):
+            with self.subTest(protocol=protocol, digest=digest):
+                self.miss_history(protocol, digest, platform=True)
+                with self.assertRaisesRegex(ValueError, "workload"):
+                    self.replay_misses()
+
+    def test_misses_reject_corrupt_provenance_schedule_summary_and_extra_fork(self):
+        self.miss_history(4, PLATFORM_MISSES, platform=True)
+        path = self.root / "after/misses/measurements.json"
+        original = path.read_text()
+        for defect in ("hash", "order", "missing", "extra", "engine", "version", "mixed"):
+            with self.subTest(defect=defect):
+                data = json.loads(original)
+                if defect == "hash":
+                    data["workload"]["sha256"] = ORIGINAL_MISSES
+                elif defect == "order":
+                    data["schedule"]["warm"][0].reverse()
+                elif defect == "missing":
+                    del data["warm"]["lite"]["platform-16"]
+                elif defect == "extra":
+                    data["warm"]["full"]["bogus"] = {}
+                elif defect == "engine":
+                    data["cold"]["reflekt"] = []
+                elif defect == "version":
+                    data["startupProtocol"] = 4.0
+                else:
+                    data["startupProtocol"] = 5
+                path.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    if defect == "mixed":
+                        self.replay_misses()
+                    else:
+                        read_run(self.root / "after", "after", "standard", selection="misses")
+        path.write_text(original)
+        self.assertEqual(24, self.replay_misses()["checked"])
+        (path.parent / "forks/0/full-jdk-8.json").write_text("[]")
+        with self.assertRaises(ValueError):
+            self.replay_misses()
+        self.assertFalse((self.root / "budget-status.json").exists())
 
     def test_isolated_handle_and_generic_regressions_cannot_hide_behind_faster_cold_starts(self):
         for suite in ("generic", "handles", "misses"):

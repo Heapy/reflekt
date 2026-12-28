@@ -13,7 +13,8 @@ from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
 from benchmark_pair import ADAPTER_ENGINES, DAEMON_PAIRS, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES
-from benchmark_runtime_pair import CASES, CLASSES, SELECTIONS, aggregate, engines, methods_for, paired_settings, schedule, validate_entry
+from benchmark_runtime_pair import (CASES, CLASSES, MISSES_PROTOCOL, SELECTIONS, aggregate, engines, methods_for,
+                                    paired_settings, schedule, validate_entry)
 from benchmark_workload import archived_workload, dependencies, require_same
 
 ENGINES = ("reflekt", "reflektLite", "reflektFull")
@@ -125,6 +126,41 @@ def read_builds(data, work, profile):
     return dict(buildPair=pair, daemons=daemons, series=series)
 
 
+def miss_protocol(protocol, digest):
+    # f260cc83 added the platform loader before the protocol was bumped. Protocol 4 therefore
+    # has two published layouts. Never infer one from the number of surviving measurements.
+    first = "5995c10d6d94195a2f97e704a88f1ce1d747647c731e52512956aa98560da607"
+    cumulative = "2f0fb2188ca6f57836c119715ca53e82ebf6ff75eeb30d3292bb756fcde14787"
+    platform = "9a4464b91812f45297c52778285465a5eea05db3510bf94c58c068f094277f92"
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Invalid misses workload digest")
+    if protocol == 4:
+        if digest == platform:
+            return MISSES_PROTOCOL
+        if digest != cumulative:
+            raise ValueError("Unknown protocol 4 misses workload")
+    if ((protocol < 4 and digest == platform)
+            or (protocol == MISSES_PROTOCOL and digest in (first, cumulative))):
+        raise ValueError("Misses workload conflicts with the recorded protocol")
+    return protocol
+
+
+def check_miss_inventory(folder, data, tested, methods, forks):
+    required = set(tested)
+    for field in ("artifacts", "cold", "warm"):
+        if not isinstance(data.get(field), dict) or data[field].keys() != required:
+            raise ValueError(f"Unexpected misses engines in {field}")
+    for engine, cases in data["warm"].items():
+        if not isinstance(cases, dict) or cases.keys() != methods:
+            raise ValueError(f"Unexpected misses summary for {engine}")
+    if {p.name for p in folder.glob("jmh-*.json")} != {f"jmh-{engine}.json" for engine in tested}:
+        raise ValueError("Unexpected misses aggregate files")
+    expected = {f"{i}/{engine}-{case}.json" for i in range(forks) for engine in tested for case in methods}
+    raw = folder / "forks"
+    if {p.relative_to(raw).as_posix() for p in raw.rglob("*.json")} != expected:
+        raise ValueError("Unexpected misses raw forks")
+
+
 def read_run(folder, revision, profile, builds_only=False, *, selection=None):
     result = {"workloads": {}, "allocationInputs": {}}
     environments = set()
@@ -150,17 +186,21 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
             continue
         pair = data.get("runtimePair")
         protocol = data.get("startupProtocol", 1)
-        if result.setdefault("startupProtocol", protocol) != protocol or (not pair and protocol != 1):
+        if (type(protocol) is not int or result.setdefault("startupProtocol", protocol) != protocol
+                or not pair and protocol != 1):
             raise ValueError("Mixed startup protocols")
-        expected = schedule(suite, profile, protocol, selection=selection)
+        layout = miss_protocol(protocol, work["sha256"]) if suite == "misses" else protocol
+        expected = schedule(suite, profile, layout, selection=selection)
         settings = (*paired_settings(profile, selection, suite, protocol)[:-1], len(expected["cold"]))
-        methods = set(methods_for(suite, selection))
+        methods = set(methods_for(suite, selection, layout))
         if data["profile"] != profile or tuple(data["settings"]) != settings or data["suite"] != suite:
             raise ValueError(f"Different measurement profiles for {suite}")
         if (result.setdefault("runtimePair", pair) != pair or ((selection or work["origin"] == "fixture") and not pair)
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
         tested = engines(suite, selection)
+        if suite == "misses":
+            check_miss_inventory(folder / suite, data, tested, methods, settings[0])
         work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in tested}
         result[suite] = {}
         for engine in tested:

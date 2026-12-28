@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr
 from io import StringIO
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -293,6 +294,21 @@ class RuntimePairTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Different workload"):
                 preflight(change)
 
+    def test_miss_schedule_replays_the_archived_order_and_fork_count(self):
+        # Canonical schedule hashes from 7932c621, 6334c4cb, 44aad42d and f260cc83.
+        original = "e5bee8413751de36a71cfd51ebc3319ff5f5babc9e79f4f19058e129d0d21ded"
+        for protocol, digest in (
+            (2, original), (3, original),
+            (4, "a5ef3bc83e99f0114da49fc69aefde0d020bf530351e2b02a5a66c7aebd0d518"),
+            (5, "f0632bfa2ab3208e630247e5677789910a2eed31294f18ce61d359f55d36b832"),
+        ):
+            with self.subTest(protocol=protocol):
+                plan = schedule("misses", "standard", protocol, selection="misses")
+                encoded = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()
+                self.assertEqual(digest, hashlib.sha256(encoded).hexdigest())
+        with self.assertRaisesRegex(ValueError, "protocol"):
+            schedule("api", "standard", 5)
+
     def test_miss_pairs_preserve_all_fallback_targets_and_unchanged_controls(self):
         engines = ("full", "reflektFull", "lite", "reflektLite")
         cases = [(engine, f"{target}-{threads}") for target in ("jdk", "kotlin", "platform")
@@ -314,6 +330,8 @@ class RuntimePairTest(unittest.TestCase):
         with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
             collect(paths, folders, runs, "misses", "smoke", "audit")
         self.assertEqual(2 * len(cases), jmh.call_count)
+        for run in runs.values():
+            self.assertEqual(5, run["startupProtocol"])
         summarize_pair(self.root, "smoke", runs, "misses")
         summary = (self.root / "summary.md").read_text()
         self.assertIn("## jdk, 16 threads", summary)

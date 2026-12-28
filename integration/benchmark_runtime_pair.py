@@ -22,6 +22,9 @@ from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls,
 
 # Protocol 3 pairs direct dispatch with every target. Protocol 4 balances standard JVM pairs.
 STARTUP_PROTOCOL = 4
+# Only misses changed in protocol 5. Preserve the four original cases independently of the live fixture.
+MISSES_PROTOCOL = 5
+ORIGINAL_MISS_CASES = ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16")
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
            "borrowed": "perf.Borrowed",
@@ -73,7 +76,13 @@ def engines(suite, selection=None):
     return ENGINES if suite in MATRICES else API
 
 
-def methods_for(suite, selection):
+def current_protocol(suite):
+    return MISSES_PROTOCOL if suite == "misses" else STARTUP_PROTOCOL
+
+
+def methods_for(suite, selection, protocol=None):
+    if suite == "misses" and selection in (None, "misses") and protocol in (2, 3, 4):
+        return ORIGINAL_MISS_CASES
     if suite in ("heterogeneous", "borrowed"):
         names = OPERATIONS[suite] if selection is None else selection
         if not names or len(set(names)) != len(names) or not set(names) <= set(OPERATIONS[suite]):
@@ -98,10 +107,13 @@ def paired_settings(profile, selection, suite=None, protocol=STARTUP_PROTOCOL):
     return (4, *settings[1:])
 
 
-def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=None):
+def schedule(suite, profile, startup_protocol=None, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
-    if type(startup_protocol) is not int or startup_protocol not in (1, 2, 3, STARTUP_PROTOCOL):
+    if startup_protocol is None:
+        startup_protocol = current_protocol(suite)
+    if (type(startup_protocol) is not int or not 1 <= startup_protocol <= current_protocol(suite)
+            or suite == "misses" and startup_protocol == 1):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
     if suite == "cache" and selection and startup_protocol < 4:
         raise ValueError("Cache acceptance requires balanced pairs")
@@ -125,7 +137,8 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=Non
                 for engine in rng.sample(choices, len(choices)):
                     order.append([engine, name, first])
             yield order
-    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(methods_for(suite, selection), forks)))
+    methods = methods_for(suite, selection, startup_protocol)
+    return dict(cold=list(rounds(["firstUse"], starts)), warm=list(rounds(methods, forks)))
 
 
 def install_cumulative(projects, suite, info):
@@ -267,11 +280,12 @@ def write(target, data):
 
 def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None):
     runner = runner or run_jmh
-    plan = schedule(suite, profile, selection=selection)
-    run = paired_settings(profile, selection, suite)
+    protocol = current_protocol(suite)
+    plan = schedule(suite, profile, protocol, selection=selection)
+    run = paired_settings(profile, selection, suite, protocol)
     settings = (1, *run[1:])
     for report in reports.values():
-        report.update(runtimePair=audit, schedule=plan, startupProtocol=STARTUP_PROTOCOL,
+        report.update(runtimePair=audit, schedule=plan, startupProtocol=protocol,
                       settings=(*run[:-1], len(plan["cold"])),
                       cold={engine: [] for engine in engines(suite, selection)}, warm={})
     for phase, rounds in plan.items():
@@ -291,8 +305,8 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                         validate_entry(entry, benchmark, settings, **case)
     for key, folder in folders.items():
         for engine in engines(suite, selection):
-            methods = methods_for(suite, selection)
-            combined = {name: aggregate(folder, engine, suite, name, profile, selection) for name in methods}
+            methods = methods_for(suite, selection, protocol)
+            combined = {name: aggregate(folder, engine, suite, name, profile, selection, protocol) for name in methods}
             write(folder / f"jmh-{engine}.json", list(combined.values()))
             reports[key]["warm"][engine] = {
                 name: dict(ns=data["primaryMetric"]["score"], error=None,
@@ -366,11 +380,11 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
                   f"previously absent {', '.join(ADDED_SOURCES[matrix])} sources. Changes include the compiler, "
                   "runtime and adapters. This comparison cannot isolate a single optimization.", ""]
     if suite == "misses" and cumulative:
-        lines += ["Both receivers miss the index. The old runtime falls back to Full inside the monolith. "
+        lines += ["All receivers miss the index. The old runtime falls back to Full inside the monolith. "
                   "The candidate loads a separate Full provider. Both Lite bridges return native Lite mirrors.", ""]
     elif suite == "misses":
         lines += ["Each call converts a dynamic class and counts its constructors. "
-                  "AtomicBoolean is defined by the bootstrap loader and Unindexed by the application loader. "
+                  "The cases cover bootstrap, platform and application class loaders. "
                   "reflektFull invokes the Full provider and reflektLite returns a native Lite mirror.", ""]
     workloads = ([(work, name) for work, names in SELECTIONS[suite].items() for name in names] if suite in SELECTIONS
                  else [(suite, name) for name in OPERATIONS[suite]])
