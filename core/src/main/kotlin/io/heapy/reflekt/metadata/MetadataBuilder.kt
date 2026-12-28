@@ -9,7 +9,14 @@ import kotlin.reflect.*
 public class MetadataBuilder internal constructor() {
     private var finished = false
     // One active declaration per builder. Every retained list is copied before these slots are reused.
+    private var committing = false
+    private fun checkNotCommitting() = check(!committing) { "Cannot modify a callable while committing it" }
+
     private var current: KCallable<*>? = null
+        get() {
+            checkNotCommitting()
+            return field
+        }
     private lateinit var callableType: KType
     private lateinit var body: (Arguments) -> Any?
     private var callableBits = 0
@@ -97,6 +104,7 @@ public class MetadataBuilder internal constructor() {
     private val methodParameters = mutableListOf<KTypeParameter>()
 
     public fun declare(owner: Any, name: String, variance: KVariance) {
+        checkNotCommitting()
         val parameter = Reflection.typeParameter(owner, name, variance, false)
         if (owner is KClass<*>) {
             declaredTypes += parameter
@@ -109,6 +117,7 @@ public class MetadataBuilder internal constructor() {
 
     public fun bounds(index: Int, vararg bounds: KType) {
         check(!finished)
+        checkNotCommitting()
         Reflection.setUpperBounds(typeParameter(index), *bounds)
     }
 
@@ -163,6 +172,16 @@ public class MetadataBuilder internal constructor() {
     @JvmSynthetic internal fun finishCallable() {
         check(!finished) { "A metadata builder may only be published once" }
         val reference = current ?: return
+        // Copying annotations and hashing the reference can call back into this same builder.
+        committing = true
+        try {
+            commit(reference)
+        } finally {
+            committing = false
+        }
+    }
+
+    private fun commit(reference: KCallable<*>) {
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.immutableCopy(),
             callableParameters, body, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
         val table = if (function.isSetter) setters else functions

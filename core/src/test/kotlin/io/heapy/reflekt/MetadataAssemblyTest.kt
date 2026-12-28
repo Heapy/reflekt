@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.invocation.ErasedParameter
 import io.heapy.reflekt.metadata.*
@@ -14,7 +15,82 @@ private class GenericOwner<out T>(val item: T)
 
 private annotation class Tag(val name: String = "default")
 
+private fun firstRow() = 1
+private fun middleRow() = 2
+private fun lastRow() = 3
+
+private class HashCallback(private var callback: (() -> Unit)?) : KFunction<Int> by ::firstRow {
+    override fun hashCode(): Int {
+        val once = callback
+        callback = null
+        once?.invoke()
+        return 17
+    }
+}
+
 class MetadataAssemblyTest {
+    private fun MetadataBuilder.row(reference: KFunction<Int>, value: Int) =
+        addPlain(reference, FUNCTION_PUBLIC, typeOf<Int>(), null, null) { value }
+
+    @Test fun reentrantAddFromHashCannotPublishACompleteTableWithAMissingRow() {
+        var attempts = 0
+        val owner = TypeEntry(Compact::class, emptyList(), emptyList(), null, 0, null) { table ->
+            val attempt = ++attempts
+            table.complete(COMPLETE_FUNCTIONS)
+            table.row(HashCallback { if (attempt == 1) table.row(::middleRow, 2) }, attempt * 10 + 1)
+            if (attempt > 1) table.row(::middleRow, 2)
+            table.row(::lastRow, 3)
+        }
+        assertFailsWith<IllegalStateException> {
+            val partial = owner.details
+            fail("Published ${partial.functions.values.map { it.name }} with complete=${partial.knowsFunctions}")
+        }
+        val published = owner.details
+        assertTrue(published.knowsFunctions)
+        assertEquals(listOf("firstRow", "middleRow", "lastRow"), published.functions.values.map { it.name })
+        assertEquals(listOf(21, 2, 3), published.functions.values.map { it.call() })
+        assertSame(published, owner.details)
+        assertEquals(2, attempts)
+    }
+
+    @Test fun caughtReentryCannotReplaceTheActiveRowOrAttachLateMetadata() {
+        var calls = 0
+        val table = buildMetadata {
+            row(HashCallback {
+                calls++
+                assertFailsWith<IllegalStateException> { row(::middleRow, 2) }
+                assertFailsWith<IllegalStateException> { delegate { "late" } }
+            }, 1)
+            row(::lastRow, 3)
+        }
+        assertEquals(1, calls)
+        assertEquals(listOf(1, 3), table.functions.values.map { it.call() })
+        assertTrue(table.functions.values.all { it.delegate == null })
+    }
+
+    @Test fun aHashCallbackCannotAttachGenericParametersToTheNextCallable() {
+        val table = buildMetadata {
+            declare(GenericOwner::class, "U", KVariance.OUT)
+            row(HashCallback {
+                assertFailsWith<IllegalStateException> { bounds(0, typeOf<Int>()) }
+                assertFailsWith<IllegalStateException> { declare(::lastRow, "T", KVariance.INVARIANT) }
+            }, 1)
+            row(::lastRow, 3)
+            bounds(0, typeOf<CharSequence>())
+        }
+        assertEquals(listOf(typeOf<CharSequence>()), table.typeParameters?.single()?.upperBounds)
+        assertEquals(emptyList(), table.functions.getValue(::lastRow).typeParameters)
+    }
+
+    @Test fun hashFailureKeepsTheOriginalExceptionAndPendingRowForRetry() {
+        val failure = IllegalArgumentException("hash failed")
+        val builder = MetadataBuilder()
+        builder.row(HashCallback { throw failure }, 1)
+        assertSame(failure, assertFailsWith<IllegalArgumentException> { builder.row(::middleRow, 2) })
+        builder.row(::lastRow, 3)
+        assertEquals(listOf(1, 3), builder.build().functions.values.map { it.call() })
+    }
+
     @Test fun compactClassStoresBothDirectAndTransitiveAncestry() {
         val data = buildMetadata { plainClass(Compact::class) }
         assertEquals(typeOf<Compact>(), data.starProjectedType)
