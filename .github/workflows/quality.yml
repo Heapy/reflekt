@@ -97,6 +97,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  generated-summary:
+    needs: [fixtures, generated]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: seed-${{ needs.fixtures.outputs.seed }}-*
+          path: build/generated-reports
+      - name: Reconcile all generated observations and replay each clean and incremental build
+        env:
+          SEED: ${{ needs.fixtures.outputs.seed }}
+        shell: bash
+        run: |
+          python3 integration/generated_matrix.py --input build/generated-reports \
+            --seed "$SEED" --revision "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+
   mutation:
     if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'mutation'
     runs-on: ubuntu-24.04

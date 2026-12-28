@@ -38,6 +38,13 @@ Run `python3 integration/replay.py PATH/manifest.json` on a saved failure. Prese
 
 The pull request suite compares the same six programs on both targets in eight pass configurations. Each nightly target partitions 2,048 ordinals across four jobs. The [reference transcript](../integration/fuzz/reference.json) pins the input digest and both observed outputs for known [library defects](library-bugs.md).
 
+To audit a completed run, use its checkout and download all ten seed archives without merging them. The [offline verifier](../integration/generated_matrix.py) reconstructs the observation counts from the generated Kotlin sources, replays the build reports and ZIP inventories, and verifies that the deliberately retained provider matches the previous bytecode.
+
+```sh
+gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
+python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
+```
+
 The [seed 2026362 run](https://github.com/Heapy/reflekt/actions/runs/52241884539) matched 156,984 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 - [x] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
