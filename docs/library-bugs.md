@@ -120,6 +120,17 @@ Both programs print `9` and `ClientKt.class` matches byte for byte. Only the joi
 
 **JVM9 · K2 permits a nullable element in a non-null list view, both versions.** Compile [JavaCapture.kt](../integration/upstream/JavaCapture.kt) with ordinary Kotlin and run with matching kotlin-reflect. K2 accepts returning `ArrayList<out Number?>` as `List<Number>` without a cast. Full agrees. Reading the null element as a number throws `NullPointerException`. The output is `true`, `false`, `false`, `false`, `NullPointerException`. An invariant argument, a Kotlin interface and a Kotlin subclass of the same Java list all reject the conversion. Keep the read type nullable when consuming such projections.
 
+**JVM10 · K2 copies the first context annotation to a binary extension receiver, both versions.** Compile [ContextLibrary.kt](../integration/upstream/ContextLibrary.kt) and [ContextClient.kt](../integration/upstream/ContextClient.kt) separately without compiler plugins.
+
+```sh
+cd integration/upstream
+kotlinc ContextLibrary.kt -d ../../build/jvm10/library
+kotlinc ContextClient.kt -classpath ../../build/jvm10/library -d ../../build/jvm10/app -Xdump-directory=../../build/jvm10/dumps -Xphases-to-dump-before=JvmUpgradeCallableReferences
+javap -v -classpath ../../build/jvm10/library api.Contract
+```
+
+The JVM getter for `empty` has `@Mark("key")` only on parameter zero. Before the first JVM lowering the child’s fake override also carries it on the extension receiver. An explicit `@receiver:Mark("own")` on `marked` survives correctly. Inspect the extension receiver in the IR dump and compare it with parameter one of the corresponding getter in the class file.
+
 **D1 · Compiler Plugin DevKit 0.2.3, Gradle 9.9.4, both versions.** Changing `kotlin.compiler.plugin.devkit.pluginId` in place leaves the previous package's generated entry point. Restoring the contaminated cache in a clean checkout puts eight bootstrap classes in the compiler JAR instead of four. [CompilerCacheTest](../testkit/src/test/kotlin/CompilerCacheTest.kt) changes the ID, relocates the project and checks both generated JARs. Run `./gradlew --no-build-cache -p testkit test --tests testkit.CompilerCacheTest -Pcompiler=2.5.0`. The [workaround](../compiler/build.gradle.kts) cleans only generated entry points in the task's declared outputs before regeneration.
 
 **G1 · Kotlin Gradle Plugin, both versions, Gradle 9.9.4.** In parallel builds sharing a Gradle home the finish service intermittently logged `Error while creating finish file: Comparison method violates its general contract!`. The stack ends in `findV2FusFilesByBuildId` at line 125 in 2.4.21 and 142 in 2.5.0. The comparator rereads modification times while sorting profile files. One disappearing file suffices to reproduce the exception. The original build logs do not identify which file changed.
