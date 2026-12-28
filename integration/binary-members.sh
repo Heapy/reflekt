@@ -159,7 +159,7 @@ test_pair() {
         local baseline="$folder/$mode-$revision-oracle.txt"
         test "$(grep -c '^partial-order ' "$baseline")" -eq 2
         test "$(grep -c '^property-order ' "$baseline")" -eq 4
-        test "$(grep -c '^intersection-order ' "$baseline")" -eq 4
+        test "$(grep -c '^intersection-order ' "$baseline")" -eq 5
         grep -Fxq 'captured [String]' "$baseline"
         grep -Fxq 'distinct [CharSequence, Number]' "$baseline"
         grep -Fxq 'receiver-argument literal [true, true]' "$baseline"

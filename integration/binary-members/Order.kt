@@ -75,10 +75,21 @@ internal fun inspectPropertyOrder() {
 class WriterFirst : shared.IntersectionBase(), shared.IntersectionContract<String>
 class ReaderFirst : shared.IntersectionContract<String>, shared.IntersectionBase()
 
-interface LocalRead { val label: String; infix operator fun plus(arg: Int): Int }
-open class LocalWrite { var label = "local"; fun plus(arg: Int) = arg }
-class LocalReader : LocalRead, LocalWrite()
+interface LocalRead {
+    val label: String
+    val projected: CharSequence
+    infix operator fun plus(arg: Int): Int
+}
+
+open class LocalWrite {
+    var label = "local"
+    var projected = "narrow"
+    fun plus(arg: Int) = arg
+}
+
+open class LocalReader : LocalRead, LocalWrite()
 class LocalWriter : LocalWrite(), LocalRead
+class IntersectionLeaf : LocalReader()
 
 private fun propertyView(sample: Any, property: KProperty<*>, full: Boolean, modern: Boolean): List<Any?> {
     val mutable = property is KMutableProperty<*>
@@ -97,10 +108,10 @@ private fun propertyView(sample: Any, property: KProperty<*>, full: Boolean, mod
 }
 
 internal fun inspectIntersections(full: Boolean, modern: Boolean) {
-    for (sample in listOf(WriterFirst(), ReaderFirst(), LocalWriter(), LocalReader())) {
+    for (sample in listOf(WriterFirst(), ReaderFirst(), LocalWriter(), LocalReader(), IntersectionLeaf())) {
         val members = sample::class.members
         val local = sample is LocalWrite
-        val views = (if (local) listOf("label") else listOf("label", "projected")).map { name ->
+        val views = listOf("label", "projected").map { name ->
             propertyView(sample, members.single { it.name == name } as KProperty<*>, full, modern)
         }
         val methods = (if (local) listOf("plus") else listOf("plus", "minus", "applyAll", "nativeCall")).map { name ->

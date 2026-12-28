@@ -39,8 +39,11 @@ internal expect val lookupJvmMethodAnnotations: Boolean
 
 // A fake override already carries the winning return type. Match it after substituting
 // the parent edge to distinguish equal JVM descriptors such as List<Any> and List<String>.
-internal fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {
-    if (overriddenSymbols.size < 2) return resolveFakeOverrideMaybeAbstract()
+internal tailrec fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {
+    if (!isFakeOverride || overriddenSymbols.isEmpty()) return this
+    // A single immediate parent can itself merge several declarations. Follow each
+    // fake override to preserve its covariant choice instead of taking the first leaf.
+    if (overriddenSymbols.size == 1) return overriddenSymbols.single().owner.inheritedDeclaration()
     val winner = overriddenSymbols.firstOrNull {
         val candidate = it.owner
         val owner = candidate.parentAsClass
@@ -50,7 +53,7 @@ internal fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {
             owner.typeParameters + candidate.typeParameters, arguments + typeParameters.map { p -> p.defaultType },
         ) == returnType
     } ?: return resolveFakeOverrideMaybeAbstract()
-    return winner.owner.resolveFakeOverrideMaybeAbstract()
+    return winner.owner.inheritedDeclaration()
 }
 
 // A var can implement a val. Full 2.5 reports only the winning declaration's accessors.
