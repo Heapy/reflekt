@@ -95,6 +95,7 @@ public final class Audit {
         } catch (ClassNotFoundException missing) {
             throw new IllegalStateException("Absent consumer class " + node.name, missing);
         }
+        if ((node.access & ACC_SYNTHETIC) != 0) row("SOURCE", node.name, node.sourceFile);
         if (node.signature != null) row("SIGNATURE", node.name, node.signature);
         for (var field : node.fields) {
             row("FIELD", node.name, field.name, field.desc, field.access, field.signature);

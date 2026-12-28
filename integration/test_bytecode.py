@@ -58,6 +58,23 @@ class BytecodeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing hot path"):
             allocations(Report(tuple(methods[:-1])), "strict")
 
+    def test_synthetic_counts_are_checked_per_source_even_when_the_jar_total_is_unchanged(self):
+        from verify_bytecode import synthetic_inventory
+        classes, sources = [], []
+        for source, prefix, count in (("Static.kt", "StaticKt", 3), ("Static.kt", "ReflektIndex_a", 16),
+                                      ("Dynamic.kt", "ReflektIndex_b", 14)):
+            for idx in range(count):
+                owner = f"golden/{prefix}${idx}"
+                classes.append(("CLASS", owner, "4144", "32"))
+                sources.append(("SOURCE", owner, source))
+        actual = synthetic_inventory(Report(tuple(classes + sources)), "report")
+        self.assertEqual({"Static.kt": {"index": 16, "fixture": 3},
+                          "Dynamic.kt": {"index": 14, "fixture": 0}}, actual)
+        for bad in (sources[:-1], [*sources, sources[-1]], [*sources[:-1], (*sources[-1][:2], "Static.kt")],
+                    [*sources[:-1], (*sources[-1][:2], "-")]):
+            with self.assertRaises(ValueError):
+                synthetic_inventory(Report(tuple(classes + bad)), "report")
+
     def test_reject_partial_output_and_missing_provider(self):
         for text in ("", "JAR\ta.jar\t1\n", "METHOD\ta\nJAR\ta.jar\t1\n",
                      "CLASS\tfoo\t0\t10\nCLASS\tfoo\t0\t10\nJAR\ta.jar\t2\n"):

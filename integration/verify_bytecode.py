@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from golden import verify_golden
-from classfiles import JAVA, ROOT, TOOLS, Report, inspect, prepare_verifier, settings
+from classfiles import JAVA, ROOT, TOOLS, Report, generated, inspect, prepare_verifier, settings
 
 VERSIONS = ("2.4.21", "2.5.0")
 MODULES = ("core", "runtime", "lite", "dsl", "fallback")
@@ -15,6 +15,8 @@ FRAMES = {
     "strict": dict(classes=25, syntheticClasses=19, syntheticMethods=9, generatedClasses=18, bootstrapHandles=50),
     "report": dict(classes=41, syntheticClasses=33, syntheticMethods=17, generatedClasses=33, bootstrapHandles=78),
 }
+FIXTURES = {"strict": ("Static",), "report": ("Static", "Dynamic")}
+SYNTHETIC = {"Static.kt": dict(index=16, fixture=3), "Dynamic.kt": dict(index=14, fixture=0)}
 REFLECTION = ("java/lang/reflect/", "java/lang/Class", "java/lang/invoke/MethodHandle",
               "kotlin/reflect/", "kotlinx/reflect/lite/", "kotlin/jvm/internal/Reflection",
               "sun/reflect/", "jdk/internal/reflect/")
@@ -54,6 +56,21 @@ def pair_body(report: Report):
         raise ValueError(f"Expected a single scalar call to Target.plus in {body}")
 
 
+def synthetic_inventory(report: Report, mode: str):
+    owners = {owner for owner, flags, _ in report.entries("CLASS") if int(flags) & 0x1000}
+    sources = report.entries("SOURCE")
+    if len(owners) != len(sources) or owners != {owner for owner, _ in sources}:
+        raise ValueError("Missing or repeated source for a synthetic class")
+    counts = {}
+    for owner, source in sources:
+        totals = counts.setdefault(source, dict(index=0, fixture=0))
+        totals["index" if generated(owner) else "fixture"] += 1
+    expected = {name + ".kt": SYNTHETIC[name + ".kt"] for name in FIXTURES[mode]}
+    if counts != expected:
+        raise ValueError(f"Unexpected synthetic classes by source in {mode}: {counts}")
+    return counts
+
+
 def structure(report: Report, mode: str):
     summary = dict(report.summary(), bootstrapHandles=len(report.entries("HANDLE")))
     if summary != FRAMES[mode]:
@@ -87,7 +104,7 @@ def structure(report: Report, mode: str):
     if not lambdas or lambdas != len(report.entries("INDY")) or lambdas * 2 != summary["bootstrapHandles"]:
         raise ValueError("Expected one bootstrap and one generated target per lambda")
     pair_body(report)
-    return {**summary, **report.limits()}
+    return {**summary, **report.limits(), "syntheticBySource": synthetic_inventory(report, mode)}
 
 
 # Static allocation and boxing sites are independent of JIT escape analysis.
@@ -163,7 +180,7 @@ def verify_project(project, version, out):
         dump, = (folder / "ir").glob("*/[0-9]*_BEFORE.JvmUpgradeCallableReferences.ir")
         shutil.copyfile(dump, out / f"{mode}.ir")
         verify_golden(version, mode, report, dump.read_text(), log.read_text())
-        for main in (["Static"] if mode == "strict" else ["Static", "Dynamic"]):
+        for main in FIXTURES[mode]:
             subprocess.run([JAVA, "-Xverify:all", "-cp", bundle / "*", f"golden.{main}Kt"], check=True)
         print(f"{mode}: {summary['classes']} classes, {summary['syntheticClasses']} synthetic")
     (out / "summary.json").write_text(json.dumps(summaries, indent=2, sort_keys=True) + "\n")

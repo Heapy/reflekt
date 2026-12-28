@@ -12,7 +12,7 @@ JAVA = Path(os.environ["JAVA_HOME"]) / "bin/java" if os.environ.get("JAVA_HOME")
 CODE_WARNING = 48 * 1024
 POOL_WARNING = 50_000
 # Number of tab-separated columns, including the record type.
-WIDTH = {"CLASS": 4, "METHOD": 6, "FIELD": 6, "SIGNATURE": 3, "CALL": 6, "HANDLE": 6,
+WIDTH = {"CLASS": 4, "SOURCE": 3, "METHOD": 6, "FIELD": 6, "SIGNATURE": 3, "CALL": 6, "HANDLE": 6,
          "INDY": 4, "ALLOC": 4, "JAR": 3, "ACCESS": 6, "PUSH": 3, "CONTROL": 3, "TYPE": 4}
 
 
