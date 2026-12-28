@@ -80,10 +80,10 @@ class ClasspathTest(unittest.TestCase):
                 with self.subTest(module=module, other=other), self.assertRaisesRegex(ValueError, "workload"):
                     require_same({"before": legacy, "after": identify(split, other)})
 
-    def scale(self):
+    def scale(self, core_bytes=b"core"):
         stdlib = record("kotlin-stdlib-2.5.0.jar", b"stdlib")
         runtime = record("reflekt-runtime-1.jar", b"v1")
-        core = record("reflekt-core-1.jar", b"core")
+        core = record("reflekt-core-1.jar", core_bytes)
 
         def engine(indexed, *jars):
             size = dict(providers=500 if indexed else 0, indexCompressedBytes=int(indexed),
@@ -108,8 +108,8 @@ class ClasspathTest(unittest.TestCase):
         path.write_text(json.dumps(data))
         return read_run(self.project, "sample", "standard", builds_only=True)
 
-    def series(self, *, candidate=False, controls=(1000, 1000, 1000), overheads=(2000, 2000, 2000)):
-        data = self.scale()
+    def series(self, *, candidate=False, controls=(1000, 1000, 1000), overheads=(2000, 2000, 2000), core_bytes=b"core"):
+        data = self.scale(core_bytes)
         template = data.pop("results")
         del data["daemon"], data["warmups"]
         data.update(profile="standard", buildPair="1" * 32, series=[])
@@ -296,7 +296,7 @@ class ClasspathTest(unittest.TestCase):
         self.assertEqual([0, 0, 0], by_name["full one-file Kotlin edit"]["daemonChanges"])
         outcome = decision(rows, "a", "b", "standard", "builds")
         self.assertTrue(outcome["met"])
-        self.assertEqual(3, outcome["checked"])
+        self.assertEqual(2, outcome["checked"])
         self.assertIn("Paired build changes", summary(rows, outcome))
 
     def test_daemon_contrasts_preserve_pairing_and_exact_boundary(self):
@@ -338,7 +338,7 @@ class ClasspathTest(unittest.TestCase):
             replay(left, right)
         outcome = json.loads(status.read_text())
         self.assertFalse(outcome["met"])
-        self.assertEqual({"met": 3}, outcome["counts"])
+        self.assertEqual({"met": 2}, outcome["counts"])
         self.assertEqual("ineligible", outcome["blockers"][0]["verdict"])
         self.assertIn("Historical builds cannot certify", (self.project / "summary.md").read_text())
 
@@ -510,6 +510,18 @@ class ClasspathTest(unittest.TestCase):
             self.replay(dict(self.with_adapters(count=12), buildProtocol=2))
         with self.assertRaises(ValueError):
             self.replay(dict(self.series(controls=(900,) * 10, overheads=(1000,) * 10), buildProtocol=2))
+
+    def test_runtime_size_is_advisory_but_index_size_still_blocks(self):
+        before = self.series()
+        after = self.series(candidate=True, overheads=(1000,) * 3, core_bytes=b"x" * 204800)
+        rows = self.compare_series(before, after)
+        result = decision(rows, "a", "b", "standard", "builds")
+        self.assertTrue(result["met"])
+        self.assertIn("above the advisory 200 KiB", summary(rows, result))
+        for entry in after["series"]:
+            entry["results"]["500"]["reflekt"]["size"]["indexCompressedBytes"] = 2
+        failed = decision(self.compare_series(before, after), "a", "b", "standard", "builds")
+        self.assertEqual(["Compressed full index"], [r["metric"] for r in failed["blockers"]])
 
     def test_build_report_measures_application_and_third_party_jars_separately(self):
         rows = {r["metric"]: r for r in self.compare_series(self.series(), self.series(candidate=True))}

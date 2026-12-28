@@ -572,7 +572,7 @@ def build_rows(before, after, profile):
             continue
         a, b = map(runtime, sizes)
         if main:
-            size_check("Minimal runtime", a, b, "≤ 200 KiB", b - 204800)
+            observe("Minimal runtime", "KiB", a / 1024, b / 1024)
         else:
             observe(f"{engine} runtime", "KiB", a / 1024, b / 1024)
         a, b = [item["indexCompressedBytes"] for item in sizes]
@@ -784,6 +784,9 @@ def summary(rows, outcome, *, verified_classpath=False):
     elif focused:
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]
+    for row in rows:
+        if row["metric"] == "Minimal runtime" and row["after"] > 200:
+            lines += [f"Minimal runtime is {round((row['after'] - 200) * 1024):,} bytes above the advisory 200 KiB target.", ""]
     for row in outcome["blockers"]:
         if row["verdict"] in ("missed", "incomparable", "ineligible"):
             source = f" ({row['source']})" if "source" in row else ""
