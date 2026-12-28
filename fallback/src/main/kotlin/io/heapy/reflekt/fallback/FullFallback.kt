@@ -43,6 +43,8 @@ public class FullFallback : PlatformFallback {
     }
 
     override fun classValue(type: KClass<*>, operation: ClassOperation): Any? = resolve(requireFull(type), operation)
+    override fun annotationDefault(type: KClass<*>, name: String): Any =
+        checkNotNull(requireFull(type).java.getDeclaredMethod(name).defaultValue)
 
     private fun resolve(type: KClass<*>, operation: ClassOperation): Any? = when (operation) {
         ClassOperation.STATIC_FUNCTIONS -> type.staticFunctions

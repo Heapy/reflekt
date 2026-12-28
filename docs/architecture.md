@@ -106,6 +106,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
+Format 34 distinguishes an absent annotation default from a replacement that needs a private class literal in an unindexed dependency. Generated readers consult the optional Full adapter only for the latter. The [replacement fixture](../integration/annotation-replacement.sh) freezes both clients, compares explicit, unavailable and removed defaults, then changes the nested dependency while keeping its caller fixed. The ABI check removes the adapter method in a negative fixture.
+
 Format 32 distinguishes a use of `T & Any` from an unmarked `T` whose upper bound permits null. [GenericTokens](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/GenericTokens.kt) records this distinction and the collection mutability at the use site. Substitution removes nullability only where the declaration demands it. A nested type containing a generated non-null parameter uses the stdlib type representation even when Full is present. See [F7](library-bugs.md#kotlin-reflect).
 
 A Kotlin classpath snapshot omits private constructors. For a literal `createInstance` query, the [Gradle transform](../gradle-plugin/src/main/kotlin/io/heapy/reflekt/ConstructorAbiTransform.kt) tracks the number of hidden constructors with no required arguments. It inspects Kotlin metadata even when the only public JVM constructors are synthetic bridges for value classes. Changing a default flag can invalidate the query without changing a JVM descriptor. Changing a constructor body or an unrelated private property leaves the marker unchanged. The compiler checks the complete Kotlin constructor metadata for ambiguity.

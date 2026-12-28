@@ -249,6 +249,7 @@ public final class io/heapy/reflekt/model/FlagsKt {
 
 public abstract interface class io/heapy/reflekt/platform/PlatformFallback {
 	public abstract fun accessible (Lkotlin/reflect/KCallable;)Z
+	public abstract fun annotationDefault (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
 	public abstract fun annotations (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
 	public abstract fun callSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

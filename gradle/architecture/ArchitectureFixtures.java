@@ -124,7 +124,9 @@ final class ArchitectureFixtures {
         var mask = mutate(runtime, "model/FlagsKt", n -> n.fields.stream()
             .filter(f -> f.name.equals("FUNCTION_PRIVATE")).findFirst().orElseThrow().value = 0);
         var registration = mutate(runtime, "metadata/MetadataBuilder", n -> n.methods.removeIf(m -> m.name.equals("add")));
-        for (var mutant : List.of(mask, registration)) {
+        var fallback = mutate(runtime, "platform/PlatformFallback",
+            n -> n.methods.removeIf(m -> m.name.equals("annotationDefault")));
+        for (var mutant : List.of(mask, registration, fallback)) {
             String changed = IndexAbi.fingerprint(IndexAbi.surface(mutant));
             rejects("Generated ABI changed", () -> IndexAbi.decision(List.of(first), format, changed));
             String breaking = "\tbreaking\t" + changed + "\tChanged provider";

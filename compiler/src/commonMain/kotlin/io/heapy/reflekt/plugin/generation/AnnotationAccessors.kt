@@ -1,6 +1,6 @@
 package io.heapy.reflekt.plugin.generation
 
-import io.heapy.reflekt.plugin.analysis.AnnotationAccess
+import io.heapy.reflekt.plugin.analysis.containsPrivateType
 import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.hiddenFacts
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
@@ -27,13 +27,12 @@ internal class AnnotationAccessors(
         // A default can itself use another annotation's private default in a different file.
         // Declare all readers first so their bodies never depend on source file order.
         val (defaults, annotated) = owners.partition { it.kind == ClassKind.ANNOTATION_CLASS }
-        for (type in defaults) symbols.annotationDefaults[type] = plugin.defaultMethods(type, index.annotationAccess(type.file))
+        for (type in defaults) symbols.annotationDefaults[type] = plugin.defaultMethods(type)
         for (type in defaults) {
             for ((parameter, method) in symbols.annotationDefaults.getValue(type)) {
-                val value = requireNotNull(parameter.defaultValue).expression
                 val builder = DeclarationIrBuilder(plugin, method.symbol)
                 val generator = AnnotationGenerator(plugin, symbols, index, method, null)
-                method.body = builder.irBlockBody { +irReturn(generator.copyValue(builder, value, parameter.type)) }
+                method.body = builder.irBlockBody { +irReturn(generator.declaredDefault(builder, parameter)) }
             }
         }
         for (type in annotated) readers[type] = build(type)
@@ -64,11 +63,14 @@ internal fun IrPluginContext.defaultReader(
 }
 
 private fun IrPluginContext.defaultMethods(
-    owner: IrClass, access: AnnotationAccess? = null,
+    owner: IrClass,
 ): Map<IrValueParameter, IrSimpleFunction> {
     val holder = annotationHolder(owner)
     owner.fileOrNull?.declarations?.add(holder)
-    return requireNotNull(owner.primaryConstructor).parameters.filter { it.hasDefaultValue() && access?.canRead(it) != false }.associateWith {
+    // One restricted field does not require routing an unrelated public field through this holder.
+    return requireNotNull(owner.primaryConstructor).parameters.filter {
+        it.defaultValue?.expression?.containsPrivateType() == true
+    }.associateWith {
         reader(holder, "read_" + it.name.asString(), it.type)
     }
 }

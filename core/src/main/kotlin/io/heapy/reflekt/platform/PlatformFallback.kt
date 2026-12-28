@@ -8,6 +8,7 @@ import kotlin.reflect.*
 /** Optional provider for class and type facts the generated index cannot prove. */
 public interface PlatformFallback {
     public fun classValue(type: KClass<*>, operation: ClassOperation): Any?
+    public fun annotationDefault(type: KClass<*>, name: String): Any
     public fun isSubtype(type: KType, other: KType): Boolean
     public fun createType(
         classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,

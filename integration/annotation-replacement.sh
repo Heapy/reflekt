@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Swap annotation defaults underneath a frozen client, then swap only a nested dependency.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=${1:-2.5.0}
+folder=build/annotation-replacement-$version
+python3 integration/sync_consumer.py "$folder"
+echo 'include("ordinary")' >> "$folder/settings.gradle.kts"
+mkdir -p "$folder/ordinary/src/main/kotlin" "$folder/library" "$folder/client"
+echo 'plugins { kotlin("jvm") }' > "$folder/ordinary/build.gradle.kts"
+cat >> "$folder/lib/build.gradle.kts" <<'GRADLE'
+dependencies { implementation(project(":ordinary")) }
+kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
+reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many")) }
+GRADLE
+for lane in oracle probe; do
+    cat >> "$folder/$lane/build.gradle.kts" <<'GRADLE'
+kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../client")) }
+application { mainClass = "frozen.ClientKt" }
+dependencies {
+    implementation(project(":ordinary"))
+    if (providers.gradleProperty("frozen").isPresent) implementation(files("../original.jar"))
+    else implementation(project(":lib"))
+}
+GRADLE
+done
+cat >> "$folder/probe/build.gradle.kts" <<'GRADLE'
+reflekt {
+    mode.set(io.heapy.reflekt.ReflectionMode.STRICT)
+    indexIncludes.set(setOf("frozen.Model"))
+}
+val adapter by configurations.creating { isTransitive = false }
+dependencies { adapter("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT") }
+tasks.register<Sync>("adapterJar") {
+    from(adapter)
+    into(layout.buildDirectory.dir("optional"))
+}
+GRADLE
+build() {
+    local tag=$1
+    shift
+    ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain "$@" > "$folder/$tag.log" 2>&1 ||
+        { tail -60 "$folder/$tag.log"; exit 1; }
+}
+ordinary() {
+    cat > "$folder/ordinary/src/main/kotlin/Plain.kt" <<KOTLIN
+package plain
+$1 class Secret { companion object { init { error("class initialized") } } }
+annotation class Plain(val type: kotlin.reflect.KClass<*> = Secret::class)
+KOTLIN
+}
+ordinary private
+cp "$folder/annotation-replacement/Client.kt" "$folder/client/"
+oracle="$folder/oracle/build/install/oracle/lib"
+probe="$folder/probe/build/install/probe/lib"
+run_clients() {
+    local tag=$1
+    if compgen -G "$probe/kotlin-reflect-*.jar" || compgen -G "$probe/reflekt-fallback-*.jar"; then exit 1; fi
+    local full=("$oracle"/kotlin-reflect-*.jar)
+    java -cp "$oracle/*" frozen.ClientKt > "$folder/$tag-oracle.txt"
+    java -cp "$probe/*:$folder/probe/build/optional/*:${full[0]}" frozen.ClientKt > "$folder/$tag-adapter.txt"
+    java -cp "$probe/*" frozen.ClientKt > "$folder/$tag-minimal.txt"
+    diff -u "$folder/$tag-oracle.txt" "$folder/$tag-adapter.txt"
+    if [[ $tag != opaque ]]; then
+        diff -u "$folder/$tag-oracle.txt" "$folder/$tag-minimal.txt"
+    fi
+}
+for phase in initial opaque removed; do
+    case $phase in
+        initial) scalar=' = Plain(String::class)' array=' = [Plain(String::class)]' expected=java.lang.String ;;
+        opaque) scalar=' = Plain()' array=' = [Plain()]' expected=plain.Secret ;;
+        removed) scalar='' array='' expected='!IncompleteAnnotationException' ;;
+    esac
+    cat > "$folder/library/Annotation.kt" <<KOTLIN
+package intermediate
+import plain.Plain
+annotation class Ann(val box: Plain$scalar)
+annotation class Many(val name: String, val boxes: Array<Plain>$array, val control: Int = 7)
+private class Own
+annotation class Both(val own: kotlin.reflect.KClass<*> = Own::class, val box: Plain = Plain())
+KOTLIN
+    if [[ $phase == initial ]]; then
+        build "$phase" :probe:installDist :oracle:installDist :probe:adapterJar
+        cp "$probe/lib.jar" "$folder/original.jar"
+        cp "$probe/probe.jar" "$folder/probe.jar"
+    else
+        build "$phase" :lib:jar
+        for lane in "$oracle" "$probe"; do cp "$folder/lib/build/libs/lib.jar" "$lane/lib.jar"; done
+    fi
+    cmp "$probe/probe.jar" "$folder/probe.jar"
+    run_clients "$phase"
+    for path in indexed literal; do
+        grep -Fxq "$path=$expected/$expected/key/7" "$folder/$phase-oracle.txt"
+        if [[ $phase == opaque ]]; then
+            grep -Fxq "$path=!UnsupportedOperationException" "$folder/$phase-minimal.txt"
+        fi
+    done
+    grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-oracle.txt"
+    grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-minimal.txt"
+done
+
+# A restricted sibling in Both requires a reader for own. Its holder must never be
+# assumed to contain read_box when Plain's default becomes accessible in a new JAR.
+ordinary public
+cat > "$folder/client/Client.kt" <<'KOTLIN'
+package frozen
+import intermediate.Both
+@Both class Model
+fun main() {
+    val annotation = Model::class.annotations.single() as Both
+    println(annotation.own.java.name + "/" + annotation.box.type.java.name)
+}
+KOTLIN
+build holder -Pfrozen :probe:installDist :oracle:installDist
+cmp "$folder/original.jar" "$probe/original.jar"
+run_clients holder
+grep -Fxq 'intermediate.Own/plain.Secret' "$folder/holder-oracle.txt"
+echo "Verified live and removed defaults and independent annotation readers on $version"

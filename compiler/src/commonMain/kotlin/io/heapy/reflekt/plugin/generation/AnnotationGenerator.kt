@@ -99,8 +99,21 @@ internal class AnnotationGenerator(
         }
     }
 
-    fun copyValue(builder: IrBuilderWithScope, value: IrExpression, target: IrType): IrExpression =
-        finish(builder, copyArgument(builder, value, target))
+    fun declaredDefault(builder: IrBuilderWithScope, parameter: IrValueParameter): IrExpression = with(builder) {
+        val owner = (parameter.parent as IrConstructor).parentAsClass
+        if (index.annotationAccess(owner.file).canRead(parameter)) {
+            val value = requireNotNull(parameter.defaultValue).expression
+            return finish(builder, copyArgument(builder, value, parameter.type))
+        }
+        // A live default can become unreadable after a library replacement. Only removal returns null.
+        val adapter = irCall(symbols.helper("fallback")).apply { arguments[0] = ownerToken(owner) }
+        val value = irCall(symbols.method(adapter.type.classOrFail.owner, "annotationDefault")).apply {
+            arguments[0] = adapter
+            arguments[1] = ownerToken(owner)
+            arguments[2] = irString(parameter.name.asString())
+        }
+        irAs(value, parameter.type)
+    }
 
     private fun copyArgument(builder: IrBuilderWithScope, value: IrExpression, target: IrType): IrExpression {
         val copy = value.deepCopyWithSymbols(parent)

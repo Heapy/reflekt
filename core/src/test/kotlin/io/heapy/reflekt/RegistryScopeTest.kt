@@ -52,6 +52,7 @@ class ChildContribution : ReflektIndex {
 
 class ScopeFallback : PlatformFallback {
     override fun classValue(type: KClass<*>, operation: ClassOperation) = error("Unexpected $operation")
+    override fun annotationDefault(type: KClass<*>, name: String) = error("Unexpected default $name")
     override fun isSubtype(type: KType, other: KType) = error("Unexpected subtype lookup")
     override fun createType(
         classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,

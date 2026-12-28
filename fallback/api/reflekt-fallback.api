@@ -1,6 +1,7 @@
 public final class io/heapy/reflekt/fallback/FullFallback : io/heapy/reflekt/platform/PlatformFallback {
 	public fun <init> ()V
 	public fun accessible (Lkotlin/reflect/KCallable;)Z
+	public fun annotationDefault (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
 	public fun annotations (Lkotlin/reflect/KAnnotatedElement;Lkotlin/reflect/KClass;)Ljava/util/List;
 	public fun callSuspend (Lkotlin/reflect/KCallable;[Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun callSuspendBy (Lkotlin/reflect/KCallable;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
