@@ -16,6 +16,27 @@ class ConstructorSelectionTest {
         constructor() : this(0)
     }
 
+    @Test fun onlyPublicConstructorsCanBeReusedWithoutAnAccessView() {
+        for (access in listOf(FUNCTION_PUBLIC, FUNCTION_INTERNAL, FUNCTION_PROTECTED, FUNCTION_PRIVATE)) {
+            val source = sharedFunctionReference(Owner::class, "<init>", "<init>()V", 0)
+            val entry = TypeEntry(
+                Owner::class, emptyList(), emptyList(), null, ClassModifiers(0), { builder ->
+                    builder.addPlain(source, FUNCTION_CONSTRUCTOR or FUNCTION_FINAL or access, typeOf<Owner>(), null, null) { Owner() }
+                    builder.complete(COMPLETE_CONSTRUCTORS)
+                },
+            ) { error("constructor query requested members") }
+            val first = assertIs<List<*>>(entry.constructors.all()).single()
+            if (access == FUNCTION_PUBLIC) {
+                assertSame(source, first)
+                assertSame(source, entry.constructors.single?.reference)
+            } else {
+                assertNull(entry.constructors.single)
+                assertTrue(hasAccessGrant(assertIs<KFunction<*>>(first)))
+                assertNotSame(first, assertIs<List<*>>(entry.constructors.all()).single())
+            }
+        }
+    }
+
     @Test fun cachedConstructorPlansNeverPublishAGrantWithTheSharedDeclaration() {
         val source = sharedFunctionReference(Owner::class, "<init>", "<init>()V", 0)
         val entry = TypeEntry(

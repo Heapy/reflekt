@@ -23,7 +23,7 @@ on:
       focusBaseline:
         description: Reference for focused runtime comparisons
         type: choice
-        options: [original, control, linked, cached, reader, prepared, constructors, typed, binding, bridges, keys, ecosystem, names]
+        options: [original, model, control, linked, cached, reader, prepared, constructors, typed, binding, bridges, keys, ecosystem, names]
         default: original
 
 permissions:
@@ -48,6 +48,7 @@ jobs:
         ${{ matrix.selection == 'typed-invoke' && '9f57697794e18bc5a57f00eeccd69d087e88ba3a' ||
             matrix.selection == 'handles' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
             inputs.scope != 'all' && (matrix.selection == 'focus' || matrix.selection == 'construction' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults') && (
+              inputs.focusBaseline == 'model' && '45ca2bc1dbbde3ce57359af1ce1a583e8e6633fd' ||
               inputs.focusBaseline == 'names' && '13ea3610f712abe233968754a721627d3ebc5183' ||
               inputs.focusBaseline == 'ecosystem' && '9f80eab8a5d3c12459f9b83e36b0e145e0273ac2' ||
               inputs.focusBaseline == 'keys' && '249cc7ecbb29d8ae7fa33abf2cb47af3aff8adba' ||

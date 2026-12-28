@@ -43,6 +43,26 @@ class MetadataProjectionTest {
         assertSame(Unavailable, owner.resolve(ClassOperation.COMPANION_OBJECT_INSTANCE))
     }
 
+    @Test fun snapshotsKeepNullableEntriesInOrderAndDetachFromTheirBuilders() {
+        val keys = listOf(null, "BB", "Aa")
+        val values = listOf(null, 2, 1)
+        for (size in 0..keys.size) {
+            val source = keys.take(size).toMutableList()
+            val rows = source.zip(values).toMap(linkedMapOf())
+            val copy = source.immutableCopy()
+            val frozen = rows.snapshot()
+            source.clear()
+            rows.clear()
+            assertEquals(keys.take(size), copy)
+            assertEquals(keys.take(size), frozen.keys.toList())
+            assertEquals(values.take(size), frozen.values.toList())
+            if (size > 0) {
+                assertFailsWith<UnsupportedOperationException> { (copy as MutableList).add("extra") }
+                assertFailsWith<UnsupportedOperationException> { (frozen as MutableMap)["extra"] = 0 }
+            }
+        }
+    }
+
     @Test fun nestedSnapshotsTransformEachValueOnceAndFreezeCollidingKeys() {
         val source = linkedMapOf("BB" to mutableListOf(1), "Aa" to mutableListOf(2, 3))
         val calls = mutableListOf<Int>()

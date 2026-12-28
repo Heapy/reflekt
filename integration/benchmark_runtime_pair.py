@@ -25,6 +25,8 @@ from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls,
 STARTUP_PROTOCOL = 4
 # Only misses changed in protocol 5. Preserve the four original cases independently of the live fixture.
 MISSES_PROTOCOL = 5
+# Protocol 6 expands only the independent cold-start study. Keep the integrated matrix replayable.
+COLD_STUDY_PROTOCOL = 6
 ORIGINAL_MISS_CASES = ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16")
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
@@ -86,7 +88,9 @@ def engines(suite, selection=None):
     return ENGINES if suite in MATRICES else API
 
 
-def current_protocol(suite):
+def current_protocol(suite, selection=None):
+    if selection == "startup":
+        return COLD_STUDY_PROTOCOL
     return MISSES_PROTOCOL if suite == "misses" else STARTUP_PROTOCOL
 
 
@@ -121,8 +125,9 @@ def schedule(suite, profile, startup_protocol=None, *, selection=None):
     """Shuffle conditions inside rounds but alternate which side runs first for each condition."""
     rng = random.Random(42)
     if startup_protocol is None:
-        startup_protocol = current_protocol(suite)
-    if (type(startup_protocol) is not int or not 1 <= startup_protocol <= current_protocol(suite)
+        startup_protocol = current_protocol(suite, selection)
+    if (type(startup_protocol) is not int or not 1 <= startup_protocol <= current_protocol(suite, selection)
+            or selection == "startup" and (startup_protocol == MISSES_PROTOCOL or suite not in SELECTIONS["startup"])
             or suite == "misses" and startup_protocol == 1):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
     if suite == typed.SUITE and (selection != typed.SUITE or startup_protocol < 4):
@@ -134,7 +139,7 @@ def schedule(suite, profile, startup_protocol=None, *, selection=None):
     if (selection and selection != "startup") or suite in MATRICES or suite in CALL_SHARDS or suite == "heterogeneous":
         starts = 0
     elif startup_protocol >= 2 and profile == "standard":
-        starts = 120
+        starts = 480 if startup_protocol == COLD_STUDY_PROTOCOL else 120
 
     def rounds(names, count):
         cases = list(enumerate(names))
@@ -303,7 +308,7 @@ def write(target, data):
 
 def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None):
     runner = runner or run_jmh
-    protocol = current_protocol(suite)
+    protocol = current_protocol(suite, selection)
     plan = schedule(suite, profile, protocol, selection=selection)
     run = paired_settings(profile, selection, suite, protocol)
     settings = (1, *run[1:])

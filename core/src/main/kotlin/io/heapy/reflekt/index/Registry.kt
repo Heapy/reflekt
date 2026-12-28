@@ -5,6 +5,7 @@ import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
 import java.util.IdentityHashMap
 import java.util.ServiceLoader
+import java.util.concurrent.locks.Condition
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -54,7 +55,7 @@ internal object Registry {
     private val children = mutableListOf<WeakReference<Scope>>()
 
     private val publication = ReentrantLock()
-    private val finished = publication.newCondition()
+    private lateinit var finished: Condition
     private val owners = IdentityHashMap<Any, Thread>()
     private val waiting = IdentityHashMap<Thread, Any>()
 
@@ -85,6 +86,7 @@ internal object Registry {
             check(owner !== current) { "Recursive Reflekt initialization" }
             owner = owners[waiting[owner]]
         }
+        if (!::finished.isInitialized) finished = publication.newCondition()
         waiting[current] = target
         try {
             // Metadata lookup has no cancellation contract. Preserve the caller's interruption status.

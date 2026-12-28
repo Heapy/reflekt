@@ -44,6 +44,35 @@ class MetadataPublicationTest {
         }
     }
 
+    @Test fun failureLeavesTheInitializerAvailableForRetry() {
+        for (target in Target.entries) {
+            var attempts = 0
+            val failure = LinkageError(target.name)
+            val read = metadata(target) { if (++attempts == 1) throw failure }
+            assertSame(failure, assertFails { read() })
+            assertSame(read(), read())
+            assertEquals(2, attempts)
+        }
+    }
+
+    @Test fun aFailingOuterInitializerCannotClearAReentrantPublication() {
+        for (target in Target.entries) {
+            var attempts = 0
+            val failure = IllegalStateException(target.name)
+            lateinit var nested: ClassMetadata
+            lateinit var read: () -> ClassMetadata
+            read = metadata(target) {
+                if (++attempts == 1) {
+                    nested = read()
+                    throw failure
+                }
+            }
+            assertSame(failure, assertFails { read() })
+            assertSame(nested, read())
+            assertEquals(2, attempts)
+        }
+    }
+
     @Test fun aClassInitializerCanReadMetadataWhileTheOriginalBuilderWaitsForIt() {
         for (target in Target.entries) {
             val first = AtomicBoolean(true)
