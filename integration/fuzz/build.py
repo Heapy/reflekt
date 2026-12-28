@@ -1,16 +1,18 @@
 """Build the same Kotlin files twice and run each reflection engine in a fresh JVM."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from zipfile import ZipFile
 
-from optimization_matrix import variants
+from optimization_matrix import PASSES, variants
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 KOTLIN = ("2.4.21", "2.5.0")
 LITE = "1.2.0-RC"
+PROJECT = "reflekt-fuzz"
 
 
 def prepare(project: Path, modes: list[str], *, reference=True):
@@ -19,7 +21,7 @@ def prepare(project: Path, modes: list[str], *, reference=True):
         (project / name).mkdir()
     settings = (HERE.parent / "settings.gradle.kts").read_text().split("rootProject.name", 1)[0]
     modules = ", ".join(f'"{name}"' for name in names)
-    (project / "settings.gradle.kts").write_text(settings + f'rootProject.name = "reflekt-fuzz"\ninclude({modules})\n')
+    (project / "settings.gradle.kts").write_text(settings + f'rootProject.name = "{PROJECT}"\ninclude({modules})\n')
     shutil.copyfile(HERE / "build.gradle.kts", project / "build.gradle.kts")
     shutil.copyfile(HERE.parent / "gradle.properties", project / "gradle.properties")
 
@@ -28,14 +30,47 @@ class BuildError(Exception):
     """Generated code must compile. A failed trial cannot witness a semantic mismatch."""
 
 
+def verify_compilations(report: str, version: str, modules: list[str]):
+    """Check the actual compiler input, independently of the Gradle project's requested mode."""
+    parts = re.split(r"(?m)^Compilation log for task ':([^:']+):compileKotlin':$", report.replace("\\", "/"))
+    if sorted(parts[1::2]) != sorted(modules):
+        raise BuildError(f"Expected K2 compilations of {modules}, found {parts[1::2]}")
+    for name, body in zip(parts[1::2], parts[2::2]):
+        classpaths = re.findall(r"(?m)^  \[KOTLIN] Kotlin compiler classpath: (.+)$", body)
+        compilers = re.findall(r"/kotlin-compiler-embeddable-([^\s/:;]+)\.jar(?:$|[:;])", "\n".join(classpaths))
+        args = re.findall(r"(?m)^  Kotlin compiler args: (.+)$", body)
+        if (len(classpaths) != 1 or compilers != [version] or len(args) != 1
+                or re.findall(r"(?:^| )-module-name (\S+)", args[0]) != [f"{PROJECT}:{name}"]):
+            raise BuildError(f"{name}: expected one Kotlin {version} invocation, found {compilers}")
+        prefix = "plugin:io.heapy.reflekt:"
+        options = [opt[len(prefix):] for group in re.findall(r"(?:^| )-P (\S+)", args[0])
+                   for opt in group.split(",") if opt.startswith(prefix)]
+        wanted = []
+        if name != "oracle":
+            wanted = ["jvmIndex=true", "rewriteReflection=true", "mode=HYBRID"]
+            disabled = sorted(set(PASSES) - set(variants()[name]))
+            if disabled:
+                wanted.append("disabledOptimizations=" + "|".join(disabled))
+        if sorted(options) != sorted(wanted):
+            raise BuildError(f"{name}: expected Reflekt options {wanted}, compiler received {options}")
+
+
 def build(project: Path, version: str, modes: list[str], *, reference=True):
     names = ["oracle", *modes] if reference else modes
+    reports = project / "build/reports/kotlin-build"
+    previous = set(reports.glob("*.txt"))
     tasks = [f":{module}:bundle" for module in names]
+    # Even a repeated reduction candidate needs its own compiler invocation and log.
     command = [str(ROOT / "gradlew"), "-p", str(project), f"-Pcompiler={version}",
-               "-PfuzzPasses=" + ",".join(variants()["enabled"]), "-Pkotlin.incremental=false", "--no-build-cache", "--console=plain", *tasks]
+               "-PfuzzPasses=" + ",".join(variants()["enabled"]), "-Pkotlin.incremental=false", "--no-build-cache",
+               "--rerun-tasks", "--console=plain", *tasks]
     result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise BuildError(result.stdout)
+    fresh = set(reports.glob("*.txt")) - previous
+    if len(fresh) != 1:
+        raise BuildError(f"Expected one fresh K2 build report, found {len(fresh)}")
+    verify_compilations(fresh.pop().read_text(), version, names)
 
 
 def classpath(project: Path, version: str, module: str, surface: str) -> list[Path]:
@@ -63,6 +98,10 @@ def classpath(project: Path, version: str, module: str, surface: str) -> list[Pa
 def verify_bytecode(project: Path, module: str):
     probe = module != "oracle"
     with ZipFile(project / module / "build/bundle" / f"{module}.jar") as jar:
+        # K2 sanitizes the colon in Gradle's project:module name when writing the JAR.
+        modules = [path for path in jar.namelist() if path.endswith(".kotlin_module")]
+        if modules != [f"META-INF/{PROJECT}_{module}.kotlin_module"]:
+            raise ValueError(f"{module}: unexpected Kotlin module entries {modules}")
         index = "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
         if (index in jar.namelist()) != probe:
             raise ValueError(f"Unexpected index in {module}")

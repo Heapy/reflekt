@@ -7,6 +7,7 @@ import tempfile
 from fuzz.build import KOTLIN, ROOT, build, classpath, prepare, run, variants, verify_bytecode
 from fuzz.observations import CAUSE, compare, expected
 from fuzz.programs import IMPORTS, SURFACES, Fixture, render
+from metamorphic_bytecode import check_activation
 
 HERE = Path(__file__).parent / "metamorphic"
 EVENTS = {
@@ -54,6 +55,7 @@ def evaluate(project, version, modes):
     build(project, version, modes, reference=False)
     for mode in modes:
         verify_bytecode(project, mode)
+        check_activation(project, mode)
     errors = []
     comparisons = 0
     for api in SURFACES:
@@ -85,8 +87,9 @@ def check(version):
             folder.mkdir(exist_ok=True)
             out = Path(tempfile.mkdtemp(prefix=version + "-", dir=folder))
             shutil.copytree(project / "fixture", out / "fixture")
-            for file in project.glob("*.tsv"):
-                shutil.copyfile(file, out / file.name)
+            for pattern in ("*.tsv", "*.bytecode"):
+                for file in project.glob(pattern):
+                    shutil.copyfile(file, out / file.name)
             (out / "failure.txt").write_text(str(error))
             print(f"Evidence in {out}. Repeat with python3 integration/metamorphic.py --kotlin {version}")
             raise
