@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 from golden import verify_golden
+from hot_allocations import PROFILES, check_driver, compile_driver, markdown
 from classfiles import JAVA, ROOT, TOOLS, Report, generated, inspect, prepare_verifier, settings
 
 VERSIONS = ("2.4.21", "2.5.0")
@@ -149,10 +150,20 @@ def prepare_project(project):
         (project / name).mkdir()
 
 
-def verify_project(project, version, out):
+def verified_artifact(jar, mode, version, out, *, replay=False):
+    report = inspect("consumer", jar, save=None if replay else out / f"{mode}.tsv")
+    if mode == "strict":
+        strict_calls(report)
+    summary = structure(report, mode)
+    summary["hotPaths"] = allocations(report, mode)
+    verify_golden(version, mode, report, (out / f"{mode}.ir").read_text(), (out / "compiler.log").read_text())
+    return summary
+
+
+def verify_project(project, version, out, profile=None):
     prepare_project(project)
     command = [ROOT / "gradlew", "-p", project, f"-Pcompiler={version}", "--console=plain",
-               "--no-build-cache", "--info", ":strict:bundle", ":report:bundle", ":runtimeJars"]
+               "--no-build-cache", "--info", ":strict:bundle", ":report:bundle", ":runtimeJars", ":jmhJars"]
     log = out / "compiler.log"
     with log.open("w") as stream:
         result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
@@ -171,30 +182,53 @@ def verify_project(project, version, out):
         forbidden = ("kotlin-reflect-", "reflekt-fallback-", "kotlin-compiler-", "reflekt-compiler-")
         if any(name.startswith(forbidden) for name in dependencies):
             raise ValueError(f"Fallback or compiler on {mode} classpath: {dependencies}")
-        report = inspect("consumer", bundle / f"{mode}.jar", save=out / f"{mode}.tsv")
-        if mode == "strict":
-            strict_calls(report)
-        summary = structure(report, mode)
-        summary["hotPaths"] = allocations(report, mode)
-        summaries[mode] = summary
         dump, = (folder / "ir").glob("*/[0-9]*_BEFORE.JvmUpgradeCallableReferences.ir")
         shutil.copyfile(dump, out / f"{mode}.ir")
-        verify_golden(version, mode, report, dump.read_text(), log.read_text())
+        summary = summaries[mode] = verified_artifact(bundle / f"{mode}.jar", mode, version, out)
+        driver = (out if profile else project) / "hot" / mode
+        compile_driver(driver, bundle, project / "build/jmh", FIXTURES[mode])
+        for jar in bundle.glob("*.jar"):
+            if jar.read_bytes() != (driver / "classpath" / jar.name).read_bytes():
+                raise ValueError(f"Different {jar.name} in the {mode} harness")
         for main in FIXTURES[mode]:
             subprocess.run([JAVA, "-Xverify:all", "-cp", bundle / "*", f"golden.{main}Kt"], check=True)
         print(f"{mode}: {summary['classes']} classes, {summary['syntheticClasses']} synthetic")
-    (out / "summary.json").write_text(json.dumps(summaries, indent=2, sort_keys=True) + "\n")
+    for mode, summary in summaries.items():
+        driver = (out if profile else project) / "hot" / mode
+        summary["jmh"] = check_driver(driver, mode, version, summary["hotPaths"], profile)
+    (out / "summary.json").write_text(json.dumps(summaries, indent=2, sort_keys=True, allow_nan=False) + "\n")
+    if profile:
+        (out / "summary.md").write_text(markdown(summaries, version, profile))
 
 
-def verify(version):
+def replay_hot(out, version, profile):
+    recorded = json.loads((out / "summary.json").read_text())
+    summaries = {}
+    for mode in FRAMES:
+        driver = out / "hot" / mode
+        jar = driver / "classpath" / f"{mode}.jar"
+        row = summaries[mode] = verified_artifact(jar, mode, version, out, replay=True)
+        row["jmh"] = check_driver(driver, mode, version, row["hotPaths"], profile, replay=True)
+    if summaries != recorded or markdown(summaries, version, profile) != (out / "summary.md").read_text():
+        raise ValueError("Archived JMH results disagree with the verified applications or report")
+
+
+def verify(version, profile=None, replay=None):
     prepare_verifier()
+    if replay:
+        return replay_hot(replay, version, profile)
     out = ROOT / "build" / f"bytecode-{version}"
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="classfiles-", dir=ROOT / "build") as directory:
-        verify_project(Path(directory), version, out)
+        verify_project(Path(directory), version, out, profile)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kotlin", choices=VERSIONS, default=VERSIONS[-1])
-    verify(parser.parse_args().kotlin)
+    parser.add_argument("--hot-profile", choices=PROFILES, help="Also run JMH GC on the verified JARs")
+    parser.add_argument("--replay-hot", type=Path, help="Rescan an archived profile without running JMH")
+    args = parser.parse_args()
+    if args.replay_hot and not args.hot_profile:
+        parser.error("--replay-hot requires the expected --hot-profile")
+    verify(args.kotlin, args.hot_profile, args.replay_hot)

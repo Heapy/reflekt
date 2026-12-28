@@ -9,8 +9,8 @@ on:
         default: standard
       suite:
         type: choice
-        description: Workload (comparison runs every suite sequentially on the same host)
-        options: [all, api, handles, dispatch, scale, comparison]
+        description: Workload (comparison runs all, dispatch and scale on one host)
+        options: [all, api, handles, dispatch, scale, comparison, bytecode]
         default: all
 
 permissions:
@@ -30,8 +30,24 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - run: ./gradlew publishAllPublicationsToFixtureRepository
+      - name: Measure and replay allocations in the verified STRICT and REPORT methods
+        if: inputs.suite == 'bytecode'
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          for kotlin in 2.4.21 2.5.0; do
+            args=(--kotlin "$kotlin" --hot-profile "$PROFILE")
+            python3 -u integration/verify_bytecode.py "${args[@]}"
+            python3 -u integration/verify_bytecode.py "${args[@]}" --replay-hot "build/bytecode-$kotlin"
+            cat "build/bytecode-$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && inputs.suite == 'bytecode'
+        with:
+          name: bytecode-jmh-${{ inputs.profile }}
+          path: build/bytecode-*/
       - name: Run JMH and cold starts sequentially on one runner
-        if: inputs.suite != 'scale'
+        if: inputs.suite != 'scale' && inputs.suite != 'bytecode'
         env:
           PROFILE: ${{ inputs.profile }}
           SUITE: ${{ inputs.suite }}
@@ -46,7 +62,7 @@ jobs:
             mv build/benchmark/results "build/jmh-$workload"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && inputs.suite != 'scale'
+        if: always() && inputs.suite != 'scale' && inputs.suite != 'bytecode'
         with:
           name: jmh-${{ env.FIRST_SUITE }}-${{ inputs.profile }}
           path: build/jmh-${{ env.FIRST_SUITE }}/

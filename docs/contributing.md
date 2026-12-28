@@ -115,6 +115,14 @@ The budget report retains separate +0 B/op rows for JMH GC and ThreadMXBean. Rep
 
 Local runs use a fresh consumer directory. Keep the fixture repository unchanged throughout the run. The report records dirty state and published JAR hashes, and the exporter rejects local modifications. Run `python3 -m unittest discover -s integration` to test the measurement code without Gradle.
 
+### Allocation sites in verified bytecode
+
+`python3 integration/verify_bytecode.py --kotlin 2.5.0` checks synthetic classes by source file, the ASM allocation sites and a JMH driver for each packaged STRICT and REPORT application. This command checks discovery and runs setup without measuring performance.
+
+Select `suite=bytecode` in **JVM performance** or add `--hot-profile standard` to collect JMH GC samples. Each fork verifies the classpath digest in its parameters. ASM follows the generated average-time loop to the checked method. Static sites describe the method body. Measured bytes include callees and reflect JIT escape analysis. Inspect the raw forks alongside the 95% intervals in `summary.md`.
+
+Replay the unpacked artifact with `python3 integration/verify_bytecode.py --kotlin 2.5.0 --hot-profile standard --replay-hot build/bytecode-2.5.0`. Use the recorded compiler and profile. Replay rescans the packaged classes and checks the raw measurements without running JMH.
+
 ### First access and retained metadata
 
 Select `metadata` in `Architecture performance budgets`. To test the harness locally, publish fixtures in both checkouts and run `python3 integration/metadata_profile.py --baseline ../before --profile smoke --output build/profile`. Use `standard` on an isolated host for comparisons.

@@ -18,6 +18,14 @@ tasks.register<Sync>("runtimeJars") {
     into(layout.buildDirectory.dir("runtime"))
 }
 
+// Compile JMH separately so the application under verification stays unchanged.
+val harness = configurations.create("jmhHarness")
+dependencies.add(harness.name, "org.openjdk.jmh:jmh-generator-annprocess:1.37")
+tasks.register<Sync>("jmhJars") {
+    from(harness)
+    into(layout.buildDirectory.dir("jmh"))
+}
+
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "io.heapy.reflekt")
