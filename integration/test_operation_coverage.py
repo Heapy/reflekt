@@ -43,6 +43,11 @@ class CoverageTest(unittest.TestCase):
             tail, "i: file:///src/One.kt:4:22 Reflekt REPORT: contextParameters (indexed operation may require JVM fallback)",
         ])
         self.assertEqual(set(verify_report(log, files, REGISTRY)), set(REGISTRY))
+        from operation_evidence import ProbeFailure
+        missing = "\n".join(line for line in log.splitlines() if "REPORT: annotations" not in line)
+        with self.assertRaises(ProbeFailure) as result:
+            verify_report(missing, files, REGISTRY)
+        self.assertEqual((test_id(UNKNOWN), "diagnostic"), (result.exception.identity, result.exception.axis))
         empty = ("i: Reflekt compilation report: calls=0 constants=0 direct=0 standard=0 indexed=0 fallback=0 unsupported=0 "
                  "supportedCoverage=n/a\n")
         verify_report(empty * len(files) + log, files, REGISTRY, incremental=True)
@@ -68,13 +73,17 @@ class CoverageTest(unittest.TestCase):
     def test_compiler_inventory_is_version_specific(self):
         with tempfile.TemporaryDirectory() as test:
             table = Path(test) / "operations.tsv"
-            line = f"2.4.21\t{CONTEXT}\n"
-            table.write_text("kotlin\toperation\n" + line)
-            with self.assertRaises(ValueError):
+            header = "kotlin\toperation\ttypes\tpath\ttarget\tmodifier\n"
+            line = f"2.4.21\t{CONTEXT}\tsignature\tRuntime\tindexedContextParameters\t0\n"
+            table.write_text(header + line)
+            self.assertEqual("0", inventory(table, "2.4.21")[CONTEXT]["modifier"])
+            with self.assertRaisesRegex(ValueError, "wrong-version"):
                 inventory(table, "2.5.0")
-            table.write_text("kotlin\toperation\n" + line * 2)
-            with self.assertRaises(ValueError):
-                inventory(table, "2.4.21")
+            for bad in (line * 2, line.replace("\t0\n", "\n"), line.replace("\t0\n", "\tsomething\n"),
+                        line.replace("signature", "")):
+                table.write_text(header + bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    inventory(table, "2.4.21")
 
     def test_dropped_case_or_unsourced_exemption_blocks_the_gate(self):
         results = matrix(REGISTRY)
@@ -96,13 +105,138 @@ class CoverageTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 observations(invalid, 11, {name})
 
+    def test_tabulated_capability_must_show_the_registered_api_signature_and_version(self):
+        from operation_evidence import check_table
+        current = {CONTEXT: dict(REGISTRY[CONTEXT], kotlin="2.4.21")}
+        page = (f'<tr data-operation="{CONTEXT}"><td>Kotlin</td><td><code>KCallable.contextParameters</code>'
+                '</td><td>Runtime</td></tr>')
+        check_table(page, current)
+        for altered in (page.replace(">Kotlin<", ">Lite<"), page.replace("KCallable.context", "KType.context"),
+                        page.replace(".contextParameters", ".valueParameters"), page.replace("Runtime", "Runtime · Kotlin 2.5+"),
+                        page + page.replace("Runtime", "Platform"), page + page.replace(CONTEXT, UNKNOWN)):
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                check_table(altered, current)
+
+        later = (f'<tr data-operation="{UNKNOWN}"><td>Kotlin</td><td><code>KAnnotatedElement.annotations</code>'
+                 '</td><td>Platform · Kotlin 2.5+</td></tr>')
+        check_table(page + later, current, REGISTRY)
+        with self.assertRaises(ValueError):
+            check_table(page + later.replace(" · Kotlin 2.5+", ""), current, REGISTRY)
+
+    def test_matrix_requires_the_registered_metadata_and_applicability_for_each_result(self):
+        def complete():
+            rows = matrix(REGISTRY)
+            for row in rows.values():
+                for axis, result in row["cells"].items():
+                    if result["status"] == "missing":
+                        row["cells"][axis] = cell("passed", row["id"])
+            return rows
+
+        no_gaps(complete(), REGISTRY)
+        for field, altered in (("kotlin", "2.4.21"), ("operation", UNKNOWN), ("target", "other"),
+                               ("types", "different"), ("path", "Platform")):
+            rows = complete()
+            rows[CONTEXT][field] = altered
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                no_gaps(rows, REGISTRY)
+        rows = complete()
+        rows[UNKNOWN]["cells"]["positive"] = cell("passed", "fake")
+        with self.assertRaises(ValueError):
+            no_gaps(rows, REGISTRY)
+
+    def test_later_mismatch_invalidates_differential_result_without_changing_dsl_exemptions(self):
+        from operation_evidence import compare_sample
+        dsl = "DSL|io.heapy.reflekt.Reflekt|io.heapy.reflekt.Reflekt|FUNCTION|types|0||kotlin.collections.List|false"
+        rows = matrix({**REGISTRY, dsl: dict(operation=dsl, path="Catalog")})
+        for key in (CONTEXT, dsl):
+            row = rows[key]
+            expected = "[label]" if key == CONTEXT else "true"
+            compare_sample(row, "baseline", expected, expected)
+            before = row["cells"]["differential"]
+            self.assertEqual("passed" if key == CONTEXT else "inapplicable", before["status"])
+            with self.assertRaisesRegex(ValueError, "incremental"):
+                compare_sample(row, "incremental", "wrong", expected)
+            self.assertEqual("failed", row["cells"]["positive"]["status"])
+            if key == CONTEXT:
+                self.assertEqual("failed", row["cells"]["differential"]["status"])
+                self.assertIn("incremental", row["cells"]["differential"]["evidence"])
+            else:
+                self.assertEqual(before, row["cells"]["differential"])
+
+    def test_current_failure_cannot_leave_preceding_success_in_a_cell(self):
+        from operation_evidence import ProbeFailure, mark_failed
+        rows = matrix(REGISTRY)
+        name = test_id(CONTEXT)
+        rows[CONTEXT]["cells"]["negative"] = cell("passed", "older stage")
+        with self.assertRaises(ProbeFailure) as result:
+            observations(f"sample|{name}|false|23|1|[label]", 23, {name})
+        mark_failed(rows, result.exception)
+        self.assertEqual("failed", rows[CONTEXT]["cells"]["negative"]["status"])
+
+    def test_invalid_operation_inventory_invalidates_previous_matrix_before_assembly(self):
+        import operation_coverage
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as test:
+            root = Path(test)
+            old = root / "build/operations-2.5.0/matrix.json"
+            old.parent.mkdir(parents=True)
+            old.write_text("obsolete")
+            with patch.object(operation_coverage, "ROOT", root), patch("sys.argv", ["check", "--kotlin", "2.5.0"]):
+                with self.assertRaises(FileNotFoundError):
+                    operation_coverage.main()
+            self.assertFalse(old.exists())
+
     def test_original_accessor_and_wrong_helper_fail_bytecode_check(self):
-        correct = "// Method io/heapy/reflekt/runtime/CallableAdaptersKt.indexedContextParameters:()V"
-        bytecode_check(REGISTRY[CONTEXT], correct, "")
-        for code in ("// Method kotlin/reflect/full/KCallables.getContextParameters:()V",
-                     correct.replace("Context", "Value"), ""):
-            with self.assertRaises(ValueError):
-                bytecode_check(REGISTRY[CONTEXT], code, "")
+        call = "30: invokestatic  #715  // Method "
+        desc = ":(Lkotlin/reflect/KCallable;)Ljava/util/List;"
+        correct = call + "io/heapy/reflekt/runtime/CallableAdaptersKt.indexedContextParameters" + desc
+        original = call + "kotlin/reflect/full/KCallables.getContextParameters" + desc
+        bytecode_check(REGISTRY[CONTEXT], correct, original)
+        for code in (original, correct.replace("Context", "Value"), "",
+                     correct.replace("Parameters:", "Parameters2:"), correct.replace("invokestatic", "ldc"),
+                     correct + "\n" + original,
+                     correct.replace("Context", "Value") + "\n" + correct.replace("io/heapy/reflekt", "foreign")):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                bytecode_check(REGISTRY[CONTEXT], code, original)
+
+    def test_adapter_invocation_preserves_the_original_descriptor(self):
+        original = ("24: invokeinterface #52,  1 // InterfaceMethod "
+                    "kotlin/reflect/KAnnotatedElement.getAnnotations:()Ljava/util/List;")
+        bytecode_check(REGISTRY[UNKNOWN], original, original)
+        for forged in (original.replace("invokeinterface", "ldc"), original+"X",
+                       original.replace("getAnnotations", "getAnnotations2"), original.replace("List", "Set")):
+            with self.subTest(forged=forged), self.assertRaises(ValueError):
+                bytecode_check(REGISTRY[UNKNOWN], forged, original)
+
+    def test_shared_class_helpers_require_the_specific_selector_from_the_registry(self):
+        key = "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|{}|0||{}|false"
+        owners = "io/heapy/reflekt/runtime/ClassOperationsKt.indexedClass"
+        call = "27: invokestatic #307 // Method " + owners
+        flag = "24: sipush 333\n" + call + "Flag:(Lkotlin/reflect/KClass;I)Z"
+        spec = dict(operation=key.format("isOpen", "kotlin.Boolean"), path="Literal or index", target="IS_OPEN", modifier="333")
+        original = "24: invokeinterface #47,  1 // InterfaceMethod kotlin/reflect/KClass.isOpen:()Z"
+        bytecode_check(spec, flag, original)
+        for forged in (flag.replace("333", "334"), flag.replace("Flag:", "Value:"), flag + "\n" + original):
+            with self.subTest(forged=forged), self.assertRaises(ValueError):
+                bytecode_check(spec, forged, original)
+        selector = "io/heapy/reflekt/model/ClassOperation"
+        value = (f"24: getstatic #306 // Field {selector}.MEMBERS:L{selector};\n" + call
+                 + f"Value:(Lkotlin/reflect/KClass;L{selector};)Ljava/lang/Object;")
+        spec = dict(operation=key.format("members", "kotlin.collections.Collection"), path="Literal or index",
+                    target="MEMBERS", modifier="0")
+        original = "24: invokeinterface #47,  1 // InterfaceMethod kotlin/reflect/KClass.getMembers:()Ljava/util/Collection;"
+        bytecode_check(spec, value, original)
+        for forged in (value.replace("MEMBERS", "DECLARED_MEMBERS"), value.replace("getstatic", "ldc")):
+            with self.subTest(forged=forged), self.assertRaises(ValueError):
+                bytecode_check(spec, forged, original)
+
+    def test_executing_method_carries_its_own_test_id(self):
+        code, cases = generate("KOTLIN", REGISTRY, "2.5.0")
+        for line, key in cases.items():
+            name = test_id(key)
+            self.assertIn(f'observe(input, "{name}", EPOCH)', code.splitlines()[line - 1])
+            if REGISTRY[key]["path"] != "Platform":
+                self.assertEqual(1, code.count(f'runSample("{name}", ::{name})'))
 
     def test_unknown_operation_must_retain_strict_diagnostic(self):
         unsupported = "unsupported operation requires JVM reflection"

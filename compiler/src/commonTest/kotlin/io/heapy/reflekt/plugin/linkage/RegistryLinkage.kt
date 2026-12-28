@@ -54,7 +54,7 @@ internal fun ApiSurface.unregistered(registered: Set<Signature>): List<Signature
     }
 
 private fun ApiSurface.inventory(version: String, entries: List<ReflectionOperation>) = buildString {
-    appendLine("kotlin\toperation\ttypes\tpath\ttarget")
+    appendLine("kotlin\toperation\ttypes\tpath\ttarget\tmodifier")
     for (entry in entries.sortedBy { it.key() }) {
         val target = when (val rule = entry.rule) {
             is Rule.Helper -> rule.function
@@ -62,8 +62,9 @@ private fun ApiSurface.inventory(version: String, entries: List<ReflectionOperat
             is Rule.Intrinsic -> rule.name
             else -> "-"
         }
+        val modifier = (entry.rule as? Rule.ClassQuery)?.operation?.modifier ?: 0
         val contract = types(requireNotNull(declaration(entry.signature))).contract()
-        appendLine(listOf(version, entry.key(), contract, entry.path(), target).joinToString("\t"))
+        appendLine(listOf(version, entry.key(), contract, entry.path(), target, modifier).joinToString("\t"))
     }
 }
 

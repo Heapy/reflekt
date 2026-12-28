@@ -13,8 +13,8 @@ import tempfile
 from optimization_matrix import PASSES, variants
 from mode_diagnostics import diagnostics, require_same
 from operation_evidence import (
-    CONTEXT, ProbeFailure, bytecode_check, cell, check_table, mark_failed, matrix, no_gaps, observations,
-    same_control, verify_report,
+    ProbeFailure, bytecode_check, cell, check_table, compare_sample, mark_failed, matrix, no_gaps,
+    observations, same_control, verify_report,
 )
 from operation_examples import BASE, VERSIONS, generate, inventory, test_id
 from replay import ROOT, record
@@ -83,7 +83,6 @@ def failure_traces(project, error):
 
 def prepare(project, registry, kotlin):
     project.mkdir(parents=True, exist_ok=True)
-    reset_evidence(project)
     for name in MODULES:
         (project / name).mkdir(exist_ok=True)
     settings = (ROOT / "integration/settings.gradle.kts").read_text().split("rootProject.name")[0]
@@ -220,17 +219,9 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
             continue
         actual = observed[module][name]
         expected = "true" if module == "dsl" else observed[original][name]
-        if actual.startswith("ERROR ") or actual != expected:
-            details = f"{tag} {name} expected {expected}, found {actual}"
-            cells["positive"] = cell("failed", details)
-            raise ValueError(details)
-        if key == CONTEXT and actual != "[label]":
-            raise ProbeFailure(name, "positive", f"Expected a named context parameter, got {actual}")
-        cells["positive"] = cell("passed", f"{tag}-{module}.txt {actual}")
+        compare_sample(row, tag, actual, expected)
         cells["negative"] = cell("passed", "Throwing receiver evaluated exactly once")
         cells["adapter"] = cell("passed", f"Isolated {module} JVM on Kotlin {kotlin}")
-        if module != "dsl":
-            cells["differential"] = cell("passed", f"{tag}-{original}.txt {expected}")
     return Probe(log, decisions, observed, methods)
 
 
@@ -292,13 +283,18 @@ def main():
     saved = None
     if args.replay:
         saved = json.loads(args.replay.read_text(encoding="utf-8"))
+    kotlin = saved["kotlin"] if args.replay else args.kotlin
+    if kotlin not in VERSIONS:
+        parser.error(f"Unsupported Kotlin version {kotlin}")
+    project = ROOT / "build" / f"operations-{kotlin}"
+    reset_evidence(project)
+    if saved:
         subprocess.run(["./gradlew", "publishAllPublicationsToFixtureRepository", ":reflekt-compiler:operationTable"],
                        cwd=ROOT, check=True)
-    kotlin = saved["kotlin"] if saved else args.kotlin
-    project = ROOT / "build" / f"operations-{kotlin}"
     capabilities = ROOT / "compiler/build/capabilities"
-    registry = inventory(capabilities / f"operations-{kotlin}.tsv", kotlin)
-    check_table((capabilities / "operations.html").read_text(), registry)
+    registries = {v: inventory(capabilities / f"operations-{v}.tsv", v) for v in VERSIONS}
+    check_table((capabilities / "operations.html").read_text(), *registries.values())
+    registry = registries[kotlin]
     files = prepare(project, registry, kotlin)
     if saved:
         shutil.copytree(args.replay.parent / "fixture", project / "src", dirs_exist_ok=True)

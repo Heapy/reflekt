@@ -10,6 +10,9 @@ VERSIONS = ("2.4.21", "2.5.0")
 def inventory(path, kotlin):
     with path.open(encoding="utf-8") as source:
         rows = list(csv.DictReader(source, delimiter="\t"))
+    fields = {"kotlin", "operation", "types", "path", "target", "modifier"}
+    if any(row.keys() != fields or not all(row.values()) or not row["modifier"].isdecimal() for row in rows):
+        raise ValueError(f"Incomplete registry in {path}")
     by_key = {row["operation"]: row for row in rows}
     if not rows or len(rows) != len(by_key) or any(row["kotlin"] != kotlin for row in rows):
         raise ValueError(f"Empty, duplicate or wrong-version registry in {path}")
@@ -225,7 +228,7 @@ def generate(api, registry, kotlin):
                 expr = "let { " + expr + " }"
             else:
                 expr = "stdlib" + expr[0].upper() + expr[1:]
-        access = f"observe(input, EPOCH).{expr}"
+        access = f'observe(input, "{identity}", EPOCH).{expr}'
         if post is None:
             lines.append("    return " + access)
         else:
