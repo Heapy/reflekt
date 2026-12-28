@@ -33,10 +33,13 @@ import org.jetbrains.org.objectweb.asm.Type
 import java.io.File
 import java.util.zip.ZipFile
 
+// The DevKit target selects the matching Full semantics even when Gradle supplies a newer stdlib.
+internal expect val lookupJvmMethodAnnotations: Boolean
+
 // Full 2.5 checks the first declaration's annotation flag, then reads the actual
 // JVM method, including accessors. Ordinary parameters have no such flag.
 internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
-    if (!KotlinVersion.CURRENT.isAtLeast(2, 5)) return this
+    if (!lookupJvmMethodAnnotations) return this
     val method = annotationMethod() ?: return this
     if (!method.isFakeOverride || method.modality == Modality.ABSTRACT) return this
     val first = method.resolveFakeOverrideMaybeAbstract() ?: return this

@@ -1072,6 +1072,22 @@ GRADLE
             echo '// Only the fake overrides are rebuilt.' >> "$src/Query.kt"
             cross_check "array-$mode-reread" "$result" Query "$option"
         done
+        if [[ $version == 2.4.* && -z ${library:-} ]]; then
+            # A build tool may load a newer stdlib. Full and the DevKit target remain on 2.4.
+            cat >> "$folder/fresh/build.gradle.kts" <<'GRADLE'
+if (providers.gradleProperty("newerHost").isPresent) {
+    configurations.named("kotlinBuildToolsApiClasspath") {
+        resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
+    }
+}
+GRADLE
+            ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain "$option" \
+                -PnewerHost :fresh:clean :fresh:run :fresh:compareClasses >"$folder/host-stdlib.log" 2>&1 ||
+                { tail -50 "$folder/host-stdlib.log"; exit 1; }
+            grep -Fxq "state fresh $result" "$folder/host-stdlib.log"
+            reports=("$folder"/build/reports/kotlin-build/*.txt)
+            grep 'Kotlin compiler classpath: ' "${reports[${#reports[@]}-1]}" | grep -F 'kotlin-stdlib-2.5.0.jar' >/dev/null
+        fi
         ;;&
     external-defaults|all)
         # Keep both consumers frozen. Only their annotation library can supply the new defaults.
