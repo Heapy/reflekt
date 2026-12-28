@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           path: current
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,7 +36,7 @@ jobs:
           java-version: 17
       - uses: ./current/.github/actions/setup-gradle
       - name: Test the comparison controls
-        run: python3 -m unittest discover -s integration -p 'test_dex_pair.py'
+        run: python3 -m unittest discover -s integration -p 'test_dex*.py'
       - name: Publish the two local fixture repositories
         run: |
           for repo in ../original .; do
@@ -55,10 +56,17 @@ jobs:
         timeout-minutes: 12
         run: |
           bash integration/android-art.sh 36 dex-pair
-          cat build/dex-pair/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: dex-pair-${{ matrix.kotlin }}
           path: current/build/dex-pair/
           if-no-files-found: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dex-pair-${{ matrix.kotlin }}
+          path: replay
+      - name: Check both DEX files and reconstruct the comparison from downloaded evidence
+        run: |
+          python3 integration/dex_pair.py replay ../replay --after "$GITHUB_SHA" --kotlin "$COMPILER"
+          cat ../replay/summary.md >> "$GITHUB_STEP_SUMMARY"
