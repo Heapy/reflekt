@@ -34,19 +34,27 @@ def owners(legacy):
             prefix + ("" if legacy else "lite.") + "CallableAdapter")
 
 
-def decisions(root, engine, count, legacy, *, caller=False):
-    """Only follow successful inline edges from a live, non-OSR C2 compilation."""
+def generations(root, method):
+    return [x for x in root.iter("nmethod") if x.get("method") == method and not x.get("compile_kind")]
+
+
+def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
+    """Only follow successful inline edges from the last live, non-OSR C2 compilation."""
     method = CALLER if caller else PAIR
-    compiled = [x.get("compile_id") for x in root.iter("nmethod")
-                if x.get("method") == method and x.get("compiler") == "c2" and x.get("level") == "4"
-                and not x.get("compile_kind")]
-    if (root.find("hotspot_log_done") is None or not compiled
-            or any(x.get("compile_id") == compiled[-1] for x in root.iter("make_not_entrant"))):
-        raise ValueError(f"No live C2 compilation of {method}")
-    tasks = [x for x in root.iter("task") if x.get("compile_id") == compiled[-1] and x.get("method") == method
-             and x.find("task_done[@success='1']") is not None]
-    if len(tasks) != 1 or tasks[0].find("parse") is None:
-        raise ValueError(f"No unique completed parse for {method} #{compiled[-1]}")
+    compiled = generations(root, method)
+    latest = compiled[-1] if compiled else None
+    version = latest.get("compile_id", "") if compiled else ""
+    if (len(root.findall("hotspot_log_done")) != 1 or root[-1].tag != "hotspot_log_done"
+            or not version.isdecimal() or latest.get("compiler") != "c2" or latest.get("level") != "4"
+            or sum(x.get("compile_id") == version for x in root.iter("nmethod")) != 1
+            or any(x.get("compile_id") == version for tag in ("make_not_entrant", "deoptimized")
+                   for x in root.iter(tag))):
+        raise ValueError(f"No live C2 compilation of {method} #{version}")
+    tasks = [x for x in root.iter("task") if x.get("compile_id") == version]
+    if (len(tasks) != 1 or tasks[0].get("method") != method or tasks[0].get("compile_kind")
+            or tasks[0].find("parse") is None or tasks[0].find("failure") is not None
+            or [x.get("success") for x in tasks[0].findall("task_done")] != ["1"]):
+        raise ValueError(f"No unique completed parse for {method} #{version}")
     task = tasks[0]
     classes = {x.get("id"): x.get("name") for x in task.iter("klass")}
     methods = {x.get("id"): classes.get(x.get("holder"), "") + "." + x.get("name") for x in task.iter("method")}
@@ -120,31 +128,36 @@ def decisions(root, engine, count, legacy, *, caller=False):
                 raise ValueError(f"No inlined path to Handler0.combine at {owner}@{bci} {misses}")
         elif not virtual or children or len(hits) != 2 or sum(hits) >= total:
             raise ValueError(f"No residual megamorphic call at {owner}@{bci} {misses}")
+        if dynamic is not None:
+            dynamic.update(receivers)
         target = "virtual" if virtual else "inline"
         sites.append(dict(bci=bci, samples=total, receiverCounts=hits, indices=indices))
     if not sites:
         raise ValueError(f"No body dispatch in {PAIR} {misses}")
-    return dict(compileId=int(compiled[-1]), apiBci=edges[0][0], target=target,
+    return dict(compileId=int(version), apiBci=edges[0][0], target=target,
                 sites=sites, missed=sorted(set(misses)))
 
 
-def process_log(text, pid, origins, count, profiled=()):
+def process_log(text, pid, origins, count, profiled=(), dynamic=()):
     """Check code sources and complete G1 pause pairs in this JVM, including setup and controls."""
     prefix = f"[{pid}] "
     lines = text.splitlines()
-    if any(not x.startswith(prefix) for x in lines):
+    if not pid or not pid.isdecimal() or any(not x.startswith(prefix) for x in lines):
         raise ValueError("Mismatched JVM process")
     lines = [x[len(prefix):] for x in lines]
-    if ("Using G1" not in lines or "Heap" not in lines or not lines[-1].strip().startswith("class space")
+    if (lines.count("Using G1") != 1 or lines.count("Heap") != 1 or not lines[-1].strip().startswith("class space")
             or not any("garbage-first heap" in x for x in lines)):
         raise ValueError("Incomplete G1 log")
-    loaded = [(name, unquote(url)) for name, sep, url in (x.partition(" source: file:") for x in lines) if sep]
+    loaded = [(name, source) for name, sep, source in (x.partition(" source: ") for x in lines) if sep]
     # endpoints() constructs every Handler. Only selected routes should open their generated indices.
     indices = {name for name, _ in loaded if re.fullmatch(INDEX, name)}
     selected = indices | {f"perf.Handler{i}" for i in range(count)}
-    expected = {**origins, **dict.fromkeys(selected, origins["perf.Receivers"])}
+    sources = {**origins, **dict.fromkeys(selected, origins["perf.Receivers"])}
+    expected = {name: "file:" + path for name, path in sources.items()}
+    # A generated hidden lambda has the index as its source, not a file URL.
+    expected.update({name: name.partition("$")[0] for name in dynamic})
     if (len(indices) != count or set(profiled).difference(indices)
-            or sorted((k, v) for k, v in loaded if k in expected) != sorted(expected.items())):
+            or sorted((k, unquote(v)) for k, v in loaded if k in expected) != sorted(expected.items())):
         raise ValueError("Wrong number of active handler indices or code source")
     pauses, pending = [], None
     for x in lines:
@@ -162,25 +175,71 @@ def process_log(text, pid, origins, count, profiled=()):
     return dict(Counter(kind for _, kind in pauses))
 
 
-def command(engine, count):
+def command(engine, count, data=None):
+    paired = data is not None and "pair" in data
+    run, side = (f"{data['pair']}-{data['revision']}", data["side"]) if paired else ("jit", "candidate")
     tag = f"{engine}-{count}"
     name = f"invokePair-{count}-1"
-    return ([*JAVA[1:], "-XX:ActiveProcessorCount=2", "-Xbatch", "-XX:+UnlockDiagnosticVMOptions",
-             "-XX:+LogCompilation", f"-XX:LogFile={tag}.xml", f"-Xlog:gc*,class+load=info:file={tag}.log:pid"],
-            ["perf.CallerWork", "jit", "candidate", engine, name, "0", *map(str, batches(name, "standard"))])
+    flags = [*JAVA[1:], "-XX:ActiveProcessorCount=2"]
+    if paired:
+        flags.extend(["-XX:+DisableAttachMechanism", "-XX:-EnableDynamicAgentLoading",
+                      "-XX:+TieredCompilation", "-XX:TieredStopAtLevel=4"])
+    logging = f"-Xlog:gc*,class+load=info:file={tag}.log:pid"
+    flags.extend(["-Xbatch", "-XX:+UnlockDiagnosticVMOptions", "-XX:+LogCompilation",
+                  f"-XX:LogFile={tag}.xml", logging + (":filecount=0" if paired else "")])
+    return flags, ["perf.CallerWork", run, side, engine, name, "0",
+                   *map(str, batches(name, "standard"))]
+
+
+def vm_receipt(root, flags, main, cp):
+    def one(path):
+        values = root.findall(path)
+        if len(values) != 1:
+            raise ValueError(f"Expected one HotSpot {path}")
+        return values[0]
+
+    def text(path):
+        return (one(path).text or "").strip()
+
+    def stamp(path):
+        value = one(path).get("stamp", "")
+        if not re.fullmatch(r"[0-9]+\.[0-9]{3}", value):
+            raise ValueError(f"Invalid HotSpot timestamp in {path}")
+        return int(value.replace(".", ""))
+
+    def prop(name):
+        values = [line.partition("=")[2] for line in properties if line.startswith(name + "=")]
+        if len(values) != 1 or not values[0]:
+            raise ValueError(f"Expected one HotSpot property {name}")
+        return values[0]
+
+    one("vm_version")
+    one("vm_arguments")
+    release = text("vm_version/release")
+    properties = text("vm_arguments/properties").splitlines()
+    pid, start = root.get("process", ""), root.get("time_ms", "")
+    if (root.tag != "hotspot_log" or not release.startswith("17.") or prop("java.vm.version") != release
+            or prop("java.vm.specification.version") != "17" or prop("java.vm.name") != text("vm_version/name")
+            or text("vm_arguments/args").split() != flags or text("vm_arguments/command").split() != main
+            or prop("java.class.path") != cp or not re.fullmatch("[1-9][0-9]*", pid)
+            or not re.fullmatch("[1-9][0-9]*", start)):
+        raise ValueError("Different VM, options, workload, process or classpath")
+    done = stamp("hotspot_log_done")
+    if (root[-1].tag != "hotspot_log_done" or one("tty")[-1].tag != "tty_done"
+            or not stamp("tty/destroy_vm") <= stamp("tty/tty_done") <= done or not done):
+        raise ValueError("Missing or out-of-order HotSpot log termination")
+    vm = dict(release=release, vendor=prop("java.vm.vendor"), home=prop("java.home"),
+              name=prop("java.vm.name"), build=text("vm_version/info"))
+    return dict(pid=int(pid), startMillis=int(start), endMillis=int(start) + done, jdk=vm, flags=flags)
 
 
 def inspect(folder, engine, count, data):
     tag = f"{engine}-{count}"
-    flags, main = command(engine, count)
+    flags, main = command(engine, count, data)
     root = ET.parse(folder / f"{tag}.xml").getroot()
-    vm = root.find("vm_arguments")
-    release = root.findtext("vm_version/release", "").strip()
     cp = data["paths"][engine]
-    if (root.tag != "hotspot_log" or not release.startswith("17.") or vm.findtext("args", "").split() != flags
-            or vm.findtext("command", "").split() != main
-            or "java.class.path=" + cp not in vm.findtext("properties", "").splitlines()):
-        raise ValueError(f"{tag} has different VM, options, workload or classpath")
+    receipt = vm_receipt(root, flags, main, cp)
+    release = receipt["jdk"]["release"]
     jars = data["jars"][engine]
     paths = cp.split(os.pathsep)
     if [Path(p).name for p in paths] != ["caller", *[j["name"] for j in jars]]:
@@ -200,14 +259,20 @@ def inspect(folder, engine, count, data):
     if engine == "reflektLite":
         origins[adapter] = jar("runtime-" if legacy else "reflekt-lite-")
         origins["kotlinx.reflect.lite.KCallable"] = jar("kotlinx.reflect.lite-")
-    row = decisions(root, engine, count, legacy, caller=True)
-    direct = decisions(root, engine, count, legacy)
+    dynamic = set()
+    row = decisions(root, engine, count, legacy, caller=True, dynamic=dynamic)
+    direct = decisions(root, engine, count, legacy, dynamic=dynamic)
     if [s["bci"] for s in row["sites"]] != [s["bci"] for s in direct["sites"]]:
         raise ValueError(f"Different body call sites in the matrix caller and standalone {PAIR}")
     profiled = [name for r in (row, direct) for site in r["sites"] for name in site["indices"]]
-    pauses = process_log((folder / f"{tag}.log").read_text(), root.get("process"), origins, count, profiled)
+    pauses = process_log((folder / f"{tag}.log").read_text(), root.get("process"), origins, count, profiled, dynamic)
     expected = [*main[1:6], jars[0]["sha256"]]
     worker = allocation((folder / f"{tag}.mx").read_text(), expected, "standard")
+    if data.get("pair"):
+        for finding, method in ((row, CALLER), (direct, PAIR)):
+            finding["generations"] = [dict(id=int(x.get("compile_id")), compiler=x.get("compiler"),
+                                            level=x.get("level")) for x in generations(root, method)]
+        row["process"] = receipt
     return dict(engine=engine, classes=count, vm=release, bytesPerOp=worker, processPauses=pauses,
                 standalone=direct, **row)
 
@@ -225,15 +290,16 @@ def collect(folder, cases, paths, metadata):
     for engine, entries in jars.items():
         check_dependencies(engine, verified_sizes(entries, metadata["published"]), allow_legacy=True)
     driver = folder / "caller"
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVAC_OPTIONS", "CLASSPATH")}
     subprocess.run(["javac", "--release", "17", "-g:none", "-proc:none", "-cp", paths["reflekt"], "-d", driver,
-                    SOURCES / "CallerAllocation.java", SOURCES / "cache/CallerWork.java"], check=True)
+                    SOURCES / "CallerAllocation.java", SOURCES / "cache/CallerWork.java"], check=True, env=env)
     classpaths = {engine: str(driver) + os.pathsep + cp for engine, cp in paths.items()}
-    env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
     for engine, cp in paths.items():
         counts = [n for e, n in cases if e == engine]
         probe(folder, engine, cp, jars[engine], counts, env=env)
     for engine, count in cases:
-        flags, main = command(engine, count)
+        flags, main = command(engine, count, metadata)
         raw = subprocess.check_output([JAVA[0], *flags, "-cp", classpaths[engine], *main],
                                       text=True, cwd=folder, timeout=180, env=env)
         (folder / f"{engine}-{count}.mx").write_text(raw)
@@ -243,8 +309,11 @@ def collect(folder, cases, paths, metadata):
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
-def replay(folder, cases):
-    data = json.loads((folder / "manifest.json").read_text())
+def verified_manifest(folder, cases):
+    raw = (folder / "manifest.json").read_text()
+    data = json.loads(raw)
+    if raw != json.dumps(data, indent=2, allow_nan=False) + "\n":
+        raise ValueError("Noncanonical or ambiguous JIT manifest")
     expected = {f"{e}-{n}.{ext}" for e, n in cases for ext in ("xml", "log", "mx")}
     expected.update(f"{e}.order" for e in ENGINES)
     if (set(data["jars"]) != set(ENGINES) or set(data["paths"]) != set(ENGINES)
@@ -253,6 +322,11 @@ def replay(folder, cases):
         raise ValueError("Incomplete or changed diagnostic matrix, logs or caller")
     for e in ENGINES:
         verify_order((folder / f"{e}.order").read_text(), data["jars"][e], [n for k, n in cases if k == e])
+    return data
+
+
+def replay(folder, cases):
+    data = verified_manifest(folder, cases)
     rows = [inspect(folder, engine, count, data) for engine, count in cases]
     if len({r["vm"] for r in rows}) != 1:
         raise ValueError("Mixed HotSpot releases")

@@ -245,6 +245,20 @@ The [large-project run](https://github.com/Heapy/reflekt/actions/runs/5226880413
 
 The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52263961119) confirmed a size regression at `c592af10`. Uncompressed DEX grew from 46,456 to 72,664 bytes on Kotlin 2.4.21 (+56.4%) and from 46,572 to 73,116 on 2.5.0 (+57.0%). Both grew from 102 to 129 class definitions. This measurement has no size threshold.
 
+The [manual HotSpot 17 workflow](../.github/workflows/jit-evidence.yml) runs the original `b3aed5fc` and the selected commit sequentially on one runner. It backports the same receiver sources to the original fixture. For both Reflekt adapters, one worker rotates across 1, 32, 256 and 1,024 classes. The archive includes the actual runtime classpaths, order probes, allocation counters, class loads, G1 logs and compilation XML. A successful replay confirms the inlining evidence at the last live C2 compilation of both the matrix caller and the standalone call. An invalidated compilation or missing profile fails the audit.
+
+Launch with `gh workflow run jit-evidence.yml --ref master`. For replay, set `run` and `attempt` to the run ID and attempt number in a clone containing the tested commit. Replay reads the JARs without executing the archived classes.
+
+```sh
+sha=$(gh run view "$run" --json headSha --jq .headSha)
+work=$(mktemp -d)
+gh run download "$run" --name "jit-evidence-$attempt" --dir "$work/evidence"
+git archive "$sha" integration | tar -xf - -C "$work"
+python3 "$work/integration/jit_pair.py" "$work/evidence" --replay --after "$sha"
+```
+
+`diagnostics.json` records the JVM arguments, compilation generations, inline failures and receiver samples. Worker B/op and whole-process G1 pauses are observations. Setup, controls and warmup contribute to the GC counts. Timing and allocation budgets still use the paired benchmark workflows.
+
 - [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
 - [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
 - [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.

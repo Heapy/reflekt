@@ -97,6 +97,37 @@ class InliningTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             decisions(root, "reflekt", 1, False)
 
+    def test_last_regular_compilation_must_be_one_live_successful_c2_task(self):
+        for kind in ("duplicate", "downgrade", "reused-id", "failed", "deoptimized", "late", "trailing"):
+            root = profile(False)
+            if kind in ("duplicate", "downgrade", "reused-id"):
+                extra = ET.fromstring(ET.tostring(root.find("nmethod")))
+                if kind == "downgrade":
+                    extra.attrib.update(compile_id="8", compiler="c1", level="3")
+                elif kind == "reused-id":
+                    extra.set("method", "perf.Other broken ()I")
+                root.insert(1, extra)
+            elif kind == "failed":
+                ET.SubElement(root.find("task"), "task_done", success="0")
+            elif kind == "deoptimized":
+                root.insert(1, ET.Element("deoptimized", compile_id="7"))
+            elif kind == "late":
+                ET.SubElement(root, "hotspot_log_done")
+            else:
+                ET.SubElement(root, "tty")
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                decisions(root, "reflekt", 1, False)
+
+    def test_excludes_osr_and_does_not_fall_back_to_an_older_generation(self):
+        root = profile(False)
+        other = ET.fromstring(ET.tostring(root.find("nmethod")))
+        other.attrib.update(compile_id="8", compile_kind="osr")
+        root.insert(1, other)
+        self.assertEqual(7, decisions(root, "reflekt", 1, False)["compileId"])
+        other.attrib.pop("compile_kind")
+        with self.assertRaises(ValueError):
+            decisions(root, "reflekt", 1, False)
+
     def test_preserves_non_inlining_reason(self):
         root = profile(True)
         marker = root.find(".//parse[@method='2']/inline_success")
@@ -104,6 +135,35 @@ class InliningTest(unittest.TestCase):
         marker.set("reason", "unloaded signature classes")
         with self.assertRaisesRegex(ValueError, "unloaded signature classes"):
             decisions(root, "reflekt", 32, False)
+
+    def test_process_identity_and_clean_shutdown_are_part_of_the_vm_receipt(self):
+        from jit_evidence import vm_receipt
+        xml = """<hotspot_log process="42" time_ms="1234">
+            <vm_version><release>17.0.13+1</release><name>OpenJDK 64-Bit Server VM</name>
+              <info>OpenJDK 64-Bit Server VM (17.0.13+1) for linux-amd64</info></vm_version>
+            <vm_arguments><args>-Xbatch -XX:+LogCompilation</args>
+              <command>perf.CallerWork task</command><properties>java.class.path=/correct
+java.vm.version=17.0.13+1
+java.home=/jdk
+java.vm.name=OpenJDK 64-Bit Server VM
+java.vm.specification.version=17
+java.vm.vendor=Eclipse Adoptium</properties></vm_arguments>
+            <tty><destroy_vm stamp="1.129"/><tty_done stamp="1.130"/></tty>
+            <hotspot_log_done stamp="1.135"/></hotspot_log>"""
+
+        def check(value):
+            return vm_receipt(ET.fromstring(value), ["-Xbatch", "-XX:+LogCompilation"],
+                              ["perf.CallerWork", "task"], "/correct")
+
+        self.assertEqual(42, check(xml)["pid"])
+        for src, dst in [("-Xbatch ", "-Xbatch -Xbatch "), ("-Xbatch ", "-Xbatch -javaagent:x "),
+                         ("-Xbatch ", ""), ("<args>", "<args>fake</args><args>"),
+                         ("task", "replacement"), ("=17\n", "=21\n"),
+                         ("/correct", "/wrong"), ("/correct", "/correct\njava.class.path=/wrong"),
+                         ("</tty>", "<writer/></tty>"), ('<tty_done stamp="1.130"/>', ""),
+                         ("1.135", "1.112"), ("1.135", "NaN"), ('process="42"', 'process="0"')]:
+            with self.subTest(src=src, change=dst), self.assertRaises(ValueError):
+                check(xml.replace(src, dst))
 
     def test_one_jvm_and_origins_even_when_all_handlers_loaded(self):
         raw = """[42] Using G1
@@ -118,6 +178,12 @@ class InliningTest(unittest.TestCase):
 [42]   class space used 1K
 """
         origins = {"perf.Receivers": "/app.jar"}
+        name = "perf.ReflektIndex_ab$$Lambda$10/0x1234"
+        event = f"[42] {name} source: perf.ReflektIndex_ab\n"
+        self.assertEqual({"Young": 1}, process_log(event + raw, "42", origins, 1, dynamic={name}))
+        for invalid in ("", event + event, event.replace("source: perf.ReflektIndex_ab", "source: other")):
+            with self.subTest(load=invalid), self.assertRaises(ValueError):
+                process_log(invalid + raw, "42", origins, 1, dynamic={name})
         self.assertEqual({"Young": 1}, process_log(raw, "42", origins, 1))
         with self.assertRaises(ValueError):
             process_log(raw, "42", origins, 1, ["perf.ReflektIndex_cd"])
@@ -125,6 +191,9 @@ class InliningTest(unittest.TestCase):
         lines[5], lines[6] = lines[6], lines[5]
         for bad in [raw.replace("42", "43", 1), raw.replace("GC(0)", "GC(2)", 1),
                     raw.replace("file:/app", "file:/alien", 1), raw.replace("ReflektIndex_ab", "Other"),
-                    "[42] perf.Receivers source: file:/other.jar\n" + raw, "\n".join(lines), raw.partition("Heap")[0]]:
+                    "[42] perf.Receivers source: file:/other.jar\n" + raw,
+                    "[42] perf.Receivers source: shared objects file\n" + raw,
+                    "[42] perf.ReflektIndex_cd source: __JVM_DefineClass__\n" + raw,
+                    "[42] Heap\n" + raw, "\n".join(lines), raw.partition("Heap")[0]]:
             with self.subTest(log=bad), self.assertRaises(ValueError):
                 process_log(bad, "42", origins, 1)
