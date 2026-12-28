@@ -1,5 +1,6 @@
 package io.heapy.reflekt.access
 
+import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.InvocationView

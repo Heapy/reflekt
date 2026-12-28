@@ -1,7 +1,6 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.model.FunctionModifiers
-import io.heapy.reflekt.model.fullReferences
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*

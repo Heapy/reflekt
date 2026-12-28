@@ -1,11 +1,15 @@
 package io.heapy.reflekt.metadata
 
+import io.heapy.reflekt.invocation.ParameterMetadata
+import io.heapy.reflekt.invocation.ErasedParameter
+import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.erasedClass
 import io.heapy.reflekt.model.*
 import java.util.Collections
 import java.util.StringTokenizer
+import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.ReflectionFactory
@@ -252,6 +256,30 @@ internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
     Iterator::class.java -> KMutableIterator::class.java
     ListIterator::class.java -> KMutableListIterator::class.java
     else -> null
+}
+
+// A Kotlin declaration hides matching source signatures. For inherited intersections Full 2.5
+// uses JVM method names and resolves equal properties in supertype order, not file row order.
+internal fun overriddenKey(
+    first: GeneratedFunction, next: GeneratedFunction, linked: Set<KCallable<*>>,
+): KCallable<*>? {
+    val a = first.reference
+    val b = next.reference
+    if (first.isDeclared) return b
+    val jvm = KotlinVersion.CURRENT.isAtLeast(2, 5)
+    if (jvm && a is KFunction<*>) {
+        val left = (a as CallableReference).signature
+        val right = (b as CallableReference).signature
+        if (!left.regionMatches(0, right, 0, left.lastIndexOf('(') + 1)) return null
+    }
+    if (next.narrowerThan(first)) return a
+    if (jvm && a is KProperty<*> && !first.narrowerThan(next)) {
+        for (key in linked) {
+            if (key == a) break
+            if (key == b) return a
+        }
+    }
+    return b
 }
 
 // JVM signatures include return types. Kotlin overload resolution compares projected inputs.

@@ -278,7 +278,7 @@ public class MetadataBuilder internal constructor() {
         type: KClass<*>, modifiers: ClassModifiers, lookup: (KClass<*>) -> ClassMetadata?,
     ): ClassMetadata {
         val declared = completeness.bits ushr DECLARED_SHIFT and (COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
-        if (!modifiers.has(CLASS_LINK_MEMBERS) && declared == 0) return publishFor(type)
+        val edges = parentEdges(modifiers, declared) ?: return publishFor(type)
         finishCallable()
         val slots = ArrayList<KTypeProjection>()
         for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
@@ -287,7 +287,7 @@ public class MetadataBuilder internal constructor() {
         val compiled = functions.size
         var complete = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
         var resolved = false
-        for (edge in supertypes.orEmpty()) {
+        for (edge in edges) {
             val base = edge.classifier as? KClass<*> ?: return publishFor(type)
             if (base == Any::class) continue
             if (base == type || !base.java.isAssignableFrom(type.java)) return publishFor(type)
@@ -304,6 +304,17 @@ public class MetadataBuilder internal constructor() {
             prune(complete, linked)
         }
         return publishFor(type)
+    }
+
+    private fun parentEdges(modifiers: ClassModifiers, declared: Int): List<KType>? {
+        if (modifiers.has(CLASS_LINK_MEMBERS)) {
+            // Missing edges cannot certify inherited rows after a library replacement.
+            if (supertypes == null) {
+                val inherited = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+                completeness = Completeness(completeness.bits and inherited.inv() or UNINDEXED_PARENT)
+            }
+        } else if (declared == 0) return null
+        return supertypes
     }
 
     private fun publishFor(owner: KClass<*>): ClassMetadata {
@@ -400,31 +411,10 @@ public class MetadataBuilder internal constructor() {
         }
     }
 
-    // A Kotlin declaration hides matching source signatures. For inherited intersections Full 2.5
-    // uses JVM method names and resolves equal properties in supertype order, not file row order.
-    private fun overriddenKey(
-        first: GeneratedFunction, next: GeneratedFunction, linked: Set<KCallable<*>>,
-    ): KCallable<*>? {
-        val a = first.reference
-        val b = next.reference
-        if (first.isDeclared) return b
-        val jvm = KotlinVersion.CURRENT.isAtLeast(2, 5)
-        if (jvm && a is KFunction<*>) {
-            val left = (a as CallableReference).signature
-            val right = (b as CallableReference).signature
-            if (!left.regionMatches(0, right, 0, left.lastIndexOf('(') + 1)) return null
-        }
-        if (next.narrowerThan(first)) return a
-        if (jvm && a is KProperty<*> && !first.narrowerThan(next)) {
-            for (key in linked) {
-                if (key == a) break
-                if (key == b) return a
-            }
-        }
-        return b
-    }
-
     private fun CallableReference.forOwner(type: KClass<*>): KCallable<*> = when (this) {
+        // A contextual property uses an arity-zero key. The row carries its actual call slots.
+        is MutablePropertyReference0Impl -> MutablePropertyReference0Impl(type, name, signature)
+        is PropertyReference0Impl -> PropertyReference0Impl(type, name, signature)
         is MutablePropertyReference1Impl -> InheritedVariable(type.java, this)
         is KProperty1<*, *> -> sharedProperty(type, name, signature, sharedReader(this) ?: this)
         is MutablePropertyReference2Impl -> InheritedMutableExtension(type.java, this)

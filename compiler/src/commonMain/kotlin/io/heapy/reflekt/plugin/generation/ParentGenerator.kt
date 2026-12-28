@@ -4,6 +4,7 @@ import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.TypeAnalyzer
 import io.heapy.reflekt.plugin.analysis.hasExtensionType
+import io.heapy.reflekt.plugin.analysis.supportsCallableIndex
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -52,7 +53,7 @@ internal class ParentGenerator(
     )?.map { it.symbol.starProjectedType }
 
     private fun typed(owner: IrClass, generic: Boolean): Collection<IrType>? {
-        if (owner.isInner || (!generic && owner.typeParameters.isNotEmpty())) return null
+        if (owner.isInner && !owner.supportsCallableIndex() || !generic && owner.typeParameters.isNotEmpty()) return null
         return hierarchy.supertypes(owner, ClassOperation.SUPERTYPES)
     }
 

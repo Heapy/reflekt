@@ -1,10 +1,7 @@
-package io.heapy.reflekt.model
+package io.heapy.reflekt.invocation
 
-import kotlin.jvm.internal.ClassReference
+import io.heapy.reflekt.model.ParameterModifiers
 import kotlin.reflect.*
-
-// The JVM factory can supply Full type tokens even when no fallback adapter is installed.
-@JvmField internal val fullReferences = Any::class !is ClassReference
 
 internal open class ParameterMetadata(
     override val index: Int, override val name: String?, @JvmField val token: KType,

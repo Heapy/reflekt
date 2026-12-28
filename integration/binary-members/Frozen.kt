@@ -11,6 +11,58 @@ class Child : Parent<String>() {
     override fun own() = "own"
 }
 
+class ContextChild : ContextParent()
+class ContextOverride : ContextParent() {
+    context(n: Int)
+    override val code: Int get() = n + 2
+}
+
+private fun inspectContext(type: KClass<*>, sample: ContextParent, full: Boolean) {
+    val code = type.members.single { it.name == "code" } as KProperty<*>
+    val entry = type.members.single { it.name == "entry" } as KMutableProperty<*>
+    fun invoke(callable: KCallable<*>, vararg values: Any) =
+        callable.callBy(callable.parameters.zip(values.asList()).toMap())
+    for (fn in listOf(code, entry, code.getter, entry.getter, entry.setter)) {
+        check(fn.parameters.first().type.classifier == type) { fn.parameters }
+    }
+    entry.setter.call(sample, 2, 8)
+    check(sample.saved == 6)
+    invoke(entry.setter, sample, 9, 21)
+    check(sample.saved == 12)
+    val positional = listOf(code, code.getter, entry, entry.getter).map { fn ->
+        val value = fn.call(sample, 5)
+        val named = runCatching { invoke(fn, sample, 5) }
+        val optional = runCatching { fn.parameters.map { it.isOptional } }
+        if (full && KotlinVersion.CURRENT == KotlinVersion(2, 4, 21)) {
+            // F2. Only inherited context reads fail in the old descriptor implementation.
+            for (result in listOf(named, optional)) {
+                check(result.exceptionOrNull()?.javaClass == IndexOutOfBoundsException::class.java) { result }
+            }
+        } else {
+            check(named.getOrThrow() == value)
+            check(optional.getOrThrow() == listOf(false, false))
+        }
+        value
+    }
+    println("context-owner=$positional")
+}
+
+class Outer {
+    inner class Leaf : Parent<String>()
+}
+
+private fun inspectInner() {
+    val type = Outer.Leaf::class
+    val owner = Outer().Leaf()
+    val members = type.members
+    println("inner-members=" + members.map { it.name }.sorted())
+    println("inner-dispatch=" + listOf(
+        members.single { it.name == "mode" }.call(owner),
+        members.singleOrNull { it.name == "late" }?.call(owner),
+        members.singleOrNull { it.name == "added" }?.let { it.callBy(mapOf(it.parameters.first() to owner)) },
+    ))
+}
+
 class GrandChild : Parent2(), java.io.Serializable
 
 open class Local : Parent<String>()
@@ -136,6 +188,9 @@ fun main(args: Array<String>) {
     if (args.singleOrNull() == "raw") return inspectRaw()
     val full = args[0] == "oracle"
     checkInternal(minimal = !full, indexed = args[1] == "v2")
+    inspectContext(ContextChild::class, ContextChild(), full)
+    inspectContext(ContextOverride::class, ContextOverride(), full)
+    inspectInner()
     inspectCallbacks()
     covariant()
     checkEdges()

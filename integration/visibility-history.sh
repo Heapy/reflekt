@@ -25,7 +25,7 @@ reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
     if (projectDir.name.endsWith("-rows")) {
-        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included"))
+        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Outer.Child"))
     } else if (policy == "HYBRID") indexIncludes.set(
         if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
             "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
@@ -239,6 +239,7 @@ interface Marker
 class Methods : Actions()
 class Properties : Fields()
 class Complete : Included(), Marker
+class Outer { inner class Child : Included() }
 KOTLIN
 echo 'package query; fun main() = println("state " + rows())' > "$dir/$src/Main.kt"
 rows() {
@@ -254,6 +255,8 @@ fun rows() = listOf(
     read { Properties::class.memberFunctions.size },
     read { Complete::class.memberFunctions.size },
     read { Complete::class.memberProperties.size },
+    read { Outer.Child::class.memberFunctions.size },
+    read { Outer.Child::class.memberProperties.size },
 KOTLIN
     if [[ $1 == missing ]]; then
         cat >> "$dir/$src/RowsQuery.kt" <<'KOTLIN'
@@ -265,12 +268,12 @@ KOTLIN
 }
 for policy in REPORT STRICT; do
     rows complete
-    trial "$policy-available" 'state [0, 0, 0, 3, 4, 1]' clean --info
+    trial "$policy-available" 'state [0, 0, 0, 3, 4, 1, 4, 1]' clean --info
     rows missing
     if [[ $policy == STRICT ]]; then
         trial "$policy-missing" $'memberFunctions\nmemberProperties' --info
     else
-        trial "$policy-missing" 'state [0, 0, 0, 3, 4, 1, unavailable, unavailable]' --info
+        trial "$policy-missing" 'state [0, 0, 0, 3, 4, 1, 4, 1, unavailable, unavailable]' --info
         check_sources "$policy-missing" RowsQuery
     fi
     for project in "$dir" "$clean"; do
@@ -284,7 +287,7 @@ if f" Reflekt {mode}: " in (project / f"{mode}-available.log").read_text():
     raise ValueError(f"{mode} rejected a complete or declared-only query")
 source = project / "src/main/kotlin/RowsQuery.kt"
 reason = "indexed operation may require JVM fallback"
-expected = Counter([(source, 12, 27, "memberFunctions", reason), (source, 13, 30, "memberProperties", reason)])
+expected = Counter([(source, 14, 27, "memberFunctions", reason), (source, 15, 30, "memberProperties", reason)])
 events = diagnostics((project / f"{mode}-missing.log").read_text(), mode)
 actual = Counter((Path(file.removeprefix("file://")).resolve().relative_to(Path.cwd()), *site) for file, *site in events)
 require_same(mode, expected, actual)

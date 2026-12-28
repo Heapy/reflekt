@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.ParameterMetadata
+import io.heapy.reflekt.invocation.ErasedParameter
 import io.heapy.reflekt.model.*
 import kotlin.reflect.*
 import kotlin.test.*

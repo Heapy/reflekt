@@ -95,6 +95,17 @@ class LiveInheritanceTest {
         }
     }
 
+    @Test fun missingParentEdgesCannotCertifyACompleteLiveTable() {
+        val builder = MetadataBuilder()
+        builder.complete(members or declared or COMPLETE_CONSTRUCTORS)
+        val table = builder.buildFor(LiveLeaf::class, ClassModifiers(CLASS_LINK_MEMBERS)) { error("unknown parent") }
+        val mask = table.completeness.bits
+        assertEquals(0, mask and members)
+        assertEquals(declared, mask and declared)
+        assertTrue(mask and UNINDEXED_PARENT != 0)
+        assertTrue(mask and COMPLETE_CONSTRUCTORS != 0)
+    }
+
     @Test fun linksAreConservativeWhenTheAncestryIsIncompleteOrUnexpected() {
         val installed = parent()
         for (bad in listOf(typeOf<LiveLeaf>(), typeOf<String>(), typeOf<Any>(), typeOf<LiveMarker>())) {
@@ -230,6 +241,41 @@ class LiveInheritanceTest {
             assertEquals((direct ?: Any::class).java, value.direct)
             assertEquals((defaults ?: Any::class).java, value.defaults)
         }
+    }
+
+    @Test fun contextualKeysKeepTheirOwnerMutabilityAndCallSlots() {
+        val read = PropertyReference0Impl(LiveParent::class, "code", "getCode(I)I")
+        val write = MutablePropertyReference0Impl(LiveParent::class, "entry", "getEntry(I)I")
+        val installed = parent { owner, _ ->
+            val number = typeOf<Int>()
+            for (ref in listOf<KCallable<*>>(read, write)) {
+                add(ref, signature(owner, number, number), FUNCTION_DECLARED, emptyList()) { args ->
+                    (args[0] as LiveLeaf).past + (args[1] as Int)
+                }
+                receiver()
+                plainParameter("n", PARAMETER_CONTEXT)
+            }
+            add(write, signature(owner, number, number, typeOf<Unit>()), FUNCTION_SETTER, emptyList()) {
+                (it[0] as LiveLeaf).past = (it[2] as Int) - (it[1] as Int)
+            }
+            receiver()
+            plainParameter("n", PARAMETER_CONTEXT)
+            plainParameter("value", PARAMETER_VALUE)
+        }
+        val table = child(installed)
+        val leaf = LiveLeaf()
+        val writer = table.setters.values.single()
+        val entry = assertIs<MutablePropertyReference0Impl>(writer.reference)
+        val code = assertIs<PropertyReference0Impl>(table.functions.values.single { it.name == "code" }.reference)
+        assertSame(entry, table.functions.getValue(entry).reference)
+        for (ref in listOf<CallableReference>(entry, code)) {
+            assertEquals(LiveLeaf::class, ref.owner)
+            assertEquals(typeOf<LiveLeaf>(), table.functions.getValue(ref).parameters.first().type)
+        }
+        writer.call(leaf, 2, 13)
+        assertEquals(11, leaf.past)
+        assertEquals(15, table.functions.getValue(entry).call(leaf, 4))
+        assertEquals(16, table.functions.getValue(code).call(leaf, 5))
     }
 
     @Test fun extensionPropertiesRetainBothTheOwnerAndTheExtensionReceiver() {

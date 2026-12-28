@@ -32,3 +32,15 @@ interface ByNumber {
 interface ByText {
     fun <T : CharSequence> accept(value: T): String
 }
+
+open class ContextParent {
+    var saved = 0
+
+    context(n: Int)
+    open val code: Int get() = n + 1
+
+    context(n: Int)
+    var entry: Int
+        get() = saved + n
+        set(value) { saved = value - n }
+}

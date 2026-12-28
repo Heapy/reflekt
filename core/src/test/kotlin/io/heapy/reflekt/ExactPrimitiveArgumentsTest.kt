@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.invocation.erasedClass
 import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.metadata.buildMetadata

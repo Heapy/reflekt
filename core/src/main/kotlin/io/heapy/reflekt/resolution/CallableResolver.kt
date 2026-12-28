@@ -6,7 +6,6 @@ import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
-import io.heapy.reflekt.model.ParameterMetadata
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata

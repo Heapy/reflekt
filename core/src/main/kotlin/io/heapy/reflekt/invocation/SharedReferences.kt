@@ -3,12 +3,16 @@ package io.heapy.reflekt.invocation
 import java.io.NotSerializableException
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.InvocationTargetException
+import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference1Impl
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty1
+
+// The JVM factory can supply Full type tokens even when no fallback adapter is installed.
+@JvmField internal val fullReferences = Any::class !is ClassReference
 
 /** FunctionReference supplies the arity check. Linked handles reuse the same binder as call. */
 internal class SharedFunction(
