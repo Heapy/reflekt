@@ -35,6 +35,7 @@ CACHE_PAIR_PREFIX = f"cache-v{CACHE_ORDER_PROTOCOL}-"
 ORIGINAL_MISS_CASES = ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16")
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
+           "bodies": "perf.BodyCalls",
            "borrowed": "perf.Borrowed", "arity": "perf.ArgumentCount", typed.SUITE: typed.MAIN,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
@@ -68,11 +69,16 @@ CALL_SHARDS = {
     "borrowed": BORROWED_SHARDS,
     # Keep both sides of the three-slot threshold and the two controls on one host.
     "arity": {"boundary": ("0", "1", "2", "3", "4", "10"), "middle": ("5", "6", "7", "8", "9")},
+    "bodies": {source: tuple(source + case for case in ("Ctor4", "Ctor10", "Default3", "Checked3"))
+               for source in ("java", "kotlin")},
 }
 ARITY_CASES = {f"invoke-{n}": dict(count=n, threads=1) for n in range(11)}
-CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES, **BORROWED_CASES, **ARITY_CASES, **typed.CASES}
+BODY_CASES = {f"invoke-{name}": dict(count=name, threads=1)
+              for group in CALL_SHARDS["bodies"].values() for name in group}
+CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES, **BORROWED_CASES, **ARITY_CASES, **BODY_CASES, **typed.CASES}
 OPERATIONS = {**BUDGETS, typed.SUITE: tuple(typed.CASES), "handles": ("findFunction", "findProperty", "invoke", "read"),
               "heterogeneous": tuple(LOOKUP_CASES), "borrowed": tuple(BORROWED_CASES), "arity": tuple(ARITY_CASES),
+              "bodies": tuple(BODY_CASES),
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
@@ -209,6 +215,8 @@ def matrix_bytecode(classpath, suite, engine, *, legacy=False):
         required.update(("perf/BorrowedTarget.class", "perf/AllocationProbe.class"))
     if suite == "arity":
         required.update(("perf/Methods.class", "perf/ArityProbe.class", "perf/AllocationProbe.class"))
+    if suite == "bodies":
+        required.update(("perf/Four.class", "perf/Ten.class", "perf/AllocationProbe.class"))
     digest = hashlib.sha256()
     with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
         missing = required.difference(jar.namelist())

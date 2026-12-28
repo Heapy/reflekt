@@ -733,6 +733,11 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines += ["Kotlin KCallable.call receives a fresh array with the receiver and 0–10 boxed Int arguments. "
                   "Standard runs use 12 pairs per engine and arity. Allocation totals include boxing. "
                   "The boundary shard keeps arities 1, 2, 3 and 10 together.", ""]
+    elif outcome["scope"] == "bodies":
+        lines += ["KCallable.call with borrowed Java arrays or fresh Kotlin varargs. Constructors take 4 or 10 "
+                  "arguments. Both methods take a receiver and three explicit arguments. Only Default3 declares "
+                  "a default and only Checked3 uses a checked body in the candidate. Standard uses 12 paired "
+                  "JVM forks per engine and case with separate Full and Lite controls.", ""]
     elif outcome["scope"] == "borrowed":
         lines += ["Each shape uses 12 paired JVM forks in the standard profile. The arity excludes the receiver. "
                   "The original index rejects Short for widen and widenMore on both adapters. Those four failures "

@@ -4,8 +4,8 @@ on:
     inputs:
       suite:
         type: choice
-        description: Borrowed Java Object[] or fresh Kotlin vararg arrays
-        options: [borrowed, arity]
+        description: Java arrays, Kotlin varargs or wide constructors and defaults in both callers
+        options: [borrowed, arity, bodies]
         default: borrowed
       profile:
         type: choice
@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep each comparison, its control engines and all independent JVM pairs on one host.
-        shard: ${{ fromJSON(inputs.checkOnly && '["all"]' || inputs.suite == 'arity' && '["boundary","middle"]' || '["small","large","bounds","conversion"]') }}
+        shard: ${{ fromJSON(inputs.checkOnly && '["all"]' || inputs.suite == 'arity' && '["boundary","middle"]' || inputs.suite == 'bodies' && '["java","kotlin"]' || '["small","large","bounds","conversion"]') }}
     env:
       SUITE: ${{ inputs.suite }}
       SHARD: ${{ matrix.shard }}

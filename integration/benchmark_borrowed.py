@@ -9,6 +9,7 @@ from statistics import mean
 import subprocess
 
 import arity_checks as arity
+import body_checks as bodies
 from allocation_samples import BATCHES, parse_batches
 from benchmark import JAVA, PROFILES, prepare_api, run_jmh
 from benchmark_forks import validate_entry
@@ -23,6 +24,7 @@ ENGINES = engines(SUITE)
 SHARDS = CALL_SHARDS[SUITE]
 CASES = tuple(case for names in SHARDS.values() for case in names)
 SOURCE = Path("api-benchmarks/src")
+CHECKS = {"arity": arity, "bodies": bodies}
 
 
 def install(projects, info, *, suite=SUITE):
@@ -35,34 +37,42 @@ def install(projects, info, *, suite=SUITE):
     work.update(probe=fingerprint(probe), variants={}, bytecode={})
     for key, project in projects.items():
         dest = project / SOURCE / "main"
-        if any(dest.rglob("Borrowed*")):
-            raise ValueError("Borrowed workload already present")
+        if any(dest.rglob("Borrowed*")) or suite == "bodies" and any(dest.rglob("Body*")):
+            raise ValueError(f"{suite} workload already present")
         if key == "before":
             shutil.copyfile(probe, dest / "java/perf/AllocationProbe.java")
         if suite == "arity":
             arity.install(project, source)
+        elif suite == "bodies":
+            path = "kotlin/perf/BodyRoute.kt"
+            shutil.copyfile(source / "bodies" / path, dest / path)
         else:
             shutil.copyfile(source / "borrowed/kotlin/perf/BorrowedTarget.kt", dest / "kotlin/perf/BorrowedTarget.kt")
     return work
 
 
-def install_route(projects, engine):
-    driver = (projects["after"] / SOURCE / "borrowed/java/perf/Borrowed.java").read_text()
-    if engine in ("lite", "reflektLite"):
-        driver = driver.replace("import kotlin.reflect.KCallable;", "import kotlinx.reflect.lite.KCallable;")
-    route = "mirror(type).members.single { it.name == name }"
+def install_route(projects, engine, *, suite=SUITE):
+    wide = suite == "bodies"
+    name = "BodyCalls" if wide else "Borrowed"
+    path = f"java/perf/{name}.java"
+    driver = (projects["after"] / SOURCE / suite / path).read_text()
+    api = "kotlinx.reflect.lite" if engine in ("lite", "reflektLite") else "kotlin.reflect"
+    driver = driver.replace("import kotlin.reflect.KCallable;", f"import {api}.KCallable;")
+    route = "method" if wide else "mirror(type).members.single { it.name == name }"
     if engine == "reflekt":
         # Kotlin normally resolves a callable at .call. The measured caller is Java, so resolve once at setup.
         route = f"io.heapy.reflekt.resolution.indexedCallable({route})"
-    lookup = f"package perf\n\ninternal fun borrowed(type: Class<BorrowedTarget>, name: String) =\n    {route}\n"
+    function = f"resolved(method: {api}.KCallable<*>)" if wide else "borrowed(type: Class<BorrowedTarget>, name: String)"
+    lookup = f"package perf\n\ninternal fun {function} =\n    {route}\n"
+    helper = "kotlin/perf/BodyLookup.kt" if wide else "kotlin/perf/BorrowedLookup.kt"
     for project in projects.values():
         dest = project / SOURCE / "main"
-        (dest / "java/perf/Borrowed.java").write_text(driver)
-        (dest / "kotlin/perf/BorrowedLookup.kt").write_text(lookup)
+        (dest / path).write_text(driver)
+        (dest / helper).write_text(lookup)
     shared = require_same({key: workload(project, "api") for key, project in projects.items()})
     if engine == "reflekt":
         # The pre-split artifact published this helper one package higher.
-        before = projects["before"] / SOURCE / "main/kotlin/perf/BorrowedLookup.kt"
+        before = projects["before"] / SOURCE / "main" / helper
         before.write_text(lookup.replace(".resolution.indexedCallable(", ".indexedCallable("))
     return shared["sha256"]
 
@@ -74,12 +84,14 @@ def prepare(projects, info, folders, cases, *, suite=SUITE):
     paths = {key: {} for key in SIDES}
     artifacts = {key: {} for key in SIDES}
     for engine in ENGINES:
-        work["variants"][engine] = common["sha256"] if suite == "arity" else install_route(projects, engine)
+        work["variants"][engine] = common["sha256"] if suite == "arity" else install_route(projects, engine, suite=suite)
         for key in SIDES:
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 projects[key], engine, output=folders[key], published=info[key]["published"], allow_legacy=key == "before")
-            if suite == "arity":
-                arity.check(paths[key][engine], key, engine, cases, folders[key])
+            if suite in CHECKS:
+                CHECKS[suite].check(paths[key][engine], key, engine, cases, folders[key])
+                if suite == "bodies":
+                    artifacts[key][engine]["receipts"] = bodies.receipts(folders[key], engine)
             else:
                 verify_route(paths[key][engine], engine, folders[key])
                 verify_setup(paths[key][engine], key, engine, cases, folders[key])
@@ -135,7 +147,7 @@ def measure(paths, folders, plan, profile, *, suite=SUITE, owners=None):
                 raw = subprocess.check_output([*JAVA, "-cp", paths[key][engine], probe, case,
                                                *map(str, BATCHES[profile])], timeout=180, text=True)
                 target.write_text(raw)
-                allocation(raw, key, engine, case, profile, owners=owners[key, engine] if suite == "arity" else None)
+                allocation(raw, key, engine, case, profile, owners=owners[key, engine] if suite in CHECKS else None)
 
 
 def samples(folder, key, engine, case, profile, *, suite=SUITE, owners=None):
@@ -183,8 +195,8 @@ def read_shard(folder, shard, before, after, profile, *, suite=SUITE):
             or data["jvmArgs"] != JAVA[1:] or data["mx"] != list(BATCHES[profile])
             or not data["java"] or not data["platform"]):
         raise ValueError(f"Unexpected {shard} inputs or profile")
-    if suite == "arity" and any(info[key].get("classpathProtocol") != CLASSPATH_PROTOCOL for key in SIDES):
-        raise ValueError("Missing Kotlin arity classpath protocol")
+    if suite in CHECKS and any(info[key].get("classpathProtocol") != CLASSPATH_PROTOCOL for key in SIDES):
+        raise ValueError(f"Missing Kotlin {suite} classpath protocol")
     validate_plan(data["plan"], cases, profile, suite=suite)
     for group in ("variants", "bytecode"):
         if (set(work[group]) != set(ENGINES)
@@ -196,12 +208,14 @@ def read_shard(folder, shard, before, after, profile, *, suite=SUITE):
         external[engine] = require_same({
             key: checked_dependencies(work, engine, data["artifacts"][key][engine], info[key]) for key in SIDES})
     vms = set()
-    check = arity.verify_archive if suite == "arity" else verify_archive
+    check = CHECKS[suite].verify_archive if suite in CHECKS else verify_archive
     for key in SIDES:
         root = folder / key / suite
         expected = set()
         for engine in ENGINES:
             owners = check(root, key, engine, cases)
+            if suite == "bodies" and bodies.receipts(root, engine) != data["artifacts"][key][engine].get("receipts"):
+                raise ValueError(f"Changed {key} {engine} body evidence")
             for case in cases:
                 sample = samples(root, key, engine, case, profile, suite=suite, owners=owners)
                 panel.setdefault((engine, case), []).append(sample)
@@ -221,7 +235,11 @@ def read_shard(folder, shard, before, after, profile, *, suite=SUITE):
 
 def summarize(output, folders, info, cases, profile, *, suite=SUITE, owners=None):
     from compare_budgets import margin
-    if suite == "arity":
+    if suite == "bodies":
+        title = "wide constructors, explicit defaults and checked methods"
+        detail = ("Java passes a borrowed Object[]. Kotlin creates its varargs and boxes integers at the call site. "
+                  "Default3 and Checked3 receive all arguments explicitly. Only Checked3 uses a checked body.")
+    elif suite == "arity":
         title = "Kotlin calls with fresh vararg arrays"
         detail = ("ArgumentCount passes one receiver and 0–10 boxed Int values of 1234. "
                   "The vararg array is created at the Kotlin call site. Allocation totals also include boxing.")
@@ -241,7 +259,7 @@ def summarize(output, folders, info, cases, profile, *, suite=SUITE, owners=None
     for case in cases:
         for engine in ENGINES:
             before, after = [samples(folders[key], key, engine, case, profile, suite=suite,
-                                     owners=owners[key, engine] if suite == "arity" else None) for key in SIDES]
+                                     owners=owners[key, engine] if suite in CHECKS else None) for key in SIDES]
             row = [case, engine]
             for i, values in enumerate(after):
                 base = f"{mean(before[i]):.6g}" if before else "unsupported"
@@ -287,8 +305,8 @@ def main():
               settings=paired_settings(args.profile, None, suite)[:4], mx=BATCHES[args.profile]))
         if args.check:
             return
-        owners = {(key, engine): arity.verify_archive(folders[key], key, engine, cases)
-                  for key in SIDES for engine in ENGINES} if suite == "arity" else None
+        owners = {(key, engine): CHECKS[suite].verify_archive(folders[key], key, engine, cases)
+                  for key in SIDES for engine in ENGINES} if suite in CHECKS else None
         measure(paths, folders, plan, args.profile, suite=suite, owners=owners)
         verify_files(roots, info, paths, artifacts)
     summarize(output, folders, info, cases, args.profile, suite=suite, owners=owners)
