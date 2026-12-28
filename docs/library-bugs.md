@@ -88,7 +88,7 @@ kotlinc Client.kt -classpath library.jar -d client.jar
 
 The second compilation fails in `AnonymousObjectTransformer` with `Lambda, SAM or anonymous object should have only one constructor`. Passing `"old"` explicitly still fails while the declaration has a default. On both versions, moving construction into a non-inline `@PublishedApi internal fun makeLabel() = Label()` or removing the declared default and supplying the argument lets the client print `old-ok`.
 
-**JVM2 · K2 JVM annotation constructor line numbers, both versions.** Save `annotation class Tag(val value: Int = 7)` in `Api.kt` and the following two lines in `Client.kt`.
+**JVM2 · K2 JVM line numbers in synthetic classes, both versions.** Save `annotation class Tag(val value: Int = 7)` in `Api.kt` and the following two lines in `Client.kt`.
 
 ```kotlin
 fun make() = Tag(9)
@@ -105,6 +105,8 @@ done
 ```
 
 Both programs print `9` and `ClientKt.class` matches byte for byte. Only the joint build records line 2 at offset 6 in the synthetic default constructor. That line belongs to `main`, outside the constructor call. The same difference affects string, enum, class literal, nested annotation and array defaults, including empty arrays. Removing `= 7` gives identical class files. The [incremental comparison](../integration/query-history-classes.gradle.kts) exercises the generated path.
+
+[Constant references](../integration/upstream/constant-reference.sh) also change debug positions. Run the script with the Kotlin version. After a comment edit in the client of a top-level `const val`, the generated `::CODE` getter maps line 3 to bytecode offset 2 instead of 0. Only one byte of the class changes. A clean rebuild restores the original mapping. Every build prints 42.
 
 **JVM4 · K2 drops array dimensions from binary annotation defaults, both versions.** Run [annotation-dimensions.sh](../integration/upstream/annotation-dimensions.sh) with matching `kotlin` and `kotlinc` on PATH. With the declaration and client compiled together, `Marker().type` is `Array<Visible>::class`. Compiling the client against the JAR returns `Visible::class` instead. Both dimensions of a nested array and the dimension of `Array<String>` disappear. The separately compiled constructor also returns `Any::class` for both `Array::class` and `Array<Array<Any>>::class`. The primitive `IntArray` and all seven values read from the JVM annotation on `Sample` remain correct.
 
