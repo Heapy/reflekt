@@ -52,7 +52,10 @@ class ConsumerTest(unittest.TestCase):
     def test_legacy_mismatch_must_name_the_exact_classpath_root_and_service(self):
         for script in ("sync_consumer.py", "index-compatibility.sh"):
             shutil.copy2(Path(__file__).with_name(script), self.source)
-        (self.source / "minimal").mkdir()
+        (self.source / "minimal/src/main/kotlin").mkdir(parents=True)
+        contract = self.root / "shared/io/heapy/reflekt/contract/IndexFormat.kt"
+        contract.parent.mkdir(parents=True)
+        contract.write_text("const val VERSION = 30\n")
         wrapper = self.root / "gradlew"
         wrapper.write_text("""#!/usr/bin/env bash
 set -eu
@@ -60,20 +63,39 @@ for arg in "$@"; do
     if [[ "$arg" == -Plegacy=* ]]; then owner=${arg#*=}; fi
 done
 service=$EXPECTED
-if [[ "$owner" == "$REPLACE" ]]; then owner=$WITH; service=$SERVICE; fi
-echo "> Reflekt index format mismatch in $(cd "$2/minimal" && pwd -P)/$owner ($service). Expected 30, found unversioned."
+if [[ "$owner" == "../empty" ]]; then
+    fixture="$2/minimal/src/main/kotlin/DirectoryCase.kt"
+    if grep -Fq "format = 30," "$fixture"; then
+        echo 'Fixed and dynamic directory control passed'
+        exit 0
+    fi
+    actual=unversioned
+    if grep -Fq "format = 29," "$fixture"; then actual=29; fi
+    provider=$(awk '/^class ReflektIndex_/ {print $2}' "$fixture")
+    echo '> Task :minimal:indexReflekt FAILED'
+    echo "Reflekt index format mismatch in frozen/$provider. Expected 30, found $actual."
+    exit 1
+fi
+expected=30
+if [[ "$owner" == "$REPLACE" ]]; then owner=$WITH; service=$SERVICE; expected=$VERSION; fi
+echo "> Reflekt index format mismatch in $(cd "$2/minimal" && pwd -P)/$owner ($service). Expected $expected, found unversioned."
 exit 1
 """)
         wrapper.chmod(0o755)
         service = "META-INF/services/io.heapy.reflekt.ReflektIndex"
-        for source, replacement, descriptor in (("", "", ""), ("legacy", "stale", service),
-                                                 ("legacy", "legacy.jar", service),
-                                                 ("legacy.jar", "legacy.jar.old", service),
-                                                 ("legacy", "legacy", service + ".other")):
-            with self.subTest(source=source, replacement=replacement, descriptor=descriptor):
+        mutations = [
+            ("", "", "", "30"),
+            ("legacy", "legacy", service, "28"),
+            ("legacy", "stale", service, "30"),
+            ("legacy", "legacy.jar", service, "30"),
+            ("legacy.jar", "legacy.jar.old", service, "30"),
+            ("legacy", "legacy", service + ".other", "30"),
+        ]
+        for source, replacement, descriptor, version in mutations:
+            with self.subTest(source=source, replacement=replacement, descriptor=descriptor, version=version):
                 result = subprocess.run(["bash", "integration/index-compatibility.sh"], cwd=self.root,
                                         env=dict(os.environ, REPLACE=source, WITH=replacement, SERVICE=descriptor,
-                                                 EXPECTED=service),
+                                                 EXPECTED=service, VERSION=version),
                                         capture_output=True, text=True)
                 self.assertEqual(not source, result.returncode == 0, result.stdout + result.stderr)
 
