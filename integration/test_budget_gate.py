@@ -199,6 +199,13 @@ class BudgetGateTest(unittest.TestCase):
                 self.assertNotEqual(0, blocked.returncode)
                 self.assertIn(f"Unmet {suite} budgets", blocked.stderr)
 
+    def test_cache_probe_cannot_be_silently_discarded_by_downgrading_the_protocol(self):
+        self.record(100, selection="cache-32")
+        self.assertEqual(0, self.compare(selection="cache-32").returncode)
+        sample = self.root / "after" / "cache" / "forks" / "0" / "reflekt-invokePair-32-4.mx"
+        sample.write_text("orphaned samples")
+        self.assertNotEqual(0, self.compare(selection="cache-32").returncode)
+
     def test_cache_count_is_required_in_the_forks_and_combined_entries(self):
         self.record(101, selection="cache-32")
         result = self.compare(selection="cache-32")

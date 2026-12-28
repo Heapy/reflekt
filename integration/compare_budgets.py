@@ -10,6 +10,7 @@ import re
 from statistics import mean, median, variance
 
 import benchmark_typed as typed
+import matrix_allocations as callers
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
@@ -207,6 +208,12 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
         tested = engines(suite, selection)
         if suite == typed.SUITE:
             result["caller"] = typed.read_mx(folder / suite, folder.name, data, profile, settings[0])
+        elif protocol == callers.PROTOCOL:
+            result["caller"] = callers.read(folder / suite, folder.name, data, profile, tested, methods, settings[0])
+            result["probe"] = data["caller"]
+        elif ("caller" in data or (folder / suite / "caller").exists()
+              or any((folder / suite / "forks").rglob("*.mx"))):
+            raise ValueError("Unexpected caller data for a legacy protocol")
         if suite == "misses":
             check_miss_inventory(folder / suite, data, tested, methods, settings[0])
         work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in tested}
@@ -619,6 +626,8 @@ def compare_borrowed(folder, before, after, profile, *, output=None, suite="borr
 def runtime_rows(before, after, profile, *, trials=None, selection=None):
     if before.get("startupProtocol", 1) != after.get("startupProtocol", 1):
         raise ValueError("Cannot compare different startup protocols")
+    if before.get("probe") != after.get("probe"):
+        raise ValueError("Different matrix caller probes")
     interleaved = bool(before.get("runtimePair"))
     if before.get("runtimePair") != after.get("runtimePair"):
         raise ValueError("Different JMH and cold-start schedules")
@@ -653,7 +662,7 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
                     controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
                 rows.append(timing_row(f"{label} {name}", a, b, controls, profile, interleaved))
                 rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
-                if suite == typed.SUITE:
+                if suite == typed.SUITE or before.get("startupProtocol") == callers.PROTOCOL:
                     rows.append(bytes_row(f"{label} {name}", before["caller"][engine, name], after["caller"][engine, name],
                                           profile, interleaved, "ThreadMXBean"))
     return rows
@@ -702,6 +711,9 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines += ["Kotlin Function2.invoke on a pre-resolved method with one receiver class or a cycle of 32 "
                   "distinct classes. Standard uses 12 paired JVM forks for each shape and its Full control. "
                   "Lookup and the cast run only during setup.", ""]
+    elif focused and any(row.get("source") == "ThreadMXBean" for row in rows):
+        lines += ["The caller probe reuses each JMH application JAR. Every worker reports its own counters. "
+                  "A JVM fork contributes one mean across all workers and measured batches.", ""]
     elif focused:
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]
