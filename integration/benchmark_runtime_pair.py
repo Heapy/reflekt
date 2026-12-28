@@ -14,6 +14,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 import benchmark_typed as typed
+import matrix_allocations as callers
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
@@ -88,6 +89,10 @@ def engines(suite, selection=None):
     return ENGINES if suite in MATRICES else API
 
 
+def measure_callers(suite, selection):
+    return suite == "handles" and selection == suite or suite == "cache" and selection in CACHE_SHARDS
+
+
 def current_protocol(suite, selection=None):
     if selection == "startup":
         return COLD_STUDY_PROTOCOL
@@ -126,7 +131,8 @@ def schedule(suite, profile, startup_protocol=None, *, selection=None):
     rng = random.Random(42)
     if startup_protocol is None:
         startup_protocol = current_protocol(suite, selection)
-    if (type(startup_protocol) is not int or not 1 <= startup_protocol <= current_protocol(suite, selection)
+    matrix = startup_protocol == callers.PROTOCOL and measure_callers(suite, selection)
+    if (type(startup_protocol) is not int or not (matrix or 1 <= startup_protocol <= current_protocol(suite, selection))
             or selection == "startup" and (startup_protocol == MISSES_PROTOCOL or suite not in SELECTIONS["startup"])
             or suite == "misses" and startup_protocol == 1):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
@@ -306,11 +312,13 @@ def write(target, data):
     target.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
-def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None):
+def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None, caller_probe=False):
     runner = runner or run_jmh
-    protocol = current_protocol(suite, selection)
+    protocol = callers.PROTOCOL if caller_probe else current_protocol(suite, selection)
     plan = schedule(suite, profile, protocol, selection=selection)
     run = paired_settings(profile, selection, suite, protocol)
+    if caller_probe:
+        callers.prepare(paths, folders, reports, suite, profile)
     settings = (1, *run[1:])
     for report in reports.values():
         if suite == typed.SUITE:
@@ -334,8 +342,11 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                         case = CASES.get(name, {})
                         entry, = runner(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
                         validate_entry(entry, benchmark, settings, **case)
-                if suite == typed.SUITE:
-                    # Keep each pair contiguous, reversing revision order for the caller probe.
+                # Keep each pair contiguous, reversing revision order for the caller probe.
+                if caller_probe:
+                    for key in reversed(order):
+                        callers.measure(paths[key][engine], folders[key], reports[key], key, engine, name, i, profile)
+                elif suite == typed.SUITE:
                     for key in reversed(order):
                         typed.measure_mx(paths[key][engine], folders[key], i, key, engine, name, profile)
     for key, folder in folders.items():
@@ -390,7 +401,8 @@ def main():
                 verify_inputs(info[key], root)
             if args.check:
                 return
-            collect(*arguments, suite, args.profile, audit, selection=args.selection)
+            collect(*arguments, suite, args.profile, audit, selection=args.selection,
+                    caller_probe=measure_callers(suite, args.selection))
     for key, root in roots.items():
         verify_inputs(info[key], root)
     if args.suite or (args.selection and args.selection != "startup"):
