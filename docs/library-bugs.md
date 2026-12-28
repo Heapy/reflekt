@@ -123,6 +123,15 @@ Use a separate writable `GRADLE_USER_HOME` per parallel build. A shared read-onl
 
 **G2 · Kotlin Gradle Plugin 2.4.21 and 2.5.0, Gradle 9.9.4.** In a JVM project with `kotlin { abiValidation() }` and a single public class, running `updateKotlinAbi checkKotlinAbi` in one invocation fails task validation. The checker reads the API dump written by the update task without a declared ordering dependency. Reproduced without Reflekt. Run `updateKotlinAbi` separately, inspect the diff, then run `checkKotlinAbi`. CI should only check the committed dump.
 
+**G3 · Kotlin Gradle Plugin 2.4.21 uses a deprecated Native attribute in Gradle 9.9.4.** On macOS ARM64 with JDK 17, create an empty `settings.gradle` and this `build.gradle` without Reflekt.
+
+```groovy
+plugins { id 'org.jetbrains.kotlin.multiplatform' version '2.4.21' }
+kotlin { macosArm64() }
+```
+
+Even `gradle --warning-mode=fail help` fails because `KotlinNativeBundleArtifactsTypes` is an enum that does not implement `Named`. The same command passes with Gradle 8.14.4 or with KGP 2.5.0 on Gradle 9.9.4. The [release rehearsal](../integration/release.py) checks this diagnostic and uses Gradle 8.14.4 for the 2.4.21 Native publication.
+
 ## JDK serialization
 
 **JDK1 · A queued serialization descriptor can retain a closed class loader.** [SerializationQueue.java](../integration/upstream/SerializationQueue.java) writes the class token of a child-loaded type and forces soft-reference collection while the class is still live. The loader remains reachable after close and 40 subsequent GC requests. A JDK 17 heap dump traces the path from `ObjectStreamClass$Caches.localDescs` through its reference queue to `ClassCache$CacheRef.type` and the defining loader. Another `ObjectStreamClass.lookup(String.class)` drains the queue. The control releases the loader before GC or skips serialization.

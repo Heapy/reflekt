@@ -38,15 +38,21 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "Broken plugin descriptor"):
                 archive(PLUGIN, self.plugin("broken", implementation), False)
 
-    def test_klib_requires_one_exact_compiler_version(self):
+    def klib(self, manifest, omit=None):
         files = {".klib": self.root / "catalog.klib", "-sources.jar": self.root / "sources.jar"}
         with ZipFile(files["-sources.jar"], "w") as jar:
             jar.write(ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt", "commonMain/Catalog.kt")
+        with ZipFile(files[".klib"], "w") as lib:
+            lib.writestr("default/manifest", f"abi_version=1.8.0\n{manifest}\n")
+            lib.writestr("default/ir/strings.knt", b"src/commonMain/kotlin/Catalog.kt")
+            for name in ("ir/bodies.knb", "ir/irDeclarations.knd", "linkdata/module"):
+                if name != omit:
+                    lib.writestr("default/" + name, b"valid-body" if name.endswith(".knb") else b"data")
+        return files
 
+    def test_klib_requires_one_exact_compiler_version(self):
         def verify(manifest, kotlin):
-            with ZipFile(files[".klib"], "w") as lib:
-                lib.writestr("default/manifest", f"abi_version=1.8.0\n{manifest}\n")
-                lib.writestr("default/ir/strings.knt", b"src/commonMain/kotlin/Catalog.kt")
+            files = self.klib(f"builtins_platform=JS\n{manifest}")
             return archive(PORTABLE + "-js", files, False, kotlin=kotlin)
 
         for kotlin in KOTLIN:
@@ -58,8 +64,43 @@ class ReleaseTest(unittest.TestCase):
                           entry + "\n compiler_version = " + other, entry + "\ncompiler_version:" + other):
                 with self.subTest(entry=value), self.assertRaisesRegex(AssertionError, "compiler_version"):
                     verify(value, kotlin)
+        files = self.klib(f"builtins_platform=JS\ncompiler_version={KOTLIN[0]}")
         with self.assertRaisesRegex(AssertionError, "Missing KLIB"):
             archive(PORTABLE + "-linuxx64", {"-sources.jar": files["-sources.jar"]}, False, kotlin=KOTLIN[0])
+
+    def test_klib_target_matches_its_publication(self):
+        targets = {
+            "iosarm64": "builtins_platform=NATIVE\nnative_targets=ios_arm64",
+            "iossimulatorarm64": "builtins_platform=NATIVE\nnative_targets=ios_simulator_arm64",
+            "linuxx64": "builtins_platform=NATIVE\nnative_targets=linux_x64",
+            "macosarm64": "builtins_platform=NATIVE\nnative_targets=macos_arm64",
+            "js": "builtins_platform=JS",
+            "wasm-js": "builtins_platform=WASM\nwasm_targets=wasm-js",
+        }
+        kotlin = KOTLIN[0]
+        for suffix, target in targets.items():
+            module = f"{PORTABLE}-{suffix}"
+            files = self.klib(f"compiler_version={kotlin}\n{target}")
+            self.assertEqual(kotlin, archive(module, files, False, kotlin=kotlin))
+            for wrong, other in targets.items():
+                if wrong != suffix:
+                    with self.subTest(suffix=suffix, other=other), self.assertRaisesRegex(AssertionError, "KLIB target"):
+                        archive(f"{PORTABLE}-{wrong}", files, False, kotlin=kotlin)
+            for extra in ("", target + "\n builtins_platform:JS", target + "\n native_targets = linux_x64",
+                          target + "\nwasm_targets=wasm-wasi"):
+                with self.subTest(suffix=suffix, invalid=extra), self.assertRaisesRegex(AssertionError, "KLIB target"):
+                    archive(module, self.klib(f"compiler_version={kotlin}\n{extra}"), False, kotlin=kotlin)
+
+    def test_klib_validates_ir_payloads_beyond_the_manifest(self):
+        manifest = f"builtins_platform=JS\ncompiler_version={KOTLIN[0]}"
+        for missing in ("ir/bodies.knb", "ir/irDeclarations.knd", "linkdata/module"):
+            with self.subTest(missing=missing), self.assertRaisesRegex(AssertionError, "Incomplete KLIB"):
+                archive(PORTABLE + "-js", self.klib(manifest, missing), False, kotlin=KOTLIN[0])
+        files = self.klib(manifest)
+        klib = files[".klib"]
+        klib.write_bytes(klib.read_bytes().replace(b"valid-body", b"fault-body"))
+        with self.assertRaisesRegex(AssertionError, "Malformed KLIB"):
+            archive(PORTABLE + "-js", files, False, kotlin=KOTLIN[0])
 
     def test_api_publication_needs_the_documentation_classifier(self):
         with self.assertRaisesRegex(AssertionError, "missing Javadoc"):

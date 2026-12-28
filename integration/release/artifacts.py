@@ -14,8 +14,12 @@ MARKERS = {name + ".gradle.plugin": name for name in (GROUP, GROUP + ".portable"
 PLUGIN = "reflekt-gradle-plugin"
 COMPILER = "reflekt-compiler"
 PORTABLE = "reflekt-portable"
-KLIBS = {f"{PORTABLE}-{target}" for target in
-         ("js", "wasm-js", "linuxx64", "macosarm64", "iosarm64", "iossimulatorarm64")}
+KLIBS = {
+    f"{PORTABLE}-js": ["builtins_platform=JS"],
+    f"{PORTABLE}-wasm-js": ["builtins_platform=WASM", "wasm_targets=wasm-js"],
+    **{f"{PORTABLE}-{target.replace('_', '')}": ["builtins_platform=NATIVE", f"native_targets={target}"]
+       for target in ("linux_x64", "macos_arm64", "ios_arm64", "ios_simulator_arm64")},
+}
 RUNTIME_EDGES = {
     "reflekt-core": set(), "reflekt-runtime": {"reflekt-core"}, "reflekt-lite": {"reflekt-runtime"},
     "reflekt-dsl": {"reflekt-runtime"}, "reflekt-fallback": {"reflekt-core"},
@@ -189,6 +193,27 @@ def verify_sources(module, file, project=ROOT):
         require(expected and actual == expected, f"Unexpected sources in {module}: {sorted(actual - expected)}")
 
 
+def klib_compiler(module, path, kotlin):
+    with ZipFile(path) as lib:
+        names = lib.namelist()
+        require(len(names) == len(set(names)) and not lib.testzip(), f"Malformed KLIB for {module}")
+        required = ("manifest", "ir/strings.knt", "ir/bodies.knb", "ir/irDeclarations.knd", "linkdata/module")
+        require(all("default/" + name in names and lib.getinfo("default/" + name).file_size for name in required),
+                f"Incomplete KLIB for {module}")
+        manifest = lib.read("default/manifest").decode().splitlines()
+        compilers = [line for line in manifest if re.match(r"\s*compiler_version(?:[\s:=]|$)", line)]
+        require(kotlin in KOTLIN and compilers == [f"compiler_version={kotlin}"],
+                f"{module} compiler_version must be {kotlin}, found {compilers}")
+        # A cross-published KLIB can have correct checksums and still fail target resolution.
+        target = sorted(line for line in manifest
+                        if re.match(r"\s*(?:builtins_platform|native_targets|wasm_targets)(?:[\s:=]|$)", line))
+        require(target == KLIBS[module], f"Wrong KLIB target for {module}: {target} vs {KLIBS[module]}")
+        strings = lib.read("default/ir/strings.knt")
+        require(b"src/commonMain/kotlin/Catalog.kt" in strings and b"/catalog/src/commonMain" not in strings,
+                f"Unexpected source path in {module}")
+    return compilers[0].removeprefix("compiler_version=")
+
+
 def archive(module, files, api, *, kotlin=None, project=ROOT):
     verify_sources(module, files["-sources.jar"], project)
     if (api and module in JVM | {PLUGIN, COMPILER}) or "-javadoc.jar" in files:
@@ -199,18 +224,8 @@ def archive(module, files, api, *, kotlin=None, project=ROOT):
                 require(any(key.startswith(module + "/io.heapy.reflekt") and key.endswith("/index.html")
                             for key in docs.namelist()), f"Missing Dokka package pages for {module}")
     if module in KLIBS or ".klib" in files:
-        require(".klib" in files, f"Missing KLIB for {module}")
-        with ZipFile(files[".klib"]) as lib:
-            require(lib.namelist().count("default/manifest") == 1 and
-                    "default/ir/strings.knt" in lib.namelist(), f"Incomplete KLIB for {module}")
-            manifest = lib.read("default/manifest").decode().splitlines()
-            compilers = [line for line in manifest if re.match(r"\s*compiler_version(?:[\s:=]|$)", line)]
-            require(kotlin in KOTLIN and compilers == [f"compiler_version={kotlin}"],
-                    f"{module} compiler_version must be {kotlin}, found {compilers}")
-            strings = lib.read("default/ir/strings.knt")
-            require(b"src/commonMain/kotlin/Catalog.kt" in strings and b"/catalog/src/commonMain" not in strings,
-                    f"Unexpected source path in {module}")
-        return compilers[0].removeprefix("compiler_version=")
+        require(module in KLIBS and ".klib" in files, f"Missing KLIB for {module}")
+        return klib_compiler(module, files[".klib"], kotlin)
     with ZipFile(files[".jar"]) as jar:
         names = jar.namelist()
         require(len(names) == len(set(names)) and not jar.testzip(), f"Malformed JAR for {module}")
