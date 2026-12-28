@@ -16,6 +16,7 @@ if (native) {
 if (trace) {
     kotlin.compilerOptions.freeCompilerArgs.addAll("-P", "plugin:io.heapy.reflekt:traceDecisions=true")
 }
+kotlin.sourceSets.main { kotlin.srcDir("../scenarios/numbers") }
 application { mainClass = "lite.ExampleKt" }
 reflekt {
     lite.set(!native)

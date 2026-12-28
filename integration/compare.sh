@@ -12,6 +12,7 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+python3 integration/check_number_bounds.py case "$folder/oracle.txt"
 for part in mutable accept nested method chars bound; do
     test "$(grep -c "^case definite-$part " "$folder/oracle.txt")" -eq 1
 done

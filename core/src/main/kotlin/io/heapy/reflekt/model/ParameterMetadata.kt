@@ -26,5 +26,5 @@ internal open class ParameterMetadata(
 internal class ErasedParameter(
     index: Int, name: String?, type: KType, modifiers: ParameterModifiers,
     annotations: List<Annotation>?, reference: KCallable<*>, setter: Boolean,
-    val direct: KClass<*>?, val defaults: KClass<*>?,
+    @JvmField val direct: Class<*>?, @JvmField val defaults: Class<*>?,
 ) : ParameterMetadata(index, name, type, modifiers, annotations, reference, setter)

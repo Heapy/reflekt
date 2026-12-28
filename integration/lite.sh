@@ -11,6 +11,7 @@ for rewrite in false true; do
     if [[ $rewrite == true ]]; then options+=(-PtraceDecisions --info --no-build-cache); fi
     ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" "${options[@]}" :lite:run >"$log" 2>&1 || { cat "$log"; exit 1; }
     grep '^lite ' "$log" > "$folder/lite-$rewrite.txt"
+    python3 integration/check_number_bounds.py lite "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite return types [T, T, true, null, null, 1]' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite target-error ' "$folder/lite-$rewrite.txt")" -eq 6
     test "$(grep -c '^lite .*modality ' "$folder/lite-$rewrite.txt")" -eq 2

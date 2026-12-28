@@ -109,40 +109,40 @@ internal fun GeneratedFunction.validateArguments(args: Arguments) {
     for (i in parameters.indices) if (args[i] !== omittedArgument) parameters[i].validate(args[i], defaults)
 }
 
-internal fun KParameter.erasedClass(): KClass<*>? {
-    var classifier = type.classifier
-    while (classifier is KTypeParameter) {
+// A nullable use or bound anywhere in the chain selects the boxed JVM slot, even for T & Any.
+internal fun KParameter.erasedClass(): Class<*>? {
+    var current = type
+    var boxed = current.isMarkedNullable
+    while (true) {
+        val classifier = current.classifier
+        if (classifier is KClass<*>) return if (boxed) classifier.javaObjectType else classifier.javaPrimitiveType ?: classifier.java
+        if (classifier !is KTypeParameter) return null
         val bounds = classifier.upperBounds
-        classifier = bounds.firstOrNull()?.classifier
+        current = bounds.firstOrNull() ?: return null
         for (i in bounds.indices) {
             val concrete = bounds[i].classifier as? KClass<*> ?: continue
             if (!concrete.java.isInterface) {
-                classifier = concrete
+                current = bounds[i]
                 break
             }
         }
+        if (current.isMarkedNullable) boxed = true
     }
-    return classifier as? KClass<*>
 }
 
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
 private fun KParameter.validate(value: Any?, defaults: Boolean) {
     if (this is ParameterMetadata && anyErasure) return
-    if (this is ErasedParameter) {
-        val slot = if (defaults) this.defaults else direct
-        if (slot != null) {
-            require(value == null || slot.javaObjectType.isInstance(value))
-            return
-        }
-    }
-    val target = erasedClass() ?: return
-    if (value == null) {
-        if (!type.isMarkedNullable && target.javaPrimitiveType != null) throw IllegalArgumentException()
+    val original = if (this !is ErasedParameter) null else if (defaults) this.defaults else direct
+    val target = original ?: erasedClass() ?: return
+    if (!target.isPrimitive) {
+        require(value == null || target.isInstance(value))
         return
     }
-    if (target.javaObjectType.isInstance(value)) return
-    if (type.isMarkedNullable) throw IllegalArgumentException()
-    when (target.javaPrimitiveType) {
+    when (target) {
+        Boolean::class.java -> require(value is Boolean)
+        Char::class.java -> require(value is Char)
+        Byte::class.java -> require(value is Byte)
         Short::class.java -> shortArgument(value)
         Int::class.java -> intArgument(value)
         Long::class.java -> longArgument(value)

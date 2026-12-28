@@ -89,7 +89,7 @@ internal class InvokerGenerator(
             for ((i, parameter) in target.parameters.withIndex()) {
                 val slot = slots.indexOf(i)
                 if (slot >= 0 && mask and (1 shl slot) != 0) continue
-                val type = parameter.type.eraseTypeParameters()
+                val type = parameter.slotType()
                 val supplied = argument(irCall(value.symbol, builtins.anyNType).apply {
                     arguments[0] = irGet(args)
                     arguments[1] = irInt(i)
@@ -118,7 +118,7 @@ internal class InvokerGenerator(
                 arguments[0] = irGet(args)
                 arguments[1] = irInt(i + offset)
             }
-            val erased = p.type.eraseTypeParameters()
+            val erased = p.slotType()
             val input = read(value.symbol, builtins.anyNType)
             val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.

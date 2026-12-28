@@ -142,6 +142,7 @@ suspend fun main() {
     compareAnnotationDefaults()
     compareTargetErrors()
     compareArrayArguments()
+    compareNumberBounds()
     compareInitialization()
     compareInitializationEdges()
     compareDelegate()

@@ -247,7 +247,8 @@ public class MetadataBuilder internal constructor() {
         val parameter = ParameterModifiers(flags)
         inputs += if (direct == null && defaults == null)
             ParameterMetadata(index, name, type, parameter, metadata, reference, modifiers.isSetter)
-        else ErasedParameter(index, name, type, parameter, metadata, reference, modifiers.isSetter, direct, defaults)
+        else ErasedParameter(index, name, type, parameter, metadata, reference, modifiers.isSetter,
+            direct?.javaObjectType, defaults?.javaObjectType)
     }
 
     /** A compiled fake override describes the dependency as it was at compile time. Reuse its

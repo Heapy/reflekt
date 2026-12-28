@@ -30,6 +30,17 @@ internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
         }
     }
 
+// The use of T & Any is non-null, but its JVM signature still follows the original upper bound.
+// Widening and unboxing before the call would hide the null check inside the target.
+internal fun IrValueParameter.slotType(): IrType {
+    val erased = type.eraseTypeParameters()
+    if (erased.isPrimitiveType() && (type as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL) {
+        val parameter = type.classifierOrNull?.owner as? IrTypeParameter
+        if (parameter != null) return parameter.defaultType.eraseTypeParameters()
+    }
+    return erased
+}
+
 private fun IrType.widening() = when {
     !isPrimitiveType() -> null
     isInt() -> "intArgument"
@@ -65,7 +76,7 @@ internal fun IrBuiltIns.readOnlyClass(type: IrClassSymbol?): IrClassSymbol? = wh
 private fun IrBlockBodyBuilder.checkedArgument(
     source: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
 ): IrExpression {
-    val type = target.type.eraseTypeParameters()
+    val type = target.slotType()
     val builtins = context.irBuiltIns
     if (type.widening() == null) {
         val erased = builtins.readOnlyClass(type.classOrNull)?.starProjectedType ?: type
@@ -100,7 +111,7 @@ private fun IrBlockBodyBuilder.wrapperArgument(
 ): IrExpression {
     if (checked) return checkedArgument(parameter, target, symbols)
     val actual = irGet(parameter)
-    val expected = target.type.eraseTypeParameters()
+    val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
 }
 
@@ -117,7 +128,7 @@ internal fun wrapper(
     }.apply {
         parent = parentFunction
         for ((index, parameter) in target.reflectionParameters.withIndex()) {
-            val type = parameter.type.eraseTypeParameters()
+            val type = parameter.slotType()
             val erased = failure != null || widenNumbers && type.widening() != null
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }

@@ -59,6 +59,7 @@ fun dynamic(type: Class<Item>): KClass<Item> = type.asLite
 suspend fun main() {
     compareParents()
     compareTargetErrors()
+    compareLiteNumberBounds()
     modality()
     compareSuspendAccessors()
     compareLiteContexts()
