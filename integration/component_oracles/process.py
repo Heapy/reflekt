@@ -15,6 +15,10 @@ from . import evidence as ev
 from . import specification as spec
 
 HERE = Path(__file__).parent
+K2 = ("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17",
+      "-Xverify-ir=error", "-module-name", "probe")
+EXTRA = {"scope": ("Peer.kt",), "shared": ("Peer.kt",),
+         "files": ("Peer.kt", "Multi.kt", "Selected.kt", "Excluded.kt", "Ordinary.kt", "PropertyOnly.kt")}
 ENV = {key: value for key, value in os.environ.items()
        if key not in {"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH"}}
 
@@ -50,13 +54,18 @@ def prepare(plan, jar, cp, compiler, work, rows, profiles, options):
                     archive.writestr(ZipInfo(path.name), path.read_bytes())
             for profile in typed:
                 (root / (profile.title() + ".kt")).write_text(spec.program(profile, options["positive"]))
-            if typed.intersection(("scope", "shared")):
-                shutil.copyfile(HERE / "Peer.kt", root / "Peer.kt")
+            if "scope" in typed:
+                # Model an unchanged file from the same output directory, compiled before this invocation.
+                subprocess.run([*JVM, "-Xmx1536m", "-cp", cp[version]["compiler"], *K2,
+                                "-classpath", cp[version]["full"], "-d", root / "previous", HERE / "Previous.kt"],
+                               timeout=options["timeout"], check=True, env=ENV)
+            for filename in {f for name in typed for f in EXTRA.get(name, ())}:
+                shutil.copyfile(HERE / filename, root / filename)
     # Include the variants and marker classes compiled from this inventory.
     return artifact(work)
 
 
-def command(work, version, cp, row, role, folder):
+def command(work, version, cp, row, role, folder, positive=False):
     name = row["profile"]
     root = work / version
     base = root / "base"
@@ -83,16 +92,20 @@ def command(work, version, cp, row, role, folder):
     if name not in spec.TYPED:
         return [*args, "Direct", name], stamp
     sources = [root / (name.title() + ".kt")]
-    if name in ("scope", "shared"):
-        sources.append(root / "Peer.kt")
+    sources.extend(root / f for f in EXTRA.get(name, ()))
+    inputs = [cp["full"]]
+    if name == "scope":
+        inputs.append(str(folder / "classes"))
     plugin = [] if plain else ["-Xplugin=" + str(root / "phase.jar")]
-    return [*args, "-Dphase.contract=" + name, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
-            "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xverify-ir=error", "-module-name", "probe",
-            "-classpath", cp["full"], *plugin, "-d", folder / "classes", *sources], stamp
+    probe = {"scope": "companions", "parts": "withProperties"}.get(name, name) if positive else name
+    return [*args, "-Dphase.contract=" + probe, *K2,
+            "-classpath", os.pathsep.join(inputs), *plugin, "-d", folder / "classes", *sources], stamp
 
 
-def execute(folder, args, stamp, timeout):
+def execute(folder, args, stamp, timeout, previous=None):
     folder.mkdir(parents=True)
+    if previous is not None:
+        shutil.copytree(previous, folder / "classes")
     with (folder / "stdout.log").open("wb") as out, (folder / "stderr.log").open("wb") as err:
         try:
             status = subprocess.run(args, stdout=out, stderr=err, timeout=timeout, env=ENV).returncode

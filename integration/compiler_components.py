@@ -34,9 +34,10 @@ def inspect_profile(work, out, cp, plan, options, rows, expected, run):
     def trial(version, row, role):
         target = row["id"] if role in ev.MUTANTS else "original"
         folder = out / name / version / target / role
-        args, stamp = process.command(work, version, cp[version], row, role, folder)
+        args, stamp = process.command(work, version, cp[version], row, role, folder, options["positive"])
         if run:
-            process.execute(folder, args, stamp, options["timeout"])
+            previous = work / version / "previous" if name == "scope" else None
+            process.execute(folder, args, stamp, options["timeout"], previous)
         result = process.read(folder, stamp, row, role, count, backend.get(version), expected)
         if role == "backend" and name == "shared":
             process.check_backend(work, version, cp[version], folder / "classes.zip")
@@ -125,7 +126,7 @@ def run_or_verify(args, work):
     rows = spec.select(plan, options["profiles"], options["sites"], options["positive"])
     profiles = {row["profile"] for row in rows.values()}
     generated = process.prepare(plan, jar, paths, compiler, work, rows, profiles, options)
-    answers = {name: spec.lookup(True) if options["positive"] else spec.ANSWERS[name] for name in profiles}
+    answers = {name: spec.answers(name, options["positive"]) for name in profiles}
     manifest = dict(schema=1, purpose="compiler-components-no-score", versions=list(VERSIONS), options=options,
                     compiler=plan["compiler"], inventory=digest(plan), inventory_size=len(plan["selected"]),
                     selection=rows, answers=answers,
@@ -159,7 +160,7 @@ def main():
     actions = parser.add_subparsers(dest="action", required=True)
     run = actions.add_parser("run", parents=[common])
     run.add_argument("--map-only", action="store_true", help="Run clean and instrumented controls on both K2 targets")
-    run.add_argument("--positive", action="store_true", help="Run the independent positive lookup input")
+    run.add_argument("--positive", action="store_true", help="Separately test fusible calls, declared companions or partitions with properties")
     run.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     group = run.add_mutually_exclusive_group()
     group.add_argument("--profiles", nargs="+", choices=("fast", "typed", *spec.ANSWERS),

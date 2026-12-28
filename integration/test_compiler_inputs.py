@@ -161,11 +161,30 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.LIBRARIES[name], profiles.LIBRARIES["inherited"])
         self.assertNotIn(name, profiles.PARTIAL)
 
+    def test_annotation_label_transport_cannot_merge_escaped_and_raw_values(self):
+        expected = profiles.PROFILES["spelling"][-1]
+        unquoted = expected.replace(r"line\n", "line\n")
+        with self.assertRaises(audit.SampleError):
+            audit.sample(unquoted, expected)
+        for escaped in ("%000a", "%0025000a", "%007c"):
+            record = expected.replace(r"line\n", "line" + escaped)
+            self.assertEqual(audit.sample(record, expected), record)
+            self.assertNotEqual(record, expected)
+
     def test_inlined_annotation_values_use_the_literal_unindexed_branch(self):
         oracle, plugin = self.commands("spelling")
         self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
         self.assertNotIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", oracle)
         self.assertNotIn("spelling", profiles.PARTIAL)
+
+    def test_integral_annotations_use_an_unindexed_target_without_full(self):
+        oracle, plugin = self.commands("integral-text")
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
+        self.assertNotIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", oracle)
+        self.assertNotIn("integral-text", profiles.PARTIAL)
+        text = profiles.PROFILES["integral-text"][-1]
+        for literal in ("(byte)0x80", "(byte)0x7f", "-9223372036854775808L", "9223372036854775807L"):
+            self.assertEqual(text.count(literal), 1)
 
     def test_creation_fallback_changes_only_the_available_adapter(self):
         self.assertIn("creation-full", profiles.PARTIAL)

@@ -2,6 +2,10 @@ import io.heapy.reflekt.model.ClassOperation;
 import io.heapy.reflekt.plugin.analysis.DefaultArguments;
 import io.heapy.reflekt.plugin.analysis.DefaultArgumentsKt;
 import io.heapy.reflekt.plugin.analysis.IndexScope;
+import io.heapy.reflekt.plugin.analysis.FileAnalyzer;
+import io.heapy.reflekt.plugin.analysis.FileIndex;
+import io.heapy.reflekt.plugin.analysis.IncrementalFacts;
+import io.heapy.reflekt.plugin.analysis.IndexPartitionsKt;
 import io.heapy.reflekt.plugin.generation.MetadataBatchesKt;
 import io.heapy.reflekt.plugin.optimization.CompactMetadataKt;
 import io.heapy.reflekt.plugin.optimization.MemberLookupFusion;
@@ -12,12 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import kotlin.Unit;
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension;
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext;
 import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar;
 import org.jetbrains.kotlin.config.CompilerConfiguration;
 import org.jetbrains.kotlin.ir.declarations.*;
 import org.jetbrains.kotlin.ir.expressions.*;
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol;
+import org.jetbrains.kotlin.ir.types.IrSimpleType;
 
 public final class Typed extends CompilerPluginRegistrar {
     @Override public String getPluginId() { return "reflekt.typed.observations"; }
@@ -45,9 +53,13 @@ public final class Typed extends CompilerPluginRegistrar {
             switch (System.getProperty("phase.contract")) {
                 case "compact" -> compact(context);
                 case "inline" -> inline();
+                case "weights" -> weights();
+                case "files" -> files(context);
+                case "parts", "withProperties" -> parts(context);
                 case "defaults" -> defaults();
                 case "lookup" -> lookup(context);
-                case "scope" -> scope(context);
+                case "scope" -> scope(context, false);
+                case "companions" -> scope(context, true);
                 case "shared" -> shared(context);
                 default -> throw new IllegalArgumentException("Unspecified phase");
             }
@@ -88,6 +100,97 @@ public final class Typed extends CompilerPluginRegistrar {
                     Probe.emit("inline." + name + "." + separate,
                             MetadataBatchesKt.canInlineTables(classes.get(name), separate));
                 }
+            }
+        }
+
+        // FileAnalyzer can publish metadata. Each document may be analyzed only once per compiler run.
+        final Set<IrFile> analyzed = new java.util.HashSet<>();
+        final List<IrClass> accessors = new java.util.ArrayList<>();
+
+        FileIndex analyze(IrPluginContext context, IrFile file, Set<String> includes) {
+            if (!analyzed.add(file)) throw new IllegalStateException("File already analyzed");
+            var scope = new IndexScope(includes, config, context);
+            var analyzer = new FileAnalyzer(scope, new IncrementalFacts(context, false));
+            var index = analyzer.analyze(file);
+            accessors.addAll(analyzer.getAnnotationAccessors());
+            return index;
+        }
+
+        String names(List<? extends IrDeclarationWithName> declarations) {
+            return declarations.stream().map(it -> it.getName().asString()).collect(Collectors.joining(","));
+        }
+
+        void describe(String key, FileIndex index) {
+            Probe.emit("files." + key, index == null ? "none" : names(index.getClasses()) + ":" +
+                    names(index.getFunctions()) + ":" + names(index.getProperties()) + ":" + index.getCompleteFacade());
+        }
+
+        void files(IrPluginContext context) {
+            var file = (IrFile) classes.get("First").getParent();
+            describe("all", analyze(context, file, Set.of()));
+            describe("selected", analyze(context, (IrFile) classes.get("Selected").getParent(),
+                    Set.of("contract.Selected.Kept", "contract.exported", "contract.allowed")));
+            describe("none", analyze(context, (IrFile) classes.get("Excluded").getParent(), Set.of("contract.Missing")));
+            describe("peer", analyze(context, (IrFile) classes.get("External").getParent(), Set.of()));
+            describe("multi", analyze(context, (IrFile) functions.get("combined").getParent(), Set.of()));
+            describe("ordinary", analyze(context, (IrFile) functions.get("standalone").getParent(), Set.of()));
+            describe("props", analyze(context, (IrFile) classes.get("Settings").getParent(), Set.of()));
+            Probe.emit("files.accessors", names(accessors));
+        }
+
+        void partition(String key, FileIndex index) {
+            var parts = new java.util.ArrayList<String>();
+            IndexPartitionsKt.forEachPart(index, (part, names, number) -> {
+                if (parts.size() > 300) throw new IllegalStateException("Partitioner stopped making progress");
+                var prefix = index.getFile().getPackageFqName().asString() + ".";
+                var complete = part.getClasses().stream().map(c -> prefix + c.getName()).collect(Collectors.joining("\n"));
+                parts.add(number + ":" + names.length() + ":" + (complete.equals(names) && part.getFile() == index.getFile()) +
+                        ":" + names(part.getClasses()) + ":" + names(part.getProperties()) + ":" + names(part.getFunctions()));
+                return Unit.INSTANCE;
+            });
+            Probe.emit("parts." + key, String.join("|", parts));
+        }
+
+        void parts(IrPluginContext context) {
+            var file = (IrFile) classes.get("AA000").getParent();
+            var index = analyze(context, file, Set.of());
+            var rows = index.getClasses();
+            var functions = index.getFunctions().subList(0, 1);
+            var properties = index.getProperties().subList(0, 1);
+            partition("all", index);
+            partition("limit", new FileIndex(file, rows.subList(0, 96), List.of(), List.of(), true, Map.of()));
+            var wider = new java.util.ArrayList<>(rows.subList(0, 95));
+            wider.add(rows.get(96));
+            if (System.getProperty("phase.contract").equals("parts"))
+                partition("over", new FileIndex(file, wider, List.of(), List.of(), true, Map.of()));
+            partition("mixed", new FileIndex(file, rows.subList(0, 94), functions, properties, false, Map.of()));
+            partition("split", new FileIndex(file, rows.subList(0, 95), functions, properties, false, Map.of()));
+        }
+
+        void batch(String key, IrDeclaration first) {
+            // The first row consumes part of a 1,024-token budget. Each remaining function costs one.
+            var entries = new java.util.ArrayList<IrDeclaration>();
+            entries.add(first);
+            entries.addAll(java.util.Collections.nCopies(1024, functions.get("unitRow")));
+            Probe.emit("batch." + key, MetadataBatchesKt.batchEnd(entries, 0, entries.size()));
+        }
+
+        void weights() {
+            for (var name : List.of("constant", "explicit", "omitted", "array", "cast", "choice", "subject",
+                    "variable", "pending")) {
+                var body = (IrBlockBody) functions.get(name).getBody();
+                var first = body.getStatements().get(0);
+                Probe.emit("payload." + name, MetadataBatchesKt.payloadSize(
+                        first instanceof IrReturn result ? result.getValue() : first));
+            }
+            var fn = functions.get("declared");
+            batch("declared", fn);
+            batch("parameter", fn.getParameters().get(0));
+            batch("listed", functions.get("listed"));
+            batch("project", method("Rows", "project"));
+            for (var declaration : classes.get("Rows").getDeclarations()) {
+                if (declaration instanceof IrProperty property) batch(property.getName().asString(), property);
+                if (declaration instanceof IrClass nested) batch("nested", nested);
             }
         }
 
@@ -136,7 +239,7 @@ public final class Typed extends CompilerPluginRegistrar {
             }
         }
 
-        void scope(IrPluginContext context) {
+        void scope(IrPluginContext context, boolean declaredOnly) {
             var any = new IndexScope(Set.of(), config, context);
             var custom = new IndexScope(Set.of("contract.Facade", "contract.Plain", "contract.peer.*"), config, context);
             var local = (IrFile) classes.get("Plain").getParent();
@@ -146,7 +249,9 @@ public final class Typed extends CompilerPluginRegistrar {
                 Probe.emit("included." + typeName, custom.included(type));
                 Probe.emit("origin." + typeName, any.origin(type, local, ClassOperation.MEMBERS));
                 Probe.emit("filtered." + typeName, custom.origin(type, local, ClassOperation.MEMBERS));
-                Probe.emit("companion." + typeName, any.origin(type, local, ClassOperation.COMPANION_OBJECT_INSTANCE));
+                if (!declaredOnly || typeName.equals("Facade") || typeName.equals("PrivateFacade")) {
+                    Probe.emit("companion." + typeName, any.origin(type, local, ClassOperation.COMPANION_OBJECT_INSTANCE));
+                }
             }
             Probe.emit("filtered.companion", custom.origin(classes.get("Facade"), local, ClassOperation.COMPANION_OBJECT_INSTANCE));
             var body = (IrBlockBody) functions.get("localType").getBody();
@@ -154,6 +259,11 @@ public final class Typed extends CompilerPluginRegistrar {
             var first = any.annotationAccess(local);
             Probe.emit("cache.sameFile", first == any.annotationAccess(local));
             Probe.emit("cache.otherFile", first == any.annotationAccess((IrFile) classes.get("External").getParent()));
+            var edge = (IrSimpleType) classes.get("Current").getSuperTypes().get(0);
+            var prior = ((IrClassSymbol) edge.getClassifier()).getOwner();
+            Probe.emit("local.Previous", any.inCurrentModule(prior));
+            Probe.emit("origin.Previous", any.origin(prior, local, ClassOperation.MEMBERS));
+            Probe.emit("filtered.Previous", custom.origin(prior, local, ClassOperation.MEMBERS));
             var stdlib = context.getIrBuiltIns().getStringClass().getOwner();
             Probe.emit("local.String", any.inCurrentModule(stdlib));
             Probe.emit("origin.String", custom.origin(stdlib, local, ClassOperation.MEMBERS));

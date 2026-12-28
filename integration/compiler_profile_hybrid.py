@@ -34,6 +34,7 @@ RULES = (
     (r"BinaryAnnotationArrays\.visit$", "binary-labels binary-layout binary-arrays"),
     (r"BinaryAnnotationArrays\.(restore|visitEnum)$", "binary-layout binary-arrays"),
     (r"BinaryAnnotationArrays\.", "binary-arrays binary-layout defaults"),
+    (r"AnnotationLiterals\.render$", "integral-text spelling array-roles"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"CallableModifiers\.(methodBits|modifierBits)$|ParameterLayout\.modifierBits$", "actions slots bridges"),
     (r"\.(abstractCreation|modifierBits|companionDeclaration)", "abstract related-indexed enums"),

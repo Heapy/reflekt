@@ -1,6 +1,7 @@
 package contract
 
 class Plain
+class Current : contract.stored.Previous()
 private class Hidden
 internal class Internal
 open class Parent

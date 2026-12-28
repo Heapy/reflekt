@@ -417,6 +417,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["binary-arguments"], ["indexed-layout"], ["binary-labels"]])
 
+    def test_scalar_annotation_text_requires_a_paired_consumer(self):
+        names = ["array-roles", "spelling", "integral-text", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["integral-text"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "AnnotationLiterals.kt"
+            site["method"] = "render"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["integral-text", "suite", "spelling"], ["spelling", "suite", "array-roles"]])
+
     def test_binary_default_restoration_prioritizes_an_untyped_array(self):
         names = ["binary-arrays", "binary-layout", "array-roles"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

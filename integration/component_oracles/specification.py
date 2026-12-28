@@ -82,6 +82,49 @@ def inline():
             for name in ("Plain", "ConstructorOnly", "OnClass", "OnMember") for separate in ("true", "false")}
 
 
+CLASSES = [("AA" if i < 73 or i == 96 else "A") + f"{i:03d}" for i in range(97)]
+FUNCTIONS = [f"f{i:03d}" for i in range(97)]
+PROPERTIES = [f"p{i:03d}" for i in range(97)]
+
+
+def parts():
+    # 73 five-character names and 23 four-character names, each with a 213-unit prefix.
+    def part(i, size, classes=(), props=(), functions=()):
+        return f"{i}:{size}:true:{','.join(classes)}:{','.join(props)}:{','.join(functions)}"
+
+    return {
+        "parts.limit": part("null", 21000, CLASSES[:96]),
+        "parts.over": part(0, 20782, CLASSES[:95]) + "|" + part(1, 218, CLASSES[96:]),
+        "parts.mixed": part("null", 20564, CLASSES[:94], PROPERTIES[:1], FUNCTIONS[:1]),
+        "parts.split": "|".join((part(0, 20782, CLASSES[:95]), part(1, 0, props=PROPERTIES[:1]),
+                                 part(2, 0, functions=FUNCTIONS[:1]))),
+        "parts.all": "|".join((part(0, 21000, CLASSES[:96]), part(1, 218, CLASSES[96:]),
+                               part(2, 0, props=PROPERTIES[:96]), part(3, 0, props=PROPERTIES[96:]),
+                               part(4, 0, functions=FUNCTIONS[:96]), part(5, 0, functions=FUNCTIONS[96:]))),
+    }
+
+
+def files():
+    return {"files.all": "First,Nested:simple,identity:recorded,start,active:false",
+            "files.selected": "Kept:exported:allowed:false", "files.none": "none",
+            "files.peer": "External:::true", "files.multi": ":combined::false",
+            "files.ordinary": ":standalone::true", "files.props": "Settings::enabled:false", "files.accessors": ""}
+
+
+def weights():
+    # A variable includes its initializer. A when subject adds a block, variable and value.
+    result = {"payload.constant": 1, "payload.explicit": 3, "payload.omitted": 2, "payload.array": 5,
+              "payload.cast": 2, "payload.choice": 5, "payload.subject": 8, "payload.variable": 3,
+              "payload.pending": 1}
+    # A dispatch receiver and a return token cost two. The setter adds one argument.
+    # Four annotated use sites on tagged contribute two tokens each. The projected signature
+    # has one receiver, four input tokens and two result tokens including the star.
+    cost = {"declared": 6, "parameter": 3, "listed": 5, "project": 7, "readOnly": 2,
+            "mutable": 5, "tagged": 13, "nested": 0}
+    result.update({"batch." + key: 1 + 1024 - n for key, n in cost.items()})
+    return result
+
+
 def defaults():
     expected = {f"defaults.{kind}.local": "local" for kind in ("Defaults", "Override", "Inherit")}
     expected["defaults.Defaults.two"] = expected["defaults.Defaults.four"] = "local"
@@ -105,7 +148,7 @@ def lookup(positive=False):
     return expected
 
 
-def scope():
+def scope(positive=False):
     expected = {}
     for name in ("Plain", "Hidden", "Internal", "Facade", "PrivateFacade", "External"):
         included = name in ("Facade", "Plain", "External")
@@ -114,9 +157,11 @@ def scope():
         expected["included." + name] = included
         expected["origin." + name] = unrestricted
         expected["filtered." + name] = unrestricted if included else "UNINDEXED"
-        expected["companion." + name] = "UNINDEXED" if name == "PrivateFacade" else unrestricted
+        if not positive or name in ("Facade", "PrivateFacade"):
+            expected["companion." + name] = "UNINDEXED" if name == "PrivateFacade" else unrestricted
     expected.update({"filtered.companion": "UNINDEXED", "local.String": False, "origin.String": "DEPENDENCY"})
     expected.update({"included.localClass": False, "cache.sameFile": True, "cache.otherFile": False})
+    expected.update({"local.Previous": True, "origin.Previous": "MODULE", "filtered.Previous": "UNINDEXED"})
     # Wire flags are explicit ABI constants. No compiler helper computes these answers.
     concrete, final, opened = 512, 32, 16
     link, markers, implicit_root = 4096, 8192, 16384
@@ -159,11 +204,12 @@ def shared():
 
 
 FAST = ("emission", "batch", "signature", "key")
-TYPED = ("compact", "defaults", "inline", "lookup", "scope", "shared")
+TYPED = ("compact", "defaults", "inline", "weights", "files", "parts", "lookup", "scope", "shared")
 ANSWERS = dict(emission=emission(), batch=batch(), key=keys(),
                signature={f"slots.{n}": n + 1 for n in (1, 2, 31, 32, 127)},
                empty={"typed.empty": 0, "generic.empty": 0, "slots.0": 1},
-               compact=compact(), defaults=defaults(), inline=inline(), lookup=lookup(), scope=scope(), shared=shared())
+               compact=compact(), defaults=defaults(), inline=inline(), weights=weights(), lookup=lookup(),
+               scope=scope(), shared=shared(), files=files(), parts=parts())
 
 SOURCES = {
     "model/ClassEmission.kt": "emission",
@@ -172,9 +218,13 @@ SOURCES = {
     "plugin/analysis/DefaultArguments.kt": "defaults",
     "plugin/optimization/MemberLookupFusion.kt": "lookup",
     "plugin/analysis/IndexScope.kt": "scope",
+    "plugin/analysis/FileAnalyzer.kt": "files",
+    "plugin/analysis/IndexPartitions.kt": "parts",
     "plugin/optimization/SharedReferences.kt": "shared",
 }
-BATCH_METHODS = {"batchEnd": "batch", "signatureSize": "signature", "canInlineTables": "inline"}
+BATCH_METHODS = {"batchEnd": "batch", "signatureSize": "signature", "canInlineTables": "inline",
+                 "payloadSize": "weights", "annotationSize": "weights", "tokenSize": "weights",
+                 "registrationSize": "weights", "rowSize": "weights"}
 
 
 def profile(site):
@@ -234,12 +284,27 @@ def select(plan, profiles=None, ids=None, positive=False):
         raise ValueError("Unsupported, ineligible or stale candidate ID")
     if profiles is not None and {row["profile"] for row in rows.values()} != set(names):
         raise ValueError("At least one requested profile has no component sites")
-    if positive and {row["profile"] for row in rows.values()} != {"lookup"}:
-        raise ValueError("Select only lookup sites for the separate positive input")
+    if positive and {row["profile"] for row in rows.values()} not in ({"lookup"}, {"scope"}, {"parts"}):
+        raise ValueError("Select lookup, scope or parts alone for the separate positive input")
     return rows
 
 
+def answers(name, positive):
+    if not positive:
+        return ANSWERS[name]
+    if name == "lookup":
+        return lookup(True)
+    if name == "scope":
+        return scope(True)
+    if name == "parts":
+        return {key: value for key, value in parts().items() if key != "parts.over"}
+    raise ValueError(f"No separate positive input for {name}")
+
+
 def program(name, positive=False):
+    if name == "parts":
+        return "\n".join(["package contract.π" + "q" * 202, *(f"class {c}" for c in CLASSES),
+                          *(f"val {p} = 1" for p in PROPERTIES), *(f"fun {f}() = 2" for f in FUNCTIONS)])
     template = Path(__file__).with_name(name.title() + ".kt")
     source = template.read_text()
     if positive and name == "lookup":

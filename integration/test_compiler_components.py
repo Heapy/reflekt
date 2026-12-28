@@ -273,3 +273,54 @@ class Baseline(TestCase):
         self.rows["control"]["values"]["a"] = 1
         with self.assertRaises(ValueError):
             e.baseline(self.rows, {"a": True})
+
+
+class PreviousOutput(TestCase):
+    def test_only_scope_adds_the_current_compilation_output_to_the_probe_classpath(self):
+        import os
+        from pathlib import Path
+        from component_oracles.process import command
+
+        work = Path("work")
+        for profile in ("shared", "scope"):
+            row = dict(profile=profile, owner="owner")
+            cp = dict(compiler="K2.jar", full="full.jar")
+            folder = Path("trial")
+            args, _ = command(work, e.VERSIONS[0], cp, row, "backend", folder)
+            paths = args[args.index("-classpath") + 1].split(os.pathsep)
+            self.assertEqual(paths, ["full.jar", str(folder / "classes")] if profile == "scope" else ["full.jar"])
+
+    def test_each_role_gets_an_independent_copy_of_the_unmodified_previous_output(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import sys
+        from zipfile import ZipFile
+        from component_oracles.process import execute
+
+        with TemporaryDirectory() as work:
+            seed = Path(work) / "before"
+            seed.mkdir()
+            (seed / "prior.class").write_bytes(b"before")
+            for role in ("control", "mutated"):
+                folder = Path(work) / role
+                target = folder / "classes/prior.class"
+                execute(folder, [sys.executable, "-c",
+                                 "import sys;open(sys.argv[1],'ab').write(sys.argv[2].encode())", str(target), role],
+                        "owner", 10, seed)
+                with ZipFile(folder / "classes.zip") as archive:
+                    self.assertEqual(archive.read("prior.class"), b"before" + role.encode())
+            self.assertEqual((seed / "prior.class").read_bytes(), b"before")
+
+
+class KnownCompanions(TestCase):
+    def test_only_announced_companion_queries_use_the_additional_input(self):
+        positive = spec.answers("scope", True)
+        ordinary = spec.answers("scope", False)
+        self.assertIn("companion.Plain", ordinary)
+        self.assertNotIn("companion.Plain", positive)
+        self.assertEqual(positive["companion.PrivateFacade"], "UNINDEXED")
+        self.assertEqual(positive["companion.Facade"], "FILE")
+        self.assertEqual(positive["filtered.companion"], "UNINDEXED")
+        self.assertEqual(positive["origin.Plain"], ordinary["origin.Plain"])
+        with self.assertRaises(ValueError):
+            spec.answers("compact", True)

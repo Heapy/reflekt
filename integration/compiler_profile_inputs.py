@@ -68,6 +68,9 @@ PROFILES = {
                    "[boundary.Internal, boundary.Middle, kotlin.Any]"),
     "binary-slots": ("BinarySlots", None, "boundary.SlotQueriesKt", "binary.slots|Hidden|visible|ambiguous"),
     "compound": ("Compound", None, "kotlinx.reflect.lite.foreign.CompoundKt", "report.compound|2|true|OK|empty"),
+    "integral-text": ("IntegralText", None, "boundary.IntegralTextKt", "annotation.integrals|"
+                      "[@boundary.ByteField(signed=(byte)0x80), @boundary.LongField(signed=-9223372036854775808L)]|"
+                      "[@boundary.ByteField(signed=(byte)0x7f), @boundary.LongField(signed=9223372036854775807L)]"),
     "spelling": ("Spelling", None, "boundary.SpellingKt",
                  "annotation.spelling|@boundary.Space(name=\"line\\n\")|@boundary.Symbol(symbol='\\t')|[]|[fresh, fresh, fresh]"),
     "dispatch": ("Dispatch", None, "kotlinx.reflect.lite.DispatchKt", "dispatch.calls|true|1|5|8|true|17|action"),
@@ -165,7 +168,7 @@ ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries"}
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
-INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "compatibility")}
+INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["scope"] = "|".join("boundary." + name for name in (
     "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
 ))
