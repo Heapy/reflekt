@@ -57,15 +57,22 @@ private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
 }
 
 /** Replacing an array, even inside another annotation, can hide its only enum reference. */
-private fun IrType.containsEnumArray(inArray: Boolean = false): Boolean {
+internal fun IrType.containsEnumArray(
+    inArray: Boolean = false, visited: MutableSet<Pair<IrClass, Boolean>>? = null,
+): Boolean {
     val array = isArray()
     val element = if (array) (this as IrSimpleType).arguments.single().typeOrNull else this
     val owner = element?.classOrNull?.owner ?: return false
     return when (owner.kind) {
         ClassKind.ENUM_CLASS -> inArray || array
-        ClassKind.ANNOTATION_CLASS -> owner.annotationConstructor()?.parameters?.any {
-            it.type.containsEnumArray(inArray || array)
-        } == true
+        ClassKind.ANNOTATION_CLASS -> {
+            // A shared subtree contributes at most once in each context, inside and outside arrays.
+            val nested = inArray || array
+            val seen = visited ?: hashSetOf()
+            seen.add(owner to nested) && owner.annotationConstructor()?.parameters?.any {
+                it.type.containsEnumArray(nested, seen)
+            } == true
+        }
         else -> false
     }
 }
