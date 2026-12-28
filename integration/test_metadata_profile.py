@@ -23,6 +23,10 @@ class ProfileTest(unittest.TestCase):
                 observed(bad, 2, 2, False)
         with self.assertRaises(ValueError):
             observed(text, 2, 2, True)
+        with self.assertRaises(ValueError):
+            observed(text.replace("OPENED 2", "OPENED true"), 2, 1, False)
+        with self.assertRaises(ValueError):
+            observed(text.replace("[7, 6]", "null"), 2, 2, False)
 
     def test_orders_balance_the_first_revision_and_each_pair_is_contiguous(self):
         first = schedule(0)
@@ -49,7 +53,7 @@ class ProfileTest(unittest.TestCase):
         line = "[0.211s][info][gc] GC(0) Pause Full (Heap Inspection Initiated GC) 1M->1M(256M) 4.806ms\n"
         self.assertEqual([4.806] * 3, gc_pauses(line * 3, True))
         self.assertEqual([], gc_pauses("[0.1s][info][gc] Using G1\n", False))
-        for log, memory in (("", False), (line, False), (line * 2, True),
+        for log, memory in (("", False), ("truncated", False), (line, False), (line * 2, True),
                             (line.replace("4.806ms", "missing") * 3, True)):
             with self.assertRaises(ValueError):
                 gc_pauses(log, memory)
@@ -79,3 +83,98 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(((2, 2), 5, 7), compare([3, 5, 7], [5, 7, 9]))
         with self.assertRaises(ValueError):
             compare([3, 4], [3])
+
+
+class ProfileCompilationTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from test_compiler_memory import API
+
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.projects = {side: Path(work.name) / side for side in ("before", "after")}
+        self.revisions = {side: dict(published={}, classpathProtocol=1, revision=side, dirty=False)
+                          for side in self.projects}
+        for project in self.projects.values():
+            (project / "scale/src/main/kotlin").mkdir(parents=True)
+            (project / API).parent.mkdir(parents=True)
+            (project / API).touch()
+            (project / "settings.gradle.kts").write_text(
+                'kotlin("jvm") version providers.gradleProperty("compiler").getOrElse("2.5.0")\n')
+
+    def prepare(self, *, repeated=False, stale=False):
+        import os
+        from subprocess import CompletedProcess
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from metadata_profile import prepare
+        from test_compiler_memory import CLEAN, EDIT, SAMPLE
+
+        def invoke(command, **kwargs):
+            if ":scale:scaleClasspath" in command:
+                project = command[command.index("-p") + 1]
+                clean = ":scale:clean" in command
+                sample = (project / SAMPLE).read_text()
+                self.assertIn("number + delta" if clean else "number - delta", sample)
+                self.assertEqual(15, sample.count("fun extra"))
+                reports = project / "build/reports/kotlin-build"
+                reports.mkdir(parents=True, exist_ok=True)
+                files = "\n".join(f"    scale/src/main/kotlin/{name}.kt" for name in ("Extra1", "Survey"))
+                report = CLEAN.replace(f"    {SAMPLE}", f"    {SAMPLE}\n{files}") if clean else EDIT
+                if repeated and not clean:
+                    report = report.replace("    " + SAMPLE, f"    {SAMPLE} <- repeated\n    {SAMPLE}")
+                (reports / f"{clean}.txt").write_text(report)
+                folder = project / "scale/build/full"
+                folder.mkdir(parents=True, exist_ok=True)
+                jar = folder / "scale.jar"
+                if clean or not stale:
+                    with ZipFile(jar, "w") as archive:
+                        archive.writestr("perf/Sample.class", sample)
+                jars = [folder / f"kotlin-{name}-2.5.0.jar" for name in ("reflect", "stdlib")]
+                for dep in jars:
+                    dep.touch()
+                (folder / "classpath.txt").write_text(os.pathsep.join(map(str, (jar, *jars))))
+            return CompletedProcess(command, 0, stdout="")
+
+        with patch("metadata_profile.API", ["full"]), patch("metadata_profile.subprocess.run", side_effect=invoke):
+            return prepare(self.projects, self.revisions, 2, 16)
+
+    def test_edit_preserves_width_and_runtime_uses_the_verified_clean_application(self):
+        from metadata_profile import report, verify_classpath
+        from test_compiler_memory import SAMPLE
+
+        _, rows, commands = self.prepare()
+        for side, row in rows["full"].items():
+            self.assertEqual(4, len(row["setupBuild"]["compilation"]["files"]))
+            self.assertEqual([SAMPLE], row["editBuild"]["compilation"]["files"])
+            self.assertEqual("was modified since last time", row["editBuild"]["compilation"]["reason"])
+            self.assertIn("number + delta", (self.projects[side] / SAMPLE).read_text())
+            self.assertNotEqual(row["setupBuild"]["application"], row["editBuild"]["application"])
+            verify_classpath(commands["full", side][0], row)
+        live = dict(reflekt=0, full=48, lite=0)
+        trials = {side: dict(latency=[dict(first=[100, 8], repeat=[7, 6], opened=0)],
+                             memory=[dict(before=live, after=live, liveBytes=32, opened=0)])
+                  for side in self.projects}
+        shape = dict(classes=2, width=16, artifacts=rows, trials={"2": {"full": trials}})
+        data = dict(profile="smoke", cases=[shape], revisions=self.revisions)
+        text = report(data)
+        self.assertIn("Clean files", text)
+        self.assertIn("Edit files", text)
+        self.assertIn("| full | before | 4 | 1 |", text)
+        self.assertIn("| full | 2 | 0 | Next classes", text)
+        trials["after"]["memory"][0]["opened"] = 1
+        with self.assertRaises(ValueError):
+            report(data)
+
+    def test_probe_rejects_stale_jar_and_restores_the_model(self):
+        from test_compiler_memory import SAMPLE
+        with self.assertRaisesRegex(ValueError, "unchanged"):
+            self.prepare(stale=True)
+        self.assertIn("number + delta", (self.projects["before"] / SAMPLE).read_text())
+
+    def test_probe_rejects_multiple_invalidations_and_restores_the_model(self):
+        from test_compiler_memory import SAMPLE
+        with self.assertRaisesRegex(ValueError, "incremental Sample.kt edit only"):
+            self.prepare(repeated=True)
+        self.assertIn("number + delta", (self.projects["before"] / SAMPLE).read_text())

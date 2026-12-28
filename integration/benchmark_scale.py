@@ -28,14 +28,17 @@ def write_model(folder, name, edited=False):
     )
 
 
-def build(project, engine, clean, heap_mib, row, published):
+def build(project, engine, clean, heap_mib, row, published, *, record_sources=False):
     case, timing = compile_model(project, engine, clean, heap_mib)
     # Only the application changes on an edit. Keep a single ordered dependency list for all trials.
     application, *jars = resolved_jars(case[0], "scale.jar")
     verified_sizes(jars, published)
     if row.setdefault("runtimeJars", jars) != jars:
         raise ValueError(f"Runtime classpath changed during {engine} builds")
-    return case, dict(timing, application=application)
+    result = dict(timing, application=application)
+    if not record_sources:
+        result.pop("compilation", None)
+    return case, result
 
 
 def compile_model(project, engine, clean, heap_mib):
@@ -62,13 +65,13 @@ def compile_model(project, engine, clean, heap_mib):
     match = re.search(r"Task ':scale:compileKotlin' finished in ([0-9.]+) s", report)
     if not match or "> Task :scale:compileKotlin UP-TO-DATE" in result.stdout:
         raise RuntimeError(f"No compilation timing for {engine}\n{result.stdout}")
-    compilation(report, version, source_inventory(project, engine) if clean else (), clean, engine=engine)
+    evidence = compilation(report, version, source_inventory(project, engine) if clean else (), clean, engine=engine)
     cp = (project / "scale/build" / engine / "classpath.txt").read_text()
     expected = "1241" if clean else "1227"
     case = (cp, "perf.LaunchKt", "perf.Sample", expected)
     # Check that the exact artifact just timed also runs and picked up the source edit.
     subprocess.run([*JAVA, "-cp", *case], stdout=subprocess.DEVNULL, check=True)
-    return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000}
+    return case, {"wallMs": wall * 1000, "kotlinMs": float(match[1]) * 1000, "compilation": evidence}
 
 
 def footprint(cp, engine, count, *, allow_legacy=False):

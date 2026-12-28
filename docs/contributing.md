@@ -119,6 +119,8 @@ Local runs use a fresh consumer directory. Keep the fixture repository unchanged
 
 Select `metadata` in `Architecture performance budgets`. To test the harness locally, publish fixtures in both checkouts and run `python3 integration/metadata_profile.py --baseline ../before --profile smoke --output build/profile`. Use `standard` on an isolated host for comparisons.
 
+For each catalog shape, `artifacts` records the Kotlin report’s file list and reason for both a clean build and a single `Sample.kt` body edit. The edit must recompile only that file and produce a different JAR. Runtime probes use a verified copy of the clean JAR. Setup times are single observations. Use repeated paired builds for timing decisions.
+
 The standard run varies the catalog from 32 to 1,024 classes and the class width from one to 64 methods. Compare the same number of touched classes within each shape. Twelve paired rounds measure first and repeated access in fresh JVMs. Class loading, process startup and functional checks are outside the timed interval. Six separate pairs measure live heap changes across full collections. Inspect `measurements.json`, the compressed histograms and the GC logs. The number of opened provider files must match the live type entries and touched classes. The fixture generates one provider per class. Filesystem caches are uncontrolled.
 
 ### Compiler memory

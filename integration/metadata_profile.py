@@ -18,6 +18,7 @@ from benchmark_scale import build, footprint, write_model
 from benchmark_workload import dependencies, require_same, workload
 from compare_budgets import median_margin
 from replay import digest, toolchain
+from scale_compilation import SAMPLE
 
 # Latency rounds, memory rounds and (catalog size, methods per class) pairs.
 PROFILES = {
@@ -56,9 +57,9 @@ def observed(output, touched, expected, memory):
     if [name for name, _ in lines] != ["OPENED", "LOAD", "FIRST", "REPEAT"]:
         raise ValueError("Incomplete or repeated probe")
     opened, load, first, repeat = (json.loads(value) for _, value in lines)
-    if opened != expected:
+    if type(opened) is not int or opened != expected:
         raise ValueError(f"Touched {touched} classes, expected {expected} opened files but saw {opened}")
-    if any(len(values) != touched for values in (first, repeat)) or any(
+    if any(not isinstance(values, list) or len(values) != touched for values in (first, repeat)) or any(
             type(n) is not int or n <= 0 for n in [load, *first, *repeat]):
         raise ValueError("Missing or invalid class timings")
     if not memory:
@@ -75,7 +76,7 @@ def observed(output, touched, expected, memory):
 
 def gc_pauses(log, memory):
     pauses = re.findall(r"Pause (.*?) ([0-9.]+)ms$", log, re.MULTILINE)
-    if not log or len(pauses) != log.count("Pause "):
+    if (not pauses and not re.search(r"\[gc\s*\] Using \S+", log)) or len(pauses) != log.count("Pause "):
         raise ValueError("Missing or incomplete GC log")
     inspections = sum(label.startswith("Full (Heap Inspection Initiated GC)") for label, _ in pauses)
     if inspections != (3 if memory else 0):
@@ -101,16 +102,38 @@ def widths(width):
     return "".join(f"    fun extra{i}() = number + {i}\n" for i in range(1, width))
 
 
+def model(path, name, width, *, edited=False):
+    write_model(path, name, edited)
+    file = path / (name + ".kt")
+    prefix, end = file.read_text().rsplit("}", 1)
+    file.write_text(prefix + widths(width) + "}" + end)
+
+
 def sources(project, count, width):
     path = project / "scale/src/main/kotlin"
     shutil.copyfile(PROBE / "Survey.kt", path / "Survey.kt")
     for n in range(count):
-        name = f"Extra{n}" if n else "Sample"
-        write_model(path, name)
-        file = path / (name + ".kt")
-        prefix, end = file.read_text().rsplit("}", 1)
-        file.write_text(prefix + widths(width) + "}" + end)
+        model(path, f"Extra{n}" if n else "Sample", width)
     return {**workload(project, "scale"), "allSources": digest(project / "scale/src")}
+
+
+def compile_pair(project, engine, width, published, observer, row):
+    case, row["setupBuild"] = build(project, engine, True, None, row, published, record_sources=True)
+    # Survey.kt asserts the original arithmetic. Keep the exact clean binary across the IC check.
+    jar, *dependencies = case[0].split(os.pathsep)
+    snapshot = shutil.copyfile(jar, observer / "scale.jar")
+    cp = os.pathsep.join([str(snapshot), *dependencies])
+    sample = project / SAMPLE
+    original = sample.read_bytes()
+    try:
+        model(sample.parent, sample.stem, width, edited=True)
+        _, row["editBuild"] = build(project, engine, False, None, row, published, record_sources=True)
+    finally:
+        sample.write_bytes(original)
+    if row["setupBuild"]["application"] == row["editBuild"]["application"]:
+        raise ValueError(f"{engine} application unchanged after editing {sample.name}")
+    verify_classpath(cp, row)
+    return cp
 
 
 def prepare(projects, revisions, count, width):
@@ -120,15 +143,15 @@ def prepare(projects, revisions, count, width):
         print(f"Preparing {count} classes × {width} methods, {key} {engine}")
         project, info = projects[key], revisions[key]
         row = rows.setdefault(engine, {}).setdefault(key, {})
-        case, row["setupBuild"] = build(project, engine, True, None, row, info["published"])
-        old = "runtime" in info["published"]
-        row["size"] = footprint(case[0], engine, count, allow_legacy=old)
         observer = project / "observer" / engine
         observer.mkdir(parents=True)
-        subprocess.run(["javac", "-proc:none", "-cp", case[0], "-d", observer,
+        cp = compile_pair(project, engine, width, info["published"], observer, row)
+        old = "runtime" in info["published"]
+        row["size"] = footprint(cp, engine, count, allow_legacy=old)
+        subprocess.run(["javac", "-proc:none", "-cp", cp, "-d", observer,
                         PROBE / "HeapProbe.java", PROBE / "ProviderFiles.java"], check=True)
         index = ("io.heapy.reflekt." + ("" if old else "index.") + "IndexKt") if engine.startswith("reflekt") else "none"
-        commands[engine, key] = (case[0], observer, index)
+        commands[engine, key] = (cp, observer, index)
     for engine, values in rows.items():
         require_same({key: dependencies(work, row, revisions[key]) for key, row in values.items()})
     return work, rows, commands
@@ -167,10 +190,21 @@ def report(data):
         lines += ["Local changes detected. Do not publish these results.", ""]
     for shape in data["cases"]:
         lines += [f"## {shape['classes']} classes × {shape['width']} methods", "",
-                  "| Engine | Touched | Metric | Before | After | Δ 95% |",
-                  "| --- | ---: | --- | ---: | ---: | --- |"]
+                  "One clean build and one Sample.kt body edit per revision. These setup timings are descriptive. "
+                  "Use repeated paired builds for regression decisions.", "",
+                  "| Engine | Revision | Clean files | Edit files | Clean Kotlin ms | Edit Kotlin ms | Providers |",
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+        for engine, sides in shape["artifacts"].items():
+            for side, row in sides.items():
+                clean, edit = row["setupBuild"], row["editBuild"]
+                lines.append(f"| {engine} | {side} | {len(clean['compilation']['files'])} | "
+                             f"{len(edit['compilation']['files'])} | {clean['kotlinMs']:.0f} | {edit['kotlinMs']:.0f} | "
+                             f"{row['size']['providers']} |")
+        lines += ["", "| Engine | Touched | Opened files | Metric | Before | After | Δ 95% |",
+                  "| --- | ---: | ---: | --- | ---: | ---: | --- |"]
         for touched, samples in shape["trials"].items():
             for engine, sides in samples.items():
+                opened, = {sample["opened"] for side in sides.values() for trials in side.values() for sample in trials}
                 fields = [("First class ms", "latency", lambda x: x["first"][0] / 1e6),
                           ("Repeat µs", "latency", lambda x: median(x["repeat"]) / 1e3),
                           ("Live heap KiB", "memory", lambda x: x["liveBytes"] / 1024),
@@ -181,7 +215,7 @@ def report(data):
                 for label, kind, value in fields:
                     ci, left, right = compare(*([value(x) for x in sides[rev][kind]] for rev in ("before", "after")))
                     delta = "–" if ci is None else f"{ci[0]:+.2f} … {ci[1]:+.2f}"
-                    lines.append(f"| {engine} | {touched} | {label} | {left:.2f} | {right:.2f} | {delta} |")
+                    lines.append(f"| {engine} | {touched} | {opened} | {label} | {left:.2f} | {right:.2f} | {delta} |")
         lines.append("")
     return "\n".join(lines)
 
