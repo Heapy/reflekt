@@ -109,6 +109,7 @@ jobs:
         if: matrix.selection == 'metadata'
         run: |
           python3 -u after/integration/metadata_profile.py --baseline before --output results --profile "$PROFILE"
+          python3 -B after/integration/metadata_profile.py --replay results --after "$GITHUB_SHA"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Sample Gradle and Kotlin memory outside timing runs
         if: matrix.selection == 'memory' || matrix.selection == 'memory-daemon'

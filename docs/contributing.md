@@ -151,7 +151,7 @@ The standard run varies the catalog from 32 to 1,024 classes and the class width
 
 Memory forks also sample HotSpot’s used Metaspace and Compressed Class Space after each inspection. They include all JVM classes loaded between snapshots, including the libraries’ own initialization. Class space is included in Metaspace. Report each delta separately. These snapshots exclude other native allocations.
 
-Run `python3 integration/metadata_profile.py --replay build/profile` to compare the raw JVM outputs and GC logs with the trials and regenerate the summary in memory. Add `--heap-only` for archives predating pool observations. This checks internal consistency. Process duration and build inputs cannot be reconstructed from JVM output.
+Run `python3 integration/metadata_profile.py --replay build/profile --after "$(git rev-parse HEAD)"` from the measured checkout. Replay rebuilds the source inventory, checks the JVM configuration, observer, dependency hashes, clean and edited JAR identities, then verifies each histogram, timer, GC log and the summary. Process duration comes from the launcher. Older archives without pool observations support a limited replay with `--heap-only` and no revision pin.
 
 ### Compiler memory
 
@@ -173,6 +173,8 @@ The original monolith requests Kotlin 2.5.0 even for older applications. For thi
 ## Extending the measurements
 
 Run `Extended JVM measurements` with `matrix` for calls, receivers and discovery. Select `large` or `passes` separately. The standard runs keep all engines of a workload on the same host. Verify the harness locally with `python3 integration/benchmark_matrix.py --profile smoke` after publishing the fixtures.
+
+Replay the complete standard matrix with `python3 integration/matrix_evidence.py --replay build/matrix-standard --after "$(git rev-parse HEAD)"`. It checks launch arguments, classpaths, bytecode, receiver order, every JMH fork and the summary. Use `--legacy` only for archives without recorded commands and JARs. The matrix compares engines on one revision.
 
 * `calls` measures zero to ten explicit arguments, reading a generic type parameter and resuming a suspended method on the caller thread. Only Full and the standard Reflekt adapter expose annotation lookup.
 * `receivers` shares prevalidated handles across 1, 4 and 16 workers. Each worker rotates through 1, 32, 256 or 1,024 classes with its own cursor. The direct call is the control. Times are per worker.

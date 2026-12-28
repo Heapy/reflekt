@@ -8,7 +8,7 @@ import shutil
 import tempfile
 
 from closed_r8 import SHA256, VERSION
-from replay import ROOT, digest, toolchain
+from replay import ROOT, digest, gradle_distribution, toolchain
 
 FIXTURE = ROOT / "integration/dex-pair"
 MIN_API = 26
@@ -29,11 +29,6 @@ def machine():
     if not platform.node():
         raise ValueError("Missing host identity")
     return dict(toolchain(), node=hashlib.sha256(platform.node().encode()).hexdigest())
-
-
-def gradle_distribution():
-    lines = (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text().splitlines()
-    return next(line.split("=", 1)[1] for line in lines if line.startswith("distributionUrl="))
 
 
 def check_context(shared, kotlin):

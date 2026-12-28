@@ -15,6 +15,20 @@ from benchmark_inputs import MODULES
 from export_benchmarks import snapshot
 
 
+def jars(engine, info, *, legacy=False):
+    names = ["kotlin-stdlib-2.5.0.jar"]
+    if engine.startswith("reflekt"):
+        names += ["runtime-2.jar"] if legacy else ["reflekt-core-2.jar", "reflekt-runtime-2.jar"]
+    if engine in ("full", "reflektFull"):
+        names.append("kotlin-reflect-2.5.0.jar")
+    if engine in ("lite", "reflektLite"):
+        names.append("kotlinx.reflect.lite-1.jar")
+    if not legacy and engine == "reflektLite":
+        names.append("reflekt-lite-2.jar")
+    if not legacy and engine == "reflektFull":
+        names.append("reflekt-fallback-2.jar")
+    return [dict(name=name, **info) for name in names]
+
 class ScaleProtocolTest(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -35,7 +49,7 @@ class ScaleProtocolTest(unittest.TestCase):
         self.enterContext(patch.object(scale, "footprint", side_effect=lambda cp, engine, count: {
             "jarBytes": 1024, "providers": 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0,
             "directories": int(engine.startswith("reflekt")), "indexCompressedBytes": 50 if engine.startswith("reflekt") else 0,
-            "dependencies": {jar["name"]: jar["bytes"] for jar in self.jars(engine)},
+            "dependencies": {jar["name"]: jar["bytes"] for jar in jars(engine, self.info)},
         }))
         self.enterContext(patch.object(scale, "cold", side_effect=lambda cases, n: {
             engine: [dict(firstUseMs=1, wallMs=12) for _ in range(n)] for engine in cases
@@ -52,20 +66,6 @@ class ScaleProtocolTest(unittest.TestCase):
             (folder / "settings.gradle.kts").touch()
             self.hosts.append(folder)
             yield folder
-
-    def jars(self, engine):
-        names = ["kotlin-stdlib-2.5.0.jar"]
-        if engine.startswith("reflekt"):
-            names += ["reflekt-core-2.jar", "reflekt-runtime-2.jar"]
-        if engine in ("full", "reflektFull"):
-            names.append("kotlin-reflect-2.5.0.jar")
-        if engine in ("lite", "reflektLite"):
-            names.append("kotlinx.reflect.lite-1.jar")
-        if engine == "reflektLite":
-            names.append("reflekt-lite-2.jar")
-        if engine == "reflektFull":
-            names.append("reflekt-fallback-2.jar")
-        return [dict(name=name, **self.info) for name in names]
 
     def build(self, project, engine, clean, heap, row, published):
         config = (project / "gradle.properties").read_text()
@@ -85,7 +85,7 @@ class ScaleProtocolTest(unittest.TestCase):
             tasks[":scale:clean"] = [start - 1, start, "executed"]
         if engine.startswith("reflekt"):
             tasks[":scale:indexReflekt"] = [start + 1, start + 2, "executed" if clean else "up-to-date"]
-        row["runtimeJars"] = self.jars(engine)
+        row["runtimeJars"] = jars(engine, self.info)
         app = dict(name="scale.jar", bytes=1024, sha256=("c" if clean else "e") * 64)
         return (engine,), dict(kotlinMs=1, wallMs=7, application=app,
                               gradle=dict(daemon=pid, engine=engine, tasks=tasks))

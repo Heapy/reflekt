@@ -10,15 +10,17 @@ import re
 import shutil
 from statistics import median
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 from benchmark import API, JAVA
-from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verify_inputs
-from benchmark_scale import build, footprint, write_model
+from benchmark_forks import elapsed
+from benchmark_inputs import ROOT, check_input, consumer, inputs, raw_json, resolved_jars, same, verify_inputs
+from benchmark_scale import build, check_application, check_size, footprint, write_model
 from benchmark_workload import dependencies, require_same, workload
-from compare_budgets import median_margin
-from replay import digest, toolchain
-from scale_compilation import SAMPLE
+from compare_budgets import checked_dependencies, median_margin
+from replay import digest, gradle_distribution, toolchain
+from scale_compilation import SAMPLE, source_inventory
 
 # Latency rounds, memory rounds and (catalog size, methods per class) pairs.
 PROFILES = {
@@ -253,11 +255,63 @@ def replay_fork(target, engine, touched, memory, stored, heap_only):
         raise ValueError(f"Raw JVM evidence differs for {target.name}")
 
 
-def replay(folder, *, heap_only=False):
-    data = json.loads((folder / "measurements.json").read_text())
+def check_setup(shape, revisions, classpaths):
+    # Recreate only the source inputs. No archived class or Gradle script is executed.
+    with TemporaryDirectory() as work:
+        project = Path(work)
+        shutil.copytree(ROOT / "integration/scale/src", project / "scale/src")
+        shutil.copyfile(ROOT / "integration/settings.gradle.kts", project / "settings.gradle.kts")
+        workload_inputs = sources(project, shape["classes"], shape["width"])
+        same(shape["workload"], workload_inputs, "metadata workload")
+        inventories = {e: sorted(source_inventory(project, e)) for e in API}
+    if set(shape["artifacts"]) != set(API):
+        raise ValueError("Missing or unexpected metadata engines")
+    for engine, sides in shape["artifacts"].items():
+        if set(sides) != set(revisions):
+            raise ValueError(f"Incomplete {engine} metadata setup")
+        paths, binaries = {}, {}
+        for side, row in sides.items():
+            size = row["size"]
+            check_size(size, engine, shape["classes"])
+            paths[side] = checked_dependencies(workload_inputs, engine, row, revisions[side])
+            same(row["runtimeJars"], classpaths.setdefault((side, engine), row["runtimeJars"]), "runtime JARs")
+            apps = binaries[side] = {}
+            for key, phase, files in (("setupBuild", "clean", inventories[engine]), ("editBuild", "incremental", [SAMPLE])):
+                build_info = row[key]
+                elapsed(build_info, "kotlinMs")
+                same(build_info["compilation"]["files"], files, f"{engine} {phase} inputs")
+                check_application(build_info, engine, phase, size, apps)
+        require_same(paths)
+        if not engine.startswith("reflekt"):
+            require_same(binaries)
+
+
+def check_setup_inputs(data, after):
+    revisions = data["revisions"]
+    if set(revisions) != {"before", "after"}:
+        raise ValueError("Expected two revisions for the metadata probe")
+    for side, info in revisions.items():
+        check_input(info, side, after)
+    same(data["java"], JAVA, "JVM settings")
+    same(data["observer"], digest(PROBE), "metadata observer")
+    same(data["filesystemCache"], "uncontrolled", "filesystem cache")
+    host = data["host"]
+    same(host["gradle"], gradle_distribution(), "Gradle")
+    if (not re.match(r'(?:openjdk|java) version "17\.', host["java"]) or host["system"] not in ("Linux", "Darwin")
+            or not host["machine"] or not host["python"]):
+        raise ValueError("Expected a complete JDK 17 metadata host")
+    classpaths = {}
+    for case in data["cases"]:
+        check_setup(case, revisions, classpaths)
+
+
+def replay(folder, *, heap_only=False, after=None):
+    data = raw_json(folder / "measurements.json")
     latency, memory, shapes = PROFILES[data["profile"]]
     if [(x["classes"], x["width"]) for x in data["cases"]] != shapes:
         raise ValueError("Incomplete metadata profile")
+    if after is not None or (data["profile"] == "standard" and not heap_only):
+        check_setup_inputs(data, after if after is not None else data["revisions"]["after"]["revision"])
     expected = set()
     for case in data["cases"]:
         total = case["classes"]
@@ -290,6 +344,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--baseline", type=Path)
     source.add_argument("--replay", type=Path)
+    parser.add_argument("--after", help="Pin the expected candidate and verify setup inputs on replay")
     parser.add_argument("--heap-only", action="store_true", help="Replay archives predating pool observations")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--profile", choices=PROFILES)
@@ -297,9 +352,9 @@ def main():
     if args.replay:
         if args.output or args.profile:
             parser.error("Replay reads the recorded profile in place")
-        print(f"Verified {replay(args.replay, heap_only=args.heap_only)} JVM observations")
+        print(f"Verified {replay(args.replay, heap_only=args.heap_only, after=args.after)} JVM observations")
         return
-    if not args.output or args.heap_only:
+    if not args.output or args.heap_only or args.after:
         parser.error("Collection requires --output and both memory pools")
     args.profile = args.profile or "standard"
     roots = {"before": args.baseline.resolve(), "after": ROOT}

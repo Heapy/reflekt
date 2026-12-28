@@ -142,6 +142,96 @@ class ProfileReplayTest(unittest.TestCase):
         (root / "summary.md").write_text(report(data, heap_only=heap_only))
         return data
 
+    def test_replay_checks_the_binary_and_source_inputs_of_both_engines(self):
+        import copy
+        import json
+        from pathlib import Path
+        import shutil
+        from tempfile import TemporaryDirectory
+        from benchmark_inputs import LEGACY, MODULES, ORIGINAL, ROOT
+        from metadata_profile import API, JAVA, PROBE, digest, replay, report, sources
+        from replay import gradle_distribution
+        from scale_compilation import SAMPLE, source_inventory
+        from test_scale_protocol import jars
+
+        head, info = "a" * 40, dict(bytes=1024, sha256="d" * 64)
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            data = self.archive(folder, False)
+            case = data["cases"][0]
+            project = folder / "fixture"
+            shutil.copytree(ROOT / "integration/scale/src", project / "scale/src")
+            shutil.copyfile(ROOT / "integration/settings.gradle.kts", project / "settings.gradle.kts")
+            case["workload"] = sources(project, 3, 2)
+            data.update(observer=digest(PROBE), java=JAVA, filesystemCache="uncontrolled",
+                        host=dict(java='openjdk version "17.0.1"', gradle=gradle_distribution(), python="3.13",
+                                  system="Linux", machine="x86_64"))
+            for side in ("before", "after"):
+                before = side == "before"
+                names = LEGACY if before else ["reflekt-" + m for m in MODULES]
+                data["revisions"][side].update(revision=ORIGINAL if before else head, classpathProtocol=1,
+                                               published={m: info for m in names})
+                for engine in API:
+                    entries = jars(engine, info, legacy=before)
+                    indexed = engine.startswith("reflekt")
+                    size = dict(providers=3 if indexed else 0, directories=int(indexed), jarBytes=1024,
+                                indexCompressedBytes=200 if indexed else 0,
+                                dependencies={j["name"]: j["bytes"] for j in entries})
+                    entry = case["artifacts"][engine][side] = dict(size=size, runtimeJars=entries)
+                    for key in ("setupBuild", "editBuild"):
+                        clean = key == "setupBuild"
+                        files = sorted(source_inventory(project, engine)) if clean else [SAMPLE]
+                        entry[key] = dict(compilation=dict(files=files, reason="clean" if clean else "edit"),
+                                          kotlinMs=1, wallMs=2, application=dict(
+                                              name="scale.jar", bytes=1024, sha256=("c" if clean else "e") * 64))
+
+            def verify(raw, revision=head):
+                (folder / "measurements.json").write_text(json.dumps(raw))
+                (folder / "summary.md").write_text(report(raw))
+                return replay(folder, after=revision)
+
+            self.assertEqual(40, verify(data))
+            with self.assertRaises(ValueError):
+                verify(data, "b" * 40)
+            for change in ("jdk", "gradle", "heap", "observer", "dirty", "base", "workload", "runtime",
+                           "stale", "control", "clean", "edit", "footprint", "duplicate key"):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    raw = copy.deepcopy(data)
+                    shape = raw["cases"][0]
+                    item = shape["artifacts"]["reflekt"]["after"]
+                    if change == "jdk":
+                        raw["host"]["java"] = 'openjdk version "21.0.4"'
+                    elif change == "gradle":
+                        raw["host"]["gradle"] = "other"
+                    elif change == "heap":
+                        raw["java"][-2] = "-Xmx128m"
+                    elif change == "observer":
+                        raw["observer"] = "0" * 64
+                    elif change == "dirty":
+                        raw["revisions"]["after"]["dirty"] = True
+                    elif change == "base":
+                        raw["revisions"]["before"]["revision"] = "1" * 40
+                    elif change == "workload":
+                        shape["workload"]["allSources"] = "6" * 64
+                    elif change == "runtime":
+                        item["runtimeJars"][1]["sha256"] = "8" * 64
+                    elif change == "stale":
+                        item["editBuild"]["application"] = item["setupBuild"]["application"]
+                    elif change == "control":
+                        shape["artifacts"]["lite"]["before"]["editBuild"]["application"]["sha256"] = "1" * 64
+                    elif change == "clean":
+                        item["setupBuild"]["compilation"]["files"][0] = SAMPLE
+                    elif change == "edit":
+                        item["editBuild"]["compilation"]["files"] = ["Other.kt"]
+                    elif change == "footprint":
+                        item["size"]["jarBytes"] += 1
+                    else:
+                        (folder / "measurements.json").write_text('{"profile":"quick",' + json.dumps(data)[1:])
+                        (folder / "summary.md").write_text(report(data))
+                        replay(folder, after=head)
+                        continue
+                    verify(raw)
+
     def test_replay_checks_every_fork_pool_pause_and_published_summary(self):
         import json
         from pathlib import Path

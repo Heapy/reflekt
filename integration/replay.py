@@ -35,13 +35,17 @@ def digest(path):
     return result.hexdigest()
 
 
+def gradle_distribution():
+    lines = (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text().splitlines()
+    return next(line.split("=", 1)[1] for line in lines if line.startswith("distributionUrl="))
+
+
 def toolchain():
-    wrapper = (ROOT / "gradle/wrapper/gradle-wrapper.properties").read_text().splitlines()
     java = Path(os.environ["JAVA_HOME"]) / "bin/java" if os.environ.get("JAVA_HOME") else "java"
     version = subprocess.check_output([java, "-version"], stderr=subprocess.STDOUT, text=True)
     return {
         "java": next(line for line in version.splitlines() if 'version "' in line),
-        "gradle": next(line.split("=", 1)[1] for line in wrapper if line.startswith("distributionUrl=")),
+        "gradle": gradle_distribution(),
         "python": platform.python_version(),
         "machine": platform.machine(),
         "system": platform.system(),
