@@ -35,7 +35,10 @@ internal fun GeneratedFunction.positional(
     view?.checkAccess()
     if (rawSuspend) {
         val completion = args.last()
-        require(completion == null || completion is Continuation<*>)
+        if (completion != null && completion !is Continuation<*>) {
+            initializeOwner()
+            throw IllegalArgumentException()
+        }
     }
     if (bound == null && continuation == null) return args
     val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)

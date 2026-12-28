@@ -29,6 +29,24 @@ enum class BadValueOf {
     companion object { init { breakOwner("valueOf") } }
 }
 
+enum class BadTypedValueOf {
+    BAD;
+    companion object { init { breakOwner("typed-valueOf") } }
+}
+
+enum class TypedValueOf {
+    BAD;
+    companion object {
+        init { note("typed-enum") }
+        @JvmStatic @JvmName("\$reflekt\$initialize")
+        fun occupiedName() { error("name collision") }
+        @JvmStatic @get:JvmName("access\$\$reflekt\$initialize_")
+        val occupiedAccessor: Unit get() = error("getter collision")
+    }
+}
+
+private fun invokeValueOf(lookup: KFunction<*>, value: Any?) = (lookup as Function1<Any?, *>)(value)
+
 enum class BadEntries {
     BAD;
     companion object { init { breakOwner("entries") } }
@@ -78,6 +96,7 @@ private fun checkArgumentOrder() {
         println("case static-init " + listOf(label, out, events))
     }
     val enum = EnumWithEffects::class.staticFunctions.single { it.name == "valueOf" }
+    val typed = TypedValueOf::class.staticFunctions.single { it.name == "valueOf" }
     val badMap = object : Map<KParameter, Int> by mapOf(::checkInvalid.parameters.single() to 1) {
         override fun get(key: KParameter): Int {
             note("read")
@@ -101,6 +120,8 @@ private fun checkArgumentOrder() {
             val fn = ::explicit
             fn.callBy(mapOf(fn.parameters[0] to 0, fn.parameters[1] to value))
         }
+        result("raw-suspend") { ::rawSuspend.call(if (n == 0) 7 else null) }
+        result("typed-enum") { invokeValueOf(typed, if (n == 0) 7 else "BAD") }
         result("enum") { enum.call(if (n == 0) 7 else "BAD") }
     }
     for (fn in listOf<KFunction<*>>(::lateHealthy, ::lateBroken, ::latePart, ::earlyHealthy, ::lateWide)) {
@@ -150,6 +171,12 @@ suspend fun compareStaticInitialization() {
     fail("part") { ::brokenPart.call(0) }
     fail("part-default") { ::brokenPart.callBy(emptyMap()) }
     fail("suspend") { ::brokenSuspend.callSuspend() }
+    fail("missing-continuation") { ::brokenContinuation.call() }
+    fail("continuation") { ::brokenContinuation.call("bad") }
+    fail("typed-valueOf") {
+        val lookup = BadTypedValueOf::class.staticFunctions.single { it.name == "valueOf" }
+        invokeValueOf(lookup, 7)
+    }
     fail("values") { BadValues::class.staticFunctions.single { it.name == "values" }.call() }
     fail("valueOf") { BadValueOf::class.staticFunctions.single { it.name == "valueOf" }.call("BAD") }
     fail("entries") { BadEntries::class.staticProperties.single { it.name == "entries" }.call() }

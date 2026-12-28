@@ -58,6 +58,23 @@ class BytecodeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing hot path"):
             allocations(Report(tuple(methods[:-1])), "strict")
 
+    def test_static_reference_guards_run_before_any_conversion_or_branch(self):
+        from verify_bytecode import static_guards
+        owner = "golden/DynamicKt"
+        start = "access$$reflekt$initialize"
+        targets = ("findAndInvoke", "findAndConstruct", "liteInvoke", "liteType", "literalCall")
+        rows = [("CALL", owner + "." + start + "()V", "INVOKESTATIC", owner, "$reflekt$initialize", "()V")]
+        for i, method in enumerate(targets):
+            site = f"golden/ReflektIndex_ab$register${i}.invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+            rows.extend([("CALL", site, "INVOKESTATIC", owner, start, "()V"),
+                         ("TYPE", site, "CHECKCAST", "java/lang/Integer"),
+                         ("CALL", site, "INVOKESTATIC", owner, method, "(I)I")])
+        static_guards(Report(tuple(rows)))
+        for mutant in (rows[1:], rows[:-3], rows[:1] + rows[2:], rows[:1] + [rows[2], rows[1]] + rows[3:],
+                       rows + rows[-3:], rows[:-1] + [(*rows[-1][:-2], targets[0], "(I)I")]):
+            with self.assertRaisesRegex(ValueError, "initialization"):
+                static_guards(Report(tuple(mutant)))
+
     def test_synthetic_counts_are_checked_per_source_even_when_the_jar_total_is_unchanged(self):
         from verify_bytecode import synthetic_inventory
         classes, sources = [], []

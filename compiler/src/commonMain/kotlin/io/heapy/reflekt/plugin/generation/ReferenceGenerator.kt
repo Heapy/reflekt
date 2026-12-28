@@ -161,6 +161,7 @@ internal fun wrapper(
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
+            if (failure != null) prepareStaticArguments(target)
             val entered = prepareConstructorEntry(target, symbols, failure != null)
             val bridge = symbols.dispatchBridge(plugin, visible, target)
             val call = adapterCall(target).apply {

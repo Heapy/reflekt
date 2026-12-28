@@ -14,7 +14,7 @@ VERSIONS = ("2.4.21", "2.5.0")
 MODULES = ("core", "runtime", "lite", "dsl", "fallback")
 FRAMES = {
     "strict": dict(classes=25, syntheticClasses=19, syntheticMethods=9, generatedClasses=18, bootstrapHandles=50),
-    "report": dict(classes=41, syntheticClasses=33, syntheticMethods=17, generatedClasses=33, bootstrapHandles=78),
+    "report": dict(classes=41, syntheticClasses=33, syntheticMethods=19, generatedClasses=33, bootstrapHandles=78),
 }
 FIXTURES = {"strict": ("Static",), "report": ("Static", "Dynamic")}
 SYNTHETIC = {"Static.kt": dict(index=16, fixture=3), "Dynamic.kt": dict(index=14, fixture=0)}
@@ -72,6 +72,31 @@ def synthetic_inventory(report: Report, mode: str):
     return counts
 
 
+def static_guards(report: Report):
+    # Typed references accept erased slots. Their static owner must be ready before a slot is rejected.
+    owner = "golden/DynamicKt"
+    entry, accessor = "$reflekt$initialize", "access$$reflekt$initialize"
+    calls = report.entries("CALL")
+    link = [(origin, opcode, desc) for origin, opcode, target, name, desc in calls
+            if (target, name) == (owner, entry)]
+    if link != [(f"{owner}.{accessor}()V", "INVOKESTATIC", "()V")]:
+        raise ValueError(f"Incorrect file initialization bridge: {link}")
+    guarded = []
+    for site, opcode, target, name, desc in calls:
+        if (target, name) != (owner, accessor):
+            continue
+        events = [row for row in report.rows if row[1] == site and row[0] != "SIGNATURE"]
+        if (not generated(site.partition(".")[0]) or ".invoke(" not in site or
+                events[0] != ("CALL", site, "INVOKESTATIC", owner, accessor, "()V")):
+            raise ValueError(f"Late or indirect initialization in {site}")
+        targets = [row[4] for row in events[1:] if row[0] == "CALL" and row[2:4] == ("INVOKESTATIC", owner)]
+        if len(targets) != 1:
+            raise ValueError(f"Invalid target after initialization in {site}")
+        guarded.extend(targets)
+    if sorted(guarded) != ["findAndConstruct", "findAndInvoke", "liteInvoke", "liteType", "literalCall"]:
+        raise ValueError(f"Unexpected initialization guards: {guarded}")
+
+
 def structure(report: Report, mode: str):
     summary = dict(report.summary(), bootstrapHandles=len(report.entries("HANDLE")))
     if summary != FRAMES[mode]:
@@ -105,6 +130,8 @@ def structure(report: Report, mode: str):
     if not lambdas or lambdas != len(report.entries("INDY")) or lambdas * 2 != summary["bootstrapHandles"]:
         raise ValueError("Expected one bootstrap and one generated target per lambda")
     pair_body(report)
+    if mode == "report":
+        static_guards(report)
     return {**summary, **report.limits(), "syntheticBySource": synthetic_inventory(report, mode)}
 
 
