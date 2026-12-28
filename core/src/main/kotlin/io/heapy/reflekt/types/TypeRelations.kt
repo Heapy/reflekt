@@ -147,6 +147,11 @@ private fun inheritedMatch(
     source: KClass<*>, arguments: List<KTypeProjection>, target: KClass<*>,
     expected: List<KTypeProjection>, writable: Boolean, visiting: Visiting,
 ): Boolean? {
+    // Kotlin's primitive and String declarations inherit Comparable<Self>, even at nullable use sites.
+    if (target == Comparable::class && arguments.isEmpty() && (source == String::class || source.javaPrimitiveType != null)) {
+        val self = KTypeProjection.invariant(source.token(emptyList(), nullable = false))
+        return projectionsMatch(target, listOf(self), expected, writable, visiting, null)
+    }
     val facts = indexedEntry(source)?.details ?: return null
     val bindings = facts.typeParameters?.bind(arguments) ?: return null
     var found = false
