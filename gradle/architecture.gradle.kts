@@ -95,10 +95,11 @@ val coreLayers = linkedMapOf(
     "platform" to setOf("model"),
     "invocation" to setOf("model", "platform"),
     "metadata" to setOf("model", "invocation"),
+    "types.graph" to setOf("metadata"),
     "access" to setOf("model", "invocation", "metadata"),
     "selection" to setOf("model", "invocation", "metadata", "access"),
     "index" to setOf("contract", "model", "invocation", "metadata", "selection", "platform"),
-    "types" to setOf("index", "metadata"),
+    "types" to setOf("index", "metadata", "types.graph"),
     "resolution" to setOf("model", "invocation", "metadata", "selection", "access", "index", "platform", "types"),
 )
 coreLayers.entries.forEachIndexed { index, (_, allowed) -> check(coreLayers.keys.take(index).containsAll(allowed)) }

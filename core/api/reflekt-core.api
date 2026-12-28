@@ -303,10 +303,6 @@ public final class io/heapy/reflekt/selection/Unavailable {
 	public static final field INSTANCE Lio/heapy/reflekt/selection/Unavailable;
 }
 
-public final class io/heapy/reflekt/types/TypeRelationsKt {
-	public static final fun resolveSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Ljava/lang/Boolean;
-}
-
 public final class io/heapy/reflekt/types/TypeSubstitutionKt {
 	public static final fun getAllSuperclasses (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
 	public static final fun getAllSupertypes (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
@@ -314,5 +310,6 @@ public final class io/heapy/reflekt/types/TypeSubstitutionKt {
 	public static final fun linkedSuperclasses (Ljava/util/List;)Ljava/util/List;
 	public static final fun linkedSupertypes (Ljava/util/List;)Ljava/util/List;
 	public static final fun projectType (Lkotlin/reflect/KClassifier;Ljava/util/List;Z)Lkotlin/reflect/KType;
+	public static final fun resolveSubtype (Lkotlin/reflect/KType;Lkotlin/reflect/KType;)Ljava/lang/Boolean;
 }
 

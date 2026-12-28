@@ -54,7 +54,7 @@ CORE_SEEDS = (
     Seed("omit-access", CORE + "invocation/ArgumentBinder.kt",
          "view?.checkAccess()\n    if (rawSuspend)", "if (rawSuspend)",
          "InvocationFailureTest.accessAndArgumentErrorsAreOutsideTheTarget"),
-    Seed("omit-nullability", CORE + "types/TypeRelations.kt",
+    Seed("omit-nullability", CORE + "types/graph/TypeGraph.kt",
          "if (from.isMarkedNullable && !to.isMarkedNullable) return false", "",
          "TypeRelationsTest.unknownVarianceMustNotBecomeAnIncorrectAnswer"),
     Seed("first-overload", CORE + "selection/MemberResolver.kt",

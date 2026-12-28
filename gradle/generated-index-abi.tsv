@@ -33,3 +33,4 @@
 40	compatible	83db7a1f27e2db398cd3c7ee88bf2e5eadd2dad3fa8c4cd644a60599e38885c8	Keep the omitted sentinel private, unify owner initialization and use the access key directly. No generated calls target these internal helpers.
 40	compatible	de605e698da7dcb35016309a1c1bd009d983c13652280ee65693b4c1ea7bef22	Unify internal property accessors and parameter keys. Generated property bridges and invocation descriptors are unchanged.
 40	compatible	1492b1f4078d19aa15e6d86b1b8075e16250fc67f3bfbe2ae7ced606628f9927	Move derived catalog views to adapters and share the modifier selector. Generated calls are unchanged.
+40	compatible	f0fba42d918296e89e974a2f55e448ec2f13ba4331ed07a627a4362eb87bd778	Scope type graph queries to an injected metadata lookup. Recompile core API callers of resolveSubtype. Generated calls are unchanged.

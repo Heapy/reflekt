@@ -1,6 +1,5 @@
-package io.heapy.reflekt.types
+package io.heapy.reflekt.types.graph
 
-import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.*
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.markers.KMappedMarker
@@ -9,76 +8,6 @@ import kotlin.reflect.*
 // One query can reach the same ordered pair in both directions at every invariant nesting level.
 // A null entry is on the current stack. Only conclusive answers survive a branch.
 private typealias Visiting = MutableMap<Pair<KType, KType>, Boolean?>
-
-public fun resolveSubtype(type: KType, other: KType): Boolean? =
-    subtype(type, other, HashMap())
-
-// Null denotes a relation for which we have insufficient metadata. Preserve the platform operation.
-private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
-    if (from == to) return true
-    if (from.isMarkedNullable && !to.isMarkedNullable) return false
-    val source = from.classifier ?: return null
-    val target = to.classifier ?: return null
-    if (source == Nothing::class && from.isBottom()) return true
-    val key = from to to
-    if (visiting.containsKey(key)) return visiting[key]
-    visiting[key] = null
-    val result = when {
-        source is KTypeParameter -> parameterSubtype(source, from, target, to, visiting)
-        // No concrete non-bottom type is below every choice of an unknown non-null parameter.
-        target is KTypeParameter && to.isDefinite(target) -> false
-        source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
-        else -> null
-    }
-    if (result == null) visiting.remove(key) else visiting[key] = result
-    return result
-}
-
-private fun parameterSubtype(
-    source: KTypeParameter, from: KType, target: KClassifier, to: KType, visiting: Visiting,
-): Boolean? {
-    if (source == target) {
-        if (!to.isDefinite(source) || from.isDefinite(source)) return true
-        // Every admissible substitution already satisfies the intersection when T has a non-null bound.
-        return boundsMatch(source.upperBounds, typeOf<Any>(), visiting)
-    }
-    // Non-null values of T satisfy U precisely when all values of T satisfy U?.
-    val expected = if (from.isDefinite(source)) to.asNullable() ?: return null else to
-    return boundsMatch(source.upperBounds, expected, visiting)
-}
-
-private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting): Boolean? {
-    var result: Boolean? = false
-    for (bound in bounds) {
-        val match = subtype(bound, expected, visiting)
-        if (match == true) return true
-        if (match == null) result = null
-    }
-    return result
-}
-
-private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: KType, visiting: Visiting): Boolean? {
-    if (target == Nothing::class && to.isBottom()) return false
-    // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
-    val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
-    if (!arrays && !isKotlinSubclass(source, target)) return false
-    return projectedSubtype(source, from, target, to, arrays, visiting)
-}
-
-private fun projectedSubtype(
-    source: KClass<*>, from: KType, target: KClass<*>, to: KType, arrays: Boolean, visiting: Visiting,
-): Boolean? {
-    val marker = target.mutableMarker()
-    val mutable = marker != null && (to.mutableProjection(target) ?: return null)
-    if (mutable && !(from.writable(source, marker) ?: return null)) return false
-    if (marker == null && source == target && from.arguments == to.arguments) return true
-    if (to.arguments.starProjected()) return true
-    val writable = arrays || mutable
-    if (source.forwardsArgumentsTo(target, arrays))
-        return projectionsMatch(target, from.arguments, to.arguments, writable, visiting,
-            javaSource = if (source.isJavaContainer()) source else null)
-    return inheritedMatch(source, from.arguments, target, to.arguments, writable, visiting)
-}
 
 private fun KClass<*>.forwardsArgumentsTo(target: KClass<*>, arrays: Boolean): Boolean =
     this == target || arrays || hasDirectArguments() && target.hasDirectArguments()
@@ -124,6 +53,113 @@ private val javaContainers = setOf<Class<*>>(
     java.util.AbstractMap.SimpleEntry::class.java, java.util.AbstractMap.SimpleImmutableEntry::class.java,
 )
 
+// Star and out projections accept only Nothing. Java supertypes can make this bound flexible.
+private val writeBottom: KType = Reflection.nothingType(typeOf<Void>())
+
+/** Kotlin's mapped declarations omit interfaces added to their JVM counterparts after Java 8. */
+internal fun mappedSubclass(source: KClass<*>, target: KClass<*>): Boolean {
+    if (target.java.isArray) return source == target
+    val child = source.javaObjectType
+    val base = target.javaObjectType
+    if (!base.isAssignableFrom(child)) return false
+    // Refer to newer JDK interfaces by name so these calls also link on Android.
+    return when (base.name) {
+        "java.lang.constant.Constable", "java.lang.constant.ConstantDesc" ->
+            child != String::class.java && source.javaPrimitiveType == null &&
+                child.reaches(base, Enum::class.java)
+        "java.util.SequencedCollection" -> child.reaches(base, List::class.java)
+        else -> true
+    }
+}
+
+// A declaration can still implement the interface directly or via an independent parent such as Deque.
+private fun Class<*>.reaches(base: Class<*>, mapped: Class<*>): Boolean {
+    if (this == mapped) return false
+    if (!mapped.isAssignableFrom(this)) return base.isAssignableFrom(this)
+    for (parent in interfaces) if (parent.reaches(base, mapped)) return true
+    return superclass?.reaches(base, mapped) == true
+}
+
+// A linking pass and a public query see different sets of published classes.
+internal typealias TypeLookup = (KClass<*>) -> ClassMetadata?
+
+context(_: TypeLookup)
+internal fun resolveSubtype(type: KType, other: KType): Boolean? =
+    subtype(type, other, HashMap())
+
+// Null denotes a relation for which we have insufficient metadata. Preserve the platform operation.
+context(_: TypeLookup)
+private fun subtype(from: KType, to: KType, visiting: Visiting): Boolean? {
+    if (from == to) return true
+    if (from.isMarkedNullable && !to.isMarkedNullable) return false
+    val source = from.classifier ?: return null
+    val target = to.classifier ?: return null
+    if (source == Nothing::class && from.isBottom()) return true
+    val key = from to to
+    if (visiting.containsKey(key)) return visiting[key]
+    visiting[key] = null
+    val result = when {
+        source is KTypeParameter -> parameterSubtype(source, from, target, to, visiting)
+        // No concrete non-bottom type is below every choice of an unknown non-null parameter.
+        target is KTypeParameter && to.isDefinite(target) -> false
+        source is KClass<*> && target is KClass<*> -> classSubtype(source, from, target, to, visiting)
+        else -> null
+    }
+    if (result == null) visiting.remove(key) else visiting[key] = result
+    return result
+}
+
+context(_: TypeLookup)
+private fun parameterSubtype(
+    source: KTypeParameter, from: KType, target: KClassifier, to: KType, visiting: Visiting,
+): Boolean? {
+    if (source == target) {
+        if (!to.isDefinite(source) || from.isDefinite(source)) return true
+        // Every admissible substitution already satisfies the intersection when T has a non-null bound.
+        return boundsMatch(source.upperBounds, typeOf<Any>(), visiting)
+    }
+    // Non-null values of T satisfy U precisely when all values of T satisfy U?.
+    val expected = if (from.isDefinite(source)) to.asNullable() ?: return null else to
+    return boundsMatch(source.upperBounds, expected, visiting)
+}
+
+context(_: TypeLookup)
+private fun boundsMatch(bounds: List<KType>, expected: KType, visiting: Visiting): Boolean? {
+    var result: Boolean? = false
+    for (bound in bounds) {
+        val match = subtype(bound, expected, visiting)
+        if (match == true) return true
+        if (match == null) result = null
+    }
+    return result
+}
+
+context(_: TypeLookup)
+private fun classSubtype(source: KClass<*>, from: KType, target: KClass<*>, to: KType, visiting: Visiting): Boolean? {
+    if (target == Nothing::class && to.isBottom()) return false
+    // JVM array classes include their component type. Kotlin subtyping uses the projection instead.
+    val arrays = source.java.isArray && target.java.isArray && from.arguments.size == 1 && to.arguments.size == 1
+    if (!arrays && !mappedSubclass(source, target)) return false
+    return projectedSubtype(source, from, target, to, arrays, visiting)
+}
+
+context(_: TypeLookup)
+private fun projectedSubtype(
+    source: KClass<*>, from: KType, target: KClass<*>, to: KType, arrays: Boolean, visiting: Visiting,
+): Boolean? {
+    val marker = target.mutableMarker()
+    val mutable = marker != null && (to.mutableProjection(target) ?: return null)
+    if (mutable && !(from.writable(source, marker) ?: return null)) return false
+    if (marker == null && source == target && from.arguments == to.arguments) return true
+    if (to.arguments.starProjected()) return true
+    val writable = arrays || mutable
+    if (source.forwardsArgumentsTo(target, arrays))
+        return projectionsMatch(target, from.arguments, to.arguments, writable, visiting,
+            javaSource = if (source.isJavaContainer()) source else null)
+    return inheritedMatch(source, from.arguments, target, to.arguments, writable, visiting)
+}
+
+context(_: TypeLookup)
 private fun projectionsMatch(
     target: KClass<*>, actual: List<KTypeProjection>, expectedTypes: List<KTypeProjection>, writable: Boolean, visiting: Visiting,
     javaSource: KClass<*>?,
@@ -143,6 +179,7 @@ private fun projectionsMatch(
     return true
 }
 
+context(lookup: TypeLookup)
 private fun inheritedMatch(
     source: KClass<*>, arguments: List<KTypeProjection>, target: KClass<*>,
     expected: List<KTypeProjection>, writable: Boolean, visiting: Visiting,
@@ -152,12 +189,12 @@ private fun inheritedMatch(
         val self = KTypeProjection.invariant(source.token(emptyList(), nullable = false))
         return projectionsMatch(target, listOf(self), expected, writable, visiting, null)
     }
-    val facts = indexedEntry(source)?.details ?: return null
+    val facts = lookup(source) ?: return null
     val bindings = facts.typeParameters?.bind(arguments) ?: return null
     var found = false
     var result: Boolean? = false
     // Replacing a dependency can leave two different projections of the same ancestor in a frozen child.
-    for (parent in facts.allSupertypes ?: return null) {
+    for (parent in allSupertypes(facts) ?: return null) {
         if (parent.classifier != target) continue
         found = true
         val actual = parent.projectArguments(bindings)
@@ -168,6 +205,7 @@ private fun inheritedMatch(
     return if (found) result else null
 }
 
+context(_: TypeLookup)
 private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean): KVariance? {
     val type = java
     return when {
@@ -183,9 +221,7 @@ private fun KClass<*>.declaredVariance(index: Int, last: Int, writable: Boolean)
     }
 }
 
-// Star and out projections accept only Nothing. Java supertypes can make this bound flexible.
-private val writeBottom: KType = Reflection.nothingType(typeOf<Void>())
-
+context(_: TypeLookup)
 private fun projectionMatches(
     given: KTypeProjection, target: KClass<*>, index: Int, variance: KVariance, expected: KType, visiting: Visiting,
     javaSource: KClass<*>?,
@@ -208,6 +244,7 @@ private fun KType.writeBound(javaSource: KClass<*>?, target: KClass<*>, expected
     return asNullable()
 }
 
+context(_: TypeLookup)
 private fun KTypeProjection.readableAs(
     target: KClass<*>, index: Int, expected: KType, visiting: Visiting, platform: Boolean,
 ): Boolean? {
@@ -224,5 +261,74 @@ private fun KTypeProjection.readableAs(
     return boundsMatch(bounds, expected, visiting)
 }
 
+context(lookup: TypeLookup)
 private fun KClass<*>.parameter(index: Int): KTypeParameter? =
-    indexedEntry(this)?.details?.typeParameters?.getOrNull(index)
+    lookup(this)?.typeParameters?.getOrNull(index)
+
+context(_: TypeLookup)
+internal fun allSupertypes(owner: ClassMetadata) = expandParents(owner.supertypes, owner.inheritedTypes)
+
+/** Follow installed direct edges in declaration order. Compiled closures only fill branches without metadata. */
+context(_: TypeLookup)
+internal fun expandParents(direct: List<KType>?, compiled: List<List<KType>>?): List<KType>? {
+    if (direct?.singleOrNull()?.classifier == Any::class) return direct
+    // Keep declaration order. A compiled ancestor contributes to the result but may still need
+    // expansion if an indexed sibling reaches it via a direct edge.
+    val result = linkedMapOf<KType, Boolean>()
+    if (!collectParents(direct, compiled, emptyMap(), result, null)) return null
+    return java.util.Collections.unmodifiableList(ArrayList(result.keys))
+}
+
+context(lookup: TypeLookup)
+private fun collectParents(
+    direct: List<KType>?, compiled: List<List<KType>>?, bindings: Map<KTypeParameter, KTypeProjection>,
+    result: MutableMap<KType, Boolean>, path: MutableSet<KClass<*>>?,
+): Boolean {
+    val size = (direct ?: compiled ?: return false).size
+    for (index in 0 until size) {
+        val branch = compiled?.get(index)
+        val raw = if (direct != null) direct[index] else branch?.firstOrNull() ?: return false
+        val edge = raw.project(bindings) ?: return false
+        val owner = edge.classifier as? KClass<*> ?: return false
+        // A cyclic provider can change arguments on every visit. Only the active path is an error.
+        if (path?.contains(owner) == true) return false
+        if (result.put(edge, true) == true || owner == Any::class) continue
+        val parent = lookup(owner)
+        val expanded = if (parent == null) result.addCompiled(branch, bindings, owner)
+            else parent.appendParents(owner, edge, result, path)
+        if (!expanded) return false
+    }
+    return true
+}
+
+context(_: TypeLookup)
+private fun ClassMetadata.appendParents(
+    owner: KClass<*>, edge: KType, result: MutableMap<KType, Boolean>, path: MutableSet<KClass<*>>?,
+): Boolean {
+    val next = typeParameters.orEmpty().bind(edge.arguments) ?: return false
+    val edges = supertypes ?: return false
+    val root = edges.singleOrNull()
+    if (root?.classifier == Any::class) {
+        result[root] = true
+        return true
+    }
+    val active = path ?: HashSet()
+    active.add(owner)
+    val complete = collectParents(edges, inheritedTypes, next, result, active)
+    active.remove(owner)
+    return complete
+}
+
+private fun MutableMap<KType, Boolean>.addCompiled(
+    compiled: List<KType>?, bindings: Map<KTypeParameter, KTypeProjection>, owner: KClass<*>,
+): Boolean {
+    if (compiled == null) return false
+    for (i in 1 until compiled.size) {
+        val edge = compiled[i]
+        val ancestor = edge.classifier as? KClass<*> ?: return false
+        if (!ancestor.java.isAssignableFrom(owner.java)) continue
+        val projected = edge.project(bindings) ?: return false
+        if (projected !in this) this[projected] = false
+    }
+    return true
+}

@@ -130,6 +130,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 The [static invocation tests](../integration/scenarios/static/StaticInitialization.kt) compare initialization, argument errors and target exceptions. There is one known diagnostic difference. On JDK 21 and 25 the default JVM reflection implementation can attach a `NullPointerException` to an `IllegalArgumentException` for null primitive slots, or a `ClassCastException` for a wrong constructor argument type. Generated calls currently throw the same outer exception without this cause. JDK 17 and the legacy implementation on JDK 21 leave the cause empty.
 
+The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.kt) reads declarations from a supplied lookup. The core package check forbids a dependency on the index here. This lets two callers compare the same tokens against [different declarations](../core/src/test/kotlin/io/heapy/reflekt/IsolatedTypeGraphTest.kt) without sharing partial answers. The [JVM matrix](../integration/type_relations.py) checks 866,761 ordered pairs in each Kotlin build against Full, core and both lowered directions.
+
 ## Changes across modules
 
 Format 37 carries `ExtensionFunctionType` through concrete parent arguments and `T & Any`. Format 36 kept the marker on declarations but lost it when binding `Child : Parent<String.(Int) -> String>` across modules. [The frozen-client test](../integration/binary-members/Covariant.kt) compares both library versions, with and without Full, against a fresh Full build. An excluded class literal uses the same token emitter without requiring a catalog entry.
