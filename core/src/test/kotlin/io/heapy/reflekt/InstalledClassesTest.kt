@@ -44,6 +44,35 @@ class InstalledClassesTest {
         }
     }
 
+    @Test fun fixedDirectoriesMayCachePlatformMissesButNeverProviderFailures() = isolated(StablePlatform::class.java)
+
+    class StablePlatform : Runnable {
+        override fun run() {
+            val owner = java.sql.Timestamp::class
+            val other = java.sql.Date::class
+            val error = IllegalStateException("retry")
+            var calls = 0
+            installReflektIndex(object : ReflektDirectory(1) {
+                override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun hasFixedNames() = true
+                override fun file(name: String): Int {
+                    if (++calls == 1) throw error
+                    return if (name == other.java.name) 0 else -1
+                }
+                override fun provider(index: Int) = object : ReflektIndex {
+                    override fun formatVersion() = IndexFormat.VERSION
+                    override fun register(sink: IndexSink) = sink.addType(other, "", "", null, 0, null) {}
+                }
+            })
+            check(runCatching { indexedEntry(owner) }.exceptionOrNull() === error)
+            repeat(8) { check(indexedEntry(owner) == null) }
+            check(calls == 2) { "Expected one successful directory miss, got $calls attempts" }
+            val entry = requireNotNull(indexedEntry(other))
+            repeat(8) { check(indexedEntry(other) === entry) }
+            check(calls == 3)
+        }
+    }
+
     class RepeatedBootMiss : Runnable {
         override fun run() {
             var attempts = 0

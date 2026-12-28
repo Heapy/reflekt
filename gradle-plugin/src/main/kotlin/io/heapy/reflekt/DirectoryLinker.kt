@@ -92,6 +92,10 @@ private fun directory(name: String, files: List<Source>): ByteArray {
         visitLdcInsn(IndexFormat.VERSION)
         visitInsn(IRETURN)
     }
+    method("hasFixedNames", "()Z") {
+        visitInsn(ICONST_1)
+        visitInsn(IRETURN)
+    }
     method("file", "(Ljava/lang/String;)I") {
         val byHash = files.flatMapIndexed { i, file -> file.names.map { it to i } }
             .groupBy { it.first.hashCode() }.toSortedMap()

@@ -14,13 +14,18 @@ public class Lookup internal constructor(
     // Direct construction and class queries never look up a callable by reference.
     internal val calls by lazy { CallableCache() }
     private val linked: Boolean
+    @JvmField internal val fixedNames: Boolean
+
     init {
         var directories = true
+        var fixed = true
         for (provider in providers) {
             provider.validateFormat()
             if (provider !is ReflektDirectory) directories = false
+            else if (!provider.hasFixedNames()) fixed = false
         }
         linked = directories
+        fixedNames = directories && fixed
     }
 
     private val files = IdentityHashMap<ReflektDirectory, Array<Lazy<CatalogBuilder>?>>()

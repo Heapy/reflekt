@@ -7,6 +7,8 @@ public annotation class ReflektIndexMetadata(val format: Int, val names: String 
 
 /** Gradle generates a name switch and direct constructor calls for each group of source files. */
 public abstract class ReflektDirectory(public val size: Int) : ReflektIndex {
+    /** True only when the file mapping is immutable for this directory's lifetime. */
+    public open fun hasFixedNames(): Boolean = false
     public abstract fun file(name: String): Int
     public abstract fun provider(index: Int): ReflektIndex
     final override fun register(sink: IndexSink) {
