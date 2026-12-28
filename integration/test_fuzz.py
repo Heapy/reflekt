@@ -24,6 +24,21 @@ class Scratch(TestCase):
         self.root = Path(temp.name)
 
 
+class ResultCoverageTest(Scratch):
+    def test_check_cannot_succeed_with_a_missing_or_repeated_surface_or_mode(self):
+        (self.root / "build").mkdir()
+        modes = ["enabled", "disabled"]
+        results = [runner.Result(api, mode, "ok", "ok", [], [])
+                   for api in ("full", "lite") for mode in modes]
+        for rows in ([], results[:2], results[:3], results + [results[0]], results[:3] + [results[0]]):
+            with self.subTest(rows=rows), patch.object(runner, "ROOT", self.root), \
+                    patch.object(runner, "evaluate", return_value=rows), \
+                    self.assertRaisesRegex(ValueError, "Missing|Unexpected"):
+                runner.check(731, "2.5.0", modes, [range(1)])
+        with patch.object(runner, "ROOT", self.root), patch.object(runner, "evaluate", return_value=results):
+            self.assertEqual(0, runner.check(731, "2.5.0", modes, [range(1)]))
+
+
 class GeneratorTest(Scratch):
     def test_existing_matrix_and_version_specific_contexts(self):
         (self.root / "context-references").mkdir()

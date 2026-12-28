@@ -54,6 +54,18 @@ def evaluate(project, version, modes, surfaces=SURFACES):
             yield Result(surface, mode, reference, actual, compare(wanted, actual), baseline + probe)
 
 
+def checked_results(project, version, modes, surfaces=SURFACES):
+    pending = {(api, mode) for api in surfaces for mode in modes}
+    for result in evaluate(project, version, modes, surfaces):
+        key = result.surface, result.mode
+        if key not in pending:
+            raise ValueError(f"Unexpected result {key}")
+        pending.remove(key)
+        yield result
+    if pending:
+        raise ValueError(f"Missing results {sorted(pending)}")
+
+
 def write_sources(project: Path, case: Fixture):
     fixture = project / "fixture"
     # This project is a private TemporaryDirectory. A prior, larger batch must leave no declarations.
@@ -164,13 +176,8 @@ def replay_fixture(path: Path):
         for version in sorted(KOTLIN, key=lambda v: v != original):
             print(f"Replay seed {seed} on Kotlin {version}", flush=True)
             current = Outcome.CLEAN
-            pending = {(api, mode) for api in surfaces for mode in modes}
             try:
-                for result in evaluate(project, version, modes, surfaces):
-                    key = result.surface, result.mode
-                    if key not in pending:
-                        raise ValueError(f"Unexpected replay result {key}")
-                    pending.remove(key)
+                for result in checked_results(project, version, modes, surfaces):
                     if semantic and version == original:
                         check_classpath(data, result.files)
                         if result.reference != recorded:
@@ -179,8 +186,6 @@ def replay_fixture(path: Path):
                     if result.mismatches:
                         same = target in result.mismatches and (version == original or outcome == Outcome.REPRODUCED)
                         current = max(current, Outcome.REPRODUCED if same else Outcome.DIFFERENT)
-                if pending:
-                    raise ValueError(f"Missing replay results {sorted(pending)}")
                 if not semantic and version == original:
                     check_classpath(data, sorted(project.glob("*/build/bundle/*.jar")))
             except ERRORS as error:
@@ -201,7 +206,7 @@ def check(seed, version, modes, plan):
             case = Fixture(tuple(seeded(seed, i) for i in ids), tuple(FIXED) if 0 in ids else ())
             write_sources(project, case)
             try:
-                for result in evaluate(project, version, modes):
+                for result in checked_results(project, version, modes):
                     if result.mismatches:
                         break
                     total += len(result.actual.splitlines())
