@@ -45,6 +45,10 @@ fun snapshot(task: String, file: String, paths: Map<String, Map<String, Configur
 }
 
 snapshot("mutationInputs", "inputs.json", paths)
+val publishedPlugin = jars("io.heapy.reflekt:reflekt-compiler-k250:2.0.0-SNAPSHOT@jar")
+snapshot("typeRelationInputs", "type-relations.json", paths.mapValues { (_, cp) ->
+    cp + ("plugin" to publishedPlugin)
+})
 snapshot("mutationAdapters", "adapters.json", adapters)
 snapshot("mutationJsInputs", "js.json", versions.associateWith { v ->
     mapOf("js" to jars("org.jetbrains.kotlin:kotlin-stdlib-js:$v").apply {

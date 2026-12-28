@@ -19,6 +19,7 @@ Use JDK 17. Run `./gradlew publishAllPublicationsToFixtureRepository` once after
 | Area | Command |
 |---|---|
 | Full and Lite | `python3 integration/fuzz.py --kotlin 2.5.0 --seed 731 --count 6` |
+| JVM type relations | `./gradlew -p integration/compiler_mutation typeRelationInputs && python3 integration/type_relations.py --kotlin 2.5.0` |
 | Metamorphic invariants | `python3 integration/metamorphic.py --kotlin 2.5.0` |
 | Incremental history | `python3 integration/stateful.py --kotlin 2.5.0 --seed 2501 --edits 22` |
 | Missing provider control | `python3 integration/stateful.py --kotlin 2.5.0 --prove` |
@@ -61,7 +62,9 @@ The [seed 2026362 run](https://github.com/Heapy/reflekt/actions/runs/52241884539
 | Suspend calls, bound references and throwing expressions | Double evaluation, misplaced continuation or lost exception |
 | Visibility, delegated properties and annotations | Access leakage, wrong delegate, retention or use-site target |
 
-Record reference-library discrepancies by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
+The [type matrix](../integration/type_relations.py) compares all 866,761 ordered pairs of 931 JVM types. It runs Full, direct core and both lowered directions without a fallback provider. The test checks the exact signatures, source locations and bytecode. A foreign class with no index exercises the unknown result separately. Reversing the arguments to `indexedIsSupertypeOf` breaks the lowered program on `String` and `String?` while the other two programs still agree.
+
+Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing
 
