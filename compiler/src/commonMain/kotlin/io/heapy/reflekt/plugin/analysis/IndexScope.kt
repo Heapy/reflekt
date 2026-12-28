@@ -5,17 +5,46 @@ import io.heapy.reflekt.model.CLASS_LINK_MEMBERS
 import io.heapy.reflekt.model.CLASS_MARKER_INTERFACES
 import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
+import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.outputDirectory
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isAny
 import org.jetbrains.kotlin.ir.util.*
 
 internal enum class IndexOrigin { FILE, MODULE, UNINDEXED, DEPENDENCY }
+
+// Java source can hide an internal function with the same Kotlin name but a different JVM method.
+// Until Full 2.5 the Java declaration alone described that intersection.
+internal class HiddenMember(
+    val member: IrOverridableDeclaration<*>, val javaShadow: IrSimpleFunction? = null,
+) {
+    fun inheritedBy(type: IrClass, replacement: IrOverridableDeclaration<*>?): HiddenMember? {
+        if (replacement == null) return this
+        if (javaShadow == null || replacement !is IrSimpleFunction) return null
+        return if (replacement.isFakeOverride || type.isFromJava()) HiddenMember(member, replacement) else null
+    }
+}
+
+// Inspect the Java declaration itself. Its Kotlin ancestor can be a local source class whose
+// internal members ordinarily need no parent linkage.
+private fun IrDeclaration.hiddenMember(): HiddenMember? {
+    if (this !is IrOverridableDeclaration<*> || this is IrSimpleFunction && !isInstanceMethod()) return null
+    if (visibility == DescriptorVisibilities.INTERNAL) return HiddenMember(this)
+    if (this !is IrSimpleFunction || isFakeOverride || !isFromJava()) return null
+    val member = overriddenSymbols.firstOrNull { it.owner.visibility == DescriptorVisibilities.INTERNAL }?.owner
+        ?: return null
+    val source = member.resolveFakeOverrideMaybeAbstract() ?: member
+    val jvmName = source.getJvmNameFromAnnotation()
+        ?: if (source.hasAnnotation(StandardNames.FqNames.publishedApi)) source.name.asString() else null
+    return if (jvmName == name.asString()) null else HiddenMember(member, this)
+}
 
 /** Kotlin IC resolves unchanged declarations from the current compilation's output directory. */
 internal class IndexScope(
@@ -74,11 +103,11 @@ internal class IndexScope(
         }
     }
 
-    private val internals = mutableMapOf<IrClass, List<IrOverridableDeclaration<*>>>()
+    private val internals = mutableMapOf<IrClass, List<HiddenMember>>()
 
     // Full sees internal members across module boundaries. K2 can omit those fake overrides,
     // including @PublishedApi and @JvmName declarations. Keep a public override when one exists.
-    fun missingInternals(type: IrClass): List<IrOverridableDeclaration<*>> {
+    fun missingInternals(type: IrClass): List<HiddenMember> {
         if (!linksMembers(type)) return emptyList()
         val parent = type.superClass ?: return emptyList()
         val candidates = internals.getOrPut(parent) {
@@ -87,16 +116,19 @@ internal class IndexScope(
             if (inCurrentModule(parent)) return@getOrPut inherited
             buildList {
                 addAll(inherited)
-                for (member in parent.declarations) {
-                    if (member !is IrOverridableDeclaration<*> || member.visibility != DescriptorVisibilities.INTERNAL) continue
-                    if (member !is IrSimpleFunction || member.isInstanceMethod()) add(member)
-                }
+                for (member in parent.declarations) member.hiddenMember()?.let(::add)
             }
         }
         if (candidates.isEmpty()) return candidates
-        val represented = type.declarations.filterIsInstance<IrOverridableDeclaration<*>>()
-            .flatMapTo(mutableSetOf()) { it.overriddenSymbols }
-        return candidates.filterNot { it.symbol in represented }
+        val overrides = type.overridingDeclarations()
+        return candidates.mapNotNull { it.inheritedBy(type, overrides[(it.javaShadow ?: it.member).symbol]) }
+    }
+
+    private fun IrClass.overridingDeclarations(): Map<IrSymbol, IrOverridableDeclaration<*>> = buildMap {
+        for (row in declarations) {
+            if (row !is IrOverridableDeclaration<*>) continue
+            for (symbol in row.overriddenSymbols) put(symbol, row)
+        }
     }
 
     fun inCurrentModule(type: IrClass): Boolean {

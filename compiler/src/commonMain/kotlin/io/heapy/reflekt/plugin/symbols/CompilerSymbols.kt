@@ -71,6 +71,15 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         return false
     }
 
+    private val kotlinVersion by lazy { requireNotNull(find("KotlinVersion", FqName("kotlin"))) }
+    val versionAtLeast by lazy {
+        kotlinVersion.functions.single { it.name.asString() == "isAtLeast" && it.parameters.size == 3 }
+    }
+    val currentVersion by lazy {
+        val companion = kotlinVersion.declarations.filterIsInstance<IrClass>().single { it.isCompanion }
+        requireNotNull(companion.properties.single { it.name.asString() == "CURRENT" }.getter)
+    }
+
     val pairInvoker by lazy {
         find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
     }

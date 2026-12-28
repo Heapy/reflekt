@@ -46,7 +46,8 @@ private fun ClassOperation.excludes(declaration: IrOverridableDeclaration<*>, na
     (declaredOnly && declaration.isFakeOverride) || (name != null && declaration.name.asString() != name)
 
 internal fun IndexScope.requiresParent(owner: IrClass, operation: ClassOperation, name: String?) =
-    operation.selectsMembers && !operation.declaredOnly && missingInternals(owner).any { member ->
+    operation.selectsMembers && !operation.declaredOnly && missingInternals(owner).any { hidden ->
+        val member = hidden.member
         !operation.excludes(member, name) && when (member) {
             is IrSimpleFunction -> operation.functions && operation.accepts(member)
             is IrProperty -> operation.properties && member.getter?.let { operation.accepts(it) } != false

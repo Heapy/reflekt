@@ -18,3 +18,12 @@ open class PublicParent : PropertyParent() {
 open class MutableParent : PropertyParent() {
     public override var hidden = 12
 }
+
+open class CollisionParent {
+    internal open fun key() = 81
+    internal open val answer: Int get() = 82
+}
+
+open class PublishedParent {
+    @PublishedApi internal open fun key() = 91
+}

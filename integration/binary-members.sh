@@ -10,13 +10,14 @@ for module in oracle probe; do
     cat >> "$folder/$module/build.gradle.kts" <<'EOF'
 dependencies { implementation(project(":lib")) }
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../frozen")) }
+sourceSets.main { java.srcDir("../frozen") }
 application { mainClass = "frozen.FrozenKt" }
 EOF
 done
 # Keep the raw interface out of the library index. Run the same probe with and without Full.
 cat >> "$folder/lib/build.gradle.kts" <<'EOF'
 reflekt {
-    val owners = if (providers.gradleProperty("internalIndex").orNull == "v2") setOf("raw.MethodParent", "raw.PropertyParent") else emptySet()
+    val owners = if (providers.gradleProperty("internalIndex").orNull == "v2") setOf("raw.MethodParent", "raw.PropertyParent", "raw.CollisionParent") else emptySet()
     indexIncludes.set(setOf("shared.*") + owners)
 }
 EOF
@@ -46,6 +47,7 @@ EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
 cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded,Internal}.kt "$folder/frozen/"
+cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
 cp "$folder"/binary-members/{Contracts,InternalParent}.kt "$folder/lib/src/main/kotlin/"
 cp "$folder/binary-members/InternalPaths.java" "$folder/lib/src/main/java/external/"
 container=''
@@ -172,6 +174,13 @@ fun javaMembers() = JavaChild::class.members
 fun javaMethods() = JavaLeaf::class.memberFunctions
 fun javaDeclared() = JavaChild::class.declaredMembers
 EOF
+cat > "$folder/strict/Shadow.kt" <<'EOF'
+package frozen
+import kotlin.reflect.full.*
+class Shadow : external.InternalPaths.Shadow()
+fun inheritedKey() = Shadow::class.memberFunctions.single { it.name == "key" }
+fun declaredKeys() = Shadow::class.declaredMembers
+EOF
 cat > "$folder/strict/Stable.kt" <<'EOF'
 package excluded
 open class LocalBase { fun local() = 1 }
@@ -195,6 +204,7 @@ done
 for op in members memberFunctions memberProperties; do
     grep -E "Excluded.kt.*Reflekt STRICT: $op .*indexed operation may require JVM fallback" "$log"
 done
+grep -E 'Shadow.kt:4:[0-9]+ Reflekt STRICT: memberFunctions .*indexed operation may require JVM fallback' "$log"
 # The collection and its fused single are separate source sites.
 test "$(grep -cE 'Excluded.kt.*Reflekt STRICT: members .*indexed operation may require JVM fallback' "$log")" -eq 2
 if grep -E '(Stable.kt.*Reflekt STRICT|Reflekt STRICT: declaredMembers)' "$log"; then exit 1; fi

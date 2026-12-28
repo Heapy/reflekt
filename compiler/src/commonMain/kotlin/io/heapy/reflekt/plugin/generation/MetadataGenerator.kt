@@ -63,10 +63,25 @@ internal class MetadataGenerator(
         }
     }
 
-    private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int) {
+    private fun IrBuilderWithScope.separatesJvmMethods(): IrExpression {
+        val companion = symbols.currentVersion.parentAsClass
+        val version = irCall(symbols.currentVersion).apply {
+            arguments[0] = irGetObjectValue(companion.defaultType, companion.symbol)
+        }
+        return irCall(symbols.versionAtLeast).apply {
+            arguments[0] = version
+            arguments[1] = irInt(2)
+            arguments[2] = irInt(5)
+        }
+    }
+
+    private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int, javaShadow: Boolean = false) {
         if (mask != 0) +irCall(complete).apply {
             arguments[0] = irGet(sink)
-            arguments[1] = irInt(mask)
+            arguments[1] = if (!javaShadow) irInt(mask) else irIfThenElse(
+                builtins.intType, separatesJvmMethods(),
+                irInt(mask and COMPLETE_FUNCTIONS.inv() or COMPLETE_DECLARED_FUNCTIONS), irInt(mask),
+            )
         }
     }
 
@@ -174,16 +189,16 @@ internal class MetadataGenerator(
         }
         val hidden = index.missingInternals(owner)
         val functions = when {
-            functionsComplete && hidden.none { it is IrSimpleFunction } -> COMPLETE_FUNCTIONS
+            functionsComplete && hidden.none { it.member is IrSimpleFunction && it.javaShadow == null } -> COMPLETE_FUNCTIONS
             declaredFunctions -> COMPLETE_DECLARED_FUNCTIONS
             else -> 0
         }
         val properties = when {
-            propertiesComplete && hidden.none { it is IrProperty } -> COMPLETE_PROPERTIES
+            propertiesComplete && hidden.none { it.member is IrProperty } -> COMPLETE_PROPERTIES
             declaredProperties -> COMPLETE_DECLARED_PROPERTIES
             else -> 0
         }
-        markComplete(sink, functions or properties)
+        markComplete(sink, functions or properties, functions == COMPLETE_FUNCTIONS && hidden.any { it.javaShadow != null })
     }
     private fun IrBlockBodyBuilder.emitProperty(
         enclosing: IrSimpleFunction, sink: IrValueParameter, generic: GenericTokens?, property: IrProperty,

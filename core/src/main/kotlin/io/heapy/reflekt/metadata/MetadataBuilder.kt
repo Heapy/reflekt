@@ -390,13 +390,37 @@ public class MetadataBuilder internal constructor() {
             for (fn in functions.values) {
                 if (fn === next || (!fn.isDeclared && fn.reference !in linked)) continue
                 if (!fn.overrides(next, typeParameters.orEmpty())) continue
-                val key = if (fn.isDeclared || !next.narrowerThan(fn)) next.reference else fn.reference
+                val key = overriddenKey(fn, next, linked) ?: continue
                 functions.remove(key)
                 setters.remove(key)
                 annotationTypes?.remove(key)
                 break
             }
         }
+    }
+
+    // A Kotlin declaration hides matching source signatures. For inherited intersections Full 2.5
+    // uses JVM method names and resolves equal properties in supertype order, not file row order.
+    private fun overriddenKey(
+        first: GeneratedFunction, next: GeneratedFunction, linked: Set<KCallable<*>>,
+    ): KCallable<*>? {
+        val a = first.reference
+        val b = next.reference
+        if (first.isDeclared) return b
+        val jvm = KotlinVersion.CURRENT.isAtLeast(2, 5)
+        if (jvm && a is KFunction<*>) {
+            val left = (a as CallableReference).signature
+            val right = (b as CallableReference).signature
+            if (!left.regionMatches(0, right, 0, left.lastIndexOf('(') + 1)) return null
+        }
+        if (next.narrowerThan(first)) return a
+        if (jvm && a is KProperty<*> && !first.narrowerThan(next)) {
+            for (key in linked) {
+                if (key == a) break
+                if (key == b) return a
+            }
+        }
+        return b
     }
 
     private fun CallableReference.forOwner(type: KClass<*>): KCallable<*> = when (this) {

@@ -28,7 +28,62 @@ private fun verify(missing: Boolean, receiver: Any, expected: Int, read: () -> C
     check(member.call(receiver) == expected)
 }
 
+interface DefaultChoice {
+    fun key() = 83
+    val answer: Int get() = 84
+}
+
+open class ParentChoice : raw.CollisionParent(), DefaultChoice
+class ChildChoice : ParentChoice()
+class InterfaceChoice : DefaultChoice, raw.CollisionParent()
+class OwnChoice : raw.CollisionParent(), DefaultChoice {
+    override fun key() = 87
+    override val answer: Int get() = 88
+}
+class JavaChoice : InternalPaths.Shadow()
+class PublishedChoice : InternalPaths.Published()
+open class LocalCollision { internal open fun key() = 93 }
+class LocalChoice : LocalShadow()
+class LocalCollisionLeaf : LocalShadow.Child()
+
+private fun keys(receiver: Any) = methods(receiver::class).filter { it.name == "key" }
+    .map { it.visibility to it.call(receiver) }.sortedBy { it.first?.name }
+
+private fun answer(receiver: Any) = receiver::class.memberProperties.single { it.name == "answer" }
+    .let { it.visibility to it.call(receiver) }
+
+private fun checkCollisions(minimal: Boolean, indexed: Boolean) {
+    val split = KotlinVersion.CURRENT.isAtLeast(2, 5)
+    val internal = KVisibility.INTERNAL to 81
+    val modern = if (split) listOf(internal) else emptyList()
+    val public = KVisibility.PUBLIC
+    if (!minimal || indexed) {
+        for (sample in listOf(ParentChoice(), ChildChoice(), InterfaceChoice())) {
+            check(keys(sample) == modern + (public to 83)) { "Method collision for " + sample::class }
+            val fromClass = split && sample !is InterfaceChoice
+            check(answer(sample) == if (fromClass) KVisibility.INTERNAL to 82 else public to 84)
+        }
+        check(keys(OwnChoice()) == listOf(public to 87))
+        check(answer(OwnChoice()) == public to 88)
+        val single = runCatching { ParentChoice::class.members.single { it.name == "key" }.call(ParentChoice()) }
+        check(if (split) single.exceptionOrNull() is IllegalArgumentException else single.getOrThrow() == 83)
+    }
+    check(keys(PublishedChoice()) == listOf(public to 92))
+    check(answer(JavaChoice()) == public to 86)
+    for (sample in listOf(JavaChoice(), LocalChoice(), LocalCollisionLeaf())) {
+        if (minimal && split) {
+            check(runCatching { keys(sample) }.exceptionOrNull() is UnsupportedOperationException) { sample::class }
+        } else {
+            val hidden = if (sample is JavaChoice) 81 else 93
+            val shown = if (sample is JavaChoice) 85 else 94
+            val inherited = if (split) listOf(KVisibility.INTERNAL to hidden) else emptyList()
+            check(keys(sample) == inherited + (public to shown))
+        }
+    }
+}
+
 fun checkInternal(minimal: Boolean, indexed: Boolean) {
+    checkCollisions(minimal, indexed)
     val missing = minimal && !indexed
     check(PublicChild::class.memberProperties.single().visibility == KVisibility.PUBLIC)
     check(declared(MethodChild::class) == listOf("local"))
