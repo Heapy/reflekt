@@ -42,7 +42,10 @@ class InvocationTest {
         val receiver = Target()
         val accepted = arrayOf<Any?>(receiver, 1, intArrayOf(2))
         for (size in listOf(0, 1, 2, 4)) {
-            val error = assertFailsWith<IllegalArgumentException> { fn.dispatch(accepted.copyOf(size), null) }
+            val input = accepted.copyOf(size)
+            val error = assertFailsWith<IllegalArgumentException> { fn.call(*input) }
+            val fromArray = assertFailsWith<IllegalArgumentException> { fn.dispatch(input, null) }
+            assertEquals(error.message, fromArray.message)
             assertEquals("combine expects 3 arguments, got $size", error.message)
             assertNull(received)
         }

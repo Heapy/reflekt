@@ -68,8 +68,13 @@ final class Boundaries {
     static void invocation(Map<String, Bytecode> files) {
         String invoker = ROOT + "invocation/IndexedInvoker";
         String binder = ROOT + "invocation/ArgumentBinderKt";
+        requireCall(files, "invocation/GeneratedFunction", "call", binder, "unboundArguments");
+        requireCall(files, "invocation/InvocationView", "call", invoker, "dispatch");
+        requireCall(files, "invocation/ArgumentBinderKt", "unboundArguments", binder, "positional");
+        for (String entry : List.of("unboundArguments", "positional")) {
+            requireCall(files, "invocation/ArgumentBinderKt", entry, binder, "checkArity");
+        }
         for (String type : List.of("invocation/GeneratedFunction", "invocation/InvocationView")) {
-            requireCall(files, type, "call", invoker, "dispatch");
             requireCall(files, type, "callBy", invoker, "dispatchBy");
             requireCall(files, type, "dispatch", binder, "positional");
             requireCall(files, type, "dispatchBy", binder, "named");
@@ -77,6 +82,8 @@ final class Boundaries {
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspending", invoker, "dispatch");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspendingBy", invoker, "dispatchBy");
         requireCall(files, "lite/CallableAdapter", "call", "kotlin/reflect/KCallable", "call");
+        requireCall(files, "lite/CallableAdapter", "call", ROOT + "lite/ArrayCall", "invoke");
+        requireCall(files, "lite/ArrayCall", "invoke", "kotlin/reflect/KCallable", "call");
         requireCall(files, "lite/CallableAdapter", "callBy", invoker, "dispatchBy");
         String full = "runtime/CallableAdaptersKt";
         requireCall(files, "lite/LiteKt", "liteCallSuspend", ROOT + full, "indexedCallSuspend");
@@ -86,7 +93,7 @@ final class Boundaries {
             if (file.type.name.startsWith(ROOT + "invocation/")) continue;
             for (var call : file.calls) {
                 if (!call.owner().equals(binder)) continue;
-                check(!Set.of("positional", "named", "bindNamed", "getOmittedArgument").contains(call.name()),
+                check(!Set.of("positional", "unboundArguments", "checkArity", "named", "bindNamed", "getOmittedArgument").contains(call.name()),
                     "Invocation internals escaped core: " + file.type.name + " -> " + call);
             }
         }
