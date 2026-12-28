@@ -4,6 +4,7 @@ import io.heapy.reflekt.plugin.analysis.hasBinaryAnnotations
 import io.heapy.reflekt.plugin.analysis.indexName
 import io.heapy.reflekt.plugin.analysis.referencesClass
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.analysis.slotType
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.jvm.InlineClassAbi
 import org.jetbrains.kotlin.backend.jvm.hasMangledParameters

@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.fir.backend.FirMetadataSource
 import org.jetbrains.kotlin.fir.generatedContextParameterName
 import org.jetbrains.kotlin.ir.declarations.*
-import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.SpecialNames
@@ -70,16 +70,31 @@ internal fun IrValueParameter.isObjectReceiver(): Boolean {
     return owner.kind == ClassKind.OBJECT && !owner.isCompanion && fn.hasAnnotation(jvmStatic)
 }
 
-/** Substitution changes the Kotlin signature of a fake override without adding a JVM method. */
 internal fun IrFunction.invocationTarget(): IrFunction =
     if (this is IrSimpleFunction && isFakeOverride) resolveFakeOverrideOrSelf() else this
 
-internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrClass? {
+// The use of T & Any is non-null, but its JVM signature still follows the original upper bound.
+// Widening and unboxing before the call would hide the null check inside the target.
+internal fun IrValueParameter.slotType(bridge: IrClass? = null): IrType {
+    if (bridge != null && kind == IrParameterKind.DispatchReceiver) return bridge.symbol.starProjectedType
+    val erased = type.eraseTypeParameters()
+    if (erased.isPrimitiveType() && (type as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL) {
+        val parameter = type.classifierOrNull?.owner as? IrTypeParameter
+        if (parameter != null) return parameter.defaultType.eraseTypeParameters()
+    }
+    return erased
+}
+
+/** Substitution changes the Kotlin signature of a fake override without adding a JVM method. */
+internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrType? {
     if (this == visible) return null
     val parameter = visible.parameters[index]
     val expected = if (parameter.kind == IrParameterKind.DispatchReceiver && visible.isFakeOverride)
-        visible.parentAsClass.symbol else parameter.type.eraseTypeParameters().classOrNull
-    return parameters[index].type.eraseTypeParameters().classOrNull?.takeUnless { it == expected }?.owner
+        visible.parentAsClass.symbol.starProjectedType else parameter.slotType()
+    val actual = parameters[index].slotType()
+    // Arrays with the same Kotlin classifier can have different JVM component classes.
+    if (actual.classOrNull == expected.classOrNull && (!actual.isArray() || actual == expected)) return null
+    return actual.takeIf { it.classOrNull != null }
 }
 
 internal fun IrValueParameter.modifierBits(): Int {

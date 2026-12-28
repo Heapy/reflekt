@@ -6,6 +6,7 @@ import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.multifileFacade
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
+import io.heapy.reflekt.plugin.analysis.slotType
 import io.heapy.reflekt.plugin.analysis.staticOwner
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
@@ -34,18 +35,6 @@ internal fun IrBuilderWithScope.adapterCall(target: IrFunction) =
             typeArguments[index] = parameter.defaultType.eraseTypeParameters()
         }
     }
-
-// The use of T & Any is non-null, but its JVM signature still follows the original upper bound.
-// Widening and unboxing before the call would hide the null check inside the target.
-internal fun IrValueParameter.slotType(bridge: IrClass? = null): IrType {
-    if (bridge != null && kind == IrParameterKind.DispatchReceiver) return bridge.symbol.starProjectedType
-    val erased = type.eraseTypeParameters()
-    if (erased.isPrimitiveType() && (type as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL) {
-        val parameter = type.classifierOrNull?.owner as? IrTypeParameter
-        if (parameter != null) return parameter.defaultType.eraseTypeParameters()
-    }
-    return erased
-}
 
 private fun IrType.widening() = when {
     !isPrimitiveType() -> null

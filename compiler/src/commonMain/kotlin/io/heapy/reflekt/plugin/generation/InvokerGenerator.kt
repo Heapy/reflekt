@@ -5,6 +5,7 @@ import io.heapy.reflekt.plugin.analysis.DefaultArguments
 import io.heapy.reflekt.plugin.analysis.implicitDispatchReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
+import io.heapy.reflekt.plugin.analysis.slotType
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities

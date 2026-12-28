@@ -78,8 +78,7 @@ internal class GenericTokens(
         }
         val owner = if (classifier.symbol == builtins.arrayClass) {
             // A JVM array class keeps the erased component, including nested array dimensions.
-            IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
-                classifier.symbol, simple.eraseTypeParameters())
+            classToken(simple.eraseTypeParameters())
         } else reference(classifier)
         val mutable = builtins.readOnlyClass(classifier.symbol) != null
         val result = invoke("classType", owner, irBoolean(simple.isMarkedNullable()), irBoolean(mutable), array("classType", projections))

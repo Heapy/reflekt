@@ -237,6 +237,8 @@ internal class MetadataGenerator(
     }
 }
 
-internal fun IrBuilderWithScope.ownerToken(owner: IrClass) = IrClassReferenceImpl(
-    startOffset, endOffset, context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType,
+internal fun IrBuilderWithScope.ownerToken(owner: IrClass) = classToken(owner.symbol.starProjectedType)
+
+internal fun IrBuilderWithScope.classToken(type: IrType) = IrClassReferenceImpl(
+    startOffset, endOffset, context.irBuiltIns.kClassClass.starProjectedType, checkNotNull(type.classOrNull), type,
 )

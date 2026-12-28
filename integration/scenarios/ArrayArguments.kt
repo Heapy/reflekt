@@ -44,7 +44,63 @@ class BorrowedPair(a: Int, b: Int) {
     val sum = a + b
 }
 
+open class ArrayBase<T> {
+    var calls = 0
+
+    fun wide(a: Int, b: Int, vararg entries: T): Int {
+        calls++
+        return a + b + entries.size
+    }
+
+    fun fail(entries: Array<T>): Nothing {
+        calls++
+        throw IllegalArgumentException("body ${entries.size}")
+    }
+
+    fun omitted(prefix: Int = 7, entries: Array<T>): Int {
+        calls++
+        return prefix + entries.size
+    }
+}
+
+class ArrayChild : ArrayBase<String>()
+
+open class BoundedArrays<T : CharSequence> {
+    var calls = 0
+    fun size(first: Int, second: Int, rest: Array<T>): Int {
+        calls++
+        return first + second + rest.size
+    }
+}
+
+class ArrayStrings : BoundedArrays<String>()
+
+private fun inheritedArrays() {
+    val child = ArrayChild()
+    val bounded = ArrayStrings()
+    val members = ArrayChild::class.members
+    val wide = members.single { it.name == "wide" }
+    val fail = members.single { it.name == "fail" }
+    val omitted = members.single { it.name == "omitted" }
+    val size = ArrayStrings::class.members.single { it.name == "size" }
+
+    fun trial(label: String, run: () -> Any?) {
+        val result = runCatching(run)
+        val exception = result.exceptionOrNull()
+        println("case inherited-array $label " + listOf(result.getOrNull(), exception?.javaClass?.simpleName,
+            exception?.cause?.javaClass?.simpleName, child.calls, bounded.calls))
+    }
+
+    for (x in listOf(arrayOf<Any>("x"), arrayOf<CharSequence>("y"), arrayOf("z"), intArrayOf(1))) {
+        trial("wide") { wide.call(child, 1, 2, x) }
+        trial("short") { fail.call(child, x) }
+        trial("bounded") { size.call(bounded, 1, 2, x) }
+        trial("omitted") { omitted.callBy(mapOf(omitted.parameters[0] to child, omitted.parameters[2] to x)) }
+    }
+}
+
 fun compareArrayArguments() {
+    inheritedArrays()
     val fail = ArrayTarget::class.members.single { it.name == "fail" }
     val wide = forJava(ArrayTarget::class.members.single { it.name == "wide" })
     val property = ArrayTarget::class.members.single { it.name == "secret" } as KMutableProperty<*>
