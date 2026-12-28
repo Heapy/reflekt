@@ -6,13 +6,15 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 
-internal class GeneratedFunction(
-    @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
-    @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
-    override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
-    override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
-) : IndexedInvoker {
-    override val visibility get() = when (bits and FUNCTION_VISIBILITY_MASK) {
+/** Declaration metadata and the binder entry points are shared by all indexed calls. */
+internal abstract class InvocationView : IndexedInvoker {
+    abstract val declaration: GeneratedFunction
+
+    override val parameters: List<KParameter> get() = declaration.parameters
+    override val typeParameters: List<KTypeParameter> get() = declaration.typeParameters
+    override val isSuspend: Boolean get() = declaration.isSuspend
+
+    override val visibility get() = when (declaration.bits and FUNCTION_VISIBILITY_MASK) {
         FUNCTION_PUBLIC -> KVisibility.PUBLIC
         FUNCTION_PROTECTED -> KVisibility.PROTECTED
         FUNCTION_INTERNAL -> KVisibility.INTERNAL
@@ -21,6 +23,48 @@ internal class GeneratedFunction(
     override val isFinal get() = has(FUNCTION_FINAL)
     override val isOpen get() = has(FUNCTION_OPEN)
     override val isAbstract get() = has(FUNCTION_ABSTRACT)
+    override val isInline get() = has(FUNCTION_INLINE)
+    override val isOperator get() = has(FUNCTION_OPERATOR)
+    override val isInfix get() = has(FUNCTION_INFIX)
+    override val isExternal get() = has(FUNCTION_EXTERNAL)
+    protected fun has(mask: Int) = declaration.bits and mask != 0
+
+    override val name get() = declaration.reference.name
+    @OptIn(ExperimentalCompanionExtensions::class)
+    override val companionExtensionClass: KClass<*>? get() = null
+    override val container: KDeclarationContainer? get() = (declaration.reference as? CallableReference)?.owner
+    override val annotations get() = with(declaration) {
+        metadata ?: if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
+    }
+    override val returnType: KType get() = with(declaration) {
+        val token = requireNotNull(signature.arguments.last().type)
+        if (hasMarkedReturn && fullReferences) reference.returnType else token
+    }
+
+    open fun checkAccess() = Unit
+
+    final override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
+        declaration.invoke(positional(args, continuation), args)
+
+    final override fun <P> dispatchBy(
+        args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,
+    ): Any? =
+        named(args, keys, continuation, useOverrideDefaults)
+
+    // PropertyReference.callBy exposes a raw JVM Map. Only this view supplies the parameter keys.
+    fun dispatchPropertyBy(args: Map<*, *>) = named(args, parameters, null, true)
+
+    override fun call(vararg args: Any?) = dispatch(args, null)
+    final override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters, null, useOverrideDefaults = true)
+}
+
+internal class GeneratedFunction(
+    @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
+    @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
+    override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
+    override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
+) : InvocationView() {
+    override val declaration get() = this
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
 
     fun requiresAccess(defaults: Boolean) = requiresAccess(bits, defaults)
@@ -37,26 +81,11 @@ internal class GeneratedFunction(
     val isSetter get() = has(FUNCTION_SETTER)
     val isExtension get() = has(FUNCTION_EXTENSION)
     override val isSuspend = has(FUNCTION_SUSPEND)
-    override val isInline get() = has(FUNCTION_INLINE)
-    override val isOperator get() = has(FUNCTION_OPERATOR)
-    override val isInfix get() = has(FUNCTION_INFIX)
-    override val isExternal get() = has(FUNCTION_EXTERNAL)
     val isLateinit get() = has(FUNCTION_LATEINIT)
     val isConst get() = has(FUNCTION_CONST)
-    private fun has(mask: Int) = bits and mask != 0
-
-    override val name get() = reference.name
-    @OptIn(ExperimentalCompanionExtensions::class)
-    override val companionExtensionClass: KClass<*>? get() = null
-    override val container: KDeclarationContainer? get() = (reference as? CallableReference)?.owner
     // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
     @JvmField val parameterCount = parameters.size
-    override val annotations get() = metadata ?:
-        if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
-    override val returnType: KType get() {
-        val token = requireNotNull(signature.arguments.last().type)
-        return if (hasMarkedReturn && fullReferences) reference.returnType else token
-    }
+
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
         if (checkedBody) return try {
             body(args)
@@ -97,14 +126,5 @@ internal class GeneratedFunction(
         initialize(initializationOwner() ?: return)
     }
 
-    override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        invoke(positional(args, continuation, null), args)
-
-    override fun <P> dispatchBy(
-        args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,
-    ): Any? =
-        named(args, keys, continuation, null, useOverrideDefaults)
-
     override fun call(vararg args: Any?): Any? = invoke(unboundArguments(args), args)
-    override fun callBy(args: Map<KParameter, Any?>): Any? = dispatchBy(args, parameters, null, useOverrideDefaults = true)
 }

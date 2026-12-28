@@ -36,3 +36,4 @@
 40	compatible	f0fba42d918296e89e974a2f55e448ec2f13ba4331ed07a627a4362eb87bd778	Scope type graph queries to an injected metadata lookup. Recompile core API callers of resolveSubtype. Generated calls are unchanged.
 40	compatible	ba4f65d6ec330d9cf56eee6e67bded0f184a27d1dde8b0ed66db71cb562f892f	Normalize non-null Unit after suspend resumption. Only a compiler-generated continuation accessor was added.
 41	breaking	1e13a94724bf1adf21c324bf7187ed32141efb51294a527abbcf575328e79f9d	Bind inherited signatures to their contributing parents, the dispatch ABI and inheritable coverage.
+41	compatible	917b7b979a111f7bdf654037faabd17b743dfe588ca62d9c3f79c37e10fe9392	Route bound, checked and direct calls through one invocation view. Generated invoker descriptors are unchanged.

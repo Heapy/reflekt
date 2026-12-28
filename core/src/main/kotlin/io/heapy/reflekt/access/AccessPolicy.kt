@@ -52,8 +52,8 @@ internal val GeneratedFunction.restricted: Boolean
     get() = requiresAccess(defaults = false)
 
 internal class CheckedFunction(
-    target: GeneratedFunction, @JvmField val grant: AccessGrant,
-) : InvocationView(target), CheckedCalls {
+    override val declaration: GeneratedFunction, @JvmField val grant: AccessGrant,
+) : InvocationView(), CheckedCalls {
     override val arity get() = declaration.parameterCount + if (declaration.isSuspend) 1 else 0
     override fun checkAccess() = grant(declaration)
 
@@ -81,11 +81,7 @@ internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant):
 }
 
 /** Metadata lookup never invokes a callable or changes a grant. */
-internal fun declarationOf(handle: KFunction<*>?): GeneratedFunction? = when (handle) {
-    is GeneratedFunction -> handle
-    is InvocationView -> handle.declaration
-    else -> null
-}
+internal fun declarationOf(handle: KFunction<*>?): GeneratedFunction? = (handle as? InvocationView)?.declaration
 
 private fun KCallable<*>.checkedReader() = if (this is CheckedFunction) this else checkedAccessor(this, false)
 

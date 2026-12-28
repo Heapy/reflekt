@@ -42,7 +42,7 @@ class CheckedProperty extends PropertyReference {
         writer = write == null ? null : new CheckedFunction(write, reader.grant);
     }
 
-    final GeneratedFunction getTarget() { return reader.declaration; }
+    final GeneratedFunction getTarget() { return reader.getDeclaration(); }
 
     // User-supplied properties can have no JVM declaration. A real declaration can itself
     // have a null receiver, which differs from the NO_RECEIVER sentinel.

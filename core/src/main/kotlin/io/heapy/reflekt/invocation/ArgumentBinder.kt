@@ -20,73 +20,75 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
 // A plain call has neither a bound receiver nor an injected continuation. Keeping these
 // types out of its hot path lets the JVM eliminate a caller's fresh vararg array.
 internal fun GeneratedFunction.unboundArguments(args: Arguments): Arguments {
-    if (isSuspend) return positional(args, null, null)
+    if (isSuspend) return positional(args, null)
     checkArity(args, parameterCount)
     return args
 }
 
 /** Generated invokers consume the declaration's slots, including an optional trailing continuation. */
-internal fun GeneratedFunction.positional(
-    args: Arguments, continuation: Continuation<Any?>?, view: InvocationView?,
-): Arguments {
-    val bound = view as? BoundFunction
-    val rawSuspend = isSuspend && continuation == null
-    val count = (bound?.parameters?.size ?: parameterCount) + if (rawSuspend) 1 else 0
-    checkArity(args, count)
-    if (view != null && bound == null) validateReceiver(args, defaults = false)
-    view?.checkAccess()
+internal fun InvocationView.positional(args: Arguments, continuation: Continuation<Any?>?): Arguments {
+    val target = declaration
+    val bound = this as? BoundFunction
+    val rawSuspend = target.isSuspend && continuation == null
+    val count = (bound?.parameters?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
+    target.checkArity(args, count)
+    if (this !== target) {
+        if (bound == null) target.validateReceiver(args, defaults = false)
+        checkAccess()
+    }
     if (rawSuspend) {
         val completion = args.last()
         if (completion != null && completion !is Continuation<*>) {
-            initializeOwner()
+            target.initializeOwner()
             throw IllegalArgumentException()
         }
     }
     if (bound == null && continuation == null) return args
-    val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
+    val values = arrayOfNulls<Any?>(target.parameterCount + if (target.isSuspend) 1 else 0)
     if (bound == null) args.copyInto(values) else bound.fill(values, args)
-    if (isSuspend) values[parameterCount] = continuation ?: args.last()
+    if (target.isSuspend) values[target.parameterCount] = continuation ?: args.last()
     return values
 }
 
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
-internal fun <P> GeneratedFunction.named(
-    args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
-    useOverrideDefaults: Boolean,
+internal fun <P> InvocationView.named(
+    args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,
 ): Any? {
-    val values = if (isSuspend) {
-        val slots = arrayOfNulls<Any?>(parameterCount + 1)
-        slots[parameterCount] = continuation
+    val target = declaration
+    val values = if (target.isSuspend) {
+        val slots = arrayOfNulls<Any?>(target.parameterCount + 1)
+        slots[target.parameterCount] = continuation
         slots
-    } else arrayOfNulls(parameterCount)
-    val bound = view as? BoundFunction
+    } else arrayOfNulls(target.parameterCount)
+    val bound = this as? BoundFunction
     bound?.fill(values, positional = null)
-    var firstDefault = parameterCount
-    for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
+    var firstDefault = target.parameterCount
+    for (i in 0 until (bound?.parameters?.size ?: target.parameterCount)) {
         val index = bound?.physical(i) ?: i
         val key = keys[i]
         values[index] = if (key in args) args[key] else {
-            val parameter = parameters[index]
+            val parameter = target.parameters[index]
             if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
                 firstDefault = minOf(index, firstDefault)
             } else require(parameter.isVararg) { "Missing argument $parameter for $name" }
             omittedArgument
         }
     }
-    val defaults = bindNamed(values, view, firstDefault)
+    val defaults = bindNamed(values, firstDefault)
     // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (defaults && delegatesDefaults) body(values) else invoke(values, caller = null)
+    return if (defaults && target.delegatesDefaults) target.body(values) else target.invoke(values, caller = null)
 }
 
 /** Access is checked against the completed snapshot. Map lookups can revoke a grant. */
-private fun GeneratedFunction.bindNamed(values: Arguments, view: InvocationView?, firstDefault: Int): Boolean {
-    val defaults = firstDefault < parameterCount
-    if (view != null) {
-        if (view !is BoundFunction) validateReceiver(values, defaults)
-        if (requiresAccess(defaults)) view.checkAccess()
+private fun InvocationView.bindNamed(values: Arguments, firstDefault: Int): Boolean {
+    val target = declaration
+    val defaults = firstDefault < target.parameterCount
+    if (this !== target) {
+        if (this !is BoundFunction) target.validateReceiver(values, defaults)
+        if (target.requiresAccess(defaults)) checkAccess()
     }
     // The default stub may execute user code. Validate any following explicit arguments first.
-    for (index in firstDefault + 1 until parameterCount) validate(index, values[index], defaults = true)
+    for (index in firstDefault + 1 until target.parameterCount) target.validate(index, values[index], defaults = true)
     return defaults
 }
 

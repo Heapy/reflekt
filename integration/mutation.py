@@ -52,7 +52,7 @@ CORE_SEEDS = (
          "val isSuspend = has(FUNCTION_SUSPEND)", "val isSuspend = !has(FUNCTION_SUSPEND)",
          "ModifiersTest.visibilitySurvivesEveryCallableFlag"),
     Seed("omit-access", CORE + "invocation/ArgumentBinder.kt",
-         "view?.checkAccess()\n    if (rawSuspend)", "if (rawSuspend)",
+         "        checkAccess()\n", "",
          "InvocationFailureTest.accessAndArgumentErrorsAreOutsideTheTarget"),
     Seed("omit-nullability", CORE + "types/graph/TypeGraph.kt",
          "if (from.isMarkedNullable && !to.isMarkedNullable) return false", "",

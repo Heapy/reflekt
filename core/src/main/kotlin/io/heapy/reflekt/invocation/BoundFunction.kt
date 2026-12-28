@@ -1,34 +1,12 @@
 package io.heapy.reflekt.invocation
 
-import kotlin.coroutines.Continuation
-import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
-
-/** Bound receivers and access grants belong to a single view. Only its declaration can enter a cache. */
-internal abstract class InvocationView(@JvmField val declaration: GeneratedFunction) :
-    IndexedInvoker, KFunction<Any?> by declaration {
-    open fun checkAccess() = Unit
-
-    override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =
-        declaration.invoke(declaration.positional(args, continuation, this), args)
-
-    override fun <P> dispatchBy(
-        args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, useOverrideDefaults: Boolean,
-    ): Any? =
-        declaration.named(args, keys, continuation, this, useOverrideDefaults)
-
-    // PropertyReference.callBy exposes a raw JVM Map. Only this view supplies the parameter keys.
-    fun dispatchPropertyBy(args: Map<*, *>) = declaration.named(args, parameters, null, this, true)
-
-    override fun call(vararg args: Any?) = dispatch(args, null)
-    override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters, null, useOverrideDefaults = true)
-}
 
 @OptIn(ExperimentalContextParameters::class)
 internal class BoundFunction(
-    declaration: GeneratedFunction, private val receiver: Any?, private val contexts: Arguments?,
+    override val declaration: GeneratedFunction, private val receiver: Any?, private val contexts: Arguments?,
     identity: Any?, @JvmField val guard: ((GeneratedFunction) -> Unit)?,
-) : InvocationView(declaration) {
+) : InvocationView() {
     constructor(declaration: GeneratedFunction, receiver: Any?) : this(declaration, receiver, null, receiver, null)
 
     override fun checkAccess() { guard?.invoke(declaration) }

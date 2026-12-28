@@ -104,12 +104,21 @@ final class Boundaries {
         requireCall(files, "invocation/ArgumentBinderKt", "unboundArguments", binder, "positional", "checkArity");
         requireCall(files, "invocation/ArgumentBinderKt", "positional", binder, "checkArity");
         requireCall(files, "invocation/ArgumentBinderKt", "named", binder, "bindNamed");
-        for (String type : List.of("invocation/GeneratedFunction", "invocation/InvocationView")) {
-            requireCall(files, type, "callBy", invoker, "dispatchBy");
-            requireCall(files, type, "dispatch", binder, "positional");
-            requireCall(files, type, "dispatchBy", binder, "named");
-        }
         String view = ROOT + "invocation/InvocationView";
+        requireCall(files, "invocation/InvocationView", "callBy", invoker, "dispatchBy");
+        requireCall(files, "invocation/InvocationView", "dispatch", binder, "positional");
+        requireCall(files, "invocation/InvocationView", "dispatchBy", binder, "named");
+        var common = Set.of("callBy", "dispatch", "dispatchBy", "dispatchPropertyBy");
+        for (var method : files.get(view).type.methods) {
+            if (common.contains(method.name))
+                check((method.access & org.objectweb.asm.Opcodes.ACC_FINAL) != 0, "Overridable binder " + method.name);
+        }
+        for (var type : List.of("invocation/GeneratedFunction", "invocation/BoundFunction", "access/CheckedFunction")) {
+            var child = files.get(ROOT + type);
+            check(child != null && view.equals(child.type.superName) && child.type.methods.stream().noneMatch(m ->
+                common.contains(m.name) || m.name.equals("call") && !type.equals("invocation/GeneratedFunction")),
+                type + " must inherit the shared binder");
+        }
         requireCall(files, "access/CheckedProperty", "call", view, "dispatch");
         requireCall(files, "access/CheckedProperty", "callBy", view, "dispatchPropertyBy");
         requireCall(files, "invocation/InvocationView", "dispatchPropertyBy", binder, "named");

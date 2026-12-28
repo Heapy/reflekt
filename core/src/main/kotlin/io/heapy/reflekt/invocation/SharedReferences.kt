@@ -20,7 +20,7 @@ internal class SharedFunction(
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
     Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
-    var canonical: IndexedInvoker? = null
+    var canonical: InvocationView? = null
         private set
 
     @Transient @Volatile
@@ -30,7 +30,7 @@ internal class SharedFunction(
         if (target.reference !== this) return
         val installed = canonical
         if (installed != null) {
-            check(installed === target || installed is InvocationView && installed.declaration === target) {
+            check(installed.declaration === target) {
                 "A shared function handle belongs to one metadata table"
             }
             return
@@ -44,9 +44,13 @@ internal class SharedFunction(
 
     // Only the resolver can provide a checked view for this handle. Racing lookups share
     // the same installed view, never a grant belonging to a different declaration.
-    @Synchronized fun protect(view: InvocationView): IndexedInvoker {
-        if (canonical === view.declaration) canonical = view
-        return checkNotNull(canonical)
+    @Synchronized fun protect(view: InvocationView): InvocationView {
+        require(view !is BoundFunction)
+        val current = checkNotNull(canonical)
+        check(current.declaration === view.declaration)
+        if (current !== view.declaration) return current
+        canonical = view
+        return view
     }
 
     // FunctionReferenceImpl inherits Serializable. A registry link and its owner-local access state

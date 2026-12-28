@@ -302,7 +302,8 @@ final class ArchitectureFixtures {
                 new Edge("lite/CallableAdapter", "call", "invoke"),
                 new Edge("lite/ArrayCall", "invoke", "call"),
                 new Edge("invocation/GeneratedFunction", "call", "unboundArguments"),
-                new Edge("invocation/GeneratedFunction", "dispatch", "positional"),
+                new Edge("invocation/InvocationView", "dispatch", "positional"),
+                new Edge("invocation/InvocationView", "callBy", "dispatchBy"),
                 new Edge("invocation/ArgumentBinderKt", "unboundArguments", "positional"),
                 new Edge("invocation/ArgumentBinderKt", "named", "bindNamed"),
                 new Edge("invocation/ArgumentBinderKt", "positional", "checkArity"),
@@ -317,6 +318,24 @@ final class ArchitectureFixtures {
                 }
             });
             rejects("must call", () -> Boundaries.invocation(bypass));
+        }
+        var openBinder = mutate(runtime, "invocation/InvocationView", n ->
+            n.methods.stream().filter(m -> m.name.equals("dispatchBy")).forEach(m -> m.access &= ~ACC_FINAL));
+        rejects("Overridable binder", () -> Boundaries.invocation(openBinder));
+        for (var type : List.of("invocation/GeneratedFunction", "invocation/BoundFunction", "access/CheckedFunction")) {
+            var detached = mutate(runtime, type, n -> n.superName = "java/lang/Object");
+            rejects("must inherit the shared binder", () -> Boundaries.invocation(detached));
+        }
+        for (var type : List.of("invocation/BoundFunction", "access/CheckedFunction")) {
+            var bypass = mutate(runtime, type, n -> {
+                var m = n.visitMethod(ACC_PUBLIC | ACC_VARARGS, "call", "([Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+                m.visitCode();
+                m.visitInsn(ACONST_NULL);
+                m.visitInsn(ARETURN);
+                m.visitMaxs(1, 2);
+                m.visitEnd();
+            });
+            rejects("must inherit the shared binder", () -> Boundaries.invocation(bypass));
         }
         generatedLinks(runtime);
         directBodyAccess(runtime);

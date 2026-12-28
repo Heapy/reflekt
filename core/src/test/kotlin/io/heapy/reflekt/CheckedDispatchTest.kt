@@ -55,16 +55,45 @@ class CheckedDispatchTest {
         }
     }
 
-    @Test fun relinkingTheSameDeclarationPreservesItsPromotedHandleAndGrant() {
+    private fun linkedHandle(): SharedFunction {
         val handle = assertIs<SharedFunction>(sharedFunctionReference(Row::class, "plus", "plus(I)I", 2))
-        val row = Row()
-        val target = buildMetadata {
+        buildMetadata {
             addPlain(handle, FUNCTION_PRIVATE, typeOf<Int>(), typeOf<Row>(), typeOf<Int>()) {
                 (it[0] as Row).plus(intArgument(it[1]))
             }
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
-        }.linkShared().functions.getValue(handle)
+        }.linkShared()
+        return handle
+    }
+
+    @Test fun sharedDeclarationRejectsCapturedReceiversBeforePublishing() {
+        val handle = linkedHandle()
+        val target = assertIs<GeneratedFunction>(handle.canonical)
+        val row = Row()
+        assertFailsWith<IllegalArgumentException> { handle.protect(BoundFunction(target, row)) }
+        assertSame(target, handle.canonical)
+        assertFailsWith<IllegalAccessException> { handle.invoke(row, 2) }
+        assertEquals(0, row.calls)
+    }
+
+    @Test fun promotionRequiresTheSameDeclarationEvenWhenTwoLinkedHandlesAreEqual() {
+        val handle = linkedHandle()
+        val alias = linkedHandle()
+        assertEquals(handle, alias)
+        val target = assertIs<GeneratedFunction>(handle.canonical)
+        val other = assertIs<InvocationView>(indexedCallable(alias))
+        setIndexedAccessible(other, true)
+        assertFailsWith<IllegalStateException> { handle.protect(other) }
+        assertSame(target, handle.canonical)
+        assertFailsWith<IllegalAccessException> { handle.invoke(Row(), 2) }
+        assertEquals(42, alias.invoke(Row(), 2))
+    }
+
+    @Test fun relinkingTheSameDeclarationPreservesItsPromotedHandleAndGrant() {
+        val handle = linkedHandle()
+        val target = assertIs<GeneratedFunction>(handle.canonical)
+        val row = Row()
         val checked = indexedCallable(handle)
         setIndexedAccessible(checked, true)
         val alias = assertIs<SharedFunction>(sharedFunctionReference(Row::class, "plus", "plus(I)I", 2))

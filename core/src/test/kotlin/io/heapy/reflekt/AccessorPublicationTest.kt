@@ -27,7 +27,8 @@ class AccessorPublicationTest {
             plainParameter(null, PARAMETER_INSTANCE)
         }.functions.getValue(reference)
         val bothReading = CyclicBarrier(2)
-        val concurrent = object : InvocationView(target) {
+        val concurrent = object : InvocationView() {
+            override val declaration = target
             override val parameters: List<KParameter> get() {
                 bothReading.await(10, TimeUnit.SECONDS)
                 return target.parameters
