@@ -9,6 +9,11 @@ from mode_diagnostics import diagnostics
 
 
 WARNINGS = {
+    "method-owners": ["19:34 parameters", "21:38 parameters", "22:35 setter", "22:42 parameters",
+                      "23:37 getter", "23:64 setter", "30:40 annotations", "32:39 annotations",
+                      "33:39 getter", "33:46 annotations", "34:39 setter", "34:46 annotations",
+                      "isAbstract", "isFinal", "isOpen", "members", "returnType"],
+    "method-parameters": ["members", "parameters", "setter"],
     "foreign-defaults": ["14:33 annotations", "17:30 annotations"],
     "jvm-factories": [],
     "derivations": ["18:33 memberProperties", "20:29 memberProperties", "23:32 memberProperties"],

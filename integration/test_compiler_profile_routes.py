@@ -442,6 +442,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["binary-arguments"], ["indexed-layout"], ["binary-labels"]])
 
+    def test_parent_selection_and_parameter_names_have_distinct_paired_consumers(self):
+        names = ["binary-arguments", "slots", "method-parameters", "method-owners"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["method-owners"][VERSIONS[0]].remove(3)
+        operations = [("InheritedAnnotations", "annotationDeclaration"), ("ClassAnalyzer", "hasBinaryAnnotations"),
+                      ("ParameterLayout", "getIndexName"), ("InheritedAnnotations", "annotationDeclaration")]
+        for site, (source, method) in zip(self.plan["sites"], operations):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["method-owners"], ["method-parameters"], ["method-parameters"], ["binary-arguments"]])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

@@ -111,6 +111,36 @@ class CompilerInputTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "generated source"):
                 evidence.replay(folder, "payload", "control")
 
+    def test_parent_readers_use_an_unmodified_library_and_need_no_full_on_the_plugin_classpath(self):
+        for name in ("method-owners", "method-parameters"):
+            oracle, plugin = self.commands(name)
+            with self.subTest(name=name):
+                self.assertIn("full", oracle[oracle.index("-classpath") + 1].split(os.pathsep))
+                self.assertEqual(["runtime", "dsl"], plugin[plugin.index("-classpath") + 1].split(os.pathsep))
+                self.assertNotIn(name, profiles.PARTIAL)
+                self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+                self.assertEqual(profiles.LIBRARIES[name], profiles.FIXTURES / "MethodParents.kt")
+                self.assertIn("members", reports.WARNINGS[name])
+                self.assertNotIn(profiles.LIBRARIES[name], plugin)
+        self.assertEqual("OwnerReader", profiles.PROFILES["method-owners"][1])
+
+    def test_inherited_dispatch_keeps_the_wrong_release_and_independent_changes_visible(self):
+        old = ("F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
+               "-,interface-property/-,interface-read/-,interface-write/-,interface-value")
+        new = ("F,F,O,A,A,A,A,A,A/-,-,class/-,class-value,class-value/"
+               "-,interface-property/-,class-read/-,class-write/-,class-value")
+        expected = profiles.PROFILES["method-owners"][-1]
+        prefix = expected.rsplit("|", 1)[0] + "|"
+        for version, valid, other in (("2.4.21", old, new), ("2.5.0", new, old)):
+            def read(raw):
+                return audit.observations("method-owners", raw, {}, False, version=version)["values"]["application"]
+            self.assertEqual(expected, read(prefix + valid))
+            self.assertEqual(expected.replace("[]", "[missing]"), read(prefix.replace("[]", "[missing]") + valid))
+            for invalid in (other, valid + "-extra", valid.replace("read", "write"), "matches target dispatch"):
+                self.assertEqual(prefix + "unexpected " + invalid, read(prefix + invalid))
+        with self.assertRaises(ValueError):
+            audit.observations("method-owners", prefix + old, {}, False)
+
     def test_inherited_arguments_use_the_same_binary_dependency_query_and_response_as_ic(self):
         name = "binary-arguments"
         root = profiles.ROOT / "integration/binary-arguments"

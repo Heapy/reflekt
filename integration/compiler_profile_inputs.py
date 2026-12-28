@@ -12,6 +12,14 @@ ADAPTER = FALLBACK / "kotlin/io/heapy/reflekt/fallback/FullFallback.kt"
 SERVICE = FALLBACK / "resources/META-INF/services/io.heapy.reflekt.platform.PlatformFallback"
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",
+                          "method.parameters|[binary=value:1:VALUE:Int:[], explicit=number:1:VALUE:Int:[written], "
+                          "plain=null:1:VALUE:Int:[], runtime=value:1:VALUE:Int:[present], source=null:1:VALUE:Int:[]]|"
+                          "[count=next:1:VALUE:Int:[named], submit=text:1:VALUE:String:[class-value], "
+                          "topic=value:1:VALUE:String:[class-value]]|[count=next:1:VALUE:Int:[named], "
+                          "submit=text:1:VALUE:String:[request], topic=value:1:VALUE:String:[local]]"),
+    "method-owners": ("MethodOwners", "OwnerReader", "boundary.OwnerReaderKt",
+                      "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
@@ -190,6 +198,9 @@ LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout"}
+OWNER_PROFILES = ("method-owners", "method-parameters")
+for profile in OWNER_PROFILES:
+    LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
@@ -239,3 +250,16 @@ def source_hashes(extra=()):
     for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
         files.add(runner / f"compiler_{name}.py")
     return {p.relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(files)}
+
+def owner_dispatch(observed, version):
+    """Match only the exact Full result for this compiler line. Preserve every unexpected field."""
+    if not version:
+        raise ValueError("Missing Kotlin version for method-owners")
+    prefix, _, dispatch = observed.rpartition("|")
+    expected = {
+        "2.4": "F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
+               "-,interface-property/-,interface-read/-,interface-write/-,interface-value",
+        "2.5": "F,F,O,A,A,A,A,A,A/-,-,class/-,class-value,class-value/"
+               "-,interface-property/-,class-read/-,class-write/-,class-value",
+    }[version.rpartition(".")[0]]
+    return prefix + "|" + ("matches target dispatch" if dispatch == expected else "unexpected " + dispatch)

@@ -17,7 +17,8 @@ from compiler_mutation.runner import JVM, MARKER, Payload, SampleError, artifact
 from compiler_profile_diagnostics import check_report, observations as diagnostic_values
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
-    INCLUDES, INDEXED_LIBRARIES, LIBRARIES, LITE_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES, dependencies, source_hashes, units,
+    INCLUDES, INDEXED_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
+    dependencies, owner_dispatch, source_hashes, units,
 )
 
 
@@ -53,7 +54,7 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
         paths.append(cp["lite"])
         if plugin:
             paths.append(cp["bridge"])
-    else:
+    elif not plugin or profile not in OWNER_PROFILES:
         paths.insert(0, cp["full"])
     if src.name == "Serializable.kt":
         paths.append(cp["serde"])
@@ -179,6 +180,8 @@ def observations(name, runtime, logs, plugin, *, version=None):
     observed = sample(runtime, PROFILES[name][-1])
     if name == "binary-arguments":
         observed = binary_arguments.comparable(observed, version)
+    elif name == "method-owners":
+        observed = owner_dispatch(observed, version)
     values = {"application": observed}
     if plugin:
         try:
