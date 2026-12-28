@@ -32,6 +32,21 @@ class LocalReference(owner: Class<*>) : FunctionReferenceImpl(1, owner, "read", 
 class HostReferenceIndex : ReflektIndex {
     class Row(val value: Int) { fun read() = value }
 
+    class Retained(private val seed: Int) {
+        private fun plus(delta: Int) = seed + delta
+
+        companion object {
+            val handle = sharedFunctionReference(Retained::class, "plus", "plus(I)I", 2)
+            fun register(table: io.heapy.reflekt.metadata.MetadataBuilder) {
+                table.addPlain(handle, FUNCTION_PRIVATE, typeOf<Int>(), typeOf<Retained>(), typeOf<Int>()) { args ->
+                    (args[0] as Retained).plus(args[1] as Int)
+                }
+                table.plainParameter(null, PARAMETER_INSTANCE)
+                table.plainParameter("delta", PARAMETER_VALUE)
+            }
+        }
+    }
+
     class PluginGetter(owner: Class<*>) : PropertyReference1Impl(owner, "alias", "getAlias()I", 0) {
         var hashes = 0
         override fun hashCode() = super.hashCode().also { hashes++ }
@@ -49,6 +64,7 @@ class HostReferenceIndex : ReflektIndex {
     override fun formatVersion() = IndexFormat.VERSION
 
     override fun register(sink: IndexSink) {
+        sink.addType(Retained::class, "", "", null, CLASS_FINAL, null) { Retained.register(it) }
         sink.addType(Row::class, "", "", null, CLASS_FINAL, null) { table ->
             table.add(token, typeOf<(Row) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args -> (args[0] as Row).read() }
             table.plainParameter(null, PARAMETER_INSTANCE)
@@ -174,6 +190,24 @@ class CallableRoutingTest {
             probe(LoadHost::class.java).run()
             assertEquals(1, visits)
         }
+    }
+
+    @Test fun aRetainedPrivateHandleUsesTheGrantFromItsFirstLazyLookup() {
+        val handle = HostReferenceIndex.Retained.handle
+        val owner = HostReferenceIndex.Retained(17)
+        val typed = assertIs<SharedFunction>(handle)
+        assertNull(typed.canonical)
+        val resolved = indexedCallable(handle)
+        assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
+        setIndexedAccessible(resolved, true)
+        try {
+            assertEquals(42, resolved.call(owner, 25))
+            assertEquals(42, typed.invoke(owner, 25))
+            assertSame(resolved, indexedCallable(handle))
+        } finally {
+            setIndexedAccessible(resolved, false)
+        }
+        assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
     }
 
     @Test fun aWarmCanonicalReferenceNeedsNoOwnerReads() {

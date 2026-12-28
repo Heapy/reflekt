@@ -67,7 +67,9 @@ private fun Lookup.resolveDeclaration(
         val fn = functions[ref]
         if (fn != null) {
             val grant = details.grantFor(fn, ref) ?: return fn
-            return CheckedFunction(fn, grant)
+            val checked = CheckedFunction(fn, grant)
+            // Building this table may have linked a retained handle during its first lookup.
+            return if (ref is SharedFunction && fn.reference === ref) ref.protect(checked) else checked
         }
     }
     val contexts = ref.boundContexts()
