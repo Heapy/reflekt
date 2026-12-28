@@ -19,3 +19,6 @@ dependencies {
 java { withSourcesJar() }
 publishing { publications.create<MavenPublication>("core") { from(components["java"]) } }
 tasks.test { useJUnitPlatform() }
+
+// These concatenations are mostly diagnostic messages. Avoid a bootstrap per error site.
+kotlin.compilerOptions.freeCompilerArgs.add("-Xstring-concat=inline")

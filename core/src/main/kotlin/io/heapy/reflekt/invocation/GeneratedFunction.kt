@@ -36,6 +36,7 @@ internal class GeneratedFunction(
     override val isSuspend = flags.isSuspend
 
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
+        if (flags.checkedBody) return body(args)
         // Java callers can alias their vararg array from inside a throwing target.
         // Keep short calls in locals. Only longer borrowed arrays need eager validation.
         val checkBefore = args.size > 3 && args === caller

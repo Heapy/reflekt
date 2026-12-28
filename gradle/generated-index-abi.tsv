@@ -23,3 +23,4 @@
 37	breaking	23849bafd17e085f550772ee05285096afe8cdffbcf6a266628cf18878db5bf3	Preserve receiver types through projected parent signatures and link literal parent queries to declaredParent. Rebuild consumers and providers together.
 37	compatible	f69503c80cdcd64bb4297e65cc037f65a643ae053e6d1887b34f5416e5f1bfe5	Generated directories advertise immutable file mappings. Custom directories keep retrying platform misses by default.
 37	compatible	e9d382d4a37acfe252c74a677442f18e4ac159143e856cf7b30e43276acdd45e	The builder snapshots stdlib projections through an added internal helper. Existing providers call the same registration methods.
+38	breaking	957b95de47ddf5f975f2a124bc539de93837a806803709fe5af720997bdc7742	Flag generated bodies that check JVM inputs before wrapping target exceptions. Rebuild consumers and providers together.

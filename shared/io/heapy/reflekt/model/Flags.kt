@@ -27,6 +27,7 @@ internal const val FUNCTION_FIELD = 1 shl 19
 internal const val FUNCTION_GETTER_METHOD = 1 shl 20
 internal const val FUNCTION_SETTER_METHOD = 1 shl 21
 internal const val FUNCTION_MARKED_RETURN = 1 shl 22
+internal const val FUNCTION_CHECKED_BODY = 1 shl 23
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
 
 public const val CLASS_DATA: Int = 1

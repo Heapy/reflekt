@@ -26,8 +26,11 @@ done
 for owner in Open Closed Maybe Text Concrete Rebound OpenList NonNullList; do
     test "$(grep -c "^case dnn-path ${owner}Arg " "$folder/oracle.txt")" -eq 1
 done
-test "$(grep -c '^case borrowed ' "$folder/oracle.txt")" -eq 18
-for operation in method property getter setter; do
+test "$(grep -c '^case borrowed ' "$folder/oracle.txt")" -eq 24
+for failure in bad-bound bad-vararg; do
+    grep -Fxq "case borrowed $failure [IllegalArgumentException, IllegalArgumentException, false, 0, false]" "$folder/oracle.txt"
+done
+for operation in method wide property getter setter; do
     for cause in IllegalArgumentException NullPointerException ClassCastException IllegalStateException; do
         grep -Fxq "case borrowed $operation [$cause, InvocationTargetException, true, 1, true]" "$folder/oracle.txt"
     done

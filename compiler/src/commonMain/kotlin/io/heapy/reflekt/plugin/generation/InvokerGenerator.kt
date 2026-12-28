@@ -32,7 +32,19 @@ internal class InvokerGenerator(
     private val completion by lazy { inherited.owner.parameters.last().type }
     private val views by lazy { SuspendViews(plugin, completion) }
 
-    fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments): IrExpression {
+    fun checked(target: IrFunction, defaults: DefaultArguments): Boolean {
+        if (target !is IrSimpleFunction || target.isSuspend || target.isFakeOverride) return false
+        return defaults == DefaultArguments.Local && target.implicitDispatchReceiver == null &&
+            target.parameters.none { it.hasDefaultValue() }
+    }
+
+    fun generate(
+        builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments,
+        checked: Boolean,
+    ): IrExpression {
+        if (checked) return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
+            checkedCall(target, wrapper, args)
+        }
         if (target.isSuspend && target.visibility == DescriptorVisibilities.PRIVATE) {
             val view = views.privateInvoker(target.parentAsClass, inputs) { wrapper, args -> localCall(target, wrapper, args) }
             return builder.callable(plugin, parent, view, symbols)
@@ -100,6 +112,25 @@ internal class InvokerGenerator(
                 )
             }
         }
+    }
+
+    // Each caller-owned slot is read once before entering user code. No receiver or argument
+    // is re-read from the array to decide whether to wrap an exception from the target.
+    private fun IrBlockBodyBuilder.checkedCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {
+        val call = adapterCall(target)
+        for ((i, parameter) in target.parameters.withIndex()) {
+            val read = irCall(value.symbol, builtins.anyNType).apply {
+                arguments[0] = irGet(args)
+                arguments[1] = irInt(i)
+            }
+            val element = parameter.varargElementType
+            val actual = if (element == null) read else irIfThenElse(
+                builtins.anyNType, missing(args, i),
+                IrVarargImpl(startOffset, endOffset, parameter.slotType(), element.eraseTypeParameters(), emptyList()), read,
+            )
+            call.arguments[i] = checkedArgument(irTemporary(actual), parameter, symbols)
+        }
+        +irReturn(invocationBoundary(wrapper, call, symbols.helper("invocationFailure")))
     }
 
     private fun IrBlockBodyBuilder.localCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {

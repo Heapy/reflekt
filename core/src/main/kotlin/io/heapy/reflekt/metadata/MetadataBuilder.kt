@@ -347,8 +347,9 @@ public class MetadataBuilder internal constructor() {
         val previous = compiled?.reference
         val key = if (previous != null && (previous is KMutableProperty<*>) == (ref is KMutableProperty<*>)) previous else token
         val rebound = source.inherit(key, child, arguments) ?: return false
+        // Publish the getter only after every supplied accessor has been projected.
+        val writer = if (setter == null) null else setter.inherit(key, child, arguments) ?: return false
         functions[key] = rebound
-        val writer = setter?.inherit(key, child, arguments)
         if (writer != null) setters[key] = writer else setters.remove(key)
         val markers = parent.annotationTypes?.get(ref)
         if (markers != null) {
