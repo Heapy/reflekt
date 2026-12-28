@@ -30,7 +30,6 @@ internal class SharedFunction(
             return
         }
         val body = target.body as? PairInvoker
-        if (body != null) require(arity == 2 && target.parameterCount == 2 && !target.isSuspend)
         // Publish the canonical target before its scalar entry. Racing calls can still use
         // its array adapter, and failures always see metadata for the exact body invoked.
         canonical = target

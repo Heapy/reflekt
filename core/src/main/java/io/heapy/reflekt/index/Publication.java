@@ -10,11 +10,30 @@ final class Publication extends CountDownLatch implements ForkJoinPool.ManagedBl
     private static final IdentityHashMap<Object, Thread> owners = new IdentityHashMap<>();
     private static final IdentityHashMap<Thread, Publication> waiting = new IdentityHashMap<>();
     private static final IdentityHashMap<Object, Publication> contested = new IdentityHashMap<>(1);
+    private static final ThreadLocal<IdentityHashMap<Object, Object>> names = new ThreadLocal<>();
     private final Thread owner;
 
     private Publication(Thread owner) {
         super(1);
         this.owner = owner;
+    }
+
+    // A name or hash callback can wait for a worker resolving the same class. Only
+    // recursion on this thread is an error. Other readers can build their own candidate.
+    static void enterNames(Object target) {
+        var active = names.get();
+        if (active == null) {
+            active = new IdentityHashMap<>(1);
+            names.set(active);
+        }
+        if (active.put(target, target) != null)
+            throw new IllegalStateException("Recursive Reflekt initialization");
+    }
+
+    static void leaveNames(Object target) {
+        var active = names.get();
+        active.remove(target);
+        if (active.isEmpty()) names.remove();
     }
 
     static void claim(Object target) {

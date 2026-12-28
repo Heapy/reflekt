@@ -90,6 +90,8 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     val entry = InstalledClasses.find(source)
     // Hidden classes and their arrays have a slash. An inline scan avoids loading kotlin.text here.
     if (entry != null || missing == null) {
+        // A directory can supply an equal KClass wrapper without a JVM class token.
+        if (entry != null && entry.type !is ClassBasedDeclarationContainer) return entry
         for (c in source.name) if (c == '/') return entry
         local.compareAndSet(slot, hit, entry ?: WeakReference(source))
     }

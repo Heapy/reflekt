@@ -18,17 +18,39 @@ public class TypeEntry internal constructor(
 ) {
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
-    internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val published by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val builder = MetadataBuilder()
         initialize(builder)
         val table = builder.buildFor(type, modifiers) { indexedEntry(it)?.details }
         val unindexed = table.completeness.bits and UNINDEXED_PARENT != 0
         MemberResolver(table, unindexed && Registry.of(type.java).fallback != null)
     }
+    @Volatile private var linked: MemberResolver? = null
+    internal val members: MemberResolver get() = linked ?: linkMembers()
+
+    private fun linkMembers(): MemberResolver {
+        // Reentrant and concurrent initializers can finish in any order. Link only the one
+        // selected by PUBLICATION. Repeating a link to the same declaration is idempotent.
+        val winner = published
+        winner.metadata.linkShared()
+        linked = winner
+        return winner
+    }
+
     // Generic constructors share their owner's type parameters. Each initializer captures only its source.
-    internal val constructors by if (constructors == null)
-        lazy(LazyThreadSafetyMode.PUBLICATION) { ConstructorResolver(details) }
-    else lazy(LazyThreadSafetyMode.PUBLICATION) { ConstructorResolver(buildMetadata(constructors)) }
+    private val publishedConstructors by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ConstructorResolver(if (constructors == null) details else MetadataBuilder().apply(constructors).build())
+    }
+    @Volatile private var linkedConstructors: ConstructorResolver? = null
+    internal val constructors: ConstructorResolver get() = linkedConstructors ?: linkConstructors()
+
+    private fun linkConstructors(): ConstructorResolver {
+        val winner = publishedConstructors
+        if (winner.metadata !== linked?.metadata) winner.metadata.linkShared()
+        linkedConstructors = winner
+        return winner
+    }
+
     public val constructorDetails: ClassMetadata get() = constructors.metadata
     public val details: ClassMetadata get() = members.metadata
     public fun has(flag: Int): Boolean = modifiers.has(flag)
@@ -46,12 +68,16 @@ public class TypeEntry internal constructor(
 
     private fun loadNames(): Map<String, GeneratedFunction?> {
         val resolver = members
-        return Registry.serialize(resolver) {
-            val existing = names
-            if (existing != null) return@serialize existing
-            val table = resolver.uniqueNames()
-            names = table
-            table
+        // Initializing members can recursively complete the name table.
+        names?.let { return it }
+        Publication.enterNames(resolver)
+        val candidate = try {
+            resolver.uniqueNames()
+        } finally {
+            Publication.leaveNames(resolver)
+        }
+        return synchronized(resolver) {
+            names ?: resolver.install(candidate).also { names = it }
         }
     }
 }

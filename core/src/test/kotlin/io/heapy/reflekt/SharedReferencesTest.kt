@@ -46,7 +46,7 @@ class SharedReferencesTest {
             plainParameter(null, PARAMETER_INSTANCE)
         }
         val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
-            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val fn = child.functions.values.single()
         assertEquals(42, fn.call(Child()))
         assertEquals(42, assertIs<SharedFunction>(child.expose(fn.reference)).invoke(Child()))
@@ -63,7 +63,7 @@ class SharedReferencesTest {
             plainParameter("second", PARAMETER_VALUE)
         }
         val child = MetadataBuilder().apply { supertypes(listOf(typeOf<Parent>())) }
-            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+            .buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val fn = child.functions.values.single()
         assertEquals(42, fn.call(Child(), 2, 40))
         val handle = child.expose(fn.reference)
@@ -91,7 +91,7 @@ class SharedReferencesTest {
             supertypes(listOf(typeOf<Parent>()))
             addPlain(cached, 0, typeOf<Int>(), typeOf<Child>(), null) { -1 }
             plainParameter(null, PARAMETER_INSTANCE)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val function = data.functions.getValue(cached)
         assertSame(cached, function.reference)
         assertEquals(42, function.call(Child()))
@@ -281,6 +281,8 @@ class SharedReferencesTest {
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
         }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { parent }
+        assertNull(handle.canonical)
+        child.linkShared()
         val method = child.functions.getValue(handle)
         assertSame(installed, method.body)
         assertSame(method, indexedCallable(handle))

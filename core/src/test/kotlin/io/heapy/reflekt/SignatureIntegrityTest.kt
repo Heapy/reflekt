@@ -75,7 +75,7 @@ class SignatureIntegrityTest {
         val linked = MetadataBuilder().apply {
             supertypes(listOf(typeOf<Parent<String>>()))
             complete(COMPLETE_DECLARED_FUNCTIONS)
-        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }
+        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { source }.linkShared()
         val method = linked.functions.values.single()
         val call = assertIs<Function2<Child, String, *>>(method.reference)
         val instance = Child()

@@ -177,10 +177,11 @@ public class MetadataBuilder internal constructor() {
             completeness = completeness,
             annotationDefaults = annotationDefaults,
             annotationTypes = annotationTypes?.snapshot { it.snapshot() },
-            // Inheritance can replace a compiled fake override. Bind only the final declaration.
             functions = functions.snapshot { function ->
                 val key = function.reference
-                if (key is SharedFunction) key.link(function)
+                // Reject malformed pairs before any handle is linked or a lazy snapshot is selected.
+                if (key is SharedFunction && function.body is PairInvoker)
+                    require(key.arity == 2 && function.parameterCount == 2 && !function.isSuspend)
                 function
             },
             setters = setters.snapshot(),

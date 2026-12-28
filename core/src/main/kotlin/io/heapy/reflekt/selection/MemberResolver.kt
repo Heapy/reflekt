@@ -47,6 +47,8 @@ internal class Selection(metadata: ClassMetadata, operation: ClassOperation) {
     }
 }
 
+internal typealias NameTables = Pair<Map<String, GeneratedFunction?>, Map<String, KCallable<*>>?>
+
 internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val fallback: Boolean) {
     // Only the owner policy is stable. A child loader can supply its own fallback for one query.
     @JvmField val checkContext = !fallback && metadata.completeness.bits and UNINDEXED_PARENT != 0
@@ -54,8 +56,8 @@ internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val
     // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
     private var restricted: Map<String, KCallable<*>>? = null
 
-    fun uniqueNames(): Map<String, GeneratedFunction?> {
-        if (!metadata.completeness.stableMembers) return emptyMap()
+    fun uniqueNames(): NameTables {
+        if (!metadata.completeness.stableMembers) return emptyMap<String, GeneratedFunction?>() to null
         val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.isConstructor) null else it }
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {
@@ -66,8 +68,12 @@ internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val
                 entry.setValue(null)
             }
         }
-        restricted = guarded
-        return names
+        return names to guarded
+    }
+
+    fun install(candidate: NameTables): Map<String, GeneratedFunction?> {
+        restricted = candidate.second
+        return candidate.first
     }
 
     fun restricted(name: String): KCallable<*>? {

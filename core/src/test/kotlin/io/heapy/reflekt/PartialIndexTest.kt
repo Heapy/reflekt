@@ -108,11 +108,14 @@ class PartialIndexTest {
         }
         val both = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
         for (partial in listOf(0, COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, both or UNINDEXED_PARENT)) {
-            assertTrue(MemberResolver(table(partial), false).uniqueNames().isEmpty())
+            val (public, guarded) = MemberResolver(table(partial), false).uniqueNames()
+            assertTrue(public.isEmpty())
+            assertNull(guarded)
         }
         val metadata = table(both)
         val resolver = MemberResolver(metadata, false)
-        val byName = resolver.uniqueNames()
+        val (byName, guarded) = resolver.uniqueNames()
+        assertNull(guarded)
         assertSame(metadata.functions.getValue(::sameFacadeOne), byName["sameFacadeOne"])
         assertNull(byName["<init>"])
         assertSame(resolver.select(ClassOperation.MEMBERS), resolver.select(ClassOperation.MEMBERS))

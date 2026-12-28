@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReferenceArray
+import kotlin.reflect.KClass
 import kotlin.test.Test
 
 class InstalledClassesTest {
@@ -29,6 +30,38 @@ class InstalledClassesTest {
     }
 
     @Test fun platformLookupsDoNotWaitForChildRegistryCreation() = isolated(PlatformMiss::class.java)
+
+    @Test fun wrappedDirectoryEntriesCannotPoisonAClassSlot() = isolated(WrappedEntry::class.java)
+
+    class WrappedEntry : Runnable {
+        private class Mirror<T : Any>(private val source: KClass<T>) : KClass<T> by source {
+            override fun equals(other: Any?) = this === other || source == other
+            override fun hashCode() = source.hashCode()
+        }
+
+        override fun run() {
+            // Different ranks have distinct JVM classes in the same loader. Force a cache collision.
+            val (owner, other) = (1..local.length() + 1).map {
+                java.lang.reflect.Array.newInstance(javaClass, *IntArray(it)).javaClass
+            }.groupBy(::index).values.first { it.size > 1 }
+            val mirror = Mirror(owner.kotlin)
+            installReflektIndex(object : ReflektDirectory(1) {
+                override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun file(name: String): Int = if (name == mirror.qualifiedName) 0 else -1
+                override fun provider(index: Int) = object : ReflektIndex {
+                    override fun formatVersion() = IndexFormat.VERSION
+                    override fun register(sink: IndexSink) = sink.addType(mirror, "", "", null, 0, null) {}
+                }
+            })
+            val entry = requireNotNull(indexedEntry(owner.kotlin))
+            check(entry.type === mirror)
+            val repeated = runCatching { indexedEntry(owner.kotlin) }
+            val collision = runCatching { indexedEntry(other.kotlin) }
+            check(repeated.getOrThrow() === entry)
+            check(collision.getOrThrow() == null)
+            check(indexedEntry(owner.kotlin) === entry)
+        }
+    }
 
     class PlatformMiss : Runnable {
         override fun run() {

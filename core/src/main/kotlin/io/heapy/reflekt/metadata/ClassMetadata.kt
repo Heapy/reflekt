@@ -1,6 +1,7 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.erasedClass
 import io.heapy.reflekt.model.*
 import java.util.Collections
@@ -57,7 +58,13 @@ public class ClassMetadata internal constructor(
     @JvmSynthetic @JvmField internal val annotationTypes: Map<KCallable<*>, Map<KClass<out Annotation>, List<String>>>?,
     @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
-)
+) {
+    // A provider can retain a handle across retries. Only a winning snapshot owns its invokers.
+    internal fun linkShared(): ClassMetadata {
+        for (fn in functions.values) (fn.reference as? SharedFunction)?.link(fn)
+        return this
+    }
+}
 
 internal fun <K, V> Map<K, V>.snapshot(): Map<K, V> = when (size) {
     0 -> emptyMap()
@@ -76,7 +83,7 @@ internal fun <K, V, R> Map<K, V>.snapshot(transform: (V) -> R): Map<K, R> = when
 }
 
 internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadata =
-    MetadataBuilder().apply(initialize).build()
+    MetadataBuilder().apply(initialize).build().linkShared()
 
 // Full accepts foreign projections but cannot compare them with its own internal type markers.
 private fun List<KTypeProjection>.needsLocalType(): Boolean {
