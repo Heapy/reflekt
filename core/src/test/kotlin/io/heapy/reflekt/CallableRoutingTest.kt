@@ -396,7 +396,9 @@ class CallableRoutingTest {
         val old = thread.contextClassLoader
         try {
             thread.contextClassLoader = right
-            val ambient = assertIs<LocalFallback>(fallback)
+            // The service is inherited. Give its weak context scope a live class in this loader.
+            val ambient = assertIs<LocalFallback>(Registry.of(right.owner).fallback)
+            assertSame(ambient, fallback)
             assertNotSame(provider, ambient)
             assertSame(provider, callableFallback(extra))
             assertSame(provider, callableFallback(getter))

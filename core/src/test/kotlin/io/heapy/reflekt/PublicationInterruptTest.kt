@@ -2,12 +2,143 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.index.Registry
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.concurrent.thread
 import kotlin.test.*
 
 class PublicationInterruptTest {
+    private fun table(name: String): Map<*, *> {
+        val field = Class.forName(PUBLICATION_CLASS).getDeclaredField(name)
+        check(field.trySetAccessible())
+        return assertIs<Map<*, *>>(field.get(Registry))
+    }
+
+    @Test fun interruptedOwnershipAcquisitionNeverInvokesAnApplicationHook() {
+        val lock = table("owners")
+        val result = FutureTask { Registry.serialize(Any()) { Thread.currentThread().isInterrupted } }
+        val waiter = object : Thread(result) {
+            override fun interrupt() {
+                if (currentThread() === this) error("application hook during ownership acquisition")
+                super.interrupt()
+            }
+        }
+        synchronized(lock) {
+            waiter.isDaemon = true
+            waiter.start()
+            awaitPublisher(waiter, result, Thread.State.BLOCKED)
+            waiter.interrupt()
+        }
+        assertTrue(result.get(5, SECONDS))
+    }
+
+    @Test fun restoringAnInterruptAllowsOtherProvidersToPublish() {
+        val result = interruptedClaim(Any(), initiallyInterrupted = true) { publishElsewhere(Any()) }
+        assertTrue(result.get(5, SECONDS))
+    }
+
+    @Test fun interruptionWhileParkedAllowsTheSameTargetToPublishBeforeRetry() {
+        val token = Any()
+        val result = interruptedClaim(token, initiallyInterrupted = false) { publishElsewhere(token) }
+        assertTrue(result.get(5, SECONDS))
+    }
+
+    @Test fun aThrowingReentrantInterruptCannotStrandAClaim() {
+        val token = Any()
+        val marker = LinkageError("interrupt callback")
+        val result = interruptedClaim(token, initiallyInterrupted = false) {
+            Registry.serialize(token) {
+                assertFailsWith<IllegalStateException> { Registry.serialize(token) { fail("recursive claim") } }
+                throw marker
+            }
+        }
+        assertSame(marker, assertFailsWith<ExecutionException> { result.get(5, SECONDS) }.cause)
+        publishElsewhere(token)
+        publishElsewhere(Any())
+    }
+
+    private fun publishElsewhere(token: Any) {
+        val request = FutureTask { Registry.serialize(token) { "ready" } }
+        thread(isDaemon = true) { request.run() }
+        assertEquals("ready", request.get(3, SECONDS))
+    }
+
+    private fun interruptedClaim(token: Any, initiallyInterrupted: Boolean, onRestore: () -> Unit): FutureTask<Boolean> {
+        var restorations = 0
+        val result = FutureTask {
+            if (initiallyInterrupted) Thread.currentThread().interrupt()
+            Registry.serialize(token) {
+                assertEquals(1, restorations)
+                Thread.currentThread().isInterrupted
+            }
+        }
+        val waiter = object : Thread(result) {
+            @Volatile var armed = false
+            override fun interrupt() {
+                if (armed && currentThread() === this) {
+                    // This is application code, even when called by a JDK synchronizer.
+                    armed = false
+                    restorations++
+                    val owners = table("owners")
+                    assertFalse(Thread.holdsLock(owners))
+                    synchronized(owners) {
+                        assertFalse(token in owners)
+                        assertFalse(this in table("waiting"))
+                        assertFalse(token in table("contested"))
+                    }
+                    onRestore()
+                }
+                super.interrupt()
+            }
+        }
+        Registry.serialize(token) {
+            waiter.isDaemon = true
+            waiter.start()
+            awaitPublisher(waiter, result)
+            if (!initiallyInterrupted) {
+                waiter.interrupt()
+                awaitPublisher(waiter, result)
+            }
+            // Loading a class with a pending interrupt can itself restore the flag before parking.
+            waiter.armed = true
+        }
+        return result
+    }
+
+    @Test fun waitingForAMetadataFileLetsItsPoolRunIndependentWork() {
+        checkPool(ForkJoinPool(1), canCompensate = true)
+    }
+
+    @Test fun aPoolAtItsThreadLimitStillWaitsForPublication() {
+        checkPool(ForkJoinPool(1, ForkJoinPool.defaultForkJoinWorkerThreadFactory, null, false,
+            1, 1, 1, null, 60, SECONDS), canCompensate = false)
+    }
+
+    private fun checkPool(pool: ForkJoinPool, canCompensate: Boolean) {
+        val token = Any()
+        val worker = FutureTask { Thread.currentThread() }
+        val request = FutureTask {
+            worker.run()
+            Registry.serialize(token) { "published" }
+        }
+        try {
+            Registry.serialize(token) {
+                pool.execute(request)
+                awaitPublisher(worker.get(5, SECONDS), request)
+                if (canCompensate) {
+                    val next = pool.submit<String> { Registry.serialize(Any()) { "independent" } }
+                    assertEquals("independent", next.get(5, SECONDS))
+                }
+            }
+            assertEquals("published", request.get(5, SECONDS))
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, SECONDS))
+        }
+    }
+
     @Test fun anInterruptedWaiterGetsThePublishedValueAndKeepsItsInterruptFlag() {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
@@ -25,16 +156,22 @@ class PublicationInterruptTest {
         try {
             assertTrue(entered.await(5, SECONDS))
             val waiter = thread(isDaemon = true) { result.run() }
-            val deadline = System.nanoTime() + SECONDS.toNanos(5)
-            while (!result.isDone && waiter.state != Thread.State.WAITING && System.nanoTime() < deadline) {
-                Thread.sleep(1)
-            }
-            assertTrue(result.isDone || waiter.state == Thread.State.WAITING, "Waiter never reached the publisher")
+            awaitPublisher(waiter, result)
         } finally {
             resume.countDown()
         }
         val (seen, interrupted) = result.get(5, SECONDS)
         assertSame(publisher.get(5, SECONDS), seen)
         assertTrue(interrupted)
+    }
+
+    private fun awaitPublisher(waiter: Thread, result: FutureTask<*>, state: Thread.State = Thread.State.WAITING) {
+        val deadline = System.nanoTime() + SECONDS.toNanos(5)
+        while (!result.isDone && System.nanoTime() < deadline) {
+            if (waiter.state == state && !waiter.isInterrupted) return
+            Thread.yield()
+        }
+        if (result.isDone) result.get()
+        fail("Waiter never reached the publisher")
     }
 }

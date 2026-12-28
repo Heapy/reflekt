@@ -17,12 +17,61 @@ class InstalledClassesTest {
     @Test fun positiveTableIsBoundedAndNeverPinsAnotherLoader() = isolated(Probe::class.java)
     @Test fun repeatedOwnMissBypassesTheClassValueWithoutRetainingTheClass() = isolated(MissProbe::class.java)
 
+    private fun roots(probe: Class<out Runnable>): Array<java.net.URL> {
+        // Gradle puts the Java and Kotlin parts of the runtime in different directories.
+        val index = ReflektIndex::class.java
+        val publication = Class.forName(PUBLICATION_CLASS, false, index.classLoader)
+        return listOf(probe, index, publication, Unit::class.java)
+            .map { it.protectionDomain.codeSource.location }.distinct().toTypedArray()
+    }
+
     private fun isolated(probe: Class<out Runnable>) {
-        // Use a private copy so installing the test index cannot affect another test.
-        val urls = listOf(probe, ReflektIndex::class.java, Unit::class.java)
-            .map { it.protectionDomain.codeSource.location }.toTypedArray()
+        val urls = roots(probe)
         URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
             (loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable).run()
+        }
+    }
+
+    @Test fun firstLocalDirectoryHitDoesNotStartTheSecondaryCache() {
+        val probe = LocalHit::class.java
+        val loader = object : URLClassLoader(roots(probe), ClassLoader.getPlatformClassLoader()) {
+            var caches = 0
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name == "io.heapy.reflekt.index.ClassCache\$Values") caches++
+                return super.loadClass(name, resolve)
+            }
+        }
+        loader.use {
+            val call = loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable
+            call.run()
+            check(loader.caches == 0) { "A first local hit loaded the ClassValue cache" }
+            call.run()
+            check(loader.caches > 0) { "The foreign lookup did not exercise the cache" }
+        }
+    }
+
+    class LocalHit : Runnable {
+        private var installed = false
+
+        override fun run() {
+            if (installed) {
+                check(indexedEntry(String::class) == null)
+                return
+            }
+            installReflektIndex(object : ReflektDirectory(1) {
+                override fun formatVersion(): Int = IndexFormat.VERSION
+                override fun hasFixedNames() = true
+                override fun file(name: String) = if (name == LocalHit::class.qualifiedName) 0 else -1
+                override fun provider(index: Int) = object : ReflektIndex {
+                    override fun formatVersion() = IndexFormat.VERSION
+                    override fun register(sink: IndexSink) {
+                        sink.addType(LocalHit::class, "", "", null, 0, null) {}
+                    }
+                }
+            })
+            installed = true
+            val hit = requireNotNull(indexedEntry(LocalHit::class))
+            check(indexedEntry(LocalHit::class) === hit)
         }
     }
 

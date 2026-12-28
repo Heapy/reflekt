@@ -87,7 +87,10 @@ public fun indexedEntry(type: KClass<*>): TypeEntry? {
     if (hit is TypeEntry) return if (hit.type.java === source) hit else InstalledClasses.find(source)
     val missing = (hit as? WeakReference<*>)?.get()
     if (missing === source) return null
-    val entry = InstalledClasses.find(source)
+    // An empty local slot can go straight to an immutable directory. Keep the per-class
+    // cache for collisions and for providers whose successful misses must not be repeated.
+    val entry = if (hit == null && Registry.hasFixedNames) Registry.of(source).lookup.entry(source.kotlin)
+        else InstalledClasses.find(source)
     // Hidden classes and their arrays have a slash. An inline scan avoids loading kotlin.text here.
     if (entry != null || missing == null) {
         for (c in source.name) if (c == '/') return entry

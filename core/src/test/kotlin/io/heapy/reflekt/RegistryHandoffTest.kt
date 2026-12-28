@@ -7,27 +7,76 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.test.*
 
-/** A broken unlock must not leave the test process holding the global registry lock. */
+internal const val PUBLICATION_CLASS = "io.heapy.reflekt.index.Publication"
+
+/** Keep a broken claim isolated from the test process's global registry. */
 class LockProbe : Runnable {
     override fun run() {
-        val field = Registry::class.java.getDeclaredField("publication")
+        val field = Class.forName(PUBLICATION_CLASS, true, javaClass.classLoader).getDeclaredField("owners")
         check(field.trySetAccessible())
-        val lock = assertIs<ReentrantLock>(field.get(Registry))
+        val lock = field.get(Registry)
         val token = Any()
-        Registry.serialize(token) { assertFalse(lock.isHeldByCurrentThread) }
-        assertFalse(lock.isHeldByCurrentThread)
+        Registry.serialize(token) {
+            assertFalse(Thread.holdsLock(lock))
+            assertFailsWith<IllegalStateException> { Registry.serialize(token) { fail("unexpected reentry") } }
+            assertFalse(Thread.holdsLock(lock))
+        }
+        assertFalse(Thread.holdsLock(lock))
         val failure = IllegalArgumentException("bad contributor")
         assertSame(failure, assertFailsWith<IllegalArgumentException> {
             Registry.serialize(token) {
-                assertFalse(lock.isHeldByCurrentThread)
+                assertFalse(Thread.holdsLock(lock))
                 throw failure
             }
         })
-        assertFalse(lock.isHeldByCurrentThread)
+        assertFalse(Thread.holdsLock(lock))
+        assertTrue(assertIs<Map<*, *>>(lock).isEmpty())
+    }
+}
+
+/** Exercise first contention without resolving the signal through test introspection first. */
+class FirstContentionProbe : Runnable {
+    override fun run() {
+        val token = Any()
+        val flag = { Thread.currentThread().isInterrupted }
+        val result = FutureTask {
+            Thread.currentThread().interrupt()
+            Registry.serialize(token, flag)
+        }
+        val waiter = object : Thread(result) {
+            override fun interrupt() {
+                assertFalse(holdsLock(javaClass.classLoader), "Interrupt callback inside class loading")
+                super.interrupt()
+            }
+        }
+        val signal = Registry.serialize(token) {
+            waiter.isDaemon = true
+            waiter.start()
+            val deadline = System.nanoTime() + SECONDS.toNanos(5)
+            while (!result.isDone && System.nanoTime() < deadline) {
+                if (waiter.state == Thread.State.WAITING && !waiter.isInterrupted) {
+                    val pending = synchronized(table("owners")) { table("waiting")[waiter] }
+                    if (pending != null) return@serialize assertIs<CountDownLatch>(pending)
+                }
+                Thread.yield()
+            }
+            if (result.isDone) result.get()
+            fail("Contender never waited for the owner")
+        }
+        if (signal.count != 0L) {
+            signal.countDown()
+            fail("Released publication did not wake its contender")
+        }
+        assertTrue(result.get(5, SECONDS))
+    }
+
+    private fun table(name: String): Map<*, *> {
+        val field = Class.forName(PUBLICATION_CLASS, true, javaClass.classLoader).getDeclaredField(name)
+        check(field.trySetAccessible())
+        return assertIs<Map<*, *>>(field.get(null))
     }
 }
 
@@ -54,9 +103,33 @@ class RegistryHandoffTest {
 
     @Test fun noPublicationLockEscapesIntoProviderCodeOrItsCaller() {
         val name = LockProbe::class.java.name
-        val loader = ScopeClasses(javaClass.classLoader, name, Registry::class.java.name)
+        val loader = object : ScopeClasses(javaClass.classLoader, name, Registry::class.java.name, PUBLICATION_CLASS) {
+            var monitor: Any? = null
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                monitor?.let { assertFalse(Thread.holdsLock(it), "Application class loader resolving $name under lock") }
+                return super.loadClass(name, resolve)
+            }
+        }
+        val field = loader.loadClass(PUBLICATION_CLASS).getDeclaredField("owners")
+        check(field.trySetAccessible())
+        loader.monitor = field.get(null)
         val probe = loader.loadClass(name).getConstructor().newInstance() as Runnable
         probe.run()
+    }
+
+    @Test fun firstContenderNeverLinksItsSignalUnderAnInterruptHook() {
+        val name = FirstContentionProbe::class.java.name
+        val loader = object : ScopeClasses(javaClass.classLoader, name, Registry::class.java.name, PUBLICATION_CLASS) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                // JDK 17 and 21 Resource.getBytes can reassert an interrupt under this lock.
+                val caller = Thread.currentThread()
+                if (name == PUBLICATION_CLASS && caller.javaClass.classLoader === this) {
+                    synchronized(this) { caller.interrupt() }
+                }
+                return super.loadClass(name, resolve)
+            }
+        }
+        (loader.loadClass(name).getConstructor().newInstance() as Runnable).run()
     }
 
     private fun handoff(failOwner: Boolean) {

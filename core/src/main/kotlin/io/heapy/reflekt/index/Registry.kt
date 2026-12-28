@@ -3,10 +3,7 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
-import java.util.IdentityHashMap
 import java.util.ServiceLoader
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 internal object Registry {
     internal class Scope(val loader: ClassLoader) {
@@ -53,44 +50,16 @@ internal object Registry {
     private var installed: List<ReflektIndex>? = null
     private val children = mutableListOf<WeakReference<Scope>>()
 
-    private val publication = ReentrantLock()
-    private val finished = publication.newCondition()
-    private val owners = IdentityHashMap<Any, Thread>()
-    private val waiting = IdentityHashMap<Thread, Any>()
-
     // Serialize only competing requests for the same file or service. Provider callbacks can load others.
     fun <T> publish(target: Lazy<T>): T = if (target.isInitialized()) target.value else serialize(target) { target.value }
 
     // The operation must recheck the published value after a wait. Never execute provider code under the lock.
     fun <T> serialize(target: Any, operation: () -> T): T {
-        val current = Thread.currentThread()
-        publication.withLock {
-            while (target in owners) await(target, current)
-            owners[target] = current
-        }
+        Publication.claim(target)
         try {
             return operation()
         } finally {
-            publication.withLock {
-                owners.remove(target)
-                // Catalog waiters must not be woken once for every constituent file.
-                if (waiting.isNotEmpty() && waiting.containsValue(target)) finished.signalAll()
-            }
-        }
-    }
-
-    private fun await(target: Any, current: Thread) {
-        var owner = owners[target]
-        while (owner != null) {
-            check(owner !== current) { "Recursive Reflekt initialization" }
-            owner = owners[waiting[owner]]
-        }
-        waiting[current] = target
-        try {
-            // Metadata lookup has no cancellation contract. Preserve the caller's interruption status.
-            finished.awaitUninterruptibly()
-        } finally {
-            waiting.remove(current)
+            Publication.release(target)
         }
     }
 

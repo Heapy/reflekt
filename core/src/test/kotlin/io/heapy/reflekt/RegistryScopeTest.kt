@@ -155,7 +155,7 @@ class RegistryScopeTest {
         for (first in First.entries) {
             val name = InstallationProbe::class.java.name
             val loader = ScopeClasses(
-                runtimeLoader, name, Registry::class.java.name, "io.heapy.reflekt.index.IndexKt",
+                runtimeLoader, name, Registry::class.java.name, PUBLICATION_CLASS, "io.heapy.reflekt.index.IndexKt",
                 "io.heapy.reflekt.index.InstalledClasses",
             )
             val instance = loader.loadClass(name).getConstructor(First::class.java).newInstance(first)
@@ -226,7 +226,8 @@ class RegistryScopeTest {
         val absent = ScopeLoader(useFallback = false)
         val local = assertIs<ScopeFallback>(Registry.of(owner.subject).fallback)
         withContext(other) {
-            val ambient = assertIs<ScopeFallback>(fallback)
+            val ambient = assertIs<ScopeFallback>(Registry.of(other.subject).fallback)
+            assertSame(ambient, fallback)
             assertNotSame(local, ambient)
             assertSame(local, fallback(owner.subject.kotlin))
             assertSame(ambient, fallback(WrappedType(owner.subject.kotlin)))
