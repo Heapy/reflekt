@@ -52,40 +52,57 @@ def sample(sites, kind):
     return sorted(chosen)
 
 
+def candidates(path):
+    with path.open() as stream:
+        rows = list(csv.reader(stream, delimiter="\t"))
+    counts = Counter(tuple(row[:4]) for row in rows)
+    for row in rows:
+        version, owner, method, desc, scope, source, op, line, opcode, index = row
+        # A DevKit actual can have different imports. Only a sole primitive return has
+        # an unambiguous method-level identity independent of its source line.
+        single_return = (scope == "body" and opcode == "172" and op in {"boolean-return", "int-return"}
+                         and counts[version, owner, method, desc] == 1)
+        yield row, single_return
+
+
 def inventory(raw, sources=None):
     sites = {}
     locations = defaultdict(Counter)
     sources = sources or Sources(ROOT, VERSIONS)
     mappings = {}
-    with (raw / "sites.tsv").open() as stream:
-        for version, owner, method, desc, scope, source, op, line, opcode, index in csv.reader(stream, delimiter="\t"):
-            row = sources.resolve(version, owner, source)
-            if row.shared:
-                continue
-            key = (owner, method, desc, source, int(line), int(opcode), op)
-            occurrence = locations[version][key]
-            locations[version][key] += 1
-            site_id = digest([key, occurrence])[:24]
-            if owner.startswith(PACKAGE):
-                suffix = owner.removeprefix(PACKAGE)
-                area = suffix.split("/", 1)[0] if "/" in suffix else "root"
-            else:
-                area = owner.rpartition("/")[0].rpartition("/")[2] or "root"
-            body = dict(id=site_id, area=area, owner=owner, method=method, descriptor=desc, scope=scope,
-                        operation=op, bytecode_line=int(line), opcode=int(opcode), occurrence=occurrence)
-            site = sites.setdefault(site_id, {**body, "targets": {}})
-            if any(site[k] != v for k, v in body.items()) or version in site["targets"]:
-                raise ValueError(f"Duplicate or inconsistent candidate {body}")
-            file, size = row.source, sources.sizes[row.source]
-            number = int(line)
-            if number > size:
-                if (version, owner) not in mappings:
-                    smap = (raw / "smap" / version / (owner + ".txt")).read_text()
-                    mappings[version, owner] = call_sites(smap, source)
-                number = mappings[version, owner].get(number, 0)
-            if scope == "body" and not 1 <= number <= size:
-                raise ValueError(f"Missing Kotlin source location for {owner}.{method} line {line}")
-            site["targets"][version] = dict(path=file, line=number, instruction=int(index))
+    for candidate, single_return in candidates(raw / "sites.tsv"):
+        version, owner, method, desc, scope, source, op, line, opcode, index = candidate
+        row = sources.resolve(version, owner, source)
+        if row.shared:
+            continue
+        actual = single_return and row.source.startswith("compiler/src/k")
+        position = ("return", int(index)) if actual else int(line)
+        key = (owner, method, desc, source, position, int(opcode), op)
+        occurrence = locations[version][key]
+        locations[version][key] += 1
+        site_id = digest([key, occurrence])[:24]
+        if owner.startswith(PACKAGE):
+            suffix = owner.removeprefix(PACKAGE)
+            area = suffix.split("/", 1)[0] if "/" in suffix else "root"
+        else:
+            area = owner.rpartition("/")[0].rpartition("/")[2] or "root"
+        body = dict(id=site_id, area=area, owner=owner, method=method, descriptor=desc, scope=scope,
+                    operation=op, bytecode_line=None if actual else int(line), opcode=int(opcode), occurrence=occurrence)
+        site = sites.setdefault(site_id, {**body, "targets": {}})
+        if any(site[k] != v for k, v in body.items()) or version in site["targets"]:
+            raise ValueError(f"Duplicate or inconsistent candidate {body}")
+        file, size = row.source, sources.sizes[row.source]
+        number = int(line)
+        if number > size:
+            if (version, owner) not in mappings:
+                smap = (raw / "smap" / version / (owner + ".txt")).read_text()
+                mappings[version, owner] = call_sites(smap, source)
+            number = mappings[version, owner].get(number, 0)
+        if scope == "body" and not 1 <= number <= size:
+            raise ValueError(f"Missing Kotlin source location for {owner}.{method} line {line}")
+        site["targets"][version] = dict(path=file, line=number, instruction=int(index))
+        if actual:
+            site["targets"][version]["bytecode_line"] = int(line)
     if not sites or any(set(s["targets"]) != set(VERSIONS) for s in sites.values()):
         raise ValueError("DevKit variants do not describe the same mutation population")
     return sorted(sites.values(), key=lambda s: s["id"])

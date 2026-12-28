@@ -93,12 +93,15 @@ def table(path, plan_data, rows):
             status = "selected" if key in chosen else ("unsampled" if site["scope"] == "body" else site["scope"])
             targets = site["targets"]
             loc = sorted({f"{t['path']}:{t['line']}" for t in targets.values()})
+            line = site["bytecode_line"]
+            if line is None:
+                line = ", ".join(f"{v}:{targets[v]['bytecode_line']}" for v in VERSIONS)
             detail = group["versions"] if group else {}
             witnesses = sorted({w for ver in detail.values() for w in ver.get("witnesses", {})})
             writer.writerow([key, group["status"] if group else status,
                              *[detail.get(v, {}).get("status", "") for v in VERSIONS],
                              site["operation"], site["owner"], site["method"], site["descriptor"],
-                             ", ".join(loc), site["bytecode_line"], site["opcode"], site["occurrence"], ", ".join(witnesses)])
+                             ", ".join(loc), line, site["opcode"], site["occurrence"], ", ".join(witnesses)])
 
 
 def part_folder(root, shard, shards):

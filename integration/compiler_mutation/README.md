@@ -65,6 +65,8 @@ Plan schema 2 accounts for every class in the versioned DevKit payload. ASM repo
 
 The nine operators invert boolean returns and conditional branches, increment integer returns, or exchange arithmetic and bitwise instructions. The mutation key pairs the class, JVM signature, Kotlin file, original line, opcode, operator and occurrence on both K2 targets. Inline locations resolve through KotlinDebug SMAP.
 
+Version-specific imports can shift a DevKit implementation to another line. When a target-specific method has just one candidate and it is an integer or boolean return, pair it by JVM instruction position in place of the line. Record both original bytecode lines. Common sources, branches and methods with multiple candidates retain the line check. Every K2 build reconciles the complete inventory before any mutation results are counted.
+
 `methods.tsv` lists methods including those with no candidate instructions. `inventory.tsv` records every site, including unsampled locations and the initializer, synthetic/bridge, identity and data-method groups outside the body population. The pilot assigns 128 slots to packages by largest remainder. SHA-256 orders candidates within each package before running the fixture. The full census selects every eligible body site. A site counts once regardless of the number of compilations.
 
 Each worker requires the unchanged application to agree with Full. For DSL and portable discovery it compares the corresponding ordinary Kotlin results. The runtime classpath has no Full fallback. A second unmutated compilation instruments the selected instructions and must retain identical class files, observations and REPORT trace. The fixture also consumes an unmodified binary library and a large generated annotation array.

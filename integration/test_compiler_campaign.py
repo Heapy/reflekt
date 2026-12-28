@@ -48,6 +48,32 @@ class SelectionTest(TestCase):
                 with self.assertRaises(ValueError):
                     inventory(folder)
 
+    def test_devkit_actual_return_can_follow_a_version_specific_import(self):
+        owner = "io/heapy/reflekt/plugin/generation/DefaultMemberVisitorKt"
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            path = folder / "sites.tsv"
+            lines = [f"{v}\t{owner}\tgetLookupJvmMethodAnnotations\t()Z\tbody\tDefaultMemberVisitor.kt"
+                     f"\tboolean-return\t{line}\t172\t3\n" for v, line in zip(VERSIONS, (6, 7))]
+            path.write_text("".join(lines))
+            site, = inventory(folder)
+            self.assertEqual([6, 7], [site["targets"][v]["line"] for v in VERSIONS])
+            self.assertEqual([6, 7], [site["targets"][v]["bytecode_line"] for v in VERSIONS])
+            path.write_text("".join(reversed(lines)))
+            self.assertEqual([site], inventory(folder))
+            for other in (lines[1].replace("172\t3", "172\t4"), lines[1].replace("()Z", "(I)Z"),
+                          lines[1].replace("boolean-return", "int-return"), lines[1].replace("\t7\t", "\t0\t")):
+                path.write_text(lines[0] + other)
+                with self.assertRaises(ValueError):
+                    inventory(folder)
+            for fault in ("".join(lines).replace("boolean-return", "null-test").replace("172", "199"),
+                          "".join(lines + [row.replace("172\t3", "172\t4") for row in lines]),
+                          "".join(lines).replace("generation/DefaultMemberVisitorKt", "symbols/CompilerSymbols")
+                          .replace("DefaultMemberVisitor.kt", "CompilerSymbols.kt")):
+                path.write_text(fault)
+                with self.assertRaises(ValueError):
+                    inventory(folder)
+
     def test_worker_keeps_every_coverage_point_and_only_materializes_its_own_mutants(self):
         plan = dict(selected=["a", "b", "c"], sites=[
             dict(id=key, owner="Example", method="test", descriptor="()I", opcode=172,

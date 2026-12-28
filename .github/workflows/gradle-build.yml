@@ -23,6 +23,12 @@ jobs:
         run: python3 -m unittest discover -s integration
       - name: Check architecture, ABI, complexity and both DevKit targets
         run: ./gradlew build :reflekt-core:collisionTest publishAllPublicationsToFixtureRepository
+      - name: Pair mutation sites in both packaged DevKit payloads
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p integration/compiler_mutation mutationInputs
+          python3 integration/compiler_campaign.py plan --population full \
+            --jar "compiler/build/libs/reflekt-compiler-k250-$version.jar" --out build/compiler-inventory
       - name: Compile the concurrency probes against this core
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)
