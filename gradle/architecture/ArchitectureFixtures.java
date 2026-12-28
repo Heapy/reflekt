@@ -50,7 +50,7 @@ final class ArchitectureFixtures {
         rejects("Lite outside", () -> Boundaries.checkPackages("compiler", Map.of(a, fixture(a, "kotlinx/reflect/lite/KClass", m -> {}))));
     }
 
-    private static Bytecode collection(boolean copy) {
+    private static Bytecode collection(boolean copy, String operation, boolean extension) {
         return fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
             if (copy) { m.visitTypeInsn(NEW, "java/util/ArrayList"); m.visitInsn(DUP); }
             m.visitVarInsn(ALOAD, 0);
@@ -59,13 +59,30 @@ final class ArchitectureFixtures {
             m.visitVarInsn(ASTORE, 1);
             m.visitVarInsn(ALOAD, 1);
             m.visitTypeInsn(CHECKCAST, "java/util/List");
-            m.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "clear", "()V", true);
+            boolean add = operation.startsWith("add");
+            if (add) m.visitInsn(ACONST_NULL);
+            String receiver = extension ? "Ljava/util/List;" : "";
+            String arg = add ? "Ljava/lang/Object;" : "";
+            boolean remove = operation.startsWith("remove");
+            String result = remove ? "Ljava/lang/Object;" : "V";
+            m.visitMethodInsn(extension ? INVOKESTATIC : INVOKEINTERFACE,
+                extension ? "kotlin/collections/CollectionsKt" : "java/util/List", operation,
+                "(" + receiver + arg + ")" + result, !extension);
+            if (remove) m.visitInsn(POP);
         });
     }
 
     private static void stages(Map<String, Bytecode> compiler) throws Exception {
-        CompilerStages.verify(collection(true));
-        rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false)));
+        for (String op : List.of("clear", "addFirst", "addLast", "removeFirst", "removeLast")) {
+            for (boolean extension : op.startsWith("remove") ? List.of(false, true) : List.of(false)) {
+                CompilerStages.verify(collection(true, op, extension));
+                rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false, op, extension)));
+            }
+        }
+        for (String op : List.of("removeFirstOrNull", "removeLastOrNull")) {
+            CompilerStages.verify(collection(true, op, true));
+            rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false, op, true)));
+        }
         rejects("mutates IR through", () -> CompilerStages.verify(fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
             m.visitVarInsn(ALOAD, 0);
             m.visitInsn(ACONST_NULL);
@@ -168,6 +185,31 @@ final class ArchitectureFixtures {
         }
     }
 
+    private static void partialAdapterBypass(Map<String, Bytecode> runtime) throws Exception {
+        record Entry(String adapter, String name) {}
+        for (var entry : List.of(
+                new Entry("lite/CallableAdapter", "call"),
+                new Entry("lite/CallableAdapter", "callBy"),
+                new Entry("lite/CallableAdapter", "callExternal"),
+                new Entry("lite/ArrayCall", "invoke"),
+                new Entry("lite/LiteKt", "liteCallSuspend"),
+                new Entry("runtime/CallableAdaptersKt", "indexedCallSuspend"),
+                new Entry("runtime/CallableAdaptersKt", "indexedCallSuspendBy"))) {
+            var bypass = mutate(runtime, entry.adapter(), node -> {
+                var method = node.methods.stream().filter(m -> m.name.equals(entry.name())).findFirst().orElseThrow();
+                var normal = new LabelNode();
+                var branch = new InsnList();
+                branch.add(new VarInsnNode(ALOAD, (method.access & ACC_STATIC) == 0 ? 1 : 0));
+                branch.add(new JumpInsnNode(IFNONNULL, normal));
+                branch.add(new InsnNode(ACONST_NULL));
+                branch.add(new InsnNode(ARETURN));
+                branch.add(normal);
+                method.instructions.insert(branch);
+            });
+            rejects("before binding", () -> Boundaries.invocation(bypass));
+        }
+    }
+
     private static void directBodyAccess(Map<String, Bytecode> runtime) throws Exception {
         String owner = ROOT + "invocation/GeneratedFunction";
         var internal = runtime.get(owner).type.methods.stream().filter(m -> m.name.startsWith("invoke$")).findFirst().orElseThrow();
@@ -223,6 +265,7 @@ final class ArchitectureFixtures {
         generatedLinks(runtime);
         directBodyAccess(runtime);
         partialBinderBypass(runtime);
+        partialAdapterBypass(runtime);
         var format = IndexAbi.version(runtime);
         String signature = IndexAbi.fingerprint(IndexAbi.surface(runtime));
         String first = format + "\tbaseline\t" + signature + "\ttest";

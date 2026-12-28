@@ -10,6 +10,7 @@ import static org.objectweb.asm.Opcodes.*;
 /** Validate the compiled DevKit target. Ignore debug tables and textual package names. */
 final class CompilerStages {
     private static final Set<String> MUTATORS = Set.of("set", "add", "addAll", "clear", "remove", "removeAt",
+        "addFirst", "addLast", "removeFirst", "removeLast", "removeFirstOrNull", "removeLastOrNull",
         "removeAll", "retainAll", "replaceAll", "removeIf", "sort", "sortWith", "reverse", "swap", "fill");
 
     static void verify(Map<String, Bytecode> classes) throws AnalyzerException {

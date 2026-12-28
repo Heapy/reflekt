@@ -50,10 +50,20 @@ final class Boundaries {
     static void requireCall(
         Map<String, Bytecode> files, String caller, String method, String target, String... operations
     ) {
+        requireRoutes(files, caller, method, Arrays.stream(operations)
+            .map(name -> new Target(target, name)).toList());
+    }
+
+    private record Target(String owner, String name) {}
+
+    // Every declared route must exist. On each successful path an adapter must use one of
+    // them, including the branch that hands an external mirror back to its own implementation.
+    private static void requireRoutes(
+        Map<String, Bytecode> files, String caller, String method, List<Target> required
+    ) {
         Bytecode file = files.get(ROOT + caller);
         check(file != null, "Missing class " + caller);
-        var required = Set.of(operations);
-        var found = new HashSet<String>();
+        var found = new HashSet<Target>();
         var paths = new LinkedHashMap<MethodNode, Set<AbstractInsnNode>>();
         for (var body : file.type.methods) {
             if (!body.name.equals(method) && !body.name.equals(method + "$suspendImpl")) continue;
@@ -71,18 +81,18 @@ final class Boundaries {
                     gates.add(call);
                     continue;
                 }
-                if (!owner.equals(target) &&
-                    !(owner.equals(file.type.name) && file.type.interfaces.contains(target))) continue;
-                for (String op : required) {
-                    if (call.name.equals(op) || call.name.equals(op + "$default")) {
-                        found.add(op);
+                for (var route : required) {
+                    if (!owner.equals(route.owner()) &&
+                        !(owner.equals(file.type.name) && file.type.interfaces.contains(route.owner()))) continue;
+                    if (call.name.equals(route.name()) || call.name.equals(route.name() + "$default")) {
+                        found.add(route);
                         gates.add(call);
                     }
                 }
             }
         }
-        check(found.containsAll(required), caller + "." + method + " must call " + target + "." + required);
-        if (caller.startsWith("invocation/") || caller.equals("access/CheckedProperty"))
+        check(found.containsAll(required), caller + "." + method + " must call " + required);
+        if (!caller.startsWith("plugin/"))
             paths.forEach((body, gates) -> BindingPaths.verify(file.type.name, body, gates));
     }
 
@@ -105,14 +115,23 @@ final class Boundaries {
         requireCall(files, "invocation/InvocationView", "dispatchPropertyBy", binder, "named");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspending", invoker, "dispatch");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspendingBy", invoker, "dispatchBy");
-        requireCall(files, "lite/CallableAdapter", "call", "kotlin/reflect/KCallable", "call");
-        requireCall(files, "lite/CallableAdapter", "call", ROOT + "lite/ArrayCall", "invoke");
-        requireCall(files, "lite/ArrayCall", "invoke", "kotlin/reflect/KCallable", "call");
-        requireCall(files, "lite/CallableAdapter", "callBy", invoker, "dispatchBy");
+        String callable = "kotlin/reflect/KCallable";
+        String adapter = "lite/CallableAdapter";
+        requireRoutes(files, adapter, "call", List.of(
+            new Target(callable, "call"), new Target(ROOT + "lite/ArrayCall", "invoke")));
+        requireCall(files, "lite/ArrayCall", "invoke", callable, "call");
+        requireRoutes(files, adapter, "callBy", List.of(
+            new Target(invoker, "dispatchBy"), new Target(ROOT + adapter, "callExternal")));
+        requireCall(files, adapter, "callExternal", callable, "callBy");
         String full = "runtime/CallableAdaptersKt";
-        requireCall(files, "lite/LiteKt", "liteCallSuspend", ROOT + full, "indexedCallSuspend");
-        requireCall(files, full, "indexedCallSuspend", invoker, "invokeSuspending");
-        requireCall(files, full, "indexedCallSuspendBy", invoker, "invokeSuspendingBy");
+        requireRoutes(files, "lite/LiteKt", "liteCallSuspend", List.of(
+            new Target(ROOT + full, "indexedCallSuspend"), new Target("kotlinx/reflect/lite/full/KCallables", "callSuspend")));
+        for (String suffix : List.of("", "By")) {
+            requireRoutes(files, full, "indexedCallSuspend" + suffix, List.of(
+                new Target(invoker, "invokeSuspending" + suffix),
+                new Target(callable, "call" + suffix),
+                new Target(ROOT + "platform/PlatformFallback", "callSuspend" + suffix)));
+        }
         for (var file : files.values()) {
             if (file.type.name.startsWith(ROOT + "invocation/")) continue;
             String function = ROOT + "invocation/GeneratedFunction";
