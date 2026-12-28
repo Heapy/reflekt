@@ -26,7 +26,7 @@ reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
     if (projectDir.name.endsWith("-rows")) {
-        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Outer.Child"))
+        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Outer.Child", "query.Local"))
     } else if (policy == "HYBRID") indexIncludes.set(
         if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
             "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
@@ -267,6 +267,30 @@ KOTLIN
     fi
     echo ')' >> "$dir/$src/RowsQuery.kt"
 }
+check_rows() {
+    local project
+    for project in "$dir" "$clean"; do
+        PYTHONPATH=integration python3 - "$project" "$policy" "$@" <<'PY'
+from collections import Counter
+from pathlib import Path
+import sys
+from mode_diagnostics import diagnostics, require_same
+project, mode, accepted, blocked = Path(sys.argv[1]), *sys.argv[2:5]
+if f" Reflekt {mode}: " in (project / f"{mode}-{accepted}.log").read_text():
+    raise ValueError(f"{mode} rejected a complete or declared-only query")
+reason = "indexed operation may require JVM fallback"
+expected = Counter()
+for site in sys.argv[5:]:
+    name, line, method, field = site.split(":")
+    source = project / "src/main/kotlin" / name
+    expected[source, int(line), int(method), "memberFunctions", reason] += 1
+    expected[source, int(line) + 1, int(field), "memberProperties", reason] += 1
+events = diagnostics((project / f"{mode}-{blocked}.log").read_text(), mode)
+actual = Counter((Path(file.removeprefix("file://")).resolve().relative_to(Path.cwd()), *site) for file, *site in events)
+require_same(mode, expected, actual)
+PY
+    done
+}
 for policy in REPORT STRICT; do
     rows complete
     trial "$policy-available" 'state [0, 0, 0, 3, 4, 1, 4, 1]' clean --info
@@ -277,23 +301,72 @@ for policy in REPORT STRICT; do
         trial "$policy-missing" 'state [0, 0, 0, 3, 4, 1, 4, 1, unavailable, unavailable]' --info
         check_sources "$policy-missing" RowsQuery
     fi
-    for project in "$dir" "$clean"; do
-        PYTHONPATH=integration python3 - "$project" "$policy" <<'PY'
-from collections import Counter
-from pathlib import Path
-import sys
-from mode_diagnostics import diagnostics, require_same
-project, mode = Path(sys.argv[1]), sys.argv[2]
-if f" Reflekt {mode}: " in (project / f"{mode}-available.log").read_text():
-    raise ValueError(f"{mode} rejected a complete or declared-only query")
-source = project / "src/main/kotlin/RowsQuery.kt"
-reason = "indexed operation may require JVM fallback"
-expected = Counter([(source, 14, 27, "memberFunctions", reason), (source, 15, 30, "memberProperties", reason)])
-events = diagnostics((project / f"{mode}-missing.log").read_text(), mode)
-actual = Counter((Path(file.removeprefix("file://")).resolve().relative_to(Path.cwd()), *site) for file, *site in events)
-require_same(mode, expected, actual)
-PY
-    done
+    check_rows available missing RowsQuery.kt:14:27:30
+done
+
+# A local member query can be specialized in HYBRID. A separate query sees the same
+# indexed parent through the child's metadata, including private unsupported rows.
+echo 'package api; class Complete : Included()' > "$dir/$src/Child.kt"
+cat > "$dir/$src/RowsQuery.kt" <<'KOTLIN'
+package query
+import api.Included
+import kotlin.reflect.full.*
+class Local : Included()
+fun read(block: () -> Int) = try { block().toString() } catch (_: UnsupportedOperationException) { "unavailable" }
+fun local() = listOf(
+    read { Local::class.memberFunctions.size },
+    read { Local::class.memberProperties.size },
+)
+KOTLIN
+cat > "$dir/$src/Main.kt" <<'KOTLIN'
+package query
+import api.Complete
+import kotlin.reflect.full.*
+fun main() {
+    val remote = listOf(
+        read { Complete::class.memberFunctions.size },
+        read { Complete::class.memberProperties.size },
+    )
+    println("state " + local() + " " + remote)
+}
+KOTLIN
+included() {
+    cat > "$dir/$src/Parent.kt" <<KOTLIN
+package api
+private annotation class Hook
+open class Included {
+    @Hook fun route() = 0
+    @get:Hook val id = 1
+    $1
+}
+KOTLIN
+}
+method='private inline fun <reified T> probe(x: Any) = x is T'
+field='private val String.x get() = 1'
+unavailable='state [unavailable, unavailable] [unavailable, unavailable]'
+for policy in HYBRID REPORT STRICT; do
+    included ''
+    trial "$policy-complete" 'state [4, 1] [4, 1]' clean --info
+    if [[ $policy == HYBRID ]]; then
+        included "$method"
+        trial "$policy-method" 'state [unavailable, 1] [unavailable, 1]'
+    fi
+    included "$method; $field"
+    if [[ $policy == STRICT ]]; then
+        trial "$policy-blocked" $'memberFunctions\nmemberProperties\nmemberFunctions\nmemberProperties' --info
+    else
+        trial "$policy-blocked" "$unavailable" --info
+    fi
+    check_sources "$policy-blocked" Parent Child Main RowsQuery
+    if [[ $policy == HYBRID ]]; then
+        echo '// Recompile without the private declarations in the source IR.' >> "$dir/$src/RowsQuery.kt"
+        trial "$policy-query" "$unavailable"
+        check_sources "$policy-query" RowsQuery
+        included "$field"
+        trial "$policy-field" 'state [4, unavailable] [4, unavailable]'
+        continue
+    fi
+    check_rows complete blocked Main.kt:6:32:32 RowsQuery.kt:7:25:25
 done
 
 compare_providers() {

@@ -74,13 +74,15 @@ internal class IncrementalFacts(private val context: IrPluginContext, private va
     fun publish(type: IrClass, indexed: Boolean, annotationAccessor: Boolean, parentRows: ParentRows) {
         // A visibility-only edit can add or remove a holder without changing the JVM annotation.
         var bits = if (annotationAccessor) ANNOTATION_ACCESSOR else 0
+        // A local HYBRID query on a subclass can still require this parent's complete member table.
+        val privateMask = if (indexed && !diagnostics) METHODS or PROPERTIES else -1
         var names: MutableSet<String>? = null
         for (entry in type.declarations) {
             if (indexed) bits = bits or parentRows.record(type, entry)
             if (entry is IrConstructor && entry.hiddenCreator(type)) bits = bits or CREATOR
-            if (indexed && !diagnostics || (entry as? IrDeclarationWithVisibility)?.visibility != PRIVATE) continue
+            if ((entry as? IrDeclarationWithVisibility)?.visibility != PRIVATE) continue
             val blocked = entry.blockedQueries(indexed)
-            bits = bits or blocked
+            bits = bits or (blocked and privateMask)
             if (!indexed && blocked and (METHODS or PROPERTIES) != 0) {
                 if (names == null) names = sortedSetOf()
                 names += (entry as IrDeclarationWithName).name.asString()
