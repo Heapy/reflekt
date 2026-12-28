@@ -49,7 +49,7 @@ Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural check
 
 * Metadata builders publish immutable tables. Invocation and the platform SPI depend on the parameter model. They cannot open the registry.
 * Selection holds only public references and positions that require fresh access grants. Resolution combines selected members with type relations and class-loader-specific fallback.
-* The index owns each canonical callable cache. Readers probe by identity without locking. Cold writers grow a table without moving entries in an array visible to other threads. Bound references and equal copies never enter it.
+* Each index owns a [callable cache](../core/src/main/kotlin/io/heapy/reflekt/index/CallableCache.kt). Readers compare up to two identities directly, then use an open-addressed table after growth. A writer publishes the replacement only after copying all entries and inserting the next handle. If allocation fails, misses still reach an empty slot. Bound references and equal copies never enter the cache.
 
 See [the constraints](../gradle/architecture.gradle.kts) for the full edge list. After reviewing an intentional public signature change, run `./gradlew updateKotlinAbi` separately and commit the API diff. For the [portable catalog](../portable/catalog/api), run `./gradlew -p portable -Pcompiler=2.5.0 :catalog:updateKotlinAbi` and review the JVM and KLIB diffs together. Check both versions with `:catalog:checkKotlinAbi`.
 
@@ -221,6 +221,7 @@ These are intermediate revisions. Compare columns within a run. CPU model, JVM p
 
 | Experiment | Observation | Decision |
 |---|---|---|
+| [Linear lookup in the first table](https://github.com/Heapy/reflekt/actions/runs/52226068061) | `b3aed5fc` → `e0293845`. For one receiver and one thread, the two-argument call took 5.90 → 5.66 ns/op with Reflekt and 5.91 → 5.65 with Full installed. Four threads took 11.41 → 10.71 and 11.41 → 10.72 respectively. | Seven checks met. Eleven remained uncertain after accounting for control drift and GC. Recheck larger tables and the caller counters on the combined revision. |
 | [Explicit slot bounds](https://github.com/Heapy/reflekt/actions/runs/52226726727) | `6c20fac5` → `f1ae0b01`, 480 fresh JVM pairs per case. First use fell from 83.70 to 80.09 ms for Reflekt, 90.51 to 87.28 with the Lite adapter and 100.73 to 97.52 with Full. | Keep direct bounds checks in the failure boundary. They avoid loading Kotlin's array helpers on the first successful call. |
 | [First use against the original architecture](https://github.com/Heapy/reflekt/actions/runs/52226718467) | `b3aed5fc` → `f1ae0b01`, 480 pairs. One class took 63.88 → 64.62 ms for Reflekt, 72.52 → 70.38 with Lite and 95.03 → 78.25 with Full. With 32 classes Reflekt took 164.97 → 128.51 ms. | All six upper limits stayed below the 5% budget. Repeat on the integrated revision. |
 | [Fresh Kotlin varargs](https://github.com/Heapy/reflekt/actions/runs/52218551136) | `b3aed5fc` → `e810deb8`. A one-argument call took 6.73 → 8.84 ns/op, the Lite adapter 4.25 → 6.74. Per-thread counters rose from 16 to 54.67 and 52.67 B/op respectively. | 44 of 66 checks missed, 21 uncertain. Recheck both fresh and reused arrays after separating ordinary calls from continuation binding. |
