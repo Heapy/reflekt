@@ -1,9 +1,13 @@
 package testkit
 
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.nio.file.Files
+import java.util.spi.ToolProvider
 import javax.xml.xpath.XPathFactory
 import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.TaskOutcome
 import org.gradle.testkit.runner.TaskOutcome.SUCCESS
 import org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE
 import kotlin.test.Test
@@ -30,6 +34,42 @@ class PublishedAdaptersTest {
         verify(full = true, lite = false, recompile = false)
         verify(full = true, lite = true, recompile = true)
         verify(full = false, lite = true, recompile = false)
+    }
+
+    @Test
+    fun compilerSettingsInvalidateTheSameSources() {
+        val consumer = Consumer("adapters")
+        fun compile(label: String, report: Boolean, direct: Boolean, index: TaskOutcome, vararg options: String) {
+            val result = consumer.run(label, "run", "--info", "--no-build-cache", "-PuseFull=false",
+                "-PuseLite=false", *options)
+            result.expect(":compileKotlin", SUCCESS)
+            result.expect(":indexReflekt", index)
+            result.expect(":run", SUCCESS)
+            result.verifySnapshots(false, false)
+            assertContains(result.output, "ADAPTERS ${consumer.compiler} full=false lite=false")
+            val reports = result.output.lineSequence().count { "Reflekt compilation report: calls=" in it }
+            assertEquals(if (report) 1 else 0, reports, label)
+            checkDirectCall(consumer.project, direct)
+        }
+
+        compile("baseline", false, true, SUCCESS)
+        // Changing diagnostics alone preserves the index input. Changing the lowering changes bytecode.
+        compile("report", true, true, UP_TO_DATE, "--offline", "-Pstrategy=REPORT")
+        compile("no-direct", true, false, SUCCESS, "--offline", "-Pstrategy=REPORT", "-PskipDirect=true")
+        compile("restored", false, true, SUCCESS, "--offline")
+    }
+
+    private fun checkDirectCall(project: File, direct: Boolean) {
+        val type = project.resolve("build/classes/kotlin/main/consumer/MainKt.class")
+        val code = StringWriter()
+        val out = PrintWriter(code)
+        val javap = ToolProvider.findFirst("javap").orElseThrow()
+        assertEquals(0, javap.run(out, out, "-c", "-p", type.absolutePath))
+        val body = code.toString().substringAfter("boolean accepts(java.lang.Object);", "")
+            .substringBefore("\n  public")
+        assertContains(body, "ireturn")
+        assertEquals(direct, Regex("""instanceof\s+#\d+\s+// class consumer/Item""").containsMatchIn(body), body)
+        assertEquals(!direct, "kotlin/reflect/KClass.isInstance:" in body, body)
     }
 
     /** A passing application built with an older cached SNAPSHOT is not evidence for the current plugin. */

@@ -14,7 +14,10 @@ private fun instantiate(type: KClass<Item>): Item {
 
 private fun length(type: KClass<*>): Boolean = type.members.any { it.name == "length" }
 
+fun accepts(value: Any) = Item::class.isInstance(value)
+
 fun main(args: Array<String>) {
+    check(accepts(Item()) && !accepts("wrong"))
     val compiler = args[0]
     val full = args[1].toBooleanStrict()
     val lite = args[2].toBooleanStrict()
