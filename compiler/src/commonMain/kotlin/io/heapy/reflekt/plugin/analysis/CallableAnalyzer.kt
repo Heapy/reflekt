@@ -21,10 +21,11 @@ internal fun analyzeCallables(owner: IrClass, operation: ClassOperation, singleN
     if (operation == ClassOperation.PRIMARY_CONSTRUCTOR || operation == ClassOperation.CONSTRUCTORS)
         return owner.constructorsFor(operation, singleName != null)
     if (!operation.selectsMembers) return null
-    val values = mutableListOf<IrDeclaration>()
+    val values = mutableListOf<IrOverridableDeclaration<*>>()
     if (operation.properties && !values.addProperties(owner, operation, singleName)) return null
     if (operation.functions && !values.addFunctions(owner, operation, singleName)) return null
     if (singleName != null && values.size != 1) return null
+    owner.sortMembers(values)
     return CallableSelection(values, singleName != null)
 }
 
@@ -54,7 +55,7 @@ internal fun IndexScope.requiresParent(owner: IrClass, operation: ClassOperation
         }
     }
 
-private fun MutableList<IrDeclaration>.addProperties(
+private fun MutableList<IrOverridableDeclaration<*>>.addProperties(
     owner: IrClass, operation: ClassOperation, name: String?,
 ): Boolean {
     for (property in owner.declarations.filterIsInstance<IrProperty>()) {
@@ -73,7 +74,7 @@ private fun MutableList<IrDeclaration>.addProperties(
     return true
 }
 
-private fun MutableList<IrDeclaration>.addFunctions(
+private fun MutableList<IrOverridableDeclaration<*>>.addFunctions(
     owner: IrClass, operation: ClassOperation, name: String?,
 ): Boolean {
     for (fn in owner.declarations.filterIsInstance<IrSimpleFunction>()) {

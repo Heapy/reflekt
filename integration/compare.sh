@@ -13,6 +13,9 @@ for module in oracle probe; do
 done
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
+for kind in members declared; do
+    test "$(grep -c "^case order-$kind " "$folder/oracle.txt")" -eq 1
+done
 test "$(grep -c '^case generic-constructors ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case value-argument ' "$folder/oracle.txt")" -eq 161

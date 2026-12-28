@@ -172,31 +172,29 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitMembers(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?, allowInline: Boolean,
     ) {
-        var declaredFunctions = true
-        var declaredProperties = true
-        val functionsComplete = emitRows(initializer, sink, generic, allowInline, "methods",
-            owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
-            val emitted = !fn.isInstanceMethod() ||
-                fn.supportsMethodIndex() && fn !in index.parentRows && emit(enclosing, input, fn, generic = tokens)
-            if (!emitted && !fn.isFakeOverride) declaredFunctions = false
-            emitted
-        }
-        val propertiesComplete = emitRows(initializer, sink, generic, allowInline, "properties",
-            owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
-            val emitted = property !in index.parentRows && emitProperty(enclosing, input, tokens, property)
-            if (!emitted && !property.isFakeOverride) declaredProperties = false
+        val rows = owner.declarations.filterIsInstanceTo(ArrayList<IrOverridableDeclaration<*>>())
+        owner.sortMembers(rows)
+        val missing = ArrayList<IrOverridableDeclaration<*>>(0)
+        emitRows(initializer, sink, generic, allowInline, "members", rows) { enclosing, input, tokens, member ->
+            val emitted = when (member) {
+                is IrSimpleFunction -> !member.isInstanceMethod() || member.supportsMethodIndex() &&
+                    member !in index.parentRows && emit(enclosing, input, member, generic = tokens)
+                is IrProperty -> member !in index.parentRows && emitProperty(enclosing, input, tokens, member)
+            }
+            if (!emitted) missing.add(member)
             emitted
         }
         val hidden = index.missingInternals(owner)
         val functions = when {
-            functionsComplete && hidden.none { it.member is IrSimpleFunction && it.javaShadow == null } -> COMPLETE_FUNCTIONS
-            declaredFunctions -> COMPLETE_DECLARED_FUNCTIONS
-            else -> 0
+            missing.any { it is IrSimpleFunction && !it.isFakeOverride } -> 0
+            missing.any { it is IrSimpleFunction } || hidden.any { it.member is IrSimpleFunction && it.javaShadow == null } ->
+                COMPLETE_DECLARED_FUNCTIONS
+            else -> COMPLETE_FUNCTIONS
         }
         val properties = when {
-            propertiesComplete && hidden.none { it.member is IrProperty } -> COMPLETE_PROPERTIES
-            declaredProperties -> COMPLETE_DECLARED_PROPERTIES
-            else -> 0
+            missing.any { it is IrProperty && !it.isFakeOverride } -> 0
+            missing.any { it is IrProperty } || hidden.any { it.member is IrProperty } -> COMPLETE_DECLARED_PROPERTIES
+            else -> COMPLETE_PROPERTIES
         }
         markComplete(sink, functions or properties, functions == COMPLETE_FUNCTIONS && hidden.any { it.javaShadow != null })
     }

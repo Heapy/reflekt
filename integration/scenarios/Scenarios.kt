@@ -155,6 +155,7 @@ suspend fun main() {
     compareCollectionParents()
     compareDirectConstruction()
     comparePrivateConstruction()
+    compareMemberOrder(OrderChild::class)
     cases.construction.compareInitialization()
     compareContexts(ContextOwner::class)
     compareContextInheritance()
