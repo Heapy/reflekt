@@ -2,31 +2,13 @@ package architecture;
 
 import java.util.*;
 import org.objectweb.asm.tree.*;
-import org.objectweb.asm.tree.analysis.*;
 import static architecture.Bytecode.*;
 import static org.objectweb.asm.Opcodes.*;
 
 /** Reachability before the first successful binder call, including paths through catch blocks. */
 final class BindingPaths {
     static void verify(String owner, MethodNode method, Set<AbstractInsnNode> gates) {
-        var edges = new HashMap<Integer, Set<Integer>>();
-        var flow = new Analyzer<>(new BasicInterpreter()) {
-            private void add(int from, int to) {
-                edges.computeIfAbsent(from, ignored -> new HashSet<>()).add(to);
-            }
-            @Override protected void newControlFlowEdge(int from, int to) {
-                if (!gates.contains(method.instructions.get(from))) add(from, to);
-            }
-            @Override protected boolean newControlFlowExceptionEdge(int from, int to) {
-                add(from, to);
-                return true;
-            }
-        };
-        try {
-            flow.analyze(owner, method);
-        } catch (AnalyzerException failure) {
-            throw new IllegalStateException("Cannot inspect " + owner + "." + method.name, failure);
-        }
+        var edges = before(owner, method, gates);
         if (owner.equals(ROOT + "runtime/CallableAdaptersKt") && method.name.equals("unitResult"))
             verifyResumes(owner, method, gates, edges);
         checkPaths(owner, method, edges, 0);

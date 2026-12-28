@@ -26,35 +26,94 @@ final class CompilerStages {
         checkDecisions(classes.get(PLUGIN + "ReflectionLowering").type);
     }
 
-    /** The same pre-optimization resolution must reach coverage and code generation. */
+    private static final Type RESOLVED = Type.getObjectType(PLUGIN + "resolution/ResolvedCall");
+    private static final Type REPLACEMENT = Type.getObjectType(PLUGIN + "generation/Replacement");
+
+    /** Indexed and fused routes report their input decision. A specialization reports the emitted replacement. */
     static void checkDecisions(ClassNode lowering) throws AnalyzerException {
-        var routes = new HashSet<String>();
+        var required = Set.of("visitCall", "fuse", "emit");
+        var missing = new HashSet<>(required);
         for (var method : lowering.methods) {
-            if (!method.name.equals("visitCall") && !method.name.equals("fuse")) continue;
-            var frames = new Analyzer<>(new Origins()).analyze(lowering.name, method);
-            var sources = new HashSet<AbstractInsnNode>();
-            for (var insn : method.instructions) {
-                if (!(insn instanceof MethodInsnNode call) ||
-                    !(call.owner.equals(PLUGIN + "diagnostics/CoverageReport") ||
-                      call.owner.startsWith(PLUGIN + "generation/"))) continue;
-                var args = Type.getArgumentTypes(call.desc);
-                for (int i = 0; i < args.length; i++) {
-                    if (!args[i].equals(Type.getObjectType(PLUGIN + "resolution/ResolvedCall"))) continue;
-                    var frame = frames[method.instructions.indexOf(call)];
-                    var source = frame.getStack(frame.getStackSize() - args.length + i).insns;
-                    check(source.size() == 1, "Ambiguous decision in " + method.name);
-                    sources.addAll(source);
-                    if (method.name.equals("visitCall")) routes.add(call.owner + "." + call.name);
-                }
+            if ((method.access & ACC_BRIDGE) != 0 || !required.contains(method.name)) continue;
+            checkRoute(lowering.name, method);
+            missing.remove(method.name);
+        }
+        check(missing.isEmpty(), "Missing resolution consumers " + missing);
+    }
+
+    private static void checkRoute(String owner, MethodNode method) throws AnalyzerException {
+        boolean emit = method.name.equals("emit");
+        var origins = new Origins();
+        var frames = new Analyzer<>(origins).analyze(owner, method);
+        var decisions = new HashSet<AbstractInsnNode>();
+        var generated = new HashSet<AbstractInsnNode>();
+        var emitted = new HashSet<AbstractInsnNode>();
+        var reports = new HashSet<AbstractInsnNode>();
+        var outputs = new HashSet<AbstractInsnNode>();
+        if (emit) check(Arrays.stream(Type.getArgumentTypes(method.desc)).filter(REPLACEMENT::equals).count() == 1,
+            "Ambiguous replacement parameter");
+        for (var insn : method.instructions) {
+            var frame = frames[method.instructions.indexOf(insn)];
+            if (frame == null) continue;
+            if (emit && insn.getOpcode() == ARETURN) {
+                checkGetter(frame.getStack(frame.getStackSize() - 1), "getExpression", origins, method, frames);
+                outputs.add(insn);
             }
-            if (!sources.isEmpty()) {
-                check(sources.size() == 1 && sources.iterator().next() instanceof MethodInsnNode producer &&
-                    producer.owner.equals(lowering.name) && producer.name.equals("resolve"),
-                    "Diverging resolution decisions in " + method.name);
+            if (!(insn instanceof MethodInsnNode call)) continue;
+            if (call.owner.equals(owner) && call.name.equals("emit")) {
+                var source = frame.getStack(frame.getStackSize() - 1).insns;
+                check(source.size() == 1, "Ambiguous replacement in " + method.name);
+                emitted.addAll(source);
+                continue;
+            }
+            boolean report = call.owner.equals(PLUGIN + "diagnostics/CoverageReport");
+            if (!report && !call.owner.startsWith(PLUGIN + "generation/")) continue;
+            boolean indexed = call.owner.equals(PLUGIN + "generation/IndexedCallGenerator");
+            if (indexed && method.name.equals("fuse") && call.name.equals("singleMember")) outputs.add(call);
+            var args = Type.getArgumentTypes(call.desc);
+            for (int i = 0; i < args.length; i++) {
+                if (!args[i].equals(RESOLVED)) continue;
+                var source = frame.getStack(frame.getStackSize() - args.length + i);
+                check(source.insns.size() == 1, "Ambiguous decision in " + method.name);
+                if (emit) checkGetter(source, "getDecision", origins, method, frames);
+                else decisions.addAll(source.insns);
+                if (report && call.name.equals("record")) reports.add(call);
+                if (indexed && method.name.equals("visitCall") && call.name.equals("lower")) outputs.add(call);
+                if (Type.getReturnType(call.desc).equals(REPLACEMENT)) generated.add(call);
             }
         }
-        check(routes.contains(PLUGIN + "diagnostics/CoverageReport.record") &&
-            routes.contains(PLUGIN + "generation/IndexedCallGenerator.lower"), "Missing resolution consumers");
+        requireCoverage(owner, method, reports, outputs);
+        if (!emit) {
+            check(decisions.size() == 1 && decisions.iterator().next() instanceof MethodInsnNode producer &&
+                producer.owner.equals(owner) && producer.name.equals("resolve"),
+                "Diverging resolution decisions in " + method.name);
+            check(!generated.isEmpty() && generated.equals(emitted), "Unreported replacement in " + method.name);
+        }
+    }
+
+    private static void requireCoverage(String owner, MethodNode method, Set<AbstractInsnNode> reports,
+                                        Set<AbstractInsnNode> outputs) {
+        check(!reports.isEmpty(), "Missing coverage in " + method.name);
+        check(!outputs.isEmpty(), "Missing resolution consumers in " + method.name);
+        var edges = before(owner, method, reports);
+        var pending = new ArrayDeque<Integer>();
+        var seen = new HashSet<Integer>();
+        pending.add(0);
+        while (!pending.isEmpty()) {
+            int index = pending.remove();
+            if (!seen.add(index)) continue;
+            check(!outputs.contains(method.instructions.get(index)), method.name + " emits before coverage");
+            pending.addAll(edges.getOrDefault(index, Set.of()));
+        }
+    }
+
+    private static void checkGetter(SourceValue source, String getter, Origins origins, MethodNode method,
+                                    Frame<SourceValue>[] frames) {
+        String divergence = "Diverging resolution in " + method.name + " through " + getter;
+        check(source.insns.size() == 1 && source.insns.iterator().next() instanceof MethodInsnNode call &&
+            call.owner.equals(REPLACEMENT.getInternalName()) && call.name.equals(getter), divergence);
+        var frame = frames[method.instructions.indexOf(source.insns.iterator().next())];
+        check(frame.getStack(frame.getStackSize() - 1).insns.equals(Set.of(origins.replacement)), divergence);
     }
 
     static void verify(Bytecode file) throws AnalyzerException {
@@ -119,7 +178,14 @@ final class CompilerStages {
 
     /** Track the original IR getter through local variables, casts and collection views, but not copies. */
     private static final class Origins extends SourceInterpreter {
+        final AbstractInsnNode replacement = new LabelNode();
+
         Origins() { super(ASM9); }
+        // The default empty origin loses argument identity at a branch merge.
+        @Override public SourceValue newParameterValue(boolean instance, int local, Type type) {
+            if (type.equals(REPLACEMENT)) return new SourceValue(1, replacement);
+            return new SourceValue(type.getSize(), new VarInsnNode(type.getOpcode(ILOAD), local));
+        }
         @Override public SourceValue copyOperation(AbstractInsnNode insn, SourceValue value) { return value; }
         @Override public SourceValue unaryOperation(AbstractInsnNode insn, SourceValue value) {
             return insn.getOpcode() == CHECKCAST ? value : super.unaryOperation(insn, value);

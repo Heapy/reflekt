@@ -136,14 +136,65 @@ final class ArchitectureFixtures {
             PLUGIN + "resolution/ResolvedCall", m -> {})));
         rejects("repeats analysis", () -> CompilerStages.verify(fixture(PLUGIN + "diagnostics/Owner",
             PLUGIN + "resolution/ReflectionResolver", m -> {})));
+        for (String method : List.of("emit", "fuse", "visitCall")) {
+            decisionMutation(compiler, method, "record", "Diverging resolution", ArchitectureFixtures::substituteNull);
+            decisionMutation(compiler, method, "record", "before coverage", call -> {
+                // Both paths retain the original arguments, but one skips the report.
+                var report = new LabelNode();
+                var done = new LabelNode();
+                var branch = new InsnList();
+                branch.add(new VarInsnNode(ALOAD, 1));
+                branch.add(new MethodInsnNode(INVOKEVIRTUAL, IR + "expressions/IrCall", "getStartOffset", "()I", false));
+                branch.add(new InsnNode(ICONST_1));
+                branch.add(new InsnNode(IAND));
+                branch.add(new JumpInsnNode(IFNE, report));
+                branch.add(new InsnNode(POP2));
+                branch.add(new InsnNode(POP2));
+                branch.add(new JumpInsnNode(GOTO, done));
+                branch.add(report);
+                call.body.instructions.insertBefore(call.insn, branch);
+                call.body.instructions.insert(call.insn, done);
+                call.body.maxStack += 2;
+            });
+            decisionMutation(compiler, method, "record", "Missing coverage", call -> {
+                // Remove record while keeping receiver and argument evaluation intact.
+                call.insert(POP2);
+                call.insert(POP2);
+                call.body.instructions.remove(call.insn);
+            });
+        }
+        for (String method : List.of("visitCall", "fuse"))
+            decisionMutation(compiler, method, "emit", "Unreported replacement", ArchitectureFixtures::substituteNull);
+        decisionMutation(compiler, "emit", "getDecision", "Diverging resolution", ArchitectureFixtures::substituteNull);
+        decisionMutation(compiler, "emit", "getExpression", "Diverging resolution", ArchitectureFixtures::substituteNull);
+        decisionMutation(compiler, "emit", "getExpression", "Diverging resolution", call -> {
+            var replace = new InsnList();
+            replace.add(new InsnNode(POP));
+            replace.add(new InsnNode(ACONST_NULL));
+            call.body.instructions.insert(call.insn, replace);
+        });
+    }
+
+    private record Site(MethodNode body, MethodInsnNode insn) {
+        void insert(int opcode) { body.instructions.insertBefore(insn, new InsnNode(opcode)); }
+    }
+
+    private static void substituteNull(Site call) {
+        call.insert(POP);
+        call.insert(ACONST_NULL);
+    }
+
+    private static void decisionMutation(Map<String, Bytecode> compiler, String method, String target,
+                                         String reason, Consumer<Site> edit) throws Exception {
         var lowering = copy(compiler, "plugin/ReflectionLowering");
-        for (var method : lowering.methods) if (method.name.equals("visitCall")) {
-            for (var insn : method.instructions) if (insn instanceof MethodInsnNode call && call.name.equals("record")) {
-                method.instructions.insertBefore(insn, new InsnNode(POP));
-                method.instructions.insertBefore(insn, new InsnNode(ACONST_NULL));
+        for (var body : lowering.methods) if (body.name.equals(method)) {
+            for (var insn : body.instructions) if (insn instanceof MethodInsnNode call && call.name.equals(target)) {
+                edit.accept(new Site(body, call));
+                rejects(reason, () -> CompilerStages.checkDecisions(lowering));
+                return;
             }
         }
-        rejects("Diverging resolution", () -> CompilerStages.checkDecisions(lowering));
+        throw new AssertionError("Missing " + method + "." + target);
     }
 
     private static ClassNode copy(Map<String, Bytecode> files, String name) {

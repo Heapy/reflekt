@@ -7,6 +7,7 @@ import java.util.zip.ZipFile;
 import org.objectweb.asm.*;
 import org.objectweb.asm.commons.*;
 import org.objectweb.asm.tree.*;
+import org.objectweb.asm.tree.analysis.*;
 
 import static org.objectweb.asm.Opcodes.*;
 
@@ -64,6 +65,29 @@ final class Bytecode {
         var source = new Bytecode(bytes);
         String name = source.type.name;
         check(classes.putIfAbsent(name, source) == null, "Duplicate class " + name);
+    }
+
+    /** Normal control flow ends at a successful gate. Catch handlers remain reachable if it throws. */
+    static Map<Integer, Set<Integer>> before(String owner, MethodNode method, Set<AbstractInsnNode> gates) {
+        var edges = new HashMap<Integer, Set<Integer>>();
+        var flow = new Analyzer<>(new BasicInterpreter()) {
+            private void add(int from, int to) {
+                edges.computeIfAbsent(from, ignored -> new HashSet<>()).add(to);
+            }
+            @Override protected void newControlFlowEdge(int from, int to) {
+                if (!gates.contains(method.instructions.get(from))) add(from, to);
+            }
+            @Override protected boolean newControlFlowExceptionEdge(int from, int to) {
+                add(from, to);
+                return true;
+            }
+        };
+        try {
+            flow.analyze(owner, method);
+        } catch (AnalyzerException failure) {
+            throw new IllegalStateException("Cannot inspect " + owner + "." + method.name, failure);
+        }
+        return edges;
     }
 
     static void check(boolean valid, String reason) {
