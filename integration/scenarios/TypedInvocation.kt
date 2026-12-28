@@ -2,14 +2,17 @@ package cases
 
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.jvm.functions.FunctionN
 import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
 
@@ -61,13 +64,21 @@ class TypedPrivate private constructor() { init { raise() } }
 class WideConstructor(
     a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int, l: Int,
     m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int, u: Int, v: Int, w: Int,
-) { init { calls++ } }
+) {
+    init {
+        check(intArrayOf(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w).contentEquals(IntArray(23) { it }))
+        calls++
+    }
+}
 
 class WideReceiver {
     fun wide(
         a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, j: Int, k: Int,
         l: Int, m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int, u: Int, v: Int,
-    ) { calls++ }
+    ) {
+        check(intArrayOf(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v).contentEquals(IntArray(22) { it + 1 }))
+        calls++
+    }
 }
 
 open class TypedRestricted {
@@ -205,7 +216,94 @@ private fun returnValues(type: KClass<*>, target: TypedTarget) {
     println("case typed-results " + values)
 }
 
+private class Both : () -> Int, (Int) -> Int {
+    override fun invoke() = error("wrong overload")
+    override fun invoke(p: Int) = p + 1
+}
+
+private typealias Callback22 = (
+    Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int,
+) -> Int
+private typealias Callback23 = (
+    Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int,
+) -> Int
+
+private class WideCallback(private val reported: Int) : FunctionN<Int> {
+    override val arity: Int get() { calls++; return reported }
+    override fun invoke(vararg args: Any?) = args.size
+}
+
+class TypedCallbacks(initial: (Int) -> Int) {
+    init { calls++ }
+    var callback = initial
+        set(value) { calls++; field = value }
+
+    fun run(job: (Int) -> Int): Int { calls++; return job(7) }
+    fun nullable(job: ((Int) -> Int)?): Int { calls++; return job?.invoke(7) ?: -1 }
+    fun collection(jobs: MutableList<(Int) -> Int>): Int { calls++; return jobs.single()(7) }
+    fun fixed(job: Callback22): Int { calls++; return 22 }
+    fun wide(job: Callback23): Int { calls++; return (job as FunctionN<*>).arity }
+    fun suspended(job: suspend () -> Int): Int {
+        calls++
+        var result = -1
+        job.startCoroutine(Continuation(EmptyCoroutineContext) { result = it.getOrThrow() })
+        return result
+    }
+}
+
+private fun compareFunctionSlots(type: KClass<*>) {
+    val both = Both()
+    val target = TypedCallbacks { -1 }
+    fun compare(label: String, fn: KCallable<*>, vararg args: Any?) {
+        fun result(block: () -> Any?): String {
+            calls = 0
+            val value = runCatching { block() }.fold(
+                { if (it is TypedCallbacks) it.callback(7) else it },
+                { it.javaClass.simpleName + (it.cause?.let { cause -> "/" + cause.javaClass.simpleName } ?: "") },
+            )
+            return "$value/$calls"
+        }
+        val values = listOf(
+            result { invoke(fn, *args) },
+            result { fn.call(*args) },
+            result { fn.callBy(fn.parameters.zip(args).toMap()) },
+        )
+        println("case typed-slot $label $values")
+    }
+    compare("literal.ctor", TypedCallbacks::class.constructors.single(), both)
+    compare("indexed.ctor", constructor(type), both)
+    compare("literal.method", TypedCallbacks::class.memberFunctions.single { it.name == "run" }, target, both)
+    val members = type.memberFunctions
+    fun method(name: String) = members.single { it.name == name }
+    compare("indexed.method", method("run"), target, both)
+    compare("wrong", method("run"), target, "wrong")
+    compare("wrongArity", method("run"), target, { 0 })
+    // A forged arity does not implement Function1 or Function22. Inspecting it has a side effect.
+    compare("forged", method("run"), target, WideCallback(1))
+    compare("fixed", method("fixed"), target, WideCallback(22))
+    compare("null", method("run"), target, null)
+    compare("throwing", method("run"), target, { _: Int -> error("callback") })
+    compare("nullable", method("nullable"), target, both)
+    compare("absent", method("nullable"), target, null)
+    compare("readOnly", method("collection"), target, buildList<(Int) -> Int> { add(both) })
+    compare("suspend", method("suspended"), target, ContinuationFunction())
+    // All arities above 22 share the same JVM slot. A method can inspect a function without invoking it.
+    compare("wide23", method("wide"), target, WideCallback(23))
+    compare("wide24", method("wide"), target, WideCallback(24))
+    compare("narrow", method("wide"), target, both)
+    val property = type.memberProperties.single { it.name == "callback" } as KMutableProperty1<Any?, Any?>
+    val order = mutableListOf<String>()
+    calls = 0
+    val error = runCatching {
+        property.set(target.also { order += "receiver" }, both.also { order += "argument" })
+    }.exceptionOrNull()
+    println("case typed-slot set " + listOf(error?.javaClass?.simpleName, calls, target.callback(7), order))
+    compare("setter", property.setter, target, both)
+    compare("badSetter", property.setter, target, "wrong")
+}
+
 fun compareTypedInvocation() {
+    compareFunctionSlots(TypedCallbacks::class)
     val target = TypedTarget()
     returnValues(TypedTarget::class, target)
     compareReceivers(TypedObject::class)

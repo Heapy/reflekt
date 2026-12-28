@@ -18,6 +18,7 @@ import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrGetEnumValueImpl
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrFail
@@ -131,6 +132,11 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val incompleteAnnotation by lazy {
         requireNotNull(find("IncompleteAnnotationException", FqName("java.lang.annotation"))).constructors.single().symbol
     }
+    fun jvmFunction(arity: Int): IrClassSymbol {
+        val name = if (arity <= 22) "Function$arity" else "FunctionN"
+        return find(name, FqName("kotlin.jvm.functions"))?.symbol ?: throw RuntimeMismatch(name)
+    }
+
     val javaClassGetter by lazy {
         val id = CallableId(FqName("kotlin.jvm"), Name.identifier("java"))
         // Kotlin 2.5 also ships an inline, hidden overload for older language levels.

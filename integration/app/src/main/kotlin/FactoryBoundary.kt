@@ -28,6 +28,7 @@ class WideServiceImpl(
     m: Int, n: Int, o: Int, p: Int, q: Int, r: Int, s: Int, t: Int, u: Int, v: Int, w: Int,
 ) : WideService {
     init {
+        check(intArrayOf(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w).contentEquals(IntArray(23) { it + 1 }))
         bodies++
         throw bodyFailure
     }
@@ -48,7 +49,16 @@ private fun wideFailure(factory: WideFactory): Throwable {
 
 private inline fun <reified T : Any> genericFactory() = Reflekt.constructor<T, (Int) -> T>()
 
+private class Both : () -> Int, (Int) -> Int {
+    override fun invoke() = error("wrong overload")
+    override fun invoke(p: Int) = p + 1
+}
+class Worker(val job: (Int) -> Int)
+
 internal fun verifyFactoryBoundary() {
+    val worker = Reflekt.constructor<Worker, ((Int) -> Int) -> Worker>()
+    check(worker(Both()).job(7) == 8)
+
     defaults = 0
     bodies = 0
     val direct: (Int) -> FactoryBoundary = ::FactoryBoundary

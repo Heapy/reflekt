@@ -88,7 +88,13 @@ private fun IrBlockBodyBuilder.checkedArgument(
         }
     }
     if (type.widening() == null) {
-        val erased = builtins.readOnlyClass(type.classOrNull)?.starProjectedType ?: type
+        // The JVM checks the declared interface, even for an object implementing several arities.
+        // Suspend functions carry an extra continuation and require no Kotlin marker at this boundary.
+        val erased = when {
+            type.isFunction() -> symbols.jvmFunction(type.classOrFail.owner.typeParameters.size - 1)
+            type.isSuspendFunction() -> symbols.jvmFunction(type.classOrFail.owner.typeParameters.size)
+            else -> builtins.readOnlyClass(type.classOrNull)
+        }?.starProjectedType ?: type
         val accepted = if (receiver || erased.isPrimitiveType()) erased else erased.makeNullable()
         val reject = irCall(builtins.illegalArgumentExceptionSymbol).apply {
             arguments[0] = irString("argument type mismatch")

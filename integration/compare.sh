@@ -124,6 +124,12 @@ test "$(grep -c '^case .*modality ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case arity ' "$folder/oracle.txt")" -eq 18
 test "$(grep -c '^case arrays ' "$folder/oracle.txt")" -eq 18
 grep -Fxq 'case typed-results [true, 1, 42, null, result]' "$folder/oracle.txt"
+test "$(grep -c '^case typed-slot ' "$folder/oracle.txt")" -eq 20
+grep -Fxq 'case typed-slot literal.method [8/1, 8/1, 8/1]' "$folder/oracle.txt"
+grep -Fxq 'case typed-slot set [null, 1, 8, [receiver, argument]]' "$folder/oracle.txt"
+grep -Fxq 'case typed-slot suspend [17/1, 17/1, 17/1]' "$folder/oracle.txt"
+grep -Fxq 'case typed-slot wide24 [24/2, 24/2, 24/2]' "$folder/oracle.txt"
+grep -Fxq 'case typed-slot forged [IllegalArgumentException/0, IllegalArgumentException/0, IllegalArgumentException/0]' "$folder/oracle.txt"
 test "$(grep -Ec '^case typed-wide ordinary[.][a-z]+ \[null, 1, 1, 1\]$' "$folder/oracle.txt")" -eq 2
 test "$(grep -Ec '^case typed-wide (literal|indexed)[.][a-z]+ \[ClassCastException, 0, 1, 1\]$' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case typed-grant ' "$folder/oracle.txt")" -eq 15
