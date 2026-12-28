@@ -37,7 +37,7 @@ WARNINGS = {
                       "createInstance", "declaredMemberExtensionFunctions", "declaredMemberExtensionProperties",
                       "declaredMemberProperties", "nestedClasses", "primaryConstructor"],
     "creation-full": [], "lite-shadow": [],
-    "hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"], "lite": [],
+    "hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"],
     "related": ["call"], "related-indexed": ["call"],
 }
 # Multiple identical operations can have different risk. Pin their warning-free calls too.
@@ -150,6 +150,8 @@ def method_contract(standard, indexed):
 FULL_CLASS = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClass")
 JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
 LITE_JVM = ("LITE", LITE + ".jvm", "java.lang.Class")
+TYPE_OF = (("KOTLIN", "kotlin.reflect", ""), "FUNCTION|typeOf|1||kotlin.reflect.KType")
+SUBTYPE = (("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KType"), "FUNCTION|isSubtypeOf|0|kotlin.reflect.KType|kotlin.Boolean")
 SHEET_READER = source_contract([
     ("KClass", "GET|annotations|0||kotlin.collections.List", (19, 30), (21, 30), (22, 36)),
 ], [])
@@ -183,6 +185,49 @@ SOURCE_CONTRACTS = {
     ),
     "binary-layout": SHEET_READER,
     "indexed-layout": SHEET_READER,
+    "lite": source_contract([
+        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (9, 34)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|isData|0||kotlin.Boolean", (9, 41)),
+    ], []),
+    "module": source_contract(
+        [
+            ("KClass", "GET|constructors|0||kotlin.collections.Collection", (12, 42)),
+            (*TYPE_OF, (13, 13)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (13, 65)),
+            (("DSL", "io.heapy.reflekt.Reflekt", "io.heapy.reflekt.Reflekt"), "FUNCTION|constructor|2||*", (17, 17), (23, 48)),
+            ("KClass", "GET|annotations|0||kotlin.collections.List", (24, 31)),
+            ("KClass", "GET|nestedClasses|0||kotlin.collections.Collection", (25, 30)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (25, 60), (26, 63)),
+            ("KClass", "GET|sealedSubclasses|0||kotlin.collections.List", (26, 30)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (27, 36)),
+            ("KProperty1", "FUNCTION|get|0|*|*", (27, 62)),
+        ],
+        [
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (13, 45)),
+            (*SUBTYPE, (13, 30)),
+        ],
+    ),
+    "hierarchy": source_contract(
+        [
+            ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (25, 45)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (26, 36), (35, 73)),
+            ("KTypeParameter", "GET|name|0||kotlin.String", (27, 41)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (30, 30), (31, 14)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (31, 57)),
+            ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (32, 42)),
+            (FULL_CLASS, "GET|allSupertypes|0||kotlin.collections.Collection", (41, 33)),
+            (FULL_CLASS, "GET|superclasses|0||kotlin.collections.List", (43, 38), (45, 40)),
+            (FULL_CLASS, "GET|allSuperclasses|0||kotlin.collections.Collection", (44, 35)),
+            ("KClass", "GET|sealedSubclasses|0||kotlin.collections.List", (46, 36)),
+            ("KClass", "GET|nestedClasses|0||kotlin.collections.Collection", (47, 37)),
+            (*TYPE_OF, (48, 22), (48, 51)),
+        ],
+        [
+            (FULL_CLASS, "GET|allSupertypes|0||kotlin.collections.Collection", (37, 45)),
+            ("KClass", "GET|supertypes|0||kotlin.collections.List", (40, 34)),
+            (*SUBTYPE, (48, 39)),
+        ],
+    ),
     "migration": (MIGRATION, MIGRATION_WARNINGS),
     "owned": (OWNED, []),
     "method-owners": method_contract(
@@ -264,12 +309,15 @@ def source_decisions(log, profile):
         if row.source.replace("\\", "/") not in origins or not 1 <= row.line <= len(source) or row.column < 2:
             raise ValueError("Unexpected decision source or position")
         line = source[row.line - 1]
-        token = re.match(r"\.(\w+)", line[row.column - 2:])
+        # Unlike member calls, imported typeOf literals have no leading dot.
+        site = row.line, row.column
+        bare = profile in SOURCE_CONTRACTS and SOURCE_CONTRACTS[profile][0].get(site) == TYPE_OF
+        token = re.match(r"[ (](typeOf)<" if bare else r"\.(\w+)", line[row.column - 2:])
         if line.lstrip().startswith("import ") or not token or token[1] != row.operation.split("|")[4]:
             raise ValueError("Decision must point at the named call")
-        if (row.line, row.column) in seen:
+        if site in seen:
             raise ValueError("Duplicate decision for a single call")
-        seen.add((row.line, row.column))
+        seen.add(site)
     return rows
 
 
@@ -304,10 +352,16 @@ def class_signature(name):
     return f"KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|{name}|0||{result}|false"
 
 
+def source_signature(owner, signature):
+    if isinstance(owner, str):
+        owner = ("KOTLIN", f"kotlin.reflect.{owner}", f"kotlin.reflect.{owner}")
+    return "|".join((*owner, signature, "false"))
+
+
 def checked_signature(profile, row):
     name = row.operation.split("|")[4]
     if profile == "compatibility" and name == "typeOf":
-        return "KOTLIN|kotlin.reflect||FUNCTION|typeOf|1||kotlin.reflect.KType|false"
+        return source_signature(*TYPE_OF)
     if profile in {"bindings", "stored", "derivations"} and name not in {"members", "typeParameters"}:
         return binding_signature(name)
     if profile == "dsl-owners":
@@ -513,9 +567,7 @@ def source_report(log, profile):
                 raise ValueError("Unexpected business call or signature")
         else:
             owner, signature = signatures.get(site, (None, None))
-            if isinstance(owner, str):
-                owner = ("KOTLIN", f"kotlin.reflect.{owner}", f"kotlin.reflect.{owner}")
-            if not owner or row.operation != "|".join((*owner, signature, "false")):
+            if not owner or row.operation != source_signature(owner, signature):
                 raise ValueError("Unexpected source call or signature")
         if row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk):
             raise ValueError("Invalid source decision")

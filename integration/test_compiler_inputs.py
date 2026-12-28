@@ -439,7 +439,10 @@ class CompilerInputTest(unittest.TestCase):
             source = (profiles.FIXTURES / filename).read_text().splitlines()
             for (row, col), (_, signature) in signatures.items():
                 name = signature.split("|")[1]
-                self.assertEqual(source[row - 1][col - 2:col + len(name) - 1], "." + name, (profile, signature))
+                if name == "typeOf":
+                    self.assertRegex(source[row - 1][col - 2:], r"^[ (]typeOf<")
+                else:
+                    self.assertEqual(source[row - 1][col - 2:col + len(name) - 1], "." + name, (profile, signature))
         for profile, warnings in reports.WARNINGS.items():
             anchors = warnings + reports.SAFE_SITES.get(profile, [])
             self.assertEqual(len(set(anchors)), len(anchors), profile)

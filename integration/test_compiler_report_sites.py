@@ -123,3 +123,53 @@ class SourceBoundWarnings(TestCase):
             ])
             with self.assertRaises(ValueError):
                 observations(name, sample("Direct", INDEXED))
+
+
+class QuerySites(TestCase):
+    def test_loss_of_lite_bridge_is_observable_even_without_warnings(self):
+        expected = {"REPORT.calls": 2, "REPORT.fallback": []}
+        self.assertEqual(observations("lite"), expected)
+        log = report("Lite", "calls=1 constants=1 direct=0 standard=0 indexed=0 fallback=0 unsupported=0 "
+                     "supportedCoverage=100.0%", [
+                         ("9:41", "LITE|kotlinx.reflect.lite.KClass|kotlinx.reflect.lite.KClass|"
+                          "GET|isData|0||kotlin.Boolean|false", "Constant", None),
+                     ])
+        self.assertEqual(observations("lite", log), {"REPORT.calls": 1, "REPORT.fallback": []})
+        with self.assertRaises(ValueError):
+            observations("lite", log.replace("kotlinx.reflect.lite", "kotlin.reflect"))
+
+    def test_module_constructors_bind_to_the_dsl_and_both_user_sites(self):
+        op = "DSL|io.heapy.reflekt.Reflekt|io.heapy.reflekt.Reflekt|FUNCTION|constructor|2||*|false"
+        log = report("ModuleQueries", "calls=2 constants=0 direct=0 standard=0 indexed=2 fallback=0 "
+                     "unsupported=0 supportedCoverage=100.0%", [
+                         ("17:17", op, "Indexed", INDEXED), ("23:48", op, "Indexed", INDEXED),
+                     ])
+        expected = observations("module")
+        self.assertEqual(expected["REPORT.calls"], 14)
+        self.assertTrue(all(" constructor " not in msg for msg in expected["REPORT.fallback"]))
+        self.assertEqual(observations("module", log)["REPORT.fallback"],
+                         [f"{site} constructor ({INDEXED})" for site in ("17:17", "23:48")])
+        for bad in (log.replace("constructor|2", "constructor|1"), log.replace("DSL|", "KOTLIN|"),
+                    log.replace("23:48", "17:17"), log.replace("ModuleQueries", "ModuleTypes")):
+            with self.assertRaises(ValueError):
+                observations("module", bad)
+
+    def test_type_literals_and_class_hierarchy_queries_need_exact_origins(self):
+        literal = "KOTLIN|kotlin.reflect||FUNCTION|typeOf|1||kotlin.reflect.KType|false"
+        operation = ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|"
+                     "GET|allSupertypes|0||kotlin.collections.Collection|false")
+        log = report("Hierarchy", "calls=4 constants=0 direct=0 standard=2 indexed=2 fallback=0 "
+                     "unsupported=0 supportedCoverage=100.0%", [
+                         ("37:45", operation, "Indexed", INDEXED), ("41:33", operation, "Indexed", INDEXED),
+                         ("48:22", literal, "Standard", None), ("48:51", literal, "Standard", None),
+                     ])
+        baseline = observations("hierarchy")
+        self.assertEqual(baseline["REPORT.calls"], 19)
+        self.assertIn(f"37:45 allSupertypes ({INDEXED})", baseline["REPORT.fallback"])
+        self.assertNotIn(f"41:33 allSupertypes ({INDEXED})", baseline["REPORT.fallback"])
+        self.assertIn(f"41:33 allSupertypes ({INDEXED})", observations("hierarchy", log)["REPORT.fallback"])
+        for bad in (log.replace("48:22", "48:23"), log.replace("typeOf|1", "typeOf|0"),
+                    log.replace("reflect||", "reflect|kotlin.reflect.KClass|"),
+                    log.replace("kotlin.reflect.full", "kotlin.reflect.KClass")):
+            with self.assertRaises(ValueError):
+                observations("hierarchy", bad)
