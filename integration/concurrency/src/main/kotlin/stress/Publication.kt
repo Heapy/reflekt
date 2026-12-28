@@ -3,6 +3,9 @@ package stress
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.index.CallableCache
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.invocation.PairInvoker
+import io.heapy.reflekt.invocation.SharedFunction
+import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
@@ -64,6 +67,32 @@ class MemberState(private val inherited: Boolean = false) {
 
     fun sameSnapshot() = snapshots[0] === snapshots[1] && snapshots[0] === entry.details &&
         handles[0] != null && handles[1] != null && (handles[0] === handles[1]) != inherited
+}
+
+class RetainedState {
+    private val snapshots = arrayOfNulls<ClassMetadata>(2)
+    private val handle = sharedFunctionReference(RetainedState::class, "plus", "plus(I)I", 2) as SharedFunction
+    private val entry = TypeEntry(RetainedState::class, emptyList(), emptyList(), null, ClassModifiers(0), null) {
+        val payload = IntArray(1)
+        it.addPlain(handle, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<RetainedState>(), typeOf<Int>(),
+            PairInvoker { _, delta -> payload[0] + (delta as Int) })
+        it.plainParameter(null, PARAMETER_INSTANCE)
+        it.plainParameter("delta", PARAMETER_VALUE)
+        it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+        payload[0] = 41
+    }
+
+    fun read(actor: Int): Int {
+        val table = if (actor == 0) entry.details else entry.constructorDetails
+        snapshots[actor] = table
+        val target = table.functions[handle] ?: return -1
+        if (target !== handle.canonical || target !== entry.unique("plus")) return -2
+        if (target.call(this, 1) != 42) return -3
+        return handle.invoke(this, 1) as Int
+    }
+
+    fun sameSnapshot() = snapshots[0] === snapshots[1] && snapshots[0] === entry.details &&
+        entry.details.functions[handle] === handle.canonical
 }
 
 class AccessState {

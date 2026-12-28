@@ -19,6 +19,7 @@ PUBLICATION = {
     "CachePublication": {"-1, 42", "42, 42"},
     "MemberPublication": {"42, 42, 1"},
     "InheritedPublication": {"42, 42, 1"},
+    "RetainedPublication": {"42, 42, 1"},
 }
 REWRITES = {
     "RetentionKt": ("indexedCallable",),
@@ -29,6 +30,7 @@ REWRITES = {
 HOST_VM = ["-Xmx64m", "-XX:MaxMetaspaceSize=96m", "-XX:+ClassUnloading", "-XX:-DisableExplicitGC", "-Xverify:all"]
 DIAGNOSTICS = [
     "-XX:StartFlightRecording=filename=retention.jfr,settings=profile,dumponexit=true,maxsize=16m",
+    "-Xlog:gc+heap=debug,gc+metaspace=info:file=retention-gc.log:uptime,level,tags:filecount=1,filesize=4m",
     "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=oom.hprof", "-Dreflekt.dumpHeap=true",
 ]
 
@@ -39,11 +41,15 @@ def require(condition, message):
 
 
 def check_lincheck(output):
-    stages = re.findall(r"^lincheck (\w+) passed$", output, re.M)
+    blocks = re.split(r"^lincheck (\w+) passed$", output, flags=re.M)
+    stages = blocks[1::2]
     require(stages == ["model", "stress"], "Incomplete Lincheck strategies")
-    scenarios = re.findall(r"^= Scenario (\d+) / (\d+) =$", output, re.M)
-    require(scenarios == [(str(i), "22") for i in range(1, 23)] * 2, "Incomplete Lincheck scenarios")
-    return {"strategies": stages, "scenarios": len(scenarios)}
+    scenarios = r"^= Scenario (\d+) / (\d+) =$"
+    expected = [(str(i), "23") for i in range(1, 24)]
+    for stage, block in zip(stages, blocks[::2]):
+        require(re.findall(scenarios, block, re.M) == expected, f"Incomplete Lincheck {stage} scenarios")
+    require(not re.search(scenarios, blocks[-1], re.M), "Unexpected trailing Lincheck scenarios")
+    return {"strategies": stages, "scenarios": len(expected) * len(stages)}
 
 
 def check_jcstress(output):
@@ -56,7 +62,8 @@ def check_jcstress(output):
     require(sorted(blocks[1::2]) == sorted(PUBLICATION), "Unexpected JCStress results")
     totals = {}
     for name, block in zip(blocks[1::2], blocks[2::2]):
-        rows = re.findall(r"^\s*(-?\d+(?:, -?\d+)+)\s+([\d,]+)\s+[\d.]+%\s+(\w+)", block, re.M)
+        rows = re.findall(r"^\s*(-?\d+(?:, -?\d+)+)\s+([\d,]+)\s+\S+%\s+(\w+)", block, re.M)
+        require(len(rows) == len(re.findall(r"^\s*-?\d+,", block, re.M)), f"Invalid JCStress row in {name}")
         require(all(outcome in PUBLICATION[name] and status == "Acceptable" for outcome, _, status in rows),
                 f"Forbidden observation in {name}")
         totals[name] = sum(int(samples.replace(",", "")) for _, samples, _ in rows)
@@ -65,9 +72,9 @@ def check_jcstress(output):
 
 
 def check_control(kind, output):
-    count = {"receiver": 4096, "loader": 8}[kind]
+    count = {"receiver": 4096, "loader": 8, "lite": 8}[kind]
     expected = f"java.lang.IllegalStateException: retention {kind} live=1 enqueued={count - 1} expected={count}"
-    require(re.findall(r'^Exception in thread "main" (.*)$', output, re.M) == [expected]
+    require(re.findall(r'^Exception in thread "(.+?)" (.*)$', output, re.M) == [("main", expected)]
             and "at stress.Pending.await(" in output and "at stress.RetentionKt.main(" in output,
             f"The {kind} retention control failed for another reason")
 
@@ -162,22 +169,30 @@ def consumer(folder, gradle, compiler):
     check_bytecode(code)
     host = ["java", *HOST_VM, "-cp", cp]
     races = run(folder, "races", [*host, "stress.RacesKt", payload])
-    for outcome in ("loader races=32 reclaimed=64", "access kotlin=256 lite=256", "suspensions positional=258 named=258"):
+    for outcome in ("loader races=32 reclaimed=64", "access kotlin=256 lite=256",
+                    "shared access kotlin=128 lite=128", "suspensions positional=258 named=258"):
         require(outcome in races.splitlines(), f"Missing {outcome}")
     memory = ["-cp", cp, "stress.RetentionKt", payload]
-    for kind in ("loader", "receiver"):
+    for kind in ("loader", "receiver", "lite"):
         output = run(folder, "retain-" + kind, ["java", *HOST_VM, *memory, kind], expected=1)
         check_control(kind, output)
+    return {"compiler": compiler, "retention": retention(folder, memory), "races": 32, "suspensions": 516}
+
+
+def retention(folder, memory):
     try:
-        result = check_heap(run(folder, "retention", ["java", *HOST_VM, *memory]))
+        return check_heap(run(folder, "retention", ["java", *HOST_VM, *memory]))
     except (RuntimeError, ValueError):
-        # A passing diagnostic replay must never convert the first failure to a pass.
-        try:
-            run(folder, "diagnostics", ["java", *HOST_VM, *DIAGNOSTICS, *memory])
-        except RuntimeError as replay:
-            print(replay)
+        # Keep raw recordings and heap dumps local. CI collects GC and JFR summaries with the logs.
+        for name, command in (
+            ("diagnostics", ["java", *HOST_VM, *DIAGNOSTICS, *memory]),
+            ("jfr-summary", ["jfr", "summary", "retention.jfr"]),
+        ):
+            try:
+                run(folder, name, command)
+            except (OSError, RuntimeError) as replay:
+                print(replay)
         raise
-    return {"compiler": compiler, "retention": result, "races": 32, "suspensions": 516}
 
 
 def main():

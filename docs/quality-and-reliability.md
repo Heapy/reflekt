@@ -117,6 +117,8 @@ The [runner](../integration/stateful.py) checks 22 edits per pull request and 10
 
 ## P0 · Runtime reliability
 
+[Run the concurrency and retention checks](../integration/concurrency/README.md) to reproduce the runtime CI jobs, including the deliberate retention controls.
+
 ### 6. Concurrency
 
 - [ ] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.

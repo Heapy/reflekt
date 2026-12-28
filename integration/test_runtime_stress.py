@@ -9,10 +9,11 @@ import runtime_stress as stress
 
 class StressResultsTest(unittest.TestCase):
     def test_lincheck_requires_all_scenarios_in_both_modes(self):
-        cases = "".join(f"= Scenario {i} / 22 =\n" for i in range(1, 23))
+        cases = "".join(f"= Scenario {i} / 23 =\n" for i in range(1, 24))
         report = cases + "lincheck model passed\n" + cases + "lincheck stress passed\n"
-        self.assertEqual(stress.check_lincheck(report)["scenarios"], 44)
-        for bad in (report.replace("model", "stress"), report.replace("22 / 22", "2 / 22", 1), cases):
+        self.assertEqual(stress.check_lincheck(report)["scenarios"], 46)
+        for bad in (report.replace("model", "stress"), report.replace("23 / 23", "2 / 23", 1), cases,
+                    cases + cases + "lincheck model passed\nlincheck stress passed\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_lincheck(bad)
 
@@ -24,13 +25,17 @@ class StressResultsTest(unittest.TestCase):
             ".......... [OK] stress.CachePublication\n  -1, 42  42  100.00%  Acceptable\n"
             ".......... [OK] stress.MemberPublication\n  42, 42, 1  100  100.00%  Acceptable\n"
             ".......... [OK] stress.InheritedPublication\n  42, 42, 1  100  100.00%  Acceptable\n"
+            ".......... [OK] stress.RetainedPublication\n  42, 42, 1  100  100.00%  Acceptable\n"
         )
         report = status + results
         self.assertEqual(stress.check_jcstress(report)["AccessVisibility"], 1023)
         for bad in (report.replace("8 passed", "6 passed"), status + status.replace("0 failed", "1 failed") + results,
                     report.replace("MemberPublication", "CachePublication"),
                     report.replace("42, 42, 1", "-2, -2, 1"), report.partition(".......... [OK] stress.Inherited")[0], report.replace("1,023", "0"),
-                    report.replace("Acceptable", "Forbidden", 1), report.replace("-1, 42", "-1, 0"), status):
+                    report.replace("Acceptable", "Forbidden", 1), report.replace("-1, 42", "-1, 0"), status,
+                    report + "  -2, -2, 1  1  <0.01%  Forbidden\n",
+                    report.replace("42, 42, 1  100", "42, 42, 1  missing", 1),
+                    report.partition(".......... [OK] stress.Retained")[0]):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_jcstress(bad)
 
@@ -50,8 +55,14 @@ class StressResultsTest(unittest.TestCase):
                'enqueued=4095 expected=4096\n\tat stress.Pending.await(Pressure.kt:20)\n'
                '\tat stress.RetentionKt.main(Retention.kt:60)')
         stress.check_control("receiver", log)
+        for kind in ("loader", "lite"):
+            small = log.replace("receiver", kind).replace("4095", "7").replace("4096", "8")
+            stress.check_control(kind, small)
+            with self.assertRaises(ValueError):
+                stress.check_control(kind, log)
         for bad in (log.replace("4095", "4094"), log.replace("live=1", "live=2"), "OutOfMemoryError",
-                    log.replace("stress.Pending.await", "other.Method")):
+                    log.replace("stress.Pending.await", "other.Method"),
+                    log + '\nException in thread "worker" java.lang.OutOfMemoryError'):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_control("receiver", bad)
 

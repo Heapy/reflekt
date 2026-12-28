@@ -75,6 +75,21 @@ private fun <T : Any> ExecutorService.raceAccess(
         }
     }
     check(!enabled(handle()))
+
+    val shared = handles.first()
+    val peer = handle()
+    check(shared == peer && shared !== peer)
+    race(2) { actor, gate ->
+        repeat(128) { i ->
+            val expected = i % 2 == 0
+            if (actor == 0) grant(shared, expected)
+            gate.await(10, SECONDS)
+            check(enabled(shared) == expected && !enabled(peer))
+            if (expected) check(invoke(shared) == 42)
+            else check(runCatching { invoke(shared) }.exceptionOrNull() is IllegalAccessException)
+            gate.await(10, SECONDS)
+        }
+    }
 }
 
 fun main(args: Array<String>) = withWorkers(4) {
@@ -92,5 +107,6 @@ fun main(args: Array<String>) = withWorkers(4) {
         { handle, grant -> handle.liteAccessible = grant }, { it.liteAccessible }, { it.call(owner) },
     )
     println("access kotlin=256 lite=256")
+    println("shared access kotlin=128 lite=128")
     raceSuspensions()
 }

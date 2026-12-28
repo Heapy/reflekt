@@ -84,18 +84,18 @@ fun main() {
                 threads = 2
                 operationsPerThread = 3
                 operationsAfter = 2
-                // Force the transition from four to five entries during a concurrent read.
-                addCustomScenario {
-                    initial { repeat(4) { actor(CacheOperations::store, it) } }
+                // Cover both linear-to-hashed and hashed-to-larger growth under contention.
+                for (filled in listOf(2, 4)) addCustomScenario {
+                    initial { repeat(filled) { actor(CacheOperations::store, it) } }
                     parallel {
                         thread {
-                            actor(CacheOperations::store, 4)
-                            actor(CacheOperations::read, 5)
+                            actor(CacheOperations::store, filled)
+                            actor(CacheOperations::read, filled + 1)
                         }
                         thread {
-                            actor(CacheOperations::read, 3)
-                            actor(CacheOperations::store, 5)
-                            actor(CacheOperations::read, 4)
+                            actor(CacheOperations::read, filled - 1)
+                            actor(CacheOperations::store, filled + 1)
+                            actor(CacheOperations::read, filled)
                         }
                     }
                     post { repeat(SLOTS) { actor(CacheOperations::read, it) } }

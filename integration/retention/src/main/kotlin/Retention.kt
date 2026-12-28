@@ -48,13 +48,13 @@ private fun boundBatch(offset: Int, count: Int, leak: Boolean = false): Pending<
     return pending
 }
 
-private fun loaderBatch(jar: URL, count: Int, leak: Boolean = false): Pending<ClassLoader> {
-    val pending = Pending<ClassLoader>("loader")
+private fun loaderBatch(jar: URL, count: Int, control: String? = null): Pending<ClassLoader> {
+    val pending = Pending<ClassLoader>(control ?: "loader")
     repeat(count) { i ->
         child(jar).use { loader ->
             pending.track(loader)
             val entry = inspect(loader, "owner$i", i % 2 == 0)
-            if (leak && i == 0) retained = entry
+            if (control != null && i == 0) retained = if (control == "lite") retainLiteView(entry.type) else entry
         }
     }
     return pending
@@ -94,7 +94,7 @@ fun main(args: Array<String>) {
                 exercise(jar)
             }
             "receiver" -> boundBatch(0, BATCH, leak = true).await()
-            "loader" -> loaderBatch(jar, 8, leak = true).await()
+            "loader", "lite" -> loaderBatch(jar, 8, args[1]).await()
             else -> error("Unknown retention control")
         }
     } finally {

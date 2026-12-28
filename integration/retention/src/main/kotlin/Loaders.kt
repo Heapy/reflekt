@@ -3,6 +3,7 @@ package stress
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.index.lookup
+import io.heapy.reflekt.resolution.uniqueMember
 import java.net.URL
 import java.net.URLClassLoader
 import kotlin.reflect.KClass
@@ -33,8 +34,19 @@ fun inspect(loader: ClassLoader, tag: String, discover: Boolean): TypeEntry = wi
     check(type.java.classLoader === loader)
     val entry = checkNotNull(indexedEntry(type))
     check(entry === registry.entry(type) && entry === registry.all.types[type])
+    // Build the guarded name table on a long-lived host thread before releasing the loader.
+    val privateView = checkNotNull(entry.uniqueMember("secret", invoke = false))
+    check(!privateView.isAccessible)
     verify(type, tag)
     entry
+}
+
+fun retainLiteView(type: KClass<*>): Any {
+    val secret = type.java.asLite.members.single { it.name == "secret" }
+    check(!secret.liteAccessible)
+    secret.liteAccessible = true
+    check(secret.liteAccessible)
+    return secret
 }
 
 private fun verify(type: KClass<*>, tag: String) {
