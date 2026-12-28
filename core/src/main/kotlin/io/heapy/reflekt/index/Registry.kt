@@ -102,7 +102,8 @@ internal object Registry {
 
     fun of(type: Class<*>): Scope {
         val loader = type.classLoader
-        return if (loader == null || loader === primary.loader) primary else Owners.get(type)
+        // A parentless loader cannot be a child of the runtime's defining loader.
+        return if (loader == null || loader === primary.loader || loader.parent == null) primary else Owners.get(type)
     }
 
     fun context(): Scope {

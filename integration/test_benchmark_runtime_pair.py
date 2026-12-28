@@ -276,7 +276,7 @@ class RuntimePairTest(unittest.TestCase):
                 altered = project == projects["after"] and engine == "reflektLite"
                 with ZipFile(application, "w") as jar:
                     jar.writestr("perf/ClassMisses.class", b"x" if altered and change == "driver" else b"y")
-                    for target in ("jdk", "kotlin"):
+                    for target in ("jdk", "kotlin", "platform"):
                         jar.writestr(f"perf/jmh_generated/ClassMisses_{target}_jmhTest.class", b"test")
                 stdlib.write_bytes(b"x" if altered and change == "stdlib" else b"y")
                 cp = os.pathsep.join(map(str, (application, stdlib)))
@@ -293,9 +293,9 @@ class RuntimePairTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Different workload"):
                 preflight(change)
 
-    def test_miss_pairs_preserve_both_fallback_targets_and_unchanged_controls(self):
+    def test_miss_pairs_preserve_all_fallback_targets_and_unchanged_controls(self):
         engines = ("full", "reflektFull", "lite", "reflektLite")
-        cases = [(engine, f"{target}-{threads}") for target in ("jdk", "kotlin")
+        cases = [(engine, f"{target}-{threads}") for target in ("jdk", "kotlin", "platform")
                  for threads in (1, 16) for engine in engines]
         plan = schedule("misses", "standard")
         self.assertEqual([], plan["cold"])
@@ -318,7 +318,8 @@ class RuntimePairTest(unittest.TestCase):
         summary = (self.root / "summary.md").read_text()
         self.assertIn("## jdk, 16 threads", summary)
         self.assertIn("## kotlin, 1 thread", summary)
-        self.assertEqual(4, summary.count("| reflektFull |"))
+        self.assertIn("## platform, 16 threads", summary)
+        self.assertEqual(6, summary.count("| reflektFull |"))
         self.assertNotIn("Cumulative comparison", summary)
         summarize_pair(self.root, "smoke", runs, "misses", cumulative=True)
         cumulative = (self.root / "summary.md").read_text()
@@ -365,7 +366,7 @@ class RuntimePairTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 without_fallback(os.pathsep.join(invalid), legacy=True)
 
-        route = ("perf/MissesKt.constructorCount:\n" * 2 + "class perf.MissesKt\n"
+        route = ("perf/MissesKt.constructorCount:\n" * 3 + "class perf.MissesKt\n"
                  "perf/ApiKt.mirror:\nString constructors\n"
                  "io/heapy/reflekt/ClassOperationsKt.indexedClassValue:(Lkotlin/reflect/KClass;Ljava/lang/String;)")
         frames = ('Exception in thread "main" kotlin.jvm.KotlinReflectionNotSupportedError: Missing Full',
@@ -384,10 +385,10 @@ class RuntimePairTest(unittest.TestCase):
                 return subprocess.CompletedProcess(args, exit_code, stderr=stderr)
 
             with patch("benchmark_misses.subprocess.check_output",
-                       side_effect=[bytecode, "kotlin.reflect.jvm.KClassImpl", "kotlin.reflect.jvm.KClassImpl"]), \
+                       side_effect=[bytecode, *["kotlin.reflect.jvm.KClassImpl"] * 3]), \
                     patch("benchmark_misses.subprocess.run", side_effect=invoke) as failure:
                 verify_misses(cp, "reflektFull", self.root, legacy=legacy)
-                self.assertEqual(["jdk", "kotlin"], [call.args[0][-2] for call in failure.call_args_list])
+                self.assertEqual(["jdk", "kotlin", "platform"], [call.args[0][-2] for call in failure.call_args_list])
 
         verify()
         for frame in frames:
@@ -401,7 +402,7 @@ class RuntimePairTest(unittest.TestCase):
             verify(bytecode=route.replace("String constructors", "String members"))
 
     def test_split_negative_control_requires_the_actual_ordered_provider_failure(self):
-        route = ("perf/MissesKt.constructorCount:\n" * 2 + "class perf.MissesKt\n"
+        route = ("perf/MissesKt.constructorCount:\n" * 3 + "class perf.MissesKt\n"
                  "perf/ApiKt.mirror:\nClassOperation.CONSTRUCTORS:\nClassOperationsKt.indexedClassValue:")
         jars = ["app.jar", "reflekt-runtime-2.jar", "kotlin-reflect-2.jar", "reflekt-fallback-2.jar"]
         index = "io.heapy.reflekt.index.IndexKt."
@@ -417,7 +418,7 @@ class RuntimePairTest(unittest.TestCase):
                 message = "\n".join(lines).replace(".jdk(", f".{args[-1]}(")
                 return subprocess.CompletedProcess(args, exit_code, stderr=message)
 
-            with patch("benchmark_misses.subprocess.check_output", side_effect=[route, *["kotlin.reflect.jvm.KClassImpl"] * 2]), \
+            with patch("benchmark_misses.subprocess.check_output", side_effect=[route, *["kotlin.reflect.jvm.KClassImpl"] * 3]), \
                     patch("benchmark_misses.subprocess.run", side_effect=invoke):
                 verify_misses(os.pathsep.join(jars), "reflektFull", self.root)
 

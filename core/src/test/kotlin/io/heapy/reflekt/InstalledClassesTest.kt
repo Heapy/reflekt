@@ -26,6 +26,24 @@ class InstalledClassesTest {
         }
     }
 
+    @Test fun platformLookupsDoNotWaitForChildRegistryCreation() = isolated(PlatformMiss::class.java)
+
+    class PlatformMiss : Runnable {
+        override fun run() {
+            installReflektIndex()
+            check(indexedEntry(String::class) == null)
+            val worker = Executors.newSingleThreadExecutor()
+            try {
+                synchronized(Registry) {
+                    val lookup = worker.submit<Boolean> { indexedEntry(java.sql.Timestamp::class) == null }
+                    check(lookup.get(5, TimeUnit.SECONDS))
+                }
+            } finally {
+                worker.shutdownNow()
+            }
+        }
+    }
+
     class RepeatedBootMiss : Runnable {
         override fun run() {
             var attempts = 0
