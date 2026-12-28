@@ -1,10 +1,10 @@
 """Source fixtures, compiler inputs and independently specified application responses."""
+import binary_arguments
 from compiler_mutation.plan import ROOT, TOOLS, file_hash
 
 
 FIXTURES = ROOT / "integration/compiler_oracles"
 BINARY_ARGUMENTS = ROOT / "integration/binary-arguments"
-ARGUMENT_RESPONSE = BINARY_ARGUMENTS / "expected.txt"
 FALLBACK = ROOT / "fallback/src/main"
 OUTER = ROOT / "integration/app/src/main/kotlin/OuterDefaults.kt"
 CATALOG = ROOT / "portable/catalog/src/commonMain/kotlin/Catalog.kt"
@@ -91,7 +91,7 @@ PROFILES = {
                       "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"
                       "[name, value]|[id]:true:[Ljava.lang.Object;"),
     "binary-arguments": ("BinaryArguments", None, "boundary.BinaryArgumentsKt",
-                         "binary.arguments|" + ARGUMENT_RESPONSE.read_text().rstrip("\n")),
+                         "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),
     "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
                       "binary.labels|units|[id+key:[Ljava.lang.Integer;, event:[[Ljava.lang.String;]"),
     "binary-arrays": ("ArrayDefaults", None, "boundary.ArrayDefaultsKt",
@@ -234,7 +234,7 @@ GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueri
 
 def source_hashes(extra=()):
     runner = ROOT / "integration"
-    files = {ADAPTER, SERVICE, CATALOG, ARGUMENT_RESPONSE, *ADDITIONAL_SOURCES.values(), *LIBRARIES.values(),
+    files = {ADAPTER, SERVICE, CATALOG, binary_arguments.ARRAYS, runner / "binary_arguments.py", *ADDITIONAL_SOURCES.values(), *LIBRARIES.values(),
              *FIXTURES.glob("*.kt"), *extra}
     for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
         files.add(runner / f"compiler_{name}.py")

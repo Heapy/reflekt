@@ -118,12 +118,35 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(command[-2:], [root / "Query.kt", profiles.FIXTURES / "BinaryArguments.kt"])
             self.assertNotIn(root / "Inherited.kt", command)
         self.assertEqual(profiles.LIBRARIES[name], root / "Inherited.kt")
-        self.assertEqual(profiles.PROFILES[name][-1].partition("|")[2], (root / "expected.txt").read_text().rstrip("\n"))
+        self.assertEqual(profiles.PROFILES[name][-1].partition("|")[2].split(" / ")[0],
+                         (root / "expected.txt").read_text().rstrip("\n"))
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
         hashes = profiles.source_hashes()
+        self.assertEqual(hashes["integration/binary_arguments.py"], profiles.file_hash(root.parent / "binary_arguments.py"))
         for file in ("Query.kt", "Inherited.kt", "expected.txt"):
             self.assertEqual(hashes["integration/binary-arguments/" + file], profiles.file_hash(root / file))
+
+    def test_inherited_dispatch_matches_only_the_pinned_full_target(self):
+        name = "binary-arguments"
+        prefix = ("binary.arguments|" + (profiles.ROOT / "integration/binary-arguments/expected.txt").read_text().rstrip("\n")
+                  + " / wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, 99, 0, cast, cast, cast"
+                  + " / SSSSSS -/- concrete/concrete get/set/arg get/set/arg / ")
+        targets = {"2.4.21": "PPPPPP abstract/abstract -/- -/-/- -/-/-",
+                   "2.5.0": "SSPSSS -/- -/concrete -/set/- -/-/arg"}
+        expected = profiles.PROFILES[name][-1]
+        for version, last in targets.items():
+            raw = prefix + last
+            def observe(text):
+                return audit.observations(name, text + "\n", {}, False, version=version)["values"]["application"]
+            self.assertEqual(observe(raw), expected)
+            for wrong in (raw.replace("[[I", "[I"), raw.replace("99, 0", "99, 1"),
+                          raw.replace("SSSSSS", "SSSSSP"), prefix + next(v for v in targets.values() if v != last),
+                          expected, prefix + "other", prefix.rstrip(" / ")):
+                self.assertNotEqual(observe(wrong), expected)
+            self.assertIn("other", observe(prefix + "other"))
+        with self.assertRaises((ValueError, audit.SampleError)):
+            audit.observations(name, raw, {}, False)
 
     def test_annotation_providers_and_plain_jars_cannot_reuse_one_another(self):
         indexed, plain = "indexed-layout", "binary-layout"

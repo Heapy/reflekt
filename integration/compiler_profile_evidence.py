@@ -116,7 +116,8 @@ def replay(folder, name, role, controls=None, *, checked=None):
     if expected is None:
         raw = {u: (folder / (u + ".log")).read_text() for u in units(name)}
         try:
-            expected = audit.observations(name, (folder / "application.log").read_text(), raw, role != "oracle")
+            expected = audit.observations(name, (folder / "application.log").read_text(), raw, role != "oracle",
+                                          version=controls.name if controls else None)
         except SampleError as failure:
             expected = dict(status="harness_error", reason=str(failure))
         if expected["status"] == "ok":

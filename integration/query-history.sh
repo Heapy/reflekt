@@ -1068,7 +1068,6 @@ KOTLIN
 
 fun main() = println("state " + System.getProperty("lane", "ic") + " " + binaryArguments())
 KOTLIN
-        expected=$(cat "$arguments/expected.txt")
         # In a separate library vary only the producer, leaving the consumer on its normal mode.
         producers=(history fresh plain)
         if [[ -n ${library:-} ]]; then producers=(ordinary cleanOrdinary); fi
@@ -1081,16 +1080,7 @@ GRADLE
         done
         for mode in NO_COMPATIBILITY DISABLE ENABLE; do
             option="-PannotationJvmDefault=$mode"
-            # Full accepts a sibling implementation only if no JVM bridge in Parent owns the call.
-            other="wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, 99, 0, cast, cast, cast"
-            if [[ $mode == NO_COMPATIBILITY ]]; then
-                other="99, 99, 99, 4, 4, 4, 73, kotlin.Unit, kotlin.Unit, 42, 2, 0, kotlin.Unit, kotlin.Unit"
-            fi
-            # Each character reports a distinct declaration site. Full changed the method source in 2.5.
-            classFirst="SSSSSS -/- concrete/concrete get/set/arg get/set/arg"
-            interfaceFirst="PPPPPP abstract/abstract -/- -/-/- -/-/-"
-            if [[ $version != 2.4.* ]]; then interfaceFirst="SSPSSS -/- -/concrete -/set/- -/-/arg"; fi
-            result="$expected / $other / $classFirst / $interfaceFirst"
+            result=$(python3 integration/binary_arguments.py "$version" "$mode")
             cross_check "array-$mode" "$result" clean "$option"
             owner=Contract
             if [[ $mode != NO_COMPATIBILITY ]]; then owner='Contract$DefaultImpls'; fi

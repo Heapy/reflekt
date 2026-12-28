@@ -8,6 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+import binary_arguments
 from compiler_campaign import build_plan, inputs
 from compiler_observability import suite_coverage, write_map
 from compiler_mutation.evidence import save
@@ -168,14 +169,17 @@ def observe(cp, path, name, plugin, extra, launch, controls):
                       entrypoint, "plugin" if plugin else "oracle"], runtime, 30)
     if status:
         return dict(status="application_error", exit=status)
-    result = observations(name, runtime.read_text(), logs, plugin)
+    result = observations(name, runtime.read_text(), logs, plugin, version=controls.name)
     if result["status"] == "ok":
         result.update(artifact=artifact(target), caller=artifact(frozen) if caller else None)
     return result
 
 
-def observations(name, runtime, logs, plugin):
-    values = {"application": sample(runtime, PROFILES[name][-1])}
+def observations(name, runtime, logs, plugin, *, version=None):
+    observed = sample(runtime, PROFILES[name][-1])
+    if name == "binary-arguments":
+        observed = binary_arguments.comparable(observed, version)
+    values = {"application": observed}
     if plugin:
         try:
             for unit in units(name):
