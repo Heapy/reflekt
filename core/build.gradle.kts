@@ -7,6 +7,8 @@ plugins {
 kotlin {
     compilerOptions.jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
     sourceSets.main { kotlin.srcDir("../shared") }
+    // Cross-check the emitter's storage plan against the actual registration methods.
+    sourceSets.test { kotlin.srcDir("../compiler/src/commonMain/kotlin/io/heapy/reflekt/model") }
 }
 
 dependencies {

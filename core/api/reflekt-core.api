@@ -204,7 +204,6 @@ public final class io/heapy/reflekt/model/ClassOperation : java/lang/Enum {
 	public static final field TYPE_PARAMETERS Lio/heapy/reflekt/model/ClassOperation;
 	public static final field VISIBILITY Lio/heapy/reflekt/model/ClassOperation;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getKotlinName ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lio/heapy/reflekt/model/ClassOperation;
 	public static fun values ()[Lio/heapy/reflekt/model/ClassOperation;
 }

@@ -6,6 +6,7 @@ import io.heapy.reflekt.metadata.projectArguments
 import io.heapy.reflekt.metadata.snapshot
 import io.heapy.reflekt.model.ClassModifiers
 import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.stored
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.selection.Unavailable
 import kotlin.reflect.*

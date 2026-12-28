@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.optimization
 
 import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.emittedByMembers
 import io.heapy.reflekt.Optimization
 import io.heapy.reflekt.plugin.analysis.IndexOrigin
 import io.heapy.reflekt.plugin.analysis.LiteralTarget

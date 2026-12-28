@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.recognition
 
 import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.kotlinName
 import io.heapy.reflekt.plugin.recognition.Form.*
 import io.heapy.reflekt.plugin.recognition.Rule.*
 import io.heapy.reflekt.plugin.recognition.Surface.*
