@@ -107,6 +107,18 @@ java -cp "$KGP:$GRADLE_HOME/lib/*:$GRADLE_HOME/lib/plugins/*" integration/upstre
 
 Use a separate writable `GRADLE_USER_HOME` per parallel build. A shared read-only dependency cache can still supply artifacts.
 
+## JDK serialization
+
+**JDK1 · A queued serialization descriptor can retain a closed class loader.** [SerializationQueue.java](../integration/upstream/SerializationQueue.java) writes the class token of a child-loaded type and forces soft-reference collection while the class is still live. The loader remains reachable after close and 40 subsequent GC requests. A JDK 17 heap dump traces the path from `ObjectStreamClass$Caches.localDescs` through its reference queue to `ClassCache$CacheRef.type` and the defining loader. Another `ObjectStreamClass.lookup(String.class)` drains the queue. The control releases the loader before GC or skips serialization.
+
+Liberica 11.0.33.1+5, 17.0.21.1+5, 21.0.13.1+5 and 25.0.5.1+5 all printed `false` before the lookup and `true` afterwards. This reproducer uses only the JDK. GC timing outside this setup can differ.
+
+```sh
+mkdir -p build/upstream
+javac --release 11 -d build/upstream integration/upstream/SerializationQueue.java
+java -XX:+ClassUnloading -XX:-DisableExplicitGC -XX:SoftRefLRUPolicyMSPerMB=0 -cp build/upstream SerializationQueue
+```
+
 ## Kotlin and JVM representation differences
 
 **JVM3 · Arrays exposed by constructed annotations, both versions.** [AnnotationArrays.kt](../integration/upstream/AnnotationArrays.kt) compares a Kotlin constructor call with the same annotation read from a class using Java. Mutating the returned `IntArray`, `Array<String>` or `Array<Leaf>` changes the constructed instance and its hash. The input `IntArray` changes too. The JVM proxy preserves its original fields and hash. Neither exposes mutable storage for `Array<KClass<*>>`. A generated replacement for reading declared annotations needs the proxy behavior.
