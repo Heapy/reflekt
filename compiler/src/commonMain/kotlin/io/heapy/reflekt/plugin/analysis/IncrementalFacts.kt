@@ -74,7 +74,7 @@ internal class IncrementalFacts(private val context: IrPluginContext, private va
     fun publish(type: IrClass, indexed: Boolean, annotationAccessor: Boolean, parentRows: ParentRows) {
         // A visibility-only edit can add or remove a holder without changing the JVM annotation.
         var bits = if (annotationAccessor) ANNOTATION_ACCESSOR else 0
-        // A local HYBRID query on a subclass can still require this parent's complete member table.
+        // A class that delegates rows to its own parent still needs a complete declared group.
         val privateMask = if (indexed && !diagnostics) METHODS or PROPERTIES else -1
         var names: MutableSet<String>? = null
         for (entry in type.declarations) {
@@ -155,9 +155,15 @@ internal class ParentRows(private val context: IrPluginContext, private val scop
 
     private fun IrClass.supplies(mask: Int): Boolean {
         val hidden = context.hiddenFacts(this)
-        return (mask and PARENT_METHODS == 0 || !hidden.blocks(ClassOperation.FUNCTIONS) &&
-            coversMembers(ClassOperation.FUNCTIONS)) &&
-            (mask and PARENT_PROPERTIES == 0 || !hidden.blocks(ClassOperation.MEMBER_PROPERTIES) &&
-                coversMembers(ClassOperation.MEMBER_PROPERTIES))
+        val delegated = masks[this] ?: hidden.parentRows
+        fun covered(category: Int, query: ClassOperation): Boolean {
+            if (mask and category == 0) return true
+            // Linking a delegated group requires complete declarations. A self-contained parent
+            // can instead publish the inheritable group even when a private row is missing.
+            val inheritedOnly = delegated and category == 0
+            return (inheritedOnly || !hidden.blocks(query)) && coversMembers(query, inheritedOnly)
+        }
+        return covered(PARENT_METHODS, ClassOperation.FUNCTIONS) &&
+            covered(PARENT_PROPERTIES, ClassOperation.MEMBER_PROPERTIES)
     }
 }

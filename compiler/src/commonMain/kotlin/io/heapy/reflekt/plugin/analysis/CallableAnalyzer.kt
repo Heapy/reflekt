@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
@@ -85,10 +86,12 @@ private fun MutableList<IrOverridableDeclaration<*>>.addFunctions(
     return true
 }
 
-/** A category bit covers every member of that kind, including extension and private declarations. */
-internal fun IrClass.coversMembers(operation: ClassOperation): Boolean {
+/** Match MemberCoverage. Private declarations affect the owner but never an inheriting class. */
+internal fun IrClass.coversMembers(operation: ClassOperation, inheritedOnly: Boolean = false): Boolean {
     if (!supportsCallableIndex() || typeParameters.isNotEmpty()) return false
     return declarations.all { entry ->
+        if (inheritedOnly && entry is IrOverridableDeclaration<*> && DescriptorVisibilities.isPrivate(entry.visibility))
+            return@all true
         when (entry) {
             is IrProperty -> !operation.properties || entry.supportsPropertyIndex()
             is IrSimpleFunction -> !operation.functions || !entry.isInstanceMethod() ||

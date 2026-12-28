@@ -26,7 +26,8 @@ reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
     if (projectDir.name.endsWith("-rows")) {
-        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Outer.Child", "query.Local"))
+        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Root",
+            "api.Outer.Child", "query.Local"))
     } else if (policy == "HYBRID") indexIncludes.set(
         if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
             "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
@@ -304,8 +305,8 @@ for policy in REPORT STRICT; do
     check_rows available missing RowsQuery.kt:14:27:30
 done
 
-# A local member query can be specialized in HYBRID. A separate query sees the same
-# indexed parent through the child's metadata, including private unsupported rows.
+# A self-contained parent can publish a complete inheritable group even when its
+# own member list omits private declarations.
 echo 'package api; class Complete : Included()' > "$dir/$src/Child.kt"
 cat > "$dir/$src/RowsQuery.kt" <<'KOTLIN'
 package query
@@ -334,40 +335,102 @@ included() {
     cat > "$dir/$src/Parent.kt" <<KOTLIN
 package api
 private annotation class Hook
-open class Included {
+open class Included${2:-} {
     @Hook fun route() = 0
     @get:Hook val id = 1
     $1
 }
 KOTLIN
 }
-method='private inline fun <reified T> probe(x: Any) = x is T'
-field='private val String.x get() = 1'
+method='inline fun <reified T> probe(x: Any) = x is T'
+field='val String.x get() = 1'
 unavailable='state [unavailable, unavailable] [unavailable, unavailable]'
 for policy in HYBRID REPORT STRICT; do
     included ''
     trial "$policy-complete" 'state [4, 1] [4, 1]' clean --info
     if [[ $policy == HYBRID ]]; then
+        included "private $method"
+        trial "$policy-private-method" 'state [4, 1] [4, 1]'
+    fi
+    included "private $method; private $field"
+    trial "$policy-private" 'state [4, 1] [4, 1]' --info
+    check_sources "$policy-private" Parent Child Main RowsQuery
+    if [[ $policy == HYBRID ]]; then
+        echo '// Only the class-file facts of the parent remain.' >> "$dir/$src/RowsQuery.kt"
+        trial "$policy-private-query" 'state [4, 1] [4, 1]'
+        check_sources "$policy-private-query" RowsQuery
+        included "private $field"
+        trial "$policy-private-field" 'state [4, 1] [4, 1]'
         included "$method"
         trial "$policy-method" 'state [unavailable, 1] [unavailable, 1]'
     fi
-    included "$method; $field"
+    included "$method; protected $field"
     if [[ $policy == STRICT ]]; then
         trial "$policy-blocked" $'memberFunctions\nmemberProperties\nmemberFunctions\nmemberProperties' --info
     else
         trial "$policy-blocked" "$unavailable" --info
     fi
-    check_sources "$policy-blocked" Parent Child Main RowsQuery
     if [[ $policy == HYBRID ]]; then
-        echo '// Recompile without the private declarations in the source IR.' >> "$dir/$src/RowsQuery.kt"
+        # Main reads the live table. Its existing bytecode must observe the newly missing property.
+        check_sources "$policy-blocked" Parent Child RowsQuery
+        echo '// Resolve the inherited omissions using the class file.' >> "$dir/$src/RowsQuery.kt"
         trial "$policy-query" "$unavailable"
         check_sources "$policy-query" RowsQuery
-        included "$field"
+        included "protected $field"
         trial "$policy-field" 'state [4, unavailable] [4, unavailable]'
         continue
     fi
+    check_sources "$policy-blocked" Parent Child Main RowsQuery
     check_rows complete blocked Main.kt:6:32:32 RowsQuery.kt:7:25:25
+    check_rows private blocked Main.kt:6:32:32 RowsQuery.kt:7:25:25
 done
+
+# A parent which must itself fetch inherited rows needs a complete declared group
+# before it can merge them. Exercise that branch and the owner's own queries.
+policy=REPORT
+cat > "$dir/$src/Root.kt" <<'KOTLIN'
+package api
+private annotation class Hidden
+open class Root {
+    @Hidden fun original() = 0
+    @get:Hidden val number = 1
+}
+KOTLIN
+included '' ' : Root()'
+trial REPORT-chain 'state [5, 2] [5, 2]' clean --info
+included "private $method; private $field" ' : Root()'
+trial REPORT-chain-omission "$unavailable" --info
+check_rows chain chain-omission Main.kt:6:32:32 RowsQuery.kt:7:25:25
+included "private $method; private $field"
+sed 's/Complete/Included/g' "$dir/$src/Main.kt" > "$dir/owner.kt"
+mv "$dir/owner.kt" "$dir/$src/Main.kt"
+trial REPORT-owner 'state [4, 1] [unavailable, unavailable]' --info
+check_sources REPORT-owner Child Main Parent RowsQuery
+# Changing both Parent and Main compiles Main twice. Each invocation must report
+# exactly the two owner queries. The clean build sees all four queries at once.
+PYTHONPATH=integration python3 - "$dir" "$clean" <<'PY'
+from pathlib import Path
+import re
+import sys
+from mode_diagnostics import diagnostics
+
+incremental, clean = map(Path, sys.argv[1:])
+report = max((incremental / "build/reports/kotlin-build").glob("*.txt")).read_text()
+if len(re.findall(r"^    src/main/kotlin/Main.kt(?: <-.*)?$", report, re.M)) != 2:
+    raise ValueError("Expected two incremental compilations of Main.kt")
+for project, calls in ((incremental, [2, 4]), (clean, [4])):
+    log = (project / "REPORT-owner.log").read_text()
+    prefix, *parts = log.split("i: Reflekt compilation report: calls=")
+    if "Reflekt REPORT:" in prefix or [int(p.split()[0]) for p in parts] != calls:
+        raise ValueError("Missing or repeated compiler report")
+    owner = (project / "src/main/kotlin/Main.kt").resolve()
+    for part in parts:
+        actual = [(Path(name.removeprefix("file://")).resolve(), *event) for name, *event in diagnostics(part, "REPORT")]
+        reason = "indexed operation may require JVM fallback"
+        expected = [(owner, 6, 32, "memberFunctions", reason), (owner, 7, 32, "memberProperties", reason)]
+        if sorted(actual) != expected:
+            raise ValueError(f"Unexpected owner diagnostics: {actual}")
+PY
 
 compare_providers() {
     local tag=$1 package=$2 project
