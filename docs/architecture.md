@@ -63,6 +63,8 @@ Discovery by name or package uses the thread context loader when it descends fro
 
 With [`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue), a provider defined by a plugin loader keeps its discovery registry alive. A provider inherited from a parent cannot own the child registry. Without a local provider or `ClassValue`, discovery may repeat after garbage collection.
 
+[Publication](../core/src/main/java/io/heapy/reflekt/index/Publication.java) serializes discovery per file or service. Contenders share one signal per active owner. The monitor protects the ownership graph and cycle check. Run providers, signal waiters and restore interrupted status outside it. A [custom interrupt hook](../core/src/test/kotlin/io/heapy/reflekt/PublicationInterruptTest.kt) can reenter discovery or throw before the thread acquires the target.
+
 Build member and constructor lists outside publication locks. Even a lookup in a setter table may invoke a caller's `KFunction.hashCode()`, which can query that same class again or wait for another reader. [The constructor tests](../core/src/test/kotlin/io/heapy/reflekt/ConstructorPublicationTest.kt) cover both paths and retry after failure. The first completed publication wins.
 
 A [unique name](../core/src/main/kotlin/io/heapy/reflekt/selection/MemberResolver.kt) may identify a restricted declaration. Cache the declaration, then grant access only on the returned view. [Checked references](../core/src/main/java/io/heapy/reflekt/access/AccessHandles.java) retain Kotlin equality and hash codes in both lookup directions, even when another dependency adds Full to the classpath. Neither lookup shares permission changes with a second view.

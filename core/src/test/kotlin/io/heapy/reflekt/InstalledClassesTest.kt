@@ -18,9 +18,11 @@ class InstalledClassesTest {
     @Test fun repeatedOwnMissBypassesTheClassValueWithoutRetainingTheClass() = isolated(MissProbe::class.java)
 
     private fun isolated(probe: Class<out Runnable>) {
-        // Use a private copy so installing the test index cannot affect another test.
-        val urls = listOf(probe, ReflektIndex::class.java, Unit::class.java)
-            .map { it.protectionDomain.codeSource.location }.toTypedArray()
+        // Gradle puts the Java and Kotlin parts of the runtime in different directories.
+        val index = ReflektIndex::class.java
+        val publication = Class.forName(PUBLICATION_CLASS, false, index.classLoader)
+        val urls = listOf(probe, index, publication, Unit::class.java)
+            .map { it.protectionDomain.codeSource.location }.distinct().toTypedArray()
         URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { loader ->
             (loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable).run()
         }

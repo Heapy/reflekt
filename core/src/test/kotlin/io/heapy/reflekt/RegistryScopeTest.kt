@@ -155,7 +155,7 @@ class RegistryScopeTest {
         for (first in First.entries) {
             val name = InstallationProbe::class.java.name
             val loader = ScopeClasses(
-                runtimeLoader, name, Registry::class.java.name, "io.heapy.reflekt.index.IndexKt",
+                runtimeLoader, name, Registry::class.java.name, PUBLICATION_CLASS, "io.heapy.reflekt.index.IndexKt",
                 "io.heapy.reflekt.index.InstalledClasses",
             )
             val instance = loader.loadClass(name).getConstructor(First::class.java).newInstance(first)
