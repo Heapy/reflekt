@@ -95,6 +95,27 @@ def compiled_sources(task, body, prefix, executed):
     return sorted(path.removeprefix(prefix) for path in paths)
 
 
+def task_outcome(task, log):
+    headers = re.finditer(r"^> Task (\S+)([^\n]*)(.*?)(?=^> Task |\Z)", log, re.M | re.S)
+    groups = [(i, match) for i, match in enumerate(headers) if match[1] == task]
+    outcomes = [match[2] for _, match in groups]
+    equal(task + " outcome", True, bool(outcomes) and outcomes[0] in ("", " FAILED", " UP-TO-DATE"))
+    starts = list(re.finditer(r"^" + re.escape(task) + r" \(Thread\[[^\n]+\]\) started\.$", log, re.M))
+    equal(task + " starts", True, not starts or len(starts) == 1 and starts[0].start() < groups[0][1].start())
+    if len(groups) > 1:
+        # Gradle --info repeats a group header when another worker interrupted the output.
+        # Require one real task start and one in-process compile across the resumed groups.
+        equal(task + " outcomes", [""] * len(groups), outcomes)
+        equal(task + " start count", 1, len(starts))
+        indices = [i for i, _ in groups]
+        equal(task + " interleaving", True, all(b > a + 1 for a, b in zip(indices, indices[1:])))
+        events = [line for _, match in groups for line in match[3].splitlines()
+                  if line.startswith((f"Task '{task}' is ", "i: Finished executing kotlin compiler"))]
+        equal(task + " execution", [f"Task '{task}' is not up-to-date because:",
+                                    "i: Finished executing kotlin compiler using IN_PROCESS strategy"], events)
+    return outcomes[0].strip() or "SUCCESS"
+
+
 def check_report(folder, log, dirty, recovery, deletion):
     report = (folder / "kotlin.txt").read_text()
     tasks = re.findall(r"^Task '([^']+)'.*?\n(.*?)(?=^Task '|\Z)", report, re.M | re.S)
@@ -104,11 +125,15 @@ def check_report(folder, log, dirty, recovery, deletion):
         for module in ("app", "api"):
             task = f":{side}:{module}:compileKotlin"
             sections = [text for name, text in tasks if name == task]
-            outcome = re.findall(r"^> Task " + task + r"(?: ([A-Z-]+))?$", log, re.M)
-            equal(task + " report", True, len(sections) == 1 and len(outcome) == 1)
+            equal(task + " report count", 1, len(sections))
             body = sections[0]
+            outcome = task_outcome(task, log)
+            executed = outcome != "UP-TO-DATE"
+            if executed:
+                equal(task + " compilation log", [f"Compilation log for task '{task}':"],
+                      re.findall(r"^Compilation log.*$", body, re.M))
             prefix = f"{side}/{module}/src/main/kotlin/"
-            compiled = compiled_sources(task, body, prefix, outcome != ["UP-TO-DATE"])
+            compiled = compiled_sources(task, body, prefix, executed)
             # Gradle can discard input history on failure before KGP receives InputChanges.
             # Only that explicit Gradle decision permits a full recovery of the failed module.
             previous_failure = (recovery and task == ":ic:app:compileKotlin" and
@@ -117,20 +142,20 @@ def check_report(folder, log, dirty, recovery, deletion):
             full = side == "fresh" or dirty is None or previous_failure
             if full:
                 expected = sorted(path.split("/src/main/kotlin/")[1] for path in inputs if path.startswith(module + "/"))
-                equal(task + " clean", True, "Non-incremental compilation" in body and outcome[0] != "UP-TO-DATE")
+                equal(task + " clean", True, "Non-incremental compilation" in body and executed)
                 if previous_failure:
                     equal(task + " recovery cause", True, "Non-incremental compilation will be performed: Unknown inputs changes" in body)
             else:
                 expected = sorted(name.split("/", 1)[1] for name in dirty if name.startswith(module + "/"))
                 changed = bool(expected) or (module == "app" and deletion)
-                equal(task + " executed", changed, outcome != ["UP-TO-DATE"])
+                equal(task + " executed", changed, executed)
                 if not changed:
                     equal(task + " skipped", True, "Compilation log" not in body)
                 else:
                     equal(task + " incremental", True,
                           "Incremental compilation completed" in body and "Non-incremental compilation" not in body)
             equal(task + " invalidation", expected, compiled)
-            actual[task] = {"status": outcome[0] or "SUCCESS", "full": full, "sources": compiled}
+            actual[task] = {"status": outcome, "full": full, "sources": compiled}
     (folder / "invalidation.json").write_text(render(actual))
 
 
