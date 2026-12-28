@@ -164,6 +164,25 @@ kotlin { macosArm64() }
 
 Even `gradle --warning-mode=fail help` fails because `KotlinNativeBundleArtifactsTypes` is an enum that does not implement `Named`. The same command passes with Gradle 8.14.4 or with KGP 2.5.0 on Gradle 9.9.4. The [release rehearsal](../integration/release.py) checks this diagnostic and uses Gradle 8.14.4 for the 2.4.21 Native publication.
 
+**G4 · Dokka 2.3.1 emits broken links to an internal supertype.** Use Gradle 9.9.4 and Kotlin JVM 2.5.0. Apply Dokka to the root and a JVM subproject `:core`, then aggregate it with `dependencies { dokka(project(":core")) }`. Compile these two sources without Reflekt.
+
+```kotlin
+// Modifiers.kt
+package example.internal
+internal interface ClassModifiers { fun has(flag: Int): Boolean }
+public enum class ClassOperation { IS_DATA }
+```
+
+```kotlin
+// TypeEntry.kt
+package example
+public class TypeEntry : example.internal.ClassModifiers {
+    override fun has(flag: Int): Boolean = flag > 0
+}
+```
+
+`:core:compileKotlin :dokkaGeneratePublicationHtml` succeeds. Both `core/example/index.html` and `core/example/-type-entry/index.html` link to the absent `core/example.internal/-class-modifiers/index.html`. Removing the public enum leaves an unresolved span instead. Keep internal state out of the public hierarchy and run the site link check before deployment.
+
 ## JDK serialization
 
 **JDK1 · A queued serialization descriptor can retain a closed class loader.** [SerializationQueue.java](../integration/upstream/SerializationQueue.java) writes the class token of a child-loaded type and forces soft-reference collection while the class is still live. The loader remains reachable after close and 40 subsequent GC requests. A JDK 17 heap dump traces the path from `ObjectStreamClass$Caches.localDescs` through its reference queue to `ClassCache$CacheRef.type` and the defining loader. Another `ObjectStreamClass.lookup(String.class)` drains the queue. The control releases the loader before GC or skips serialization.
