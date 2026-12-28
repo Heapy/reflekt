@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "reflekt-mixed"
 include("plain", "multi", "provider")
+if (providers.gradleProperty("catalogMode").isPresent) include("markers", "marked", "observer")

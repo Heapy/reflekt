@@ -136,6 +136,8 @@ For competing inherited declarations Reflekt targets the Full behavior of the in
 
 [PortableJvmTokens](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/PortableJvmTokens.kt) emits a direct class literal when accessible. A hidden superclass can be reached from its public subclass. A portable producer also emits a reader for a private annotation and stores annotation names in compiler metadata when SOURCE retention would otherwise lose them. A library compiled without that plugin cannot supply discarded SOURCE annotations.
 
+The portable producer also records one SOURCE retention flag per distinct annotation name. When an annotation type is absent from the consumer classpath, only an explicit SOURCE flag allows omission. HYBRID and REPORT warn at each selected catalog expression. STRICT rejects the omission. Retained annotations, legacy metadata without flags, and a type replaced by a non-annotation still require resolvable annotation classes. Rebuild older producers to supply retention flags. The [mixed fixture](../integration/mixed.sh) changes the consumer classpath in both directions without editing the query.
+
 For a foreign token with no accessible reader, HYBRID uses the root class loader and a generated binary name without initializing the class. REPORT identifies this lookup and STRICT rejects it. The compiler checks the module path and its JDK's system modules. A qualified export may still require this fallback. Verify the [mixed fixture](../integration/mixed.sh) and the portable JVM tests when changing this boundary.
 
 ## Compiler pipeline

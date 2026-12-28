@@ -48,3 +48,26 @@ for file in Plain Platform; do
 done
 grep -E 'Plain.kt.*Reflekt STRICT: catalogOf .*foreign\.Foreign .*foreign\.Marker by name' "$log"
 test "$(grep -E '\.kt.*Reflekt STRICT: catalogOf' "$log" | sort -u | wc -l)" -eq 1
+
+# A compileOnly source marker is absent, then present, then absent again. Observe.kt stays unchanged.
+catalog() {
+    local mode=$1
+    shift
+    build --no-build-cache -PcatalogMode="$mode" "$@" >"$markers" 2>&1
+}
+markers=build/consumer-$version/joint-markers.log
+for policy in HYBRID REPORT; do
+    catalog "$policy" :observer:clean :observer:run || { cat "$markers"; exit 1; }
+    grep -Fxq 'Portable markers [library.Visible, library.Local]' "$markers"
+    test "$(grep -Ec "Observe.kt:[0-9]+:[0-9]+ Reflekt $policy: catalogOf .*markers.LintHint on library.Service" "$markers")" -eq 3
+done
+catalog REPORT -PwithMarkers :observer:run || { cat "$markers"; exit 1; }
+grep -Fxq 'Portable markers [library.Visible, markers.LintHint, library.Local]' "$markers"
+catalog REPORT :observer:run || { cat "$markers"; exit 1; }
+grep -Fxq 'Portable markers [library.Visible, library.Local]' "$markers"
+if catalog STRICT :observer:compileKotlin; then echo 'Missing SOURCE marker passed STRICT' >&2; exit 1; fi
+test "$(grep -Ec 'Observe.kt:[0-9]+:[0-9]+ Reflekt STRICT: catalogOf .*markers.LintHint on library.Service' "$markers")" -eq 3
+catalog STRICT -PwithMarkers -PtypedMarker :observer:run || { cat "$markers"; exit 1; }
+grep -Fxq 'Direct SOURCE marker OK' "$markers"
+if catalog HYBRID -PmissingRetained :observer:compileKotlin; then echo 'Missing BINARY marker was dropped' >&2; exit 1; fi
+grep -E 'Retained.kt.*catalogOf cannot resolve markers.BinaryHint on library.Retained' "$markers"

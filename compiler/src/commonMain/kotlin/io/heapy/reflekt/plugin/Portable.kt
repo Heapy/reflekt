@@ -91,19 +91,12 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         val annotations = root.annotations.map { it.classSymbol.owner }.distinct()
         val keep = when (operation) {
             "$PORTABLE_PACKAGE.Catalog.subtypesOf" -> matchesSubtype(root, parents, requireNotNull(filter))
-            "$PORTABLE_PACKAGE.Catalog.annotatedWith" -> saved?.any { it == filter?.classId } ?: (filter in annotations)
+            "$PORTABLE_PACKAGE.Catalog.annotatedWith" -> saved?.any { it.id == filter?.classId } ?: (filter in annotations)
             else -> true
         }
         if (!keep) return null
         if (saved == null) return describe(root, parents, annotations)
-        val finder = plugin.finderForSource(currentFile)
-        val restored = saved.map { id ->
-            finder.findClass(id)?.owner ?: run {
-                configuration.reportPortable(currentFile, startOffset,
-                    "Reflekt portable catalogOf cannot resolve ${id.asSingleFqName()} on ${root.fqNameWhenAvailable}")
-                return null
-            }
-        }
+        val restored = tokens.restore(currentFile, startOffset, root, saved)
         return describe(root, parents, restored)
     }
 
