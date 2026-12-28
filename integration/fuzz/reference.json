@@ -32,7 +32,7 @@
       "2.4.21",
       "2.5.0"
     ],
-    "sha256": "0fa9d109952d3fb8157d3640636975a8ffce30c8c776c59d71bb6cf0fdec4183",
+    "sha256": "a18dcccb46fc88a47ab8e150504d45545fa1e9ee18a8b9b25f7198a6ac30c651",
     "lite": "1.2.0-RC",
     "reference": [
       "observe\tliteBoundary\toverloads\t[1,null]\t\t\t",
@@ -42,7 +42,8 @@
       "observe\tliteBoundary\tsubstitution\t[false,false,false,false,s4:text]\t\t\t",
       "observe\tliteBoundary\tempty-vararg\t-\tkotlin.NotImplementedError\thost=1\thost",
       "observe\tliteBoundary\tinner-default\t-\tjava.lang.IllegalArgumentException\thost=1\thost",
-      "observe\tliteBoundary\tinner-explicit\t-\tjava.lang.IllegalArgumentException\thost=1,argument=1\thost,argument"
+      "observe\tliteBoundary\tinner-explicit\t-\tjava.lang.IllegalArgumentException\thost=1,argument=1\thost,argument",
+      "observe\tliteBoundary\tconstructor-parameters\t[s1:T,[[],[]]]\t\t\t"
     ],
     "transformed": [
       "observe\tliteBoundary\toverloads\t[2,7]\t\treceiver=1,argument=1,overload=1\treceiver,argument,overload",
@@ -52,7 +53,8 @@
       "observe\tliteBoundary\tsubstitution\t[true,true,true,true,s4:text]\t\t\t",
       "observe\tliteBoundary\tempty-vararg\t[s7:default,[]]\t\thost=1,note=1,mixed=1\thost,note,mixed",
       "observe\tliteBoundary\tinner-default\t9\t\thost=1,body=1\thost,body",
-      "observe\tliteBoundary\tinner-explicit\t5\t\thost=1,argument=1,body=1\thost,argument,body"
+      "observe\tliteBoundary\tinner-explicit\t5\t\thost=1,argument=1,body=1\thost,argument,body",
+      "observe\tliteBoundary\tconstructor-parameters\t[s1:T,[[[s1:T,true,true]],[[s1:T,true,true]]]]\t\t\t"
     ]
   }
 }

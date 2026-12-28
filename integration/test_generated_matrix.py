@@ -34,19 +34,20 @@ class GeneratedMatrixTest(unittest.TestCase):
     def test_repeated_slice_including_its_own_success_log(self):
         batches = [[i, i + 32] for i in range(0, 512, 32)]
         plan = dict(kotlin=self.version, seed=self.seed, modes=list(variants()), count=512, batches=batches)
-        # Captured from the first Linux shard of 52241884539.
+        # First Linux shard of 52241884539 plus the L9 Lite case and its Full control in all eight modes.
         rows = [f"Kotlin {self.version}, seed {self.seed}, programs {a}..{b-1}" for a, b in batches]
-        rows.append("Matched 39264 observations from 512 programs in 8 modes")
+        rows.append("Matched 39280 observations from 512 programs in 8 modes")
 
         def verify(shard=0, lines=rows, **change):
             (self.root / "batches.json").write_text(json.dumps({**plan, **change}))
             (self.root / "seed.log").write_text("\n".join(lines))
             return check_fuzz(self.root, self.version, self.seed, shard)
 
-        self.assertEqual(39264, verify())
+        self.assertEqual(39280, verify())
         for change in (dict(shard=1), dict(seed=731), dict(kotlin="2.4.21"), dict(count=511),
                        dict(modes=plan["modes"][:-1]), dict(batches=batches[:-1] + batches[:1]),
-                       dict(lines=rows[1:]), dict(lines=rows[:-1] + [rows[-1].replace("39264", "39263")])):
+                       dict(lines=rows[1:]), dict(lines=rows[:-1] + [rows[-1].replace("39280", "39264")]),
+                       dict(lines=rows[:-1] + [rows[-1].replace("39280", "39279")])):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "shard"):
                 verify(**change)
 

@@ -16,6 +16,10 @@ class Primitive { fun add(value: Int) = value + 1 }
 open class Parent<V> { fun identity(value: V): V = value }
 class Applied : Parent<String?>()
 
+class Ordered<T : Comparable<T>>(val item: T) {
+    constructor(first: T, second: T) : this(minOf(first, second))
+}
+
 class Mixed {
     fun mix(text: String? = step("note", "default"), vararg counts: Int) =
         step("mixed", listOf(text, counts.toList()))
@@ -67,5 +71,17 @@ fun liteBoundary() {
     observe("liteBoundary", "inner-explicit") {
         val fn = Envelope.Message::class.java.asLite.primaryConstructor!!
         fn.call(step("host", Envelope(9)), step("argument", 5)).result
+    }
+    observe("liteBoundary", "constructor-parameters") {
+        val owner = Ordered::class.java.asLite
+        val parameter = owner.typeParameters.single()
+        val primary = owner.primaryConstructor!!
+        val secondary = owner.constructors.single { it.parameters.size == 2 }
+        listOf(parameter.name, listOf(primary, secondary).map { constructor ->
+            constructor.typeParameters.map {
+                val argument = it.upperBounds.single().arguments.single().type!!
+                listOf(it.name, it == parameter, argument.classifier == it)
+            }
+        })
     }
 }

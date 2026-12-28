@@ -33,7 +33,7 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 
 ## kotlinx.reflect.lite 1.2.0-RC
 
-L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](../integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
+L1–L5 and L9 reproduce on both Kotlin versions in [LiteBoundary.kt](../integration/fuzz/LiteBoundary.kt). The same declarations are evaluated with Full as an independent control. F6 above also applies.
 
 | ID | Operation | Lite observation | Full and generated result |
 |---|---|---|---|
@@ -45,6 +45,7 @@ L1–L5 reproduce on both Kotlin versions in [LiteBoundary.kt](../integration/fu
 | L6 | [Map a field to a Kotlin property](../integration/lite/src/main/kotlin/MethodFixture.kt) when a member extension with the same name is declared first | Both Kotlin versions return the extension. It has two parameters and a null `javaField`. Calling it with just the owner throws `IllegalArgumentException`. | Both declaration orders return the one-parameter property. Its `javaField` is the input field and calling it reads the stored value. |
 | L7 | Map static [fields of a named companion](../integration/lite/src/main/kotlin/MethodFixture.kt) declared on the enclosing class | Both Kotlin versions miss the plain field and select unrelated extension, computed or inherited properties on a name collision. The inherited property maps back to the field but reads 3 from an instance. A direct lookup on the companion finds `plain` with null `javaField` and throws `KotlinReflectionInternalError` on invocation. | Calling with the companion reads 9, 10, 11 and 12. All four properties map back to their fields. |
 | L8 | [Invoke with value class arguments](../integration/lite/src/main/kotlin/ValueArguments.kt) using `call` and `callBy` | On both Kotlin versions, Lite accepts the raw JVM value and rejects the Kotlin wrapper for non-null `SmallId(Int)` and `Payload(String)`. Null for `SmallId` fails before the body. | Full and rewritten Lite accept the wrapper and reject raw values. See F12 for explicit null. All three accept a boxed nullable `SmallId?`. |
+| L9 | Inspect [primary and secondary constructors](../integration/fuzz/LiteBoundary.kt) of a generic Kotlin class on both K2 versions | The class exposes `T` but each constructor reports an empty `typeParameters` list. [Lite sources](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx.reflect.lite/1.2.0-RC/kotlinx.reflect.lite-1.2.0-RC-sources.jar) return `emptyList()` in `ConstructorDescriptorImpl.kt` lines 68–69. | Each constructor exposes the class parameter. Its recursive `Comparable<T>` bound refers to the same declaration. |
 
 ## Java annotation proxies
 
