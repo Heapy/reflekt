@@ -12,6 +12,10 @@ Run the [build and consumer matrix](../README.md#build-and-verify) before submit
 
 For compiler API differences, split the DevKit version hierarchy and keep the shared IR transformation independent of version checks.
 
+## Checking a Kotlin preview
+
+With JDK 17 run `python3 integration/compatibility.py local --jdk 17 --kotlin 2.5.20-Beta1`. The non-blocking preview job publishes an extra DevKit target in a disposable checkout, verifies the exact target list, then runs the preview and both stable compilers against that one fixture. Check `build/compat-preview-*/targets.txt` and `publication.log`. The normal publication contains only the stable targets. To test the minimum Gradle consumer, add `--gradle 8.14`.
+
 ## Checking coverage by operation
 
 Build the fixture repository and both DevKit inventories. Run each matrix against the corresponding compiler.
@@ -49,6 +53,12 @@ portable/bytecode.sh
 ```
 
 See the [portable workflow](../.github/workflows/portable.yml) for Linux and Apple targets. `integration/mixed.sh` publishes just the JVM variant into `portable/build/mixed` to test both plugin orders without a Native toolchain.
+
+## Checking publication contents
+
+Run `python3 integration/release.py --kotlin 2.5.0` with JDK 17 and repeat with `2.4.21`. On macOS with Xcode pass `--portable` to include every KLIB. This publishes only to local fixture repositories. Inspect `build/release-*/payloads.json` for differing ZIP entries and `original/links.json` for broken guide or Dokka references. The example applications use these publications. The upgrade probe changes the index format in an isolated producer build and checks both ordinary and linked execution before and after the documented rebuild.
+
+Moving the catalog sources to another checkout reruns the JS, Wasm and Native compiler tasks. Kotlin uses the absolute source prefix to keep checkout paths out of KLIBs. Gradle includes this prefix in the cache key. Applications consuming a published catalog skip these producer tasks.
 
 ## Checking performance budgets
 

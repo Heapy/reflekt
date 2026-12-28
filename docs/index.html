@@ -84,6 +84,7 @@ dependencies {
     implementation(
         <em>"org.jetbrains.kotlinx:kotlinx.reflect.lite:1.2.0-RC"</em>
     )
+    runtimeOnly(kotlin(<em>"metadata-jvm"</em>))
 }</code></pre></div>
 <div><small>With Reflekt · build.gradle.kts</small>
 <pre><code>plugins {
@@ -93,7 +94,7 @@ dependencies {
 
 <mark>reflekt { lite.set(true) }</mark></code></pre></div>
 </div>
-<p>For an indexed <code>Counter</code>, the adapter exposes generated metadata through Lite interfaces. Unindexed types can still use Lite. This setup keeps Lite on the runtime classpath.</p>
+<p>Lite needs a metadata reader that understands your Kotlin version. Reflekt supplies the matching reader. For an indexed <code>Counter</code>, the adapter exposes generated metadata through Lite interfaces. Unindexed types can still use Lite. This setup keeps Lite on the runtime classpath.</p>
 </div>
 <div id="registry" hidden>
 <h3>Replace the list you maintain with a query.</h3>
@@ -396,6 +397,7 @@ reflekt { mode.set(ReflectionMode.REPORT) }</code></pre>
 <p>The <a href="https://github.com/Heapy/reflekt/blob/master/integration/closed.sh">packaging checks</a> run a GraalVM native image or shrink the application with R8 and produce Android DEX. Keep indexed names stable. Use a shrinker that understands the consumer’s Kotlin metadata. The <a href="https://github.com/Heapy/reflekt/actions/workflows/closed.yml">closed application workflow</a> runs the shrunk DEX on an API 26 emulator.</p>
 <h3 id="portable">Multiplatform catalogs</h3>
 <p>After the <a href="#snapshot">snapshot setup</a>, build the catalog with your app’s Kotlin version. This adds the variants supported on your host to the same <code>build/repo</code>. Use macOS with Xcode for Apple targets.</p>
+<p>Gradle 9.9.4 warns that the Kotlin 2.4.21 Native plugin uses the deprecated <code>KotlinNativeBundleArtifactsTypes</code> enum as an attribute. This fails builds using <code>--warning-mode=fail</code>. To publish the catalog with that policy, use Gradle 8.14.4 for Kotlin 2.4.21 or the project wrapper for Kotlin 2.5.0. The sample application supports the project wrapper with both versions.</p>
 <pre><code>./gradlew -p portable -Pcompiler=2.5.0 :catalog:publishAllPublicationsToFixtureRepository</code></pre>
 <p>Apply the portable plugin to the module declaring the roots. Put the catalog dependency in <code>commonMain</code>.</p>
 <pre><code>plugins {

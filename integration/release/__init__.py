@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GROUP = "io.heapy.reflekt"
 VERSION = re.search(r"^version=(.+)$", (ROOT / "gradle.properties").read_text(), re.M)[1]
 KOTLIN = ("2.4.21", "2.5.0")
+LITE = "1.2.0-RC"
 LIBRARIES = ("core", "runtime", "dsl", "lite", "fallback")
 
 
@@ -16,8 +17,8 @@ def require(ok, message):
         raise AssertionError(message)
 
 
-def gradle(project, log, *tasks, failure=None):
-    command = [str(ROOT / "gradlew"), "-p", str(project), "--no-build-cache", "--no-configuration-cache",
+def gradle(project, log, *tasks, failure=None, wrapper=None):
+    command = [str(wrapper or ROOT / "gradlew"), "-p", str(project), "--no-build-cache", "--no-configuration-cache",
                "--console=plain", "--warning-mode=fail", "-Pkotlin.compiler.execution.strategy=in-process",
                "-Pkotlin.daemon.useFallbackStrategy=false", *tasks]
     with log.open("wb") as stream:
@@ -26,6 +27,7 @@ def gradle(project, log, *tasks, failure=None):
     require(bool(result.returncode) == bool(failure) and (not failure or failure in output),
             f"Unexpected Gradle outcome in {log}\n{output[-2500:]}")
     require(failure or not re.search(r"^e: ", output, re.M), f"Unexpected compiler error in {log}")
+    require("running out of JVM Metaspace" not in output, f"Gradle reported Metaspace pressure in {log}")
     require(" FROM-CACHE" not in output, f"Unexpected cache restoration in {log}")
     return output
 
