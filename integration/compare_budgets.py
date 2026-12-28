@@ -9,6 +9,7 @@ import random
 import re
 from statistics import mean, median, variance
 
+import benchmark_typed as typed
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_inputs import verified_sizes
@@ -199,6 +200,8 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
         tested = engines(suite, selection)
+        if suite == typed.SUITE:
+            result["caller"] = typed.read_mx(folder / suite, folder.name, data, profile, settings[0])
         if suite == "misses":
             check_miss_inventory(folder / suite, data, tested, methods, settings[0])
         work["jars"] = {engine: checked_dependencies(work, engine, data["artifacts"][engine], data) for engine in tested}
@@ -208,7 +211,9 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
             for entry in measured(folder / suite / f"jmh-{engine}.json"):
                 name = entry["benchmark"].split(".")[-1]
                 benchmark = f"{CLASSES[suite]}.{name}"
-                if suite == "cache":
+                if suite == typed.SUITE:
+                    name = f"{name}-{entry.get('params', {}).get('count')}"
+                elif suite == "cache":
                     count = entry.get("params", {}).get("count")
                     name = f"{name}-{count}-{entry.get('threads')}"
                 elif suite == "misses":
@@ -640,6 +645,9 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
                     controls.append((f"{label} direct", base["direct"][0], head["direct"][0]))
                 rows.append(timing_row(f"{label} {name}", a, b, controls, profile, interleaved))
                 rows.extend(allocation_rows((suite, engine, name), a_alloc, b_alloc, profile, interleaved, trials))
+                if suite == typed.SUITE:
+                    rows.append(bytes_row(f"{label} {name}", before["caller"][engine, name], after["caller"][engine, name],
+                                          profile, interleaved, "ThreadMXBean"))
     return rows
 
 
@@ -678,6 +686,10 @@ def summary(rows, outcome, *, verified_classpath=False):
         lines += ["Each shape uses 12 paired JVM forks in the standard profile. The arity excludes the receiver. "
                   "The original index rejects Short for widen and widenMore on both adapters. Those four failures "
                   "are checked separately and supply no timing baseline. Each measured pair uses one host.", ""]
+    elif outcome["scope"] == typed.SUITE:
+        lines += ["Kotlin Function2.invoke on a pre-resolved method with one receiver class or a cycle of 32 "
+                  "distinct classes. Standard uses 12 paired JVM forks for each shape and its Full control. "
+                  "Lookup and the cast run only during setup.", ""]
     elif focused:
         lines += ["This selection covers warm calls and JMH GC only. It has no direct dispatch control, "
                   "fresh starts, caller allocation probe or build measurements.", ""]

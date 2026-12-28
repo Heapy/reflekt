@@ -7,7 +7,8 @@ import tarfile
 
 from benchmark_inputs import CLASSPATH_PROTOCOL, ROOT, verified_sizes
 
-SOURCES = {"handles": ("main", "full", "lite"), "api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
+SOURCES = {"typed-invoke": ("main", "full"),
+           "handles": ("main", "full", "lite"), "api": ("main", "full", "lite"), "dispatch": ("main", "full", "lite", "dispatch"),
            "misses": ("main", "full", "lite"),
            "cache": ("main", "full", "lite", "dispatch", "receivers"),
            "generic": ("main", "full", "lite", "calls", "callsFull", "callsLite"),
@@ -31,7 +32,7 @@ def identity(settings, files, suite, origin):
     digest = hashlib.sha256()
     selected = 0
     for name in sorted(files):
-        if name.split("/")[0] not in SOURCES[suite] or name in PROBES:
+        if name.split("/")[0] not in SOURCES[suite] or (name in PROBES and suite != "typed-invoke"):
             continue
         content = files[name]
         if name == "main/kotlin/perf/Workload.kt":

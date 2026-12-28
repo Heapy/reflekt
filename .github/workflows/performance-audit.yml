@@ -18,7 +18,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, adapters, metadata, memory, generic, cache, misses, handles, focus, construction, lookup, defaults, startup]
+        options: [all, builds, adapters, metadata, memory, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
@@ -45,7 +45,8 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       SCOPE: ${{ matrix.selection }}
       BASELINE: >-
-        ${{ matrix.selection == 'handles' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
+        ${{ matrix.selection == 'typed-invoke' && '9f57697794e18bc5a57f00eeccd69d087e88ba3a' ||
+            matrix.selection == 'handles' && 'ab723b1188264fd2b9ab365f55f29c7d6407cd1b' ||
             inputs.scope != 'all' && (matrix.selection == 'focus' || matrix.selection == 'construction' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults') && (
               inputs.focusBaseline == 'names' && '13ea3610f712abe233968754a721627d3ebc5183' ||
               inputs.focusBaseline == 'ecosystem' && '9f80eab8a5d3c12459f9b83e36b0e145e0273ac2' ||
@@ -76,7 +77,7 @@ jobs:
         run: |
           [[ "$PROFILE" == standard ]]
           case "$SCOPE" in
-            all|builds|adapters|startup|focus|construction|lookup|defaults|cache-*|generic|misses|handles) ;;
+            all|builds|adapters|startup|focus|construction|lookup|defaults|cache-*|generic|misses|handles|typed-invoke) ;;
             *) echo "::error::This scope is diagnostic only" && exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -121,8 +122,8 @@ jobs:
               --classes "$count" --rounds "$rounds" --output "results/$kotlin"
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
-      - name: Pair selected workloads with unchanged Full and Lite controls
-        if: matrix.selection == 'handles' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults' || matrix.selection == 'generic' || startsWith(matrix.selection, 'cache-') || matrix.selection == 'misses' || matrix.selection == 'focus' || matrix.selection == 'construction'
+      - name: Pair selected workloads with unchanged controls
+        if: matrix.selection == 'typed-invoke' || matrix.selection == 'handles' || matrix.selection == 'startup' || matrix.selection == 'lookup' || matrix.selection == 'defaults' || matrix.selection == 'generic' || startsWith(matrix.selection, 'cache-') || matrix.selection == 'misses' || matrix.selection == 'focus' || matrix.selection == 'construction'
         run: |
           flags=()
           if [[ "${{ inputs.cumulative }}" == true || ( "${{ inputs.scope }}" == all && ( "$SCOPE" == cache-* || "$SCOPE" == generic || "$SCOPE" == misses ) ) ]]; then
