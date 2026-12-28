@@ -71,7 +71,7 @@ KOTLIN
 link() {
     ./gradlew -p "$folder" -Pcompiler="$version" -Plegacy=../empty --console=plain --no-build-cache "$@"
 }
-for actual in "$((current - 1))" unversioned "$current"; do
+for actual in "$((current - 1))" "$((current + 1))" unversioned "$current"; do
     annotation="@ReflektIndexMetadata(format = $actual, names = \"\")"
     if [[ $actual == unversioned ]]; then annotation=''; fi
     directory_case "$annotation"

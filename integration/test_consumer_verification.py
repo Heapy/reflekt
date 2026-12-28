@@ -71,6 +71,11 @@ if [[ "$owner" == "../empty" ]]; then
     fi
     actual=unversioned
     if grep -Fq "format = 29," "$fixture"; then actual=29; fi
+    if grep -Fq "format = 31," "$fixture"; then
+        if [[ "$REPLACE" == future && "$WITH" == linked ]]; then exit 0; fi
+        actual=31
+        if [[ "$REPLACE" == future ]]; then actual=$WITH; fi
+    fi
     provider=$(awk '/^class ReflektIndex_/ {print $2}' "$fixture")
     echo '> Task :minimal:indexReflekt FAILED'
     echo "Reflekt index format mismatch in frozen/$provider. Expected 30, found $actual."
@@ -90,6 +95,8 @@ exit 1
             ("legacy", "legacy.jar", service, "30"),
             ("legacy.jar", "legacy.jar.old", service, "30"),
             ("legacy", "legacy", service + ".other", "30"),
+            ("future", "linked", service, "30"),
+            ("future", "29", service, "30"),
         ]
         for source, replacement, descriptor, version in mutations:
             with self.subTest(source=source, replacement=replacement, descriptor=descriptor, version=version):
