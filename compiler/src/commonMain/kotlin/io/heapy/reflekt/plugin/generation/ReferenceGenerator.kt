@@ -206,7 +206,8 @@ internal fun IrBuilderWithScope.callable(
         else wrapper(plugin, parentFunction, target.invocationTarget(), symbols, symbols.helper("invocationFailure"))
     val arity = wrapper.parameters.size
     return irRichFunctionReference(
-        invokeFunction = wrapper,
+        // Kotlin 2.4 folds KCallable.name from the invoke function of a rich reference.
+        invokeFunction = wrapper.apply { name = target.name },
         superType = (if (target.isSuspend) builtins.kSuspendFunctionN(arity) else builtins.kFunctionN(arity)).typeWith(wrapper.parameters.map { it.type } + wrapper.returnType),
         reflectionTargetSymbol = target.unboundTarget(plugin).symbol,
         overriddenFunctionSymbol = (if (target.isSuspend) builtins.suspendFunctionN(arity) else builtins.functionN(arity)).selectSAMOverriddenFunction().symbol,

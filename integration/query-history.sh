@@ -327,10 +327,22 @@ KOTLIN
         diff -u "$folder/retry-clean.bytecode" "$folder/retry-changed.bytecode"
         ;;&
     fusion|all)
-        echo 'package api; class Model(val n: Int)' > "$src/Model.kt"
-        query 'Model::class.members.single { it.name == "n" }.name'
+        cat > "$src/Model.kt" <<'KOTLIN'
+package api
+class Model(val n: Int)
+open class Parent { fun inherited() = 0 }
+class Excluded(val code: Int) : Parent() { fun visible(n: Int) = code + n }
+KOTLIN
+        # An immediate .name can fold before the JVM creates a reference class.
+        query 'listOf(
+            Model::class.members.single { it.name == "n" }.name,
+            Excluded::class.members.single { it.name == "visible" }.name,
+            Excluded::class.members.single { it.name == "inherited" }.name,
+            Excluded::class.members.single { it.name == "code" }.name,
+            Excluded::class.constructors.single().name,
+        )'
         check_edit fused
-        grep -Fxq 'state n' "$folder/fused-edited.txt"
+        grep -Fxq 'state [n, visible, inherited, code, <init>]' "$folder/fused-edited.txt"
         bytecode fused
         grep -q 'indexedSingleMember:' "$folder/fused.bytecode"
         if grep -q 'iterator:' "$folder/fused.bytecode"; then exit 1; fi
