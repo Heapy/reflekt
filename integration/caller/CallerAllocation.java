@@ -14,13 +14,18 @@ import java.util.function.Function;
 final class CallerAllocation {
     private static final ThreadMXBean COUNTER = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
     private static final int CONTROL = 4096;
+    // Resolve the diagnostics at class initialization. HotSpot can otherwise allocate both
+    // strings and their backing arrays when a worker triggers OSR in the control loop.
+    private static final String COUNTER_ERROR = "Thread allocation counters unavailable";
+    private static final String TRACKING_ERROR = "Requires per-thread allocation tracking";
+
     private final long id = Thread.currentThread().getId();
     volatile int value;
     volatile Object object;
 
     private long bytes() {
         long count = COUNTER.getThreadAllocatedBytes(id);
-        if (count < 0) throw new IllegalStateException("Thread allocation counters unavailable");
+        if (count < 0) throw new IllegalStateException(COUNTER_ERROR);
         return count;
     }
 
@@ -63,7 +68,7 @@ final class CallerAllocation {
 
     static void run(String[] args, Class<?> benchmark, Function<CallerAllocation, Runnable> bind) throws Exception {
         if (COUNTER == null || !COUNTER.isThreadAllocatedMemorySupported()) {
-            throw new IllegalStateException("Requires per-thread allocation tracking");
+            throw new IllegalStateException(TRACKING_ERROR);
         }
         if (!COUNTER.isThreadAllocatedMemoryEnabled()) COUNTER.setThreadAllocatedMemoryEnabled(true);
         Path jar = Path.of(benchmark.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -76,14 +81,14 @@ final class CallerAllocation {
         var executor = Executors.newFixedThreadPool(workers);
         var trials = new ArrayList<Future<String>>();
         try {
+            System.out.printf("%s %s %s %s %s %s %d %d %d %d%n", args[0], args[1], args[2], args[3], args[4],
+                              HexFormat.of().formatHex(digest), workers, count, warmup, batches);
             for (int i = 0; i < workers; i++) {
                 trials.add(executor.submit(() -> {
                     var thread = new CallerAllocation();
                     return thread.sample(barrier, bind.apply(thread), count, warmup, batches);
                 }));
             }
-            System.out.printf("%s %s %s %s %s %s %d %d %d %d%n", args[0], args[1], args[2], args[3], args[4],
-                              HexFormat.of().formatHex(digest), workers, count, warmup, batches);
             for (var trial : trials) System.out.println(trial.get(150, TimeUnit.SECONDS));
         } finally {
             executor.shutdownNow();

@@ -20,6 +20,25 @@ class MatrixAllocationsTest(unittest.TestCase):
         header = " ".join([*trial, *map(str, params)])
         return mx.allocation(header + "\n" + rows + "\n", self.trial, self.profile)
 
+    def test_every_primitive_control_is_empty_including_during_class_linking(self):
+        import subprocess
+        from hashlib import sha256
+        from zipfile import ZipFile
+
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            subprocess.run(["javac", "--release", "17", "-g:none", "-proc:none", "-d", folder,
+                            mx.SOURCES / "CallerAllocation.java", mx.SOURCES / "test/Calibration.java"], check=True)
+            jar = folder / "control.jar"
+            with ZipFile(jar, "w") as archive:
+                for file in folder.rglob("*.class"):
+                    archive.write(file, file.relative_to(folder))
+            trial = ["control", "after", "dummy", "invokePair-1-1", "0"]
+            controls = mx.batches(trial[3], self.profile)
+            text = subprocess.check_output([*mx.JAVA, "-cp", jar, "perf.Calibration", *trial,
+                                            *map(str, controls)], text=True, timeout=30)
+            self.assertEqual(0, mx.allocation(text, [*trial, sha256(jar.read_bytes()).hexdigest()], self.profile))
+
     def test_all_workers_contribute_equally_and_a_fork_is_the_sampling_unit(self):
         self.assertEqual(1, self.observe(self.trial, self.rows()))
         rows = self.rows().replace("11 4096 0 327680 1024 0 2048", "11 4096 0 327680 1024 8192 2048")
