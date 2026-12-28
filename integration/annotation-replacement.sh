@@ -11,7 +11,7 @@ echo 'plugins { kotlin("jvm") }' > "$folder/ordinary/build.gradle.kts"
 cat >> "$folder/lib/build.gradle.kts" <<'GRADLE'
 dependencies { implementation(project(":ordinary")) }
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
-reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag", "intermediate.Marker")) }
+reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag", "intermediate.Marker", "intermediate.Shift")) }
 GRADLE
 for lane in oracle probe; do
     cat >> "$folder/$lane/build.gradle.kts" <<'GRADLE'
@@ -27,7 +27,7 @@ done
 cat >> "$folder/probe/build.gradle.kts" <<'GRADLE'
 reflekt {
     mode.set(io.heapy.reflekt.ReflectionMode.STRICT)
-    indexIncludes.set(setOf("frozen.Model"))
+    indexIncludes.set(setOf("frozen.Model", "frozen.IndexedShift"))
 }
 val adapter by configurations.creating { isTransitive = false }
 dependencies { adapter("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT") }
@@ -71,6 +71,16 @@ for phase in initial added opaque removed; do
         opaque) scalar=' = Plain()' array=' = [Plain()]' expected=plain.Secret ;;
         removed) scalar='' array='' expected='!IncompleteAnnotationException' ;;
     esac
+    # The current library reads the new element. The frozen client never calls the retired getter.
+    fields='val label: String = "source", val retired: Int = 17, val keep: Int = 7'
+    readField=retired
+    case $phase in
+        added|removed)
+            default=' = 23'
+            if [[ $phase == removed ]]; then default=''; fi
+            fields="val keep: Int = 8, val replacement: Int$default, val label: String = \"updated\""
+            readField=replacement ;;
+    esac
     element='' marker='' extra=''
     markerValue='fun value(tag: Marker) = 0'
     reader='fun readB(tag: Tag) = 0'
@@ -89,6 +99,8 @@ $extra
 annotation class Marker$marker
 $markerValue
 annotation class Tag(val a: Int = 1$element)
+annotation class Shift($fields)
+fun readShift(tag: Shift) = listOf(tag.label, tag.$readField, tag.keep).joinToString("/")
 $reader
 fun inspect(tag: Tag): String {
     val peer = Tag(a = tag.a)
@@ -118,6 +130,15 @@ KOTLIN
     done
     grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-oracle.txt"
     grep -Fxq 'explicit=int/int/key/7' "$folder/$phase-minimal.txt"
+    case $phase in
+        added) indexed=known/23/11 literal=updated/23/8 explicit=known/23/13 ;;
+        removed) indexed='!IncompleteAnnotationException' literal=$indexed explicit=$indexed ;;
+        *) indexed=known/17/11 literal=source/17/7 explicit=known/41/13 ;;
+    esac
+    for lane in oracle adapter minimal; do
+        printf 'shift-indexed=%s\nshift-literal=%s\nshift-explicit=%s\n' "$indexed" "$literal" "$explicit" |
+            diff -u - <(grep '^shift-' "$folder/$phase-$lane.txt")
+    done
     if [[ $phase == added ]]; then
         grep -Fxq 'marker=2' "$folder/$phase-oracle.txt"
         grep -Eq '^tag-indexed=1/2/true/true/-?[0-9]+/true/@intermediate.Tag' "$folder/$phase-oracle.txt"
@@ -142,4 +163,4 @@ build holder -Pfrozen :probe:installDist :oracle:installDist
 cmp "$folder/original.jar" "$probe/original.jar"
 run_clients holder
 grep -Fxq 'intermediate.Own/plain.Secret' "$folder/holder-oracle.txt"
-echo "Verified added annotation elements, live and removed defaults and independent readers on $version"
+echo "Verified added annotation elements, reordered keys, live and removed defaults and independent readers on $version"

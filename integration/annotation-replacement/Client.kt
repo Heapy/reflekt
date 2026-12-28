@@ -7,6 +7,10 @@ import plain.Plain
 @Tag @Ann @Many("key") class Literal
 @Tag(9) @Ann(Plain(Int::class)) @Many("key", [Plain(Int::class)]) class Explicit
 
+@Shift(keep = 11, label = "known") class IndexedShift
+@Shift class LiteralShift
+@Shift("known", 41, 13) class ExplicitShift
+
 private inline fun observe(block: () -> String): String = try {
     block()
 } catch (failure: RuntimeException) {
@@ -22,6 +26,9 @@ private fun read(tags: List<Annotation>): String {
 }
 
 fun main() {
+    println("shift-indexed=" + observe { readShift(IndexedShift::class.annotations.filterIsInstance<Shift>().single()) })
+    println("shift-literal=" + observe { readShift(LiteralShift::class.annotations.filterIsInstance<Shift>().single()) })
+    println("shift-explicit=" + observe { readShift(ExplicitShift::class.annotations.filterIsInstance<Shift>().single()) })
     println("indexed=" + observe { read(Model::class.annotations) })
     println("literal=" + observe { read(Literal::class.annotations) })
     println("explicit=" + observe { read(Explicit::class.annotations) })
