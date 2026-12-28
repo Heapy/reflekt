@@ -143,7 +143,7 @@ The [TestKit jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) pa
 
 ### 6. Concurrency
 
-The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539) ran 44 Lincheck scenarios, four JCStress publication tests and 64 cycles each of re-entry and retry. The local follow-up adds retained-handle races. Replacing safe publication or omitting a required JCStress outcome must make the stress check fail.
+The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539) ran 44 Lincheck scenarios, four JCStress publication tests and 64 cycles each of re-entry and retry. The current run includes a fifth publication test for retained handles. `jcstress_outcomes` records each legal result separately, including zero counts. A missing test, an empty sample or a forbidden result fails the run. The same grant and cache actors also run in both controlled orders. All four before/after witnesses are mandatory even when a free-running fork happens to observe only one ordering.
 
 - [x] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
 - [x] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.

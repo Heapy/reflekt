@@ -66,9 +66,22 @@ def check_jcstress(output):
         require(len(rows) == len(re.findall(r"^\s*-?\d+,", block, re.M)), f"Invalid JCStress row in {name}")
         require(all(outcome in PUBLICATION[name] and status == "Acceptable" for outcome, _, status in rows),
                 f"Forbidden observation in {name}")
-        totals[name] = sum(int(samples.replace(",", "")) for _, samples, _ in rows)
-        require(totals[name] > 0, f"No observations in {name}")
+        counts = dict.fromkeys(sorted(PUBLICATION[name]), 0)
+        require(len({row[0] for row in rows}) == len(rows), f"Duplicate observation in {name}")
+        for outcome, samples, _ in rows:
+            require(re.fullmatch(r"\d+|\d{1,3}(?:,\d{3})+", samples), f"Invalid observation count in {name}")
+            counts[outcome] = int(samples.replace(",", ""))
+        require(sum(counts.values()) > 0, f"No observations in {name}")
+        totals[name] = counts
     return totals
+
+
+def check_ordered(output):
+    expected = [f"ordered {name} {outcome}" for name, states in PUBLICATION.items() if len(states) > 1
+                for outcome in states]
+    seen = [line for line in output.splitlines() if line.startswith("ordered ")]
+    require(sorted(seen) == sorted(expected), f"Unexpected ordered publication outcomes: {seen}")
+    return len(seen)
 
 
 def check_control(kind, output):
@@ -157,7 +170,10 @@ def core(folder, gradle):
         "-f", "1", "-iters", "3", "-time", "200", "-sc", "false", "-jvmArgs", "-XX:ActiveProcessorCount=2",
         "-v", "-t", r"^stress\.", "-r", "jcstress",
     ])
-    return {"lincheck": models, "jcstress_samples": check_jcstress(results), "publication_cycles": 64, "retries": 64}
+    samples = check_jcstress(results)
+    return {"lincheck": models, "jcstress_samples": {k: sum(row.values()) for k, row in samples.items()},
+            "jcstress_outcomes": samples, "ordered_outcomes": check_ordered(cycles),
+            "publication_cycles": 64, "retries": 64}
 
 
 def consumer(folder, gradle, compiler):

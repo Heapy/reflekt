@@ -28,7 +28,14 @@ class StressResultsTest(unittest.TestCase):
             ".......... [OK] stress.RetainedPublication\n  42, 42, 1  100  100.00%  Acceptable\n"
         )
         report = status + results
-        self.assertEqual(stress.check_jcstress(report)["AccessVisibility"], 1023)
+        observed = stress.check_jcstress(report)
+        self.assertEqual(observed["AccessVisibility"], {"0, 42": 1023, "42, 42": 0})
+        self.assertEqual(observed["CachePublication"], {"-1, 42": 42, "42, 42": 0})
+        both = report.replace("100.00%  Acceptable", "99.99%  Acceptable\n  42, 42  1  0.01%  Acceptable", 1)
+        self.assertEqual(stress.check_jcstress(both)["AccessVisibility"], {"0, 42": 1023, "42, 42": 1})
+        for altered in ("0, 42  1  0.01%  Acceptable", "42, 42  1,,9  0.01%  Acceptable"):
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                stress.check_jcstress(both.replace("42, 42  1  0.01%  Acceptable", altered))
         for bad in (report.replace("8 passed", "6 passed"), status + status.replace("0 failed", "1 failed") + results,
                     report.replace("MemberPublication", "CachePublication"),
                     report.replace("42, 42, 1", "-2, -2, 1"), report.partition(".......... [OK] stress.Inherited")[0], report.replace("1,023", "0"),
@@ -38,6 +45,14 @@ class StressResultsTest(unittest.TestCase):
                     report.partition(".......... [OK] stress.Retained")[0]):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_jcstress(bad)
+
+    def test_ordered_actors_have_both_before_and_after_witnesses(self):
+        rows = ["ordered AccessVisibility 0, 42", "ordered AccessVisibility 42, 42",
+                "ordered CachePublication -1, 42", "ordered CachePublication 42, 42"]
+        self.assertEqual(stress.check_ordered("\n".join(rows)), 4)
+        for edited in (rows[:-1], rows + rows[:1], rows[:-1] + rows[:1], rows[1:] + ["ordered AccessVisibility 0, 0"]):
+            with self.subTest(rows=edited), self.assertRaises(ValueError):
+                stress.check_ordered("\n".join(edited))
 
     def test_retention_rejects_missing_windows_and_drift_after_warmup(self):
         def result(growth):

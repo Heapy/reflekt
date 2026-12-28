@@ -1,6 +1,7 @@
 package stress
 
 import io.heapy.reflekt.index.Registry
+import org.openjdk.jcstress.infra.results.II_Result
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.ExecutorService
@@ -54,7 +55,25 @@ private fun ExecutorService.retry() {
     check(results.count { it.getOrNull() === winner } == WORKERS - 1 && attempts.get() == 2)
 }
 
+// Force both legal schedules independently of how often the free-running JCStress actors overlap.
+private fun ExecutorService.ordered(
+    name: String, publish: () -> Unit, observe: (II_Result) -> Unit, after: (II_Result) -> Unit, publishFirst: Boolean,
+) {
+    val result = II_Result()
+    val read = { observe(result) }
+    val actions = if (publishFirst) listOf(publish, read) else listOf(read, publish)
+    for (action in actions) submit { action() }.get(10, SECONDS)
+    after(result)
+    println("ordered $name ${result.r1}, ${result.r2}")
+}
+
 fun main() = withWorkers(WORKERS) {
+    for (first in listOf(false, true)) {
+        val grant = AccessVisibility()
+        ordered("AccessVisibility", grant::grant, grant::observe, grant::after, first)
+        val cache = CachePublication()
+        ordered("CachePublication", cache::publish, cache::observe, cache::after, first)
+    }
     repeat(64) {
         cycle()
         retry()
