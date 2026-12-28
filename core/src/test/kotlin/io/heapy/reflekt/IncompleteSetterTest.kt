@@ -48,7 +48,7 @@ class IncompleteSetterTest {
         val getter = table.functions.getValue(Child::content)
         val writer = table.setters.getValue(Child::content)
         assertEquals("original", getter.call(receiver))
-        writer.call(receiver, "updated")
+        assertEquals(Unit, writer.call(receiver, "updated"))
         assertEquals("updated", getter.call(receiver))
     }
 
@@ -59,7 +59,7 @@ class IncompleteSetterTest {
         val getter = table.functions.getValue(Child::content)
         val writer = table.setters.getValue(Child::content)
         assertEquals("installed:original", getter.call(receiver))
-        writer.call(receiver, "updated")
+        assertEquals(Unit, writer.call(receiver, "updated"))
         assertEquals("installed:new:updated", getter.call(receiver))
     }
 }

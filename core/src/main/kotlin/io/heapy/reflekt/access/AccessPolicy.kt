@@ -11,7 +11,6 @@ import kotlin.jvm.functions.FunctionN
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.FunctionReference
 import kotlin.jvm.internal.FunctionReferenceImpl
-import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
 /** Access grants belong to one result, never to the shared catalog. */
@@ -67,47 +66,6 @@ internal class CheckedFunction(
     }
 
     override fun hashCode() = declaration.reference.hashCode()
-}
-
-// Full recognizes only its own implementations or JVM references in equals().
-internal open class CheckedProperty(
-    read: GeneratedFunction, setter: GeneratedFunction?,
-) : PropertyReference() {
-    @JvmField val reader = CheckedFunction(read, AccessGrant(inherited = null, modifiers = read.flags.bits))
-    @JvmField val writer = if (setter == null) null else CheckedFunction(setter, reader.grant)
-    protected val target get() = reader.declaration
-    // User-provided properties can have no JVM declaration.
-    private val source get() = target.reference as? CallableReference
-    override fun getOwner() = source?.owner
-    override fun getSignature() = source?.signature
-    override fun getBoundReceiver(): Any? {
-        val reference = source ?: return NO_RECEIVER
-        return reference.boundReceiver
-    }
-    @OptIn(ExperimentalContextParameters::class)
-    override fun getBoundContextArguments() = source.boundContexts()
-    override fun computeReflected(): KCallable<*> = source?.compute() ?: this
-    override val name get() = target.name
-    override fun equals(other: Any?) = reader == other
-    override fun hashCode() = reader.hashCode()
-    protected val checkedWriter get() = checkNotNull(writer).unitResult()
-    override val isConst get() = target.flags.isConst
-    override val isLateinit get() = target.flags.isLateinit
-    override val isFinal get() = target.isFinal
-    override val isAbstract get() = target.isAbstract
-    override val isOpen get() = target.isOpen
-    override val isSuspend get() = target.isSuspend
-    override val visibility get() = target.visibility
-    override val returnType get() = target.returnType
-    override val annotations get() = target.annotations
-    override val parameters get() = target.parameters
-    override val typeParameters get() = target.typeParameters
-    override val container get() = target.container
-    @OptIn(ExperimentalCompanionExtensions::class)
-    override val companionExtensionClass get() = target.companionExtensionClass
-    override fun call(vararg args: Any?) = reader.dispatch(args, null)
-    override fun callBy(args: Map<Any?, Any?>) = reader.dispatchBy(args, parameters, null, true)
-    override val getter: KProperty.Getter<Any?> get() = Getter(this, reader)
 }
 
 internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant): Any? {
@@ -191,6 +149,9 @@ internal fun KCallable<*>.grant(): AccessGrant? =
 // Both the indexed setter slot and the checked writer have the JVM return type Unit.
 @Suppress("UNCHECKED_CAST")
 internal fun KFunction<*>.unitResult(): KFunction<Unit> = this as KFunction<Unit>
+
+internal fun readProperty(property: KProperty<*>, function: KFunction<Any?>): KProperty.Getter<Any?> =
+    Getter(property, function)
 
 internal fun <T, V> readMember(property: KProperty1<T, V>, function: KFunction<V>): KProperty1.Getter<T, V> =
     Getter1(property, function)

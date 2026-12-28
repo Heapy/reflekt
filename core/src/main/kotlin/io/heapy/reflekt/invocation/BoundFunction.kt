@@ -31,6 +31,9 @@ internal abstract class InvocationView(@JvmField val declaration: GeneratedFunct
     ): Any? =
         declaration.named(args, keys, continuation, this, useOverrideDefaults)
 
+    // PropertyReference.callBy exposes a raw JVM Map. Only this view supplies the parameter keys.
+    fun dispatchPropertyBy(args: Map<*, *>) = declaration.named(args, parameters, null, this, true)
+
     override fun call(vararg args: Any?) = dispatch(args, null)
     override fun callBy(args: Map<KParameter, Any?>) = dispatchBy(args, parameters, null, useOverrideDefaults = true)
 }

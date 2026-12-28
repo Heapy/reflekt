@@ -4,6 +4,10 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.*
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.reflect.KFunction
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -50,6 +54,28 @@ class PublicAccessTest {
         setIndexedAccessible(same, false)
         assertFalse(indexedAccessible(view))
         assertFailsWith<IllegalAccessException> { view.callBy(emptyMap()) }
+    }
+
+    @Test fun concurrentAccessUsesReferenceIdentityWithoutCallingUserCode() {
+        val reference = object : KFunction<String> by Receiver()::read {
+            override fun hashCode(): Int = error("user hash")
+            override fun equals(other: Any?): Boolean = error("user equality")
+        }
+        val start = CyclicBarrier(8)
+        val workers = Executors.newFixedThreadPool(start.parties)
+        try {
+            val tasks = List(start.parties) {
+                workers.submit<Any> {
+                    start.await(10, TimeUnit.SECONDS)
+                    publicGrant(reference, 0)
+                }
+            }
+            val grant = tasks.first().get(10, TimeUnit.SECONDS)
+            for (task in tasks) assertSame(grant, task.get(10, TimeUnit.SECONDS))
+            assertSame(grant, publicGrant(reference, 0))
+        } finally {
+            workers.shutdownNow()
+        }
     }
 
     @Test fun equalReferencesCanHaveIndependentAccessFlags() {

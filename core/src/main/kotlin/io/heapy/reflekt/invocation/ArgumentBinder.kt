@@ -36,7 +36,7 @@ internal fun GeneratedFunction.positional(
 
 /** The keys can be Kotlin parameters, bound parameters or Lite adapters in declaration order. */
 internal fun <P> GeneratedFunction.named(
-    args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
+    args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
     useOverrideDefaults: Boolean,
 ): Any? {
     val values = arrayOfNulls<Any?>(parameterCount + if (isSuspend) 1 else 0)
@@ -47,7 +47,7 @@ internal fun <P> GeneratedFunction.named(
 
 /** Finish all user map reads and validation before entering the target. Returns whether defaults were omitted. */
 private fun <P> GeneratedFunction.bindNamed(
-    args: Map<P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
+    args: Map<out P, Any?>, keys: List<P>, continuation: Continuation<Any?>?, view: InvocationView?,
     useOverrideDefaults: Boolean, values: Array<Any?>,
 ): Boolean {
     val bound = view as? BoundFunction

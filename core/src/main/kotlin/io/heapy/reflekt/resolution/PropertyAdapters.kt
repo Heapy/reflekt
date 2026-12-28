@@ -50,10 +50,10 @@ public fun <T, V> indexedDelegate(property: KProperty1<T, V>, receiver: T): Any?
 }
 
 public fun indexedIsLateinit(property: KProperty<*>): Boolean =
-    declarationOf(property.lookup())?.flags?.isLateinit ?: property.isLateinit
+    declarationOf(property.lookup())?.isLateinit ?: property.isLateinit
 
 public fun indexedIsConst(property: KProperty<*>): Boolean =
-    declarationOf(property.lookup())?.flags?.isConst ?: property.isConst
+    declarationOf(property.lookup())?.isConst ?: property.isConst
 
 public fun <V> indexedSetter0(property: KMutableProperty0<V>): KMutableProperty0.Setter<V> {
     val function = property.lookup(setter = true) ?: return property.setter

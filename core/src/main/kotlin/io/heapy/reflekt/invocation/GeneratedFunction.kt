@@ -8,7 +8,7 @@ import kotlin.reflect.*
 
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
-    val flags: FunctionModifiers, @JvmField val metadata: List<Annotation>?,
+    @get:JvmName("getModifierBits") val flags: FunctionModifiers, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     private val inputs: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : IndexedInvoker {
@@ -26,6 +26,8 @@ internal class GeneratedFunction(
         return if (flags.hasMarkedReturn && fullReferences) reference.returnType else token
     }
     override val visibility get() = flags.visibility
+    val isConst get() = flags.isConst
+    val isLateinit get() = flags.isLateinit
     override val isFinal get() = flags.isFinal
     override val isOpen get() = flags.isOpen
     override val isAbstract get() = flags.isAbstract
