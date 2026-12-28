@@ -255,7 +255,7 @@ public object SmartReflekt {
     public inline fun <reified F : Function<*>> functions(): FunctionSelection<F> = FunctionSelection<F>(typeOf<F>())
 }
 
-public class Selection<T>(private val values: () -> List<T>) {
+public class Selection<T> @PublishedApi internal constructor(private val values: () -> List<T>) {
     public fun filter(predicate: (T) -> Boolean): Selection<T> = Selection { values().filter(predicate) }
     public fun resolve(): List<T> = values()
 }

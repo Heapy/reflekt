@@ -141,6 +141,13 @@ if grep -E 'kotlin/reflect/(full/|KClass\.)|io/heapy/reflekt/Reflekt\.(createIns
     echo "Expected literal reflection calls to be lowered" >&2
     exit 1
 fi
+# A public inline SmartReflekt query needs a JVM constructor, but consumers cannot supply a raw list factory.
+echo 'package demo; fun leak() = io.heapy.reflekt.Selection { listOf(1) }' > "$file"
+if ./gradlew -p "$folder" -Pcompiler="$version" :app:compileKotlin --console=plain >"$folder/selection.log" 2>&1; then
+    echo "The DSL exposes its selection constructor" >&2
+    exit 1
+fi
+grep -Fi 'cannot access' "$folder/selection.log" | grep -F 'Selection' | grep -F 'internal'
 echo 'package demo; fun invalid() = io.heapy.reflekt.Reflekt.createInstance<User>()' > "$file"
 if run_compile=$(./gradlew -p "$folder" -Pcompiler="$version" :app:compileKotlin --console=plain 2>&1); then
     echo "A constructor with mandatory parameters compiled unexpectedly" >&2
