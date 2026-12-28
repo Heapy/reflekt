@@ -199,21 +199,33 @@ class CallableRoutingTest {
     }
 
     @Test fun aRetainedPrivateHandleUsesTheGrantFromItsFirstLazyLookup() {
-        val handle = HostReferenceIndex.Retained.handle
-        val owner = HostReferenceIndex.Retained(17)
-        val typed = assertIs<SharedFunction>(handle)
-        assertNull(typed.canonical)
-        val resolved = indexedCallable(handle)
-        assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
-        setIndexedAccessible(resolved, true)
-        try {
-            assertEquals(42, resolved.call(owner, 25))
-            assertEquals(42, typed.invoke(owner, 25))
-            assertSame(resolved, indexedCallable(handle))
-        } finally {
-            setIndexedAccessible(resolved, false)
+        // A provider retains its handle after first resolution. Repeated runs in one JVM need a fresh provider.
+        val probe = FirstLookup::class.java
+        repeat(2) {
+            val loader = ScopeClasses(javaClass.classLoader, HostReferenceIndex::class.java.name, probe.name)
+            val check = loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable
+            check.run()
         }
-        assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
+    }
+
+    class FirstLookup : Runnable {
+        override fun run() {
+            val handle = HostReferenceIndex.Retained.handle
+            val owner = HostReferenceIndex.Retained(17)
+            val typed = assertIs<SharedFunction>(handle)
+            assertNull(typed.canonical)
+            val resolved = indexedCallable(handle)
+            assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
+            setIndexedAccessible(resolved, true)
+            try {
+                assertEquals(42, resolved.call(owner, 25))
+                assertEquals(42, typed.invoke(owner, 25))
+                assertSame(resolved, indexedCallable(handle))
+            } finally {
+                setIndexedAccessible(resolved, false)
+            }
+            assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
+        }
     }
 
     @Test fun aWarmCanonicalReferenceNeedsNoOwnerReads() {
