@@ -24,6 +24,7 @@ from benchmark_misses import MISS_TARGETS, install_misses, verify_miss_controls,
 STARTUP_PROTOCOL = 4
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
+           "borrowed": "perf.Borrowed",
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
     "startup": dict.fromkeys(("api", "dispatch"), ()),
@@ -43,9 +44,17 @@ CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=thread
 MISS_CASES = {f"{target}-{threads}": dict(threads=threads)
               for target in MISS_TARGETS for threads in (1, 16)}
 LOOKUP_CASES = {f"findAndInvoke-{count}": dict(count=count, threads=1) for count in (1, 2, 32, 128, 256, 512, 1024)}
-CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES}
+BORROWED_SHARDS = {
+    "small": tuple(f"arity{n}" for n in range(6)),
+    "large": tuple(f"arity{n}" for n in range(6, 11)),
+    "bounds": tuple(name + suffix for name in ("bounded", "nullable", "nullBound") for suffix in ("", "More")),
+    "conversion": ("exactLong", "exactLongMore", "widen", "widenMore", "vararg", "varargMore"),
+}
+BORROWED_CASES = {f"invoke-{name}": dict(count=name, threads=1)
+                  for group in BORROWED_SHARDS.values() for name in group}
+CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES, **BORROWED_CASES}
 OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "read"),
-              "heterogeneous": tuple(LOOKUP_CASES),
+              "heterogeneous": tuple(LOOKUP_CASES), "borrowed": tuple(BORROWED_CASES),
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
 
@@ -55,6 +64,8 @@ for suite in ("generic", "handles", "misses"):
 
 
 def engines(suite, selection=None):
+    if suite == "borrowed":
+        return ("full", "lite", "reflekt", "reflektLite")
     if suite == "handles" or (suite == "cache" and selection in CACHE_SHARDS):
         return API
     if suite == "misses":
@@ -63,10 +74,10 @@ def engines(suite, selection=None):
 
 
 def methods_for(suite, selection):
-    if suite == "heterogeneous":
+    if suite in ("heterogeneous", "borrowed"):
         names = OPERATIONS[suite] if selection is None else selection
-        if not names or len(set(names)) != len(names) or not set(names) <= LOOKUP_CASES.keys():
-            raise ValueError(f"Unexpected class counts for {suite}: {names}")
+        if not names or len(set(names)) != len(names) or not set(names) <= set(OPERATIONS[suite]):
+            raise ValueError(f"Unexpected cases for {suite}: {names}")
         return names
     return SELECTIONS[selection][suite] if selection else sorted(OPERATIONS[suite])
 
@@ -78,7 +89,7 @@ def paired_settings(profile, selection, suite=None, protocol=STARTUP_PROTOCOL):
     if profile != "standard":
         return settings
     # Bimodal dispatch and scalar replacement need more independent JIT decisions.
-    if suite == "heterogeneous" or selection in ("lookup", "defaults"):
+    if suite in ("heterogeneous", "borrowed") or selection in ("lookup", "defaults"):
         return (12, *settings[1:])
     if protocol < 4:
         return settings
@@ -96,7 +107,7 @@ def schedule(suite, profile, startup_protocol=STARTUP_PROTOCOL, *, selection=Non
         raise ValueError("Cache acceptance requires balanced pairs")
     forks, _, _, _, starts = paired_settings(profile, selection, suite, startup_protocol)
     choices = engines(suite, selection)
-    if (selection and selection != "startup") or suite in MATRICES or suite == "heterogeneous":
+    if (selection and selection != "startup") or suite in MATRICES or suite in ("heterogeneous", "borrowed"):
         starts = 0
     elif startup_protocol >= 2 and profile == "standard":
         starts = 120
@@ -148,6 +159,8 @@ def matrix_bytecode(classpath, suite, engine, *, legacy=False):
         f"perf/jmh_generated/{target}_{op.partition('-')[0]}_jmhTest.class" for op in OPERATIONS[suite]}
     if suite == "api":
         required.add("perf/FirstUse.class")
+    if suite == "borrowed":
+        required.update(("perf/BorrowedTarget.class", "perf/AllocationProbe.class"))
     digest = hashlib.sha256()
     with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
         missing = required.difference(jar.namelist())
@@ -159,7 +172,7 @@ def matrix_bytecode(classpath, suite, engine, *, legacy=False):
             if engine.startswith("reflekt"):
                 if name not in required and not name.startswith((f"perf/{target}.", f"perf/{target}$", f"perf/jmh_generated/{target}_")):
                     continue
-            elif name in ("perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
+            elif suite != "borrowed" and name in ("perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
                 continue
             elif name == "perf/Workload.class" and suite in MATRICES:
                 # The separate matrices do not call Workload.

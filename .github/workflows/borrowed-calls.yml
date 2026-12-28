@@ -1,0 +1,64 @@
+name: Paired Java callable arrays
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        description: Standard runs 12 interleaved JVM pairs per operation and engine
+        options: [standard, quick, smoke]
+        default: standard
+      checkOnly:
+        type: boolean
+        description: Verify every setup and bytecode route without running JMH or allocation counters
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep each comparison, its control engines and all independent JVM pairs on one host.
+        shard: ${{ fromJSON(inputs.checkOnly && '["all"]' || '["small","large","bounds","conversion"]') }}
+    env:
+      SHARD: ${{ matrix.shard }}
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: after
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b3aed5fc5fbef38a8e649a47406a275f5816a08d
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Verify the fixture and compare pre-resolved Java calls
+        shell: bash
+        run: |
+          mkdir -p results
+          lscpu > results/cpu.txt
+          python3 -m unittest discover -s after/integration -p 'test_benchmark_borrowed.py'
+          (cd after && ./gradlew --version)
+          for revision in after before; do
+            python3 -u after/integration/gradle_preflight.py "$revision"
+            (cd "$revision" && ./gradlew publishAllPublicationsToFixtureRepository)
+          done
+          flags=(--baseline before --output results --profile "$PROFILE")
+          if [[ "$SHARD" == all ]]; then flags+=(--check); else flags+=(--shard "$SHARD"); fi
+          python3 -u after/integration/benchmark_borrowed.py "${flags[@]}"
+          if [[ "$SHARD" != all ]]; then cat results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: borrowed-${{ matrix.shard }}-${{ inputs.profile }}
+          path: results/
