@@ -41,6 +41,8 @@ grep -Fx "Application paths OK" "$folder/output.log"
 grep -Fx "Package queries OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
 python3 integration/closed_bytecode.py "$folder/app/build/closed"
+javac -proc:none -cp "$folder/app/build/closed/*" -d "$folder/build/profile-check" integration/profile/{ProviderFiles,ProviderFilesTest}.java
+java -cp "$folder/build/profile-check:$folder/app/build/closed/*" perf.ProviderFilesTest
 ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations=all --no-build-cache --console=plain \
     :minimal:run > "$folder/minimal-disabled.log" 2>&1 || { cat "$folder/minimal-disabled.log"; exit 1; }
 grep -Fq "Minimal runtime OK" "$folder/minimal-disabled.log"

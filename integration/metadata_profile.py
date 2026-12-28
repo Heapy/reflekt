@@ -125,7 +125,8 @@ def prepare(projects, revisions, count, width):
         row["size"] = footprint(case[0], engine, count, allow_legacy=old)
         observer = project / "observer" / engine
         observer.mkdir(parents=True)
-        subprocess.run(["javac", "-proc:none", "-cp", case[0], "-d", observer, PROBE / "HeapProbe.java"], check=True)
+        subprocess.run(["javac", "-proc:none", "-cp", case[0], "-d", observer,
+                        PROBE / "HeapProbe.java", PROBE / "ProviderFiles.java"], check=True)
         index = ("io.heapy.reflekt." + ("" if old else "index.") + "IndexKt") if engine.startswith("reflekt") else "none"
         commands[engine, key] = (case[0], observer, index)
     for engine, values in rows.items():
