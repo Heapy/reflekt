@@ -19,10 +19,14 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Verify workload isolation and performance statistics
+      - name: Verify measurement, conformance and failure-replay harnesses
         run: python3 -m unittest discover -s integration
       - name: Check architecture, ABI, complexity and both DevKit targets
         run: ./gradlew build :reflekt-core:collisionTest publishAllPublicationsToFixtureRepository
+      - name: Compile the concurrency probes against this core
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p integration/concurrency -PcoreJar="$GITHUB_WORKSPACE/core/build/libs/reflekt-core-$version.jar" classes
       - name: Verify architecture checks reuse the configuration cache
         run: integration/architecture-cache.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -58,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         kotlin: ["2.4.21", "2.5.0"]
-        suite: [consumer, optimizations, stress, testkit, operations, archives, ecosystem]
+        suite: [consumer, optimizations, stress, testkit, operations, archives, ecosystem, differential, incremental]
     env:
       COMPILER: ${{ matrix.kotlin }}
     steps:
@@ -107,6 +111,33 @@ jobs:
       - name: Check archive equality after removing and restoring the last provider
         if: matrix.suite == 'archives'
         run: python3 -m integration.release.spi --kotlin "$COMPILER"
+      - name: Check generated classes, normalized IR and optimization decisions
+        if: matrix.suite == 'archives'
+        run: python3 integration/verify_bytecode.py --kotlin "$COMPILER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.suite == 'archives'
+        with:
+          name: bytecode-${{ matrix.kotlin }}
+          path: build/bytecode-${{ matrix.kotlin }}/
+          if-no-files-found: error
+      - name: Compare typed programs and equivalent calls with each optimization disabled
+        if: matrix.suite == 'differential'
+        run: |
+          python3 -u integration/fuzz.py --kotlin "$COMPILER" --seed 731 --count 6
+          python3 -u integration/metamorphic.py --kotlin "$COMPILER"
+      - name: Compare every edit with an independent clean build
+        if: matrix.suite == 'incremental'
+        run: python3 -u integration/stateful.py --kotlin "$COMPILER" --seed 2501 --edits 22
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.suite == 'incremental'
+        with:
+          name: incremental-${{ matrix.kotlin }}
+          path: |
+            build/stateful-*/history/**
+            !build/stateful-*/history/project/**
+            build/stateful-*/replay/**
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise large JVM classes and incremental provider removal
         if: matrix.suite == 'stress'
         run: python3 integration/stress.py "$COMPILER"
