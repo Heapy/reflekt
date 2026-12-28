@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import subprocess
@@ -8,7 +9,7 @@ from unittest.mock import patch
 
 from benchmark import JAVA
 from benchmark_runtime_pair import collect, engines, schedule
-from compare_budgets import compare, read_run
+from compare_budgets import compare, decision, read_run
 
 
 ORIGINAL_MISSES = "2f0fb2188ca6f57836c119715ca53e82ebf6ff75eeb30d3292bb756fcde14787"
@@ -59,7 +60,9 @@ class BudgetGateTest(unittest.TestCase):
             folders = {side: self.root / side / suite for side in paths}
             for folder in folders.values():
                 folder.mkdir(parents=True, exist_ok=True)
-            with patch("benchmark_runtime_pair.run_jmh", side_effect=launch), \
+            # Preserve the published protocol 4 JMH-only fixture and its exact historical budget counts.
+            legacy = patch("benchmark_runtime_pair.current_protocol", return_value=4) if suite == "cache" else nullcontext()
+            with legacy, patch("benchmark_runtime_pair.run_jmh", side_effect=launch), \
                     patch("benchmark_runtime_pair.first_use", side_effect=start):
                 collect(paths, folders, runs, suite, profile, "same-audit", selection=selection)
 
@@ -192,23 +195,55 @@ class BudgetGateTest(unittest.TestCase):
         for suite in ("generic", "handles", "misses"):
             with self.subTest(suite=suite):
                 self.record(100, selection=suite)
-                passing = self.compare(selection=suite)
+                passing = self.compare(selection=suite, require=suite != "handles")
                 self.assertEqual(0, passing.returncode, passing.stderr)
                 self.record(106, selection=suite)
                 blocked = self.compare(selection=suite)
                 self.assertNotEqual(0, blocked.returncode)
                 self.assertIn(f"Unmet {suite} budgets", blocked.stderr)
+                self.assertGreater(json.loads((self.root / "budget-status.json").read_text())["counts"]["missed"], 0)
 
     def test_cache_probe_cannot_be_silently_discarded_by_downgrading_the_protocol(self):
         self.record(100, selection="cache-32")
-        self.assertEqual(0, self.compare(selection="cache-32").returncode)
+        self.assertEqual(0, self.compare(selection="cache-32", require=False).returncode)
         sample = self.root / "after" / "cache" / "forks" / "0" / "reflekt-invokePair-32-4.mx"
         sample.write_text("orphaned samples")
-        self.assertNotEqual(0, self.compare(selection="cache-32").returncode)
+        self.assertNotEqual(0, self.compare(selection="cache-32", require=False).returncode)
+
+    def test_cache_order_receipts_cannot_be_silently_discarded(self):
+        self.record(100, selection="cache-32")
+        self.assertEqual(0, self.compare(selection="cache-32", require=False).returncode)
+        (self.root / "after/cache/reflekt.order").write_text("wrong application, wrong cursor")
+        self.assertNotEqual(0, self.compare(selection="cache-32", require=False).returncode)
+
+    def test_jmh_only_cache_and_handles_are_history_not_current_acceptance(self):
+        for selection in ("cache-32", "handles"):
+            with self.subTest(selection=selection):
+                self.record(100, selection=selection)
+                self.assertEqual(0, self.compare(selection=selection, require=False).returncode)
+                outcome = json.loads((self.root / "budget-status.json").read_text())
+                self.assertFalse(outcome["met"])
+                self.assertEqual(outcome["checked"], outcome["counts"]["met"])
+                self.assertEqual((4, "missing"), (outcome["startupProtocol"], outcome["callerAllocation"]))
+                self.assertEqual(["missing caller allocation"], [b["reason"] for b in outcome["blockers"]])
+                self.assertIn("missing caller allocation", (self.root / "summary.md").read_text())
+                self.assertEqual(1, self.compare(selection=selection).returncode)
+                self.assertEqual(outcome, json.loads((self.root / "budget-status.json").read_text()))
+
+    def test_only_complete_caller_coverage_qualifies_for_acceptance(self):
+        rows = [dict(metric=name, unit="ns/op", verdict="met", budget="+5%") for name in ("a", "b")]
+        rows += [dict(r, unit="B/op", source="ThreadMXBean", budget="+0") for r in rows]
+        for scope, protocol in (("cache-32", 7), ("cache-32", 8), ("handles", 7)):
+            def result(entries):
+                return decision(entries, "before", "after", "standard", scope, protocol=protocol)
+            self.assertTrue(result(rows)["met"])
+            self.assertEqual("verified", result(rows)["callerAllocation"])
+            for bad in (rows[:-1], [*rows[:-1], rows[-2]]):
+                self.assertFalse(result(bad)["met"])
 
     def test_cache_count_is_required_in_the_forks_and_combined_entries(self):
         self.record(101, selection="cache-32")
-        result = self.compare(selection="cache-32")
+        result = self.compare(selection="cache-32", require=False)
         self.assertEqual(0, result.returncode, result.stderr)
         for file in ("forks/6/full-invokePair-32-4.json", "jmh-reflekt.json"):
             sample = self.root / "after" / "cache" / file
@@ -217,10 +252,10 @@ class BudgetGateTest(unittest.TestCase):
             rows[0]["params"]["count"] = "1024"
             sample.write_text(json.dumps(rows))
             try:
-                self.assertNotEqual(0, self.compare(selection="cache-32").returncode)
+                self.assertNotEqual(0, self.compare(selection="cache-32", require=False).returncode)
             finally:
                 sample.write_text(original)
-        self.assertNotEqual(0, self.compare(selection="cache-256").returncode)
+        self.assertNotEqual(0, self.compare(selection="cache-256", require=False).returncode)
 
     def test_startup_rejects_relabelled_or_truncated_archives(self):
         self.record(100, selection="startup")

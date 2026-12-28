@@ -495,16 +495,29 @@ class RuntimePairTest(unittest.TestCase):
     def test_cache_pairs_preserve_parameters_in_raw_forks_and_each_table(self):
         engines = ("reflekt", "reflektLite", "full", "lite")
         folders = {key: folder / "cache" for key, folder in self.projects.items()}
-        runs = {key: {"revision": key} for key in folders}
-        paths = {key: {engine: key + engine for engine in engines} for key in folders}
+        app = self.root / "api-benchmarks.jar"
+        app.write_bytes(b"fixture")
+        jars = resolved_jars(str(app))
+        runs = {key: dict(revision=key, suite="cache", classpathProtocol=CLASSPATH_PROTOCOL,
+                          artifacts=dict.fromkeys(engines, dict(classpath=jars))) for key in folders}
+        paths = {key: dict.fromkeys(engines, str(app)) for key in folders}
+        for folder in folders.values():
+            folder.mkdir()
+        rows = [jars[0]["sha256"]]
+        for count in (1, 32, 256, 1024):
+            cycle = [f"{i-17} {i} {i} {i}" for i in range(2234, 2234 + count)]
+            rows.append(" ".join([str(count), *cycle, *cycle]))
 
         def launch(path, benchmark, target, settings, *, count, threads):
             result = [dict(measurement(benchmark), threads=threads, params={"count": str(count)})]
             target.write_text(json.dumps(result))
             return result
 
-        with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh:
+        with patch("benchmark_runtime_pair.run_jmh", side_effect=launch) as jmh, \
+                patch("receiver_order.subprocess.check_output", return_value="\n".join(rows)) as order:
             collect(paths, folders, runs, "cache", "smoke", "audit")
+        self.assertEqual(2 * len(engines), order.call_count)
+        self.assertEqual({8}, {run["startupProtocol"] for run in runs.values()})
         self.assertEqual(2 * 4 * 3 * len(engines), jmh.call_count)
         summarize_pair(self.root, "smoke", runs, "cache")
         summary = (self.root / "summary.md").read_text()
@@ -518,6 +531,26 @@ class RuntimePairTest(unittest.TestCase):
         raw.write_text(json.dumps([entry]))
         with self.assertRaisesRegex(ValueError, "JMH settings"):
             summarize_pair(self.root, "smoke", runs, "cache")
+
+    def test_pre_balance_cache_summary_replays_exactly_three_forks(self):
+        folders = {key: folder / "cache" for key, folder in self.projects.items()}
+        runs = {key: {"revision": key} for key in folders}
+        paths = {key: dict.fromkeys(pairs.engines("cache"), key) for key in folders}
+
+        def launch(path, benchmark, target, settings, *, count, threads):
+            entry = dict(measurement(benchmark), threads=threads, params={"count": str(count)},
+                         warmupIterations=4, measurementIterations=6, warmupTime="1 s", measurementTime="1 s")
+            for block in (entry["primaryMetric"], entry["secondaryMetrics"]["gc.alloc.rate.norm"]):
+                block["rawData"] = [[10.0] * 6]
+            target.write_text(json.dumps([entry]))
+            return [entry]
+
+        with patch("benchmark_runtime_pair.current_protocol", return_value=3):
+            collect(paths, folders, runs, "cache", "standard", "audit", runner=launch)
+        summarize_pair(self.root, "standard", runs, "cache")
+        (folders["after"] / "forks/2/lite-invokePair-256-4.json").unlink()
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            summarize_pair(self.root, "standard", runs, "cache")
 
     def test_repeated_regression_checks_balance_twelve_fresh_fork_pairs_and_reject_truncation(self):
         paths = {side: {engine: engine for engine in API} for side in self.projects}

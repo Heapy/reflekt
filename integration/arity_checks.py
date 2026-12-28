@@ -72,21 +72,27 @@ def verify_calls(code, key, engine):
         verify_arm([op for pos, op in ops.items() if start <= pos < stop], count, end, key, engine)
 
 
-def verify_arm(arm, count, end, key, engine):
+def number(n):
+    return f"iconst_{n}" if n <= 5 else f"bipush {n}"
+
+
+def array_call(slots, key, engine):
     api = "kotlinx/reflect/lite" if engine in ("lite", "reflektLite") else "kotlin/reflect"
     resolver = "DetailsKt" if key == "before" else "resolution/CallableResolverKt"
-
-    def number(n):
-        return f"iconst_{n}" if n <= 5 else f"bipush {n}"
-
     expected = ["aload_0", f"getfield method:L{api}/KCallable;"]
     if engine == "reflekt":
         expected.append(f"invokestatic io/heapy/reflekt/{resolver}.indexedCallable:(L{api}/KCallable;)L{api}/KCallable;")
-    expected += [number(count + 1), "anewarray java/lang/Object", "astore_2", "aload_2", "iconst_0", "aload_0",
-                 "getfield target:Lperf/Methods;", "aastore"]
-    for n in range(1, count + 1):
-        expected += ["aload_2", number(n), "iload_1", "invokestatic java/lang/Integer.valueOf:(I)Ljava/lang/Integer;", "aastore"]
-    expected += ["aload_2", f"invokeinterface {api}/KCallable.call:([Ljava/lang/Object;)Ljava/lang/Object;", "dup", "ldc",
+    expected += [number(len(slots)), "anewarray java/lang/Object", "astore_2"]
+    for n, value in enumerate(slots):
+        expected += ["aload_2", number(n), *value, "aastore"]
+    return expected + ["aload_2", f"invokeinterface {api}/KCallable.call:([Ljava/lang/Object;)Ljava/lang/Object;"]
+
+
+def verify_arm(arm, count, end, key, engine):
+    slots = [["aload_0", "getfield target:Lperf/Methods;"]]
+    slots += [["iload_1", "invokestatic java/lang/Integer.valueOf:(I)Ljava/lang/Integer;"]] * count
+    expected = array_call(slots, key, engine)
+    expected += ["dup", "ldc",
                  "invokestatic kotlin/jvm/internal/Intrinsics.checkNotNull:(Ljava/lang/Object;Ljava/lang/String;)V",
                  "checkcast java/lang/Integer", "invokevirtual java/lang/Integer.intValue:()I", f"goto {end}"]
     if arm != expected:

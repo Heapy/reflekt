@@ -16,6 +16,36 @@ def fixture():
 
 
 class BorrowedBudgetsTest(unittest.TestCase):
+    def test_rate_diagnosis_requires_paired_single_worker_measurements(self):
+        from compare_budgets import paired_allocations
+        before, after = [([ns] * 12, [ns * 5895 / 1e9] * 12, [0.] * 12) for ns in (2., 2.02)]
+        for paired, threads in ((False, 1), (True, 4), (True, 16)):
+            gc, _ = paired_allocations("example", before, after, "standard", paired, threads=threads)
+            self.assertEqual("missed", gc["verdict"])
+            self.assertNotIn("rate", gc)
+
+    def test_constant_gc_rate_explains_a_miss_without_waiving_either_limit(self):
+        from compare_budgets import borrowed_rows, summary
+        data = fixture()
+        for case, caller, after_rate in (("arity3", 0., 5895.), ("arity4", 16., 5895.), ("arity5", 0., 7000.)):
+            data["reflekt", case] = [([ns] * 12, [mx + rate * ns / 1e9] * 12, [mx] * 12)
+                                     for ns, mx, rate in ((2., 0., 5895.), (2.02, caller, after_rate))]
+        rows = borrowed_rows(data, "standard")
+        outcome = decision(rows, "a", "b", "standard", "borrowed")
+        self.assertFalse(outcome["met"])
+        self.assertEqual({"met": 122, "missed": 4}, outcome["counts"])
+        self.assertEqual(["ThreadMXBean"], [b["source"] for b in outcome["blockers"] if b["source"] != "JMH GC"])
+        diagnostics = outcome["allocationDiagnostics"]
+        self.assertEqual({"borrowed · reflekt arity3", "borrowed · reflekt arity5"}, set(diagnostics))
+        stable = diagnostics["borrowed · reflekt arity3"]
+        self.assertEqual(5895., stable["before"])
+        self.assertEqual(5895., stable["after"])
+        self.assertEqual((0., 0.), stable["interval"])
+        self.assertGreater(diagnostics["borrowed · reflekt arity5"]["interval"][0], 0.)
+        text = summary(rows, outcome)
+        self.assertIn("5895 | 5895 | +0 | yes", text)
+        self.assertIn("5895 | 7000 | +1105 | no", text)
+
     def test_require_all_pairs_with_both_allocation_probes(self):
         from compare_budgets import borrowed_rows
         data = fixture()

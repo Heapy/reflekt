@@ -1,0 +1,130 @@
+import unittest
+from xml.etree import ElementTree as ET
+
+from jit_evidence import decisions, process_log
+from receiver_order import verify_order
+
+
+def profile(many):
+    root = ET.fromstring("""
+    <hotspot_log><nmethod compile_id="7" method="perf.PairRoute invoke (II)I" compiler="c2" level="4"/>
+    <task compile_id="7" method="perf.PairRoute invoke (II)I">
+    <parse method="0"><bc code="185" bci="34"/><call method="1"/><call method="2"/><inline_success/>
+    <parse method="2"><bc code="182" bci="9"/><call method="3"/><inline_success/>
+    <parse method="3"><bc code="185" bci="18"/>
+    <call method="4" virtual="1" receiver="5" count="512" receiver_count="512"/>
+    </parse></parse></parse><task_done success="1"/></task><hotspot_log_done/></hotspot_log>""")
+    task = root.find("task")
+    for i, method in enumerate(["perf.PairRoute.invoke", "kotlin.reflect.KCallable.call",
+                                "io.heapy.reflekt.invocation.GeneratedFunction.call",
+                                "io.heapy.reflekt.invocation.GeneratedFunction.invoke$core",
+                                "kotlin.jvm.functions.Function1.invoke",
+                                "perf.ReflektIndex_ab$$Lambda$1.invoke", "perf.ReflektIndex_cd$$Lambda$2.invoke",
+                                "perf.Handler0.combine"]):
+        owner, _, name = method.rpartition(".")
+        ET.SubElement(task, "klass", id=str(i), name=owner)
+        ET.SubElement(task, "method", id=str(i), name=name, holder=str(i))
+    site = task.find(".//parse[@method='3']")
+    if many:
+        site.find("call").attrib.update(receiver_count="16", receiver2="6", receiver2_count="16")
+        ET.SubElement(site, "inline_fail", reason="virtual call")
+        ET.SubElement(site, "virtual_call", bci="18")
+    else:
+        ET.SubElement(site, "call", method="5")
+        ET.SubElement(site, "inline_success")
+        site.append(ET.fromstring("""<parse method="5"><bc code="182" bci="58"/>
+            <call method="7"/><inline_success/><parse method="7"/></parse>"""))
+    return root
+
+
+class InliningTest(unittest.TestCase):
+    def test_setup_alone_cannot_prove_rotation_or_wraparound(self):
+        digest = "d" * 64
+        outputs = [f"{2217+i} {2234+i} {2234+i} {2234+i}" for i in range(256)]
+        full = " ".join(outputs)
+        capped = " ".join(outputs[:32] * 8)
+        jars = [dict(name="api-benchmarks.jar", sha256=digest), dict(sha256="b" * 64)]
+        good = f"{digest} {jars[1]['sha256']}\n1 {outputs[0]} {outputs[0]}\n256 {full} {full}\n"
+        verify_order(good, jars, [1, 256])
+        for bad in (good.replace(full, capped), good.replace("2234 2234", "2234 2235", 1), good.replace(digest, "e" * 64),
+                    good.replace("b" * 64, "c" * 64), good.removesuffix(full + "\n")):
+            with self.assertRaises(ValueError):
+                verify_order(bad, jars, [1, 256])
+
+    def test_requires_matching_c2_decision_and_receiver_profile(self):
+        for count, mode in ((1, "inline"), (32, "virtual")):
+            root = profile(count > 1)
+            self.assertEqual(mode, decisions(root, "reflekt", count, False)["target"])
+            with self.assertRaises(ValueError):
+                decisions(root, "reflekt", 32 if count == 1 else 1, False)
+        for tag, key, value in [("nmethod", "compiler", "c1"), ("task_done", "success", "0"),
+                                ("task", "compile_id", "8"), ("virtual_call", "bci", "19"),
+                                ("method[@id='3']", "name", "toString"),
+                                ("klass[@id='6']", "name", "perf.ReflektIndex_ab$$Lambda$2"),
+                                ("call[@receiver]", "receiver2", "5"), ("inline_fail", "reason", "too big")]:
+            root = profile(True)
+            root.find(".//" + tag).set(key, value)
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                decisions(root, "reflekt", 32, False)
+        root = profile(True)
+        root.find(".//parse[@method='3']").insert(2, ET.Element("call", method="7"))
+        with self.assertRaises(ValueError):
+            decisions(root, "reflekt", 32, False)
+
+    def test_standalone_pair_compilation_cannot_substitute_for_the_matrix_caller(self):
+        root = profile(False)
+        with self.assertRaises(ValueError):
+            decisions(root, "reflekt", 1, False, caller=True)
+
+    def test_every_body_dispatch_site_needs_its_own_decision(self):
+        frame = profile(True)
+        body = frame.find(".//parse[@method='3']")
+        duplicate = ET.fromstring(ET.tostring(body))
+        duplicate.find("bc").set("bci", "77")
+        body.extend(duplicate)
+        with self.assertRaises(ValueError):
+            decisions(frame, "reflekt", 256, False)
+        duplicate.find("virtual_call").set("bci", "77")
+        self.assertEqual([18, 77], [s["bci"] for s in decisions(frame, "reflekt", 256, False)["sites"]])
+
+    def test_incomplete_or_invalidated_compilation_is_not_evidence(self):
+        root = profile(False)
+        root.find(".//parse[@method='7']").set("method", "6")
+        with self.assertRaises(ValueError):
+            decisions(root, "reflekt", 1, False)
+        root = profile(False)
+        ET.SubElement(root, "make_not_entrant", compile_id="7")
+        with self.assertRaises(ValueError):
+            decisions(root, "reflekt", 1, False)
+
+    def test_preserves_non_inlining_reason(self):
+        root = profile(True)
+        marker = root.find(".//parse[@method='2']/inline_success")
+        marker.tag = "inline_fail"
+        marker.set("reason", "unloaded signature classes")
+        with self.assertRaisesRegex(ValueError, "unloaded signature classes"):
+            decisions(root, "reflekt", 32, False)
+
+    def test_one_jvm_and_origins_even_when_all_handlers_loaded(self):
+        raw = """[42] Using G1
+[42] perf.Receivers source: file:/app.jar
+[42] perf.Handler0 source: file:/app.jar
+[42] perf.Handler1 source: file:/app.jar
+[42] perf.ReflektIndex_ab source: file:/app.jar
+[42] GC(0) Pause Young (Normal)
+[42] GC(0) Pause Young (Normal) 12M->3M(256M) 0.123ms
+[42] Heap
+[42]  garbage-first heap total 262144K, used 1K
+[42]   class space used 1K
+"""
+        origins = {"perf.Receivers": "/app.jar"}
+        self.assertEqual({"Young": 1}, process_log(raw, "42", origins, 1))
+        with self.assertRaises(ValueError):
+            process_log(raw, "42", origins, 1, ["perf.ReflektIndex_cd"])
+        lines = raw.splitlines()
+        lines[5], lines[6] = lines[6], lines[5]
+        for bad in [raw.replace("42", "43", 1), raw.replace("GC(0)", "GC(2)", 1),
+                    raw.replace("file:/app", "file:/alien", 1), raw.replace("ReflektIndex_ab", "Other"),
+                    "[42] perf.Receivers source: file:/other.jar\n" + raw, "\n".join(lines), raw.partition("Heap")[0]]:
+            with self.subTest(log=bad), self.assertRaises(ValueError):
+                process_log(bad, "42", origins, 1)
