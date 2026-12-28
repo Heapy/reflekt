@@ -130,7 +130,29 @@ class InvocationFailureTest {
         }
     }
 
+    @Test fun borrowedReceiverAndDistinctPrimitivesKeepTheirOriginalSlots() {
+        val fn = buildMetadata {
+            add(Target::mixed, typeOf<(Target, Boolean, Char) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args ->
+                (args[0] as Target).mixed(args[1] as Boolean, args[2] as Char)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("enabled", PARAMETER_VALUE)
+            plainParameter("letter", PARAMETER_VALUE)
+        }.functions.getValue(Target::mixed)
+        val failure = IllegalArgumentException("body")
+        val receiver = Target(failure)
+        val args = arrayOf<Any?>(receiver, true, 'a')
+        receiver.borrowed = args
+        assertFailsWith<IllegalArgumentException> { fn.dispatch(arrayOf(receiver, 'a', true), null) }
+        assertEquals(0, receiver.calls)
+        val thrown = assertFailsWith<InvocationTargetException> { fn.dispatch(args, null) }
+        assertSame(failure, thrown.cause)
+        assertEquals(1, receiver.calls)
+        assertTrue(args.all { it == null })
+    }
+
     private class Target(val failure: Throwable) {
+        fun mixed(enabled: Boolean, letter: Char) = fail(if (enabled) letter.code else 0)
         fun zero() = fail()
         fun two(a: Int, b: Int) = fail(a + b)
         fun three(a: Int, b: Int, c: Int) = fail(a + b + c)
