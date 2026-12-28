@@ -161,6 +161,43 @@ class PropertyContractTest {
         assertEquals("updated", getter.callBy(mapOf(alias.parameters.single() to owner)))
     }
 
+    @OptIn(ExperimentalCompanionExtensions::class)
+    @Test fun accessorViewsDescribeTheirOwnFunctionAndParameterTypes() {
+        val ref = Cell::text
+        val setter = indexedSetter1(ref)
+        assertEquals(listOf(typeOf<Cell>(), typeOf<String>()), setter.parameters.map { it.type })
+        assertEquals(typeOf<Unit>(), setter.returnType)
+        assertEquals(KVisibility.PUBLIC, setter.visibility)
+        assertEquals(Cell::class, setter.container)
+        val getter = indexedGetter1(ref)
+        val receiver = getter.parameters.single()
+        assertEquals(typeOf<Cell>(), receiver.type)
+        assertFalse(receiver.isOptional)
+        assertFalse(receiver.isVararg)
+        assertEquals(typeOf<String>(), getter.returnType)
+        assertEquals(KVisibility.PUBLIC, getter.visibility)
+        assertEquals(Cell::class, getter.container)
+        assertNull(getter.companionExtensionClass)
+        assertFalse(getter.isInfix)
+        assertFalse(getter.isOperator)
+        assertFalse(getter.isSuspend)
+        assertTrue(getter.typeParameters.isEmpty())
+    }
+
+    @Test fun accessorsExposeModalityAndImplementationFlagsIndependently() {
+        val reference = Cell::text
+        for (flags in listOf(FUNCTION_FINAL or FUNCTION_INLINE, FUNCTION_OPEN or FUNCTION_EXTERNAL,
+            FUNCTION_ABSTRACT)) {
+            val table = buildMetadata { property(reference, FUNCTION_PUBLIC or flags) }
+            val getter = readMember(reference, table.functions.getValue(reference))
+            assertEquals(flags and FUNCTION_FINAL != 0, getter.isFinal)
+            assertEquals(flags and FUNCTION_ABSTRACT != 0, getter.isAbstract)
+            assertEquals(flags and FUNCTION_OPEN != 0, getter.isOpen)
+            assertEquals(flags and FUNCTION_INLINE != 0, getter.isInline)
+            assertEquals(flags and FUNCTION_EXTERNAL != 0, getter.isExternal)
+        }
+    }
+
     @Test fun distinctHandlesAgreeOnDeclarationWithoutSharingPrivateAccess() {
         val owner = Cell("outside")
         val read = table.expose(Cell.reader)

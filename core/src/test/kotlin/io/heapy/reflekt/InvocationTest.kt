@@ -81,6 +81,12 @@ class InvocationTest {
         val (value, extras) = bound.parameters
         assertEquals(0, value.index)
         assertEquals(1, extras.index)
+        assertEquals(typeOf<Int?>(), value.type)
+        assertTrue(value.isOptional)
+        assertFalse(value.isVararg)
+        assertEquals(typeOf<IntArray>(), extras.type)
+        assertFalse(extras.isOptional)
+        assertTrue(extras.isVararg)
         assertEquals(9, bound.callBy(emptyMap()))
         assertEquals(12, bound.callBy(mapOf(extras to intArrayOf(1, 2))))
         assertNull(bound.callBy(mapOf(value to null)))
