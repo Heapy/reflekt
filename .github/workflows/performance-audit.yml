@@ -17,8 +17,8 @@ on:
         default: false
       scope:
         type: choice
-        description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, adapters, metadata, memory, memory-daemon, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
+        description: Use primary for JMH, thread allocations and builds, or all to include the focused comparisons
+        options: [all, primary, builds, adapters, metadata, memory, memory-daemon, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons
@@ -39,6 +39,7 @@ jobs:
         # Keep each before/after pair and its controls on one runner, including every fork.
         selection: >-
           ${{ fromJSON(inputs.scope == 'all' && '["all","adapters","focus","generic","misses","handles","cache-1","cache-32","cache-256","cache-1024"]' ||
+              inputs.scope == 'primary' && '["all"]' ||
               inputs.scope == 'cache' && '["cache-1","cache-32","cache-256","cache-1024"]' ||
               format('["{0}"]', inputs.scope)) }}
     env:
