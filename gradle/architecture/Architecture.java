@@ -39,12 +39,13 @@ public final class Architecture {
             System.out.println("Checking DevKit target " + target.getParent().getFileName());
             Boundaries.checkPackages("compiler", compiler);
             CompilerStages.verify(compiler);
+            ArchitectureFixtures.stages(compiler);
             check(passes(compiler).equals(controls), "Compiler controls differ: " + target);
             check(IndexAbi.constants(compiler, "contract/IndexFormat", "model/FlagsKt").equals(wire),
                 "Compiler wire values differ: " + target);
         }
         Files.write(reports.resolve("optimizations.txt"), controls);
         IndexAbi.verify(runtime, ledger, reports);
-        ArchitectureFixtures.verify(runtime, read(targets.get(0)));
+        ArchitectureFixtures.verify(runtime);
     }
 }

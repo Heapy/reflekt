@@ -11,7 +11,11 @@ import static org.objectweb.asm.Opcodes.*;
 final class CompilerStages {
     private static final Set<String> MUTATORS = Set.of("set", "add", "addAll", "clear", "remove", "removeAt",
         "addFirst", "addLast", "removeFirst", "removeLast", "removeFirstOrNull", "removeLastOrNull",
-        "removeAll", "retainAll", "replaceAll", "removeIf", "sort", "sortWith", "reverse", "swap", "fill");
+        "removeAll", "retainAll", "replaceAll", "removeIf", "sort", "sortWith", "reverse",
+        "swap", "fill", "rotate", "shuffle", "copy");
+    private static final Set<String> JAVA_VIEWS = Set.of("iterator", "listIterator", "subList", "reversed",
+        "synchronizedList", "checkedList");
+    private static final Set<String> KOTLIN_VIEWS = Set.of("asReversed", "asReversedMutable");
 
     static void verify(Map<String, Bytecode> classes) throws AnalyzerException {
         for (var file : classes.values()) verify(file);
@@ -121,8 +125,11 @@ final class CompilerStages {
             return insn.getOpcode() == CHECKCAST ? value : super.unaryOperation(insn, value);
         }
         @Override public SourceValue naryOperation(AbstractInsnNode insn, List<? extends SourceValue> values) {
-            if (insn instanceof MethodInsnNode call && !values.isEmpty() && call.owner.startsWith("java/util/") &&
-                Set.of("iterator", "listIterator", "subList").contains(call.name)) return values.get(0);
+            if (insn instanceof MethodInsnNode call && !values.isEmpty()) {
+                // Java List.reversed is a view. Kotlin reversed makes a copy.
+                if (call.owner.startsWith("java/util/") && JAVA_VIEWS.contains(call.name)) return values.get(0);
+                if (call.owner.startsWith("kotlin/collections/") && KOTLIN_VIEWS.contains(call.name)) return values.get(0);
+            }
             return super.naryOperation(insn, values);
         }
     }

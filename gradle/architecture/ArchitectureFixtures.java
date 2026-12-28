@@ -22,11 +22,15 @@ final class ArchitectureFixtures {
     }
 
     private static Bytecode fixture(String name, String dependency, Consumer<MethodVisitor> body) {
+        return fixture(name, dependency, IR + "expressions/IrCall", body);
+    }
+
+    private static Bytecode fixture(String name, String dependency, String parameter, Consumer<MethodVisitor> body) {
         var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(V17, ACC_FINAL | ACC_SYNTHETIC, name, null, "java/lang/Object", null);
         writer.visitField(ACC_PRIVATE, "types", "Ljava/util/List;", "Ljava/util/List<L" + dependency + ";>;", null).visitEnd();
         var method = writer.visitMethod(ACC_STATIC | ACC_SYNTHETIC, "probe$reflekt_core",
-            "(L" + IR + "expressions/IrCall;)V", null, null);
+            "(L" + parameter + ";)V", null, null);
         method.visitCode();
         body.accept(method);
         method.visitInsn(RETURN);
@@ -50,39 +54,78 @@ final class ArchitectureFixtures {
         rejects("Lite outside", () -> Boundaries.checkPackages("compiler", Map.of(a, fixture(a, "kotlinx/reflect/lite/KClass", m -> {}))));
     }
 
-    private static Bytecode collection(boolean copy, String operation, boolean extension) {
-        return fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
-            if (copy) { m.visitTypeInsn(NEW, "java/util/ArrayList"); m.visitInsn(DUP); }
+    private enum Source { IR, ARRAY_LIST, MUTABLE_COPY, REVERSED_COPY }
+
+    private static Bytecode collection(Source source, Consumer<MethodVisitor> write) {
+        String irClass = IR + "declarations/IrClass";
+        return fixture(PLUGIN + "analysis/Owner", "java/lang/String", irClass, m -> {
+            if (source == Source.ARRAY_LIST) { m.visitTypeInsn(NEW, "java/util/ArrayList"); m.visitInsn(DUP); }
             m.visitVarInsn(ALOAD, 0);
-            m.visitMethodInsn(INVOKEVIRTUAL, IR + "expressions/IrCall", "getArguments", "()Ljava/util/List;", false);
-            if (copy) m.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "(Ljava/util/Collection;)V", false);
+            m.visitMethodInsn(INVOKEVIRTUAL, irClass, "getDeclarations", "()Ljava/util/List;", false);
+            switch (source) {
+                case IR -> {}
+                case ARRAY_LIST -> m.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "(Ljava/util/Collection;)V", false);
+                case MUTABLE_COPY -> m.visitMethodInsn(INVOKESTATIC, "kotlin/collections/CollectionsKt", "toMutableList",
+                    "(Ljava/util/Collection;)Ljava/util/List;", false);
+                case REVERSED_COPY -> m.visitMethodInsn(INVOKESTATIC, "kotlin/collections/CollectionsKt", "reversed",
+                    "(Ljava/lang/Iterable;)Ljava/util/List;", false);
+            }
             m.visitVarInsn(ASTORE, 1);
             m.visitVarInsn(ALOAD, 1);
             m.visitTypeInsn(CHECKCAST, "java/util/List");
-            boolean add = operation.startsWith("add");
-            if (add) m.visitInsn(ACONST_NULL);
-            String receiver = extension ? "Ljava/util/List;" : "";
-            String arg = add ? "Ljava/lang/Object;" : "";
-            boolean remove = operation.startsWith("remove");
-            String result = remove ? "Ljava/lang/Object;" : "V";
-            m.visitMethodInsn(extension ? INVOKESTATIC : INVOKEINTERFACE,
-                extension ? "kotlin/collections/CollectionsKt" : "java/util/List", operation,
-                "(" + receiver + arg + ")" + result, !extension);
-            if (remove) m.visitInsn(POP);
+            write.accept(m);
         });
     }
 
-    private static void stages(Map<String, Bytecode> compiler) throws Exception {
+    private static void checkWrite(Consumer<MethodVisitor> write) throws Exception {
+        for (var source : Source.values()) {
+            var probe = collection(source, write);
+            if (source == Source.IR) rejects("mutates an IR collection", () -> CompilerStages.verify(probe));
+            else CompilerStages.verify(probe);
+        }
+    }
+
+    private static void collectionWrites() throws Exception {
         for (String op : List.of("clear", "addFirst", "addLast", "removeFirst", "removeLast")) {
-            for (boolean extension : op.startsWith("remove") ? List.of(false, true) : List.of(false)) {
-                CompilerStages.verify(collection(true, op, extension));
-                rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false, op, extension)));
-            }
+            checkWrite(m -> {
+                boolean add = op.startsWith("add");
+                boolean remove = op.startsWith("remove");
+                if (add) m.visitInsn(ACONST_NULL);
+                String desc = add ? "(Ljava/lang/Object;)V" : remove ? "()Ljava/lang/Object;" : "()V";
+                m.visitMethodInsn(INVOKEINTERFACE, "java/util/List", op, desc, true);
+                if (remove) m.visitInsn(POP);
+            });
         }
-        for (String op : List.of("removeFirstOrNull", "removeLastOrNull")) {
-            CompilerStages.verify(collection(true, op, true));
-            rejects("mutates an IR collection", () -> CompilerStages.verify(collection(false, op, true)));
+        for (String op : List.of("removeFirst", "removeLast", "removeFirstOrNull", "removeLastOrNull")) {
+            checkWrite(m -> {
+                m.visitMethodInsn(INVOKESTATIC, "kotlin/collections/CollectionsKt", op, "(Ljava/util/List;)Ljava/lang/Object;", false);
+                m.visitInsn(POP);
+            });
         }
+        for (String op : List.of("rotate", "shuffle", "copy")) {
+            checkWrite(m -> {
+                if (op.equals("rotate")) m.visitInsn(ICONST_1);
+                if (op.equals("copy")) m.visitVarInsn(ALOAD, 1);
+                String arg = op.equals("rotate") ? "I" : op.equals("copy") ? "Ljava/util/List;" : "";
+                m.visitMethodInsn(INVOKESTATIC, "java/util/Collections", op, "(Ljava/util/List;" + arg + ")V", false);
+            });
+        }
+        for (String op : List.of("asReversed", "asReversedMutable", "reversed", "synchronizedList", "checkedList")) {
+            checkWrite(m -> {
+                if (op.equals("reversed")) m.visitMethodInsn(INVOKEINTERFACE, "java/util/List", op, "()Ljava/util/List;", true);
+                else {
+                    if (op.equals("checkedList")) m.visitLdcInsn(Type.getType(Object.class));
+                    String arg = op.equals("checkedList") ? "Ljava/lang/Class;" : "";
+                    String owner = op.startsWith("as") ? "kotlin/collections/CollectionsKt" : "java/util/Collections";
+                    m.visitMethodInsn(INVOKESTATIC, owner, op, "(Ljava/util/List;" + arg + ")Ljava/util/List;", false);
+                }
+                m.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "clear", "()V", true);
+            });
+        }
+    }
+
+    static void stages(Map<String, Bytecode> compiler) throws Exception {
+        collectionWrites();
         rejects("mutates IR through", () -> CompilerStages.verify(fixture(PLUGIN + "analysis/Owner", "java/lang/String", m -> {
             m.visitVarInsn(ALOAD, 0);
             m.visitInsn(ACONST_NULL);
@@ -283,9 +326,8 @@ final class ArchitectureFixtures {
         }
     }
 
-    static void verify(Map<String, Bytecode> runtime, Map<String, Bytecode> compiler) throws Exception {
+    static void verify(Map<String, Bytecode> runtime) throws Exception {
         dependencies();
-        stages(compiler);
         record Edge(String owner, String method, String target) {}
         for (var edge : List.of(
                 new Edge("lite/CallableAdapter", "callBy", "dispatchBy"),
