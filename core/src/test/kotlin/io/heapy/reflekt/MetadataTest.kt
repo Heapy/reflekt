@@ -71,12 +71,11 @@ class MetadataTest {
         for (fn in data.functions.values) {
             // The direct handle must use the final stateless invoker, never capture the mutable builder.
             val direct = assertIs<SharedFunction>(fn.reference)
-            assertNull(direct.body)
             assertSame(fn, direct.canonical)
             val fields = fn.body.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
             assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
             val captures = direct.javaClass.declaredFields.filter { Function::class.java.isAssignableFrom(it.type) }
-            assertEquals(setOf("canonical", "body"), captures.map { it.name }.toSet())
+            assertEquals(setOf("canonical"), captures.map { it.name }.toSet())
         }
     }
 

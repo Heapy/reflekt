@@ -108,6 +108,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
+Format 35 gives each typed function reference exactly one invocation target. The builder links it to the canonical function before publishing metadata. A structurally equal reference can resolve that declaration but cannot acquire its cached target. Only a read-only property carries a separate typed reader. [Contract tests](../core/src/test/kotlin/io/heapy/reflekt/SharedReferencesTest.kt) cover receiver identity, arity, access and failures.
+
 Format 34 distinguishes an absent annotation default from a replacement that needs a private class literal in an unindexed dependency. Generated readers consult the optional Full adapter only for the latter. The [replacement fixture](../integration/annotation-replacement.sh) freezes both clients, compares explicit, unavailable and removed defaults, then changes the nested dependency while keeping its caller fixed. The ABI check removes the adapter method in a negative fixture.
 
 Format 32 distinguishes a use of `T & Any` from an unmarked `T` whose upper bound permits null. [GenericTokens](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/GenericTokens.kt) records this distinction and the collection mutability at the use site. Substitution removes nullability only where the declaration demands it. A nested type containing a generated non-null parameter uses the stdlib type representation even when Full is present. See [F7](library-bugs.md#kotlin-reflect).

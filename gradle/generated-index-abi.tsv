@@ -15,3 +15,4 @@
 33	breaking	08dd5cc94943b70753d91324c19bdff1bde34d541d08bfedb0978c3e2d4e10ea	Generated typed references link to the installed invoker via sharedFunctionReference. Rebuild all indexed modules.
 34	breaking	49acd80a6a111e54038ab5782188961941f6576bb89dff6c39428b94f9517dae	A live default that requires Full calls PlatformFallback.annotationDefault. Rebuild all annotation producers and consumers.
 34	compatible	d0894c2a6861bd422fbc901629fea104219baebf9578d08f1bccadc0fee7a341	Inventory every runtime file facade, including linked parent helpers and the DSL operation entry points. No calls changed.
+35	breaking	afe3c49f28ffec47a76223e95bcefabb06a3c61e1a6c8e1c991eff3490a21b2d	Remove the unused shared function body registration bridge. Recompile indexes against the canonical typed invokers.

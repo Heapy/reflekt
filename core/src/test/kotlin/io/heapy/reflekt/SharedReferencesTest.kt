@@ -7,7 +7,6 @@ import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.invocation.SharedFunction
-import io.heapy.reflekt.invocation.sharedFunction
 import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.invocation.sharedProperty
 import io.heapy.reflekt.metadata.MetadataBuilder
@@ -109,14 +108,16 @@ class SharedReferencesTest {
     }
 
     @Test fun anEqualHandleAndAnIndependentLookupDoNotAcquireTheCanonicalTarget() {
-        fun reference() = sharedFunction(Item::class, "plus", "plus(I)I", Item::plus) as SharedFunction
+        fun reference() = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2) as SharedFunction
         val indexHandle = reference()
         val equivalent = reference()
         fun index(result: Int) = Lookup(listOf(object : ReflektIndex {
             override fun formatVersion() = IndexFormat.VERSION
             override fun register(sink: IndexSink) {
                 sink.addType(Item::class, "", "", null, 0, null) { builder ->
-                    builder.add(indexHandle, typeOf<(Item, Int) -> Int>(), 0, emptyList()) { result }
+                    builder.add(reference(), typeOf<(Item, Int) -> Int>(), 0, emptyList()) { result }
+                    builder.plainParameter(null, PARAMETER_INSTANCE)
+                    builder.plainParameter("delta", PARAMETER_VALUE)
                 }
             }
         }))
@@ -125,6 +126,8 @@ class SharedReferencesTest {
         val second = index(2)
         assertSame(first.resolveCallable(indexHandle), first.resolveCallable(equivalent))
         assertNotSame(first.resolveCallable(indexHandle), second.resolveCallable(indexHandle))
+        assertEquals(1, first.resolveCallable(indexHandle)?.call(Item(0), 0))
+        assertEquals(2, second.resolveCallable(indexHandle)?.call(Item(0), 0))
         assertNull(indexHandle.canonical)
         assertNull(equivalent.canonical)
         val target = buildMetadata {
@@ -137,21 +140,30 @@ class SharedReferencesTest {
         assertSame(target, indexedCallable(indexHandle))
     }
 
-    @Test fun anOrdinaryInvokerCanReuseTheTypedBody() {
-        val zero = sharedFunction(Empty::class, "<init>", "<init>()V", ::Empty)
-        val one = sharedFunction(Item::class, "<init>", "<init>(I)V", ::Item)
-        val two = sharedFunction(Item::class, "plus", "plus(I)I", Item::plus)
+    @Test fun aLinkedReferenceHasNoSecondInvokerSlot() {
+        assertFalse(SharedFunction::class.java.declaredFields.any { it.type == Function1::class.java })
+    }
+
+    private class References {
+        val zero = sharedFunctionReference(Empty::class, "<init>", "<init>()V", 0)
+        val one = sharedFunctionReference(Item::class, "<init>", "<init>(I)V", 1)
+        val two = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2)
         val read = sharedProperty(Item::class, "number", "getNumber()I", Item::number)
         val functions = buildMetadata {
-            addShared(zero, 0, typeOf<Empty>(), null, null)
-            addShared(one, 0, typeOf<Item>(), typeOf<Int>(), null)
+            addPlain(zero, FUNCTION_CONSTRUCTOR, typeOf<Empty>(), null, null) { Empty() }
+            addPlain(one, FUNCTION_CONSTRUCTOR, typeOf<Item>(), typeOf<Int>(), null) { Item(it[0] as Int) }
             plainParameter("number", PARAMETER_VALUE)
-            addShared(two, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>())
+            addPlain(two, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>()) { args ->
+                (args[0] as Item).plus(args[1] as Int)
+            }
             plainParameter(null, PARAMETER_INSTANCE)
             plainParameter("delta", PARAMETER_VALUE)
             addShared(read, 0, typeOf<Int>(), typeOf<Item>(), null)
             plainParameter(null, PARAMETER_INSTANCE)
         }.functions
+    }
+
+    @Test fun typedAndOrdinaryInvokersUseTheSameInstalledBody(): Unit = with(References()) {
         assertIs<Empty>(functions.getValue(zero).call())
         val item = assertIs<Item>(functions.getValue(one).call(42))
         val method = functions.getValue(two)
@@ -166,11 +178,7 @@ class SharedReferencesTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    @Test fun sharingPreservesIdentityAndTypedInvocation() {
-        val zero = sharedFunction(Empty::class, "<init>", "<init>()V", ::Empty)
-        val one = sharedFunction(Item::class, "<init>", "<init>(I)V", ::Item)
-        val two = sharedFunction(Item::class, "plus", "plus(I)I", Item::plus)
-        val read = sharedProperty(Item::class, "number", "getNumber()I", Item::number)
+    @Test fun sharingPreservesIdentityAndTypedInvocation(): Unit = with(References()) {
         for ((origin, handle) in listOf(::Empty to zero, ::Item to one, Item::plus to two, Item::number to read)) {
             assertEquals(origin, handle)
             assertEquals(handle, origin)
@@ -180,6 +188,7 @@ class SharedReferencesTest {
         val item = (one as (Int) -> Item)(5)
         assertEquals(12, (two as (Item, Int) -> Int)(item, 7))
         assertEquals(5, (read as (Item) -> Int)(item))
-        assertFailsWith<ClassCastException> { (two as (String, Int) -> Int)("wrong", 0) }
+        assertFailsWith<ClassCastException> { (Item::plus as (String, Int) -> Int)("wrong", 0) }
+        assertFailsWith<IllegalArgumentException> { (two as (String, Int) -> Int)("wrong", 0) }
     }
 }

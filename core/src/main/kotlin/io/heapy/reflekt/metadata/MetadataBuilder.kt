@@ -165,7 +165,7 @@ public class MetadataBuilder internal constructor() {
             // Inheritance can replace a compiled fake override. Bind only the final declaration.
             functions = functions.snapshot { function ->
                 val key = function.reference
-                if (key is SharedFunction && key.body == null) key.link(function)
+                if (key is SharedFunction) key.link(function)
                 function
             },
             setters = setters.snapshot(),
@@ -186,10 +186,13 @@ public class MetadataBuilder internal constructor() {
         invoke: (Arguments) -> Any?,
     ): Unit = add(reference, signature(result, first, second), flags, emptyList(), invoke)
 
-    /** Reuse the typed call body when there is no argument synthesis to perform. */
+    /** Only read-only properties carry a separate typed reader. */
     public fun addShared(
         reference: KCallable<*>, flags: Int, result: KType, first: KType?, second: KType?,
-    ): Unit = addPlain(reference, flags, result, first, second, reference.sharedBody())
+    ) {
+        val read = requireNotNull(sharedReader(reference))
+        addPlain(reference, flags, result, first, second) { read(it[0]) }
+    }
 
     public fun plainParameter(name: String?, flags: Int): Unit = parameter(name, flags, emptyList())
 

@@ -12,7 +12,6 @@ import kotlin.reflect.KProperty1
 /** FunctionReference supplies the arity check. Linked handles reuse the same binder as call. */
 internal class SharedFunction(
     arity: Int, val declaringClass: Class<*>, name: String, signature: String,
-    @JvmField val body: ((Arguments) -> Any?)?,
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
     Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
@@ -26,7 +25,7 @@ internal class SharedFunction(
     }
 
     private fun typed(vararg arguments: Any?): Any? =
-        if (body != null) body(arguments) else checkNotNull(canonical).dispatch(arguments, null)
+        checkNotNull(canonical).dispatch(arguments, null)
 
     override fun invoke() = typed()
     override fun invoke(receiver: Any?) = typed(receiver)
@@ -80,26 +79,11 @@ private fun failedInitialization(owner: Class<*>): Boolean = try {
     true
 }
 
-internal fun KCallable<*>.sharedBody(): (Arguments) -> Any? = when (this) {
-    is SharedFunction -> requireNotNull(body)
-    is ReadOnlyProperty -> { a -> read(a[0]) }
-    else -> throw IllegalArgumentException("Expected a shared reference for $name")
-}
-
 /** A compiler-created reference belongs to its builder. It is linked before publication. */
 public fun sharedFunctionReference(type: KClass<*>, name: String, signature: String, arity: Int): KFunction<*> {
     require(arity in 0..2)
-    return SharedFunction(arity, type.java, name, signature, null)
+    return SharedFunction(arity, type.java, name, signature)
 }
-
-@Suppress("UNCHECKED_CAST")
-public fun sharedFunction(type: KClass<*>, name: String, signature: String, body: Function<*>): KFunction<*> =
-    when (body) {
-        is Function0<*> -> SharedFunction(0, type.java, name, signature) { body() }
-        is Function1<*, *> -> SharedFunction(1, type.java, name, signature) { (body as (Any?) -> Any?)(it[0]) }
-        is Function2<*, *, *> -> SharedFunction(2, type.java, name, signature) { (body as (Any?, Any?) -> Any?)(it[0], it[1]) }
-        else -> error("Unsupported function arity for $signature")
-    }
 
 @Suppress("UNCHECKED_CAST")
 public fun sharedProperty(type: KClass<*>, name: String, signature: String, read: Function1<*, *>): KProperty1<*, *> =
