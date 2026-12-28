@@ -1,10 +1,19 @@
 # Shard alternative compiler inputs
 
-Use this audit to try multiple [profiles](README.md) on the current DevKit compiler. It preserves the [original census](../compiler_mutation/README.md). The default mode records observations. An explicit hybrid plan measures the current compiler separately. Every body instruction in the current inventory gets a row, including those absent from the previous revision. A matching historical ID only influences pilot priority.
+Run the [manual workflow](../../.github/workflows/compiler-profiles.yml) or distribute a local plan. Both modes keep every compiler body in the denominator, including bodies with no common input on the two K2 versions. Credit comes only from this run.
+
+```sh
+gh workflow run compiler-profiles.yml -f mode=pilot -f limit=3
+gh workflow run compiler-profiles.yml -f mode=hybrid -f limit=3
+```
+
+The **pilot** checks whether the 85% target is still attainable with these inputs. It selects a site only if all its paired [profiles](README.md) together cost at most `limit` marked compiler invocations per K2 version. A two-stage program costs two. Each selected site schedules every pair and can stop only after a reproduced public difference. The upper bound includes all unresolved sites, even when the last input timed out. An impossible bound fails the job with `unreachable`. An `inconclusive` result cannot pass the compiler gate. Both modes fail on harness errors, timeouts and unstable repeats.
+
+The **hybrid** run instead budgets up to `limit` paired profiles per reachable site and enforces the full score. Changing the compiler, the inputs or the budget requires a fresh run. Never add pilot results to the score.
 
 ## Dispatcher
 
-Use the same checkout, Python and JDK distribution and version on every machine. Put the original full campaign's `plan.json`, `results.json` and `summary.json` in `$previous`. Pin `$plan_id` to the trusted dispatcher's plan ID and `$results_sha` and `$summary_sha` to the independently recorded SHA-256 hashes of `results.json` and `summary.json`. These pins allow a new revision to reuse an archived population. To independently validate historical behavior against its raw worker logs, run the [replication](replica.md) on its own revision first.
+Use the same checkout, Python and JDK distribution and version on every machine. To reproduce the default pilot locally, create a new bundle for 12 workers.
 
 ```sh
 ./gradlew :reflekt-compiler:k250Jar \
@@ -18,11 +27,12 @@ jar="compiler/build/libs/reflekt-compiler-k250-$version.jar"
 tool=integration/compiler_profile_shards.py
 bundle=build/profile-control
 id=$(python3 "$tool" --bundle "$bundle" pack \
-  --source "$previous" --plan-id "$plan_id" --results-sha "$results_sha" --summary-sha "$summary_sha" \
-  --jar "$jar" --shards 2 --max-sites 4 --profiles enums selectors)
+  --fresh --jar "$jar" --shards 12 --pilot 3 --profiles jvm suite)
 ```
 
-The example is a two-worker pilot. Omit `--max-sites` to schedule every paired ID. By default all paired profiles for each scheduled ID run, including historical successes. `--per-site N` limits a pilot to the first N available inputs in CLI order. New IDs and previously uncovered sites have first priority, followed by survivors and compiler failures. The dispatcher balances workers by expected compiler invocations. Each worker must receive at least one ID.
+`--fresh` uses no archive. To retain the [original census](../compiler_mutation/README.md), replace it with `--source "$previous" --plan-id "$plan_id" --results-sha "$results_sha" --summary-sha "$summary_sha"`. The directory must contain `plan.json`, `results.json` and `summary.json`. All three independent pins are required. Use the original dispatcher ID and SHA-256 digests of the results and summary. For a raw [replication](replica.md), replay the original revision first. A matching historical ID can only influence scheduling.
+
+For an ungraded diagnostic, use `--max-sites 4 --profiles enums selectors` in place of `--pilot 3 --profiles jvm suite` and reduce the shard count to two. Use `--per-site N` to cap profiles per body in CLI order. Each worker needs at least one selected site.
 
 Choose any named profile from the [table](README.md). `lite`, `lite-shadow` and `serialization` require the adapter inputs. For `js`, also run `mutationJsInputs` and provision the same Node.js version on each machine. A useful JVM set covers these scenarios.
 
@@ -30,7 +40,7 @@ Choose any named profile from the [table](README.md). `lite`, `lite-shadow` and 
 --profiles enums foreign selectors outer-local partitions related-indexed masks outer related inherited hidden lite
 ```
 
-The dispatcher pins the compiler, classpaths, fixtures, audit code, complete inventory and historical inputs. Every profile runs four fresh controls per K2 version. The language, Full or Lite oracle checks expected behavior. The unmodified compiler, instrumented compiler and restored compiler must agree. Only sites visited by the **same profile on both versions** enter the queue. Inspect `observability.tsv`, `routes.json` and `budget.json` before scheduling workers. The budget counts marked and maximum additional compiler invocations, including hidden-class recompilation and JS linking.
+The dispatcher pins the compiler, classpaths, fixtures, audit code, inventory and any historical inputs. Every profile runs four fresh controls per K2 version. The language, Full or Lite oracle checks expected behavior. The unmodified compiler, instrumented compiler and restored compiler must agree. Only sites visited by the **same profile on both versions** enter the queue. Inspect `observability.tsv`, `routes.json` and `budget.json` before scheduling workers. The budget counts marked and maximum additional compiler invocations, including hidden-class recompilation and JS linking.
 
 ## Current compiler gate
 
@@ -38,15 +48,14 @@ For a fresh assessment, replace the pilot pack command with this one.
 
 ```sh
 id=$(python3 "$tool" --bundle "$bundle" pack \
-  --source "$previous" --plan-id "$plan_id" --results-sha "$results_sha" --summary-sha "$summary_sha" \
-  --jar "$jar" --shards 48 --hybrid 2 --profiles jvm suite)
+  --fresh --jar "$jar" --shards 48 --hybrid 3 --profiles jvm suite)
 ```
 
-`jvm` expands to every focused JVM input. The optional `suite` recompiles the original multi-probe program. `--hybrid N` chooses up to N reaching inputs per body, using the source operation and current two-version coverage. At N=2 one slot goes to the suite wherever it reaches. Each body stops after the first confirmed external change. A pilot may use `--pilot-sites ID [ID ...]` or `--max-sites N`. Both prevent a passing score.
+`jvm` expands to every focused JVM input. The optional `suite` recompiles the original multi-probe program. `--hybrid N` chooses up to N reaching inputs per body, using the source operation and current two-version coverage. With two or more slots, the suite gets one wherever it reaches. Each body stops after the first confirmed external change. A pilot may use `--pilot-sites ID [ID ...]` or `--max-sites N`. Both prevent a passing score.
 
 After running every worker, add `--gate` to the merge command below. It requires all focused JVM controls, every reached body scheduled, no blocking failure and `100 × killed ≥ 85 × all current bodies`. Each confirmed application response or source-checked public REPORT change earns one vote per body. The suite also reruns the named operation separately on clean and mutated classes. Exceptions, crashes, changed class files and internal traces earn no votes.
 
-Inspect `current_score` and each row's `credit`. Unreached bodies and exhausted negative trials remain in the denominator. `possible_with_remaining_inputs` assumes that every uncredited body with any untried input could still be detected. It applies only to this frozen compiler, controls and observed results.
+Inspect `current_score` and each row's `credit`. `possible_with_remaining_inputs` subtracts only uncovered bodies and bodies that exhausted every paired input without a witness or an unresolved trial. The bound applies only to this frozen compiler and these inputs.
 
 ## Workers and replay
 
@@ -64,7 +73,7 @@ python3 "$tool" --bundle "$bundle" merge --id "$id" --out build/alternatives
 
 The worker reuses each mutant JAR across its profiles. Each compilation and each application runs in a fresh process. Only identical changes on both versions require new uninstrumented compilations. Repeated outputs, generated bytes, caller identity, hit markers and public diagnostics are checked against the control contract.
 
-Keep `summary.json`, `original/`, `controls/`, `current-plan.json`, `routes.json`, `profile-results.json` and every shard. The merger reopens logs, recorded exit statuses and compiled artifacts. Harness failures, timeouts and unstable repeats fail verification. Compiler failures, application errors, report errors, disagreements and unchanged responses remain separate observations. Compare `paired` with `planned` to identify deferred inputs. A site may change a value in one profile and a diagnostic in another, so the two site counts can overlap.
+Keep `summary.json`, `original/` (when present), `controls/`, `current-plan.json`, `routes.json`, `profile-results.json` and every shard. The merger reopens logs, recorded exit statuses and compiled artifacts. Harness failures, timeouts and unstable repeats fail verification. Compiler failures, application errors, report errors, disagreements and unchanged responses remain separate observations. Compare `paired` with `planned` to identify deferred inputs. A site may change a value in one profile and a diagnostic in another, so the two site counts can overlap.
 
 
 ## Recheck public reports on an earlier run

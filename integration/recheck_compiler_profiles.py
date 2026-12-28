@@ -43,7 +43,8 @@ def verify(archive, identifier, plan_id, results_sha, summary_sha):
         if not source.is_relative_to(ROOT) or file_hash(source) != expected:
             raise ValueError(f"Different source for the archived compiler: {path}")
     original = manifest["original"]
-    previous = history(archive / "original", original["plan"], original["results"], original["summary"])
+    previous = ({} if original is None else
+                history(archive / "original", original["plan"], original["results"], original["summary"]))
     base = archive / "controls"
     equal(artifact(base), manifest["controls"], "control artifacts")
     before, reach = controls(base, manifest["profiles"], len(plan["selected"]))

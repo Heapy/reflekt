@@ -89,8 +89,12 @@ def controls(base, profiles, count, build=None):
     return before, reach
 
 
+def graded(options):
+    return "hybrid" in options or "pilot" in options
+
+
 def purpose(options):
-    return "current-hybrid" if "hybrid" in options else "alternatives-no-score"
+    return "current-hybrid" if graded(options) else "alternatives-no-score"
 
 
 def expand_profiles(names):
@@ -102,12 +106,20 @@ def expand_profiles(names):
 
 def pack(args, bundle, work):
     profiles = expand_profiles(args.profiles)
-    for count in (args.shards, args.hybrid, args.max_sites, args.per_site):
+    for count in (args.shards, args.hybrid, args.max_sites, args.per_site, args.pilot):
         if count is not None and (type(count) is not int or count < 1):
             raise ValueError("Shard and profile limits must be positive integers")
-    if "suite" in profiles and args.hybrid is None:
+    options = dict(shards=args.shards, max_sites=args.max_sites, per_site=args.per_site)
+    if args.pilot_sites is not None:
+        options["pilot_sites"] = args.pilot_sites
+    if args.pilot is not None:
+        options["pilot"] = args.pilot
+    if args.hybrid is not None:
+        options["hybrid"] = args.hybrid
+    if "suite" in profiles and not graded(options):
         raise ValueError("The multi-probe input requires a hybrid plan")
-    previous = history(args.source, args.plan_id, args.results_sha, args.summary_sha)
+    pins = None if args.fresh else dict(plan=args.plan_id, results=args.results_sha, summary=args.summary_sha)
+    previous = history(args.source, args.plan_id, args.results_sha, args.summary_sha) if pins else {}
     paths, compiler = campaign.inputs(args.inputs)
     if ADAPTER_PROFILES & set(profiles):
         audit.load_adapters(paths, args.adapters)
@@ -118,18 +130,12 @@ def pack(args, bundle, work):
         raise ValueError("A targeted pilot needs distinct body IDs in the current compiler")
     bundle.mkdir(parents=True)
     identifier = shards.freeze(bundle / "compiler", plan, jar, paths, args.shards)
-    original = bundle / "original"
-    original.mkdir()
-    for name in ("plan", "results", "summary"):
-        shutil.copyfile(args.source / (name + ".json"), original / (name + ".json"))
-    equal(previous, history(original, args.plan_id, args.results_sha, args.summary_sha), "archived census copy")
-    options = dict(shards=args.shards, max_sites=args.max_sites, per_site=args.per_site)
-    if args.pilot_sites is not None:
-        options["pilot_sites"] = args.pilot_sites
-    if args.hybrid is not None:
-        if args.per_site is not None:
-            raise ValueError("Hybrid and ungraded audit budgets are mutually exclusive")
-        options["hybrid"] = args.hybrid
+    if pins:
+        original = bundle / "original"
+        original.mkdir()
+        for name in ("plan", "results", "summary"):
+            shutil.copyfile(args.source / (name + ".json"), original / (name + ".json"))
+        equal(previous, history(original, args.plan_id, args.results_sha, args.summary_sha), "archived census copy")
     js = js_inputs(paths, bundle / "js", args.js_inputs) if "js" in profiles else None
     coverage = payload(plan, jar, compiler, work, set())
     _, reach = controls(bundle / "controls", profiles, len(plan["selected"]), (paths, jar, coverage, work / "coverage.jar"))
@@ -138,8 +144,7 @@ def pack(args, bundle, work):
     save(bundle / "routes.json", table)
     save(bundle / "budget.json", summarize(table, previous))
     manifest = dict(schema=1, purpose=purpose(options), compiler=identifier, profiles=profiles,
-                    original=dict(plan=args.plan_id, results=args.results_sha, summary=args.summary_sha),
-                    options=options, launcher=sources(),
+                    original=pins, options=options, launcher=sources(),
                     js=js, controls=artifact(bundle / "controls"), routes=digest(table))
     save(bundle / "manifest.json", manifest)
     return digest(manifest)
@@ -152,7 +157,9 @@ def restore(bundle, identifier, work):
         raise ValueError("The audit request, launcher, fixtures or trusted ID differ")
     profiles = request["profiles"]
     saved = request["original"]
-    previous = history(bundle / "original", saved["plan"], saved["results"], saved["summary"])
+    if saved is None and (bundle / "original").exists():
+        raise ValueError("Unexpected historical census in a fresh bundle")
+    previous = {} if saved is None else history(bundle / "original", saved["plan"], saved["results"], saved["summary"])
     plan, count, jar, paths = shards.restore(bundle / "compiler", request["compiler"])
     if request["options"]["shards"] != count:
         raise ValueError("The worker count differs from the frozen bundle")

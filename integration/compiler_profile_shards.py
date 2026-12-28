@@ -11,7 +11,7 @@ from compiler_campaign import part_folder
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, write_source_tables
 from compiler_mutation.runner import artifact
-from compiler_profile_control import equal, load, pack, payload, restore
+from compiler_profile_control import equal, graded, load, pack, payload, restore
 from compiler_profile_grade import BLOCKING, STATUSES, current, executed, witness
 from compiler_profile_evidence import decide, record, replay
 from compiler_profile_routes import summarize
@@ -118,15 +118,25 @@ def report(out, bundle, identifier, plan, table, previous, results, *, gate=Fals
         observed.update(item["status"] for item in profiles.values())
     request = load(bundle / "manifest.json")
     skipped = 0
-    if "hybrid" in request["options"]:
-        pilot = request["options"]["max_sites"] is not None or "pilot_sites" in request["options"]
+    unreachable = False
+    options = request["options"]
+    if graded(options):
+        pilot = options["max_sites"] is not None or "pilot_sites" in options or "pilot" in options
         grade = current(plan, table, results, request["profiles"], pilot=pilot)
         summary["current_score"] = grade
         skipped = grade["skipped_after_proof"]
+        if "pilot" in options:
+            # Even a high upper bound proves no minimum score. Only a full run can pass the gate.
+            unreachable = grade["possible_with_remaining_inputs"] < grade["minimum"]
+            summary["ceiling_pilot"] = dict(max_marked_per_version=options["pilot"],
+                                            verdict="unreachable" if unreachable else "inconclusive")
     if observed.total() + skipped != summary["planned_pairs"]:
         raise ValueError("An assigned trial has no outcome")
     # Keep the exact original selection and results, including IDs absent in the current revision.
-    shutil.copytree(bundle / "original", out / "original", dirs_exist_ok=True)
+    if request["original"] is not None:
+        shutil.copytree(bundle / "original", out / "original", dirs_exist_ok=True)
+    elif previous or (bundle / "original").exists() or (out / "original").exists():
+        raise ValueError("Unexpected historical census in a fresh run")
     shutil.copytree(bundle / "controls", out / "controls", dirs_exist_ok=True)
     for name in ("manifest.json", "observability.json", "observability.tsv", "routes.json", "budget.json"):
         shutil.copyfile(bundle / name, out / name)
@@ -147,7 +157,7 @@ def report(out, bundle, identifier, plan, table, previous, results, *, gate=Fals
                        for status in ("value_change", "diagnostic_change")})
     save(out / "summary.json", summary)
     print(json.dumps({k: v for k, v in summary.items() if k not in ("new", "removed", "marked_by_shard")}, indent=2))
-    return int(any(observed[key] for key in BLOCKING) or (gate and not summary["current_score"]["passed"]))
+    return int(unreachable or any(observed[key] for key in BLOCKING) or (gate and not summary["current_score"]["passed"]))
 
 
 def dispatch(args, work):
@@ -159,7 +169,7 @@ def dispatch(args, work):
     if out.is_relative_to(bundle) or bundle.is_relative_to(out):
         raise ValueError("Keep the control bundle separate from results")
     plan, table, before, previous, paths, compiler, jar, count = restore(bundle, args.id, work)
-    hybrid = "hybrid" in load(bundle / "manifest.json")["options"]
+    hybrid = graded(load(bundle / "manifest.json")["options"])
     gate = args.action == "merge" and args.gate
     if gate and not hybrid:
         raise ValueError("A current gate requires a frozen hybrid selection")
@@ -197,15 +207,17 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, required=True)
     actions = parser.add_subparsers(dest="action", required=True)
-    planner = actions.add_parser("pack")
+    planner = actions.add_parser("pack", allow_abbrev=False)
     planner.add_argument("--jar", type=Path, required=True)
     planner.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
     planner.add_argument("--adapters", type=Path, default=TOOLS / "build/adapters.json")
     planner.add_argument("--js-inputs", type=Path, default=TOOLS / "build/js.json")
-    planner.add_argument("--source", type=Path, required=True, help="Previous full census output")
-    planner.add_argument("--plan-id", required=True, help="Trusted original plan digest")
-    planner.add_argument("--results-sha", required=True, help="SHA-256 of original results.json")
-    planner.add_argument("--summary-sha", required=True, help="SHA-256 of original summary.json")
+    origin = planner.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--fresh", action="store_true", help="Run without historical evidence or priority")
+    origin.add_argument("--source", type=Path, help="Previous full census output")
+    planner.add_argument("--plan-id", help="Trusted original plan digest")
+    planner.add_argument("--results-sha", help="SHA-256 of original results.json")
+    planner.add_argument("--summary-sha", help="SHA-256 of original summary.json")
     planner.add_argument("--profiles", nargs="+", required=True,
                          help="Profile names, jvm for all focused JVM inputs, suite for the multi-probe program")
     planner.add_argument("--shards", type=int, required=True)
@@ -214,6 +226,8 @@ def main():
     pilot.add_argument("--pilot-sites", nargs="+", help="Pilot only. Exercise these paired IDs on this compiler")
     budget = planner.add_mutually_exclusive_group()
     budget.add_argument("--per-site", type=int, help="Pilot only. Cap paired profiles per site")
+    budget.add_argument("--pilot", type=int, metavar="N",
+                        help="Pilot all pairs on sites requiring at most N marked K2 invocations per version")
     budget.add_argument("--hybrid", type=int, metavar="N",
                         help="Grade the current compiler with up to N relevant profiles per body")
     worker = actions.add_parser("run")
@@ -224,6 +238,14 @@ def main():
         action.add_argument("--id", required=True)
         action.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.action == "pack":
+        pins = args.plan_id, args.results_sha, args.summary_sha
+        if args.fresh and any(pin is not None for pin in pins):
+            planner.error("--fresh cannot use archived census pins")
+        if not args.fresh and not all(pins):
+            planner.error("--source requires --plan-id, --results-sha and --summary-sha")
+        if args.pilot is not None and (args.max_sites is not None or args.pilot_sites is not None):
+            planner.error("--pilot cannot be combined with --max-sites or --pilot-sites")
     with TemporaryDirectory(prefix="compiler-profiles-") as directory:
         return dispatch(args, Path(directory))
 

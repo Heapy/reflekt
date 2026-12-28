@@ -44,10 +44,15 @@ def weight(row):
     return sum(passes(name) for name in row["planned"])
 
 
-def route(plan, reach, previous, profiles, *, shards, max_sites=None, per_site=None, hybrid=None, pilot_sites=None):
+def route(plan, reach, previous, profiles, *, shards, max_sites=None, per_site=None, hybrid=None, pilot_sites=None,
+          pilot=None):
     if (not profiles or len(set(profiles)) != len(profiles) or set(profiles) != set(reach)
             or set(profiles) - PROFILE_NAMES):
         raise ValueError("Every requested profile needs exactly one control map")
+    if pilot is not None:
+        if any(value is not None for value in (max_sites, pilot_sites, per_site, hybrid)):
+            raise ValueError("A ceiling pilot must exercise every available pair on its selected sites")
+        hybrid = pilot
     if "suite" in profiles and hybrid is None:
         raise ValueError("The multi-probe input requires a hybrid plan")
     if hybrid is not None and per_site is not None:
@@ -61,6 +66,9 @@ def route(plan, reach, previous, profiles, *, shards, max_sites=None, per_site=N
     # Rare paths come first inside a priority group. The hybrid plan uses current coverage.
     candidates = sorted((row for row in table if row["paired"]),
                         key=lambda r: (PRIORITY.index(r["previous"]), len(r["paired"]), r["id"]))[:max_sites]
+    if pilot is not None:
+        # Count every paired input before hybrid selection. Each needs at least one K2 invocation per version.
+        candidates = [row for row in candidates if sum(map(passes, row["paired"])) <= pilot]
     if pilot_sites is not None:
         selected = set(pilot_sites)
         if (max_sites is not None or not selected or len(selected) != len(pilot_sites)
@@ -71,6 +79,8 @@ def route(plan, reach, previous, profiles, *, shards, max_sites=None, per_site=N
         raise ValueError(f"Expected at most {len(candidates)} nonempty shards")
     if hybrid:
         plan_inputs(candidates, profiles, hybrid, table)
+        if pilot is not None and any(sorted(r["planned"]) != sorted(r["paired"]) for r in candidates):
+            raise ValueError("A ceiling pilot must schedule every pair on each selected site")
     else:
         for row in candidates:
             row["planned"] = [name for name in profiles if name in row["paired"]][:per_site]
@@ -89,8 +99,10 @@ def summarize(table, previous):
     for row in table:
         if row["planned"]:
             distribution[str(row["shard"])] += len(VERSIONS) * weight(row)
-    return dict(current=len(table), historical=score([dict(status=v) for v in previous.values()], len(previous)),
-                new=sorted(current - previous.keys()), removed=sorted(previous.keys() - current),
+    historical = score([dict(status=v) for v in previous.values()], len(previous)) if previous else None
+    return dict(current=len(table), historical=historical,
+                new=sorted(current - previous.keys()) if previous else None,
+                removed=sorted(previous.keys() - current) if previous else None,
                 available_pairs=sum(len(row["paired"]) for row in table),
                 planned_pairs=sum(len(row["planned"]) for row in table),
                 planned_sites=sum(bool(row["planned"]) for row in table),

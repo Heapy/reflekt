@@ -1,0 +1,176 @@
+name: Paired compiler inputs
+run-name: Compiler mutation ${{ inputs.mode }} · budget ${{ inputs.limit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Check a diagnostic upper bound or enforce the full 85% gate
+        default: pilot
+        options: [pilot, hybrid]
+      limit:
+        type: choice
+        description: Pilot marked compilations per version or hybrid inputs per site
+        default: '3'
+        options: ['1', '2', '3', '4']
+
+permissions:
+  contents: read
+
+env:
+  MODE: ${{ inputs.mode }}
+  LIMIT: ${{ inputs.limit }}
+  BUNDLE: build/profile-control
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      campaign: ${{ steps.pack.outputs.campaign }}
+      partitions: ${{ steps.pack.outputs.partitions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Build and verify the unmodified compiler inputs
+        run: |
+          python3 -m unittest discover -s integration -p 'test_compiler_*.py'
+          ./gradlew :reflekt-compiler:k250Jar \
+            :reflekt-core:publishAllPublicationsToFixtureRepository \
+            :reflekt-runtime:publishAllPublicationsToFixtureRepository \
+            :reflekt-lite:publishAllPublicationsToFixtureRepository \
+            :reflekt-dsl:publishAllPublicationsToFixtureRepository
+          ./gradlew -p integration/compiler_mutation mutationInputs mutationAdapters
+      - id: pack
+        run: |
+          case "$MODE" in
+            pilot) shards=12 ;;
+            hybrid) shards=48 ;;
+            *) exit 1 ;;
+          esac
+          [[ "$LIMIT" =~ ^[1-4]$ ]]
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          jar="compiler/build/libs/reflekt-compiler-k250-$version.jar"
+          [[ -n "$version" && -s "$jar" ]]
+          id=$(python3 integration/compiler_profile_shards.py --bundle "$BUNDLE" pack \
+            --jar "$jar" --fresh --shards "$shards" "--$MODE" "$LIMIT" \
+            --profiles jvm suite)
+          [[ "$id" =~ ^[0-9a-f]{64}$ ]]
+          echo "campaign=$id" >> "$GITHUB_OUTPUT"
+          echo "Control bundle \`$id\`" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$BUNDLE/budget.json" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import json; print('partitions=' + json.dumps(list(range($shards))))" >> "$GITHUB_OUTPUT"
+      - name: Preserve failing controls for each Kotlin version
+        if: failure() && steps.pack.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: failed-compiler-inputs
+          path: |
+            ${{ env.BUNDLE }}/controls/**/*.log
+            ${{ env.BUNDLE }}/controls/**/receipt.json
+            ${{ env.BUNDLE }}/controls/**/processes.json
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  mutate:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.partitions) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+      - name: Reproduce the control and evaluate the assigned sites on both K2 versions
+        env:
+          ID: ${{ needs.plan.outputs.campaign }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python3 -u integration/compiler_profile_shards.py --bundle "$BUNDLE" run \
+            --id "$ID" --shard "$SHARD" --out build/worker
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: build/worker/
+          if-no-files-found: error
+          retention-days: 7
+
+  replay:
+    needs: [plan, mutate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compiler-control
+          path: ${{ env.BUNDLE }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: mutation-shard-*
+          merge-multiple: true
+          path: build/census
+      - name: Replay all trials and check the upper bound or enforce the full score
+        env:
+          ID: ${{ needs.plan.outputs.campaign }}
+        run: |
+          gate=()
+          if [[ "$MODE" == hybrid ]]; then gate=(--gate); fi
+          python3 integration/compiler_profile_shards.py --bundle "$BUNDLE" merge \
+            --id "$ID" --out build/census "${gate[@]}"
+      - if: always() && hashFiles('build/census/summary.json') != ''
+        run: |
+          if [[ "$MODE" == pilot ]]; then
+            echo '### Diagnostic upper bound only. A pilot cannot pass the compiler gate.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '### Full compiler mutation results' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          sed 's/^/    /' build/census/summary.json >> "$GITHUB_STEP_SUMMARY"
+          sha256sum build/census/{profile-results,summary}.json | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: paired-input-evidence
+          path: build/census/
+          if-no-files-found: error
