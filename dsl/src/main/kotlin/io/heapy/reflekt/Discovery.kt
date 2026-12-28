@@ -6,7 +6,7 @@ import kotlin.reflect.KClass
 
 /** Only DSL discovery needs reverse indexes. Their lifetime follows the provider's defining loader. */
 private object Tables : ClassCache<Discovery>() {
-    override fun compute(type: Class<*>) = Discovery(indexedCatalog(type))
+    override fun compute(type: Class<*>) = Discovery(indexedLookup(type).all)
 }
 
 internal val discovery: Discovery
@@ -32,6 +32,10 @@ internal fun KClass<*>.isInPackage(name: String): Boolean {
 }
 
 internal class Discovery(private val catalog: Catalog) {
+    val functions by lazy { Collections.unmodifiableList(catalog.functions.filter { it.signature != null }) }
+
+    val declarations by lazy { Collections.unmodifiableList(catalog.functions.map { it.function }) }
+
     val packages by lazy {
         catalog.types.keys.groupBy { it.referenceComponentName()?.substringBeforeLast('.', "") ?: PRIMITIVE_PACKAGE }.freeze()
     }

@@ -8,3 +8,5 @@ open class Parent<T>(val data: T) {
 class Owner(val tag: String) : Parent<String>(tag) {
     private fun secret(prefix: String = "!") = prefix + tag
 }
+
+fun makeOwner(tag: String) = Owner(tag)

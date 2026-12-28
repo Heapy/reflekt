@@ -33,7 +33,7 @@ public object Reflekt {
     public fun objects(): Objects = Objects
     public fun classes(): Classes = Classes
     public fun functions(): Functions = Functions()
-    public fun topLevelFunctions(): List<KFunction<*>> = catalog.declarations.toList()
+    public fun topLevelFunctions(): List<KFunction<*>> = discovery.declarations.toList()
 
     public inline fun <reified T : Any> classOf(): KClass<T> = T::class
     public inline fun <reified T : Any> constructors(): Collection<KFunction<T>> =
@@ -102,17 +102,16 @@ public fun <C : KAnnotatedElement> Iterable<C>.withAnnotations(vararg annotation
 @Suppress("UNCHECKED_CAST")
 public open class ReflektClass<T : Any> internal constructor(public val kClass: KClass<T>) : KAnnotatedElement {
     internal val entry = catalog.types.getValue(kClass)
-    private fun has(flag: Int) = entry.has(flag)
 
-    public val isData: Boolean get() = has(CLASS_DATA)
-    public val isInner: Boolean get() = has(CLASS_INNER)
-    public val isValue: Boolean get() = has(CLASS_VALUE)
-    public val isCompanion: Boolean get() = has(CLASS_COMPANION)
-    public val isOpen: Boolean get() = has(CLASS_OPEN)
-    public val isFinal: Boolean get() = has(CLASS_FINAL)
-    public val isSealed: Boolean get() = has(CLASS_SEALED)
-    public val isAbstract: Boolean get() = has(CLASS_ABSTRACT)
-    public val isFun: Boolean get() = has(CLASS_FUN)
+    public val isData: Boolean get() = entry.has(ClassOperation.IS_DATA)
+    public val isInner: Boolean get() = entry.has(ClassOperation.IS_INNER)
+    public val isValue: Boolean get() = entry.has(ClassOperation.IS_VALUE)
+    public val isCompanion: Boolean get() = entry.has(ClassOperation.IS_COMPANION)
+    public val isOpen: Boolean get() = entry.has(ClassOperation.IS_OPEN)
+    public val isFinal: Boolean get() = entry.has(ClassOperation.IS_FINAL)
+    public val isSealed: Boolean get() = entry.has(ClassOperation.IS_SEALED)
+    public val isAbstract: Boolean get() = entry.has(ClassOperation.IS_ABSTRACT)
+    public val isFun: Boolean get() = entry.has(ClassOperation.IS_FUN)
     public val visibility: KVisibility get() = KVisibility.PUBLIC
     public val simpleName: String? get() = kClass.simpleName
     public val qualifiedName: String? get() = kClass.qualifiedName
@@ -223,7 +222,7 @@ private fun matchingConstructors(type: KClass<*>, entry: TypeEntry?, signature: 
     entry?.matchingConstructors { fn, actual -> fn.matches(signature, actual) }?.let { return it }
     // A formerly static nested class can acquire a generic outer receiver without changing
     // its JVM constructor descriptor. The frozen result type then has the wrong arity.
-    if (entry?.has(CLASS_INNER) == true) {
+    if (entry?.has(ClassOperation.IS_INNER) == true) {
         val result = signature.arguments.lastOrNull()?.type
         val arity = entry.details.starProjectedType?.arguments?.size
         if (arity != null && result?.classifier == type && result.arguments.size != arity) return emptyList()
@@ -241,7 +240,7 @@ public class FunctionQuery<F : Function<*>> @PublishedApi internal constructor(
     private val annotations: List<KClass<out Annotation>>,
 ) {
     @Suppress("UNCHECKED_CAST")
-    public fun toList(): List<F> = catalog.functions.filter {
+    public fun toList(): List<F> = discovery.functions.filter {
         it.annotations.matches(annotations) && it.matches(signature)
     }.map { it.function as F }
     public fun toSet(): Set<F> = toList().toSet()
@@ -268,7 +267,7 @@ public class FunctionSelection<F : Function<*>> @PublishedApi internal construct
         FunctionSelection<F>(signature, predicates + predicate)
 
     @Suppress("UNCHECKED_CAST")
-    public fun resolve(): List<F> = catalog.functions.filter { fn ->
+    public fun resolve(): List<F> = discovery.functions.filter { fn ->
         fn.matches(signature) && predicates.all { it(fn.function) }
     }.map { it.function as F }
 }

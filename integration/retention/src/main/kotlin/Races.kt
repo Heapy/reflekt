@@ -39,6 +39,7 @@ private fun ExecutorService.raceLoaders(jar: URL): Pending<ClassLoader> {
             val peer = entries[1 - i]
             check(lookup.find(NAME) == peer.type && lookup.entry(own.type) == null)
             check(indexedEntry(own.type) === own)
+            verifyPackage(own.type)
             val member = own.type.members.single { it.name == "echo" }
             val wrong = peer.type.constructors.single().call("wrong")
             check(runCatching { member.call(wrong, "x") }.exceptionOrNull() is IllegalArgumentException)

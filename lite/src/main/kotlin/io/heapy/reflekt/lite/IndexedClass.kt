@@ -45,15 +45,15 @@ internal data class IndexedClass<T : Any>(val source: KClass<T>, private val ent
     override val simpleName get() = source.simpleName
     override val qualifiedName get() = source.qualifiedName
     override val visibility get() = LiteVisibility.PUBLIC
-    override val isFinal get() = entry.has(CLASS_FINAL)
-    override val isOpen get() = entry.has(CLASS_OPEN)
-    override val isAbstract get() = entry.has(CLASS_ABSTRACT)
-    override val isSealed get() = entry.has(CLASS_SEALED)
-    override val isData get() = entry.has(CLASS_DATA)
-    override val isInner get() = entry.has(CLASS_INNER)
-    override val isCompanion get() = entry.has(CLASS_COMPANION)
-    override val isFun get() = entry.has(CLASS_FUN)
-    override val isValue get() = entry.has(CLASS_VALUE)
+    override val isFinal get() = entry.has(ClassOperation.IS_FINAL)
+    override val isOpen get() = entry.has(ClassOperation.IS_OPEN)
+    override val isAbstract get() = entry.has(ClassOperation.IS_ABSTRACT)
+    override val isSealed get() = entry.has(ClassOperation.IS_SEALED)
+    override val isData get() = entry.has(ClassOperation.IS_DATA)
+    override val isInner get() = entry.has(ClassOperation.IS_INNER)
+    override val isCompanion get() = entry.has(ClassOperation.IS_COMPANION)
+    override val isFun get() = entry.has(ClassOperation.IS_FUN)
+    override val isValue get() = entry.has(ClassOperation.IS_VALUE)
     override val typeParameters get() = details.typeParameters
         ?.map(::TypeParameterAdapter) ?: native.typeParameters
     override val supertypes get() = details.supertypes?.let { types ->

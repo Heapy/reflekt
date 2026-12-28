@@ -23,7 +23,7 @@ PUBLICATION = {
 }
 REWRITES = {
     "RetentionKt": ("indexedCallable",),
-    "LoadersKt": ("indexedCallable", "liteClass", "setIndexedAccessible", "setLiteAccessible"),
+    "LoadersKt": ("indexedCallable", "liteClass", "litePackage", "setIndexedAccessible", "setLiteAccessible"),
     "SuspendRacesKt": ("indexedCallSuspend", "indexedCallSuspendBy"),
     "RacesKt": ("setIndexedAccessible", "setLiteAccessible"),
 }

@@ -4,7 +4,6 @@ public final class io/heapy/reflekt/access/AccessPolicyKt {
 }
 
 public final class io/heapy/reflekt/index/Catalog {
-	public final fun getDeclarations ()Ljava/util/List;
 	public final fun getFunctions ()Ljava/util/List;
 	public final fun getTypes ()Ljava/util/Map;
 }
@@ -17,6 +16,8 @@ public abstract class io/heapy/reflekt/index/ClassCache {
 
 public final class io/heapy/reflekt/index/FunctionEntry {
 	public final fun getAnnotations ()Ljava/util/List;
+	public final fun getCompleteFacade ()Z
+	public final fun getFacade ()Lkotlin/reflect/KDeclarationContainer;
 	public final fun getFunction ()Lkotlin/reflect/KFunction;
 	public final fun getSignature ()Lkotlin/reflect/KType;
 }
@@ -27,9 +28,8 @@ public final class io/heapy/reflekt/index/IndexKt {
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
 	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getLookup ()Lio/heapy/reflekt/index/Lookup;
-	public static final fun indexedCatalog (Ljava/lang/Class;)Lio/heapy/reflekt/index/Catalog;
 	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
-	public static final fun indexedFacade (Ljava/lang/Class;)Ljava/util/List;
+	public static final fun indexedLookup (Ljava/lang/Class;)Lio/heapy/reflekt/index/Lookup;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/index/ReflektIndex;)V
 	public static final fun registerInherited (Lio/heapy/reflekt/metadata/MetadataBuilder;Ljava/lang/String;Lkotlin/reflect/KType;I)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
@@ -74,9 +74,9 @@ public final class io/heapy/reflekt/index/TypeEntry {
 	public final fun getConstructorDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getDetails ()Lio/heapy/reflekt/metadata/ClassMetadata;
 	public final fun getInstance ()Lkotlin/jvm/functions/Function0;
-	public final fun getModifiers-AI8ESJw ()I
 	public final fun getType ()Lkotlin/reflect/KClass;
 	public final fun has (I)Z
+	public final fun has (Lio/heapy/reflekt/model/ClassOperation;)Z
 }
 
 public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
@@ -161,19 +161,6 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun superclasses (Ljava/util/List;)V
 	public final fun supertypes (Ljava/util/List;)V
 	public final fun typeParameters (Ljava/util/List;)V
-}
-
-public final class io/heapy/reflekt/model/ClassModifiers {
-	public static final synthetic fun box-impl (I)Lio/heapy/reflekt/model/ClassModifiers;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public static final fun has-impl (II)Z
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
 }
 
 public final class io/heapy/reflekt/model/ClassOperation : java/lang/Enum {

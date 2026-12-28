@@ -5,8 +5,8 @@ import kotlin.reflect.KVisibility
 
 /** Wire values are explicit. Reordering source declarations must never change generated indexes. */
 @JvmInline
-public value class ClassModifiers internal constructor(internal val bits: Int) {
-    public fun has(mask: Int): Boolean = bits and mask != 0
+internal value class ClassModifiers(internal val bits: Int) {
+    fun has(mask: Int): Boolean = bits and mask != 0
 }
 
 /** Frozen declarations expose these flags directly through KFunction. */

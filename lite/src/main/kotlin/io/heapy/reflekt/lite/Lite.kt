@@ -4,8 +4,9 @@ package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.index.ClassCache
 import io.heapy.reflekt.index.indexedEntry
-import io.heapy.reflekt.index.indexedFacade
+import io.heapy.reflekt.index.indexedLookup
 import io.heapy.reflekt.runtime.*
+import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 import kotlinx.reflect.lite.KCallable as LiteCallable
 import kotlinx.reflect.lite.KClass as LiteClass
@@ -29,8 +30,10 @@ private object Adapters : ClassCache<IndexedClass<*>?>() {
 public fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
     Adapters.get(type) as? LiteClass<T> ?: type.originalClass
 
-public fun <T : Any> litePackage(type: Class<T>): LitePackage<T> {
-    val functions = indexedFacade(type) ?: return type.originalPackage
+public fun <T : Any> litePackage(type: Class<T>): LitePackage<T> = indexedPackage(type) ?: type.originalPackage
+
+internal fun <T : Any> indexedPackage(type: Class<T>): LitePackage<T>? {
+    val functions = indexedLookup(type).completeFacades[Reflection.getOrCreateKotlinPackage(type)] ?: return null
     return object : LitePackage<T> {
         override val members get() = functions.map { FunctionAdapter(it, type) }
     }

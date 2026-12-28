@@ -27,7 +27,9 @@ class CatalogRegistrationTest {
         file.close(true)
         val catalog = Catalog { include(file) }
         assertEquals(List(2) { listOf("owner", "signature", "owner") }.flatten(), ref.events)
-        assertEquals(2, catalog.facades.values.single().size)
+        val complete = catalog.functions.filter { it.completeFacade }
+        assertEquals(2, complete.size)
+        assertTrue(complete.all { it.function === ref && it.facade == null && it.signature == null })
         assertEquals(setOf("custom()I"), catalog.topLevel.values.single().keys)
     }
 }

@@ -90,7 +90,9 @@ class PartialIndexTest {
                 }
             }
         }))
-        assertEquals(functions, index.all.facades.values.single())
+        val complete = index.all.functions.filter { it.completeFacade }
+        assertEquals(functions, complete.map { it.function })
+        assertEquals((functions.first() as CallableReference).owner, complete.map { it.facade }.distinct().single())
         assertEquals(listOf("first", "second"), index.all.functions.first().annotations)
         assertTrue(evaluations.isEmpty())
         fun call(fn: KFunction<*>) = assertNotNull(index.resolveCallable(fn as CallableReference)).call()

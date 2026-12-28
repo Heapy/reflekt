@@ -3,21 +3,20 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
-import io.heapy.reflekt.metadata.immutableCopy
 import io.heapy.reflekt.metadata.qualifiedIndexName
 import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
 import io.heapy.reflekt.model.ClassModifiers
 import java.util.Collections
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 /** Registration closes before the maps become visible, even if a provider retains its sink. */
 public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     public val types: Map<KClass<*>, TypeEntry>
     @JvmSynthetic @JvmField internal val names: Map<String, KClass<*>>
+    /** All registrations in source order. The optional adapters build their own discovery views. */
     public val functions: List<FunctionEntry>
-    @JvmSynthetic @JvmField internal val facades: Map<KDeclarationContainer, List<KFunction<*>>>
-    public val declarations: List<KFunction<*>>
     @JvmSynthetic @JvmField internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 
     init {
@@ -32,20 +31,14 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
         types = Collections.unmodifiableMap(source.types)
         names = Collections.unmodifiableMap(source.names)
         functions = Collections.unmodifiableList(source.functions)
-        facades = source.facades.immutableGroups()
-        declarations = Collections.unmodifiableList(source.declarations)
         topLevel = source.topLevel.snapshot { it.snapshot() }
     }
-
-    private fun <K, T> Map<K, List<T>>.immutableGroups(): Map<K, List<T>> = snapshot { it.immutableCopy() }
 }
 
 internal class Entries {
     @JvmField val types = linkedMapOf<KClass<*>, TypeEntry>()
     @JvmField val names = mutableMapOf<String, KClass<*>>()
     @JvmField val functions = mutableListOf<FunctionEntry>()
-    @JvmField val facades = mutableMapOf<KDeclarationContainer, MutableList<KFunction<*>>>()
-    @JvmField val declarations = mutableListOf<KFunction<*>>()
     @JvmField val topLevel = mutableMapOf<KDeclarationContainer, MutableMap<String, Lazy<ClassMetadata>>>()
 
     // A KClass can reenter registration from hashCode, equals or qualifiedName.
@@ -141,11 +134,6 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
         aggregate.types.putAll(data.types)
         aggregate.names.putAll(data.names)
         aggregate.functions += data.functions
-        aggregate.declarations += data.declarations
-        for ((key, members) in data.facades) {
-            val group = aggregate.facades[key]
-            if (group == null) aggregate.facades[key] = ArrayList(members) else group.addAll(members)
-        }
         for ((key, members) in data.topLevel) {
             val declarations = aggregate.topLevel[key]
             if (declarations == null) aggregate.topLevel[key] = LinkedHashMap(members) else declarations.putAll(members)
@@ -157,17 +145,11 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
         if (done) return
         val data = entries()
         registerTopLevel(function, details)
-        if (completeFacade && function is kotlin.jvm.internal.CallableReference) {
-            val owner = function.owner
-            var group = data.facades[owner]
-            if (group == null) {
-                group = ArrayList()
-                data.facades[owner] = group
-            }
-            group.add(function)
-        }
-        data.declarations += function
-        if (typed) data.functions += FunctionEntry(function, annotations.qualifiedNames(), signature)
+        // A custom reference may return a different owner after its signature is evaluated.
+        val complete = completeFacade && function is CallableReference
+        val owner = if (complete) function.owner else null
+        data.functions += FunctionEntry(function, if (typed) annotations.qualifiedNames() else emptyList(),
+            if (typed) signature else null, complete, owner)
     }
 
     @Synchronized
@@ -176,7 +158,7 @@ internal class CatalogBuilder(private var many: Entries?) : IndexSink {
     }
 
     private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
-        if (reference is kotlin.jvm.internal.CallableReference) {
+        if (reference is CallableReference) {
             val files = entries().topLevel
             val owner = reference.owner
             var declarations = files[owner]

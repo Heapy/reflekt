@@ -2,6 +2,8 @@ package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
+import io.heapy.reflekt.index.Lookup
+import io.heapy.reflekt.index.indexedLookup
 import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.installReflektIndex
 import io.heapy.reflekt.invocation.sharedProperty
@@ -14,6 +16,9 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.jvm.internal.FunctionReference
+import kotlin.jvm.internal.Reflection
+import kotlin.reflect.KDeclarationContainer
 import kotlin.reflect.KFunction0
 import kotlin.reflect.KFunction1
 import kotlin.reflect.KProperty1
@@ -21,7 +26,58 @@ import kotlin.reflect.typeOf
 import kotlin.test.*
 import kotlinx.reflect.lite.KCallable
 
+fun typedComplete() = 1
+fun typedPartial() = 2
+fun untypedComplete() = 3
+fun untypedPartial() = 4
+
 class LitePublicationTest {
+    @Test fun packagesOnlyExposeCompleteRowsInOrderIncludingUntypedAndRepeatedFunctions() {
+        val owner = Class.forName("io.heapy.reflekt.lite.LitePublicationTestKt")
+        val tables = indexedLookup(owner).completeFacades
+        val functions = tables.getValue(Reflection.getOrCreateKotlinPackage(owner))
+        assertFailsWith<UnsupportedOperationException> { (functions as MutableList<*>).clear() }
+        assertFailsWith<UnsupportedOperationException> { (tables as MutableMap<*, *>).clear() }
+        assertNull(indexedPackage(Item::class.java))
+        repeat(2) {
+            assertSame(tables, indexedLookup(owner).completeFacades)
+            val members = litePackage(owner).members
+            assertEquals(listOf("typedComplete", "untypedComplete", "typedComplete"), members.map { it.name })
+            assertEquals(listOf(1, 3, 1), members.map { it.call() })
+            assertEquals(3, liteFunctionFromMethod(owner.getDeclaredMethod("untypedComplete"))?.call())
+            assertNull(liteFunctionFromMethod(owner.getDeclaredMethod("typedPartial")))
+        }
+    }
+
+    @Test fun inheritedProvidersRetryWithoutBorrowingOtherScopesOrReadingTheOwnerAgain() {
+        val owner = Reflection.getOrCreateKotlinPackage(Item::class.java)
+        val ref = object : FunctionReference(0) {
+            var reads = 0
+            override fun getSignature() = "custom()I"
+            override fun getOwner(): KDeclarationContainer? = when (++reads) {
+                1 -> null
+                2 -> owner
+                else -> error("owner read during discovery")
+            }
+        }
+        var attempts = 0
+        val provider = object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                if (++attempts == 1) error("registration failed")
+                sink.addFunction(ref, "", typeOf<() -> Int>(), {}, false, true)
+            }
+        }
+        val scope = Lookup(listOf(provider), discoveryAnchor = null)
+        assertEquals("registration failed", assertFailsWith<IllegalStateException> { scope.completeFacades }.message)
+        val table = scope.completeFacades
+        assertSame(ref, table.getValue(owner).single())
+        assertTrue(Lookup(emptyList(), discoveryAnchor = null).completeFacades.isEmpty())
+        assertSame(table, scope.completeFacades)
+        assertEquals(2, ref.reads)
+        assertEquals(2, attempts)
+    }
+
     private class Members {
         private fun hidden() = 42
         companion object { val secret = Members::hidden }
@@ -81,6 +137,13 @@ class LitePublicationTest {
         init { installReflektIndex(this) }
         override fun formatVersion() = IndexFormat.VERSION
         override fun register(sink: IndexSink) {
+            val functions = listOf(::typedComplete, ::typedPartial, ::untypedComplete, ::untypedPartial, ::typedComplete)
+            for ((i, fn) in functions.withIndex()) {
+                sink.addFunction(fn, "", typeOf<() -> Int>(), {
+                    it.addPlain(fn, FUNCTION_PUBLIC, typeOf<Int>(), null, null) { fn() }
+                }, typed = i != 2 && i != 3, completeFacade = i % 2 == 0)
+            }
+            ClassModifierCases.register(sink)
             sink.addType(Item::class, "", "", null, 0, null) { table ->
                 fun property(name: String, visibility: Int) {
                     val ref = sharedProperty(Item::class, name, "getValue()Ljava/lang/String;") { item: Item -> item.value }
@@ -143,6 +206,8 @@ class LitePublicationTest {
 
     private fun property(name: String = "value") =
         assertIs<PropertyAdapter>(liteSingleMember(liteClass(Item::class.java), name))
+
+    @Test fun classModifiersAgreeAcrossAdaptersWithoutLoadingDetails() = ClassModifierCases.verify()
 
     @Test fun positionalCallsValidateTheBorrowedJavaArrayWithoutCopyingIt() {
         val target = liteSingleMember(liteClass(Borrowed::class.java), "sum")

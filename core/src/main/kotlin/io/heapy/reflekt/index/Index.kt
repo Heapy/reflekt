@@ -8,7 +8,6 @@ import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
-import kotlin.jvm.internal.Reflection
 import kotlin.reflect.*
 
 /** Contributors are owned by their compiled Kotlin file. The compiler emits direct references. */
@@ -54,7 +53,9 @@ public fun installReflektIndex(vararg providers: ReflektIndex) {
 
 public val lookup: Lookup get() = Registry.context().lookup
 public val catalog: Catalog get() = lookup.all
-public fun indexedCatalog(anchor: Class<*>): Catalog = Registry.of(anchor).lookup.all
+
+/** A file facade follows the declaring loader even when the thread has a different context loader. */
+public fun indexedLookup(type: Class<*>): Lookup = Registry.of(type).lookup
 
 private val local = AtomicReferenceArray<Any?>(128)
 
@@ -103,10 +104,6 @@ public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? {
     val entry = indexedEntry(type) ?: return null
     return entry.details.annotationDefaults ?: if (type.java.isAnnotation) ({ null }) else null
 }
-
-/** File facades belong to their defining loader even when the thread has a different context loader. */
-public fun indexedFacade(type: Class<*>): List<KFunction<*>>? =
-    Registry.of(type).lookup.all.facades[Reflection.getOrCreateKotlinPackage(type)]
 
 private fun availableFallback(type: KClassifier): PlatformFallback? =
     if (type is ClassBasedDeclarationContainer) Registry.of(type.jClass).fallback ?: Registry.context().fallback

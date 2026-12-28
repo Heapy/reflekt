@@ -12,7 +12,7 @@ public class TypeEntry internal constructor(
     public val annotations: List<String>,
     public val ancestors: List<String>,
     public val instance: (() -> Any)?,
-    public val modifiers: ClassModifiers,
+    internal val modifiers: ClassModifiers,
     constructors: ((MetadataBuilder) -> Unit)?,
     initialize: (MetadataBuilder) -> Unit,
 ) {
@@ -55,6 +55,11 @@ public class TypeEntry internal constructor(
     public val details: ClassMetadata get() = members.metadata
     public fun has(flag: Int): Boolean = modifiers.has(flag)
 
+    public fun has(operation: ClassOperation): Boolean {
+        require(operation.modifier != 0) { "$operation is not a class modifier" }
+        return has(operation.modifier)
+    }
+
     internal fun selectMembers(operation: ClassOperation): List<KCallable<*>>? {
         val resolver = members
         if (resolver.checkContext && !operation.declaredOnly && !operation.statics && Registry.context().fallback != null)
@@ -83,5 +88,11 @@ public class TypeEntry internal constructor(
 }
 
 public class FunctionEntry internal constructor(
-    public val function: KFunction<*>, public val annotations: List<String>, public val signature: KType,
+    public val function: KFunction<*>,
+    public val annotations: List<String>,
+    /** Absent for declarations that cannot participate in typed function queries. */
+    public val signature: KType?,
+    /** Independent of typed discovery. A synthetic reference may report a null owner. */
+    public val completeFacade: Boolean,
+    public val facade: KDeclarationContainer?,
 )

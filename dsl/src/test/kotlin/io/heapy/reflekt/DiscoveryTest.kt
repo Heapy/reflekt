@@ -3,9 +3,38 @@ package io.heapy.reflekt
 import UnnamedPackageFixture
 import io.heapy.reflekt.index.IndexSink
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 import kotlin.test.*
 
+private fun completeOnly() = 0
+private fun typedOnly() = 1
+private fun bothViews() = 2
+private fun neitherView() = 3
+
 class DiscoveryTest {
+    @Test fun functionDiscoveryPreservesRegistrationOrderAndSkipsUntypedSignatures() {
+        val signature = typeOf<() -> Int>()
+        val rows = listOf(::completeOnly, ::typedOnly, ::bothViews, ::neitherView, ::bothViews)
+        val catalog = CatalogFixture.catalog { sink ->
+            for ((i, fn) in rows.withIndex()) {
+                sink.addFunction(fn, "tag$i", signature, { error("eager details") },
+                    typed = i in listOf(1, 2, 4), completeFacade = i in listOf(0, 2, 4))
+            }
+        }
+        val index = Discovery(catalog)
+        val declarations = index.declarations
+        val typed = index.functions
+        assertEquals(rows, declarations)
+        rows.forEachIndexed { i, fn -> assertSame(fn, declarations[i]) }
+        assertEquals(listOf(1, 2, 4).map(rows::get), typed.map { it.function })
+        assertEquals(listOf("tag1", "tag2", "tag4"), typed.flatMap { it.annotations })
+        assertTrue(typed.all { it.signature == signature })
+        assertFailsWith<UnsupportedOperationException> { (declarations as MutableList<*>).clear() }
+        assertFailsWith<UnsupportedOperationException> { (typed as MutableList<*>).clear() }
+        assertSame(declarations, index.declarations)
+        assertSame(typed, index.functions)
+    }
+
     private class Model
     private class Plain
 

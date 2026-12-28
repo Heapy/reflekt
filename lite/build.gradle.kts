@@ -12,6 +12,7 @@ dependencies {
     // Lite requests metadata 2.0.20, which cannot read classes emitted by either supported compiler.
     runtimeOnly("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.21")
     testImplementation(kotlin("test"))
+    testImplementation(project(":reflekt-dsl"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

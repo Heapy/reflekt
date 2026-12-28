@@ -10,6 +10,7 @@ import kotlin.reflect.KClass
 import kotlin.reflect.jvm.isAccessible
 import kotlinx.reflect.lite.full.isAccessible as liteAccessible
 import kotlinx.reflect.lite.jvm.kotlin as asLite
+import kotlinx.reflect.lite.jvm.kotlinPackage as asLitePackage
 
 const val NAME = "payload.Owner"
 
@@ -38,7 +39,15 @@ fun inspect(loader: ClassLoader, tag: String, discover: Boolean): TypeEntry = wi
     val privateView = checkNotNull(entry.uniqueMember("secret", invoke = false))
     check(!privateView.isAccessible)
     verify(type, tag)
+    verifyPackage(type)
     entry
+}
+
+fun verifyPackage(type: KClass<*>) {
+    val facade = type.java.classLoader.loadClass("payload.OwnerKt")
+    val member = facade.asLitePackage.members.single { it.name == "makeOwner" }
+    check(member.javaClass.name.startsWith("io.heapy.reflekt."))
+    check(member.call("payload")?.javaClass === type.java)
 }
 
 fun retainLiteView(type: KClass<*>): Any {

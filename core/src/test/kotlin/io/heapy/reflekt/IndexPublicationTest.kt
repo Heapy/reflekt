@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicIntegerArray
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -200,13 +201,16 @@ class IndexPublicationTest {
         val catalog = lookup.all
         assertSame(first, catalog.types[A::class])
         assertSame(second, catalog.types[B::class])
-        assertSame(function, catalog.declarations.single())
-        assertSame(function, catalog.functions.single().function)
-        assertSame(function, catalog.facades.values.single().single())
+        val entry = catalog.functions.single()
+        assertSame(function, entry.function)
+        assertEquals(typeOf<() -> String>(), entry.signature)
+        assertTrue(entry.completeFacade)
+        assertEquals((function as CallableReference).owner, entry.facade)
+        assertEquals(listOf("tag"), entry.annotations)
         val entries = catalog.topLevel.values.single()
         assertEquals(2, entries.size)
         assertTrue(entries.values.all { it.value.annotations == null })
-        assertFails { (catalog.declarations as MutableList<*>).clear() }
+        assertFails { (entry.annotations as MutableList<*>).clear() }
         assertFails { (catalog.functions as MutableList<*>).clear() }
         assertFails { (entries as MutableMap<*, *>).clear() }
     }

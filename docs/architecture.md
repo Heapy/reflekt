@@ -59,6 +59,8 @@ See [the constraints](../gradle/architecture.gradle.kts) for the full edge list.
 
 Typed class operations and callable references use the declaring class loader. If its registry has no fallback provider, lookup continues in the context registry. A plugin can supply `reflekt-fallback` locally. The loader defining `kotlin-stdlib` must also see `kotlin-reflect` because the stdlib selects its reflection implementation once. In parent-first containers, put both Kotlin libraries in the shared parent.
 
+Core freezes one ordered list of function registrations. The [DSL](../dsl/src/main/kotlin/io/heapy/reflekt/Discovery.kt) derives its typed and untyped views from the context registry. [Lite](../lite/src/main/kotlin/io/heapy/reflekt/lite/Facades.kt) groups complete facades in the declaring registry. Signature availability and facade completeness are independent. If the registry has only inherited providers, the Lite table has weak keys and weak values.
+
 Discovery by name or package uses the thread context loader when it descends from the runtime loader. Restore the original context after using a plugin. A closed application installs one fixed registry before its first lookup.
 
 With [`ClassValue`](https://developer.android.com/reference/java/lang/ClassValue), a provider defined by a plugin loader keeps its discovery registry alive. This includes a local [fallback](../core/src/test/kotlin/io/heapy/reflekt/RegistryScopeTest.kt) loaded through the thread context before the index is opened. A provider inherited from a parent cannot own the child registry. Without a local provider or `ClassValue`, discovery may repeat after garbage collection.

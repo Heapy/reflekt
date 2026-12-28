@@ -4,7 +4,6 @@ package io.heapy.reflekt.lite
 
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.index.indexedEntry
-import io.heapy.reflekt.index.indexedFacade
 import java.lang.invoke.MethodType
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -53,12 +52,10 @@ public fun liteFunctionFromMethod(method: Method): LiteFunction<*>? {
     if (method.isBridge) return null
     val owner = method.declaringClass
     val signature = method.signature()
-    val members = when {
-        !Modifier.isStatic(method.modifiers) -> liteClass(owner).members
-        indexedFacade(owner) != null -> litePackage(owner).members
+    val members = if (Modifier.isStatic(method.modifiers)) {
         // @JvmStatic points at a companion method with the same descriptor but another owner.
-        else -> return method.originalFunction?.takeIf { it.originalMethod?.signature() == signature }
-    }
+        indexedPackage(owner)?.members ?: return method.originalFunction?.takeIf { it.originalMethod?.signature() == signature }
+    } else liteClass(owner).members
     for (member in members) {
         if (member !is LiteFunction<*>) continue
         val candidate = member.indexedSignature
