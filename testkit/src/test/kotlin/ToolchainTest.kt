@@ -28,14 +28,16 @@ class ToolchainTest {
     }
 
     @Test fun retryPublicRateLimitDuringTransitiveResolution() {
-        val url = "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-tooling-core/"
-        val waits = mutableListOf<Int>()
-        var count = 0
-        resolveKotlinPlugins(compiler, { waits += it }) {
-            if (++count < 3) error("Could not GET '$url'.\n > Received status code 429 from server: Too Many Requests")
+        for (host in listOf("repo.maven.apache.org", "maven-central.storage-download.googleapis.com")) {
+            val url = "https://$host/maven2/org/jetbrains/kotlin/kotlin-tooling-core/"
+            val waits = mutableListOf<Int>()
+            var count = 0
+            resolveKotlinPlugins(compiler, { waits += it }) {
+                if (++count < 3) error("Could not GET '$url'.\n > Received status code 429 from server: Too Many Requests")
+            }
+            assertEquals(3, count)
+            assertEquals(listOf(1, 2), waits)
         }
-        assertEquals(3, count)
-        assertEquals(listOf(1, 2), waits)
     }
 
     @Test fun retryDoesNotHideScriptErrorsOrOtherRepositories() {

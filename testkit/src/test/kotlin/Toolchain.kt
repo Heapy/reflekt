@@ -29,7 +29,8 @@ internal fun isKotlinDownloadFailure(version: String, message: String): Boolean 
         "could not resolve plugin artifact '$plugin:$plugin.gradle.plugin:$version'" in message
     }
 
-private const val REPOSITORY = """https://(?:repo\.maven\.apache\.org/maven2|plugins\.gradle\.org/m2)/"""
+private const val REPOSITORY = """https://(?:repo\.maven\.apache\.org/maven2|plugins\.gradle\.org/m2|""" +
+    """maven-central\.storage-download\.googleapis\.com/maven2)/"""
 private val transfer = Regex("""Could not (?:GET|HEAD) '$REPOSITORY[^']+'\.\s*(?:>\s*)?Received status code 429 from server:""")
 private val response = Regex("Received status code")
 private val httpError = Regex("HTTP [45][0-9][0-9]:")

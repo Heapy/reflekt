@@ -20,11 +20,16 @@ internal fun preparePlugins(home: File, project: File, compiler: String? = null)
 
 internal fun runInTestKit(home: File, project: File, log: File, vararg args: String): BuildResult {
     println("TestKit log: $log")
+    // The isolated TestKit home does not inherit the runner's init.d scripts.
+    val mirror = System.getenv("REFLEKT_CENTRAL_MIRROR")?.let {
+        val source = File(System.getProperty("producerSources"))
+        listOf("--init-script", source.resolve(".github/actions/setup-gradle/central.init.gradle").path)
+    }.orEmpty()
     val runner = GradleRunner.create()
         .withGradleInstallation(File(System.getProperty("gradleInstallation")))
         .withTestKitDir(home)
         .withEnvironment(isolatedEnvironment(home.absolutePath, System.getenv()))
         .withProjectDir(project)
-        .withArguments("--console=plain", "--stacktrace", "--max-workers=2", *args)
+        .withArguments(listOf("--console=plain", "--stacktrace", "--max-workers=2") + mirror + args)
     return log.bufferedWriter().use { runner.forwardStdOutput(it).forwardStdError(it).build() }
 }

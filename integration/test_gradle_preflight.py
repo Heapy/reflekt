@@ -113,11 +113,14 @@ if len(log.read_text().splitlines()) <= int(Path("failures").read_text()):
       > Could not get resource '{url}'.
          > Could not GET '{url}'.
             > Received status code 429 from server: Too Many Requests""")
-        for request in ("GET", "HEAD"):
-            status, calls = self.attempts(transfer.replace("GET", request), throttled_classpath)
-            self.assertEqual((0, 2), (status, len(calls)))
-            self.assertEqual(calls[0], calls[1])
+        mirror = "maven-central.storage-download.googleapis.com"
+        for source in (transfer, transfer.replace("repo.maven.apache.org", mirror)):
+            for request in ("GET", "HEAD"):
+                status, calls = self.attempts(source.replace("GET", request), throttled_classpath)
+                self.assertEqual((0, 2), (status, len(calls)))
+                self.assertEqual(calls[0], calls[1])
         for failure in (transfer.replace("429", "500"), transfer.replace(":lib", ":app", 1),
+                        transfer.replace("repo.maven.apache.org", mirror, 1),
                         transfer.replace("compileClasspath", "runtimeClasspath"),
                         transfer.replace("org.jetbrains.kotlin:", "elsewhere:", 1),
                         transfer.replace(jar, "wrong.jar", 1),
@@ -275,10 +278,15 @@ if sys.argv[-1] != "help":
         self.assertEqual((0, 2), (status, len(calls)))
         self.assertNotIn("--refresh-dependencies", calls[0])
         self.assertIn("--refresh-dependencies", calls[1])
+        mirror = "GoogleCentral(https://maven-central.storage-download.googleapis.com/maven2/)"
+        mirrored = marker().replace("MavenRepo", f"{mirror}\n    MavenRepo")
+        status, calls = self.attempts(mirrored, retryable, compiler="2.4.21")
+        self.assertEqual((0, 2), (status, len(calls)))
         status, calls = self.attempts(marker(plugin="org.jetbrains.kotlin.multiplatform"), retryable, failures=4, compiler="2.4.21")
         self.assertEqual((24, 3), (status, len(calls)))
         for failure in (marker("2.5.0"), marker(plugin="io.heapy.reflekt"), "e: bad source\n" + marker(),
                         "> Task :compileKotlin FAILED\n" + marker(), failed("Unexpected plugin repository"),
+                        mirrored.replace("googleapis.com", "example.org"),
                         marker().replace("MavenRepo", "maven(file:/build/repo/)"),
                         marker().replace("    MavenRepo", "    maven(file:/build/repo/)\n    MavenRepo")):
             with self.subTest(failure=failure[:75]):

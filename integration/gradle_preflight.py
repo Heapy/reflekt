@@ -10,6 +10,9 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+CENTRAL = "https://repo.maven.apache.org/maven2/"
+GOOGLE_CENTRAL = "https://maven-central.storage-download.googleapis.com/maven2/"
+PORTAL = "https://plugins.gradle.org/m2/"
 
 
 def throttled_classpath(problem):
@@ -61,13 +64,13 @@ def throttled_jar(lines):
 def throttled_resource(lines, group, name, version, file, indent):
     # Accept a Plugin Portal redirect only when it resolves the same resource on Maven Central.
     resource, request, status = lines
-    path = re.fullmatch(indent + r"> Could not get resource 'https://(?:plugins\.gradle\.org/m2|repo\.maven\.apache\.org/maven2)/([\w./+-]+)'\.",
-                        resource)
-    if not path or path[1] != f"{group.replace('.', '/')}/{name}/{version}/{file}":
+    if status != indent + "      > Received status code 429 from server: Too Many Requests":
         return False
-    url = f"https://repo.maven.apache.org/maven2/{path[1]}"
-    return (request in (f"{indent}   > Could not GET '{url}'.", f"{indent}   > Could not HEAD '{url}'.")
-            and status == indent + "      > Received status code 429 from server: Too Many Requests")
+    path = f"{group.replace('.', '/')}/{name}/{version}/{file}"
+    for source, target in ((CENTRAL, CENTRAL), (PORTAL, CENTRAL), (GOOGLE_CENTRAL, GOOGLE_CENTRAL)):
+        if resource == f"{indent}> Could not get resource '{source}{path}'.":
+            return any(request == f"{indent}   > Could not {method} '{target}{path}'." for method in ("GET", "HEAD"))
+    return False
 
 
 def wrapper(project):
@@ -80,9 +83,10 @@ def missing_marker(problem, compiler):
         plugin = f"org.jetbrains.kotlin.{target}"
         header = f"Plugin [id: '{plugin}', version: '{compiler}', apply: false] was not found in any of the following sources:"
         marker = f"- Plugin Repositories (could not resolve plugin artifact '{plugin}:{plugin}.gradle.plugin:{compiler}')"
-        repositories = [marker, "  Searched in the following repositories:",
-                        "    MavenRepo", "    Gradle Central Plugin Repository"]
-        if lines and lines[0] == header and lines[-4:] == repositories:
+        prefix = [marker, "  Searched in the following repositories:"]
+        repositories = ["    MavenRepo", "    Gradle Central Plugin Repository"]
+        mirrored = [f"    GoogleCentral({GOOGLE_CENTRAL})", *repositories]
+        if lines and lines[0] == header and (lines[-4:] == prefix + repositories or lines[-5:] == prefix + mirrored):
             return True
     return False
 
