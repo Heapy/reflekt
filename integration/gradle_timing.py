@@ -46,7 +46,8 @@ def validate(sample, engine, clean, previous=0):
     kotlin, wall = elapsed(sample, "kotlinMs")
     trace = sample.get("gradle")
     if (not isinstance(trace, dict) or type(trace.get("daemon")) is not int or trace["daemon"] <= 0
-            or trace["daemon"] != sample["daemon"] or trace.get("engine") != engine):
+            or type(sample.get("daemon")) is not int or trace["daemon"] != sample["daemon"]
+            or trace.get("engine") != engine):
         raise ValueError(f"Missing or mismatched Gradle trace for {engine}")
     order = [":scale:clean"] if clean else []
     order.append(":scale:compileKotlin")
@@ -74,11 +75,11 @@ def validate(sample, engine, clean, previous=0):
     return previous
 
 
-def check_daemons(pids, revision, pid):
-    if pids.setdefault(revision, pid) != pid:
-        raise ValueError(f"Gradle daemon restart during {revision} measurements")
+def check_daemons(pids, key, pid):
+    if pids.setdefault(key, pid) != pid:
+        raise ValueError(f"Gradle daemon restart during {key} measurements")
     if len(set(pids.values())) != len(pids):
-        raise ValueError("Gradle daemon shared between revisions")
+        raise ValueError("Gradle daemon shared between independent measurements")
 
 
 def configure_daemon(project, output, heap_mib=None):

@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 
+from benchmark_scale import validate_standard
 from benchmark import API, HANDLES, PROFILES, ROOT, fork_ci, fork_order, workload_for
 from benchmark_forks import CLASSES, OPERATIONS, elapsed, merge_forks, nonnegative, reported_metrics, validate_entry
 
@@ -25,7 +26,10 @@ def download(run_id, suite, destination):
     subprocess.run(["gh", "run", "download", str(run_id), "-R", REPO, "-n", artifact, "-D", destination],
                    check=True)
     metadata = {"run": run_id, "date": run["createdAt"][:10], "revision": run["headSha"]}
-    return snapshot(destination, suite, metadata)
+    data = snapshot(destination, suite, metadata)
+    if suite == "scale" and "scaleProtocol" not in data:
+        raise ValueError("New publications require independent Gradle daemons for every scale size")
+    return data
 
 
 def snapshot(folder, suite, metadata):
@@ -40,11 +44,19 @@ def snapshot(folder, suite, metadata):
         if field in raw:
             info[field] = raw[field]
     if suite == "scale":
+        if "scaleProtocol" in raw:
+            validate_standard(raw, folder)
+            return {**info, **{k: raw[k] for k in ("scaleProtocol", "scaleRun", "classes", "engines", "warmups", "results")}}
+        # Historic archives remain readable, but cannot be mistaken for a new verified run.
+        if {"scaleRun", "classes", "engines", "warmups"}.intersection(raw):
+            raise ValueError("Missing scale protocol")
         for count in ("1", "100", "500"):
             group = raw["results"][count]
             if set(group) != ALL | {"reflektNarrow"}:
                 raise ValueError("Incomplete scale configurations")
             for case in group.values():
+                if "warmup" in case or any("gradle" in s for phase in ("clean", "incremental") for s in case[phase]):
+                    raise ValueError("Missing scale protocol")
                 if len(case["cold"]) != 11 or any(len(case[k]) != 5 for k in ("clean", "incremental")):
                     raise ValueError("Only the standard scale profile can be published")
                 for phase in ("clean", "incremental"):

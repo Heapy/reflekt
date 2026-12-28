@@ -71,7 +71,7 @@
 <label class="toggle"><input id="wall" type="checkbox"> Include Gradle startup, configuration, linking and packaging in build times</label>
 <div id="scale-table" aria-live="polite"></div>
 <p id="scale-note"></p>
-<p class="note">Five clean builds and five one-file edits after one warm-up pair per configuration, with the Gradle build cache disabled. Each edit changes a method body. The harness verifies the rebuilt file and runs the result. First use is a separate median of 11 fresh JVMs. JAR sizes include compressed entries and ZIP overhead. The last column adds dependencies outside the shared stdlib and annotations.</p>
+<p class="note"><span id="scale-warmup">This archived run excluded one warm-up pair per engine. Gradle may have reused a daemon across sizes. Compare engines at the same size.</span> Build times are medians of five clean builds and five one-file edits with Gradle’s build cache disabled. Each edit changes a method body. The harness verifies the rebuilt file and runs the result. First use is a separate median of 11 fresh JVMs. JAR sizes include compressed entries and ZIP overhead. The last column adds dependencies outside the shared stdlib and annotations.</p>
 <details><summary>Limit the index to the classes you use</summary>
 <pre><code>reflekt {
     indexIncludes.set(setOf(<em>"perf.Sample"</em>))

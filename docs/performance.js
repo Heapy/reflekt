@@ -146,6 +146,9 @@ function share() {
 }
 
 function scale(data) {
+  if (data.scale.scaleProtocol === 1) {
+    $('scale-warmup').textContent = 'Each size used a separate Gradle daemon. Five warm-up pairs per engine preceded sampling.'
+  }
   const count = pick('count')
   const group = data.scale.results[count]
   const timer = $('wall').checked ? 'wallMs' : 'kotlinMs'

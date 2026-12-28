@@ -9,15 +9,19 @@ import re
 import statistics
 import subprocess
 import time
+from uuid import uuid4
 from zipfile import ZipFile
 
 import gradle_timing
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
+from benchmark_forks import elapsed
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 from scale_compilation import compilation, source_inventory
 
 ENGINES = [*API, "reflektNarrow"]
+SCALE_PROTOCOL = 1
+WARMUPS = 5
 OUTPUT = ROOT / "build" / "scale-results"
 
 
@@ -79,6 +83,12 @@ def compile_model(project, engine, clean, heap_mib):
     return case, timing
 
 
+def provider_count(engine, count):
+    if engine == "reflektNarrow":
+        return 1
+    return count if engine.startswith("reflekt") else 0
+
+
 def footprint(cp, engine, count, *, allow_legacy=False):
     jar, *dependencies = map(Path, cp.split(os.pathsep))
     with ZipFile(jar) as archive:
@@ -86,7 +96,7 @@ def footprint(cp, engine, count, *, allow_legacy=False):
                        for entry in archive.read(service).decode().splitlines()]
         index = index_entries(archive)
         providers = [entry for entry in index if re.fullmatch(r"perf/ReflektIndex_[0-9a-f]{24}\.class", entry.filename)]
-        expected = 1 if engine == "reflektNarrow" else count if engine.startswith("reflekt") else 0
+        expected = provider_count(engine, count)
         if len(providers) != expected or bool(directories) != bool(expected):
             raise RuntimeError(f"{engine}: expected {expected} providers, got {len(providers)}")
         for directory in directories:
@@ -98,46 +108,125 @@ def footprint(cp, engine, count, *, allow_legacy=False):
             "indexCompressedBytes": sum(entry.compress_size for entry in index)}
 
 
-def measure(project, count, repeats, fresh, engines, heap_mib, published):
+def size_order(counts):
+    order = list(counts)
+    random.Random(42).shuffle(order)
+    return order
+
+
+def rounds(engines, warmups, repeats):
+    order = list(engines)
+    shuffle = random.Random(42)
+    for trial in range(-warmups, repeats):
+        shuffle.shuffle(order)
+        yield trial, tuple(order)
+
+
+def check_selection(output, pid):
+    if not (output / f"codecache-{pid}.txt").is_file():
+        raise ValueError(f"Missing Gradle daemon selection log for PID {pid}")
+
+
+def measure(project, count, repeats, fresh, engines, heap_mib, published, *, output, pids, warmups):
+    output.mkdir(parents=True)
+    gradle_timing.configure_daemon(project, output, heap_mib)
     source = project / "scale/src/main/kotlin"
     for i in range(1, count):
         write_model(source, f"Extra{i}")
-    order = list(engines)
-    shuffle = random.Random(42)
-    results = {engine: {"clean": [], "incremental": []} for engine in order}
+    results = {engine: dict(clean=[], incremental=[], warmup=dict(clean=[], incremental=[])) for engine in engines}
     cases = {}
-    for trial in range(repeats + 1):
-        shuffle.shuffle(order)
+    previous = 0
+    for trial, order in rounds(engines, warmups, repeats):
         for engine in order:
-            write_model(source, "Sample")
-            baseline, clean = build(project, engine, True, heap_mib, results[engine], published)
-            size = footprint(baseline[0], engine, count)
-            write_model(source, "Sample", True)
-            cases[engine], delta = build(project, engine, False, heap_mib, results[engine], published)
-            print(f"{count:>4} classes {engine:>13} trial {trial}: Kotlin {clean['kotlinMs']:.0f} ms clean, "
-                  f"{delta['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
-            if trial:
-                results[engine]["clean"].append(clean)
-                results[engine]["incremental"].append(delta)
-                results[engine]["size"] = size
+            row = results[engine]
+            target = row["warmup"] if trial < 0 else row
+            for phase in ("clean", "incremental"):
+                clean = phase == "clean"
+                write_model(source, "Sample", not clean)
+                # The per-size JVM arguments already include the heap and unique PID log destination.
+                case, sample = build(project, engine, clean, None, row, published)
+                gradle_timing.record_daemon(project, pids, count, sample)
+                previous = gradle_timing.validate(sample, engine, clean, previous)
+                if clean:
+                    size = footprint(case[0], engine, count)
+                    if row.setdefault("size", size) != size:
+                        raise ValueError(f"Unstable build output for {count} classes and {engine}")
+                else:
+                    cases[engine] = case
+                target[phase].append(sample)
+            print(f"{count:>4} classes {engine:>13} PID {pids[count]} trial {trial}: Kotlin "
+                  f"{target['clean'][-1]['kotlinMs']:.0f} ms clean, "
+                  f"{target['incremental'][-1]['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
+    check_selection(output, pids[count])
     for engine, samples in cold(cases, fresh).items():
         results[engine]["cold"] = samples
     return results
 
 
+def check_trials(row, engine, count):
+    def series(samples, length):
+        return isinstance(samples, list) and len(samples) == length and all(isinstance(s, dict) for s in samples)
+
+    if (not isinstance(row, dict) or not isinstance(row.get("warmup"), dict) or not series(row.get("cold"), 11)
+            or any(not series(row["warmup"].get(phase), WARMUPS) or not series(row.get(phase), 5)
+                   for phase in ("clean", "incremental"))):
+        raise ValueError("Missing or repeated scale warmup, measured build or fresh JVM")
+    size = row.get("size")
+    if (not isinstance(size, dict) or type(size.get("providers")) is not int
+            or size["providers"] != provider_count(engine, count)):
+        raise ValueError(f"Unexpected provider count for {engine} with {count} classes")
+    for sample in row["cold"]:
+        elapsed(sample)
+
+
+def validate_standard(data, folder):
+    """Replay the execution order, including the excluded pairs, before publishing a scale curve."""
+    protocol, run = data.get("scaleProtocol"), data.get("scaleRun")
+    sizes, engines = data.get("classes"), data.get("engines")
+    if (type(protocol) is not int or protocol != SCALE_PROTOCOL or not isinstance(run, str)
+            or not re.fullmatch("[a-f0-9]{32}", run) or type(data.get("warmups")) is not int
+            or data["warmups"] != WARMUPS or not isinstance(sizes, list) or not all(type(n) is int for n in sizes)
+            or sorted(sizes) != [1, 100, 500] or not isinstance(data.get("results"), dict)
+            or set(data["results"]) != set(map(str, sizes)) or data.get("heapMiB") is not None
+            or not isinstance(engines, list) or not all(isinstance(e, str) for e in engines)
+            or sorted(engines) != sorted(ENGINES)):
+        raise ValueError("Invalid standard scale protocol, class counts, engines or warmups")
+    pids = {}
+    previous = 0
+    for count in size_order(sizes):
+        group = data["results"][str(count)]
+        if not isinstance(group, dict) or set(group) != set(engines):
+            raise ValueError("Incomplete scale configurations")
+        for engine, row in group.items():
+            check_trials(row, engine, count)
+        for trial, order in rounds(engines, WARMUPS, 5):
+            for engine in order:
+                row = group[engine]
+                for phase in ("clean", "incremental"):
+                    sample = row["warmup"][phase][trial + WARMUPS] if trial < 0 else row[phase][trial]
+                    previous = gradle_timing.validate(sample, engine, phase == "clean", previous)
+                    gradle_timing.check_daemons(pids, count, sample["daemon"])
+        check_selection(folder / run / str(count), pids[count])
+
+
 def summary(data):
     lines = ["# Kotlin build and first use", "",
-             f"Commit `{data['revision']}`. Medians after one excluded build pair per configuration.", "",
-             "| Classes | Engine | Clean Kotlin (ms) | Incremental Kotlin (ms) | App JAR (KiB) | First use (ms) |",
-             "| ---: | --- | ---: | ---: | ---: | ---: |"]
+             f"Commit `{data['revision']}`. Medians after {data['warmups']} excluded pairs per engine and size.",
+             "Each size uses a separate Gradle daemon. Timing pairs show clean / one-file edit in milliseconds.", "",
+             "| Classes | PID | Engine | Kotlin | Gradle wall | Outside compileKotlin | indexReflekt | App KiB | First use ms |",
+             "| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     if data["dirty"]:
         lines[2:2] = ["Local changes were present. This run cannot be published.", ""]
     for count, results in data["results"].items():
         for engine, values in results.items():
-            clean, delta = [statistics.median(s["kotlinMs"] for s in values[mode])
-                            for mode in ("clean", "incremental")]
+            def pair(metric):
+                return " / ".join(f"{statistics.median(map(metric, values[phase])):.0f}"
+                                  for phase in ("clean", "incremental"))
+
             first = statistics.median(s["firstUseMs"] for s in values["cold"])
-            lines.append(f"| {count} | {engine} | {clean:.0f} | {delta:.0f} | "
+            index = pair(lambda s: gradle_timing.duration(s, "indexReflekt")) if engine.startswith("reflekt") else "—"
+            lines.append(f"| {count} | {values['clean'][0]['daemon']} | {engine} | {pair(lambda s: s['kotlinMs'])} | "
+                         f"{pair(lambda s: s['wallMs'])} | {pair(gradle_timing.outside)} | {index} | "
                          f"{values['size']['jarBytes'] / 1024:.1f} | {first:.1f} |")
     (OUTPUT / "summary.md").write_text("\n".join(lines) + "\n")
 
@@ -146,21 +235,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--classes", nargs="+", type=int, default=[1, 100, 500])
     parser.add_argument("--engines", nargs="+", choices=ENGINES, default=ENGINES)
+    parser.add_argument("--warmups", type=int, default=WARMUPS, help="Excluded pairs per size and engine")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--cold", type=int, default=11)
     parser.add_argument("--heap-mib", type=int, help="Override the Gradle and in-process compiler heap")
     args = parser.parse_args()
     if args.heap_mib is not None and args.heap_mib < 1:
         parser.error("Heap size must be positive")
-    if min(*args.classes, args.repeats, args.cold) < 1:
+    if min(*args.classes, args.repeats, args.cold, args.warmups) < 1:
         parser.error("All counts must be positive")
+    if len(set(args.classes)) != len(args.classes) or len(set(args.engines)) != len(args.engines):
+        parser.error("Specify each class count and engine once")
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    data = {**inputs(), "heapMiB": args.heap_mib,
+    pids = {}
+    run = uuid4().hex
+    data = {**inputs(), "heapMiB": args.heap_mib, "scaleProtocol": SCALE_PROTOCOL, "scaleRun": run,
+            "classes": args.classes, "engines": args.engines, "warmups": args.warmups,
             "java": subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True).strip(),
             "platform": f"{platform.system()} {platform.machine()}", "results": {}}
-    for count in args.classes:
+    for count in size_order(args.classes):
         with consumer("scale-") as project:
-            results = measure(project, count, args.repeats, args.cold, args.engines, args.heap_mib, data["published"])
+            results = measure(project, count, args.repeats, args.cold, args.engines, args.heap_mib, data["published"],
+                              output=OUTPUT / run / str(count), pids=pids, warmups=args.warmups)
         verify_inputs(data)
         data["results"][str(count)] = results
         (OUTPUT / "measurements.json").write_text(json.dumps(data, indent=2) + "\n")
