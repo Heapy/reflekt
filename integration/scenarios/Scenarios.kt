@@ -4,6 +4,46 @@ import kotlin.reflect.*
 import kotlin.reflect.full.*
 import kotlin.reflect.jvm.isAccessible
 
+class StrictValue<T, C : CharSequence?, S : CharSequence> {
+    fun accept(raw: T, sure: T & Any, maybe: T?, values: List<T & Any>): T & Any = sure
+    fun <U> method(raw: U, sure: U & Any): U & Any = sure
+    fun nest(values: MutableList<List<T & Any>>) = values
+    fun chars(raw: C, sure: C & Any, bounded: S): C & Any = sure
+}
+
+fun compareStrictTypes() {
+    val methods = StrictValue::class.declaredFunctions.associateBy { it.name }
+    val nested = methods.getValue("nest")
+    val rows = nested.valueParameters.single().type
+    println("case definite-mutable " + listOf(
+        rows == nested.returnType, rows.hashCode() == nested.returnType.hashCode(),
+        rows.isSubtypeOf(typeOf<List<List<Any>>>()), rows.isSubtypeOf(typeOf<MutableList<*>>()),
+        rows.isSubtypeOf(typeOf<MutableList<List<Any>>>()),
+    ))
+    for (name in listOf("accept", "method", "chars")) {
+        val fn = methods.getValue(name)
+        val types = fn.valueParameters.map { it.type }
+        val raw = types[0]
+        val sure = types[1]
+        println("case definite-$name " + listOf(
+            raw == sure, sure == fn.returnType, raw.classifier == sure.classifier,
+            raw.isMarkedNullable, sure.isMarkedNullable, raw.isSubtypeOf(sure), raw.isSupertypeOf(sure),
+            raw.isSubtypeOf(typeOf<Any>()), sure.isSubtypeOf(typeOf<Any>()),
+            typeOf<CharSequence>().isSupertypeOf(sure), sure.isSubtypeOf(typeOf<Any?>()),
+        ))
+        if (name == "accept") {
+            val maybe = types[2]
+            val element = types[3].arguments.single().type!!
+            println("case definite-nested " + listOf(
+                element == sure, element == raw, element.isSubtypeOf(typeOf<Any>()),
+                sure.isSubtypeOf(maybe), maybe.isSubtypeOf(sure), maybe.isSubtypeOf(raw),
+                types[3].isSubtypeOf(typeOf<List<Any>>()),
+            ))
+        }
+        if (name == "chars") println("case definite-bound " + types[2].isSubtypeOf(typeOf<CharSequence>()))
+    }
+}
+
 open class Root
 annotation class Label(val number: Int)
 
@@ -143,6 +183,8 @@ suspend fun main() {
         combine.callSuspendBy(mapOf(combine.parameters.first() to null)),
         combine.callSuspend(null, intArrayOf(2, 4))))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
+    compareStrictTypes()
+    compareDefiniteSupertypes()
     val star = typeOf<Array<List<*>>>()
     val expanded = typeOf<Array<List<Any?>>>()
     val strings = typeOf<Array<List<String>>>()

@@ -104,6 +104,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
+Format 32 distinguishes a use of `T & Any` from an unmarked `T` whose upper bound permits null. [GenericTokens](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/GenericTokens.kt) records this distinction and the collection mutability at the use site. Substitution removes nullability only where the declaration demands it. A nested type containing a generated non-null parameter uses the stdlib type representation even when Full is present. See [F7](library-bugs.md#kotlin-reflect).
+
 A Kotlin classpath snapshot omits private constructors. For a literal `createInstance` query, the [Gradle transform](../gradle-plugin/src/main/kotlin/io/heapy/reflekt/ConstructorAbiTransform.kt) tracks the number of hidden constructors with no required arguments. It inspects Kotlin metadata even when the only public JVM constructors are synthetic bridges for value classes. Changing a default flag can invalidate the query without changing a JVM descriptor. Changing a constructor body or an unrelated private property leaves the marker unchanged. The compiler checks the complete Kotlin constructor metadata for ambiguity.
 
 For an indexed annotation, the declaring library supplies omitted arguments by name. Explicit arguments stay in the consumer. The [classpath tests](../integration/constructor-history.sh) compare frozen JAR replacement, rollback and recompilation. Rebuild consumers of unindexed libraries when constructor choices or annotation defaults change.

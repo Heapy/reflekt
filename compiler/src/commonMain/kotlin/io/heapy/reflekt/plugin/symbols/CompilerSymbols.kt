@@ -130,9 +130,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     }
     val typeOf by lazy { function("kotlin.reflect", "typeOf") }
     val nothingType by lazy { method(jvmReference("Reflection"), "nothingType") }
-    val mutableCollectionType by lazy {
-        method(jvmReference("Reflection"), "mutableCollectionType")
-    }
     val arrayList by lazy { requireNotNull(find("ArrayList", FqName("java.util"))) }
     val sizedList by lazy {
         arrayList.constructors.single { it.parameters.singleOrNull()?.type == plugin.irBuiltIns.intType }.symbol

@@ -12,6 +12,12 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case mappedToken ' "$folder/oracle.txt")" -eq 10
+for part in mutable accept nested method chars bound; do
+    test "$(grep -c "^case definite-$part " "$folder/oracle.txt")" -eq 1
+done
+for owner in Open Closed Maybe Text Concrete Rebound OpenList NonNullList; do
+    test "$(grep -c "^case dnn-path ${owner}Arg " "$folder/oracle.txt")" -eq 1
+done
 test "$(grep -c '^case borrowed ' "$folder/oracle.txt")" -eq 18
 for operation in method property getter setter; do
     for cause in IllegalArgumentException NullPointerException ClassCastException IllegalStateException; do

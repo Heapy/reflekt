@@ -53,6 +53,46 @@ class ProjectionTest {
         assertNull(resolveSubtype(typeOf<Any>(), projection(null)))
     }
 
+    @Test fun definitelyNotNullSurvivesSubstitutionWithoutStrengtheningPlainParameters() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "Item", KVariance.INVARIANT)
+        builder.bounds(0, typeOf<CharSequence?>())
+        val raw = builder.parameterType(0, false)
+        val maybe = builder.parameterType(0, true)
+        val strict = builder.definiteParameterType(0)
+        val key = raw.classifier as KTypeParameter
+        assertEquals("Item & Any", strict.toString())
+        assertEquals(strict, builder.definiteParameterType(0))
+        val delegated = object : KType by raw {}
+        assertEquals(false, resolveSubtype(delegated, strict))
+        assertEquals(false, resolveSubtype(delegated, typeOf<Any>()))
+        assertEquals(true, resolveSubtype(delegated, typeOf<Any?>()))
+        assertEquals(false, resolveSubtype(raw, strict))
+        assertEquals(false, resolveSubtype(maybe, strict))
+        assertEquals(true, resolveSubtype(strict, raw))
+        assertEquals(true, resolveSubtype(strict, typeOf<CharSequence>()))
+        assertEquals(false, resolveSubtype(raw, typeOf<CharSequence>()))
+        assertEquals(false, resolveSubtype(typeOf<String>(), strict))
+        assertEquals(maybe, strict.asNullable())
+        for ((input, expected) in listOf(
+            typeOf<String?>() to typeOf<String>(), typeOf<String>() to typeOf<String>(),
+            typeOf<MutableList<String>?>() to typeOf<MutableList<String>>(),
+            raw to strict, maybe to strict, strict to strict,
+        )) {
+            val bindings = mapOf(key to KTypeProjection.invariant(input))
+            val result = assertNotNull(strict.project(bindings))
+            if (input.classifier is KTypeParameter) assertEquals(expected, result) else {
+                assertNotEquals(expected, result)
+                assertNotEquals(result, expected)
+                assertEquals(expected.arguments, result.arguments)
+                assertEquals(expected.asNullable(), result.asNullable())
+                assertEquals(true, resolveSubtype(expected, result))
+                assertEquals(true, resolveSubtype(result, expected))
+            }
+            assertEquals(input, raw.project(bindings))
+        }
+    }
+
     @Test fun recursiveBoundsCanStillHaveAnIndependentDecisiveWitness() {
         val builder = MetadataBuilder()
         builder.declare(ProjectionOwner::class, "Element", KVariance.OUT)
