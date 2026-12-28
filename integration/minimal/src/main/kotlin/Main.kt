@@ -1,7 +1,12 @@
 package minimal
 
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty
+import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.findAnnotations
+import kotlin.reflect.full.hasAnnotation
+import kotlin.reflect.full.memberExtensionProperties
+import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.full.isSubtypeOf
 import kotlin.reflect.typeOf
@@ -53,6 +58,32 @@ private fun repeatable(type: KClass<*>) {
     }
 }
 
+@setparam:Tagged.SetterMark("top")
+var markedTop = 0
+
+class MarkedSetters {
+    @setparam:Tagged.SetterMark("member")
+    var member = 0
+
+    @setparam:Tagged.SetterMark("extension")
+    var String.note: Int
+        get() = length
+        set(value) { member = value }
+}
+
+private fun setterAnnotations(type: KClass<*>) {
+    val properties = listOf(type.memberProperties.single() to "member", ::markedTop to "top",
+        type.memberExtensionProperties.single() to "extension")
+    for ((property, label) in properties) {
+        val parameter = (property as KMutableProperty<*>).setter.parameters.last()
+        check(parameter.javaClass.name.startsWith("io.heapy.reflekt."))
+        check(parameter.annotations.filterIsInstance<Tagged.SetterMark>().single().value == label)
+        check(parameter.findAnnotation<Tagged.SetterMark>()?.value == label)
+        check(parameter.hasAnnotation<Tagged.SetterMark>())
+        check(parameter.findAnnotations<Tagged.SetterMark>().single().value == label)
+    }
+}
+
 private fun unsupported(type: KClass<*>) = type.members.any { it.name == "length" }
 
 fun main(args: Array<String>) {
@@ -67,6 +98,7 @@ fun main(args: Array<String>) {
         check(jars.none { it.startsWith("kotlinx.reflect.lite-") || it.startsWith("reflekt-lite-") })
         check(unsupported(String::class))
         repeatable(Tagged::class)
+        setterAnnotations(MarkedSetters::class)
         println("Full fallback OK $jars")
         return
     }

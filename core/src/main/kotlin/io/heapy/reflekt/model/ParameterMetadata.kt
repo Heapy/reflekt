@@ -12,14 +12,16 @@ internal open class ParameterMetadata(
     @JvmField val metadata: List<Annotation>?, private val reference: KCallable<*>, private val setter: Boolean,
 ) : KParameter {
     override val type get() = if (!modifiers.hasMarkedType || !fullReferences) token
-        else (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index].type
+        else declared().type
     override val kind get() = modifiers.kind
     override val isOptional get() = modifiers.isOptional
     val overrideDefault get() = modifiers.overrideDefault
     val objectReceiver get() = modifiers.objectReceiver
     val anyErasure get() = modifiers.anyErasure
     override val isVararg get() = modifiers.isVararg
-    override val annotations get() = metadata ?: reference.parameters[index].annotations
+    override val annotations get() = metadata ?: declared().annotations
+    private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
+
     // A weak registry can rebuild the declaration while its old callBy keys are still in use.
     // The unbound reference identifies the class loader and JVM signature. Setters reuse property references.
     override fun equals(other: Any?) = this === other || (other is ParameterMetadata &&
