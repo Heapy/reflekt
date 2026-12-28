@@ -20,13 +20,19 @@ fun main() {
     val after = initialized.toList()
     val sheet = Stock::class.annotations.filterIsInstance<Sheet>().single()
     val selected = Selected::class.annotations.filterIsInstance<Sheet>().single()
+    val assigned = selected.columns
     val copy = sheet.columns
-    copy[0] = selected.columns.single()
-    copy.last().phases[0] = Phase.INITIAL
+    if (copy.isNotEmpty() && assigned.isNotEmpty()) copy[0] = assigned.first()
+    val phases = copy.lastOrNull()?.phases
+    if (phases != null && phases.isNotEmpty()) phases[0] = Phase.INITIAL
     val columns = sheet.columns.map { field ->
         "${field.name}:${field.axes.map { it.java.name }}:${field.phases.toList()}"
     }
-    val raw = selected.columns.single().axes.single()
+    // A broken reader can substitute the entire default array. Observe its contents and cardinality.
+    val supplied = assigned.map { field ->
+        val axes = field.axes.map { "${it == sheet.identity}:${it.java.name}" }
+        "${field.name}:$axes:${field.phases.toList()}"
+    }
     println("binary.layout|$before:$after|${empty.columns.size}|$columns|${sheet.labels.toList()}|" +
-        "${selected.labels.toList()}:${raw == sheet.identity}:${raw.java.name}")
+        "${selected.labels.toList()}:$supplied")
 }

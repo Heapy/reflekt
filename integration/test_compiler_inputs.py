@@ -290,6 +290,20 @@ class CompilerInputTest(unittest.TestCase):
         with self.assertRaises((ValueError, audit.SampleError)):
             audit.observations(name, raw, {}, False)
 
+    def test_sheet_preserves_selected_cardinality_identity_and_nested_values(self):
+        for name in ("binary-layout", "indexed-layout"):
+            expected = profiles.PROFILES[name][-1]
+            field = "ids:[true:[Ljava.lang.Object;]:[]"
+            prefix, selected = expected.rsplit("|", 1)
+            self.assertEqual("[id]:[" + field + "]", selected)
+            for columns in ("", field + ", " + field, field.replace("true", "false"),
+                            field.replace("ids", "aliases"), field.replace("[]", "[INITIAL]"),
+                            field.replace("[Ljava", "[[Ljava")):
+                observed = prefix + "|[id]:[" + columns + "]"
+                actual = audit.observations(name, observed, {}, False)
+                self.assertEqual(observed, actual["values"]["application"])
+                self.assertNotEqual(expected, observed)
+
     def test_annotation_providers_and_plain_jars_cannot_reuse_one_another(self):
         indexed, plain = "indexed-layout", "binary-layout"
         self.assertEqual(profiles.LIBRARIES[indexed], profiles.LIBRARIES[plain])

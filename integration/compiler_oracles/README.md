@@ -39,7 +39,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | links | Exclude a child of a plain library from the index. Inspect transitive parents and generic substitution, inherited name selection, local and binary factories, singleton identity, and exactly-once cast arguments. Validate the public call count even when the member predicate is fused. |
 | accessors | Private get and set, access revocation, extension properties, a lazy delegate with counted effects and lateinit metadata. |
 | abstract | Distinguish instantiation of an abstract class, required arguments and denied access. Check exact wrapper types and causes with Full and nine class modifiers through dynamic tokens. |
-| binary-layout | Compare a raw array class token to an explicit literal. Read nested annotation defaults from an ordinary dependency, preserving enum initialization on an empty override, array dimensions and defensive copies. |
+| binary-layout, indexed-layout | Read nested defaults from plain and indexed libraries. Check initialization after an empty override, defensive copies, all explicit column names and enum values, and the rank and identity of each array literal. |
 | binary-arrays | A plain dependency supplies grouped annotation defaults. Read primitive, boxed and nested class-literal dimensions after a defensive copy, then check an explicit override. |
 | scope | Exact and prefix filters select nested classes, a partial companion, top-level declarations, marker interfaces and collection-typed methods. |
 | stored | Recompile queries against indexed class files. Distinguish private extension properties, a reified method and a private constructor. Verify six fallback warnings, four safe lookups and one callable name across member categories. |

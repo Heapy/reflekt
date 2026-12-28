@@ -131,7 +131,7 @@ PROFILES = {
                  "final inner, open, final companion, final data]"),
     "binary-layout": ("SheetReader", None, "boundary.SheetReaderKt", "binary.layout|[]:[INITIAL, FINAL]|0|"
                       "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"
-                      "[name, value]|[id]:true:[Ljava.lang.Object;"),
+                      "[name, value]|[id]:[ids:[true:[Ljava.lang.Object;]:[]]"),
     "extension-annotations": (
         "ExtensionAnnotations", None, "boundary.ExtensionAnnotationsKt",
         "extension.annotations|[read:String[][][INSTANCE:null=-, CONTEXT:owner=owner:Integer[], "
