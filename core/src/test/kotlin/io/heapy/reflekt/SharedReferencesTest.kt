@@ -13,9 +13,13 @@ import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.resolveCallable
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.NotSerializableException
+import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.io.ObjectStreamClass
+import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -164,6 +168,26 @@ class SharedReferencesTest {
             addShared(read, 0, typeOf<Int>(), typeOf<Item>(), null)
             plainParameter(null, PARAMETER_INSTANCE)
         }.functions
+    }
+
+    private class LegacyFunction(@JvmField val declaringClass: Class<*>) :
+        FunctionReferenceImpl(2, declaringClass, "plus", "plus(I)I", 0)
+
+    @Test fun readingALegacyHandleCannotRestoreAnUnlinkedFunction() {
+        val target = SharedFunction::class.java
+        val bytes = ByteArrayOutputStream()
+        // Serialize the old field layout with the current UID so readResolve must reject the linkless handle.
+        object : ObjectOutputStream(bytes) {
+            override fun writeClassDescriptor(desc: ObjectStreamClass) {
+                val legacy = desc.forClass() === LegacyFunction::class.java
+                super.writeClassDescriptor(if (legacy) ObjectStreamClass.lookup(target) else desc)
+            }
+        }.use { it.writeObject(LegacyFunction(Item::class.java)) }
+
+        val failure = assertFailsWith<NotSerializableException> {
+            ObjectInputStream(ByteArrayInputStream(bytes.toByteArray())).use { it.readObject() }
+        }
+        assertEquals(target.name, failure.message)
     }
 
     @Test fun serializingAHandleCannotDetachItFromItsInvocationTarget(): Unit = with(References()) {
