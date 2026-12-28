@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from benchmark_inputs import LEGACY, MODULES, fingerprint, resolved_jars
 from benchmark_runtime_pair import OPERATIONS, ORIGINAL
 from jit_evidence import ENGINES, command
-from jit_pair import CASES, archive_classpath, check_input, check_runs, classpath, verify_report
+from jit_pair import CASES, archive_classpath, check_input, check_runs, classpath, summary, verify_report
 
 
 HEAD = "a" * 40
@@ -97,6 +97,26 @@ class PairTest(unittest.TestCase):
                         with self.subTest(jar=p.name), self.assertRaises(ValueError):
                             classpath(folder, engine, data, dict(kotlin="2.5.0"))
                         p.write_bytes(content)
+
+    def test_report_separates_a_failed_inline_from_the_standalone_profile(self):
+        rows = []
+        for side in ("before", "after"):
+            for engine, n in CASES:
+                target = "inline" if n == 1 else "virtual"
+                rows.append(dict(side=side, engine=engine, classes=n, vm="17.0.13", compileId=8,
+                                 target=target, sites=[dict(bci=18)], processPauses={"Young": 1}, bytesPerOp=128,
+                                 standalone=dict(compileId=7, target=target, sites=[dict(bci=18)])))
+        rejected = next(r for r in rows if (r["side"], r["engine"], r["classes"]) == ("after", "reflekt", 32))
+        rejected.update(sites=[], target=None, pairRefusal=dict(bci=31, reason="already compiled into a big method",
+                                                               calleeCompileId=7, samples=5119))
+        text = summary(dict(rows=rows, before=ORIGINAL, after=HEAD))
+        cells = [line for line in text.splitlines() if line.startswith(("| before |", "| after |"))]
+        self.assertEqual(len(cells), 16)
+        refused, = [line for line in cells if "already compiled into a big method" in line]
+        self.assertIn("31", refused)
+        self.assertIn("| unavailable | virtual 18 |", refused)
+        self.assertIn("| inline 18 | inline 18 |", text)
+        self.assertNotIn("None", text)
 
     def test_saved_verdict_is_derived_from_raw_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -38,6 +38,55 @@ def generations(root, method):
     return [x for x in root.iter("nmethod") if x.get("method") == method and not x.get("compile_kind")]
 
 
+def instructions(frame):
+    starts = [i for i, x in enumerate(frame) if x.tag == "bc"]
+    for start, end in zip(starts, starts[1:] + [len(frame)]):
+        yield frame[start], frame[start + 1:end]
+
+
+def matrix_edge(task, entry, methods, root):
+    """Distinguish a parsed PairRoute from a direct call left by an explicit C2 refusal."""
+    candidates = [(bc, events) for bc, events in instructions(entry)
+                  if any(x.tag == "call" and methods.get(x.get("method")) == "perf.PairRoute.invoke" for x in events)]
+    if methods.get(entry.get("method")) != "perf.Receivers.invokePair" or len(candidates) != 1:
+        raise ValueError(f"No unique PairRoute invocation in {CALLER}")
+    bc, events = candidates[0]
+    events = [x for x in events if x.tag in {"call", "inline_success", "inline_fail", "parse", "predicted_call",
+                                            "direct_call", "virtual_call"}]
+    tags = [x.tag for x in events]
+    if bc.get("code") != "182" or tags[0] != "call":
+        raise ValueError(f"Unexpected PairRoute invocation in {CALLER}")
+    key = events[0].get("method")
+    if (tags in (["call", "inline_success", "parse"], ["call", "inline_success", "predicted_call", "parse"])
+            and events[-1].get("method") == key):
+        return events[-1], None
+
+    # A refusal requires an explicit C2 decision and a residual direct call to the exact compiled signature.
+    if (tags != ["call", "inline_fail", "predicted_call", "direct_call"]
+            or events[1].get("reason") != "already compiled into a big method"):
+        raise ValueError(f"Unconfirmed PairRoute inlining decision in {CALLER}")
+    call, refusal, predicted, direct = events
+    declarations = [x for x in task.iter("method") if x.get("id") == key]
+    if len(declarations) != 1:
+        raise ValueError("Ambiguous PairRoute method")
+    callee = declarations[0]
+    bci, samples = bc.get("bci", ""), call.get("count", "")
+    integer = callee.get("return")
+    latest = generations(root, PAIR)
+    if (not re.fullmatch("[0-9]+", bci) or not re.fullmatch("[1-9][0-9]*", samples)
+            or call.get("inline") != "1" or "virtual" in call.attrib
+            or direct.get("bci") != bci or predicted.get("bci") != bci or predicted.get("klass") != callee.get("holder")
+            or not latest or callee.get("compile_id") != latest[-1].get("compile_id")
+            or callee.get("compiler") != "c2" or callee.get("level") != "4"
+            or not integer or [x.get("name") for x in task.iter("type") if x.get("id") == integer] != ["int"]
+            or callee.get("arguments") != f"{integer} {integer}"
+            or len(entry.findall("parse_done")) != 1 or entry[-1].tag != "parse_done"
+            or list(task.iter("parse")) != [entry] or task.find(".//late_inline") is not None):
+        raise ValueError("Incomplete or contradictory evidence of a direct PairRoute call")
+    return None, dict(bci=int(bci), reason=refusal.get("reason"), samples=int(samples),
+                      calleeCompileId=int(callee.get("compile_id")))
+
+
 def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
     """Only follow successful inline edges from the last live, non-OSR C2 compilation."""
     method = CALLER if caller else PAIR
@@ -66,12 +115,11 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
 
     def walk(frame):
         # A predicted concrete target follows the interface call at the same BCI.
-        positions = [i for i, x in enumerate(frame) if x.tag == "bc"]
-        for pos, end in zip(positions, positions[1:] + [len(frame)]):
-            bci = frame[pos].get("bci")
+        for bc, events in instructions(frame):
+            bci = bc.get("bci")
             first = called = accepted = failure = None
             virtual, children = False, []
-            for x in frame[pos + 1:end]:
+            for x in events:
                 if x.tag == "call":
                     if first is None:
                         first = x
@@ -86,7 +134,7 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
                 elif x.tag == "parse" and x.get("method") == accepted:
                     children.append(x)
                 elif (x.tag == "virtual_call" and x.get("bci") == bci and failure == "virtual call"
-                      and called == first.get("method") and frame[pos].get("code") == "185"):
+                      and called == first.get("method") and bc.get("code") == "185"):
                     virtual = True
             if first is not None:
                 yield int(bci), first, children, virtual
@@ -99,11 +147,10 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
 
     entry = task.find("parse")
     if caller:
-        pairs = [child for _, _, children, _ in walk(entry) for child in children
-                 if methods[child.get("method")] == "perf.PairRoute.invoke"]
-        if methods[entry.get("method")] != "perf.Receivers.invokePair" or len(pairs) != 1:
-            raise ValueError(f"No inlined PairRoute in {CALLER} {misses}")
-        entry = pairs[0]
+        entry, refusal = matrix_edge(task, entry, methods, root)
+        if refusal:
+            return dict(compileId=int(version), apiBci=None, target=None, sites=[], pairRefusal=refusal,
+                        missed=[f"perf.PairRoute.invoke ({refusal['reason']})"])
     edges = [(bci, child) for bci, call, children, _ in walk(entry) if methods[call.get("method")] == api
              for child in children if methods[child.get("method")] == implementation]
     if methods[entry.get("method")] != "perf.PairRoute.invoke" or len(edges) != 1:
@@ -233,6 +280,14 @@ def vm_receipt(root, flags, main, cp):
     return dict(pid=int(pid), startMillis=int(start), endMillis=int(start) + done, jdk=vm, flags=flags)
 
 
+def paired_profiles(root, engine, count, legacy, dynamic):
+    row = decisions(root, engine, count, legacy, caller=True, dynamic=dynamic)
+    direct = decisions(root, engine, count, legacy, dynamic=dynamic)
+    if "pairRefusal" not in row and [s["bci"] for s in row["sites"]] != [s["bci"] for s in direct["sites"]]:
+        raise ValueError(f"Different body call sites in the matrix caller and standalone {PAIR}")
+    return row, direct
+
+
 def inspect(folder, engine, count, data):
     tag = f"{engine}-{count}"
     flags, main = command(engine, count, data)
@@ -260,10 +315,7 @@ def inspect(folder, engine, count, data):
         origins[adapter] = jar("runtime-" if legacy else "reflekt-lite-")
         origins["kotlinx.reflect.lite.KCallable"] = jar("kotlinx.reflect.lite-")
     dynamic = set()
-    row = decisions(root, engine, count, legacy, caller=True, dynamic=dynamic)
-    direct = decisions(root, engine, count, legacy, dynamic=dynamic)
-    if [s["bci"] for s in row["sites"]] != [s["bci"] for s in direct["sites"]]:
-        raise ValueError(f"Different body call sites in the matrix caller and standalone {PAIR}")
+    row, direct = paired_profiles(root, engine, count, legacy, dynamic)
     profiled = [name for r in (row, direct) for site in r["sites"] for name in site["indices"]]
     pauses = process_log((folder / f"{tag}.log").read_text(), root.get("process"), origins, count, profiled, dynamic)
     expected = [*main[1:6], jars[0]["sha256"]]
@@ -333,6 +385,19 @@ def replay(folder, cases):
     return rows
 
 
+def pair_status(row):
+    refusal = row.get("pairRefusal")
+    if refusal:
+        return f"not inlined at BCI {refusal['bci']} ({refusal['reason']})"
+    return "inlined"
+
+
+def body_dispatch(row):
+    if "pairRefusal" in row:
+        return "unavailable"
+    return row["target"] + " " + ", ".join(str(s["bci"]) for s in row["sites"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -366,12 +431,13 @@ def main():
         destination.write_text(report)
     print("HotSpot", rows[0]["vm"], "· C2 Receivers.invokePair and PairRoute.invoke · diagnostic only")
     print("G1 pauses cover the whole process including setup, controls and warmup.\n")
-    print("Engine | Classes | Inlined call BCI | Body dispatch at BCI | Worker B/op | Process pauses")
-    print("---|---:|---:|---|---:|---")
+    print("Engine | Classes | PairRoute | API BCI | Caller body | Standalone body | Worker B/op | Process pauses")
+    print("---|---:|---|---:|---|---|---:|---")
     for row in rows:
-        body = ", ".join(str(s["bci"]) for s in row["sites"])
+        api = "unavailable" if "pairRefusal" in row else row["apiBci"]
         gc = ", ".join(f"{n} {kind}" for kind, n in row["processPauses"].items())
-        print(f"{row['engine']} | {row['classes']} | {row['apiBci']} | {row['target']} {body} | {row['bytesPerOp']:g} | {gc}")
+        print(f"{row['engine']} | {row['classes']} | {pair_status(row)} | {api} | {body_dispatch(row)} | "
+              f"{body_dispatch(row['standalone'])} | {row['bytesPerOp']:g} | {gc}")
 
 
 if __name__ == "__main__":

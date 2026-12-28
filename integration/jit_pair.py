@@ -13,7 +13,7 @@ from benchmark_inputs import (CLASSPATH_PROTOCOL, LEGACY, MODULES, ROOT, consume
                               resolved_jars, verified_sizes, verify_inputs)
 from benchmark_runtime_pair import ORIGINAL, SIDES, install_cumulative, matrix_bytecode
 from benchmark_workload import dependencies, require_same, workload
-from jit_evidence import ENGINES, collect, inspect, verified_manifest
+from jit_evidence import ENGINES, body_dispatch, collect, inspect, pair_status, verified_manifest
 from receiver_order import RECEIVERS
 
 CASES = tuple((engine, n) for engine in ENGINES for n in RECEIVERS)
@@ -147,14 +147,15 @@ def summary(report):
     lines = ["## HotSpot 17 receiver diagnostics", "",
              f"`{report['before']}` → `{report['after']}` on {rows[0]['vm']}.",
              "Observations only. No timing or budget verdict. G1 counts include setup, warmup and controls.",
-             "C2 IDs are local to each process. The dispatch sites belong to the matrix caller.", "",
-             "| Revision | Engine | Classes | C2 caller / standalone | Body dispatch at BCI | Worker B/op | G1 pauses |",
-             "|---|---|---:|---|---|---:|---|"]
+             "C2 IDs are process-local. A direct PairRoute call leaves no body profile in the caller.", "",
+             "| Revision | Engine | Classes | C2 caller / standalone | PairRoute | Caller body at BCI | "
+             "Standalone body at BCI | Worker B/op | G1 pauses |",
+             "|---|---|---:|---|---|---|---|---:|---|"]
     for row in rows:
-        sites = ", ".join(str(s["bci"]) for s in row["sites"])
         gc = ", ".join(f"{n} {kind}" for kind, n in row["processPauses"].items())
         lines.append(f"| {row['side']} | {row['engine']} | {row['classes']} | "
-                     f"{row['compileId']} / {row['standalone']['compileId']} | {row['target']} {sites} | "
+                     f"{row['compileId']} / {row['standalone']['compileId']} | {pair_status(row)} | "
+                     f"{body_dispatch(row)} | {body_dispatch(row['standalone'])} | "
                      f"{row['bytesPerOp']:g} | {gc} |")
     return "\n".join(lines) + "\n"
 

@@ -1,7 +1,7 @@
 import unittest
 from xml.etree import ElementTree as ET
 
-from jit_evidence import decisions, process_log
+from jit_evidence import CALLER, decisions, paired_profiles, process_log
 from receiver_order import verify_order
 
 
@@ -34,6 +34,33 @@ def profile(many):
         ET.SubElement(site, "inline_success")
         site.append(ET.fromstring("""<parse method="5"><bc code="182" bci="58"/>
             <call method="7"/><inline_success/><parse method="7"/></parse>"""))
+    return root
+
+
+def rejected_pair():
+    root = profile(True)
+    root.insert(1, ET.Element("nmethod", compile_id="8", method=CALLER, compiler="c2", level="4"))
+    task = ET.fromstring("""
+    <task compile_id="8">
+      <type id="1" name="int"/>
+      <klass id="2" name="perf.Receivers"/>
+      <klass id="3" name="perf.Receivers$Shared"/>
+      <method id="4" holder="2" name="invokePair" return="1" arguments="3"/>
+      <parse method="4">
+        <bc code="182" bci="31"/>
+        <klass id="5" name="perf.PairRoute"/>
+        <method id="6" holder="5" name="invoke" return="1" arguments="1 1" compiler="c2" level="4" compile_id="7"/>
+        <call method="6" count="5119" inline="1"/>
+        <inline_fail reason="already compiled into a big method"/>
+        <predicted_call bci="31" klass="5" exact="0"/>
+        <uncommon_trap bci="31" reason="null_check" action="maybe_recompile"/>
+        <direct_call bci="31"/>
+        <parse_done/>
+      </parse>
+      <task_done success="1"/>
+    </task>""")
+    task.set("method", CALLER)
+    root.insert(-1, task)
     return root
 
 
@@ -70,6 +97,77 @@ class InliningTest(unittest.TestCase):
         root.find(".//parse[@method='3']").insert(2, ET.Element("call", method="7"))
         with self.assertRaises(ValueError):
             decisions(root, "reflekt", 32, False)
+
+    def test_rejected_pair_keeps_the_standalone_body_out_of_the_caller(self):
+        root = rejected_pair()
+        dynamic = set()
+        caller = decisions(root, "reflekt", 32, False, caller=True, dynamic=dynamic)
+        self.assertEqual(dynamic, set())
+        self.assertEqual(caller["compileId"], 8)
+        self.assertEqual(caller["pairRefusal"], dict(bci=31, reason="already compiled into a big method",
+                                                    samples=5119, calleeCompileId=7))
+        self.assertIsNone(caller["target"])
+        self.assertIsNone(caller["apiBci"])
+        self.assertEqual(caller["sites"], [])
+        self.assertEqual(decisions(root, "reflekt", 32, False)["target"], "virtual")
+
+    def test_confirmed_refusal_still_requires_two_live_compilations_and_a_complete_standalone_profile(self):
+        caller, standalone = paired_profiles(rejected_pair(), "reflekt", 32, False, set())
+        self.assertEqual((caller["target"], standalone["target"]), (None, "virtual"))
+        for version in ("7", "8"):
+            root = rejected_pair()
+            root.insert(-1, ET.Element("make_not_entrant", compile_id=version))
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "No live C2"):
+                paired_profiles(root, "reflekt", 32, False, set())
+        root = rejected_pair()
+        root.find(".//virtual_call").set("bci", "19")
+        with self.assertRaisesRegex(ValueError, "No residual megamorphic call"):
+            paired_profiles(root, "reflekt", 32, False, set())
+
+    def test_refusal_needs_one_executed_direct_call_to_the_exact_compiled_signature(self):
+        changes = [("bc", "code", "185"), ("bc", "bci", "21"), ("call", "count", "0"), ("call", "method", "4"),
+                   ("call", "inline", "0"), ("call", "virtual", "1"), ("inline_fail", "reason", ""),
+                   ("inline_fail", "reason", "virtual call"),
+                   ("method", "arguments", "1"), ("method", "return", "3"), ("method", "compile_id", "9"),
+                   ("method", "compiler", "c1"), ("direct_call", "bci", "32"), ("predicted_call", "klass", "2")]
+        for tag, key, value in changes:
+            root = rejected_pair()
+            root.find("task[@compile_id='8']/parse/" + tag).set(key, value)
+            with self.subTest(tag=tag, key=key, value=value), self.assertRaises(ValueError):
+                decisions(root, "reflekt", 32, False, caller=True)
+
+    def test_ambiguous_failed_and_incomplete_inlining_records_are_never_observations(self):
+        for kind in ("missing", "duplicate", "moved", "success", "late", "parsed", "virtual", "unfinished",
+                     "different-bci", "foreign-parse", "early-prediction"):
+            root = rejected_pair()
+            task = root.find("task[@compile_id='8']")
+            frame = task.find("parse")
+            if kind == "missing":
+                frame.remove(frame.find("inline_fail"))
+            elif kind == "duplicate":
+                frame.insert(5, ET.Element("call", method="6", count="5119"))
+            elif kind == "moved":
+                frame.insert(4, ET.Element("bc", code="182", bci="32"))
+            elif kind == "success":
+                frame.insert(5, ET.Element("inline_success"))
+            elif kind == "late":
+                ET.SubElement(task, "late_inline", method="6")
+            elif kind == "parsed":
+                ET.SubElement(task, "parse", method="6")
+            elif kind == "virtual":
+                frame.find("direct_call").tag = "virtual_call"
+            elif kind == "unfinished":
+                frame.remove(frame.find("parse_done"))
+            elif kind == "foreign-parse":
+                task.insert(-1, ET.Element("parse", method="4"))
+            elif kind == "early-prediction":
+                predicted = frame.find("predicted_call")
+                frame.remove(predicted)
+                frame.insert(1, predicted)
+            else:
+                frame.insert(5, ET.Element("bc", code="182", bci="33"))
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                decisions(root, "reflekt", 32, False, caller=True)
 
     def test_standalone_pair_compilation_cannot_substitute_for_the_matrix_caller(self):
         root = profile(False)
