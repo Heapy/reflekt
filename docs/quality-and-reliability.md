@@ -59,6 +59,14 @@ Check invariants independently of the reference implementations.
 
 Calibrate against a baseline before enforcing these targets. Count uncovered applicable mutants in the denominator.
 
+#### Compiler calibration
+
+The [46-input campaign](https://github.com/Heapy/reflekt/actions/runs/52195831063) at [`688acc77`](https://github.com/Heapy/reflekt/tree/688acc77743edaf3d9741c999e1b4be009a5a620) failed the 85% gate. Of 2,633 mutation sites, 384 changed an application result and 171 changed a public report on both K2 versions. The score was 555/2,633. Crashes, timeouts, unstable runs and changes in a private trace earned no credit.
+
+A [Linux replay](https://github.com/Heapy/reflekt/actions/runs/52221388199) checked the last unused input for 109 sites. It found 9 new witnesses, 94 sites with no witness and 6 unresolved cases. The original score stays fixed. Even with perfect detection on all other sites, 89 had no common input, 261 already exhausted their inputs and 94 exhausted them in the replay. That leaves at most 2,189. Returning all 18 ambiguous earlier cases raises the upper bound to 2,207, below the required 2,239.
+
+This bound applies only to that compiler and those inputs. New fixtures or a different compiler require fresh controls and a complete rescore. Reproduce the [original plan](https://github.com/Heapy/reflekt/blob/688acc77743edaf3d9741c999e1b4be009a5a620/.github/workflows/compiler-profiles.yml) and [remaining input selection](https://github.com/Heapy/reflekt/blob/7bd4ff8797d39d57e5440fc95fbb143a931c9b0d/.github/workflows/last-paired.yml) from the respective revisions. The archived results are `paired-input-evidence` and `last-paired-evidence`.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing
