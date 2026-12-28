@@ -201,7 +201,10 @@ def compare_outputs(folder, state, old):
         return old
     if old:
         removed = set(old.providers) - set(clean.providers)
-        equal("retained provider", [], sorted(removed.intersection(ic.providers)))
+        stale = sorted(removed.intersection(ic.providers))
+        equal("changed obsolete provider", {name: old.hashes[name] for name in stale},
+              {name: ic.hashes[name] for name in stale})
+        equal("retained provider", [], stale)
     route_inventory(state, ic.providers)
     equal("providers", clean.providers, ic.providers)
     equal("linked directories", clean.services, ic.services)

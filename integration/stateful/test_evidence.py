@@ -11,7 +11,8 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from replay import arguments
-from .oracle import Difference, contents, save_diff
+from .edits import State
+from .oracle import Difference, compare_outputs, contents, inventory, save_diff
 
 DRIVER = runpy.run_path(str(Path(__file__).parents[1] / "stateful.py"))
 Failure = DRIVER["Failure"]
@@ -38,6 +39,21 @@ class EvidenceTest(unittest.TestCase):
         for content in [b"before", b"first", b"second"]:
             self.assertIn(content.hex(), raw)
         self.assertIn("api/A.class", (self.root / "difference.patch").read_text())
+
+    def test_a_replacement_with_the_same_path_is_not_the_retained_provider(self):
+        provider = "app/build/routes/ReflektIndex_" + "a" * 24 + ".class"
+        with ZipFile(self.root / "old.zip", "w") as archive:
+            archive.writestr(provider, b"prior")
+        previous = inventory(self.root, "old")
+        with ZipFile(self.root / "fresh.zip", "w") as archive:
+            archive.writestr("app/build/Other.class", b"unrelated")
+        for content, check in ((b"prior", "retained provider"), (b"other", "changed obsolete provider")):
+            with ZipFile(self.root / "ic.zip", "w") as archive:
+                archive.writestr(provider, content)
+            with self.subTest(content=content):
+                with self.assertRaises(Difference) as failure:
+                    compare_outputs(self.root, State(), previous)
+                self.assertEqual(check, failure.exception.check)
 
     def test_reduction_cannot_switch_class_or_diagnostic_or_drop_one_of_two_defects(self):
         def signature(before, after):
