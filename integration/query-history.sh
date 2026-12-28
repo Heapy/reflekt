@@ -459,6 +459,24 @@ GRADLE
         cross_check multifile-source "$expected" clean
         echo '// Only the client recompiles and sees binary package parts.' >> "$src/Query.kt"
         cross_check multifile-binary "$expected" Query
+
+        # Standard call() stays untouched. An explicit DSL key still needs to match its generated entry.
+        cp "$folder/multifile/explicit/Query.kt" "$src/"
+        for module in history fresh; do
+            cat >> "$folder/$module/build.gradle.kts" <<'GRADLE'
+reflekt {
+    dsl.set(true)
+    rewriteReflection.set(false)
+    indexIncludes.set(setOf("query.answer", "query.label"))
+}
+GRADLE
+        done
+        check_edit multifile-explicit
+        grep -Fxq 'state ic [42, 42, 14]' "$folder/multifile-explicit-initial.txt"
+        ./gradlew -p "$folder" -Pcompiler="$version" --no-build-cache --console=plain \
+            :fresh:clean :fresh:run :fresh:compareClasses > "$folder/multifile-explicit-oracle.log" 2>&1 ||
+            { tail -50 "$folder/multifile-explicit-oracle.log"; exit 1; }
+        grep -Fxq 'state fresh [42, 42, 14]' "$folder/multifile-explicit-oracle.log"
         ;;
     private-this|history-controls|all)
         # A covariant use of the contravariant T restricts secret to this receiver.

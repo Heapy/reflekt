@@ -15,6 +15,8 @@ import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationWithName
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrProperty
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
@@ -22,7 +24,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(
-    private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, index: IndexScope,
+    private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, private val index: IndexScope,
     annotationAccessors: List<IrClass>,
 ) : IrElementTransformerVoidWithContext() {
     private val rewriteStandard = configuration.get(rewriteReflection, true)
@@ -39,11 +41,15 @@ internal class ReflectionLowering(
     val coverage = CoverageReport(configuration)
     val references = if (Optimization.SHARED_REFERENCES in disabled) null else SharedReferences(context)
 
+    // Explicit DSL lookups need the same public key as the generated index even when call() stays untouched.
+    private fun IrDeclarationWithName.needsKey() = parent is IrFile && (rewriteStandard || index.included(this))
+
     override fun visitPropertyReference(expression: IrPropertyReference): IrExpression {
         expression.getter?.let(recognizer::recognize)?.let {
             coverage.record(currentFile, expression, resolver.reference(it))
         }
-        if (rewriteStandard) expression.symbol = expression.symbol.owner.referenceTarget(context).symbol
+        val source = expression.symbol.owner
+        if (source.needsKey()) expression.symbol = source.referenceTarget(context).symbol
         return super.visitPropertyReference(expression)
     }
 
@@ -52,20 +58,21 @@ internal class ReflectionLowering(
         target?.let(recognizer::recognize)?.let {
             coverage.record(currentFile, expression, resolver.reference(it))
         }
-        if (rewriteStandard) expression.reflectionTarget = expression.reflectionTarget?.owner?.referenceTarget(context)?.symbol
+        val source = expression.reflectionTarget?.owner
+        if (source != null && source.needsKey()) expression.reflectionTarget = source.referenceTarget(context).symbol
         return super.visitFunctionReference(expression)
     }
 
     // Both IR forms can reach the plugin before the JVM callable-reference lowering.
     override fun visitRichPropertyReference(expression: IrRichPropertyReference): IrExpression {
         val source = expression.reflectionTargetSymbol?.owner as? IrProperty
-        if (rewriteStandard && source != null) expression.reflectionTargetSymbol = source.referenceTarget(context).symbol
+        if (source != null && source.needsKey()) expression.reflectionTargetSymbol = source.referenceTarget(context).symbol
         return super.visitRichPropertyReference(expression)
     }
 
     override fun visitRichFunctionReference(expression: IrRichFunctionReference): IrExpression {
         val target = expression.reflectionTargetSymbol?.owner
-        if (rewriteStandard && target != null) expression.reflectionTargetSymbol = target.referenceTarget(context).symbol
+        if (target != null && target.needsKey()) expression.reflectionTargetSymbol = target.referenceTarget(context).symbol
         return super.visitRichFunctionReference(expression)
     }
 
