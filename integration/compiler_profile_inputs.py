@@ -191,6 +191,8 @@ PROFILES = {
     "classes": ("Library", "Consumer", "boundary.ConsumerKt", "binary.descendants|1|[boundary.Draft, boundary.Ready]"),
     "arguments": ("Functions", "FunctionCaller", "boundary.FunctionCallerKt", "binary.arguments|[join[parts], keep[value]]"),
     "diagnostics": ("Diagnostics", None, "kotlinx.reflect.lite.foreign.DiagnosticsKt", "diagnostic.values|15"),
+    "portable-factories": ("PortableFactories", None, "boundary.PortableFactoriesKt",
+                           "portable.factories|[Starter, Plain, Unique]|0|service-1|service-2|2"),
     "portable-binary": ("PortablePublisher", None, "boundary.PortableReaderKt",
                         "portable.binary|[SourceSignal, BinarySignal, HiddenSignal, PublicSignal]|[PublicSignal]|"
                         "[Published, Alternate]|[Published, Alternate]|[Published, CompanionEntry]|"
@@ -226,7 +228,7 @@ PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
-PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary"}
+PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",

@@ -67,6 +67,7 @@ RULES = (
     (r"PortableJvmTokens\.", "portable-binary portable-views catalog"),
     (r"Portable\.matchesSubtype", "portable-views portable catalog"),
     (r"Portable\.describeIfSelected$", "portable portable-binary portable-views catalog"),
+    (r"Portable\.describe$", "portable-factories catalog portable-binary"),
     (r"Portable\.", "catalog portable"),
     (r"OuterReceivers\.", "outer-local outer"),
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),

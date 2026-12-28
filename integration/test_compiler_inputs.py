@@ -56,7 +56,7 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(passes("facades"), 1)
 
     def test_portable_controls_compile_the_same_runtime_sources_without_the_jvm_backend(self):
-        for name in ("portable", "catalog", "portable-views"):
+        for name in ("portable", "catalog", "portable-views", "portable-factories"):
             oracle, plugin = self.commands(name)
             self.assertEqual(oracle[-2:], plugin[-2:])
             self.assertEqual(plugin[-2], profiles.CATALOG)
@@ -64,6 +64,25 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn("plugin:io.heapy.reflekt:portable=true", plugin)
             self.assertIn("plugin:io.heapy.reflekt:jvmIndex=false", plugin)
             self.assertNotIn("plugin:io.heapy.reflekt:jvmIndex=true", plugin)
+
+    def test_portable_factory_witness_does_not_depend_on_an_invalid_call(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        name = "portable-factories"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        rows = [dict(source=["Portable.kt:116"], paired=["catalog", name], slot=0,
+                     method="describe", planned=[])]
+        plan_inputs(rows, ["catalog", name], 1)
+        self.assertEqual(rows[0]["planned"], [name])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "portable.factories|[Starter, Plain, Unique]|0|service-1|service-2|2")
+        # A missing factory yields a real eligibility result even when execution has to be skipped.
+        empty = "portable.factories|[]|0|null|null|0"
+        self.assertEqual(audit.sample(empty, expected), empty)
+        for incomplete in ("portable.factories||0|null|null|0", empty[:-1], empty.rsplit("|", 1)[0]):
+            with self.assertRaises(audit.SampleError):
+                audit.sample(incomplete, expected)
 
     def test_absence_of_default_evaluation_is_distinct_from_truncated_output(self):
         expected = profiles.PROFILES["omissions"][-1]
