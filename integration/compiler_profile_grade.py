@@ -110,13 +110,15 @@ def current(plan, table, results, profiles, *, pilot=False):
         if (not paired <= set(profiles) or paired != set.intersection(*(set(row["profiles"][v]) for v in VERSIONS))):
             raise ValueError("Profile coverage does not match the two K2 controls")
         trials = results[row["id"]]
-        blocking.update(t["status"] for t in trials.values() if t["status"] in BLOCKING)
+        unresolved = [t["status"] for t in trials.values() if t["status"] in BLOCKING]
+        blocking.update(unresolved)
         proof = executed(row, trials)
         if proof:
             name, key = proof
             credits[key] += 1
             by_profile[name] += 1
-        elif paired and paired == trials.keys():
+        elif paired and paired == trials.keys() and not unresolved:
+            # A replay can still prove a change even if the last available input was attempted.
             exhausted += 1
         skipped += len(row["planned"]) - len(trials)
         uncovered += not paired

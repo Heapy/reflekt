@@ -74,6 +74,24 @@ class CurrentScoreTest(unittest.TestCase):
         self.assertEqual(grade["more_needed"], grade["minimum"] - 2)
         self.assertFalse(grade["passed"])
 
+    def test_blocked_inputs_can_still_reach_the_threshold_on_replay(self):
+        for failure in ("timed_out", "harness_error", "unstable"):
+            for paired in (["selectors"], ["selectors", "enums"]):
+                with self.subTest(failure=failure, paired=paired):
+                    plan, rows, results, profiles = run(20, 16)
+                    for row in rows[16:19]:
+                        row.update(planned=[], paired=[], profiles={v: [] for v in VERSIONS}, shard=None)
+                        results[row["id"]] = {}
+                    last = rows[-1]
+                    last.update(planned=paired, paired=paired, profiles={v: paired for v in VERSIONS})
+                    results[last["id"]] = {p: {"status": "survived"} for p in paired}
+                    results[last["id"]]["selectors"] = {"status": failure}
+                    grade = current(plan, rows, results, profiles)
+                    self.assertFalse(grade["passed"])
+                    self.assertEqual(grade["blocking"], {failure: 1})
+                    self.assertEqual((grade["denominator"], grade["killed"], grade["uncovered"]), (20, 16, 3))
+                    self.assertEqual((grade["exhausted"], grade["possible_with_remaining_inputs"]), (0, 17))
+
     def test_a_pilot_or_missing_profile_cannot_pass_even_at_one_hundred_percent(self):
         self.assertFalse(current(*run(2, 2, ["selectors", "enums"]))["passed"])
         self.assertFalse(current(*run(2, 2), pilot=True)["passed"])
