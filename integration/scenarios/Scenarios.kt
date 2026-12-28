@@ -150,6 +150,7 @@ suspend fun main() {
     typeContracts()
     compareSuspendAccessors()
     compareMutableTypes()
+    compareCollectionParents()
     compareDirectConstruction()
     compareContexts(ContextOwner::class)
     compareContextInheritance()

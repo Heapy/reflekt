@@ -2,11 +2,11 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
+import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
-import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -14,7 +14,6 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
-import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
@@ -57,20 +56,6 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
     val conversion = type.widening()
     if (conversion != null) return irCall(symbols.helper(conversion)).apply { arguments[0] = value }
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
-}
-
-// JVM invocation accepts every implementation of the erased interface. Kotlin's mutable
-// collection type checks additionally inspect markers for read-only implementations.
-internal fun IrBuiltIns.readOnlyClass(type: IrClassSymbol?): IrClassSymbol? = when (type) {
-    mutableIterableClass -> iterableClass
-    mutableCollectionClass -> collectionClass
-    mutableListClass -> listClass
-    mutableSetClass -> setClass
-    mutableMapClass -> mapClass
-    mutableMapEntryClass -> mapEntryClass
-    mutableIteratorClass -> iteratorClass
-    mutableListIteratorClass -> listIteratorClass
-    else -> null
 }
 
 private fun IrBlockBodyBuilder.checkedArgument(

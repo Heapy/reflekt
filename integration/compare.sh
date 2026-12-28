@@ -67,6 +67,9 @@ else
     grep -Fxq "$missing" "$folder/oracle.log"
 fi
 test "$(grep -c '^case suspended-accessor ' "$folder/oracle.txt")" -eq 2
+test "$(grep -c '^case collection-parents [a-z]* \[true, true, true\]$' "$folder/oracle.txt")" -eq 11
+grep -Fxq 'case collection-raw [[BeanContext, BeanContextChild, Any, Collection, Iterable, DesignMode, Visibility], true, [true, true]]' "$folder/oracle.txt"
+grep -Fxq 'case collection-literal [true, true, true, true, true, false]' "$folder/oracle.txt"
 test "$(grep -c '^case mutable-cast ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case context-property ' "$folder/oracle.txt")" -eq 8
 test "$(grep -c '^case property-keys ' "$folder/oracle.txt")" -eq 8
