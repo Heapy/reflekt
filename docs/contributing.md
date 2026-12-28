@@ -155,7 +155,14 @@ Run `python3 integration/metadata_profile.py --replay build/profile` to compare 
 
 ### Compiler memory
 
-Select `memory` in the same workflow. Run `python3 integration/compiler_memory.py --baseline ../before --classes 3 --kotlin 2.5.0 --output build/probe` to check the collector. Each revision needs its own checkout and published fixtures. Choose an unused output directory.
+Select `memory` in the same workflow. Use clean checkouts of the original architecture and the candidate, publish fixtures in each and choose an unused output directory.
+
+```sh
+python3 integration/compiler_memory.py --baseline ../before --profile smoke --kotlin 2.5.0 --output build/probe
+python3 integration/memory_evidence.py --replay build/probe --profile smoke --kotlin 2.5.0 --after "$(git rev-parse HEAD)"
+```
+
+For downloaded evidence, use the candidate checkout and pass the run's full commit ID, profile and Kotlin subdirectory. Add `--isolate-compiler` to both commands for `memory-daemon`. Replay verifies each task's input set, Kotlin report, process identity, RSS readings and GC log range before recomputing the paired intervals. The retained-heap probe forces a collection after sampling. Its collection count and time are excluded from the task deltas.
 
 The standard comparison pairs six rounds on each Kotlin version with 1,000 classes. Each condition starts a fresh Gradle JVM, compiles all sources and edits one file in the same daemon. The Kotlin build report must confirm the in-process strategy and list exactly the expected files. Inspect `rss-bytes.json` for current RSS samples and `probe/` for heap and non-heap readings before compilation, after compilation and after a confirmed full GC. The peak is the largest observed RSS for the combined process. Shorter spikes may fall between samples. These runs cannot establish compile time.
 

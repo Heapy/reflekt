@@ -115,14 +115,11 @@ jobs:
         run: |
           flags=()
           if [[ "$SCOPE" == memory-daemon ]]; then flags+=(--isolate-compiler); fi
-          case "$PROFILE" in
-            standard) count=1000 rounds=6 ;;
-            quick) count=32 rounds=2 ;;
-            smoke) count=3 rounds=1 ;;
-          esac
           for kotlin in 2.4.21 2.5.0; do
             python3 -u after/integration/compiler_memory.py --baseline before --kotlin "$kotlin" \
-              --classes "$count" --rounds "$rounds" --output "results/$kotlin" "${flags[@]}"
+              --profile "$PROFILE" --output "results/$kotlin" "${flags[@]}"
+            python3 -B after/integration/memory_evidence.py --replay "results/$kotlin" --after "$GITHUB_SHA" \
+              --kotlin "$kotlin" --profile "$PROFILE" "${flags[@]}"
             cat "results/$kotlin/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Pair selected workloads with unchanged controls

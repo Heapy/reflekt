@@ -1,5 +1,6 @@
 """Sample Gradle and K2 together or in separate daemons outside timing runs."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import platform
@@ -20,6 +21,7 @@ from compiler_daemon import daemon_identity, daemon_peak, daemon_pid, log_option
 from scale_compilation import compilation, source_inventory
 
 ENGINES = {"full": "full", "indexed": "reflekt", "narrow": "reflektNarrow"}
+PROFILES = {"standard": (1000, 6), "quick": (32, 2), "smoke": (3, 1)}
 SAMPLE_PAUSE_MS = 10
 
 
@@ -58,6 +60,16 @@ def memory(before, after, retained, samples, gc_log):
         raise ValueError("Missing or invalid RSS samples")
     return {"before": before, "after": after, "retained": retained,
             "peakRssBytes": max(samples), "sampleCount": len(samples)}
+
+
+def task_digest(folder, gc):
+    """Include all RSS readings, including those which do not determine the peak."""
+    digest = hashlib.sha256(gc)
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def collect(command, project, folder, system, *, daemon=False):
@@ -115,15 +127,16 @@ def collect(command, project, folder, system, *, daemon=False):
                 process.terminate()
     with gc_file.open("rb") as stream:
         stream.seek(offset)
-        gc_log = stream.read().decode()
+        gc = stream.read()
     (folder / "rss-bytes.json").write_text(json.dumps(samples) + "\n")
     after, retained = (json.loads((probe / (event + ".json")).read_text()) for event in ("after", "retained"))
     shutil.move(probe, folder / "probe")
-    result = memory(before, after, retained, samples, gc_log)
+    result = memory(before, after, retained, samples, gc.decode())
+    result["gcRange"] = [offset, offset + len(gc)]
     if daemon:
         (folder / "compiler-rss-bytes.json").write_text(json.dumps(compiler_samples) + "\n")
         result["compiler"] = daemon_peak(folder.parent, pid, compiler_pid, compiler_samples)
-    return result
+    return result, gc
 
 
 def run_engine(project, engine, folder, args, data, pids):
@@ -160,7 +173,7 @@ def run_engine(project, engine, folder, args, data, pids):
         if list(reports.glob("*.txt")):
             raise ValueError(f"Stale Kotlin report for {engine} {phase}")
         tasks = [":scale:clean", ":scale:scaleClasspath"] if clean else [":scale:scaleClasspath"]
-        measured = collect([*command, *tasks], project, current, data["system"], daemon=args.daemon)
+        measured, gc = collect([*command, *tasks], project, current, data["system"], daemon=args.daemon)
         jvm = measured["before"]
         check_daemons(pids, folder, (jvm["pid"], jvm["started"]))
         if data.setdefault("jvm", jvm["jvm"]) != jvm["jvm"]:
@@ -173,6 +186,8 @@ def run_engine(project, engine, folder, args, data, pids):
         if args.daemon:
             process = measured["compiler"]
             marker, settings = daemon_identity(text, folder, process["pid"], args.heap_mib, clean)
+            # The daemon removes its own marker on exit, before Actions archives the results.
+            shutil.copyfile(folder / "instance" / marker, current / "probe" / marker)
             process["runFile"] = marker
             if not clean and any(process[k] != row["clean"]["compiler"][k] for k in ("pid", "runFile")):
                 raise ValueError("Kotlin daemon changed during the edit")
@@ -187,7 +202,7 @@ def run_engine(project, engine, folder, args, data, pids):
         subprocess.run([*JAVA, "-cp", cp, "perf.LaunchKt", "perf.Sample", "1241" if clean else "1227"],
                        stdout=subprocess.DEVNULL, check=True)
         sizes = footprint(cp, engine, args.classes, allow_legacy="runtime" in data["published"])
-        row[phase] = dict(measured, application=application, size=sizes)
+        row[phase] = dict(measured, application=application, size=sizes, rawSha256=task_digest(current, gc))
         print(f"{engine} {phase}: files={len(measured['files'])}, RSS samples={measured['sampleCount']}", flush=True)
     if row["clean"]["application"] == row["incremental"]["application"]:
         raise ValueError("Sample.kt edit did not change the application JAR")
@@ -218,24 +233,28 @@ def report(rounds):
     info = rounds[0]["after"]
     daemon = "compilerJvm" in info
     title = "Separate Gradle and Kotlin daemon memory" if daemon else "Gradle and in-process compiler memory"
-    metrics = [("Gradle peak RSS" if daemon else "Peak RSS", lambda x: x["peakRssBytes"]),
-               ("Live heap", lambda x: x["retained"]["heapUsedBytes"]),
-               ("Non-heap", lambda x: x["retained"]["nonHeapUsedBytes"])]
+    mib = 1024 ** 2
+    metrics = [("Gradle peak RSS" if daemon else "Peak RSS", lambda x: x["peakRssBytes"] / mib),
+               ("Live heap", lambda x: x["retained"]["heapUsedBytes"] / mib),
+               ("Non-heap", lambda x: x["retained"]["nonHeapUsedBytes"] / mib),
+               ("Gradle collections", lambda x: x["after"]["gcCount"] - x["before"]["gcCount"]),
+               ("Gradle GC time, ms", lambda x: x["after"]["gcTimeMs"] - x["before"]["gcTimeMs"])]
     if daemon:
-        metrics.append(("Kotlin daemon peak RSS", lambda x: x["compiler"]["peakRssBytes"]))
+        metrics.append(("Kotlin daemon peak RSS", lambda x: x["compiler"]["peakRssBytes"] / mib))
     lines = [f"# {title}", "",
              f"Kotlin {info['kotlin']} · {info['classes']} classes · paired rounds with fresh daemons {len(rounds)}",
              f"`{rounds[0]['before']['revision']}` → `{info['revision']}`",
              "", "Peak RSS is the largest sample between task entry and exit. It excludes the forced GC. "
              "Live heap and non-heap cover the Gradle JVM after that GC. Clean and incremental tasks share "
-             "the same processes within a round. Intervals resample complete pairs. Use separate builds to measure time.",
+             "the same processes within a round. Memory is in MiB. Gradle GC counters exclude the forced collection. "
+             "Intervals resample complete pairs. Use separate builds to measure time.",
              "Kotlin sampling starts when its GC log appears. Peaks can occur at different times." if daemon else "",
-             "", "| Model | Task | Metric, MiB | Before | After | Δ 95% |",
+             "", "| Model | Task | Metric | Before | After | Δ 95% |",
              "| --- | --- | --- | ---: | ---: | --- |"]
     for label in ENGINES:
         for phase in ("clean", "incremental"):
             for name, value in metrics:
-                a, b, ci = comparison(*([value(r[side]["results"][label][phase]) / 1048576 for r in rounds]
+                a, b, ci = comparison(*([value(r[side]["results"][label][phase]) for r in rounds]
                                         for side in ("before", "after")))
                 delta = "–" if ci is None else f"{ci[0]:+.2f} … {ci[1]:+.2f}"
                 lines.append(f"| {label} | {phase} | {name} | {a:.2f} | {b:.2f} | {delta} |")
@@ -243,7 +262,10 @@ def report(rounds):
 
 
 def description(info, args):
+    if not platform.node():
+        raise ValueError("Missing build host identity")
     return dict(info, classes=args.classes, kotlin=args.kotlin, heapMiB=args.heap_mib, system=platform.system(),
+                node=hashlib.sha256(platform.node().encode()).hexdigest(),
                 architecture=platform.machine(), sources={}, results={}, samplePauseMs=SAMPLE_PAUSE_MS,
                 rssSource="/proc/<pid>/status VmRSS" if platform.system() == "Linux" else "ps -o rss=",
                 scope=("Separate Gradle and K2 daemon RSS, retained Gradle bytes" if args.daemon else
@@ -285,15 +307,23 @@ def paired(args, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--classes", type=int, default=3)
+    parser.add_argument("--profile", choices=PROFILES)
+    parser.add_argument("--classes", type=int)
     parser.add_argument("--kotlin", default=compiler((ROOT / "integration/settings.gradle.kts").read_bytes()))
     parser.add_argument("--heap-mib", type=int, default=2048)
     parser.add_argument("--isolate-compiler", dest="daemon", action="store_true",
                         help="Measure the Gradle and Kotlin daemon processes separately")
     parser.add_argument("--baseline", type=Path)
-    parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument("--rounds", type=int)
     parser.add_argument("--output", type=Path, default=ROOT / "build/compiler-memory")
     args = parser.parse_args()
+    if args.profile:
+        if args.classes is not None or args.rounds is not None:
+            parser.error("Use --profile or explicit --classes and --rounds")
+        args.classes, args.rounds = PROFILES[args.profile]
+    else:
+        args.classes = 3 if args.classes is None else args.classes
+        args.rounds = 1 if args.rounds is None else args.rounds
     if min(args.classes, args.heap_mib, args.rounds) <= 0 or platform.system() not in ("Linux", "Darwin"):
         parser.error("Use positive counts on Linux or macOS")
     if args.rounds != 1 and not args.baseline:

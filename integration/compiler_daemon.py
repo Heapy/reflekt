@@ -23,17 +23,18 @@ def daemon_peak(folder, gradle_pid, pid, samples):
     return dict(pid=pid, peakRssBytes=max(samples), sampleCount=len(samples))
 
 
-def daemon_identity(report, folder, pid, heap_mib, clean):
-    marker, = (folder / "instance").glob("kotlin-daemon.*.run")
+def daemon_identity(report, folder, pid, heap_mib, clean, *, original=None, markers=None):
+    marker, = (markers or folder / "instance").glob("kotlin-daemon.*.run")
+    destination = log_option(original or folder)
     port, = re.findall(r"^  found daemon on port (\d+) ", report, re.MULTILINE)
     options, = re.findall(r"^  Kotlin compile daemon JVM options: \[(.+)]$", report, re.MULTILINE)
     if (not marker.name.endswith(f".{port}.run") or report.count("  connected to the daemon\n") != 1
             or report.count("  starting the daemon as: ") != int(clean)
-            or re.findall(r"-Xmx(\d+)m\b", options) != [str(heap_mib)] or options.count(log_option(folder)) != 1):
+            or re.findall(r"-Xmx(\d+)m\b", options) != [str(heap_mib)] or options.count(destination) != 1):
         raise ValueError("Compiler report does not match the isolated daemon, heap or GC log")
     # Kotlin reports the actual VM options separately from the requested options.
     # Only the probe destination and temporary client marker differ between forks.
-    options = options.replace(log_option(folder), "-Xlog:<probe>")
+    options = options.replace(destination, "-Xlog:<probe>")
     options = re.sub(r"-Dkotlin\.daemon\.initiator\.marker\.file=[^,]+", "-D<client>", options)
     log = (folder / f"compiler-{pid}.log").read_text()
     collector, = re.findall(r"\[gc\s*\] Using (.+)$", log, re.MULTILINE)

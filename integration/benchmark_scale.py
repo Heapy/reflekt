@@ -25,12 +25,16 @@ WARMUPS = 5
 OUTPUT = ROOT / "build" / "scale-results"
 
 
-def write_model(folder, name, edited=False):
+def model_source(name, edited=False):
     op = "-" if edited else "+"
-    (folder / f"{name}.kt").write_text(
+    return (
         f"package perf\n\nclass {name}(val number: Int) {{\n"
         f"    fun plus(delta: Int = 7) = number {op} delta\n}}\n"
     )
+
+
+def write_model(folder, name, edited=False):
+    (folder / f"{name}.kt").write_text(model_source(name, edited))
 
 
 def build(project, engine, clean, heap_mib, row, published, *, record_sources=False):

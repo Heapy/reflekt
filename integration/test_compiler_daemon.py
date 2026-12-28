@@ -106,7 +106,8 @@ class DaemonIdentityTest(unittest.TestCase):
                 same_settings(dict(before=before, after=after))
 
     def test_report_labels_each_process_and_preserves_in_process_reports(self):
-        sample = dict(peakRssBytes=2**20, retained=dict(heapUsedBytes=72, nonHeapUsedBytes=31))
+        sample = dict(peakRssBytes=2**20, before=dict(gcCount=7, gcTimeMs=3), after=dict(gcCount=9, gcTimeMs=17),
+                      retained=dict(heapUsedBytes=72, nonHeapUsedBytes=31, gcCount=10, gcTimeMs=80))
         result = dict(clean=sample, incremental=sample)
         side = dict(kotlin="2.5.0", classes=2, revision="a", results=dict.fromkeys(("full", "indexed", "narrow"), result))
         rounds = [dict(before=side, after=side)]
@@ -116,4 +117,6 @@ class DaemonIdentityTest(unittest.TestCase):
         rendered = report(rounds)
         self.assertIn("Gradle peak RSS | 1.00 | 1.00", rendered)
         self.assertIn("Kotlin daemon peak RSS | 7.00 | 7.00", rendered)
+        self.assertIn("Gradle collections | 2.00 | 2.00", rendered)
+        self.assertIn("Gradle GC time, ms | 14.00 | 14.00", rendered)
         self.assertNotIn("in-process compiler", rendered)
