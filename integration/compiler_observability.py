@@ -21,6 +21,12 @@ def suite_coverage(out, plan, paths, jar, payload, work):
     return result
 
 
+def source_locations(site):
+    if set(site["targets"]) != set(VERSIONS):
+        raise ValueError(f"Missing target location for {site['id']}")
+    return sorted({f"{t['path']}:{t['line']}" for t in site["targets"].values()})
+
+
 def map_sites(plan, reach):
     """The same profile must visit a site in both versions to form a candidate pair."""
     selected = plan["selected"]
@@ -43,8 +49,7 @@ def map_sites(plan, reach):
         site = sites[key]
         targets = indexed[index]
         paired = set.intersection(*targets.values())
-        locations = {f"{t['path']}:{t['line']}" for t in site["targets"].values()}
-        rows.append(dict(id=key, source=sorted(locations), method=site["method"], operation=site["operation"],
+        rows.append(dict(id=key, source=source_locations(site), method=site["method"], operation=site["operation"],
                          profiles={v: sorted(group) for v, group in targets.items()}, paired=sorted(paired)))
     return rows
 

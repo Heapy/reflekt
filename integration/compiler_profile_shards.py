@@ -12,7 +12,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, write_source_tables
 from compiler_mutation.runner import artifact
 from compiler_profile_control import equal, graded, load, pack, payload, restore
-from compiler_profile_grade import BLOCKING, STATUSES, current, executed, witness
+from compiler_profile_grade import BLOCKING, STATUSES, availability, current, executed, witness
 from compiler_profile_evidence import decide, record, replay
 from compiler_profile_routes import summarize
 
@@ -149,6 +149,7 @@ def report(out, bundle, identifier, plan, table, previous, results, *, gate=Fals
         if "current_score" in summary:
             proof = executed(row, observations)
             entry["credit"] = dict(profile=proof[0], witness=proof[1]) if proof else None
+            entry["availability"] = availability(row, observations, proof)
         ledger.append(entry)
     save(out / "profile-results.json", ledger)
     summary.update(purpose=request["purpose"], bundle=identifier, current_plan=digest(plan),

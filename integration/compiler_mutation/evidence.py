@@ -219,6 +219,10 @@ def combine(details):
     return next(iter(statuses)) if len(statuses) == 1 else "version_disagreement"
 
 
+def minimum_kills(count):
+    return (85 * count + 99) // 100
+
+
 def score(rows, count):
     totals = Counter(row["status"] for row in rows)
     if sum(totals.values()) != count or not count or set(totals) - set(OUTCOMES):

@@ -122,6 +122,10 @@ class CeilingPilotTest(unittest.TestCase):
                     code = report(self.out, self.bundle, digest(manifest), plan, rows, {}, trials)
                 self.assertEqual(code, result)
                 summary = load(self.out / "summary.json")
+                self.assertEqual((summary["paired_sites"], summary["minimum"]), (3, 3))
+                states = {"survived": "exhausted", "timed_out": "blocked", "value_change": "credited"}
+                self.assertEqual([entry["availability"] for entry in load(self.out / "profile-results.json")],
+                                 ["credited", states[observation["status"]], "deferred"])
                 self.assertEqual(summary["ceiling_pilot"], dict(max_marked_per_version=1, verdict=verdict))
                 grade = summary["current_score"]
                 self.assertEqual((grade["possible_with_remaining_inputs"], grade["deferred"]), (ceiling, 1))

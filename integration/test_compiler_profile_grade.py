@@ -74,6 +74,57 @@ class CurrentScoreTest(unittest.TestCase):
         self.assertEqual(grade["more_needed"], grade["minimum"] - 2)
         self.assertFalse(grade["passed"])
 
+    def test_source_gaps_separate_no_pair_from_spent_and_unresolved_inputs(self):
+        plan, rows, results, profiles = run(9, 2)
+        left, right = VERSIONS
+        inputs = ({left: [], right: []}, {left: ["enums"], right: []},
+                  {left: ["enums"], right: ["selectors"]})
+        for row, coverage in zip(rows[2:5], inputs, strict=True):
+            row.update(profiles=coverage, paired=[], planned=[])
+            results[row["id"]] = {}
+        # The target-specific method has two source locations but costs exactly one body.
+        plan["sites"][4]["targets"][right] = dict(path="Other.kt", line=10)
+        rows[4]["source"] = ["Other.kt:10", "Source.kt:5"]
+        for row in rows[5:7]:
+            row.update(profiles={v: ["selectors", "enums"] for v in VERSIONS}, paired=["selectors", "enums"])
+        results["0005"]["enums"]["status"] = "compiler_error"
+        for trial in results["0006"].values():
+            trial["status"] = "timed_out"
+        rows[7].update(planned=[])
+        results["0007"] = {}
+        grade = current(plan, rows, results, profiles, pilot=True)
+        self.assertEqual(grade["availability"], dict(credited=2, no_hits=1, one_version=1, disjoint=1,
+                                                     exhausted=1, blocked=1, deferred=1, untried=1))
+        self.assertEqual(grade["blocking"], {"timed_out": 2})
+        self.assertEqual(grade["closed_by_source"], {
+            "Source.kt": dict(no_hits=1, one_version=1, exhausted=1),
+            "Other.kt, Source.kt": dict(disjoint=1),
+        })
+        self.assertEqual((grade["minimum"], grade["possible_with_remaining_inputs"]), (8, 5))
+        self.assertEqual(grade["minimum_sites_needing_new_inputs"], 3)
+        self.assertEqual(grade["more_needed"], 6)
+        self.assertFalse(grade["passed"])
+
+    def test_bounds_reject_ambiguous_evidence_even_when_the_intersection_looks_valid(self):
+        plan, rows, results, profiles = run(2, 1, ["selectors", "enums"])
+        for field in ("duplicate", "unknown", "extra", "missing", "duplicate_pair", "source", "method", "operation"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                copy = deepcopy(rows)
+                row = copy[0]
+                if field in {"duplicate", "unknown"}:
+                    row["profiles"][VERSIONS[0]].append("selectors" if field == "duplicate" else "hidden")
+                elif field == "extra":
+                    row["profiles"]["2.1.0"] = list(row["paired"])
+                elif field == "missing":
+                    row["profiles"].pop(VERSIONS[-1])
+                elif field == "duplicate_pair":
+                    row["paired"].append("enums")
+                elif field == "source":
+                    row["source"] = ["Other.kt:1"]
+                else:
+                    row[field] = "unrelated"
+                current(plan, copy, results, profiles)
+
     def test_blocked_inputs_can_still_reach_the_threshold_on_replay(self):
         for failure in ("timed_out", "harness_error", "unstable"):
             for paired in (["selectors"], ["selectors", "enums"]):
@@ -125,6 +176,8 @@ class CurrentScoreTest(unittest.TestCase):
             grade = current(plan, rows, results, profiles)
             self.assertFalse(grade["passed"])
             self.assertIn(failure, grade["blocking"])
+            self.assertEqual(grade["availability"], {"credited": 20})
+            self.assertEqual(grade["minimum_sites_needing_new_inputs"], 0)
 
     def test_boxed_numbers_credit_successful_widening_but_never_an_exception(self):
         original = PROFILES["definite"][-1]

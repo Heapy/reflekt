@@ -76,6 +76,21 @@ The worker reuses each mutant JAR across its profiles. Each compilation and each
 Keep `summary.json`, `original/` (when present), `controls/`, `current-plan.json`, `routes.json`, `profile-results.json` and every shard. The merger reopens logs, recorded exit statuses and compiled artifacts. Harness failures, timeouts and unstable repeats fail verification. Compiler failures, application errors, report errors, disagreements and unchanged responses remain separate observations. Compare `paired` with `planned` to identify deferred inputs. A site may change a value in one profile and a diagnostic in another, so the two site counts can overlap.
 
 
+### Read the attainable upper bound
+
+Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.
+
+After replay, `summary.json` groups `current_score.closed_by_source` by source path. Filter `profile-results.json` by `availability` for line numbers and individual trials.
+
+| Availability | Interpretation for the frozen inputs |
+|---|---|
+| `no_hits`, `one_version`, `disjoint` | Neither compiler reached the site, only one did, or their profiles never intersected. |
+| `exhausted` | All common inputs ran without a qualifying change or unresolved failure. |
+| `deferred`, `untried`, `blocked` | No input ran, some remain, or at least one result needs a retry. The upper bound grants each site one possible point. |
+| `credited` | A qualifying witness already exists. Any unresolved trial still blocks the gate. |
+
+`minimum_sites_needing_new_inputs` counts how many unreachable or exhausted sites must gain a witness even if every open site succeeds. One new fixture may expose several sites. A zero shortfall does not prove a passing score. Changes to the compiler or input set require fresh controls and a full rescore.
+
 ## Recheck public reports on an earlier run
 
 Start in a trusted, clean checkout of the original dispatch revision. Use the script and adjacent diagnostic observer from the independently reviewed revision. Keep both checkouts outside the downloaded evidence. Pin the bundle and plan IDs from dispatch, and pin the SHA-256 digests of the original `profile-results.json` and `summary.json` before any reanalysis.

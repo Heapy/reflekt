@@ -1,9 +1,10 @@
 """Conservative scoring of freshly replayed, paired application and public REPORT differences."""
-from collections import Counter
+from collections import Counter, defaultdict
 import re
 
-from compiler_mutation.evidence import JAVA, changed_cause
+from compiler_mutation.evidence import JAVA, changed_cause, minimum_kills
 from compiler_mutation.plan import VERSIONS, digest
+from compiler_observability import source_locations
 from compiler_profile_diagnostics import observations
 from compiler_profile_inputs import PROFILE_NAMES, PROFILES
 
@@ -12,6 +13,7 @@ BLOCKING = {"timed_out", "harness_error", "unstable"}
 STATUSES = CHANGES | BLOCKING | {
     "survived", "compiler_error", "application_error", "report_error", "version_disagreement",
 }
+NO_PAIR = {"no_hits", "one_version", "disjoint"}
 PUBLIC = {"REPORT.enums", "REPORT.dispatch", "REPORT.compound", "REPORT.fallback", "REPORT.calls", "REPORT.portable"}
 REQUIRED = PROFILES.keys() - {"js"}
 
@@ -97,6 +99,34 @@ def executed(row, attempts):
     return None
 
 
+def availability(row, trials, proof):
+    """Count a site once. Trial failures still block the gate even if another profile earns a point."""
+    if proof:
+        return "credited"
+    if not row["paired"]:
+        reached = row["profiles"].values()
+        if not any(reached):
+            return "no_hits"
+        return "disjoint" if all(reached) else "one_version"
+    if not trials:
+        return "deferred"
+    if any(t["status"] in BLOCKING for t in trials.values()):
+        return "blocked"
+    return "exhausted" if set(row["paired"]) == trials.keys() else "untried"
+
+
+def check_coverage(row, site, profiles):
+    if (row["source"] != source_locations(site) or row["method"] != site["method"]
+            or row["operation"] != site["operation"]):
+        raise ValueError("Site differs from the original compiler inventory")
+    groups = row["profiles"]
+    if (set(groups) != set(VERSIONS)
+            or any(len(names) != len(set(names)) or not set(names) <= profiles for names in groups.values())
+            or len(row["paired"]) != len(set(row["paired"]))
+            or set(row["paired"]) != set.intersection(*map(set, groups.values()))):
+        raise ValueError("Profile coverage does not match the two K2 controls")
+
+
 def current(plan, table, results, profiles, *, pilot=False):
     """Every current body is in the denominator. No archived row contributes evidence."""
     ids = plan["selected"]
@@ -106,11 +136,12 @@ def current(plan, table, results, profiles, *, pilot=False):
             or len(set(profiles)) != len(profiles) or not set(profiles) <= PROFILE_NAMES):
         raise ValueError("Current score requires a complete, unique compiler population")
     credits, blocking, by_profile = Counter(), Counter(), Counter()
-    skipped = uncovered = deferred = exhausted = 0
+    skipped = 0
+    sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
+    states, closed = Counter(), defaultdict(Counter)
+    allowed = set(profiles)
     for row in table:
-        paired = set(row["paired"])
-        if (not paired <= set(profiles) or paired != set.intersection(*(set(row["profiles"][v]) for v in VERSIONS))):
-            raise ValueError("Profile coverage does not match the two K2 controls")
+        check_coverage(row, sites[row["id"]], allowed)
         trials = results[row["id"]]
         unresolved = [t["status"] for t in trials.values() if t["status"] in BLOCKING]
         blocking.update(unresolved)
@@ -119,17 +150,22 @@ def current(plan, table, results, profiles, *, pilot=False):
             name, key = proof
             credits[key] += 1
             by_profile[name] += 1
-        elif paired and paired == trials.keys() and not unresolved:
-            # A replay can still prove a change even if the last available input was attempted.
-            exhausted += 1
         skipped += len(row["planned"]) - len(trials)
-        uncovered += not paired
-        deferred += bool(paired) and not trials
-    killed, minimum = credits.total(), (85 * len(ids) + 99) // 100
+        state = availability(row, trials, proof)
+        states[state] += 1
+        if state in NO_PAIR or state == "exhausted":
+            # Pair two target-specific locations under one key to avoid counting the site twice.
+            files = sorted({s.rsplit(":", 1)[0] for s in row["source"]})
+            closed[", ".join(files)][state] += 1
+    killed, minimum = credits.total(), minimum_kills(len(ids))
+    uncovered = sum(states[key] for key in NO_PAIR)
+    exhausted, deferred = states["exhausted"], states["deferred"]
+    possible = len(ids) - uncovered - exhausted
     eligible = not pilot and not deferred and REQUIRED.issubset(profiles)
     return dict(denominator=len(ids), minimum=minimum, killed=killed, uncredited=len(ids) - killed,
                 more_needed=max(0, minimum - killed), exhausted=exhausted,
-                possible_with_remaining_inputs=len(ids) - uncovered - exhausted,
+                availability=dict(states), closed_by_source=dict(closed),
+                possible_with_remaining_inputs=possible, minimum_sites_needing_new_inputs=max(0, minimum - possible),
                 credits=dict(credits), by_profile=dict(by_profile), uncovered=uncovered, deferred=deferred,
                 skipped_after_proof=skipped, blocking=dict(blocking), missing_profiles=sorted(REQUIRED - set(profiles)),
                 eligible=eligible, passed=eligible and not blocking and killed >= minimum)
