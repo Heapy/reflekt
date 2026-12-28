@@ -18,7 +18,7 @@ on:
       scope:
         type: choice
         description: Compare builds, metadata, callable cache, fallback misses or selected hot paths
-        options: [all, builds, adapters, metadata, memory, generic, cache, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
+        options: [all, builds, adapters, metadata, memory, generic, cache, cache-1, cache-32, misses, handles, typed-invoke, focus, construction, lookup, defaults, startup]
         default: all
       focusBaseline:
         description: Reference for focused runtime comparisons

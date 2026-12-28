@@ -6,7 +6,7 @@ import kotlin.jvm.internal.CallableReference
 
 /** Only canonical unbound handles already owned by this index may enter the table. */
 internal class CallableCache {
-    @Volatile private var slots = AtomicReferenceArray<GeneratedFunction?>(8)
+    @Volatile private var slots = AtomicReferenceArray<GeneratedFunction?>(4)
     private var size = 0
 
     operator fun get(reference: CallableReference): GeneratedFunction? = probe(slots, reference, null)
@@ -36,7 +36,9 @@ internal class CallableCache {
         table: AtomicReferenceArray<GeneratedFunction?>, key: Any, insert: GeneratedFunction?,
     ): GeneratedFunction? {
         val mask = table.length() - 1
-        var position = System.identityHashCode(key) and mask
+        // The initial table holds at most two handles. Its third insert rehashes all
+        // three and leaves a free slot for readers still probing the retired array.
+        var position = if (mask == 3) 0 else System.identityHashCode(key) and mask
         while (true) {
             val value = table[position]
             if (value == null) {
