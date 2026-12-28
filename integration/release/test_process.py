@@ -1,5 +1,6 @@
 """Release probes must leave enough Metaspace for the first old-format producer."""
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -33,18 +34,27 @@ class ProcessTest(unittest.TestCase):
 
     def test_upgrade_builds_share_a_dedicated_metaspace_budget(self):
         with tempfile.TemporaryDirectory() as work, patch.object(migration, "gradle", side_effect=InterruptedError):
-            root = Path(work)
-            with self.assertRaises(InterruptedError):
-                migration.migrate(root, KOTLIN[0], 27, root / "previous", root / "current")
-            area = root / f"migration-{KOTLIN[0]}"
-            profiles = []
-            for name in ("domain", "app"):
-                props = area / name / "gradle.properties"
-                self.assertTrue(props.is_file(), props)
-                values = dict(line.split("=", 1) for line in props.read_text().splitlines())
-                profiles.append(values["org.gradle.jvmargs"])
-            self.assertEqual(profiles[0], profiles[1])
-            self.assertIn("-XX:MaxMetaspaceSize=512m", profiles[0])
+            def profile(run, kotlin):
+                root = Path(work) / f"build {run}"
+                with self.assertRaises(InterruptedError):
+                    migration.migrate(root, kotlin, 27, root / "previous", root / "current")
+                area = root / f"migration-{kotlin}"
+                profiles = []
+                for name in ("domain", "app"):
+                    props = area / name / "gradle.properties"
+                    self.assertTrue(props.is_file(), props)
+                    values = dict(line.split("=", 1) for line in props.read_text().splitlines())
+                    profiles.append(values["org.gradle.jvmargs"])
+                self.assertEqual(profiles[0], profiles[1])
+                self.assertIn("-XX:MaxMetaspaceSize=512m", profiles[0])
+                scratch = area / "tmp"
+                self.assertTrue(scratch.is_dir())
+                self.assertIn(f"-Djava.io.tmpdir={scratch.resolve().as_posix()}", shlex.split(profiles[0]))
+                return profiles[0]
+
+            first = profile(1, KOTLIN[0])
+            self.assertNotEqual(first, profile(1, KOTLIN[1]))
+            self.assertNotEqual(first, profile(2, KOTLIN[0]))
 
     def test_successful_publication_cannot_hide_metaspace_exhaustion(self):
         def expire(command, *, stdout, **kwargs):

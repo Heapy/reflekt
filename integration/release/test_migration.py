@@ -10,14 +10,21 @@ from .site import examples
 
 
 class UpgradeTest(unittest.TestCase):
-    def test_both_mixed_producers_are_rejected_before_upgrade(self):
+    def test_both_mixed_producers_and_compiler_classpaths_are_rejected_before_upgrade(self):
         actual = []
+        diagnostics = set()
 
         def replay(project, log, *tasks, failure=None):
+            profiles = [arg for arg in tasks if arg.startswith("-Dorg.gradle.jvmargs=")]
+            self.assertEqual(len(profiles), int(failure is not None))
+            if profiles:
+                diagnostics.add(profiles[0])
+                tasks = tuple(arg for arg in tasks if arg != profiles[0])
             if log.name == "upgrade.log":
                 raise InterruptedError
-            if log.name == "mixed-runtime.log":
-                return f"> Task :compileKotlin FAILED\nReflekt index format mismatch. {failure}\n"
+            if tasks[-1] == "compileKotlin":
+                actual.append((failure, *tasks))
+                return f"> Task :compileKotlin FAILED\ne: Reflekt index format mismatch in compile classpath. {failure}\n"
             if project.name == "domain":
                 actual.append(("publish", *tasks[:2]))
                 return ""
@@ -33,6 +40,10 @@ class UpgradeTest(unittest.TestCase):
             old, new = root / "old", root / "new"
             with self.assertRaises(InterruptedError):
                 migration.migrate(root, KOTLIN[0], 29, old, new)
+            self.assertEqual(len(diagnostics), 1)
+            profile = diagnostics.pop()
+            self.assertIn("-XX:MaxMetaspaceSize=512m", profile)
+            self.assertIn((area / "failures").resolve().as_posix(), profile)
             before, after = f"-Pproducer={area / 'before'}", f"-Pproducer={area / 'after'}"
             launch = ("clean", "run", "linked", "--continue", "--no-parallel")
             self.assertEqual([
@@ -40,11 +51,36 @@ class UpgradeTest(unittest.TestCase):
                 ("Expected 29, found 28.", f"-Prepository={new}", before, *launch),
                 ("publish", f"-Prepository={new}", after),
                 ("Expected 28, found 29.", f"-Prepository={old}", after, *launch),
+                ("Expected 29, found 28.", f"-Prepository={new}", after,
+                 f"-PcoreRepository={old}", "clean", "compileKotlin"),
+                ("Expected 28, found 29.", f"-Prepository={old}", before,
+                 f"-PcoreRepository={new}", "clean", "compileKotlin"),
             ], actual)
+
+    def test_runtime_diagnostic_must_come_from_the_failed_compiler(self):
+        reason = "Expected 29, found 28."
+        header = "> Task :compileKotlin FAILED\n"
+        marker = f"e: Reflekt index format mismatch in compile classpath. {reason}"
+        migration.compiler_failure(header + marker + " Rebuild all modules.\n", reason)
+        migration.compiler_failure(f"> Task :compileKotlin\n{marker}\n\n" + header, reason)
+        for output in (
+            header + marker.replace(reason, "Expected 28, found 29.") + "\n" + reason,
+            header + marker.replace("compile classpath", "domain.User"),
+            header + f"e: unresolved reference\nFAILURE: {marker}",
+            header + "> Task :other FAILED\n" + marker,
+            f"> Task :compileKotlin\n{marker}\n> Task :other FAILED\n" + header,
+            f"> Task :compileKotlin\n{marker}\n",
+            header + marker + "\ne: Internal compiler error",
+            header + marker + "\ne: unrelated error",
+        ):
+            with self.subTest(output=output), self.assertRaisesRegex(AssertionError, "compiler"):
+                migration.compiler_failure(output, reason)
 
     def test_each_application_launch_must_report_the_expected_failure(self):
         header = "> Task :run FAILED\nReflekt index format mismatch. Expected 29, found 28.\n"
         executions(header + "> Task :linked FAILED\nReflekt index format mismatch. Expected 29, found 28.\n", "Expected 29, found 28.", failed=True)
+        split = "> Task :run\nReflekt index format mismatch. Expected 29, found 28.\n> Task :run FAILED\n"
+        executions(split + split.replace(":run", ":linked"), "Expected 29, found 28.", failed=True)
         with self.assertRaisesRegex(AssertionError, "linked"):
             executions(header + "Expected 29, found 28.\n> Task :linked FAILED\nLinkageError\n",
                        "Expected 29, found 28.", failed=True)

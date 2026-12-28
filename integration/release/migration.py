@@ -12,6 +12,12 @@ from .site import examples
 
 FORMAT = "shared/io/heapy/reflekt/contract/IndexFormat.kt"
 LIBRARY = '''package domain
+open class Base {
+    fun greet(user: User) = "Hello ${user.name}"
+}
+interface Greeter {
+    fun greet(user: User): String
+}
 class User(val name: String = "Ada") {
     fun <T> missing(value: T): Pair<T, Nothing?> = value to null
     fun <T> foreign(value: T): Pair<T, Void?> = value to null
@@ -24,15 +30,23 @@ class User(val name: String = "Ada") {
 '''
 APP = '''package sample
 
+import domain.Base
+import domain.Greeter
 import domain.User
 import kotlin.reflect.typeOf
 import kotlin.reflect.full.isSubtypeOf
 import io.heapy.reflekt.Reflekt
 
+class Welcome : Base(), Greeter
+
 fun main() {
     val type = requireNotNull(Reflekt.findClass("domain.User"))
     val user = type.constructors.single().callBy(emptyMap()) as User
     check(user.name == "Ada")
+    val welcome = requireNotNull(Reflekt.findClass("sample.Welcome"))
+    val greet = welcome.members.single { it.name == "greet" }
+    check(greet.parameters.first().type.classifier == Welcome::class)
+    check(greet.call(Welcome(), user) == "Hello Ada")
     check(type.members.none { it.name == "absent" })
     val failure = runCatching { type.members.single { it.name == "fail" }.call(user) }.exceptionOrNull()
     check(generateSequence(failure) { it.cause }.last().message == "side effect")
@@ -81,13 +95,29 @@ def previous(work):
     return current, project
 
 
+def task_output(output, task, failed):
+    sections = re.findall(r"^> Task :(\S+)([^\n]*)\n(.*?)(?=^> Task |^FAILURE:|\Z)", output, re.M | re.S)
+    blocks = [(i, status, body) for i, (name, status, body) in enumerate(sections) if name == task]
+    if not blocks or blocks[-1][1] != (" FAILED" if failed else ""):
+        return []
+    # Gradle can flush the diagnostic before printing a second task header with FAILED.
+    if len(blocks) > 1 and not (failed and len(blocks) == 2 and not blocks[0][1] and blocks[0][0] + 1 == blocks[1][0]):
+        return []
+    return [line for _, _, body in blocks for line in body.splitlines()]
+
+
+def compiler_failure(output, reason):
+    errors = [line for line in task_output(output, "compileKotlin", True) if line.startswith("e: ")]
+    expected = f"e: Reflekt index format mismatch in compile classpath. {reason}"
+    require(len(errors) == 1 and (errors[0] == expected or errors[0].startswith(expected + " ")) and
+            "Internal compiler error" not in output, f"The compiler must diagnose the mismatched core with {reason!r}")
+
+
 def executions(output, marker, failed=False):
     if failed:
         require("migration OK" not in output, "An incompatible producer escaped a runtime path")
     for task in ("run", "linked"):
-        header = f"> Task :{task}" + (" FAILED" if failed else "")
-        result = re.search(rf"^{header}\n(.*?)(?=^> Task |^FAILURE:|\Z)", output, re.M | re.S)
-        lines = result[1].splitlines() if result else []
+        lines = task_output(output, task, failed)
         if failed:
             require(any("Reflekt index format mismatch" in line and marker in line for line in lines),
                     f"{task} did not reject the producer with {marker!r}")
@@ -112,9 +142,9 @@ pluginManagement {{
 }}
 dependencyResolutionManagement {{
     repositories {{
-        if (providers.gradleProperty('oldCore').isPresent()) {{
+        if (providers.gradleProperty('coreRepository').isPresent()) {{
             exclusiveContent {{
-                forRepository {{ maven {{ url = uri(providers.gradleProperty('oldCore').get()) }} }}
+                forRepository {{ maven {{ url = uri(providers.gradleProperty('coreRepository').get()) }} }}
                 filter {{ includeModule('{GROUP}', 'reflekt-core') }}
             }}
         }}
@@ -126,14 +156,24 @@ dependencyResolutionManagement {{
 """
     lib = area / "domain"
     app = area / "app"
+
+    def profile(folder):
+        scratch = area / folder
+        scratch.mkdir(parents=True)
+        return ('-Xmx512m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8 '
+                f'"-Djava.io.tmpdir={scratch.resolve().as_posix()}"')
+
+    # Gradle uses java.io.tmpdir for daemon compatibility. Keep successful builds in
+    # one process. Mixed classpaths load extra compiler classes before the clean rebuild.
+    aligned = profile("tmp")
+    rejected = "-Dorg.gradle.jvmargs=" + profile("failures")
     for project, code in ((lib, LIBRARY), (app, APP)):
         source = project / "src/main/kotlin/Main.kt"
         source.parent.mkdir(parents=True)
         source.write_text(code)
-        # Both plugin versions run in-process. Use one bounded daemon for this upgrade, separate
-        # from the single-version SPI probe and the Kotlin DSL examples.
         (project / "gradle.properties").write_text(
-            "org.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\n"
+            f"org.gradle.jvmargs={aligned}\n"
+            "org.gradle.daemon.idletimeout=60000\n"
             "kotlin.build.report.output=file\nkotlin.build.report.verbose=true\n")
         (project / "settings.gradle").write_text(settings + f"rootProject.name = '{project.name}'\n")
     (lib / "build.gradle").write_text(plugins + """
@@ -164,23 +204,29 @@ tasks.register('linked', JavaExec) {
     new = (f"-Prepository={new_repo}", f"-Pproducer={area / 'after'}")
     normal = ["run", "linked", "--continue", "--no-parallel"]
     mismatch = f"Expected {current}, found {current - 1}."
+    reverse = f"Expected {current - 1}, found {current}."
 
     # Both sides must distinguish Kotlin Nothing from java.lang.Void in generic signatures.
     expected = "migration OK true false"
     gradle(lib, area / "old-library.log", *old, "publishSamplePublicationToTestRepository")
     executions(gradle(app, area / "old-consumer.log", *old, *normal), expected)
-    result = gradle(app, area / "mixed-runtime.log", *new[:1], old[1], f"-PoldCore={old_repo}",
-                    "clean", "compileKotlin", failure=mismatch)
-    require("> Task :compileKotlin FAILED" in result and "Reflekt index format mismatch" in result and
-            "Internal compiler error" not in result, "The compiler must diagnose the old runtime")
 
     def reject_producer(log, consumer, producer, reason):
-        output = gradle(app, area / log, consumer[0], producer[1], "clean", *normal, failure=reason)
+        output = gradle(app, area / log, rejected, consumer[0], producer[1], "clean", *normal, failure=reason)
         executions(output, reason, failed=True)
 
     reject_producer("mixed-producer.log", new, old, mismatch)
     gradle(lib, area / "new-library.log", *new, "clean", "publishSamplePublicationToTestRepository")
-    reject_producer("old-app-new-producer.log", old, new, f"Expected {current - 1}, found {current}.")
+    reject_producer("old-app-new-producer.log", old, new, reverse)
+
+    # Keep the compiler and producer aligned. Override just the core on the application's classpath.
+    def reject_core(log, compiler, core, reason):
+        output = gradle(app, area / log, rejected, *compiler, f"-PcoreRepository={core}",
+                        "clean", "compileKotlin", failure=reason)
+        compiler_failure(output, reason)
+
+    reject_core("mixed-runtime.log", new, old_repo, mismatch)
+    reject_core("old-compiler-new-core.log", old, new_repo, reverse)
     rebuild, dependencies = [shlex.split(line)[1:] for line in examples()["upgrade"].splitlines()]
     result = gradle(app, area / "upgrade.log", *new, *rebuild, *normal)
     executions(result, expected)
