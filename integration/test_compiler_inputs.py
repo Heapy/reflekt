@@ -1,0 +1,399 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+import compiler_audit as audit
+import compiler_profile_diagnostics as reports
+import compiler_profile_evidence as evidence
+import compiler_profile_inputs as profiles
+from compiler_profile_routes import passes
+
+
+class CompilerInputTest(unittest.TestCase):
+    def commands(self, name):
+        commands = []
+        cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2", lite="lite", bridge="bridge")
+
+        def launch(command, log, timeout):
+            commands.append(command)
+            return 0
+
+        src = profiles.FIXTURES / (profiles.PROFILES[name][0] + ".kt")
+        with tempfile.TemporaryDirectory() as work:
+            for plugin in (None, "plugin.jar"):
+                audit.compile_source(cp, src, Path(work), "unused", plugin=plugin, profile=name, launch=launch)
+        return commands
+
+    def test_lite_profiles_load_the_official_adapter_only_in_the_transformed_program(self):
+        for name in ("lite", "lite-shadow", "facades"):
+            oracle, plugin = self.commands(name)
+            with self.subTest(name=name):
+                def paths(command):
+                    return command[command.index("-classpath") + 1].split(os.pathsep)
+                self.assertEqual(paths(oracle), ["runtime", "dsl", "lite"])
+                self.assertEqual(paths(plugin), [*paths(oracle), "bridge"])
+                self.assertIn(name, profiles.ADAPTER_PROFILES)
+
+    def test_two_partial_facades_are_compiled_together_for_lite(self):
+        for command in self.commands("facades"):
+            self.assertEqual(command[-2:], [profiles.FIXTURES / file for file in ("Exports.kt", "Facades.kt")])
+        self.assertEqual(passes("facades"), 1)
+
+    def test_portable_controls_compile_the_same_runtime_sources_without_the_jvm_backend(self):
+        for name in ("portable", "catalog", "portable-views"):
+            oracle, plugin = self.commands(name)
+            self.assertEqual(oracle[-2:], plugin[-2:])
+            self.assertEqual(plugin[-2], profiles.CATALOG)
+            self.assertNotIn("-Xplugin=plugin.jar", oracle)
+            self.assertIn("plugin:io.heapy.reflekt:portable=true", plugin)
+            self.assertIn("plugin:io.heapy.reflekt:jvmIndex=false", plugin)
+            self.assertNotIn("plugin:io.heapy.reflekt:jvmIndex=true", plugin)
+
+    def test_absence_of_default_evaluation_is_distinct_from_truncated_output(self):
+        expected = profiles.PROFILES["omissions"][-1]
+        self.assertTrue(expected.endswith("|[MPQPQMQQMPPM]"))
+        line = expected.rsplit("|", 1)[0] + "|"
+        with self.assertRaises(audit.SampleError):
+            audit.sample(line, expected)
+        self.assertEqual(audit.sample(line + "[]", expected), line + "[]")
+
+    def test_class_queries_check_indexed_fallback_with_full_present(self):
+        name = "class-queries"
+        oracle, plugin = self.commands(name)
+        flags = "plugin:io.heapy.reflekt:disabledOptimizations=QUERY_SPECIALIZATION|CONSTANT_FOLDING|DIRECT_INVOCATION"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertNotIn(flags, oracle)
+        self.assertIn(flags, plugin)
+        self.assertNotIn(flags, self.commands("bindings")[1])
+
+    def test_transitive_java_parents_need_normal_specialization_and_the_full_fallback(self):
+        name = "parent-shapes"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INCLUDES)
+        self.assertNotIn(name, profiles.LITE_PROFILES)
+        oracle, plugin = self.commands(name)
+        self.assertEqual(oracle[-1], plugin[-1])
+        self.assertFalse(any("disabledOptimizations" in str(arg) for arg in plugin))
+
+    def test_suspend_jvm_exports_use_an_independently_compiled_name_consumer(self):
+        self.assertEqual(profiles.dependencies(Path("bundle"), "handles"), [Path("bundle/NamedRoutes-external")])
+        self.assertTrue(profiles.LIBRARIES["handles"].is_file())
+        oracle, plugin = self.commands("handles")
+        self.assertEqual(oracle[-1], plugin[-1])
+        self.assertNotIn(profiles.LIBRARIES["handles"], plugin)
+        self.assertNotIn("handles", profiles.PARTIAL)
+
+    def test_reflection_fixtures_use_the_real_index_and_no_extra_plugin(self):
+        for name in (
+            "generic", "slots", "handles", "accessors", "abstract", "bridges",
+            "array-roles", "enum-layers", "definite", "omissions",
+        ):
+            oracle, plugin = self.commands(name)
+            self.assertEqual(oracle[-1], plugin[-1])
+            self.assertTrue(oracle[-1].is_file())
+            self.assertNotIn("-Xplugin=plugin.jar", oracle)
+            self.assertIn("plugin:io.heapy.reflekt:jvmIndex=true", plugin)
+            self.assertIn("plugin:io.heapy.reflekt:rewriteReflection=true", plugin)
+            self.assertNotIn(profiles.CATALOG, plugin)
+            self.assertNotIn(name, profiles.PARTIAL)
+
+    def test_payload_fixture_preserves_positions_on_both_sides_of_the_limit(self):
+        generated = profiles.GENERATORS["Payload"]()
+        values = ",".join(map(str, range(1025)))
+        self.assertEqual(generated.count(f"@Series({values})"), 2)
+        left = ",".join(map(str, range(512)))
+        right = ",".join(map(str, range(512, 1025)))
+        self.assertEqual(generated.count(f"@Halves([{left}], [{right}])"), 2)
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder / "Payload.kt").write_text(generated.replace("1023,1024", "1023,1023"))
+            with self.assertRaisesRegex(ValueError, "generated source"):
+                evidence.replay(folder, "payload", "control")
+
+    def test_inherited_arguments_use_the_same_binary_dependency_query_and_response_as_ic(self):
+        name = "binary-arguments"
+        root = profiles.ROOT / "integration/binary-arguments"
+        for command in self.commands(name):
+            self.assertEqual(command[-2:], [root / "Query.kt", profiles.FIXTURES / "BinaryArguments.kt"])
+            self.assertNotIn(root / "Inherited.kt", command)
+        self.assertEqual(profiles.LIBRARIES[name], root / "Inherited.kt")
+        self.assertEqual(profiles.PROFILES[name][-1].partition("|")[2], (root / "expected.txt").read_text().rstrip("\n"))
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        hashes = profiles.source_hashes()
+        for file in ("Query.kt", "Inherited.kt", "expected.txt"):
+            self.assertEqual(hashes["integration/binary-arguments/" + file], profiles.file_hash(root / file))
+
+    def test_annotation_providers_and_plain_jars_cannot_reuse_one_another(self):
+        indexed, plain = "indexed-layout", "binary-layout"
+        self.assertEqual(profiles.LIBRARIES[indexed], profiles.LIBRARIES[plain])
+        self.assertEqual(profiles.PROFILES[indexed], profiles.PROFILES[plain])
+        self.assertIn(indexed, profiles.INDEXED_LIBRARIES)
+        self.assertNotIn(plain, profiles.INDEXED_LIBRARIES)
+        self.assertNotIn(indexed, profiles.PARTIAL)
+        self.assertNotEqual(profiles.dependencies(Path("fixture"), indexed),
+                            profiles.dependencies(Path("fixture"), plain))
+
+    def test_plain_libraries_stay_separate_across_profiles(self):
+        base = Path("fixtures")
+        a, = profiles.dependencies(base, "inherited")
+        b, = profiles.dependencies(base, "creation")
+        c, = profiles.dependencies(base, "binary-arrays")
+        self.assertEqual(len({a, b, c}), 3)
+        self.assertEqual(profiles.dependencies(base, "defaults"), [])
+        self.assertNotIn("creation", profiles.PARTIAL)
+        self.assertTrue(profiles.LIBRARIES["creation"].is_file())
+
+    def test_nested_annotation_defaults_are_read_from_an_unindexed_jar(self):
+        src = profiles.LIBRARIES["binary-layout"]
+        self.assertNotEqual(src, profiles.LIBRARIES["binary-arrays"])
+        self.assertTrue(src.is_file())
+        self.assertEqual(profiles.dependencies(Path("fixture"), "binary-layout"),
+                         [Path("fixture") / (src.stem + "-external")])
+        self.assertNotIn("binary-layout", profiles.PARTIAL)
+
+    def test_excluded_child_reads_binary_parent_without_installing_full(self):
+        name = "links"
+        oracle, plugin = self.commands(name)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
+        self.assertNotIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", oracle)
+        self.assertEqual(profiles.LIBRARIES[name], profiles.LIBRARIES["inherited"])
+        self.assertNotIn(name, profiles.PARTIAL)
+
+    def test_inlined_annotation_values_use_the_literal_unindexed_branch(self):
+        oracle, plugin = self.commands("spelling")
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
+        self.assertNotIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", oracle)
+        self.assertNotIn("spelling", profiles.PARTIAL)
+
+    def test_creation_fallback_changes_only_the_available_adapter(self):
+        self.assertIn("creation-full", profiles.PARTIAL)
+        self.assertNotIn("creation", profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES["creation-full"], profiles.PROFILES["creation"])
+        self.assertEqual(profiles.LIBRARIES["creation-full"], profiles.LIBRARIES["creation"])
+        self.assertEqual(profiles.dependencies(Path("bundle"), "creation-full"),
+                         profiles.dependencies(Path("bundle"), "creation"))
+
+    def test_multi_phase_inputs_count_every_compiler_launch(self):
+        self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])
+        self.assertEqual(profiles.units("binary-slots"), ["BinarySlots", "SlotQueries"])
+        self.assertIn("binary-slots", profiles.PARTIAL)
+        self.assertEqual(profiles.units("stored"), ["StoredOwner", "StoredQueries"])
+        self.assertIn("stored", profiles.PARTIAL)
+        self.assertNotIn("stored", profiles.INCLUDES)
+        self.assertEqual(profiles.INCLUDES["private-table"], "boundary.Sentinel")
+        self.assertFalse(any("indexIncludes" in str(arg) for arg in self.commands("stored")[1]))
+        for name in profiles.PROFILES:
+            self.assertEqual(passes(name), len(profiles.units(name)) + (name == "js"), name)
+
+    def test_migration_exercises_the_production_full_fallback(self):
+        name = "migration"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.LITE_PROFILES)
+        oracle, plugin = self.commands(name)
+        self.assertIn("plugin:io.heapy.reflekt:rewriteReflection=true", plugin)
+        self.assertIn("plugin:io.heapy.reflekt:mode=REPORT", plugin)
+        self.assertEqual(oracle[-1], plugin[-1])
+
+    def test_nonreflection_lookalikes_have_no_expected_warnings(self):
+        self.assertIn("owned", profiles.PARTIAL)
+        self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})
+
+    def test_partial_accessor_shapes_use_full_but_platform_interfaces_do_not(self):
+        for profile in ("restricted", "java-owners"):
+            self.assertTrue(self.commands(profile)[1][-1].is_file())
+            self.assertNotIn(profile, profiles.INCLUDES)
+            self.assertEqual(profile in profiles.PARTIAL, profile == "restricted")
+
+    def test_indexed_inner_members_are_safe_while_the_dynamic_callable_warns(self):
+        def decision(site, index, owner, signature, route, risk):
+            return (f"i: OuterLocal.kt:{site} Reflekt decision {index} KOTLIN|kotlin.reflect.{owner}|"
+                    f"kotlin.reflect.{owner}|{signature}|false {route} risk={risk}")
+
+        def warning(site, name):
+            return f"i: OuterLocal.kt:{site} Reflekt REPORT: {name} (indexed operation may require JVM fallback)"
+
+        control = "\n".join([
+            "i: Reflekt compilation report: calls=4 constants=0 direct=0 standard=1 "
+            "indexed=3 fallback=0 unsupported=0 supportedCoverage=100.0%",
+            decision("19:61", 1, "KCallable", "GET|name|0||kotlin.String", "Standard", "false"),
+            decision("19:41", 2, "KClass", "GET|members|0||kotlin.collections.Collection", "Indexed", "false"),
+            decision("20:43", 3, "KCallable", "GET|parameters|0||kotlin.collections.List", "Indexed", "true"),
+            warning("20:43", "parameters"),
+            decision("20:25", 4, "KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", "Indexed", "true"),
+            warning("20:25", "callBy"),
+        ])
+        expected = ["20:25 callBy", "20:43 parameters"]
+        self.assertEqual(reports.observations("outer-local", control), {"REPORT.fallback": expected})
+        warning_only = control + "\n" + warning("19:41", "members")
+        altered = warning_only.replace("Indexed risk=false", "Indexed risk=true")
+        self.assertEqual(reports.risks(altered, "outer-local"), ["19:41 members", *expected])
+        for bad in (warning_only, altered.replace("KClass", "KType"), altered.replace("19:41", "19:61"),
+                    altered.replace("GET|members", "FUNCTION|members"),
+                    altered.replace("kotlin.collections.Collection", "kotlin.Any")):
+            with self.assertRaises(ValueError):
+                reports.risks(bad, "outer-local")
+
+    def test_literal_diagnostic_anchors_still_point_at_the_expected_calls(self):
+        for profile, warnings in reports.WARNINGS.items():
+            anchors = warnings + reports.SAFE_SITES.get(profile, [])
+            self.assertEqual(len(set(anchors)), len(anchors), profile)
+            filename = profiles.units(profile)[-1] + ".kt"
+            source = (profiles.FIXTURES / filename).read_text().splitlines()
+            for item in anchors:
+                if " " not in item:
+                    continue
+                position, name = item.split()
+                row, col = map(int, position.split(":"))
+                self.assertEqual(source[row - 1][col - 2:col + len(name) - 1], "." + name, (profile, item))
+
+    def test_module_queries_and_declarations_share_a_single_invocation(self):
+        oracle, plugin = self.commands("module")
+        self.assertEqual(passes("module"), 1)
+        self.assertEqual(profiles.units("module"), ["ModuleQueries"])
+        self.assertEqual(oracle[-2:], plugin[-2:])
+        self.assertEqual([p.name for p in plugin[-2:]], ["ModuleTypes.kt", "ModuleQueries.kt"])
+        self.assertTrue(all(p.is_file() for p in plugin[-2:]))
+        self.assertNotIn("module", profiles.PARTIAL)
+        self.assertNotIn("module", profiles.INCLUDES)
+
+    def test_generic_accessors_use_fallback_only_for_reified_code(self):
+        for profile in ("generic-key", "reified"):
+            oracle, plugin = self.commands(profile)
+            self.assertTrue(plugin[-1].is_file())
+            self.assertEqual(oracle[-1], plugin[-1])
+            self.assertNotIn(profile, profiles.INCLUDES)
+            self.assertEqual(profile in profiles.PARTIAL, profile == "reified")
+
+    def test_wide_signature_keeps_its_last_projection_and_replay_identity(self):
+        generated = profiles.GENERATORS["MatrixQueries"]()
+        self.assertIn("T0, T1, T2", generated)
+        self.assertIn("T62, T63>", generated)
+        self.assertEqual(generated.count(": Shape"), 8)
+        shapes = ", ".join(["Array<Int>", "Array<String?>"] * 32)
+        self.assertIn(f"typealias Shape = Matrix<{shapes}>", generated)
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder / "MatrixQueries.kt").write_text(generated.replace("T62, T63", "T62, T62"))
+            with self.assertRaisesRegex(ValueError, "generated source"):
+                evidence.replay(folder, "wide-signature", "control")
+
+    def test_sharded_and_local_runs_pin_the_fixture_inputs_and_observers(self):
+        import compiler_profile_control as controls
+
+        local = profiles.source_hashes()
+        sharded = controls.sources()
+        self.assertLessEqual(local.items(), sharded.items())
+        required = {profiles.CATALOG, profiles.ADAPTER, profiles.SERVICE, *profiles.ADDITIONAL_SOURCES.values(),
+                    *profiles.LIBRARIES.values(), *profiles.FIXTURES.glob("*.kt")}
+        for source in required:
+            self.assertIn(source.relative_to(profiles.ROOT).as_posix(), local)
+        for name in ("audit", "profile_inputs", "profile_diagnostics", "observability"):
+            self.assertIn(f"integration/compiler_{name}.py", local)
+        for name in ("profile_control", "profile_evidence", "profile_routes", "profile_shards", "shards"):
+            self.assertIn(f"integration/compiler_{name}.py", sharded)
+
+    def test_fixture_expectations_must_not_substitute_for_an_empty_compiler_log(self):
+        for name in profiles.PROFILES:
+            if reports.observations(name):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    reports.observations(name, "")
+
+    def test_scope_keeps_exact_and_prefix_rules_in_one_plugin_option(self):
+        oracle, plugin = self.commands("scope")
+        option = "plugin:io.heapy.reflekt:indexIncludes="
+        self.assertFalse(any(str(arg).startswith(option) for arg in oracle))
+        value, = [arg.removeprefix(option) for arg in plugin if str(arg).startswith(option)]
+        names = value.split("|")
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("boundary.Nodes.*", names)
+        self.assertIn("boundary.Selected", names)
+        self.assertNotIn("boundary.Selected.Outside", names)
+        self.assertNotIn("boundary.skipped", names)
+
+    def test_dispatch_and_extension_warnings_need_matching_positions_and_signatures(self):
+        actor = "kotlinx.reflect.lite.KAction"
+
+        def report(position, signature):
+            return "\n".join((
+                "i: Reflekt compilation report: calls=2 constants=1 direct=0 standard=0 "
+                "indexed=0 fallback=0 unsupported=1 supportedCoverage=50.0%",
+                "i: Dispatch.kt:15:33 Reflekt decision 1 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+                "GET|isFinal|0||kotlin.Boolean|false Constant risk=false",
+                f"i: Dispatch.kt:{position} Reflekt decision 2 LITE|{signature}|false Unsupported risk=true",
+                f"i: Dispatch.kt:{position} Reflekt REPORT: invoke (unsupported operation requires JVM reflection)",
+            ))
+
+        member = f"{actor}|{actor}|FUNCTION|invoke|0||kotlin.Int"
+        extension = f"kotlinx.reflect.lite|{actor}|FUNCTION|invoke|0|kotlin.Int|kotlin.Int"
+        read = reports.unsupported_warnings
+        self.assertEqual(read(report("16:27", member), "dispatch"), ["16:27 invoke"])
+        self.assertEqual(read(report("17:28", extension), "dispatch"), ["17:28 invoke"])
+        for bad in (report("16:27", extension), report("17:28", member),
+                    report("16:27", member.replace("kotlin.Int", "kotlin.Long"))):
+            with self.assertRaises(ValueError):
+                read(bad, "dispatch")
+
+    def test_compound_warnings_require_distinct_occurrences_of_each_accessor(self):
+        summary = ("i: Reflekt compilation report: calls=4 constants=1 direct=0 standard=0 "
+                   "indexed=0 fallback=0 unsupported=3 supportedCoverage=25.0%")
+        actor = "LITE|kotlinx.reflect.lite.foreign||"
+        get = actor + "GET|uses|0||kotlin.Int|false"
+        put = actor + "SET|uses|0|kotlin.Int|kotlin.Unit|false"
+        anchor = ("i: Compound.kt:15:29 Reflekt decision 4 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+                  "GET|isFinal|0||kotlin.Boolean|false Constant risk=false")
+        lines = [summary]
+        for i, (op, label) in enumerate(((get, "get"), (put, "set"), (get, "get #2")), 1):
+            lines.append(f"i: Compound.kt:13:19 Reflekt decision {i} {op} Unsupported risk=true")
+            lines.append(f"i: Compound.kt:13:19 Reflekt REPORT: uses (unsupported operation requires JVM reflection, {label})")
+        text = "\n".join([*lines, anchor])
+        read = reports.compound_warnings
+        self.assertEqual(read(text), ["13:19 uses get", "13:19 uses get #2", "13:19 uses set"])
+        for bad in (text.replace("get #2", "get"), text.replace("get #2", "set #2"),
+                    text.replace("get #2", "get #3"), text.replace(put, get), text.replace("13:19", "12:5"),
+                    text.replace(lines[-1], ""), text.replace("15:29", "15:31"), text.replace("uses", "another")):
+            with self.assertRaises(ValueError):
+                read(bad)
+
+    def test_the_consumed_lookup_keeps_its_public_call_count(self):
+        def report(missing=None):
+            calls = []
+            for line, column, name in sorted(reports.link_sites()):
+                if (line, column) == missing:
+                    continue
+                calls.append(f"i: Links.kt:{line}:{column} Reflekt decision {len(calls) + 1} "
+                             f"KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|{name}|0||kotlin.String|false "
+                             "Standard risk=false")
+            size = len(calls)
+            return "\n".join([f"i: Reflekt compilation report: calls={size} constants=0 direct=0 standard={size} "
+                              "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a", *calls])
+
+        self.assertEqual(reports.link_call_count(report()), 25)
+        self.assertEqual(reports.link_call_count(report((33, 55))), 24)
+        for bad in (report((33, 74)), report((32, 57)), report((22, 68)), report().replace("calls=25", "calls=24"),
+                    report().replace("33:55", "33:74"), report().replace("GET|name|", "GET|value|")):
+            with self.assertRaises(ValueError):
+                reports.link_call_count(bad)
+
+    def test_identical_calls_cannot_exchange_or_lose_their_public_warning(self):
+        source = (profiles.FIXTURES / "Creation.kt").read_text().splitlines()
+        calls = [(i, s.index("createInstance") + 1) for i, s in enumerate(source, 1)
+                 if "::class.createInstance" in s]
+
+        def report(risky, anchors=calls):
+            rows = [f"i: Reflekt compilation report: calls={len(anchors)} constants=0 direct=0 standard=0 "
+                    f"indexed={len(anchors)} fallback=0 unsupported=0 supportedCoverage=100.0%"]
+            for index, (line, col) in enumerate(anchors, 1):
+                prefix = f"i: Creation.kt:{line}:{col} Reflekt"
+                risk = "true" if index == risky else "false"
+                rows.append(f"{prefix} decision {index} KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|"
+                            f"FUNCTION|createInstance|1||*|false Indexed risk={risk}")
+                if index == risky:
+                    rows.append(f"{prefix} REPORT: createInstance (indexed operation may require JVM fallback)")
+            return reports.risks("\n".join(rows), "creation-full")
+
+        self.assertEqual(report(0), [])
+        self.assertNotEqual(report(1), report(2))
+        with self.assertRaisesRegex(ValueError, "Missing decision"):
+            report(1, calls[:-1])
