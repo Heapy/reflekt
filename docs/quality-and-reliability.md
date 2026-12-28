@@ -66,7 +66,9 @@ Check invariants independently of the reference implementations.
 
 ### 3. Mutation testing
 
-- [ ] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
+The [Linux PIT pilot](https://github.com/Heapy/reflekt/actions/runs/52241884539) at `8592e8d6` killed 1,837 of 2,031 core mutations (90.4%). The denominator includes 147 survivors, 32 uncovered sites and 15 timeouts. No equivalent mutations were excluded. Type relations reached 311/323, binding 136/137 and resolution 293/306. See `mutants-pit` for locations. All four seeded core faults were detected. The compiler has its own [calibration](#compiler-calibration).
+
+- [x] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
 - [ ] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
 - [ ] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
 
@@ -121,16 +123,20 @@ The [runner](../integration/stateful.py) checks 22 edits per pull request and 10
 
 ### 6. Concurrency
 
-- [ ] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
-- [ ] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.
-- [ ] Race access changes on equal but distinct handles. Verify isolation of permissions and document the semantics for a shared handle.
-- [ ] Exercise cyclic initialization, failed lazy initialization, coroutine cancellation and concurrent resumption. Assert bounded completion, documented retry behavior and exactly one terminal outcome. Capture thread dumps on timeout.
+The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539) ran 44 Lincheck scenarios, four JCStress publication tests and 64 cycles each of re-entry and retry. The local follow-up adds retained-handle races. Replacing safe publication or omitting a required JCStress outcome must make the stress check fail.
+
+- [x] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
+- [x] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.
+- [x] Race access changes on equal but distinct handles. Verify isolation of permissions and document the semantics for a shared handle.
+- [x] Exercise cyclic initialization, failed lazy initialization, coroutine cancellation and concurrent resumption. Assert bounded completion, documented retry behavior and exactly one terminal outcome. Capture thread dumps on timeout.
 
 ### 7. Memory retention
 
-- [ ] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
-- [ ] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
-- [ ] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.
+The [Kotlin 2.5.0 consumer run](https://github.com/Heapy/reflekt/actions/runs/52241884539) reported 9,368 bytes of median heap growth over 20 batches and completed both deliberate retention checks. Local runs on both K2 versions also exercise retained Lite references. The artifact includes counts and heap samples in `summary.json`.
+
+- [x] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
+- [x] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
+- [x] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.
 
 ### 8. Failure injection
 
@@ -172,10 +178,12 @@ Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../int
 
 ### 12. Compatibility matrix
 
-- [ ] Keep both supported DevKit targets on every PR. Add a non-blocking Kotlin EAP lane for early warnings.
-- [ ] Cover supported combinations of JDK 17, 21 and 25, HotSpot, OpenJ9 and GraalVM, Linux, macOS and Windows, x86-64 and ARM64.
-- [ ] Exercise minimum and current supported Gradle and Android versions. Include clean, incremental and cached builds.
-- [ ] Use pairwise coverage for routine runs. Pin and record exact versions. Identify untested combinations explicitly.
+The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479) completed all 15 jobs. The [pairwise plan](../integration/compatibility/matrix.py) covers 91 feasible pairs in 11 stable rows. Its report lists excluded and unscheduled combinations. Removing a necessary row fails validation. The [Android lanes](../.github/workflows/closed.yml) exercise both API levels on a manual run. Cancelled jobs on later revisions still require a rerun.
+
+- [x] Keep both supported DevKit targets on every PR. Add a non-blocking Kotlin EAP lane for early warnings.
+- [x] Cover supported combinations of JDK 17, 21 and 25, HotSpot, OpenJ9 and GraalVM, Linux, macOS and Windows, x86-64 and ARM64.
+- [x] Exercise minimum and current supported Gradle and Android versions. Include clean, incremental and cached builds.
+- [x] Use pairwise coverage for routine runs. Pin and record exact versions. Identify untested combinations explicitly.
 
 ## P1 · Performance and architecture
 
@@ -201,12 +209,12 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
 
-At `e26d8542`, the inventory TSV and all nine columns of the executable matrix matched byte for byte between Linux CI and local macOS. Results include the four stdlib operations declared directly in `kotlin.reflect`.
+Local replay at `0b82d78b` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
-| 2.4.21 | 246 | 20 | 2,135 | 79 | 0 |
-| 2.5.0 | 248 | 21 | 2,150 | 82 | 0 |
+| 2.4.21 | 247 | 20 | 2,144 | 79 | 0 |
+| 2.5.0 | 249 | 21 | 2,159 | 82 | 0 |
 
 As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
 
@@ -218,6 +226,8 @@ As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexed
 ## P2 · Release verification
 
 ### 16. Published artifacts
+
+A local JVM rehearsal compared 43 files by SHA-256 and checked 11,157 links in each checkout. Both K2 versions ran 18 examples and recovered after a format 39 → 40 upgrade. The previous snapshot now comes from first-parent history. The [initial hosted run](https://github.com/Heapy/reflekt/actions/runs/52241888345) caught a stale format-29 pin. Hosted verification of the fix, including portable artifacts, is pending.
 
 - [ ] Build twice from independent checkout paths with fixed toolchains. Compare artifact hashes and report differing ZIP entries.
 - [ ] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
