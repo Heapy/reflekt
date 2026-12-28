@@ -8,7 +8,7 @@ version=${1:-2.5.0}
 dir=build/visibility-$version
 clean=build/visibility-clean-$version
 src=src/main/kotlin
-for project in "$dir" "$clean" "$dir-members" "$clean-members"; do
+for project in "$dir" "$clean" "$dir-members" "$clean-members" "$dir-rows" "$clean-rows"; do
     mkdir -p "$project/$src"
     cp integration/gradle.properties "$project/"
     sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$project/settings.gradle.kts"
@@ -24,7 +24,9 @@ kotlin.compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")
 reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
-    if (policy == "HYBRID") indexIncludes.set(
+    if (projectDir.name.endsWith("-rows")) {
+        indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included"))
+    } else if (policy == "HYBRID") indexIncludes.set(
         if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
             "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
         else setOf("api.State", "api.Loading")
@@ -100,7 +102,11 @@ trial() {
     shift 2
     cp "$dir/$src"/*.kt "$clean/$src/"
     run "$dir" "$tag" "$@"
-    run "$clean" "$tag" clean
+    if [[ $policy == REPORT ]]; then
+        run "$clean" "$tag" clean --info
+    else
+        run "$clean" "$tag" clean
+    fi
     printf '%s\n' "$expected" > "$dir/$tag.expected"
     echo "Comparing $version $tag"
     sed -E 's/^[^ ]+\.kt:[0-9]+:[0-9]+ //' "$clean/$tag.txt" | diff -u "$dir/$tag.expected" - || failed=1
@@ -214,5 +220,75 @@ for phase in binary runtime restored visible internal public; do
         trial "$phase" "$expected"
         check_sources "$phase" Tag Base "${children[@]}"
     fi
+done
+
+# An inaccessible annotation keeps a fake override in the parent provider. Exercise both
+# category masks, declared-only queries and a complete parent with an unindexed marker.
+dir="${dir%-members}-rows"
+clean="${clean%-members}-rows"
+cat > "$dir/$src/Parent.kt" <<'KOTLIN'
+package api
+private annotation class Hook
+open class Actions { @Hook fun route(@Hook n: Int) = n }
+open class Fields { @get:Hook val id = 1 }
+open class Included { @Hook val count = 1; @Hook fun run() = 0 }
+KOTLIN
+cat > "$dir/$src/Child.kt" <<'KOTLIN'
+package api
+interface Marker
+class Methods : Actions()
+class Properties : Fields()
+class Complete : Included(), Marker
+KOTLIN
+echo 'package query; fun main() = println("state " + rows())' > "$dir/$src/Main.kt"
+rows() {
+    cat > "$dir/$src/RowsQuery.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.full.*
+private fun read(block: () -> Int) = try { block().toString() } catch (_: UnsupportedOperationException) { "unavailable" }
+fun rows() = listOf(
+    read { Methods::class.declaredMemberFunctions.size },
+    read { Properties::class.declaredMemberProperties.size },
+    read { Methods::class.memberProperties.size },
+    read { Properties::class.memberFunctions.size },
+    read { Complete::class.memberFunctions.size },
+    read { Complete::class.memberProperties.size },
+KOTLIN
+    if [[ $1 == missing ]]; then
+        cat >> "$dir/$src/RowsQuery.kt" <<'KOTLIN'
+    read { Methods::class.memberFunctions.size },
+    read { Properties::class.memberProperties.size },
+KOTLIN
+    fi
+    echo ')' >> "$dir/$src/RowsQuery.kt"
+}
+for policy in REPORT STRICT; do
+    rows complete
+    trial "$policy-available" 'state [0, 0, 0, 3, 4, 1]' clean --info
+    rows missing
+    if [[ $policy == STRICT ]]; then
+        trial "$policy-missing" $'memberFunctions\nmemberProperties' --info
+    else
+        trial "$policy-missing" 'state [0, 0, 0, 3, 4, 1, unavailable, unavailable]' --info
+        check_sources "$policy-missing" RowsQuery
+    fi
+    for project in "$dir" "$clean"; do
+        PYTHONPATH=integration python3 - "$project" "$policy" <<'PY'
+from collections import Counter
+from pathlib import Path
+import sys
+from mode_diagnostics import diagnostics, require_same
+project, mode = Path(sys.argv[1]), sys.argv[2]
+if f" Reflekt {mode}: " in (project / f"{mode}-available.log").read_text():
+    raise ValueError(f"{mode} rejected a complete or declared-only query")
+source = project / "src/main/kotlin/RowsQuery.kt"
+reason = "indexed operation may require JVM fallback"
+expected = Counter([(source, 12, 27, "memberFunctions", reason), (source, 13, 30, "memberProperties", reason)])
+events = diagnostics((project / f"{mode}-missing.log").read_text(), mode)
+actual = Counter((Path(file.removeprefix("file://")).resolve().relative_to(Path.cwd()), *site) for file, *site in events)
+require_same(mode, expected, actual)
+PY
+    done
 done
 exit "$failed"

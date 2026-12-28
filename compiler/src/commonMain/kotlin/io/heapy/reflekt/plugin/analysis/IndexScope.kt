@@ -64,9 +64,13 @@ internal class IndexScope(
         return name in includes || prefixes.any(name::startsWith)
     }
 
+    val parentRows = ParentRows(plugin, this)
+
+    fun indexed(type: IrClass) = included(type) && generateSequence(type) { it.parent as? IrClass }.all(::visible)
+
     fun origin(type: IrClass, file: IrFile, query: ClassOperation?): IndexOrigin = when {
         !inCurrentModule(type) -> IndexOrigin.DEPENDENCY
-        !included(type) || !generateSequence(type) { it.parent as? IrClass }.all(::visible) -> IndexOrigin.UNINDEXED
+        !indexed(type) -> IndexOrigin.UNINDEXED
         // The owner stores the companion's type. Only the companion's own entry supplies the instance.
         query == ClassOperation.COMPANION_OBJECT_INSTANCE &&
             type.companionDeclaration()?.let { visible(it) && included(it) } == false ->
@@ -81,11 +85,14 @@ internal class IndexScope(
         var bits = type.modifierBits() or type.abstractCreation()
         if (type.superTypes.isNotEmpty() && type.hasImplicitAny()) bits = bits or CLASS_IMPLICIT_ANY
         if (linksMembers(type)) bits = bits or CLASS_LINK_MEMBERS
-        if (type.superTypes.size > 1 && type.superTypes.all { it.classOrNull?.owner?.markerOrClass() == true }) {
+        if (hasOnlyMarkerInterfaces(type)) {
             bits = bits or CLASS_MARKER_INTERFACES
         }
         return bits
     }
+
+    fun hasOnlyMarkerInterfaces(type: IrClass): Boolean =
+        type.superTypes.size > 1 && type.superTypes.all { it.classOrNull?.owner?.markerOrClass() == true }
 
     // Without a fallback, a compiled marker lets indexed siblings refresh their own rows.
     private fun IrClass.markerOrClass(): Boolean =

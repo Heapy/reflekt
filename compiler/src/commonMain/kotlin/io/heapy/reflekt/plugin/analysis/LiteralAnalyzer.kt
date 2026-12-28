@@ -89,7 +89,8 @@ internal class LiteralAnalyzer(
             else -> null
         }
         val inherited = query?.selectsMembers == true && !query.declaredOnly && origin != IndexOrigin.DEPENDENCY
-        val linked = inherited && index.linksMembers(type)
+        val linked = inherited && (index.linksMembers(type) ||
+            origin != IndexOrigin.UNINDEXED && index.parentRows.missing(type, query))
         return LiteralTarget(type, origin, rule, constructor, lite != null, types, hidden, linked, invalid, index.annotationAccess(file))
     }
 

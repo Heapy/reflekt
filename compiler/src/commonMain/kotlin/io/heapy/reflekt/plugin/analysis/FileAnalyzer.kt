@@ -35,7 +35,7 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
             val visible = accessible && scope.visible(type)
             val indexed = visible && scope.included(type)
             val accessor = type.hasPrivateDefault() || !indexed && type.needsAnnotationAccessor(scope.annotationAccess(type.file))
-            facts.publish(type, indexed, accessor)
+            facts.publish(type, indexed, accessor, scope.parentRows)
             if (indexed) classes += type
             if (accessor) annotationAccessors += type
             collect(type, classes, visible)
