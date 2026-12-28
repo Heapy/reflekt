@@ -1,0 +1,123 @@
+name: Consumer compatibility
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.plan.outputs.rows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: plan
+        run: |
+          python3 -m unittest discover -s integration -p 'test_compatibility.py'
+          rows=$(python3 integration/compatibility.py plan)
+          echo "rows=$rows" >> "$GITHUB_OUTPUT"
+      - id: jdk
+        run: python3 integration/compatibility.py archive 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: jdkfile
+          jdk-file: ${{ steps.jdk.outputs.archive }}
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - run: ./gradlew publishAllPublicationsToFixtureRepository
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compatibility-plan
+          path: build/compatibility/plan.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compatibility-repo
+          path: build/repo/
+          if-no-files-found: error
+          retention-days: 2
+
+  jvm:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    name: ${{ matrix.vm }} ${{ matrix.jdk }} · ${{ matrix.runner }} · Gradle ${{ matrix.gradle }} · Kotlin ${{ matrix.kotlin }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: ${{ !matrix.eap }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compatibility-repo
+          path: build/repo/
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - id: jdk
+        shell: bash
+        run: python integration/compatibility.py archive ${{ matrix.index }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: jdkfile
+          java-version: ${{ matrix.jdk }}
+          architecture: ${{ matrix.arch }}
+          jdk-file: ${{ steps.jdk.outputs.archive }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - shell: bash
+        run: python integration/compatibility.py run ${{ matrix.index }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compatibility-row-${{ matrix.index }}
+          path: |
+            build/compat-*/*.log
+            build/compat-*/*.txt
+            build/compat-*/result.json
+          if-no-files-found: error
+
+  android:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: compatibility-repo
+          path: build/repo/
+      - id: jdk
+        run: python3 integration/compatibility.py archive 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: jdkfile
+          jdk-file: ${{ steps.jdk.outputs.archive }}
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          bash integration/closed.sh android
+      - timeout-minutes: 15
+        run: |
+          if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; fi
+          bash integration/android-art.sh "$API"
+          python3 integration/compatibility/android.py "$API"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: compatibility-android-${{ matrix.api }}
+          path: |
+            build/closed/dex.log
+            build/closed/*.json
+            build/closed/mapping.txt
+            ${{ runner.temp }}/runtime.log
+            ${{ runner.temp }}/reflekt-emulator.log
