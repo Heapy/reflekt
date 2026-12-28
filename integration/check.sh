@@ -164,6 +164,7 @@ run -Prewrite=false
 javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$folder/dynamic.txt"
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
 integration/mixed.sh "$version"
+integration/portable-history.sh "$version"
 integration/index-compatibility.sh "$version"
 integration/dependency-update.sh "$version"
 integration/binary-members.sh "$version"
