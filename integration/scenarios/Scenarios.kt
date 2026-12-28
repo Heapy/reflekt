@@ -167,6 +167,7 @@ suspend fun main() {
     compareBoundParameters()
     compareAccessorHandles(AccessorProbe::class)
     invocationErrors()
+    cases.suspendunit.compareSuspendUnit()
     compareTypedInvocation()
     compareHiddenParent()
     DirectAccess().compare()

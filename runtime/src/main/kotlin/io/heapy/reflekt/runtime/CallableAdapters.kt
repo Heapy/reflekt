@@ -44,6 +44,7 @@ public suspend fun <R> indexedCallSuspend(reference: KCallable<R>, vararg args: 
     if (reference is KProperty.Accessor<*>) return reference.call(*args)
     val function = indexedCallable(reference) as? IndexedInvoker
         ?: return callableFallback(reference).callSuspend(reference, args)
+    if (function.returnsUnit) return function.unitResult(args, null) as R
     return function.invokeSuspending(args) as R
 }
 
@@ -52,5 +53,17 @@ public suspend fun <R> indexedCallSuspendBy(reference: KCallable<R>, args: Map<K
     if (reference is KProperty.Accessor<*>) return reference.callBy(args)
     val function = indexedCallable(reference) as? IndexedInvoker
         ?: return callableFallback(reference).callSuspendBy(reference, args)
+    if (function.returnsUnit) return function.unitResult(null, args) as R
     return function.invokeSuspendingBy(args) as R
+}
+
+private val IndexedInvoker.returnsUnit: Boolean
+    get() = isSuspend && returnType.let { !it.isMarkedNullable && it.classifier == Unit::class }
+
+// Only a non-null Unit result needs a frame to discard an erased payload after resumption.
+// Raw KCallable.call forwards the caller's continuation unchanged.
+private suspend fun IndexedInvoker.unitResult(positional: Array<out Any?>?, named: Map<KParameter, Any?>?): Any? {
+    if (positional != null) invokeSuspending(positional)
+    else invokeSuspendingBy(checkNotNull(named))
+    return Unit
 }

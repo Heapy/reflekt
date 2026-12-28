@@ -27,6 +27,7 @@ if LC_ALL=C grep -alE 'cases/parent/(Token|Hook)' "${indexes[@]}"; then
     exit 1
 fi
 test "$(grep -c '^case initialize ' "$folder/oracle.txt")" -eq 12
+test "$(grep -c '^case suspend-unit ' "$folder/oracle.txt")" -eq 14
 python3 integration/check_number_bounds.py case "$folder/oracle.txt"
 for part in mutable accept nested method chars bound; do
     test "$(grep -c "^case definite-$part " "$folder/oracle.txt")" -eq 1

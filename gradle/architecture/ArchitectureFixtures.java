@@ -194,6 +194,7 @@ final class ArchitectureFixtures {
                 new Entry("lite/ArrayCall", "invoke"),
                 new Entry("lite/LiteKt", "liteCallSuspend"),
                 new Entry("runtime/CallableAdaptersKt", "indexedCallSuspend"),
+                new Entry("runtime/CallableAdaptersKt", "unitResult"),
                 new Entry("runtime/CallableAdaptersKt", "indexedCallSuspendBy"))) {
             var bypass = mutate(runtime, entry.adapter(), node -> {
                 var method = node.methods.stream().filter(m -> m.name.equals(entry.name())).findFirst().orElseThrow();
@@ -205,6 +206,57 @@ final class ArchitectureFixtures {
                 branch.add(new InsnNode(ARETURN));
                 branch.add(normal);
                 method.instructions.insert(branch);
+            });
+            rejects("before binding", () -> Boundaries.invocation(bypass));
+        }
+    }
+
+    private static void suspendUnitBypass(Map<String, Bytecode> runtime) throws Exception {
+        for (String change : List.of("swallow", "replace", "omit")) {
+            var broken = mutate(runtime, "runtime/CallableAdaptersKt", node -> {
+                var body = node.methods.stream().filter(m -> m.name.equals("unitResult")).findFirst().orElseThrow();
+                int checks = 0;
+                for (var insn : body.instructions) {
+                    if (!(insn instanceof MethodInsnNode call) || !call.name.equals("throwOnFailure") || ++checks != 2) continue;
+                    if (change.equals("omit")) {
+                        call.name = "bypass";
+                    } else if (change.equals("replace")) {
+                        for (var result : body.instructions) {
+                            if (result instanceof FieldInsnNode field && field.owner.equals("kotlin/Unit"))
+                                body.instructions.set(result, new InsnNode(ACONST_NULL));
+                        }
+                    } else {
+                        var start = new LabelNode();
+                        var end = new LabelNode();
+                        var handler = new LabelNode();
+                        body.instructions.insertBefore(call, start);
+                        body.instructions.insert(call, end);
+                        body.instructions.add(handler);
+                        body.instructions.add(new InsnNode(POP));
+                        body.instructions.add(new InsnNode(ACONST_NULL));
+                        body.instructions.add(new InsnNode(ARETURN));
+                        body.tryCatchBlocks.add(new TryCatchBlockNode(start, end, handler, "java/lang/Throwable"));
+                    }
+                    return;
+                }
+                throw new AssertionError("Missing resumed failure");
+            });
+            rejects("before binding", () -> Boundaries.invocation(broken));
+        }
+        for (int state = 0; state < 3; state++) {
+            int target = state;
+            var bypass = mutate(runtime, "runtime/CallableAdaptersKt", node -> {
+                var body = node.methods.stream().filter(m -> m.name.equals("unitResult")).findFirst().orElseThrow();
+                for (var insn : body.instructions) {
+                    if (!(insn instanceof TableSwitchInsnNode resume)) continue;
+                    var wrong = new LabelNode();
+                    resume.labels.set(target, wrong);
+                    body.instructions.add(wrong);
+                    body.instructions.add(new InsnNode(ACONST_NULL));
+                    body.instructions.add(new InsnNode(ARETURN));
+                    return;
+                }
+                throw new AssertionError("Missing Unit continuation");
             });
             rejects("before binding", () -> Boundaries.invocation(bypass));
         }
@@ -243,6 +295,10 @@ final class ArchitectureFixtures {
                 new Edge("access/CheckedProperty", "callBy", "dispatchPropertyBy"),
                 new Edge("invocation/IndexedInvoker", "invokeSuspending", "dispatch"),
                 new Edge("runtime/CallableAdaptersKt", "indexedCallSuspendBy", "invokeSuspendingBy"),
+                new Edge("runtime/CallableAdaptersKt", "indexedCallSuspend", "unitResult"),
+                new Edge("runtime/CallableAdaptersKt", "indexedCallSuspendBy", "unitResult"),
+                new Edge("runtime/CallableAdaptersKt", "unitResult", "invokeSuspending"),
+                new Edge("runtime/CallableAdaptersKt", "unitResult", "invokeSuspendingBy"),
                 new Edge("lite/CallableAdapter", "call", "invoke"),
                 new Edge("lite/ArrayCall", "invoke", "call"),
                 new Edge("invocation/GeneratedFunction", "call", "unboundArguments"),
@@ -266,6 +322,7 @@ final class ArchitectureFixtures {
         directBodyAccess(runtime);
         partialBinderBypass(runtime);
         partialAdapterBypass(runtime);
+        suspendUnitBypass(runtime);
         var format = IndexAbi.version(runtime);
         String signature = IndexAbi.fingerprint(IndexAbi.surface(runtime));
         String first = format + "\tbaseline\t" + signature + "\ttest";

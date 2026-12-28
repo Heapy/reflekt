@@ -129,9 +129,11 @@ final class Boundaries {
         for (String suffix : List.of("", "By")) {
             requireRoutes(files, full, "indexedCallSuspend" + suffix, List.of(
                 new Target(invoker, "invokeSuspending" + suffix),
+                new Target(ROOT + full, "unitResult"),
                 new Target(callable, "call" + suffix),
                 new Target(ROOT + "platform/PlatformFallback", "callSuspend" + suffix)));
         }
+        requireCall(files, full, "unitResult", invoker, "invokeSuspending", "invokeSuspendingBy");
         for (var file : files.values()) {
             if (file.type.name.startsWith(ROOT + "invocation/")) continue;
             String function = ROOT + "invocation/GeneratedFunction";
