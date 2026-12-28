@@ -14,12 +14,15 @@ MARKERS = {name + ".gradle.plugin": name for name in (GROUP, GROUP + ".portable"
 PLUGIN = "reflekt-gradle-plugin"
 COMPILER = "reflekt-compiler"
 PORTABLE = "reflekt-portable"
-KLIBS = {
-    f"{PORTABLE}-js": ["builtins_platform=JS"],
-    f"{PORTABLE}-wasm-js": ["builtins_platform=WASM", "wasm_targets=wasm-js"],
-    **{f"{PORTABLE}-{target.replace('_', '')}": ["builtins_platform=NATIVE", f"native_targets={target}"]
+PORTABLE_TARGETS = {
+    PORTABLE: ("common", None),
+    f"{PORTABLE}-jvm": ("jvm", None),
+    f"{PORTABLE}-js": ("js", None),
+    f"{PORTABLE}-wasm-js": ("wasm", "js"),
+    **{f"{PORTABLE}-{target.replace('_', '')}": ("native", target)
        for target in ("linux_x64", "macos_arm64", "ios_arm64", "ios_simulator_arm64")},
 }
+KLIBS = PORTABLE_TARGETS.keys() - {PORTABLE, f"{PORTABLE}-jvm"}
 RUNTIME_EDGES = {
     "reflekt-core": set(), "reflekt-runtime": {"reflekt-core"}, "reflekt-lite": {"reflekt-runtime"},
     "reflekt-dsl": {"reflekt-runtime"}, "reflekt-fallback": {"reflekt-core"},
@@ -51,7 +54,7 @@ def snapshot(repo, portable):
             artifacts[suffix] = path
     required = JVM | set(MARKERS) | {COMPILER, PLUGIN}
     if portable:
-        required |= {PORTABLE, PORTABLE + "-jvm", *KLIBS}
+        required.update(PORTABLE_TARGETS)
     require(required <= selected.keys(), f"Missing publications {required - selected.keys()}")
     require(any(module.startswith(COMPILER + "-k") for module in selected), "No DevKit compiler binary")
     return selected
@@ -82,6 +85,21 @@ def pom(module, files):
             expected[("org.jetbrains.kotlin", "kotlin-metadata-jvm")] = (KOTLIN[0], "runtime")
         require(dependencies == expected, f"Wrong POM edges for {module}: {dependencies} vs {expected}")
     return dependencies
+
+
+def portable_variant(module, variant, payload):
+    attributes = variant["attributes"]
+    platform, target = PORTABLE_TARGETS[module]
+    require(attributes.get("org.jetbrains.kotlin.platform.type") == platform and
+            (target is None or attributes.get(f"org.jetbrains.kotlin.{platform}.target") == target),
+            f"Wrong portable target for {module} {variant['name']}: {attributes}")
+    if attributes.get("org.gradle.category") == "documentation" and attributes.get("org.gradle.docstype") == "sources":
+        suffix = "-sources.jar"
+    elif platform == "native" and attributes.get("org.gradle.usage") == "kotlin-metadata":
+        suffix = "-metadata.jar"
+    else:
+        suffix = ".klib" if module in KLIBS else ".jar"
+    require(payload == [suffix], f"Wrong {module} {variant['name']} payload: {payload}")
 
 
 def metadata(module, files, selected, dependencies):
@@ -121,6 +139,8 @@ def metadata(module, files, selected, dependencies):
                     f"Metadata file mismatch {module}: {item['url']}")
             seen.add(suffix)
             payload.append(suffix)
+        if module in PORTABLE_TARGETS:
+            portable_variant(module, variant, payload)
         if module in JVM or module == PLUGIN:
             suffix = {"apiElements": ".jar", "runtimeElements": ".jar", "sourcesElements": "-sources.jar",
                       "javadocElements": "-javadoc.jar"}.get(variant["name"])
@@ -168,7 +188,7 @@ def source_inputs(module, project=ROOT):
             roots.extend(("", root) for root in (project / "shared/io/heapy/reflekt/contract",
                          compiler / "shared", base / "build/generated/sources/buildConfig/main"))
     else:
-        require(module in KLIBS or module in (PORTABLE, PORTABLE + "-jvm"), f"Unexpected publication {module}")
+        require(module in PORTABLE_TARGETS, f"Unexpected publication {module}")
         catalog = project / "portable/catalog/src"
         roots = [("commonMain/", catalog / "commonMain/kotlin")]
         if module == PORTABLE + "-jvm":
@@ -207,7 +227,13 @@ def klib_compiler(module, path, kotlin):
         # A cross-published KLIB can have correct checksums and still fail target resolution.
         target = sorted(line for line in manifest
                         if re.match(r"\s*(?:builtins_platform|native_targets|wasm_targets)(?:[\s:=]|$)", line))
-        require(target == KLIBS[module], f"Wrong KLIB target for {module}: {target} vs {KLIBS[module]}")
+        platform, detail = PORTABLE_TARGETS[module]
+        expected = [f"builtins_platform={platform.upper()}"]
+        if platform == "native":
+            expected.append(f"native_targets={detail}")
+        elif platform == "wasm":
+            expected.append(f"wasm_targets=wasm-{detail}")
+        require(target == expected, f"Wrong KLIB target for {module}: {target} vs {expected}")
         strings = lib.read("default/ir/strings.knt")
         require(b"src/commonMain/kotlin/Catalog.kt" in strings and b"/catalog/src/commonMain" not in strings,
                 f"Unexpected source path in {module}")

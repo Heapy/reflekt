@@ -62,6 +62,43 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "apiElements"):
             inspect("-sources.jar")
 
+    def test_native_variants_must_match_their_target_and_archive(self):
+        module = "reflekt-portable-iosarm64"
+        parent = "reflekt-portable"
+        owner = {"group": GROUP, "module": parent, "version": VERSION,
+                 "url": f"../../{parent}/{VERSION}/{parent}-{VERSION}.module"}
+        files = {".module": self.root / "module"}
+        for suffix in (".klib", "-sources.jar", "-metadata.jar"):
+            files[suffix] = self.root / ("fixture" + suffix)
+            files[suffix].write_text(suffix)
+
+        def variant(name, usage, suffix, target):
+            file = files[suffix]
+            attrs = {"org.jetbrains.kotlin.platform.type": "native", "org.jetbrains.kotlin.native.target": target,
+                     "org.gradle.usage": usage, "org.gradle.category": "library"}
+            if name == "Sources":
+                attrs.update({"org.gradle.category": "documentation", "org.gradle.docstype": "sources"})
+            return {"name": f"iosArm64{name}Elements-published", "attributes": attrs, "files": [
+                {"url": f"{module}-{VERSION}{suffix}", "size": file.stat().st_size, "sha256": digest(file)}]}
+
+        def verify(target="ios_arm64", api=".klib"):
+            entries = [variant("Api", "kotlin-api", ".klib", target),
+                       variant("Sources", "kotlin-runtime", "-sources.jar", target),
+                       variant("Metadata", "kotlin-metadata", "-metadata.jar", target)]
+            if api != ".klib":
+                other = entries[1 if api == "-sources.jar" else 2]
+                entries[0]["files"], other["files"] = other["files"], entries[0]["files"]
+            files[".module"].write_text(json.dumps({"component": owner, "variants": entries}))
+            metadata(module, files, {parent: {}, module: files}, {})
+
+        verify()
+        for target in ("linux_x64", "ios_simulator_arm64", "iosarm64"):
+            with self.subTest(target=target), self.assertRaisesRegex(AssertionError, "target"):
+                verify(target)
+        for api in ("-sources.jar", "-metadata.jar"):
+            with self.subTest(api=api), self.assertRaisesRegex(AssertionError, "payload"):
+                verify(api=api)
+
     def test_duplicate_or_stronger_runtime_dependency_cannot_override_the_pom(self):
         module = "reflekt-core"
         binary = self.root / "core.jar"
