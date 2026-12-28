@@ -85,6 +85,7 @@ public final class io/heapy/reflekt/invocation/ArgumentBinderKt {
 	public static final fun hasOverrideDefault (Lkotlin/reflect/KParameter;)Z
 	public static final fun intArgument (Ljava/lang/Object;)I
 	public static final fun isArgumentOmitted ([Ljava/lang/Object;I)Z
+	public static final fun isOmitted (Ljava/lang/Object;)Z
 	public static final fun longArgument (Ljava/lang/Object;)J
 	public static final fun shortArgument (Ljava/lang/Object;)S
 }
@@ -94,6 +95,12 @@ public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kot
 	public abstract fun dispatchBy (Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;Z)Ljava/lang/Object;
 	public fun invokeSuspending ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun invokeSuspendingBy (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/heapy/reflekt/invocation/PairInvoker : kotlin/jvm/functions/Function1 {
+	public synthetic fun invoke (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun invoke ([Ljava/lang/Object;)Ljava/lang/Object;
+	public abstract fun invokePair (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/heapy/reflekt/invocation/SharedReferencesKt {

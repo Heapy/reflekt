@@ -75,7 +75,8 @@ class MetadataTest {
             val fields = fn.body.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
             assertTrue(fields.isEmpty(), "Unexpected captures on ${fn.name}: $fields")
             val captures = direct.javaClass.declaredFields.filter { Function::class.java.isAssignableFrom(it.type) }
-            assertEquals(setOf("canonical"), captures.map { it.name }.toSet())
+            val values = captures.associate { it.name to it.apply { isAccessible = true }.get(direct) }
+            assertEquals(mapOf("canonical" to fn, "pair" to null), values)
         }
     }
 

@@ -6,6 +6,7 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.invocation.PairInvoker
 import io.heapy.reflekt.invocation.SharedFunction
 import io.heapy.reflekt.invocation.sharedFunctionReference
 import io.heapy.reflekt.invocation.sharedProperty
@@ -21,6 +22,7 @@ import java.io.NotSerializableException
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.ObjectStreamClass
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -32,6 +34,7 @@ import kotlin.test.*
 class SharedReferencesTest {
     open class Parent {
         open fun number() = 1
+        open fun plus(delta: Int) = delta + 1
         open fun sum(first: Int, second: Int) = first + second
     }
     class Child : Parent()
@@ -154,11 +157,12 @@ class SharedReferencesTest {
     }
 
     @Test fun restrictedHandlesRequireTheirOwnGrantForTypedAndReflectiveDispatch() {
-        for (access in listOf(FUNCTION_PRIVATE, FUNCTION_PROTECTED)) {
+        for (access in listOf(FUNCTION_PRIVATE, FUNCTION_PROTECTED)) for (paired in listOf(false, true)) {
             val handle = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2)
             var calls = 0
             fun publish(flags: Int) = buildMetadata {
-                addPlain(handle, flags, typeOf<Int>(), typeOf<Item>(), typeOf<Int>()) { ++calls }
+                val body: (Array<out Any?>) -> Any? = if (paired) PairInvoker { _, _ -> ++calls } else { _ -> ++calls }
+                addPlain(handle, flags, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
                 plainParameter(null, PARAMETER_INSTANCE)
                 plainParameter("delta", PARAMETER_VALUE)
             }
@@ -217,6 +221,101 @@ class SharedReferencesTest {
             assertFailsWith<IllegalAccessException> { installed.callBy(args) }
         } finally {
             workers.shutdownNow()
+        }
+    }
+
+    @Test fun typedPairsSkipTheArrayAdapterOnTheSameInstalledBody() {
+        val handle = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2) as SharedFunction
+        var arrays = 0
+        var calls = 0
+        val body = object : PairInvoker {
+            override fun invoke(args: Array<out Any?>): Any? {
+                arrays++
+                return super.invoke(args)
+            }
+            override fun invokePair(first: Any?, second: Any?): Any {
+                calls++
+                return (first as Item).plus(second as Int)
+            }
+        }
+        val method = buildMetadata {
+            addPlain(handle, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("delta", PARAMETER_VALUE)
+        }.functions.getValue(handle)
+        assertSame(body, method.body)
+        val pair = handle.javaClass.getDeclaredField("pair").apply { isAccessible = true }
+        assertSame(body, pair.get(handle))
+        val item = Item(40)
+        assertEquals(42, handle.invoke(item, 2))
+        assertEquals(0, arrays)
+        assertEquals(42, method.call(item, 2))
+        assertEquals(42, method.callBy(mapOf(method.parameters[0] to item, method.parameters[1] to 2)))
+        assertEquals(2, arrays)
+        assertEquals(3, calls)
+    }
+
+    @Test fun aMalformedPairCannotBypassTheBinderArityCheck() {
+        val handle = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2) as SharedFunction
+        assertFailsWith<IllegalArgumentException> {
+            buildMetadata {
+                addPlain(handle, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), PairInvoker { _, _ -> 42 })
+                plainParameter(null, PARAMETER_INSTANCE)
+            }
+        }
+        assertNull(handle.canonical)
+    }
+
+    @Test fun aReplacedInheritedPairUsesOnlyTheInstalledBody() {
+        val installed = PairInvoker { first, second -> (first as Parent).plus(second as Int) }
+        val parent = buildMetadata {
+            typeParameters(emptyList())
+            addPlain(Parent::plus, FUNCTION_DECLARED, typeOf<Int>(), typeOf<Parent>(), typeOf<Int>(), installed)
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("delta", PARAMETER_VALUE)
+        }
+        val handle = sharedFunctionReference(Child::class, "plus", "plus(I)I", 2) as SharedFunction
+        val child = MetadataBuilder().apply {
+            supertypes(listOf(typeOf<Parent>()))
+            addPlain(handle, 0, typeOf<Int>(), typeOf<Child>(), typeOf<Int>(), PairInvoker { _, _ -> error("stale") })
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("delta", PARAMETER_VALUE)
+        }.buildFor(Child::class, ClassModifiers(CLASS_LINK_MEMBERS)) { parent }
+        val method = child.functions.getValue(handle)
+        assertSame(installed, method.body)
+        assertSame(method, indexedCallable(handle))
+        assertEquals(42, handle.invoke(Child(), 41))
+        assertEquals(42, method.call(Child(), 41))
+    }
+
+    @Test fun concurrentBuildersCannotSplitTypedAndReflectiveDispatch() {
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            repeat(32) {
+                val handle = sharedFunctionReference(Item::class, "plus", "plus(I)I", 2) as SharedFunction
+                val start = CountDownLatch(2)
+                val candidates = (1..2).map { id ->
+                    val body = PairInvoker { _, _ -> id }
+                    pool.submit {
+                        start.countDown()
+                        start.await()
+                        buildMetadata {
+                            addPlain(handle, 0, typeOf<Int>(), typeOf<Item>(), typeOf<Int>(), body)
+                            plainParameter(null, PARAMETER_INSTANCE)
+                            plainParameter("delta", PARAMETER_VALUE)
+                        }
+                    }
+                }
+                val results = candidates.map { runCatching { it.get() } }
+                val winner = results.indices.single { results[it].isSuccess } + 1
+                assertIs<IllegalStateException>(results.single { it.isFailure }.exceptionOrNull()?.cause)
+                val method = assertNotNull(handle.canonical)
+                assertSame(method, indexedCallable(handle))
+                assertEquals(winner, method.call(Item(0), 0))
+                assertEquals(winner, handle.invoke(Item(0), 0))
+            }
+        } finally {
+            pool.shutdownNow()
         }
     }
 

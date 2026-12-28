@@ -48,11 +48,17 @@ internal class GeneratedFunction(
         return try {
             body(args)
         } catch (cause: Throwable) {
-            if (!checkBefore && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
-                validateArguments(if (args === caller) arrayOf(first, second, third) else args)
-            }
-            throw invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
+            throw failure(cause, checkBefore, if (args === caller) null else args, first, second, third)
         }
+    }
+
+    internal fun failure(
+        cause: Throwable, checked: Boolean, owned: Arguments?, first: Any?, second: Any?, third: Any?,
+    ): Throwable {
+        if (!checked && (cause is ClassCastException || cause is NullPointerException || cause is IllegalArgumentException)) {
+            validateArguments(owned ?: arrayOf(first, second, third))
+        }
+        return invocationFailure(cause, if (flags.isConstructor) container as? KClass<*> else null)
     }
 
     override fun dispatch(args: Arguments, continuation: Continuation<Any?>?): Any? =

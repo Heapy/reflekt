@@ -31,11 +31,12 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitPlain(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, reference: IrExpression,
-        flags: Int, defaults: DefaultArguments, sharedReader: Boolean,
+        flags: Int, defaults: DefaultArguments, property: IrProperty?, sharedHandle: Boolean,
     ) {
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
         // FunctionN.invoke is a reflection boundary. The argument binder needs the raw target.
-        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults)
+        val sharedReader = sharedHandle && property != null
+        val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults, sharedHandle)
         +irCall(symbols.metadataMethod(if (sharedReader) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
@@ -119,11 +120,12 @@ internal class CallableMetadataGenerator(
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
         val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
         val tokens = signatureTokens(sink, target, flags, generic)
+        val sharedHandle = typed != null
         if (reference != null && target.compactSignature(tokens, property)) {
-            emitPlain(parent, sink, target, reference, flags, defaults, sharedReader = typed != null && property != null)
+            emitPlain(parent, sink, target, reference, flags, defaults, property, sharedHandle)
             return true
         }
-        emitFull(parent, sink, target, property, tokens, reference, flags, defaults)
+        emitFull(parent, sink, target, property, tokens, reference, flags, defaults, sharedHandle)
     }
 
     private fun IrBlockBodyBuilder.signatureTokens(
@@ -172,7 +174,7 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitFull(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
-        generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments,
+        generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments, sharedHandle: Boolean,
     ): Boolean {
         val parameters = target.reflectionParameters
         val functionType = builtins.functionN(parameters.size)
@@ -189,7 +191,7 @@ internal class CallableMetadataGenerator(
             if (target.signatureSize() > REGISTRATION_LIMIT) boundedPayload(plugin, parent, value) else value
         }
         if (function != null && tokens?.declare(function) != true) return false
-        register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults)
+        register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults, sharedHandle)
         emitGetterAnnotations(parent, sink, target, property)
         emitParameters(parent, sink, target, defaults, plain = false)
         if (property?.isDelegated == true && property.getter == target) {
@@ -211,7 +213,7 @@ internal class CallableMetadataGenerator(
 
     private fun IrBlockBodyBuilder.register(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
-        reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments,
+        reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments, sharedHandle: Boolean,
     ) {
         if (reference == null) {
             +irCall(symbols.helper("registerInherited")).apply {
@@ -222,7 +224,7 @@ internal class CallableMetadataGenerator(
             }
         } else {
             val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
-            val invoke = invokers.generate(this, parent, target, defaults)
+            val invoke = invokers.generate(this, parent, target, defaults, sharedHandle)
             +irCall(add).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference

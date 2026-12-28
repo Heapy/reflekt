@@ -25,3 +25,4 @@
 37	compatible	e9d382d4a37acfe252c74a677442f18e4ac159143e856cf7b30e43276acdd45e	The builder snapshots stdlib projections through an added internal helper. Existing providers call the same registration methods.
 37	compatible	48df0db7dfec1ef67f01214893b53af2584c30c2804ae7dcffb7734b620b8f80	The weak grant table owns synchronization and its private queue. Checked property delegation keeps all generated call descriptors.
 38	breaking	894a16aff21babc8c666a4341b296fd0dd05c656d32aab46af0ea29a3cb5b153	Group fallback supertypes by direct parent to preserve order when a dependency changes. Recompile literal queries and providers.
+39	breaking	bc3824ae6084c8fd499728413c80295ce3cbeebaca124c4adcc139a3c4bc2314	Pair invokers let both array and two-slot JVM entry points share a generated body. Rebuild consumers and providers together.

@@ -110,6 +110,8 @@ A JVM constructor initializes its owner before evaluating defaults. [Generated a
 
 ## Changes across modules
 
+Format 39 uses a single [pair invoker](../core/src/main/java/io/heapy/reflekt/invocation/PairInvoker.java) for shared two-slot constructors and methods with local defaults or no defaults. A typed call passes two arguments directly. The array binder reaches the same body through the interface default method. [The consumer](../integration/app/src/main/kotlin/PairBoundary.kt) checks defaults, numeric widening, invalid inputs, access and target failures with and without Full.
+
 Format 37 carries `ExtensionFunctionType` through concrete parent arguments and `T & Any`. Format 36 kept the marker on declarations but lost it when binding `Child : Parent<String.(Int) -> String>` across modules. [The frozen-client test](../integration/binary-members/Covariant.kt) compares both library versions, with and without Full, against a fresh Full build. An excluded class literal uses the same token emitter without requiring a catalog entry.
 
 With stdlib alone a marked argument list preserves structural `KType` equality and hashing. Core resolves annotations after substitution. When Full is present, callers receive its native declaration types so equality works in both directions. [The differential fixture](../integration/scenarios/TypeMarks.kt) checks `findAnnotation`, `findAnnotations` and `hasAnnotation`. Untransformed Java callers read the platform's own `KType.annotations`, which is empty on a stdlib token. A `typeOf` literal has no declaration marker on either path.

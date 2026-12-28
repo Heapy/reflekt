@@ -5,6 +5,8 @@ plugins {
 }
 
 kotlin {
+    // Avoid a separate string concatenation bootstrap at each diagnostic site.
+    compilerOptions.freeCompilerArgs.add("-Xstring-concat=inline")
     compilerOptions.jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
     sourceSets.main { kotlin.srcDir("../shared") }
     // Cross-check the emitter's storage plan against the actual registration methods.

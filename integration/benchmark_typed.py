@@ -1,8 +1,10 @@
 """Measure Kotlin Function2.invoke on indexed method handles, with a Full control."""
+import os
 import re
 import shutil
 import subprocess
 from statistics import mean
+from zipfile import ZipFile
 
 from allocation_samples import BATCHES, parse_batches
 from benchmark import JAVA
@@ -76,16 +78,52 @@ def verify_setup(folder, key, engine):
             raise ValueError(f"Unexpected {key} {engine} {name} handle or dispatch")
 
 
+def verify_pair_dispatch(bytecode):
+    # Old captures remain replayable. New runs must reach the installed typed body before any
+    # fallback array or failure snapshot, even when the class mix prevents scalar replacement.
+    method = bytecode.partition("public java.lang.Object invoke(java.lang.Object, java.lang.Object);")[2]
+    method = method.partition("\n\n")[0]
+    direct, found, _ = method.partition("io/heapy/reflekt/invocation/PairInvoker.invokePair:")
+    if (direct.count("getfield") != 1 or "Field pair:Lio/heapy/reflekt/invocation/PairInvoker;" not in direct
+            or "instanceof" in direct or "checkcast" in direct):
+        raise ValueError("Classify the pair invoker at linkage, outside the mixed Function2 path")
+    if not found or any(op in direct for op in ("anewarray", "aastore", "typed:", "dispatch:")):
+        raise ValueError("Shared Function2 must call the linked pair invoker without an argument array")
+
+
+def verify_pair_bodies(bytecode):
+    expected = {"Sample", *(f"TypedSample{i}" for i in range(1, 32))}
+    found = []
+    for body in bytecode.split("\n\n"):
+        target = re.search(r"Method perf/(\w+)\.plus:\(I\)I", body)
+        if not target:
+            continue
+        if ("(java.lang.Object, java.lang.Object);" not in body
+                or any(op in body for op in ("anewarray", "aaload", "aastore"))):
+            raise ValueError(f"Unexpected array adapter for {target[1]}")
+        found.append(target[1])
+    links = bytecode.count(":invokePair:()Lio/heapy/reflekt/invocation/PairInvoker;")
+    if links != len(expected) or sorted(found) != sorted(expected):
+        raise ValueError("Missing or repeated scalar body for a typed receiver")
+
+
 def check(classpath, folder, key, engine):
     classes = ["perf.TypedRoute", MAIN, "perf.jmh_generated.TypedInvoke_invoke_jmhTest"]
     if engine == "reflekt":
         classes.append(owner(key, engine))
+    if key == "after" and engine == "reflekt":
+        with ZipFile(classpath.partition(os.pathsep)[0]) as jar:
+            classes.extend(name[:-6].replace("/", ".") for name in jar.namelist()
+                           if re.fullmatch(r"perf/ReflektIndex_[^$/]+\.class", name))
     bytecode = subprocess.check_output(["javap", "-c", "-p", "-classpath", classpath, *classes], text=True)
     (folder / f"{engine}.typed.txt").write_text(bytecode)
     for name, case in CASES.items():
         raw = subprocess.check_output([*JAVA, "-cp", classpath, MAIN, str(case["count"])], text=True, timeout=60)
         (folder / f"{engine}-{name}.setup.txt").write_text(raw)
     verify_setup(folder, key, engine)
+    if key == "after" and engine == "reflekt":
+        verify_pair_dispatch(bytecode)
+        verify_pair_bodies(bytecode)
 
 
 def settings(profile):

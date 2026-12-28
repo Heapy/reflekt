@@ -24,6 +24,7 @@ class LocalOwner(val value: Int) {
     val alias get() = value
     fun read() = value
     fun extra(delta: Int) = value + delta
+    fun plus(delta: Int) = value + delta
     fun format(prefix: String, delta: Int) = prefix + (value + delta)
 }
 
@@ -31,6 +32,21 @@ class LocalReference(owner: Class<*>) : FunctionReferenceImpl(1, owner, "read", 
 
 class HostReferenceIndex : ReflektIndex {
     class Row(val value: Int) { fun read() = value }
+
+    class Retained(private val seed: Int) {
+        private fun plus(delta: Int) = seed + delta
+
+        companion object {
+            val handle = sharedFunctionReference(Retained::class, "plus", "plus(I)I", 2)
+            fun register(table: io.heapy.reflekt.metadata.MetadataBuilder) {
+                table.addPlain(handle, FUNCTION_PRIVATE, typeOf<Int>(), typeOf<Retained>(), typeOf<Int>()) { args ->
+                    (args[0] as Retained).plus(args[1] as Int)
+                }
+                table.plainParameter(null, PARAMETER_INSTANCE)
+                table.plainParameter("delta", PARAMETER_VALUE)
+            }
+        }
+    }
 
     class PluginGetter(owner: Class<*>) : PropertyReference1Impl(owner, "alias", "getAlias()I", 0) {
         var hashes = 0
@@ -49,6 +65,7 @@ class HostReferenceIndex : ReflektIndex {
     override fun formatVersion() = IndexFormat.VERSION
 
     override fun register(sink: IndexSink) {
+        sink.addType(Retained::class, "", "", null, CLASS_FINAL, null) { Retained.register(it) }
         sink.addType(Row::class, "", "", null, CLASS_FINAL, null) { table ->
             table.add(token, typeOf<(Row) -> Int>(), FUNCTION_PUBLIC, emptyList()) { args -> (args[0] as Row).read() }
             table.plainParameter(null, PARAMETER_INSTANCE)
@@ -72,6 +89,11 @@ class LocalIndex : ReflektIndex {
                 (args[0] as LocalOwner).read()
             }
             members.plainParameter(null, PARAMETER_INSTANCE)
+            val plus = sharedFunctionReference(LocalOwner::class, "plus", "plus(I)I", 2)
+            members.addPlain(plus, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<LocalOwner>(), typeOf<Int>(),
+                PairInvoker { owner, delta -> (owner as LocalOwner).plus(delta as Int) })
+            members.plainParameter(null, PARAMETER_INSTANCE)
+            members.plainParameter("delta", PARAMETER_VALUE)
             members.add(LocalOwner::value, typeOf<(LocalOwner) -> Int>(), FUNCTION_PUBLIC, emptyList()) {
                 (it[0] as LocalOwner).value
             }
@@ -176,6 +198,24 @@ class CallableRoutingTest {
         }
     }
 
+    @Test fun aRetainedPrivateHandleUsesTheGrantFromItsFirstLazyLookup() {
+        val handle = HostReferenceIndex.Retained.handle
+        val owner = HostReferenceIndex.Retained(17)
+        val typed = assertIs<SharedFunction>(handle)
+        assertNull(typed.canonical)
+        val resolved = indexedCallable(handle)
+        assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
+        setIndexedAccessible(resolved, true)
+        try {
+            assertEquals(42, resolved.call(owner, 25))
+            assertEquals(42, typed.invoke(owner, 25))
+            assertSame(resolved, indexedCallable(handle))
+        } finally {
+            setIndexedAccessible(resolved, false)
+        }
+        assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
+    }
+
     @Test fun aWarmCanonicalReferenceNeedsNoOwnerReads() {
         val token = HostReferenceIndex.token
         val row = HostReferenceIndex.Row(27)
@@ -245,6 +285,35 @@ class CallableRoutingTest {
             }
             assertSame<KFunction<*>>(token, indexedFunction(token))
             assertSame<KCallable<*>>(token, indexedCallable(token))
+        }
+    }
+
+    @Test fun aHostPairUsesItsDeclaringLoaderWithoutLinkingEqualOrAbsentHandles() {
+        val left = Isolated()
+        val right = Isolated()
+        val owner = left.instance(17)
+        val other = right.instance(23)
+        fun handle(name: String) = sharedFunctionReference(left.owner.kotlin, name, "$name(I)I", 2) as SharedFunction
+        val equivalent = handle("plus")
+        val missing = handle("missing")
+        val thread = Thread.currentThread()
+        val context = thread.contextClassLoader
+        try {
+            thread.contextClassLoader = right
+            val method = assertIs<GeneratedFunction>(indexedFunction(equivalent))
+            val canonical = assertIs<SharedFunction>(method.reference)
+            assertSame(method, canonical.canonical)
+            assertNotSame(canonical, equivalent)
+            assertEquals(42, method.call(owner, 25))
+            assertEquals(42, canonical.invoke(owner, 25))
+            assertFailsWith<IllegalArgumentException> { canonical.invoke(other, 25) }
+            assertSame(missing, indexedFunction(missing))
+            for (handle in listOf(equivalent, missing)) {
+                assertNull(handle.canonical)
+                assertFailsWith<IllegalStateException> { handle.invoke(owner, 25) }
+            }
+        } finally {
+            thread.contextClassLoader = context
         }
     }
 
