@@ -23,9 +23,12 @@ internal abstract class Accessor<R, V, P : KProperty<V>>(
             val aliases = buildList {
                 for (parameter in function.parameters) add(ViewParameter(parameter))
             }
-            keys = aliases
-            return aliases
+            return publish(aliases)
         }
+
+    // Keep callbacks outside the monitor. Every racing reader must use the same callBy keys.
+    @Synchronized private fun publish(aliases: List<KParameter>): List<KParameter> =
+        keys ?: aliases.also { keys = it }
 
     // Only parameter identity changes. The typed accessor returns the same indexed function's result.
     @Suppress("UNCHECKED_CAST")
