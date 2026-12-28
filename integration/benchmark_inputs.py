@@ -10,11 +10,27 @@ import tempfile
 import xml.etree.ElementTree as xml
 
 ROOT = Path(__file__).resolve().parents[1]
+ORIGINAL = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
 RUNTIME = ("core", "runtime", "lite", "dsl", "fallback")
 MODULES = (*RUNTIME, "compiler", "compiler-k250", "gradle-plugin")
 LEGACY = ("runtime", "compiler", "compiler-k250", "gradle-plugin")
 CLASSPATH_PROTOCOL = 1
 RUNTIME_MODULES = {f"reflekt-{name}" for name in RUNTIME} | {"runtime"}
+
+
+def check_input(data, side, head):
+    expected = set(LEGACY) if side == "before" else {"reflekt-" + name for name in MODULES}
+    published = data["published"]
+    if (head == ORIGINAL or not re.fullmatch("[a-f0-9]{40}", head)
+            or data.get("revision") != (ORIGINAL if side == "before" else head)
+            or data.get("dirty") is not False or "prepared" in data
+            or type(data.get("classpathProtocol")) is not int or data["classpathProtocol"] != CLASSPATH_PROTOCOL
+            or set(published) != expected):
+        raise ValueError(f"{side} requires a clean pinned checkout and complete fixture publications")
+    for name, item in published.items():
+        if (set(item) != {"bytes", "sha256"} or type(item["bytes"]) is not int or item["bytes"] <= 0
+                or not re.fullmatch("[a-f0-9]{64}", item["sha256"])):
+            raise ValueError(f"Bad {side} publication {name}")
 
 
 def fingerprint(path):

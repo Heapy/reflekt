@@ -17,7 +17,7 @@ import benchmark_typed as typed
 import matrix_allocations as callers
 import receiver_order
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
-from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
+from benchmark_inputs import ORIGINAL, ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
 from benchmark_forks import CLASSES as BASE_CLASSES, OPERATIONS as BUDGETS, merge_forks, validate_entry
 from benchmark_matrix import ENGINES, RECEIVERS, arities
@@ -50,7 +50,6 @@ CACHE_SHARDS = {f"cache-{count}" for count in RECEIVERS}
 for count in RECEIVERS:
     SELECTIONS[f"cache-{count}"] = {"cache": tuple(f"invokePair-{count}-{t}" for t in (1, 4, 16))}
 MATRICES = {"handles": None, "generic": "calls", "cache": "receivers", "misses": None}
-ORIGINAL = "b3aed5fc5fbef38a8e649a47406a275f5816a08d"
 ADDED_SOURCES = {"cache": ("receivers",), "generic": ("calls", "callsFull", "callsLite"), "misses": ("misses",)}
 CACHE_CASES = {f"invokePair-{count}-{threads}": dict(count=count, threads=threads)
                for count in RECEIVERS for threads in (1, 4, 16)}

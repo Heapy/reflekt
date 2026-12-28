@@ -9,8 +9,7 @@ import shutil
 from uuid import uuid4
 
 from benchmark import check_dependencies, endpoints, prepare_api
-from benchmark_inputs import (CLASSPATH_PROTOCOL, LEGACY, MODULES, ROOT, consumer, inputs,
-                              resolved_jars, verified_sizes, verify_inputs)
+from benchmark_inputs import ROOT, check_input, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_runtime_pair import ORIGINAL, SIDES, install_cumulative, matrix_bytecode
 from benchmark_workload import dependencies, require_same, workload
 from jit_evidence import ENGINES, body_dispatch, collect, inspect, pair_status, verified_manifest
@@ -18,21 +17,6 @@ from receiver_order import RECEIVERS
 
 CASES = tuple((engine, n) for engine in ENGINES for n in RECEIVERS)
 REPORTS = {"diagnostics.json", "summary.md"}
-
-
-def check_input(data, side, head):
-    expected = set(LEGACY) if side == "before" else {"reflekt-" + name for name in MODULES}
-    published = data["published"]
-    if (head == ORIGINAL or not re.fullmatch("[a-f0-9]{40}", head)
-            or data.get("revision") != (ORIGINAL if side == "before" else head)
-            or data.get("dirty") is not False or "prepared" in data
-            or type(data.get("classpathProtocol")) is not int or data["classpathProtocol"] != CLASSPATH_PROTOCOL
-            or set(published) != expected):
-        raise ValueError(f"{side} requires a clean pinned checkout and complete fixture publications")
-    for name, item in published.items():
-        if (set(item) != {"bytes", "sha256"} or type(item["bytes"]) is not int or item["bytes"] <= 0
-                or not re.fullmatch("[a-f0-9]{64}", item["sha256"])):
-            raise ValueError(f"Bad {side} publication {name}")
 
 
 def fixture(project):
