@@ -541,7 +541,7 @@ KOTLIN
         plain() {
             cat > "$folder/foreign/src/main/kotlin/Plain.kt" <<KOTLIN
 package plain
-class Plain(val n: Int = 9) {
+${2:-class} Plain(val n: Int = 9) {
     companion object { var calls = 0 }
     init { calls++ }
     $1
@@ -594,6 +594,33 @@ KOTLIN
         compare_plain plain-restored
         assert_incremental Query foreign/Plain
         diff -u "$folder/plain.txt" "$folder/plain-restored.txt"
+
+        # A value class owns only a private JVM <init>. Public Kotlin constructors use static factories.
+        inline_owner() { plain "$1" '@JvmInline value class'; }
+        inline_owner ''
+        # Full 2.4 and 2.5 cannot call a value-class default stub. Use the plain result for
+        # successful construction, and compare ambiguity with Full before invocation.
+        run inline-owner :construction:clean
+        diff -u "$folder/plain.txt" "$folder/inline-owner.txt"
+        query_class=$folder/construction/build/classes/kotlin/main/query/QueryKt.class
+        cp "$query_class" "$folder/inline-owner.class"
+        inline_owner 'private constructor(s: String = "") : this(1)'
+        compare_plain inline-owner-added
+        assert_incremental Query foreign/Plain
+        cp "$query_class" "$folder/inline-owner-added.class"
+        compare_plain inline-owner-clean :construction:clean
+        cmp "$query_class" "$folder/inline-owner-added.class"
+        diff -u "$folder/plain-clean.txt" "$folder/inline-owner-clean.txt"
+        diff -u "$folder/inline-owner-clean.txt" "$folder/inline-owner-added.txt"
+        inline_owner 'private constructor(s: String = "") : this(2)'
+        compare_plain inline-owner-body
+        assert_incremental foreign/Plain
+        diff -u "$folder/inline-owner-clean.txt" "$folder/inline-owner-body.txt"
+        inline_owner ''
+        run inline-owner-restored
+        assert_incremental Query foreign/Plain
+        cmp "$query_class" "$folder/inline-owner.class"
+        diff -u "$folder/inline-owner.txt" "$folder/inline-owner-restored.txt"
 
         # Only the secondary constructor is public in Kotlin. Its JVM implementation
         # is private and the two public bridges are synthetic, with no public <init>().

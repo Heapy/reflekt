@@ -75,6 +75,12 @@ internal abstract class ConstructorAbi : TransformAction<TransformParameters.Non
 private class ConstructorSignatures : ClassVisitor(Opcodes.ASM9) {
     private var visible = false
     private var hidden = false
+    private var valueClass = false
+
+    override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {
+        if (descriptor == "Lkotlin/jvm/JvmInline;") valueClass = true
+        return null
+    }
 
     override fun visitMethod(
         access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?,
@@ -89,7 +95,8 @@ private class ConstructorSignatures : ClassVisitor(Opcodes.ASM9) {
     }
 
     fun fingerprint(reader: ClassReader): String? {
-        if (!visible || !hidden) return null
+        // A value class can expose Kotlin constructors via static factories and only a private JVM <init>.
+        if (!valueClass && (!visible || !hidden)) return null
         val metadata = ConstructorMetadata()
         reader.accept(metadata, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
         return metadata.fingerprint()
