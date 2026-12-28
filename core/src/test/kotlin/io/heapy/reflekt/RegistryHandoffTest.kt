@@ -3,8 +3,12 @@ package io.heapy.reflekt
 import io.heapy.reflekt.index.Registry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.NANOSECONDS
 import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlin.concurrent.thread
@@ -80,9 +84,62 @@ class FirstContentionProbe : Runnable {
     }
 }
 
+private fun registryField(name: String): Any = Class.forName(PUBLICATION_CLASS).getDeclaredField(name).also {
+    check(it.trySetAccessible())
+}.get(Registry)
+
+private val publicationMonitor = assertIs<Map<*, *>>(registryField("owners"))
+
+internal fun assertPublicationUnlocked() {
+    assertFalse(Thread.holdsLock(publicationMonitor), "The publication lock escaped its critical section")
+    assertNoAbandonedClaims()
+}
+
+internal inline fun <T> checkedPublication(action: () -> T): T = try {
+    action()
+} finally {
+    assertPublicationUnlocked()
+}
+
+// The owner removes its claim before waking waiters outside the monitor. Inspect a detached
+// signal only after that owner's action returns or its thread terminates.
+private fun assertNoAbandonedClaims() {
+    val stranded = synchronized(publicationMonitor) {
+        val waiting = assertIs<Map<*, *>>(registryField("waiting"))
+        if (waiting.isEmpty()) return
+        val contested = assertIs<Map<*, *>>(registryField("contested"))
+        waiting.values.firstNotNullOfOrNull { value ->
+            val signal = assertIs<CountDownLatch>(value)
+            val field = signal.javaClass.getDeclaredField("owner")
+            check(field.trySetAccessible())
+            val owner = assertIs<Thread>(field.get(signal))
+            val finished = owner === Thread.currentThread() || owner.state == Thread.State.TERMINATED
+            val active = contested.any { (token, latch) -> latch === signal && publicationMonitor[token] === owner }
+            signal.takeIf { finished && !active && signal.count > 0 }
+        }
+    } ?: return
+    stranded.countDown()
+    fail("A claimant stayed parked after the owner released its publication")
+}
+
+internal fun <T> Future<T>.awaitPublication(seconds: Long): T {
+    val deadline = System.nanoTime() + SECONDS.toNanos(seconds)
+    val poll = MILLISECONDS.toNanos(25)
+    while (true) {
+        val remaining = deadline - System.nanoTime()
+        if (remaining <= poll) return get(remaining.coerceAtLeast(0), NANOSECONDS)
+        try {
+            return get(poll, NANOSECONDS)
+        } catch (_: TimeoutException) {
+            assertNoAbandonedClaims()
+        }
+    }
+}
+
 class RegistryHandoffTest {
     private class Request<T>(operation: () -> T) {
-        private val result = FutureTask { runCatching(operation) }
+        init { assertPublicationUnlocked() }
+        private val result = FutureTask { runCatching { checkedPublication(operation) } }
         private val worker = thread(isDaemon = true) { result.run() }
 
         fun awaitParked() {
@@ -94,7 +151,7 @@ class RegistryHandoffTest {
             fail("Contender never parked behind the file owner")
         }
 
-        fun finish() = result.get(5, SECONDS)
+        fun finish() = result.awaitPublication(5)
     }
 
     @Test fun allContendersObserveTheWinnersValueAfterSuccess() = handoff(failOwner = false)
@@ -141,6 +198,7 @@ class RegistryHandoffTest {
         val file = lazy(LazyThreadSafetyMode.PUBLICATION) {
             if (calls.incrementAndGet() == 1) {
                 started.countDown()
+                assertPublicationUnlocked()
                 check(finish.await(20, SECONDS))
                 if (failOwner) throw failure
             }
@@ -182,6 +240,7 @@ class RegistryHandoffTest {
         files = List(3) { index ->
             lazy(LazyThreadSafetyMode.PUBLICATION) {
                 if (calls.incrementAndGet(index) == 1) {
+                    assertPublicationUnlocked()
                     participants.await(5, SECONDS)
                     Registry.publish(files[(index + 1) % files.size])
                 }

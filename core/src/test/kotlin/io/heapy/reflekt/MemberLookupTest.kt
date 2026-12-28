@@ -19,6 +19,51 @@ class MemberLookupTest {
     private fun entry(initialize: (MetadataBuilder) -> Unit) =
         TypeEntry(MemberLookupTest::class, emptyList(), emptyList(), null, ClassModifiers(0), null, initialize)
 
+    @Test fun aReentrantMetadataReadCanPublishTheNameTableBeforeTheOuterLookupResumes() {
+        var calls = 0
+        lateinit var subject: TypeEntry
+        val handle = object : FunctionReferenceImpl(0, javaClass, "item", "item()I", 0) {}
+        subject = entry { builder ->
+            val generation = ++calls
+            if (generation == 1) assertEquals(2, subject.unique("item")?.call())
+            builder.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            builder.addPlain(handle, FUNCTION_PUBLIC, typeOf<Int>(), null, null) { generation }
+        }
+        val published = assertNotNull(subject.unique("item"))
+        assertEquals(2, published.call())
+        assertSame(published, subject.details.functions.getValue(handle))
+        assertSame(published, subject.unique("item"))
+        assertEquals(2, calls)
+    }
+
+    private class Row(var first: Int, var second: Int) { fun read() = first }
+
+    @Test fun aCachedMemberSelectionDoesNotRevisitUserKeysOrTheSetterTable() {
+        var hashes = 0
+        val handle = object : FunctionReferenceImpl(1, Row::class.java, "read", "read()I", 0) {
+            override fun hashCode() = super.hashCode().also { hashes++ }
+        }
+        val subject = TypeEntry(Row::class, emptyList(), emptyList(), null, ClassModifiers(0), null) { builder ->
+            builder.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            builder.addPlain(handle, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Row>(), null) { (it[0] as Row).read() }
+            builder.plainParameter(null, PARAMETER_INSTANCE)
+            for (ref in listOf(Row::first, Row::second)) {
+                builder.addPlain(ref, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Row>(), null) { ref.get(it[0] as Row) }
+                builder.plainParameter(null, PARAMETER_INSTANCE)
+                builder.addPlain(ref, FUNCTION_SETTER, typeOf<Unit>(), typeOf<Row>(), typeOf<Int>()) {
+                    ref.set(it[0] as Row, it[1] as Int)
+                }
+                builder.plainParameter(null, PARAMETER_INSTANCE)
+                builder.plainParameter("value", PARAMETER_VALUE)
+            }
+        }
+        val selection = assertNotNull(subject.selectMembers(ClassOperation.MEMBER_FUNCTIONS))
+        assertSame(handle, selection.single())
+        val initial = hashes
+        assertSame(selection, subject.selectMembers(ClassOperation.MEMBER_FUNCTIONS))
+        assertEquals(initial, hashes)
+    }
+
     @Test fun lookupPublishesOneCompleteTableAfterFailure() {
         val reads = AtomicInteger()
         val handle = object : FunctionReferenceImpl(0, javaClass, "item", "item()I", 0) {
@@ -35,21 +80,24 @@ class MemberLookupTest {
         subject.details
         assertEquals(0, reads.get())
         assertFailsWith<IllegalStateException> { subject.uniqueMember("item", invoke = false) }
+        assertPublicationUnlocked()
         val workers = Executors.newFixedThreadPool(8)
         val ready = CountDownLatch(1)
         try {
             val tasks = List(8) {
                 workers.submit {
                     ready.await()
-                    repeat(128) {
-                        assertSame(handle, subject.uniqueMember("item", invoke = false))
-                        assertEquals(42, subject.uniqueMember("item", invoke = true)?.call())
-                        assertNull(subject.uniqueMember("missing", invoke = true))
+                    checkedPublication {
+                        repeat(128) {
+                            assertSame(handle, subject.uniqueMember("item", invoke = false))
+                            assertEquals(42, subject.uniqueMember("item", invoke = true)?.call())
+                            assertNull(subject.uniqueMember("missing", invoke = true))
+                        }
                     }
                 }
             }
             ready.countDown()
-            tasks.forEach { it.get(30, TimeUnit.SECONDS) }
+            tasks.forEach { it.awaitPublication(30) }
         } finally {
             workers.shutdownNow()
         }
@@ -65,6 +113,7 @@ class MemberLookupTest {
                 override fun hashCode() = 1
                 override val name get(): String {
                     if (first.compareAndSet(true, false)) {
+                        assertPublicationUnlocked()
                         barrier.countDown()
                         check(barrier.await(10, TimeUnit.SECONDS))
                         owners[1 - i]!!.uniqueMember("item", invoke = false)
@@ -80,12 +129,15 @@ class MemberLookupTest {
             }
             owners[i]!!.details
         }
+        assertPublicationUnlocked()
         val pool = Executors.newFixedThreadPool(2) { Thread(it).apply { isDaemon = true } }
         try {
             val attempts = owners.map { owner ->
-                pool.submit<Throwable?> { runCatching { owner!!.uniqueMember("item", false) }.exceptionOrNull() }
+                pool.submit<Throwable?> {
+                    runCatching { checkedPublication { owner!!.uniqueMember("item", false) } }.exceptionOrNull()
+                }
             }
-            val failures = attempts.mapNotNull { it.get(15, TimeUnit.SECONDS) }
+            val failures = attempts.mapNotNull { it.awaitPublication(15) }
             assertEquals(1, failures.size)
             assertIs<IllegalStateException>(failures.single())
             for (i in owners.indices) {

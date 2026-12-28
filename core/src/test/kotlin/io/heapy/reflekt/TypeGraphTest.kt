@@ -25,6 +25,7 @@ private interface Left5<T> : Left4<T>, Right4<T>
 private interface Right5<T> : Left4<T>, Right4<T>
 private class LeafNode : Left5<String>, Right5<String>
 private interface ForeignNode<T> : Collection<T?>
+private interface BrokenBridge<T> : ForeignNode<T>
 private interface CompiledNode<T> : RootNode<T>
 private interface Bridge<T> : ForeignNode<T>, CompiledNode<T>
 private interface BridgeLeaf : Bridge<String>
@@ -35,6 +36,16 @@ private interface SharedAncestor<T> : AddedParent
 private interface ForeignSide<T> : SharedAncestor<T>
 private interface IndexedSide<T> : SharedAncestor<T>
 private interface MixedLeaf : ForeignSide<String>, IndexedSide<String>
+private interface Bounded<out T : Number>
+private interface LostInfo<T> : RootNode<T>
+private interface LostEdges<T> : RootNode<T>
+private interface NoAncestor<T> : RootNode<T>
+private interface NoProjection<T> : RootNode<T>
+private interface UnboundDirect<T> : RootNode<T>
+private interface UnboundCompiled<T> : RootNode<T>
+private interface Growing<T> : RootNode<T>
+private interface Evolved<T> : RootNode<T>
+private interface ThirdParty : RootNode<String>
 private class InvalidA<T>
 private class InvalidB<T>
 
@@ -114,6 +125,43 @@ class TypeGraphProvider : ReflektIndex {
                 listOf(typeOf<IndexedSide<String>>()) + shared))
         }
 
+        sink.addType(Bounded::class, "", "", null, 0, null) { builder ->
+            builder.declare(Bounded::class, "N", KVariance.OUT)
+            builder.bounds(0, typeOf<Number>())
+        }
+        sink.addType(LostInfo::class, "", "", null, 0, null) {}
+        sink.addType(LostEdges::class, "", "", null, 0, null) { it.declare(LostEdges::class, "T", KVariance.INVARIANT) }
+        sink.addType(NoAncestor::class, "", "", null, 0, null) {
+            it.declare(NoAncestor::class, "T", KVariance.INVARIANT)
+            it.allSupertypes(listOf(listOf(typeOf<Any>())))
+        }
+        // A frozen class may lack the type parameter of a newer declaration or refer to a removed one.
+        val unknown = MetadataBuilder().apply { declare(NoProjection::class, "Removed", KVariance.INVARIANT) }
+        val invalid = unknown.edge(RootNode::class, unknown.parameterType(0, false))
+        sink.addType(BrokenBridge::class, "", "", null, 0, null) {
+            it.declare(BrokenBridge::class, "T", KVariance.INVARIANT)
+            val direct = it.edge(ForeignNode::class, it.parameterType(0, false))
+            val stale = it.edge(Collection::class, unknown.parameterType(0, true))
+            it.allSupertypes(listOf(listOf(direct, stale, typeOf<Any>())))
+        }
+        sink.addType(NoProjection::class, "", "", null, 0, null) {
+            it.declare(NoProjection::class, "T", KVariance.INVARIANT)
+            it.allSupertypes(listOf(listOf(invalid)))
+        }
+        type(UnboundDirect::class) { listOf(invalid) }
+        sink.addType(UnboundCompiled::class, "", "", null, 0, null) {
+            it.declare(UnboundCompiled::class, "T", KVariance.INVARIANT)
+            it.allSupertypes(listOf(listOf(invalid)))
+        }
+        sink.addType(Growing::class, "", "", null, 0, null) {
+            it.declare(Growing::class, "T", KVariance.INVARIANT)
+            it.declare(Growing::class, "U", KVariance.INVARIANT)
+        }
+        sink.addType(Evolved::class, "", "", null, 0, null) {
+            it.declare(Evolved::class, "T", KVariance.INVARIANT)
+            it.allSupertypes(listOf(listOf(invalid), listOf(typeOf<RootNode<String>>(), typeOf<Any>())))
+        }
+
         // An invalid provider can loop while changing every projection. Stop a regression before stack overflow.
         for ((from, to) in listOf(InvalidA::class to InvalidB::class, InvalidB::class to InvalidA::class)) {
             type(from) { t ->
@@ -148,6 +196,51 @@ class TypeGraphTest {
         reads = 0
         assertEquals(true, resolveSubtype(right, left))
         assertEquals(1, reads, "Expected a single leaf check at depth $depth")
+    }
+
+    @Test fun onlyStarsCanSkipAMissingGenericParentIndex() {
+        fun assertRelation(expected: Boolean?, child: KType, parent: KType) = assertEquals(expected, resolveSubtype(child, parent))
+        assertRelation(null, typeOf<ThirdParty>(), typeOf<RootNode<String>>())
+        assertRelation(true, typeOf<ThirdParty>(), typeOf<RootNode<*>>())
+        assertRelation(false, typeOf<ThirdParty>(), typeOf<List<*>>())
+        assertRelation(true, typeOf<CompiledNode<Int>>(), typeOf<RootNode<*>>())
+        val direct = listOf(typeOf<Any>(), typeOf<AddedParent>())
+        assertEquals(direct, buildMetadata { supertypes(direct) }.allSupertypes)
+        assertEquals(listOf(typeOf<Any>()), buildMetadata { supertypes(listOf(typeOf<Any>(), typeOf<Any>())) }.allSupertypes)
+        val fresh = buildMetadata { supertypes(emptyList()); allSuperclasses(listOf(List::class)) }
+        assertEquals(emptyList(), fresh.allSuperclasses)
+        val newer = buildMetadata {
+            superclasses(listOf(CompiledNode::class))
+            supertypes(listOf(typeOf<CompiledNode<Int>>()))
+            allSuperclasses(listOf(CompiledNode::class, Any::class))
+        }
+        assertEquals(listOf(CompiledNode::class, RootNode::class, Any::class), newer.allSuperclasses)
+    }
+
+    @Test fun upperBoundsControlCapturedStarsAndIndexedArityOverridesAStaleDeclaration() {
+        assertEquals(true, resolveSubtype(typeOf<Bounded<*>>(), typeOf<Bounded<Number>>()))
+        assertEquals(false, resolveSubtype(typeOf<Bounded<*>>(), typeOf<Bounded<Int>>()))
+        assertEquals(true, resolveSubtype(typeOf<Bounded<Int>>(), typeOf<Bounded<Number>>()))
+        val old = typeOf<Growing<String>>().arguments
+        assertFailsWith<IllegalArgumentException> { projectType(Growing::class, old, false) }
+        assertEquals(old + old, projectType(Growing::class, old + old, false).arguments)
+        assertEquals(typeOf<LostInfo<Int>>(), projectType(LostInfo::class, typeOf<LostInfo<Int>>().arguments, false))
+    }
+
+    @Test fun incompleteOrUnsubstitutableParentDoesNotBecomeAFalseAnswer() {
+        for (source in listOf(typeOf<LostInfo<Int>>(), typeOf<LostEdges<Int>>(), typeOf<NoAncestor<Int>>(),
+            typeOf<NoProjection<Int>>(), typeOf<UnboundDirect<Int>>(), typeOf<UnboundCompiled<Int>>())) {
+            assertNull(resolveSubtype(source, typeOf<RootNode<Int>>()), source.toString())
+        }
+        assertEquals(true, resolveSubtype(typeOf<Evolved<String>>(), typeOf<RootNode<String>>()))
+        assertNull(resolveSubtype(typeOf<Evolved<String>>(), typeOf<RootNode<Int>>()))
+        for (edge in listOf(typeOf<LostEdges<Int>>(), typeOf<UnboundDirect<Int>>(), typeOf<UnboundCompiled<Int>>())) {
+            assertNull(buildMetadata { supertypes(listOf(edge)) }.allSupertypes, edge.toString())
+        }
+        assertEquals(listOf(typeOf<CompiledNode<Int>>(), typeOf<RootNode<Int>>(), typeOf<Any>()),
+            linkedSupertypes(listOf(listOf(typeOf<CompiledNode<Int>>()))))
+        assertEquals(listOf(typeOf<AddedParent>(), typeOf<Any>()),
+            linkedSupertypes(listOf(listOf(typeOf<AddedParent>()))))
     }
 
     @Test fun aSharedGenericAncestorIsExpandedOncePerDeclaration() {
@@ -242,6 +335,25 @@ class TypeGraphTest {
         assertNull(data.allSupertypes)
     }
 
+    @Test fun anUnboundIndirectProjectionOnAForeignBranchInvalidatesTheEntireClosure() {
+        val frozen = listOf(typeOf<BrokenBridge<String>>(), typeOf<ForeignNode<String>>(),
+            typeOf<Collection<String?>>(), typeOf<Iterable<String?>>(), typeOf<Any>())
+        val owners = frozen.map { it.classifier as KClass<*> }
+        val metadata = buildMetadata {
+            allSuperclasses(owners)
+            supertypes(listOf(frozen.first()))
+        }
+        assertNull(metadata.allSupertypes)
+        assertEquals(owners, metadata.allSuperclasses)
+        assertEquals(frozen, linkedSupertypes(listOf(frozen)))
+    }
+
+    @Test fun anEmptyBranchCannotHideLaterBranchesOfALiteral() {
+        val frozen = listOf(typeOf<PublishedValues>(), typeOf<MutableCollection<Int>>(),
+            typeOf<Iterable<Int>>(), typeOf<Any>())
+        assertEquals(frozen, linkedSupertypes(listOf(emptyList(), frozen)))
+    }
+
     @Test fun aMalformedReplacementKeepsTheOriginalLiteralClosureInOrder() {
         cycleReads = 0
         val root = typeOf<Any>()
@@ -264,5 +376,14 @@ class TypeGraphTest {
         val parents = assertNotNull(metadata.allSupertypes)
         assertEquals(1, parents.count { it.classifier == SharedAncestor::class })
         assertTrue(typeOf<AddedParent>() in parents)
+    }
+
+    @Test fun anIndexedRootDoesNotRequireATransitiveTableAndNewSlotsBlockExpansion() {
+        val simple = buildMetadata { superclasses(listOf(Any::class)) }
+        assertEquals(listOf(Any::class), simple.allSuperclasses)
+        val old = typeOf<Growing<String>>()
+        assertNull(buildMetadata { allSupertypes(listOf(listOf(old))) }.allSupertypes)
+        val incomplete = listOf(typeOf<Growing<String>>(), typeOf<Any>())
+        assertEquals(incomplete, linkedSupertypes(listOf(incomplete)))
     }
 }

@@ -205,7 +205,133 @@ class ProjectionTest {
         assertNull(resolveSubtype(typeOf<Array<Int>>(), projection(Array<Int>::class, int, text)))
     }
 
+    @Test fun unsupportedProjectionsStayUnknownWhileClosedTypeRelationsRemainReflexive() {
+        val missing = projection(null)
+        assertTrue(resolveSubtype(missing, missing) == true)
+        val parameter = MetadataBuilder().apply {
+            declare(ProjectionOwner::class, "T", KVariance.OUT)
+            bounds(0, typeOf<CharSequence>())
+        }.parameterType(0, false)
+        assertNull(resolveSubtype(parameter, missing))
+        assertTrue(resolveSubtype(typeOf<ProjectionOwner<Int>>(), typeOf<ProjectionOwner<Int>?>()) == true)
+        val foreign = projection(java.util.AbstractList::class, KTypeProjection.invariant(missing))
+        assertNull(resolveSubtype(foreign, typeOf<MutableList<String?>>()))
+        val opaque = projection(ArrayList::class, KTypeProjection.invariant(missing))
+        assertNull(resolveSubtype(opaque, typeOf<List<Any>>()))
+        assertNull(resolveSubtype(typeOf<ProjectionOwner<Int>>(), typeOf<ProjectionOwner<Number>>()))
+        checkRelation(true, typeOf<ProjectionOwner<Int>>(), typeOf<ProjectionOwner<out Number>>())
+        checkRelation(false, typeOf<ProjectionOwner<out Int>>(), typeOf<ProjectionOwner<in Int>>())
+    }
+
+    @Test fun substitutingSeveralVariablesRetainsNullabilityStarsAndVariance() {
+        val builder = MetadataBuilder()
+        for (name in listOf("Left", "Right")) builder.declare(ProjectionOwner::class, name, KVariance.INVARIANT)
+        val left = builder.parameterType(0, false)
+        val right = builder.parameterType(1, true)
+        val vars = listOf(left, right).map { it.classifier as KTypeParameter }
+        val ordered = builder.classType(Map::class, false, false,
+            KTypeProjection.covariant(right), KTypeProjection.invariant(left))
+        val values = listOf(KTypeProjection.covariant(typeOf<CharSequence>()), KTypeProjection.invariant(typeOf<MutableSet<Int>>()))
+        val bindings = assertNotNull(vars.bind(values))
+        assertEquals(vars.zip(values).toMap(), bindings)
+        assertEquals(listOf(KTypeProjection.covariant(typeOf<MutableSet<Int>?>()), values.first()),
+            ordered.project(bindings)!!.arguments)
+        assertNull(ordered.project(mapOf(vars.first() to int)))
+        assertNull(ordered.projectArguments(mapOf(vars.last() to text)))
+        assertNull(missingArgument().project(bindings))
+        assertNull(left.project(mapOf(vars.first() to KTypeProjection.STAR)))
+        assertNull(right.project(mapOf(vars.last() to KTypeProjection.invariant(projection(null)))))
+        val stars = assertNotNull(vars.bind(listOf(KTypeProjection.STAR, KTypeProjection.STAR)))
+        assertEquals(typeOf<Map<*, *>>(), ordered.project(stars))
+        assertEquals(typeOf<Pair<Int, *>>(), typeOf<Pair<Int, *>>().project(bindings))
+        val nothing = typeOf<List<Nothing>>().arguments.single().type!!
+        val optional = typeOf<List<Nothing?>>().arguments.single().type!!
+        assertEquals(optional, nothing.asNullable())
+        assertSame(optional, optional.asNullable())
+        assertEquals(typeOf<Void?>(), typeOf<Void>().asNullable())
+        assertNull(projection(null).asNullable())
+    }
+
+    private fun missingArgument() = projection(Map::class, KTypeProjection.invariant(projection(null)), text)
+
+    @Test fun unavailableEdgesDistinguishFallbackFromAnEmptyClosure() {
+        val compiled = listOf(typeOf<List<Int>>(), typeOf<Any>())
+        assertEquals(compiled, linkedSupertypes(listOf(compiled)))
+        assertNull(buildMetadata {}.allSupertypes)
+        assertEquals(emptyList(), buildMetadata { allSupertypes(emptyList()) }.allSupertypes)
+        val root = buildMetadata { supertypes(listOf(typeOf<Any>())) }
+        assertSame(root.supertypes, root.allSupertypes)
+        val anyOnly = buildMetadata { superclasses(listOf(Any::class)) }
+        assertSame(anyOnly.superclasses, anyOnly.allSuperclasses)
+        val fallback = buildMetadata { allSuperclasses(listOf(Cloneable::class)) }
+        assertEquals(listOf(Cloneable::class), fallback.allSuperclasses)
+        val edge = typeOf<ProjectionOwner<String>>()
+        assertNull(buildMetadata { supertypes(listOf(edge)) }.allSupertypes)
+        val broken = listOf(edge, projection(null))
+        assertNull(buildMetadata { allSupertypes(listOf(broken)) }.allSupertypes)
+        assertEquals(broken, linkedSupertypes(listOf(broken)))
+        assertEquals(listOf(List::class, Any::class), linkedSuperclasses(listOf(compiled)))
+        val stale = listOf(listOf(edge) + compiled)
+        val latest = listOf(edge, typeOf<Any>())
+        assertEquals(latest, linkedSupertypes(stale))
+        assertEquals(listOf(ProjectionOwner::class, Any::class), linkedSuperclasses(stale))
+        val imported = buildMetadata { allSupertypes(stale); allSuperclasses(listOf(String::class)) }
+        assertEquals(listOf(ProjectionOwner::class, Any::class), imported.allSuperclasses)
+        val replaced = buildMetadata { allSupertypes(stale); supertypes(listOf(edge)) }
+        assertNull(replaced.inheritedTypes)
+        assertNull(replaced.allSupertypes)
+    }
+
+    @Test fun projectedCollectionsMustRespectTheOwnersOwnParameterDeclarations() {
+        checkRelation(false, typeOf<Sequence<Any>>(), projection(Sequence::class, KTypeProjection.contravariant(typeOf<String>())))
+        checkRelation(false, typeOf<Comparable<String>>(), projection(Comparable::class, KTypeProjection.covariant(typeOf<Any>())))
+        checkRelation(true, typeOf<ArrayList<String>>(), typeOf<java.util.AbstractList<String>>())
+        checkRelation(true, typeOf<ArrayDeque<String>>(), typeOf<MutableCollection<String>>())
+        checkRelation(false, typeOf<ArrayDeque<String>>(), typeOf<ArrayDeque<CharSequence>>())
+        checkRelation(false, typeOf<AbstractMutableList<String>>(), typeOf<AbstractMutableList<CharSequence>>())
+        checkRelation(false, typeOf<HashSet<String>>(), typeOf<HashSet<Any>>())
+        checkRelation(true, typeOf<AbstractMap<String, String>>(), typeOf<AbstractMap<String, Any>>())
+        checkRelation(false, typeOf<AbstractMap<String, String>>(), typeOf<AbstractMap<CharSequence, Any>>())
+        checkRelation(false, typeOf<ArrayList<Int>>(), typeOf<MutableList<Number>>())
+        checkRelation(true, typeOf<ArrayList<Int>>(), typeOf<List<Number>>())
+        assertNull(resolveSubtype(typeOf<List<Nothing>>().arguments.single().type!!, projection(null)))
+    }
+
     private fun checkRelation(expected: Boolean, from: KType, to: KType) {
         assertEquals(expected, resolveSubtype(from, to), "$from <: $to")
+    }
+
+    @Test fun projectedTokensPreserveMutableIteratorAndEntryViewsUnderNullability() {
+        val pairs = listOf(
+            typeOf<MutableIterable<Int>>() to typeOf<MutableIterable<Int>?>(),
+            typeOf<MutableIterator<Int>>() to typeOf<MutableIterator<Int>?>(),
+            typeOf<MutableListIterator<Int>>() to typeOf<MutableListIterator<Int>?>(),
+            typeOf<MutableMap.MutableEntry<String, Int>>() to typeOf<MutableMap.MutableEntry<String, Int>?>(),
+            typeOf<Map.Entry<String, Int>>() to typeOf<Map.Entry<String, Int>?>(),
+        )
+        for ((required, optional) in pairs) {
+            assertEquals(optional, required.asNullable())
+            assertSame(optional, optional.asNullable())
+        }
+    }
+
+    @Test fun anUnresolvedClassifierOrForeignCollectionViewStopsSubstitution() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "Item", KVariance.INVARIANT)
+        val parameter = builder.parameterType(0, false).classifier as KTypeParameter
+        val binding = mapOf(parameter to text)
+        val missing = projection(null)
+        assertSame(missing, missing.project(emptyMap()))
+        assertNull(missing.project(binding))
+        assertNull(projection(List::class, int).project(binding))
+        assertNull(projection(List::class, KTypeProjection.invariant(missing)).projectArguments(binding))
+        val scalar = projection(String::class)
+        assertSame(scalar, scalar.project(binding))
+    }
+
+    @Test fun anUnindexedInvariantClassStillAcceptsTheSameArgumentsWhenOnlyNullabilityChanges() {
+        checkRelation(true, typeOf<ProjectionOwner<Int>>(), typeOf<ProjectionOwner<Int>?>())
+        assertNull(resolveSubtype(typeOf<ProjectionOwner<Int>>(), typeOf<ProjectionOwner<Number>?>()))
+        assertNull(resolveSubtype(projection(null), typeOf<Nothing?>()))
     }
 }

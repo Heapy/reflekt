@@ -12,6 +12,16 @@ import kotlin.test.*
 class ClassCacheTest {
     private val local = ClassCacheTest::class.java
 
+    @Test fun theMonitorProbeRejectsAnOperationThatNeedsTheCallersLock() {
+        val lock = Any()
+        val finished = CountDownLatch(1)
+        val failure = assertFailsWith<AssertionError> {
+            whileMonitorHeld(lock, 5) { synchronized(lock) { finished.countDown() } }
+        }
+        assertContains(failure.message.orEmpty(), "Lookup waited")
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+    }
+
     private fun childOf(parent: ClassLoader?): Class<*> =
         object : URLClassLoader(arrayOf(local.protectionDomain.codeSource.location), parent) {
             fun defineCopy(): Class<*> = findClass(local.name)
@@ -54,19 +64,12 @@ class ClassCacheTest {
                 return null
             }
         }
-        val worker = Executors.newSingleThreadExecutor()
-        try {
-            for (key in listOf(Any::class.java, childOf(local.classLoader.parent))) {
-                assertNull(cache[key])
-                val before = calls.get()
-                synchronized(cache) {
-                    val miss = worker.submit<Any?> { cache[key] }
-                    assertNull(miss.get(10, TimeUnit.SECONDS))
-                }
-                assertEquals(before + 1, calls.get())
-            }
-        } finally {
-            worker.shutdownNow()
+        for (key in listOf(Any::class.java, childOf(local.classLoader.parent))) {
+            assertNull(cache[key])
+            assertNull(cache.weakEntries(), "A foreign miss must leave the empty cache unallocated")
+            val before = calls.get()
+            assertNull(whileMonitorHeld(cache, 10) { cache[key] })
+            assertEquals(before + 1, calls.get())
         }
     }
 
@@ -104,8 +107,8 @@ class ClassCacheTest {
                 val cache = object : ClassCache<Any>() {
                     override fun compute(type: Class<*>): Any {
                         assertFalse(Thread.holdsLock(this))
-                        loads.incrementAndGet()
                         // Force both weak misses to compute before either may publish.
+                        assertTrue(loads.incrementAndGet() <= 2, "A warm hit started a third computation")
                         if (type !== local) barrier.await(10, TimeUnit.SECONDS)
                         return Any()
                     }

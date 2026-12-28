@@ -1,0 +1,138 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.model.*
+import io.heapy.reflekt.types.*
+import kotlin.reflect.*
+import kotlin.test.*
+
+private data class Compact(val id: Int)
+
+private class GenericOwner<out T>(val item: T)
+
+private annotation class Tag(val name: String = "default")
+
+class MetadataAssemblyTest {
+    @Test fun compactClassStoresBothDirectAndTransitiveAncestry() {
+        val data = buildMetadata { plainClass(Compact::class) }
+        assertEquals(typeOf<Compact>(), data.starProjectedType)
+        assertEquals(listOf(Any::class), data.superclasses)
+        assertNull(data.inheritedClasses)
+        assertSame(data.superclasses, data.allSuperclasses)
+        assertEquals(listOf(typeOf<Any>()), data.supertypes)
+        assertNull(data.inheritedTypes)
+        assertSame(data.supertypes, data.allSupertypes)
+        assertEquals(emptyList(), data.annotations)
+        assertEquals(emptyList(), data.typeParameters)
+        assertEquals(emptyList(), data.sealedSubclasses)
+        assertEquals(emptyList(), data.nestedClasses)
+        assertNull(data.companionObject)
+        assertTrue(data.completeness.companion)
+    }
+
+    @Test fun anInheritedAnyBodyInvokesTheActualOverrideThroughBothRoutes() {
+        val a = Compact(42)
+        val b = Compact(43)
+        val data = buildMetadata {
+            addAnyMethod(Compact::class, "equals", FUNCTION_OPERATOR)
+            addAnyMethod(Compact::class, "toString", FUNCTION_FINAL)
+            addAnyMethod(Compact::class, "hashCode", FUNCTION_FINAL)
+        }
+        val byName = data.functions.values.associateBy { it.name }
+        val equals = byName.getValue("equals")
+        val binary = assertIs<Function2<Compact, Any?, *>>(equals.reference)
+        for (other in listOf(a, a.copy(), b, "other", null)) {
+            assertEquals(a.equals(other), equals.call(a, other))
+            assertEquals(a.equals(other), binary(a, other))
+        }
+        for ((name, value) in listOf("toString" to a.toString(), "hashCode" to a.hashCode())) {
+            val method = byName.getValue(name)
+            assertEquals(value, method.call(a))
+            assertEquals(value, assertIs<Function1<Compact, *>>(method.reference)(a))
+        }
+        assertFailsWith<IllegalStateException> {
+            buildMetadata { addAnyMethod(Compact::class, "unknown", 0) }
+        }
+        assertFailsWith<IllegalStateException> {
+            buildMetadata { inherited("unknown", typeOf<(Compact) -> Unit>(), 0) }
+        }
+    }
+
+    @Test fun boundsAndProjectionsUseTheExactDeclaredSlot() {
+        val builder = MetadataBuilder()
+        builder.declare(GenericOwner::class, "T", KVariance.OUT)
+        builder.bounds(0, typeOf<CharSequence>())
+        val ref = builder.parameterType(0, false)
+        val optional = builder.parameterType(0, true)
+        val argument = builder.projection(KVariance.OUT, optional)
+        val owner = builder.classType(GenericOwner::class, true, false, argument)
+        val table = builder.build()
+        val declared = assertNotNull(table.typeParameters).single()
+        assertEquals(listOf(typeOf<CharSequence>()), declared.upperBounds)
+        assertSame(declared, ref.classifier)
+        assertSame(declared, optional.classifier)
+        assertFalse(ref.isMarkedNullable)
+        assertTrue(optional.isMarkedNullable)
+        assertTrue(owner.isMarkedNullable)
+        assertEquals(GenericOwner::class, owner.classifier)
+        assertEquals(KTypeProjection.covariant(optional), owner.arguments.single())
+        assertFailsWith<IllegalStateException> { builder.bounds(0, typeOf<Any>()) }
+        assertEquals(listOf(typeOf<CharSequence>()), declared.upperBounds)
+    }
+
+    @Test fun annotationNamesDropOnlyEmptySegmentsAndDefaultsStayLazy() {
+        var calls = 0
+        val builder = MetadataBuilder()
+        assertFailsWith<IllegalStateException> { builder.annotationType(Tag::class, "") }
+        builder.annotationDefaults { name -> calls++; Tag().name + ":" + name }
+        builder.addPlain(Compact::id, FUNCTION_FINAL, typeOf<Int>(), typeOf<Compact>(), null) { (it[0] as Compact).id }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.annotationType(null, "unresolved")
+        builder.annotationType(Tag::class, "\nfirst\r\n\rsecond\n")
+        builder.annotationType(Deprecated::class, "only\r\n")
+        val data = builder.build()
+        val types = assertNotNull(data.annotationTypes)[Compact::id]!!
+        assertEquals(2, types.size)
+        assertEquals(listOf("first", "second"), types[Tag::class])
+        assertEquals(listOf("only"), types[Deprecated::class])
+        assertEquals(emptyList(), "\r\n".qualifiedNames())
+        assertEquals(0, calls)
+        assertEquals("default:name", assertNotNull(data.annotationDefaults)("name"))
+        assertEquals(1, calls)
+    }
+
+    @Test fun erasedParameterIsKeptWhenOnlyOneJvmPathNeedsASeparateCheck() {
+        for (direct in listOf(null, CharSequence::class)) for (defaults in listOf(null, Any::class)) {
+            val data = buildMetadata {
+                add(Compact::id, typeOf<(Compact) -> Int>(), FUNCTION_DECLARED, emptyList()) { 42 }
+                erasedParameter(null, PARAMETER_INSTANCE, listOf(Tag()), direct, defaults)
+            }
+            val slot = assertIs<ParameterMetadata>(data.functions.values.single().parameters.single())
+            assertEquals(typeOf<Compact>(), slot.type)
+            assertEquals(listOf<Annotation>(Tag()), slot.annotations)
+            if (direct == null && defaults == null) {
+                assertFalse(slot is ErasedParameter)
+            } else {
+                val erased = assertIs<ErasedParameter>(slot)
+                assertEquals(direct?.java, erased.direct)
+                assertEquals(defaults?.java, erased.defaults)
+            }
+        }
+    }
+
+    @Test fun aPublishedParameterCannotAcquireALateBoundEvenBeforeItsFirstRead() {
+        val builder = MetadataBuilder()
+        builder.declare(GenericOwner::class, "T", KVariance.OUT)
+        val parameter = assertNotNull(builder.build().typeParameters).single()
+        assertFailsWith<IllegalStateException> { builder.bounds(0, typeOf<CharSequence>()) }
+        assertEquals(listOf(typeOf<Any?>()), parameter.upperBounds)
+    }
+
+    @Test fun parameterRegistrationRejectsStarProjectedCallableSlotsBeforePublishing() {
+        val builder = MetadataBuilder()
+        builder.add(Compact::id, typeOf<Function1<*, Int>>(), FUNCTION_FINAL, emptyList()) { 42 }
+        assertFailsWith<IllegalArgumentException> { builder.plainParameter(null, PARAMETER_INSTANCE) }
+        assertEquals(emptyList(), builder.build().functions.values.single().parameters)
+        assertEquals(emptyList(), "".qualifiedNames())
+    }
+}

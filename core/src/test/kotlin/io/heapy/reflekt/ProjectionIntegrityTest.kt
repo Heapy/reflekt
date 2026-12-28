@@ -1,0 +1,64 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.metadata.*
+import io.heapy.reflekt.types.*
+import kotlin.reflect.*
+import kotlin.test.*
+
+class ProjectionIntegrityTest {
+    private class Owner<T>
+
+    @Test fun changingTheSourceOrReturnedProjectionsCannotRewriteAnInstalledType() {
+        val variables = MetadataBuilder().apply { declare(Owner::class, "T", KVariance.INVARIANT) }
+        val strict = variables.definiteParameterType(0)
+        val text = KTypeProjection.invariant(typeOf<String>())
+        val bound = KTypeProjection.invariant(strict)
+        for (element in listOf(text, bound)) {
+            for (nullable in listOf(false, true)) {
+                val input = mutableListOf(KTypeProjection.STAR, element)
+                val token = projectType(Pair::class, input, nullable)
+                val original = input.toList()
+                input.clear()
+                assertEquals(original, token.arguments)
+                val exposed = token.arguments as MutableList<KTypeProjection>
+                assertFailsWith<UnsupportedOperationException> { exposed[1] = KTypeProjection.invariant(typeOf<Int>()) }
+                assertEquals(original, token.arguments)
+                assertEquals(nullable, token.isMarkedNullable)
+            }
+        }
+    }
+
+    @Test fun allStarAndForeignArgumentsRetainOrderAndNullabilityAtEachArity() {
+        val foreign = object : KType by typeOf<String>() {}
+        val value = KTypeProjection.invariant(foreign)
+        for ((key, arguments) in listOf(
+            Owner::class to listOf(value),
+            Pair::class to listOf(KTypeProjection.STAR, value),
+            Triple::class to listOf(value, KTypeProjection.STAR, value),
+        )) {
+            for (nullable in listOf(false, true)) {
+                val input = arguments.toMutableList()
+                val token = projectType(key, input, nullable)
+                input.clear()
+                assertEquals(key, token.classifier)
+                assertEquals(nullable, token.isMarkedNullable)
+                assertEquals(arguments, token.arguments)
+                assertSame(foreign, token.arguments.first { it.type != null }.type)
+            }
+        }
+    }
+
+    @Test fun mutableProjectionIsPreservedThroughANestedDefinitelyNonNullUse() {
+        val parameters = MetadataBuilder().apply { declare(Owner::class, "T", KVariance.INVARIANT) }
+        val raw = parameters.parameterType(0, false)
+        val strict = parameters.definiteParameterType(0)
+        val key = raw.classifier as KTypeParameter
+        val mutable = parameters.classType(List::class, true, true, KTypeProjection.invariant(raw))
+        val first = assertNotNull(strict.project(mapOf(key to KTypeProjection.invariant(mutable))))
+        val second = assertNotNull(first.project(mapOf(key to KTypeProjection.invariant(typeOf<String>()))))
+        assertEquals(true, second.mutableProjection(List::class))
+        assertEquals(true, resolveSubtype(second, typeOf<MutableList<String>>()))
+        assertEquals(false, resolveSubtype(typeOf<List<String>>(), second))
+        assertEquals(typeOf<MutableList<String>?>(), second.asNullable())
+    }
+}

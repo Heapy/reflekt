@@ -215,15 +215,33 @@ class CallableRoutingTest {
             val typed = assertIs<SharedFunction>(handle)
             assertNull(typed.canonical)
             val resolved = indexedCallable(handle)
+            val alias = assertIs<SharedFunction>(sharedFunctionReference(owner::class, "plus", "plus(I)I", 2))
+            assertEquals(typed, alias)
+            val other = indexedCallable(alias)
+            assertNull(alias.canonical)
             assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
             setIndexedAccessible(resolved, true)
             try {
                 assertEquals(42, resolved.call(owner, 25))
                 assertEquals(42, typed.invoke(owner, 25))
                 assertSame(resolved, indexedCallable(handle))
+                assertFalse(indexedAccessible(alias))
+                assertFailsWith<IllegalAccessException> { other.call(owner, 25) }
             } finally {
                 setIndexedAccessible(resolved, false)
             }
+            setIndexedAccessible(alias, true)
+            try {
+                assertEquals(42, other.call(owner, 25))
+                assertEquals(42, indexedCallable(alias).call(owner, 25))
+                assertNull(alias.canonical)
+                assertFalse(indexedAccessible(handle))
+                assertFailsWith<IllegalAccessException> { resolved.call(owner, 25) }
+                assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
+            } finally {
+                setIndexedAccessible(alias, false)
+            }
+            assertFailsWith<IllegalAccessException> { other.call(owner, 25) }
             assertFailsWith<IllegalAccessException> { typed.invoke(owner, 25) }
         }
     }

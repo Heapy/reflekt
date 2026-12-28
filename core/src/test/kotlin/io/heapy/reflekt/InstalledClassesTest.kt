@@ -34,15 +34,7 @@ class InstalledClassesTest {
         override fun run() {
             installReflektIndex()
             check(indexedEntry(String::class) == null)
-            val worker = Executors.newSingleThreadExecutor()
-            try {
-                synchronized(Registry) {
-                    val lookup = worker.submit<Boolean> { indexedEntry(java.sql.Timestamp::class) == null }
-                    check(lookup.get(5, TimeUnit.SECONDS))
-                }
-            } finally {
-                worker.shutdownNow()
-            }
+            check(whileMonitorHeld(Registry, 5) { indexedEntry(java.sql.Timestamp::class) == null })
         }
     }
 

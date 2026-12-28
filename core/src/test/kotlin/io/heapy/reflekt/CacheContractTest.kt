@@ -11,10 +11,13 @@ import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
+internal fun ClassCache<*>.weakEntries(): Map<*, *>? =
+    ClassCache::class.java.getDeclaredField("weak").also { check(it.trySetAccessible()) }.get(this) as Map<*, *>?
+
 class CacheContractTest {
     // Measure retention without adding runtime diagnostics or depending on the garbage collector.
-    private fun Any.read(field: String, owner: Class<*> = javaClass): Any? =
-        owner.getDeclaredField(field).also { check(it.trySetAccessible()) }.get(this)
+    private fun Any.read(field: String): Any? =
+        javaClass.getDeclaredField(field).also { check(it.trySetAccessible()) }.get(this)
 
     private fun CallableCache.slots() = assertIs<AtomicReferenceArray<*>>(read("slots"))
 
@@ -95,30 +98,43 @@ class CacheContractTest {
         }
         repeat(2) { assertNull(cache[Any::class.java]) }
         assertEquals(2, loads)
-        assertNull(cache.read("weak", ClassCache::class.java))
+        assertNull(cache.weakEntries())
         val value = assertNotNull(cache[String::class.java])
-        val table = assertIs<Map<*, *>>(cache.read("weak", ClassCache::class.java))
+        val table = assertNotNull(cache.weakEntries())
         repeat(3) { assertSame(value, cache[String::class.java]) }
         assertEquals(3, loads)
         assertNull(cache[Any::class.java])
         assertEquals(4, loads)
         assertEquals(setOf<Class<*>>(String::class.java), table.keys)
-        assertSame(value, assertIs<WeakReference<*>>(table.values.single()).get())
+        val weak = assertIs<WeakReference<*>>(table.values.single())
+        assertSame(value, weak.get())
+        weak.clear()
+        val replacement = assertNotNull(cache[String::class.java])
+        assertNotSame(value, replacement)
+        assertSame(replacement, cache[String::class.java])
+        assertSame(replacement, assertIs<WeakReference<*>>(table.values.single()).get())
+        assertEquals(5, loads)
     }
 
     @Test fun aOneTypeFileAllocatesTablesOnlyWhenASecondDeclarationArrives() {
         val file = CatalogBuilder()
+        assertNull(file.find(String::class))
         file.addType(String::class, "", "", null, 0, null) {}
         val first = assertNotNull(file.find("kotlin.String"))
+        assertSame(first, file.find(String::class))
+        assertNull(file.find(Boolean::class))
         assertNull(file.read("many"))
         assertSame(first, file.read("single"))
         file.addType(Boolean::class, "", "", null, 0, null) {}
         assertNull(file.read("single"))
         assertSame(first, file.find("kotlin.String"))
-        assertNotNull(file.find("kotlin.Boolean"))
+        assertSame(first, file.find(String::class))
+        assertSame(assertNotNull(file.find("kotlin.Boolean")), file.find(Boolean::class))
+        assertNull(file.find(Int::class))
         file.close(false)
         assertNull(file.read("many"))
         assertNull(file.find("kotlin.String"))
+        assertNull(file.find(String::class))
     }
 
     @Test fun fullDiscoveryDropsThePartialFileAndNameTablesWithoutReplacingHandles() {

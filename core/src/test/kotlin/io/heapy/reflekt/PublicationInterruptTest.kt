@@ -18,7 +18,7 @@ class PublicationInterruptTest {
 
     @Test fun interruptedOwnershipAcquisitionNeverInvokesAnApplicationHook() {
         val lock = table("owners")
-        val result = FutureTask { Registry.serialize(Any()) { Thread.currentThread().isInterrupted } }
+        val result = FutureTask { checkedPublication { Registry.serialize(Any()) { Thread.currentThread().isInterrupted } } }
         val waiter = object : Thread(result) {
             override fun interrupt() {
                 if (currentThread() === this) error("application hook during ownership acquisition")
@@ -31,18 +31,18 @@ class PublicationInterruptTest {
             awaitPublisher(waiter, result, Thread.State.BLOCKED)
             waiter.interrupt()
         }
-        assertTrue(result.get(5, SECONDS))
+        assertTrue(result.awaitPublication(5))
     }
 
     @Test fun restoringAnInterruptAllowsOtherProvidersToPublish() {
         val result = interruptedClaim(Any(), initiallyInterrupted = true) { publishElsewhere(Any()) }
-        assertTrue(result.get(5, SECONDS))
+        assertTrue(result.awaitPublication(5))
     }
 
     @Test fun interruptionWhileParkedAllowsTheSameTargetToPublishBeforeRetry() {
         val token = Any()
         val result = interruptedClaim(token, initiallyInterrupted = false) { publishElsewhere(token) }
-        assertTrue(result.get(5, SECONDS))
+        assertTrue(result.awaitPublication(5))
     }
 
     @Test fun aThrowingReentrantInterruptCannotStrandAClaim() {
@@ -54,15 +54,15 @@ class PublicationInterruptTest {
                 throw marker
             }
         }
-        assertSame(marker, assertFailsWith<ExecutionException> { result.get(5, SECONDS) }.cause)
+        assertSame(marker, assertFailsWith<ExecutionException> { result.awaitPublication(5) }.cause)
         publishElsewhere(token)
         publishElsewhere(Any())
     }
 
     private fun publishElsewhere(token: Any) {
-        val request = FutureTask { Registry.serialize(token) { "ready" } }
+        val request = FutureTask { checkedPublication { Registry.serialize(token) { "ready" } } }
         thread(isDaemon = true) { request.run() }
-        assertEquals("ready", request.get(3, SECONDS))
+        assertEquals("ready", request.awaitPublication(3))
     }
 
     private fun interruptedClaim(token: Any, initiallyInterrupted: Boolean, onRestore: () -> Unit): FutureTask<Boolean> {
@@ -121,18 +121,18 @@ class PublicationInterruptTest {
         val worker = FutureTask { Thread.currentThread() }
         val request = FutureTask {
             worker.run()
-            Registry.serialize(token) { "published" }
+            checkedPublication { Registry.serialize(token) { "published" } }
         }
         try {
             Registry.serialize(token) {
                 pool.execute(request)
                 awaitPublisher(worker.get(5, SECONDS), request)
                 if (canCompensate) {
-                    val next = pool.submit<String> { Registry.serialize(Any()) { "independent" } }
-                    assertEquals("independent", next.get(5, SECONDS))
+                    val next = pool.submit<String> { checkedPublication { Registry.serialize(Any()) { "independent" } } }
+                    assertEquals("independent", next.awaitPublication(5))
                 }
             }
-            assertEquals("published", request.get(5, SECONDS))
+            assertEquals("published", request.awaitPublication(5))
         } finally {
             pool.shutdownNow()
             assertTrue(pool.awaitTermination(5, SECONDS))
@@ -144,14 +144,16 @@ class PublicationInterruptTest {
         val resume = CountDownLatch(1)
         val value = lazy(LazyThreadSafetyMode.PUBLICATION) {
             entered.countDown()
+            assertPublicationUnlocked()
             check(resume.await(10, SECONDS))
             Any()
         }
-        val publisher = FutureTask { Registry.publish(value) }
+        assertPublicationUnlocked()
+        val publisher = FutureTask { checkedPublication { Registry.publish(value) } }
         thread(isDaemon = true) { publisher.run() }
         val result = FutureTask {
             Thread.currentThread().interrupt()
-            Registry.publish(value) to Thread.currentThread().isInterrupted
+            checkedPublication { Registry.publish(value) to Thread.currentThread().isInterrupted }
         }
         try {
             assertTrue(entered.await(5, SECONDS))
@@ -160,8 +162,8 @@ class PublicationInterruptTest {
         } finally {
             resume.countDown()
         }
-        val (seen, interrupted) = result.get(5, SECONDS)
-        assertSame(publisher.get(5, SECONDS), seen)
+        val (seen, interrupted) = result.awaitPublication(5)
+        assertSame(publisher.awaitPublication(5), seen)
         assertTrue(interrupted)
     }
 

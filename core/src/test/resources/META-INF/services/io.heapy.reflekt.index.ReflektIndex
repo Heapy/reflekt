@@ -1,2 +1,7 @@
 io.heapy.reflekt.HostReferenceIndex
 io.heapy.reflekt.TypeGraphProvider
+io.heapy.reflekt.AccessMatrixProvider
+io.heapy.reflekt.ContractProvider
+io.heapy.reflekt.AnnotationTestIndex
+io.heapy.reflekt.ConstructorBoundaryIndex
+io.heapy.reflekt.PartialIndexProvider
