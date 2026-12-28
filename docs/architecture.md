@@ -1,8 +1,8 @@
 # Reflekt Architecture 2.0
 
-[Milestone](https://github.com/Heapy/reflekt/milestone/1) · [Baseline source](https://github.com/Heapy/reflekt/tree/b3aed5f) · [Single-host measurements](https://github.com/Heapy/reflekt/actions/runs/51991604938)
+[Delivery plan](roadmap.md#architecture-20) · [Milestone](https://github.com/Heapy/reflekt/milestone/1) · [Baseline source](https://github.com/Heapy/reflekt/tree/b3aed5f) · [Single-host measurements](https://github.com/Heapy/reflekt/actions/runs/51991604938)
 
-New reflection features are frozen during the migration. Keep the two compiler builds, the generated index and the runtime usable at each commit. The final acceptance test adds one operation through the same analysis path used for diagnostics, documentation and code generation.
+The [control change](#control-change--kcallablecontextparameters) uses the same analysis path for diagnostics, documentation and code generation.
 
 ## Acceptance audit
 

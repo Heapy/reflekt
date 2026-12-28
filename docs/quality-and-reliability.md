@@ -2,17 +2,9 @@
 
 [Milestone](https://github.com/Heapy/reflekt/milestone/2) following [Architecture 2.0](architecture.md). For every supported program, preserve observable Kotlin behavior across optimization settings, compilation histories and valid class-loading orders.
 
-Run the [fast checks](#local-verification) for the affected area. The [K2 matrix](../.github/workflows/gradle-build.yml) exercises integrated changes. The [nightly workflow](../.github/workflows/quality.yml) expands the inputs, tests publication races and applies mutations. The [release rehearsal](../.github/workflows/release-verification.yml) uses local repositories only. Check an item off once its failure mode has been demonstrated, the check runs in CI and a contributor can reproduce a failure locally.
+The [delivery plan](roadmap.md#quality-and-reliability) owns the checklists and acceptance decisions. This record links each area to its evidence and limitations. The [K2 matrix](../.github/workflows/gradle-build.yml) exercises integrated changes. The [nightly workflow](../.github/workflows/quality.yml) expands the inputs, tests publication races and applies mutations. The [release rehearsal](../.github/workflows/release-verification.yml) uses local repositories only.
 
-## First five investments
-
-1. [Differential fuzzing](#1-differential-fuzzing) to find semantic differences and reduce them to small programs.
-2. [Stateful incremental testing](#4-stateful-incremental-testing) to expose stale results after edits.
-3. [Operation coverage](#15-operation-coverage) to make missing tests visible on every change.
-4. [Mutation testing](#3-mutation-testing) to verify that the tests detect realistic defects.
-5. [Gradle TestKit](#5-gradle-testkit) to verify build caching, relocation and invalidation.
-
-### Local verification
+## Local verification
 
 Use JDK 17. Run `./gradlew publishAllPublicationsToFixtureRepository` once after compiler or runtime changes. These commands exercise one compiler. Repeat with `2.4.21` for changes to shared semantics or compiler integration.
 
@@ -37,6 +29,8 @@ Run `python3 integration/replay.py PATH/manifest.json` on a saved failure. Prese
 
 ### 1. Differential fuzzing
 
+[Checklist](roadmap.md#differential-fuzzing)
+
 The pull request suite compares the same six programs on both targets in eight pass configurations. Each nightly target partitions 2,048 ordinals across four jobs. The [reference transcript](../integration/fuzz/reference.json) pins the input digest and both observed outputs for known [library defects](library-bugs.md).
 
 To audit a completed run, use its checkout and download all ten seed archives without merging them. The [offline verifier](../integration/generated_matrix.py) checks the commit in each fuzz plan, execution log and reducer manifest against the requested SHA. It reconstructs observation counts from the Kotlin sources, replays build reports and ZIP inventories, and checks the deliberately retained provider against the previous bytecode.
@@ -47,11 +41,6 @@ python3 integration/generated_matrix.py --input build/generated-reports --seed "
 ```
 
 The [seed 2026362 run](https://github.com/Heapy/reflekt/actions/runs/52241884539) matched 156,984 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
-
-- [x] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
-- [x] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
-- [x] Compare return values, exception types and causes, side effects, evaluation order and invocation counts. Preserve meaningful collection ordering. Normalize only unspecified differences.
-- [x] Minimize failures by removing declarations, arguments and type complexity while preserving compilation and the same mismatch. Replay the reduced fixture on both supported compiler targets.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -68,23 +57,17 @@ Record [reference-library discrepancies](library-bugs.md) by exact version, fixt
 
 ### 2. Metamorphic testing
 
+[Checklist](roadmap.md#metamorphic-testing)
+
 Each version passed 232 [invariant checks](../integration/metamorphic.py) across eight configurations. The [bytecode check](../integration/metamorphic_bytecode.py) verifies the six passes at specific executed calls. Compilation reports and Kotlin module names prevent a second copy of the enabled JAR from passing as a disabled build. Arbitrary generated programs need not trigger every optimization.
 
-- [x] For pure functions, positional calls agree with equivalent named calls using all required arguments.
-- [x] Bound calls agree with unbound calls supplied the same receiver.
-- [x] Subtyping is reflexive and transitive for supported types. Subtype and supertype checks agree in opposite directions.
-- [x] Declared members appear in the corresponding complete member collection. Equal callable references have equal hash codes.
-- [x] Disabling any optional transformation preserves results and evaluation traces. Include throwing receivers and arguments that make ordering observable.
-
 ### 3. Mutation testing
+
+[Checklist](roadmap.md#mutation-testing)
 
 The [Linux PIT run](https://github.com/Heapy/reflekt/actions/runs/52263973267) at `c592af10` killed 1,859 of 2,061 core mutations (90.2%). The denominator includes 155 survivors, 32 uncovered sites and 15 timeouts. No equivalent mutations were excluded. Type relations reached 311/323, binding 131/133 and resolution 294/307. See `mutants-pit` for locations. Named tests caught all 15 seeded faults across core (4), compiler (5) and optional passes (6). The [artifact guide](../integration/mutation/README.md#reading-the-evidence) explains the separate outcome files and review requirements. The compiler has its own [calibration](#compiler-calibration).
 
 The [owner initialization tests](../core/src/test/kotlin/io/heapy/reflekt/InvocationOwnerTest.kt) use a fresh class loader for each scenario. In a separate focused run, the tests detected all six previously missed faults in owner initialization. This does not change the recorded full score.
-
-- [x] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
-- [x] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
-- [x] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
 
 | Area | Minimum mutation score |
 |---|---:|
@@ -111,17 +94,15 @@ An independent replay of all 2,819 reached sites found one false positive among 
 
 ### 4. Stateful incremental testing
 
+[Checklist](roadmap.md#stateful-incremental-testing)
+
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 
 The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52241884539) for seed 2026362 each had 92 successful builds including the baseline, nine expected failures and nine recoveries. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
 
-- [x] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
-- [x] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
-- [x] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
-- [x] Compare execution, diagnostics, provider inventory, invokers and normalized bytecode. Retain raw diffs. Ignore only documented, nonsemantic debug attributes. Verify that deleted providers disappear.
-- [x] Check the incremental compiler report against the expected invalidation set. Reduce a failing edit sequence to the shortest reproducible prefix and remove unrelated edits.
-
 ### 5. Gradle TestKit
+
+[Checklist](roadmap.md#gradle-testkit)
 
 [ConsumerBuildTest](../testkit/src/test/kotlin/ConsumerBuildTest.kt) runs a composite and a multi-module project against the local publications. [PublishedAdaptersTest](../testkit/src/test/kotlin/PublishedAdaptersTest.kt) changes plugin settings and adapter combinations. The JVM outputs must relocate from cache. The [KLIB source prefix](contributing.md#checking-publication-contents) is a path-sensitive Kotlin compiler input, so moving a JS checkout recompiles it and the test checks that the original path is absent.
 
@@ -137,22 +118,19 @@ The [TestKit jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) pa
 | Offline build after dependency resolution | Successful build without network access |
 | Changed Reflekt settings | Affected tasks rerun and the new mode, selection or pass settings take effect |
 
-- [x] Exercise every row with a negative control that changes a real task input. Verify the consumer sees the change.
-
 ## P0 · Runtime reliability
 
 [Run the concurrency and retention checks](../integration/concurrency/README.md) to reproduce the runtime CI jobs, including the deliberate retention controls.
 
 ### 6. Concurrency
 
+[Checklist](roadmap.md#concurrency)
+
 The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539) ran 44 Lincheck scenarios, four JCStress publication tests and 64 cycles each of re-entry and retry. The current run includes a fifth publication test for retained handles. `jcstress_outcomes` records each legal result separately, including zero counts. A missing test, an empty sample or a forbidden result fails the run. The same grant and cache actors also run in both controlled orders. All four before/after witnesses are mandatory even when a free-running fork happens to observe only one ordering.
 
-- [x] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
-- [x] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.
-- [x] Race access changes on equal but distinct handles. Verify isolation of permissions and document the semantics for a shared handle.
-- [x] Exercise cyclic initialization, failed lazy initialization, coroutine cancellation and concurrent resumption. Assert bounded completion, documented retry behavior and exactly one terminal outcome. Capture thread dumps on timeout.
-
 ### 7. Memory retention
+
+[Checklist](roadmap.md#memory-retention)
 
 The [Kotlin 2.5.0 consumer run](https://github.com/Heapy/reflekt/actions/runs/52241884539) reported 9,368 bytes of median heap growth over 20 batches and completed both deliberate retention checks. Local runs on both K2 versions also exercise retained Lite references. The artifact includes counts and heap samples in `summary.json`.
 
@@ -160,43 +138,35 @@ Current probes count queue deliveries for receivers, loaders and their `payload.
 
 The heap check compares medians of windows 6–10 and 16–20. Its 512 KiB limit spans 500 loaders and 500,000 receivers. Growth at every post-warmup observation also requires investigation. A pass cannot exclude smaller, irregular leaks or attribute growth to a particular class.
 
-- [x] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
-- [x] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
-- [x] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.
-
 ### 8. Failure injection
+
+[Checklist](roadmap.md#failure-injection)
 
 [Reproduce](contributing.md#checking-provider-failures) · [CI results](https://github.com/Heapy/reflekt/actions/runs/52066946746)
 
 On each K2 target, 11 scenarios run in separate JVMs under each of three policies. Removing the injected provider from the failed-registration case makes the expected `LinkageError` disappear and the test fails. [Core tests](../core/src/test/kotlin/io/heapy/reflekt/IndexPublicationTest.kt) also hold onto the failed registration sink and check that it cannot expose or retain a partial entry.
 
-- [x] Cover missing and duplicate providers, incompatible formats, partially updated JARs, missing optional types, failed registration, throwing static initializers and recursive resolution.
-- [x] For each fixture specify which failures are knowable at compile time. Assert the corresponding HYBRID, STRICT and REPORT decisions separately from runtime behavior.
-- [x] Verify unrelated declarations remain usable where isolation is promised. Preserve the original failure cause and prevent publication of partial entries.
-
 ## P1 · Generated code
 
 ### 9. Structural bytecode verification
+
+[Checklist](roadmap.md#structural-bytecode-verification)
 
 The [verification driver](../integration/verify_bytecode.py) checked 25 STRICT and 41 REPORT classes per compiler, including 19 and 33 synthetic classes respectively. Both [stress jobs](https://github.com/Heapy/reflekt/actions/runs/52241854129) passed the method and constant-pool checks. A missing frame and a wrong frame each failed verification locally.
 
 The [packaged JMH run](https://github.com/Heapy/reflekt/actions/runs/52261380047) at `6e98bcef` covered nine methods per K2 target. Replaying the archived classpaths reproduced the ASM and JMH reports. The three dynamic paths each contained one argument array and one boxing site. On both versions the GC profiler measured 32 B/op for `findAndConstruct` and 16 B/op for `findAndInvoke` and `liteInvoke`. The three static paths in each mode had no allocation sites and measured below 0.000004 B/op. These are whole-call measurements. ASM counts alone cannot determine what the JIT eliminated.
 
-- [x] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
-- [x] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
-- [x] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
-- [x] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
-
 ### 10. IR and bytecode golden tests
 
-The [goldens](../integration/bytecode/golden.json) and [verifier](../integration/golden.py) keep JVM and IR expectations together. Both versions passed the packaged programs after the invocation and reference changes. Replacing the receiver load or dropping the access check must fail.
+[Checklist](roadmap.md#ir-and-bytecode-golden-tests)
 
-- [x] For representative transformations keep the source, normalized IR fragment, bytecode assertions and expected coverage decision together.
-- [x] Assert semantic properties such as one receiver evaluation, direct invocation and absence of runtime filtering. Normalize compiler-generated names and offsets. Keep version-specific expectations small and reviewed.
+The [goldens](../integration/bytecode/golden.json) and [verifier](../integration/golden.py) keep JVM and IR expectations together. Both versions passed the packaged programs after the invocation and reference changes. Replacing the receiver load or dropping the access check must fail.
 
 ## P1 · Real consumers and compatibility
 
 ### 11. Ecosystem fixtures
+
+[Checklist](roadmap.md#ecosystem-fixtures)
 
 [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52073899671) · [Android and Native Image](https://github.com/Heapy/reflekt/actions/runs/52073924424)
 
@@ -204,22 +174,17 @@ After publishing the local fixtures, run `python3 integration/ktor.py --kotlin 2
 
 Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../integration/closed_bytecode.py). Changes to the closed application or its toolchain run the [application assertions](../integration/app/src/main/kotlin/Rpc.kt) on Android API 26 for both Kotlin versions in pull requests and on pushes to `master`. Dispatch `Closed JVM application` to cover API 26, API 36 and Native Image. Each artifact includes the toolchain, input digests and output sizes. A missing indexed handler must fail before the application prints its success marker.
 
-- [x] Exercise Ktor routing, a DI container, a JSON serializer, an event bus and RPC handlers. Assert externally visible behavior including errors, defaults and suspension.
-- [x] Include mixed Java/Kotlin projects, plugin-based applications with isolated loaders and precompiled third-party libraries. Distinguish code compiled with Reflekt from calls inside unchanged dependencies.
-- [x] Extend the [closed application checks](../.github/workflows/closed.yml) with representative application paths after Android shrinking and GraalVM native compilation.
-
 ### 12. Compatibility matrix
 
-The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479) completed all 15 jobs. The [pairwise plan](../integration/compatibility/matrix.py) covers 91 feasible pairs in 11 stable rows. Its report lists excluded and unscheduled combinations. Removing a necessary row fails validation. The [Android lanes](../.github/workflows/closed.yml) exercise both API levels on a manual run. Cancelled jobs on later revisions still require a rerun.
+[Checklist](roadmap.md#compatibility-matrix)
 
-- [x] Keep both supported DevKit targets on every PR. Add a non-blocking Kotlin EAP lane for early warnings.
-- [x] Cover supported combinations of JDK 17, 21 and 25, HotSpot, OpenJ9 and GraalVM, Linux, macOS and Windows, x86-64 and ARM64.
-- [x] Exercise minimum and current supported Gradle and Android versions. Include clean, incremental and cached builds.
-- [x] Use pairwise coverage for routine runs. Pin and record exact versions. Identify untested combinations explicitly.
+The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479) completed all 15 jobs. The [pairwise plan](../integration/compatibility/matrix.py) covers 91 feasible pairs in 11 stable rows. Its report lists excluded and unscheduled combinations. Removing a necessary row fails validation. The [Android lanes](../.github/workflows/closed.yml) exercise both API levels on a manual run. Cancelled jobs on later revisions still require a rerun.
 
 ## P1 · Performance and architecture
 
 ### 13. Performance regressions
+
+[Checklist](roadmap.md#performance-regressions)
 
 The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52268791963) at `df20b3f2` reproduced all 248 rows from raw JMH data. These are one-thread means in ns/op with 95% intervals across three fork means. Each fork ran four warm-up iterations and six one-second measurement iterations. Reflekt Lite uses the indexed adapter.
 
@@ -289,23 +254,17 @@ python3 "$work/integration/jit_pair.py" "$work/evidence" --replay --after "$sha"
 
 `diagnostics.json` records the JVM arguments, compilation generations, inline failures and receiver samples. Worker B/op and whole-process G1 pauses are observations. Setup, controls and warmup contribute to the GC counts. Timing and allocation budgets still use the paired benchmark workflows.
 
-- [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
-- [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
-- [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
-- [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change.
-
 ### 14. Architecture checks
+
+[Checklist](roadmap.md#architecture-checks)
 
 [Enforcement and limitations](architecture.md#enforcing-boundaries) · [CI](https://github.com/Heapy/reflekt/actions/runs/52063204715) · [Negative bytecode fixtures](../gradle/architecture/ArchitectureFixtures.java)
 
 The build checks both DevKit outputs and the published runtime graph. Local alias tracking detects IR collection writes inside a method. For semantic equivalence, run `integration/check.sh` separately on both Kotlin versions. Removing an optimization from the controls, bypassing the binder or changing a provider signature without a decision must fail.
 
-- [x] Extend [module boundaries](../gradle/architecture.gradle.kts) with package cycle detection and negative fixtures that prove forbidden dependencies fail.
-- [x] Verify recognition cannot emit IR, analysis does not mutate source IR, diagnostics consume resolution decisions and optimizations preserve eligibility.
-- [x] Keep argument binding in core. Check that Full and Lite use the same invocation semantics.
-- [x] Require each optional pass to have a disabled control. Require an explicit index format compatibility decision for every generated ABI change.
-
 ### 15. Operation coverage
+
+[Checklist](roadmap.md#operation-coverage)
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
 
@@ -318,22 +277,15 @@ Local replay at `7df58fe8` checked the executed IDs and exact bytecode selectors
 
 As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexedContextParameters` changed `[label]` to `[]`. The saved fixture reproduced that mismatch and passed on the unmodified runtime.
 
-- [x] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
-- [x] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
-- [x] Fail a PR when a newly supported operation lacks required cases, a linked test disappears or an unsupported operation loses its diagnostic checks.
-- [x] Use `KCallable.contextParameters` as the first end-to-end example. Verify that recognition, lowering, diagnostics and the generated capability table agree.
-
 ## P2 · Release verification
 
 ### 16. Published artifacts
 
+[Checklist](roadmap.md#published-artifacts)
+
 The [published consumer tests](contributing.md#checking-publication-contents) caught a [stale format pin](https://github.com/Heapy/reflekt/actions/runs/52241888345). The migration now finds the previous format in first-parent history. At `352d53b6`, local macOS runs on both K2 versions reproduced all 79 publication files by SHA-256 across independent checkouts. Each checkout verified 11,157 local links across 418 pages. Each compiler ran 18 JVM samples, compiled seven portable targets and verified a failed mixed installation followed by a successful format 39 → 40 rebuild.
 
 Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. Both JVM jobs and the 2.5.0 portable job passed in [hosted verification](https://github.com/Heapy/reflekt/actions/runs/52254668644). The 2.4.21 portable job still needs a macOS runner. These rehearsals publish only to a local repository.
-
-- [x] Build twice from independent checkout paths with fixed toolchains. Compare artifact hashes and report differing ZIP entries.
-- [x] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
-- [x] Compile documentation examples and validate site links. Exercise index format upgrades and mismatched versions, including the documented rebuild procedure.
 
 ## CI targets
 

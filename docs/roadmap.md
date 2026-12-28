@@ -1,39 +1,206 @@
-# Reflekt product roadmap
+# Reflekt delivery plan
 
-Reflekt aims to let Kotlin developers discover declarations, inspect metadata and invoke code across platforms using familiar Kotlin APIs. A library author should be able to build a router, service registry or schema generator without writing a compiler plugin for each one.
+Reflekt lets Kotlin programs discover declarations, inspect metadata and invoke code through familiar reflection APIs. A router and a schema generator should be able to share the same compiler plugin.
 
-This proposal follows [Architecture 2.0](architecture.md) and [Quality & Reliability](quality-and-reliability.md). The [guide](https://heapy.github.io/reflekt/) and [generated operation table](https://heapy.github.io/reflekt/operations.html) describe shipped behavior. Code below illustrates proposed APIs. Milestones describe scope and acceptance criteria without committing to release dates.
+This file owns the work order, checklists and acceptance criteria. [Architecture](architecture.md) records design decisions. [Quality and reliability](quality-and-reliability.md) records test procedures, measurements and failures. The [guide](https://heapy.github.io/reflekt/) and [operation table](https://heapy.github.io/reflekt/operations.html) describe shipped behavior. Examples of future APIs below are proposals.
 
-## Investment priorities
+## Delivery sequence
 
-| Priority | User outcome | First demonstration |
+**Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
+
+| Order | Milestone | What must be demonstrated |
 |---|---|---|
-| 1 | Discover classes in ordinary Kotlin and Java dependencies | Find two payment providers in unchanged third-party JARs |
-| 2 | Discover platform implementations from shared Kotlin code | Resolve analytics providers from `commonMain` without listing classes |
-| 3 | Resolve static queries and validate registrations during the build | Reject duplicate HTTP routes with both source locations |
-| 4 | Expose information available during compilation | Generate a configuration schema with defaults and documentation |
-| 5 | Pay only for metadata and invocation paths in use | Compare a constructor-only application with a full index |
+| 1 | [Architecture 2.0](#architecture-20) | A new operation stays local. Both K2 builds preserve behavior with every optional pass disabled. |
+| 2 | [Quality and reliability](#quality-and-reliability) | All 16 areas have repeatable checks. The release candidate passes the required gates. |
+| 3 | [Zero-overhead Reflection](#zero-overhead-reflection) | Existing operations approach direct Kotlin costs without changing semantics. |
+| 4 | [Reflection completeness](#reflection-completeness) | Standard handles work across receiver types and precompiled boundaries. |
+| 5 | [Universal indexing](#universal-indexing) | Discover and invoke providers in two unchanged Kotlin and Java JARs. |
+| 6 | [Multiplatform reflection](#multiplatform-reflection) | Discover target-specific implementations from `commonMain` across library boundaries. |
+| 7 | [Compile-time discovery and validation](#compile-time-discovery-and-validation) | Validate the linked contributor set and report both sources of a duplicate route. |
+| 8 | [Extended metadata](#extended-metadata) | Generate a schema with defaults and documentation without executing initializers. |
+| 9 | [Developer experience](#developer-experience) | IDE, CLI and build reports explain the same decisions. |
+| 10 | [Reflection SDK and ecosystem](#reflection-sdk-and-ecosystem) | A router and a schema generator consume stable contracts without compiler dependencies. |
+| Release | [First public release](#before-the-first-public-release) | Freeze the release ABI, reset the format once and verify upgrades before publication. |
 
-The table ranks product opportunities. The next engineering milestone after [Quality & Reliability](quality-and-reliability.md) is [Zero-overhead Reflection](#zero-overhead-reflection). Start with existing operations and workloads. Reuse its measurements and generation strategies as discovery, indexing and platform support expand.
+The first external discovery example uses the standard handles from step 4. Steps 5 and 6 establish which declarations are available before step 7 validates a complete application. Step 8 supplies schema data. Extract SDK contracts only after concrete consumers exercise them. The release checklist applies to the first approved release scope.
 
-## Evidence from users
+## How to close a milestone
 
-The original project's issues describe concrete use cases. An open upstream issue does not establish that the fork still lacks the entire capability. The remaining work is listed below. The priorities above are a product judgment, not a ranking by request volume.
+- Reproduce a defect, fix it and keep the regression test. Prove critical checks detect an intentional fault. Record upstream defects in [library bugs](library-bugs.md).
+- Run [focused checks](quality-and-reliability.md#local-verification) while editing. Verify integrated changes in batches. Keep long campaigns off the fast path and report queue time separately from the [CI targets](quality-and-reliability.md#ci-targets).
+- For each milestone ship a runnable consumer, name unsupported cases and attach repeatable evidence for the same candidate revision. Recheck the affected paths after fixes. A failed, cancelled or inconclusive run leaves its criterion open.
+- Update the generated capability inventory whenever standard API coverage changes. Move examples into the guide only when they compile and run. Publish verified commits to `master`, check Actions and inspect the deployed Pages site.
 
-| Request | Remaining opportunity |
-|---|---|
-| [Java discovery #90](https://github.com/JetBrains-Research/reflekt/issues/90), [dependency selection #104](https://github.com/JetBrains-Research/reflekt/issues/104) | Index selected Java sources and dependency artifacts without requiring the plugin in their producers |
-| [Generic function discovery #142](https://github.com/JetBrains-Research/reflekt/issues/142), [function information #140](https://github.com/JetBrains-Research/reflekt/issues/140) | Query top-level functions by annotation without knowing a function signature, then inspect the matches |
-| [Cached queries #136](https://github.com/JetBrains-Research/reflekt/issues/136), [SmartReflekt across libraries #68](https://github.com/JetBrains-Research/reflekt/issues/68) | Precompute eligible queries across modules and invalidate results when contributors change |
-| [IDE inspections #87](https://github.com/JetBrains-Research/reflekt/issues/87), [Maven #98](https://github.com/JetBrains-Research/reflekt/issues/98) | Explain what runs at compile time and support consumers outside Gradle |
-| [Annotated classes in Kotlin Multiplatform](https://slack-chats.kotlinlang.org/t/16009621/if-i-d-like-to-retrieve-all-the-classes-marked-with-a-specif) | Automatically collect implementations on targets without JVM classpath scanning |
-| [Default parameter values](https://discuss.kotlinlang.org/t/retrieve-default-parameter-value-via-reflection/7314) | Distinguish inspectable constants from expressions that run when a function is called |
+## Architecture 2.0
 
-Keep [incremental builds #69](https://github.com/JetBrains-Research/reflekt/issues/69) and [Kotlin version support #144](https://github.com/JetBrains-Research/reflekt/issues/144) as regression checks throughout the roadmap.
+[Milestone 1](https://github.com/Heapy/reflekt/milestone/1) · [Phase checks and evidence](architecture.md#acceptance-audit) · [Baseline](https://github.com/Heapy/reflekt/tree/b3aed5fc5fbef38a8e649a47406a275f5816a08d)
+
+Keep the feature freeze through acceptance. The boxes below track implementation. Run the entire phase audit again on the closing revision.
+
+- [x] **Phase 0 · Behavior.** Inventory signatures and public ABI. Compare the same programs with Full and Lite, including failures, evaluation order, side effects and clean versus incremental builds. Preserve the baseline measurements.
+- [x] **Phase 1 · Contract.** Use typed flags and metadata completeness, immutable published tables, lazy construction, a versioned generated index and explicit compiler, linker and runtime compatibility checks.
+- [x] **Phase 2 · Decisions.** Recognize complete Kotlin and Lite signatures centrally. Drive emission, STRICT, REPORT and the generated capability table from the same operation and resolution.
+- [ ] **Phase 3 · Compiler.** Verify recognition, analysis, resolution, optimization and emission separately. Preserve exact member selection when optional passes are off. Check owner versus inherited visibility on both DevKit targets after source and dependency edits.
+- [x] **Phase 4 · Runtime.** Exercise metadata without the compiler. Share resolution, default and vararg binding, suspend dispatch, type substitution and access isolation. Verify cache publication and receiver lifetime.
+- [x] **Phase 5 · Modules.** Keep compiler APIs out of the runtime and Full and Lite out of core. Launch a minimal application and independently test the optional fallback, Lite and DSL modules.
+- [ ] **Phase 6 · Cost.** Complete the [paired comparison](#performance-regressions) against the original architecture, Full, Lite, Java reflection and direct calls where applicable. Against the original, verify warm calls and cold start within 5%, no extra allocation, at least 50% smaller compressed full indexes and at least 30% less clean compilation overhead. Report the advisory 200 KiB runtime target separately.
+- [x] **Phase 7 · Enforcement.** Guard module and package boundaries, explicit public API, binary compatibility, generated ABI, pass isolation, registry completeness and consumer bytecode in CI.
+- [x] **Control change.** Add [`KCallable.contextParameters`](architecture.md#control-change--kcallablecontextparameters) through the registry and shared parameter model. Verify the generated helper, diagnostics and capability row without a second Lite implementation.
+- [ ] **Acceptance.** Review architecture, compiler transformations, runtime and concurrency, performance, tests, incremental compilation and public API independently. Resolve confirmed findings. Verify both Kotlin targets, the [migration guide](migration.html) and deployed documentation on the final candidate.
+
+## Quality and reliability
+
+[Milestone 2](https://github.com/Heapy/reflekt/milestone/2) · [Verification guide](contributing.md) · [Test evidence and limitations](quality-and-reliability.md)
+
+A checked item means the check has a reproducible failure case and runs in CI. A passing threshold requires separate evidence on the candidate. Start with the first five investments below in order. Complete the remaining P0 checks, then P1 and P2. Section numbers link to the corresponding evidence even where the execution order differs.
+
+### Differential fuzzing
+
+P0 · [Evidence and controls for §1](quality-and-reliability.md#1-differential-fuzzing)
+
+- [x] Extend the [deterministic generator](../integration/generate.py) with seeded generation of thousands of well-typed programs. Keep the existing cross product as a fast regression suite.
+- [x] Run identical inputs in isolated processes against Full and, for applicable operations, Lite. Compare each original API with its transformed equivalent. Run Reflekt with all passes enabled, all disabled and each disabled individually.
+- [x] Compare return values, exception types and causes, side effects, evaluation order and invocation counts. Preserve meaningful collection ordering. Normalize only unspecified differences.
+- [x] Minimize failures by removing declarations, arguments and type complexity while preserving compilation and the same mismatch. Replay the reduced fixture on both supported compiler targets.
+
+### Stateful incremental testing
+
+P0 · [Evidence and controls for §4](quality-and-reliability.md#4-stateful-incremental-testing)
+
+- [x] Extend the [consumer checks](../integration/check.sh) and [dependency replacement tests](../integration/dependency-update.sh) with 20–100 seeded edits per sequence.
+- [x] Add, rename, move and delete declarations. Change packages, annotations, supertypes, generic arguments, visibility and constructors. Replace, remove and restore dependencies. Revert changes and recover from failed compilations.
+- [x] After every edit, compare the incremental project with a clean build of the same sources in a separate directory. Disable the build cache for this comparison.
+- [x] Compare execution, diagnostics, provider inventory, invokers and normalized bytecode. Retain raw diffs. Ignore only documented, nonsemantic debug attributes. Verify that deleted providers disappear.
+- [x] Check the incremental compiler report against the expected invalidation set. Reduce a failing edit sequence to the shortest reproducible prefix and remove unrelated edits.
+
+### Operation coverage
+
+P1 · [Evidence and controls for §15](quality-and-reliability.md#15-operation-coverage)
+
+- [x] Generate a coverage matrix keyed by the registry's complete signature, API surface and Kotlin version. Associate each cell with an executable test ID and its latest result.
+- [x] Track positive, negative, differential, bytecode, incremental and adapter cases. Distinguish passed, failed, missing and justified inapplicable cases.
+- [x] Fail a PR when a newly supported operation lacks required cases, a linked test disappears or an unsupported operation loses its diagnostic checks.
+- [x] Use `KCallable.contextParameters` as the first end-to-end example. Verify that recognition, lowering, diagnostics and the generated capability table agree.
+
+### Mutation testing
+
+P0 · [Evidence and controls for §3](quality-and-reliability.md#3-mutation-testing)
+
+- [x] Pilot PIT on JVM code where mutations map reliably to source. Add targeted compiler mutations for transformations that bytecode mutation misses.
+- [x] Invert a modifier, remove an access or nullability check, swap two arguments, omit an incremental lookup, resolve the first overload and evaluate a receiver twice. Each seeded defect must fail a named test.
+- [x] Publish surviving mutants with code locations. Report killed, survived, uncovered, timed-out and reviewed equivalent mutants separately. Require a reason for each exclusion.
+
+### Gradle TestKit
+
+P0 · [Evidence and controls for §5](quality-and-reliability.md#5-gradle-testkit)
+
+- [x] Exercise every [TestKit scenario](quality-and-reliability.md#5-gradle-testkit) with a negative control that changes a real task input. Verify the consumer sees the change.
+
+### Metamorphic testing
+
+P0 · [Evidence and controls for §2](quality-and-reliability.md#2-metamorphic-testing)
+
+- [x] For pure functions, positional calls agree with equivalent named calls using all required arguments.
+- [x] Bound calls agree with unbound calls supplied the same receiver.
+- [x] Subtyping is reflexive and transitive for supported types. Subtype and supertype checks agree in opposite directions.
+- [x] Declared members appear in the corresponding complete member collection. Equal callable references have equal hash codes.
+- [x] Disabling any optional transformation preserves results and evaluation traces. Include throwing receivers and arguments that make ordering observable.
+
+### Concurrency
+
+P0 · [Evidence and controls for §6](quality-and-reliability.md#6-concurrency)
+
+- [x] Use Lincheck for stateful cache operations and JCStress for publication and visibility where applicable. Keep deterministic barrier-based integration tests for class loading.
+- [x] Race first access, lookup, eviction and loader disposal. No thread may observe incomplete metadata or a callable from another registry.
+- [x] Race access changes on equal but distinct handles. Verify isolation of permissions and document the semantics for a shared handle.
+- [x] Exercise cyclic initialization, failed lazy initialization, coroutine cancellation and concurrent resumption. Assert bounded completion, documented retry behavior and exactly one terminal outcome. Capture thread dumps on timeout.
+
+### Memory retention
+
+P0 · [Evidence and controls for §7](quality-and-reliability.md#7-memory-retention)
+
+- [x] Start with a separate JVM using `-Xmx64m -XX:MaxMetaspaceSize=96m`. Repeatedly load and release 1,000 class loaders and create one million bound references in batches.
+- [x] Include private access, generic substitutions and Lite adapters. Track receivers and loaders with weak references and a `ReferenceQueue`. Retain a positive control deliberately.
+- [x] Verify reclamation under bounded memory pressure and a stable retained heap after warm-up. Avoid assertions that require one GC request to collect a specific object. Capture JFR and heap diagnostics on reproducible failures.
+
+### Failure injection
+
+P0 · [Evidence and controls for §8](quality-and-reliability.md#8-failure-injection)
+
+- [x] Cover missing and duplicate providers, incompatible formats, partially updated JARs, missing optional types, failed registration, throwing static initializers and recursive resolution.
+- [x] For each fixture specify which failures are knowable at compile time. Assert the corresponding HYBRID, STRICT and REPORT decisions separately from runtime behavior.
+- [x] Verify unrelated declarations remain usable where isolation is promised. Preserve the original failure cause and prevent publication of partial entries.
+
+### Structural bytecode verification
+
+P1 · [Evidence and controls for §9](quality-and-reliability.md#9-structural-bytecode-verification)
+
+- [x] Add ASM `CheckClassAdapter` and run packaged consumers with `-Xverify:all`. Inspect descriptors, generic signatures, generated methods, synthetic classes and bootstrap method handles.
+- [x] Scan supported STRICT fixtures for unexpected reflection calls and runtime artifacts for compiler API references. Keep an explicit allowlist for legitimate stdlib operations.
+- [x] Check allocation sites in designated hot paths and confirm their runtime cost with JMH. Track synthetic classes per fixture.
+- [x] Extend [large-class tests](../integration/stress.py) with proposed early warnings at 48 KiB of bytecode per generated method and 50,000 constant-pool entries per class. Test both sides of each partition boundary.
+
+### IR and bytecode golden tests
+
+P1 · [Evidence and controls for §10](quality-and-reliability.md#10-ir-and-bytecode-golden-tests)
+
+- [x] For representative transformations keep the source, normalized IR fragment, bytecode assertions and expected coverage decision together.
+- [x] Assert semantic properties such as one receiver evaluation, direct invocation and absence of runtime filtering. Normalize compiler-generated names and offsets. Keep version-specific expectations small and reviewed.
+
+### Ecosystem fixtures
+
+P1 · [Evidence and controls for §11](quality-and-reliability.md#11-ecosystem-fixtures)
+
+- [x] Exercise Ktor routing, a DI container, a JSON serializer, an event bus and RPC handlers. Assert externally visible behavior including errors, defaults and suspension.
+- [x] Include mixed Java/Kotlin projects, plugin-based applications with isolated loaders and precompiled third-party libraries. Distinguish code compiled with Reflekt from calls inside unchanged dependencies.
+- [x] Extend the [closed application checks](../.github/workflows/closed.yml) with representative application paths after Android shrinking and GraalVM native compilation.
+
+### Compatibility matrix
+
+P1 · [Evidence and controls for §12](quality-and-reliability.md#12-compatibility-matrix)
+
+- [x] Keep both supported DevKit targets on every PR. Add a non-blocking Kotlin EAP lane for early warnings.
+- [x] Cover supported combinations of JDK 17, 21 and 25, HotSpot, OpenJ9 and GraalVM, Linux, macOS and Windows, x86-64 and ARM64.
+- [x] Exercise minimum and current supported Gradle and Android versions. Include clean, incremental and cached builds.
+- [x] Use pairwise coverage for routine runs. Pin and record exact versions. Identify untested combinations explicitly.
+
+### Architecture checks
+
+P1 · [Evidence and controls for §14](quality-and-reliability.md#14-architecture-checks)
+
+- [x] Extend [module boundaries](../gradle/architecture.gradle.kts) with package cycle detection and negative fixtures that prove forbidden dependencies fail.
+- [x] Verify recognition cannot emit IR, analysis does not mutate source IR, diagnostics consume resolution decisions and optimizations preserve eligibility.
+- [x] Keep argument binding in core. Check that Full and Lite use the same invocation semantics.
+- [x] Require each optional pass to have a disabled control. Require an explicit index format compatibility decision for every generated ABI change.
+
+### Performance regressions
+
+P1 · [Evidence and controls for §13](quality-and-reliability.md#13-performance-regressions)
+
+- [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
+- [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
+- [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
+- [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change.
+
+### Published artifacts
+
+P2 · [Evidence and controls for §16](quality-and-reliability.md#16-published-artifacts)
+
+- [x] Build twice from independent checkout paths with fixed toolchains. Compare artifact hashes and report differing ZIP entries.
+- [x] Inspect JAR contents, POMs, Gradle Module Metadata, plugin markers, sources and Dokka output. Resolve each supported dependency combination in a clean external consumer.
+- [x] Compile documentation examples and validate site links. Exercise index format upgrades and mismatched versions, including the documented rebuild procedure.
+
+### Candidate acceptance
+
+- [ ] Meet the [mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the candidate. Require 90% for core and resolution, 95% each for type relations and argument binding, and 85% of all compiler sites across both K2 versions. For the compiler, count only reproducible changes to a public observation. Report surviving, uncovered and unresolved sites. A targeted pilot cannot close this gate.
+- [ ] Replay every required operation cell on Kotlin 2.4.21 and 2.5.0. Explain each inapplicable case. Confirm the same semantics, diagnostics, provider inventory and bytecode after clean and incremental histories.
+- [ ] Verify the [K2 matrix](../.github/workflows/gradle-build.yml), [quality campaign](../.github/workflows/quality.yml), paired costs and [release rehearsal](../.github/workflows/release-verification.yml) for one revision. Include Apple targets, shrunk Android applications and independent local publications. Attach raw results and independent review findings.
 
 ## Zero-overhead Reflection
 
 **Goal** — bring eligible reflection calls close to direct Kotlin calls while preserving observable behavior. Keep the general invocation path for dynamic inputs. The targets below are research goals for this milestone. Existing [Architecture 2.0 performance gates](architecture.md#performance-gates) remain in force.
+
+Start by profiling the existing invocation, discovery and metadata workloads together. Rank changes by application impact. Test each change against its disabled control and move on when a benefit cannot be reproduced.
 
 ### Invocation
 
@@ -49,7 +216,7 @@ Keep [incremental builds #69](https://github.com/JetBrains-Research/reflekt/issu
 
 ### Discovery and metadata
 
-- [ ] **Static queries** — precompute eligible [DSL selections](#3-compile-time-discovery-and-validation). Verify that the consumer performs no catalog scan or runtime predicate evaluation for fully resolved queries.
+- [ ] **Static queries** — precompute eligible [DSL selections](#compile-time-discovery-and-validation). Verify that the consumer performs no catalog scan or runtime predicate evaluation for fully resolved queries.
 - [ ] **Query fusion** — eliminate intermediate collections in eligible lookup and invocation chains. Preserve ordering, exceptions and predicate side effects.
 - [ ] **Demand-driven metadata** — explain which call or discovery root retains each metadata group. Compare a constructor-only consumer with a dynamic member query that must retain the full member set.
 - [ ] **Closed-world specialization** — resolve eligible lookups at link time when the complete application graph is available. Recheck results after replacing a contributing dependency.
@@ -81,7 +248,7 @@ Use [the pre-migration revision](https://github.com/Heapy/reflekt/tree/b3aed5f) 
 
 **Acceptance** — compare each candidate with its disabled control and run the same differential tests on both paths. Publish raw measurements, fork-level uncertainty, allocations, startup, clean and incremental build costs, JAR and DEX sizes. Report met, missed and inconclusive targets separately. Retain an optimization only with reproducible benefit and unchanged semantics. Record the evidence and trade-offs for rejected experiments.
 
-## 1. Reflection completeness
+## Reflection completeness
 
 **Goal** — let existing Kotlin code use standard reflection interfaces with predictable behavior when Full or Lite is absent.
 
@@ -93,7 +260,7 @@ Use [the pre-migration revision](https://github.com/Heapy/reflekt/tree/b3aed5f) 
 
 **Acceptance** — each newly supported signature has differential and negative tests, a coverage decision, a bytecode check and an automatically generated capability row. Test applicable Lite operations against Lite. Include a consumer that passes handles through base interfaces and a precompiled library whose internal calls cannot be rewritten.
 
-## 2. Universal indexing
+## Universal indexing
 
 **Goal** — search selected dependencies without rebuilding or modifying their JARs.
 
@@ -118,7 +285,29 @@ val providers = Reflekt.classes()
 
 **Acceptance** — an application finds and invokes one Kotlin and one Java provider without Full or Lite. A second build reuses cached output. Replacing, removing and restoring either dependency gives the same results as a clean build. A package excluded by the consumer contributes no declarations.
 
-## 3. Compile-time discovery and validation
+## Multiplatform reflection
+
+**Goal** — discover platform-specific implementations from shared code without maintaining explicit class lists.
+
+```kotlin
+// commonMain
+interface AnalyticsProvider {
+    fun track(event: Event)
+}
+
+val providers = Reflekt.objects()
+    .withSuperType<AnalyticsProvider>()
+    .toList()
+```
+
+- [ ] Extend [portable catalogs](../portable) with automatic collection across source sets and library boundaries. Keep explicit roots available for small applications.
+- [ ] Resolve `expect` and `actual` declarations once per target. Include only contributors available to the selected compilation.
+- [ ] Progress from class discovery, annotations and factories to properties, functions, suspend invokers and generic metadata. Publish a capability matrix per target.
+- [ ] Keep common code independent of JVM class loading. Exercise final linked artifacts under dead-code elimination and shrinking.
+
+**Acceptance** — the same consumer discovers shared and target-specific providers on JVM, Android, JS, Wasm and supported Native targets. A test adds a provider in a dependency without editing the consumer. Each target sees exactly its expected set and invokes a handler successfully.
+
+## Compile-time discovery and validation
 
 **Goal** — resolve queries whose inputs are known and catch invalid registrations before the application starts.
 
@@ -147,7 +336,7 @@ val backend = Reflekt.objects()
 
 Generate a lazy, deterministic registry behind `Reflekt.services<StorageProvider>()`. Define duplicate and priority rules, validate factories and optionally emit JVM `META-INF/services` entries. Test multiple contributing modules and verify that listing providers does not instantiate them.
 
-## 4. Extended metadata
+## Extended metadata
 
 **Goal** — make source-level information available to schema, documentation and tooling authors through opt-in metadata.
 
@@ -176,29 +365,7 @@ sealed interface DefaultValue {
 
 **Acceptance** — generate a configuration schema with port 8080 and a computed ID marker without calling the UUID factory. Repeat with an external JAR missing source metadata and report unavailable facts explicitly. Verify that disabled metadata leaves no documentation strings or local source paths in the artifact.
 
-## 5. Multiplatform reflection
-
-**Goal** — discover platform-specific implementations from shared code without maintaining explicit class lists.
-
-```kotlin
-// commonMain
-interface AnalyticsProvider {
-    fun track(event: Event)
-}
-
-val providers = Reflekt.objects()
-    .withSuperType<AnalyticsProvider>()
-    .toList()
-```
-
-- [ ] Extend [portable catalogs](../portable) with automatic collection across source sets and library boundaries. Keep explicit roots available for small applications.
-- [ ] Resolve `expect` and `actual` declarations once per target. Include only contributors available to the selected compilation.
-- [ ] Progress from class discovery, annotations and factories to properties, functions, suspend invokers and generic metadata. Publish a capability matrix per target.
-- [ ] Keep common code independent of JVM class loading. Exercise final linked artifacts under dead-code elimination and shrinking.
-
-**Acceptance** — the same consumer discovers shared and target-specific providers on JVM, Android, JS, Wasm and supported Native targets. A test adds a provider in a dependency without editing the consumer. Each target sees exactly its expected set and invokes a handler successfully.
-
-## 6. Developer experience
+## Developer experience
 
 **Goal** — make every transformation and runtime dependency explainable at its use site.
 
@@ -208,7 +375,7 @@ val providers = Reflekt.objects()
 
 **Acceptance** — an IDE fixture and command-line REPORT agree on the same call sites. A developer can trace an unexpected fallback to a dependency and see which declaration retains a metadata group. A Maven consumer runs from a clean checkout without Gradle.
 
-## 7. Reflection SDK and ecosystem
+## Reflection SDK and ecosystem
 
 **Goal** — let library authors describe discovery and validation using a stable API independent of Kotlin compiler internals.
 
@@ -223,7 +390,20 @@ val providers = Reflekt.objects()
 
 - [ ] Reset [`IndexFormat.VERSION`](../shared/io/heapy/reflekt/contract/IndexFormat.kt) to **0** once, after freezing the release ABI. Record format 0 as the first public [ABI baseline](../gradle/generated-index-abi.tsv) and preserve the snapshot history separately. Document the required rebuild of all indexed modules. Resume monotonically increasing versions for incompatible changes after release.
 - [ ] Verify that the compiler, linker and runtime accept format 0 and reject missing versions and incompatible snapshot indexes, including when a future public version reuses a snapshot number.
+- [ ] Rebuild and verify every indexed module from a clean checkout. Rehearse installation under `io.heapy.reflekt` from local repositories and verify published API documentation, migration instructions and examples.
+- [ ] Obtain explicit release approval for the version and destinations before publishing to Maven Central or the Gradle Plugin Portal.
 
-## Completion rules
+## Evidence from users
 
-For each milestone, ship one runnable consumer, document unsupported cases and attach repeatable evidence for the acceptance checks. Use the [verification guide](contributing.md) and the [quality plan](quality-and-reliability.md) for shared test requirements. Update the generated capability inventory whenever standard API coverage changes. Keep proposals separate from the user guide until the corresponding examples compile and run.
+The original project's issues describe concrete use cases. An open upstream issue does not establish that the fork still lacks the entire capability. The sequence above follows implementation dependencies. These requests explain why the examples matter.
+
+| Request | Remaining opportunity |
+|---|---|
+| [Java discovery #90](https://github.com/JetBrains-Research/reflekt/issues/90), [dependency selection #104](https://github.com/JetBrains-Research/reflekt/issues/104) | Index selected Java sources and dependency artifacts without requiring the plugin in their producers |
+| [Generic function discovery #142](https://github.com/JetBrains-Research/reflekt/issues/142), [function information #140](https://github.com/JetBrains-Research/reflekt/issues/140) | Query top-level functions by annotation without knowing a function signature, then inspect the matches |
+| [Cached queries #136](https://github.com/JetBrains-Research/reflekt/issues/136), [SmartReflekt across libraries #68](https://github.com/JetBrains-Research/reflekt/issues/68) | Precompute eligible queries across modules and invalidate results when contributors change |
+| [IDE inspections #87](https://github.com/JetBrains-Research/reflekt/issues/87), [Maven #98](https://github.com/JetBrains-Research/reflekt/issues/98) | Explain what runs at compile time and support consumers outside Gradle |
+| [Annotated classes in Kotlin Multiplatform](https://slack-chats.kotlinlang.org/t/16009621/if-i-d-like-to-retrieve-all-the-classes-marked-with-a-specif) | Automatically collect implementations on targets without JVM classpath scanning |
+| [Default parameter values](https://discuss.kotlinlang.org/t/retrieve-default-parameter-value-via-reflection/7314) | Distinguish inspectable constants from expressions that run when a function is called |
+
+Keep [incremental builds #69](https://github.com/JetBrains-Research/reflekt/issues/69) and [Kotlin version support #144](https://github.com/JetBrains-Research/reflekt/issues/144) as regression checks throughout the roadmap.
