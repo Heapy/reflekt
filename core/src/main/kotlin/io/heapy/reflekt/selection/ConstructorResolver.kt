@@ -26,10 +26,10 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
     } else null
 
     @Volatile private var selection: Selection? = null
-    private val selectionLock = Any()
-    private fun select(): Selection = synchronized(selectionLock) {
-        selection ?: Selection(metadata, ClassOperation.CONSTRUCTORS).also { selection = it }
-    }
+
+    // Building a plan can run a callable's hashCode. Lock only to retain the first completed plan.
+    @Synchronized private fun publish(candidate: Selection): Selection =
+        selection ?: candidate.also { selection = it }
 
     fun primary(): Any? {
         if (!metadata.completeness.primary) return Unavailable
@@ -37,7 +37,11 @@ internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
         return metadata.expose(reference)
     }
 
-    fun all() = if (metadata.completeness.constructors) (selection ?: select()).read(metadata) else Unavailable
+    fun all(): Any {
+        if (!metadata.completeness.constructors) return Unavailable
+        val plan = selection ?: publish(Selection(metadata, ClassOperation.CONSTRUCTORS))
+        return plan.read(metadata)
+    }
 
     fun optionalConstructor(): KCallable<*>? {
         val target = candidate(requireDefaults = true) ?: return null
