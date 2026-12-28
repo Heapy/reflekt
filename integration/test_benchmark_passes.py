@@ -7,6 +7,10 @@ from unittest.mock import patch
 from benchmark_passes import CONTROL, PASSES, main, operations, verify_code, verify_lite
 
 
+def provider_calls(*names):
+    return b"".join(b"\x01" + len(name).to_bytes(2, "big") + name.encode() for name in names)
+
+
 def lite_fixture(folded, fused):
     literal = ("0: iconst_1" if folded else
                "0: ldc #4 // class lite/Item\n"
@@ -118,7 +122,7 @@ class PassTest(unittest.TestCase):
                 "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
                 "KClass.isInstance: indexedSafeCast: "
                 "class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
-        providers = b"sharedFunction addPlain addShared plainClass addAnyMethod"
+        providers = provider_calls("sharedFunctionReference", "addPlain", "addShared", "plainClass", "addAnyMethod")
         verify_code("MEMBER_LOOKUP_FUSION", direct, providers, consumer=True)
         verify_code("DIRECT_INVOCATION", slow, providers, consumer=True)
         for token in ("constructorFor:", "OBJECT_INSTANCE:", "isInstance:", "indexedSafeCast:", "CREATE_INSTANCE:"):
@@ -132,7 +136,15 @@ class PassTest(unittest.TestCase):
                 " class perf.LiteralsKt")
         for token in (b"plainClass", b"addAnyMethod"):
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, token.decode()):
-                verify_code("COMPACT_METADATA", text, b"sharedFunction " + token)
+                verify_code("COMPACT_METADATA", text, provider_calls("sharedFunctionReference", token.decode()))
+
+    def test_shared_provider_must_use_the_exact_index_bridge(self):
+        text = ("indexedSingleMember: indexedSingleConstructor: indexedMemberTarget: indexedConstructorTarget:"
+                " class perf.LiteralsKt")
+        for names in [("sharedFunction",), ("sharedFunctionReferenceOther",),
+                      ("sharedFunctionReference", "sharedFunction")]:
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, "sharedFunction"):
+                verify_code("COMPACT_METADATA", text, provider_calls(*names))
 
     def test_control_covers_every_optimization(self):
         definition = Path(__file__).resolve().parents[1] / "compiler/shared/io/heapy/reflekt/Optimization.kt"
@@ -142,7 +154,7 @@ class PassTest(unittest.TestCase):
     def test_ignoring_the_requested_disable_flag_is_a_failure(self):
         text = ("indexedSingleMember: indexedSingleConstructor: indexedMemberTarget: indexedConstructorTarget:"
                 " indexedClassFlag: indexedClassValue: class perf.LiteralsKt")
-        providers = b"sharedFunction addPlain addShared plainClass addAnyMethod"
+        providers = provider_calls("sharedFunctionReference", "addPlain", "addShared", "plainClass", "addAnyMethod")
         verify_code(CONTROL, text, providers)
         with self.assertRaisesRegex(ValueError, "UNKNOWN"):
             verify_code("UNKNOWN", text, providers)
@@ -154,15 +166,15 @@ class PassTest(unittest.TestCase):
         verify_code("QUERY_SPECIALIZATION", text + " indexedClassValue:", providers)
         verify_code("MEMBER_LOOKUP_FUSION", "class perf.LiteralsKt", providers)
         verify_code("DIRECT_INVOCATION", text.replace("Target:", "Other:"), providers)
-        verify_code("SHARED_REFERENCES", text, b"addPlain plainClass addAnyMethod")
-        verify_code("COMPACT_METADATA", text, b"sharedFunction")
+        verify_code("SHARED_REFERENCES", text, provider_calls("addPlain", "plainClass", "addAnyMethod"))
+        verify_code("COMPACT_METADATA", text, provider_calls("sharedFunctionReference"))
 
     def test_literal_property_does_not_allocate_a_single_element_vararg(self):
         text = ("indexedSingleMember: indexedSingleConstructor: indexedMemberTarget: indexedConstructorTarget:"
                 " class perf.LiteralsKt literalProperty(int);"
                 " 1: anewarray #11 // class kotlin/reflect/KProperty1")
         with self.assertRaisesRegex(ValueError, "anewarray"):
-            verify_code(CONTROL, text, b"sharedFunction addPlain addShared plainClass addAnyMethod")
+            verify_code(CONTROL, text, provider_calls("sharedFunctionReference", "addPlain", "addShared", "plainClass", "addAnyMethod"))
 
     def test_disabling_every_pass_checks_every_transformation(self):
         bytecode = "class perf.LiteralsKt indexedClassFlag: indexedClassValue:"
@@ -170,6 +182,6 @@ class PassTest(unittest.TestCase):
         for token in ("indexedClassFlag:", "indexedClassValue:"):
             with self.subTest(token=token), self.assertRaises(ValueError):
                 verify_code("all", bytecode.replace(token, ""), b"provider")
-        for token in (b"sharedFunction", b"addPlain", b"addShared", b"plainClass", b"addAnyMethod"):
+        for token in ("sharedFunctionReference", "sharedFunction", "addPlain", "addShared", "plainClass", "addAnyMethod"):
             with self.subTest(token=token), self.assertRaises(ValueError):
-                verify_code("all", bytecode, token)
+                verify_code("all", bytecode, provider_calls(token))

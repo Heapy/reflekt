@@ -82,6 +82,12 @@ def verify_lite(disabled, text):
         raise ValueError(f"{disabled} missing unfused Lite members lookup")
 
 
+def provider_method(name):
+    # The JVM's CONSTANT_Utf8_info carries an exact byte length. A different bridge
+    # sharing a prefix cannot prove that the generated provider uses this one.
+    return b"\x01" + len(name).to_bytes(2, "big") + name.encode("ascii")
+
+
 def verify_code(disabled, text, providers, *, consumer=False):
     """Reject controls in which the compiled workload did not take the intended path."""
     off = disabled_passes(disabled)
@@ -106,11 +112,12 @@ def verify_code(disabled, text, providers, *, consumer=False):
         ("indexedClassFlag:", literals, "CONSTANT_FOLDING" in off),
         ("indexedClassValue:", literals, "QUERY_SPECIALIZATION" in off),
         ("anewarray", literals, False),
-        (b"sharedFunction", providers, shared),
-        (b"addPlain", providers, compact),
-        (b"addShared", providers, compact and shared),
-        (b"plainClass", providers, compact),
-        (b"addAnyMethod", providers, compact),
+        (provider_method("sharedFunctionReference"), providers, shared),
+        (provider_method("sharedFunction"), providers, False),
+        (provider_method("addPlain"), providers, compact),
+        (provider_method("addShared"), providers, compact and shared),
+        (provider_method("plainClass"), providers, compact),
+        (provider_method("addAnyMethod"), providers, compact),
     ]
     if consumer:
         # Literal construction, factory and type operations are independent of lookup fusion.
