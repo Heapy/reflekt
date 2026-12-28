@@ -30,7 +30,7 @@ if [[ "$suite" == optimizations ]]; then
     verify_disabled_optimizations
     exit 0
 fi
-./gradlew "${consumer[@]}" --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
+./gradlew "${consumer[@]}" --no-build-cache --console=plain clean :minimal:run :minimal:closedRun :app:loaderIsolation :app:withoutReflect :app:closedRun :app:closedClasspath :app:examples > "$folder/output.log" 2>&1 || { cat "$folder/output.log"; exit 1; }
 grep -F "Runtime without ClassValue OK" "$folder/output.log"
 grep -F "Loader isolation OK" "$folder/output.log"
 grep -F "Kotlin main OK" "$folder/output.log"
@@ -40,6 +40,7 @@ grep -Fx "Examples OK" "$folder/output.log"
 grep -Fx "Application paths OK" "$folder/output.log"
 grep -Fx "Package queries OK" "$folder/output.log"
 grep -Fx "Linked registry OK" "$folder/output.log"
+python3 integration/closed_bytecode.py "$folder/app/build/closed"
 ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations=all --no-build-cache --console=plain \
     :minimal:run > "$folder/minimal-disabled.log" 2>&1 || { cat "$folder/minimal-disabled.log"; exit 1; }
 grep -Fq "Minimal runtime OK" "$folder/minimal-disabled.log"

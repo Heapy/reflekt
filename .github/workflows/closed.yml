@@ -1,6 +1,35 @@
 name: Closed JVM application
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: &closed_inputs
+      - .github/workflows/closed.yml
+      - '*.gradle.kts'
+      - gradle.properties
+      - gradle/wrapper/**
+      - gradlew
+      - shared/**
+      - compiler/shared/**
+      - compiler/src/*Main/**
+      - compiler/build.gradle.kts
+      - core/src/main/**
+      - core/build.gradle.kts
+      - runtime/src/main/**
+      - runtime/build.gradle.kts
+      - dsl/src/main/**
+      - dsl/build.gradle.kts
+      - gradle-plugin/src/main/**
+      - gradle-plugin/build.gradle.kts
+      - integration/*.gradle.kts
+      - integration/gradle.properties
+      - integration/app/**
+      - integration/foreign/**
+      - integration/lib/**
+      - integration/closed*
+      - integration/android-art.sh
+  pull_request:
+    paths: *closed_inputs
 permissions:
   contents: read
 
@@ -10,10 +39,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - {kind: android, api: 26}
-          - {kind: android, api: 36}
-          - {kind: native, api: 0}
+        target: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' &&
+            '[{"kind":"android","api":26},{"kind":"android","api":36},{"kind":"native","api":0}]' ||
+            '[{"kind":"android","api":26}]') }}
         kotlin: ["2.4.21", "2.5.0"]
     env:
       COMPILER: ${{ matrix.kotlin }}
@@ -26,7 +55,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-      - run: ./gradlew build publishAllPublicationsToFixtureRepository
+      # K2 verification already runs build on pushes and pull requests.
+      - run: ./gradlew ${{ github.event_name == 'workflow_dispatch' && 'build' || '' }} publishAllPublicationsToFixtureRepository
       - if: matrix.target.kind == 'native'
         uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37
         with:

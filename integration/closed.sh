@@ -6,6 +6,7 @@ consumer=(-p integration -Pcompiler="$compiler" -Pfallback=false -Pminimal=true)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
 ./gradlew "${consumer[@]}" :app:closedClasspath
 root="$PWD/integration/app/build/closed"
+python3 integration/closed_bytecode.py "$root"
 output="$PWD/build/closed"
 mkdir -p "$output"
 jar --create --file "$output/entry.jar" -C "$root" ReflektBootstrap.class
