@@ -162,13 +162,13 @@ internal class MetadataGenerator(
         val functionsComplete = emitRows(initializer, sink, generic, allowInline, "methods",
             owner.declarations.filterIsInstance<IrSimpleFunction>()) { enclosing, input, tokens, fn ->
             val emitted = !fn.isInstanceMethod() ||
-                fn.supportsMethodIndex() && !fn.needsParentRow() && emit(enclosing, input, fn, generic = tokens)
+                fn.supportsMethodIndex() && !fn.needsParentRow(plugin) && emit(enclosing, input, fn, generic = tokens)
             if (!emitted && !fn.isFakeOverride) declaredFunctions = false
             emitted
         }
         val propertiesComplete = emitRows(initializer, sink, generic, allowInline, "properties",
             owner.declarations.filterIsInstance<IrProperty>()) { enclosing, input, tokens, property ->
-            val emitted = !property.needsParentRow() && emitProperty(enclosing, input, tokens, property)
+            val emitted = !property.needsParentRow(plugin) && emitProperty(enclosing, input, tokens, property)
             if (!emitted && !property.isFakeOverride) declaredProperties = false
             emitted
         }

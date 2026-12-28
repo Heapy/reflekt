@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
@@ -46,20 +47,23 @@ internal fun IrProperty.supportsPropertyIndex(): Boolean {
 
 // A fake override is registered in the child's file. A private annotation, class literal or
 // package-local JVM slot must stay in the declaring provider and bind through the parent table.
-internal fun IrFunction.needsParentRow(): Boolean {
+internal fun IrFunction.needsParentRow(plugin: IrPluginContext): Boolean {
     if (!isFakeOverride) return false
     val current = file
-    return hasLocalAnnotation() || returnType.hasLocalType(current) ||
-        parameters.any { it.hasLocalAnnotation() || it.type.hasLocalType(current) } ||
+    return hasLocalAnnotation(plugin, current) || returnType.hasLocalType(current) ||
+        parameters.any { it.hasLocalAnnotation(plugin, current) || it.type.hasLocalType(current) } ||
         typeParameters.any { parameter -> parameter.superTypes.any { it.hasLocalType(current) } }
 }
 
-internal fun IrProperty.needsParentRow() = isFakeOverride && (
-    hasLocalAnnotation() || getter?.needsParentRow() == true || setter?.needsParentRow() == true
+internal fun IrProperty.needsParentRow(plugin: IrPluginContext) = isFakeOverride && (
+    hasLocalAnnotation(plugin, file) || getter?.needsParentRow(plugin) == true || setter?.needsParentRow(plugin) == true
 )
 
-private fun IrAnnotationContainer.hasLocalAnnotation() = annotations.any {
-    it.classSymbol.owner.isRuntimeAnnotation() && (it.classSymbol.owner.hasPrivateOwner() || it.containsPrivateType())
+private fun IrAnnotationContainer.hasLocalAnnotation(plugin: IrPluginContext, from: IrFile) = annotations.any {
+    val type = it.classSymbol.owner
+    // A fake override copies the parent's annotations. Its source file may never mention the marker.
+    plugin.recordLookup(type, from)
+    type.isRuntimeAnnotation() && (type.hasPrivateOwner() || it.containsPrivateType())
 }
 
 private fun IrType.hasLocalType(from: IrFile): Boolean = this is IrSimpleType &&

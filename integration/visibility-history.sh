@@ -8,7 +8,7 @@ version=${1:-2.5.0}
 dir=build/visibility-$version
 clean=build/visibility-clean-$version
 src=src/main/kotlin
-for project in "$dir" "$clean"; do
+for project in "$dir" "$clean" "$dir-members" "$clean-members"; do
     mkdir -p "$project/$src"
     cp integration/gradle.properties "$project/"
     sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$project/settings.gradle.kts"
@@ -24,7 +24,11 @@ kotlin.compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")
 reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
-    if (policy == "HYBRID") indexIncludes.set(setOf("api.State", "api.Loading"))
+    if (policy == "HYBRID") indexIncludes.set(
+        if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
+            "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
+        else setOf("api.State", "api.Loading")
+    )
 }
 GRADLE
 done
@@ -152,4 +156,63 @@ echo 'package api; open class Root; fun localCount() = Root::class.sealedSubclas
 echo 'package api; object Loading : Root()' > "$dir/$src/Loading.kt"
 query sealedQuery 'listOf(Root::class.sealedSubclasses.size, localCount())'
 trial nonsealed 'state [[0, 0], 1, Named, 1]'
+# Separate child files prove each dependency, even when only one kind of annotation is present.
+policy=HYBRID
+dir="$dir-members"
+clean="$clean-members"
+kinds=(Method Parameter Property Getter Setter SetParameter)
+children=()
+for kind in "${kinds[@]}"; do
+    echo "package api; class ${kind}Child : ${kind}Base()" > "$dir/$src/${kind}Child.kt"
+    children+=("${kind}Child")
+done
+cat > "$dir/$src/Base.kt" <<'KOTLIN'
+package api
+open class MethodBase { @Tag fun route() = 0 }
+open class ParameterBase { fun route(@Tag n: Int) = n }
+open class PropertyBase { @Tag val count = 1 }
+open class GetterBase { @get:Tag val count = 1 }
+open class SetterBase { @set:Tag var count = 1 }
+open class SetParameterBase { @setparam:Tag var count = 1 }
+KOTLIN
+cat > "$dir/$src/MemberQuery.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.*
+import kotlin.reflect.full.*
+
+private fun KClass<*>.route() = memberFunctions.single { it.name == "route" }
+private fun KClass<*>.count() = memberProperties.single { it.name == "count" }
+private fun KClass<*>.writer() = (count() as KMutableProperty<*>).setter
+private fun read(annotations: () -> List<Annotation>) = try {
+    annotations().joinToString { it.annotationClass.simpleName!! }.ifEmpty { "none" }
+} catch (_: kotlin.jvm.KotlinReflectionNotSupportedError) { "requiresFull" }
+
+fun memberQuery() = listOf(
+    read { MethodChild::class.route().annotations },
+    read { ParameterChild::class.route().parameters.last().annotations },
+    read { PropertyChild::class.count().annotations },
+    read { GetterChild::class.count().getter.annotations },
+    read { SetterChild::class.writer().annotations },
+    read { SetParameterChild::class.writer().parameters.last().annotations }
+)
+KOTLIN
+echo 'package query; fun main() = println("state " + memberQuery())' > "$dir/$src/Main.kt"
+for phase in binary runtime restored visible internal public; do
+    visibility=public
+    retention=RUNTIME
+    value=Tag
+    case $phase in
+        binary|restored) retention=BINARY; value=none ;;
+        internal) visibility=internal; value=requiresFull ;;
+    esac
+    echo "package api; @Retention(AnnotationRetention.$retention) $visibility annotation class Tag" > "$dir/$src/Tag.kt"
+    expected="state [$value, $value, $value, $value, $value, $value]"
+    if [[ $phase == binary ]]; then
+        trial "$phase" "$expected" clean
+    else
+        trial "$phase" "$expected"
+        check_sources "$phase" Tag Base "${children[@]}"
+    fi
+done
 exit "$failed"
