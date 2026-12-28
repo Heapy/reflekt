@@ -25,7 +25,8 @@ class Scratch(TestCase):
 
 
 class ResultCoverageTest(Scratch):
-    def test_check_cannot_succeed_with_a_missing_or_repeated_surface_or_mode(self):
+    @patch.object(runner, "consumer_help")
+    def test_check_cannot_succeed_with_a_missing_or_repeated_surface_or_mode(self, preflight):
         (self.root / "build").mkdir()
         modes = ["enabled", "disabled"]
         results = [runner.Result(api, mode, "ok", "ok", [], [])
@@ -37,6 +38,7 @@ class ResultCoverageTest(Scratch):
                 runner.check(731, "2.5.0", modes, [range(1)])
         with patch.object(runner, "ROOT", self.root), patch.object(runner, "evaluate", return_value=results):
             self.assertEqual(0, runner.check(731, "2.5.0", modes, [range(1)]))
+        self.assertIn("compiler=2.5.0", preflight.call_args.args[2])
 
 
 class GeneratorTest(Scratch):

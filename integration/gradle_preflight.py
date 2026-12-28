@@ -15,13 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def throttled_classpath(problem):
     # Gradle reports an unresolved POM with its dependency chain, a JAR as a direct download.
     lines = problem.splitlines()
-    if lines and re.fullmatch(r"Could not determine the dependencies of task ':reflekt-compiler:k[0-9]+Jar'\.", lines[0]):
-        return (len(lines) >= 6 and (len(lines) - 2) % 4 == 0
-                and lines[1] == "> Could not resolve all files for configuration ':reflekt-compiler:includedEntryPoint'."
-                and all(throttled_jar(lines[i:i + 4]) for i in range(2, len(lines), 4)))
-    if len(lines) not in (6, 9):
+    if len(lines) < 6:
         return False
-    compile_jar = (len(lines) == 6 and lines[0] == "A problem occurred configuring project ':lib'."
+    if re.fullmatch(r"Could not determine the dependencies of task ':reflekt-compiler:k[0-9]+Jar'\.", lines[0]):
+        return (lines[1] == "> Could not resolve all files for configuration ':reflekt-compiler:includedEntryPoint'."
+                and throttled_jars(lines[2:]))
+    compile_jar = (lines[0] == "A problem occurred configuring project ':lib'."
                    and lines[1] == "> Could not resolve all files for configuration ':lib:compileClasspath'.")
     if not compile_jar and lines[1] != "> Could not resolve all artifacts for configuration 'classpath'.":
         return False
@@ -29,7 +28,7 @@ def throttled_classpath(problem):
     if not project:
         return False
     indent = "      "
-    if len(lines) == 9:
+    if len(lines) == 9 and not compile_jar:
         module = re.fullmatch(r"   > Could not resolve ([\w.-]+):([\w.+-]+):([\w.+-]+)\.", lines[2])
         chain = re.escape(f"         buildscript of {project[1]}") + r"(?: > [\w.+-]+:[\w.+-]+:[\w.+-]+(?::[\w.+-]+)?)+"
         if (not module or lines[3] != "     Required by:" or not re.fullmatch(chain, lines[4])
@@ -39,8 +38,13 @@ def throttled_classpath(problem):
         file = f"{name}-{version}.pom"
         indent += "   "
     else:
-        return throttled_jar(lines[2:])
+        return throttled_jars(lines[2:])
     return throttled_resource(lines[-3:], group, name, version, file, indent)
+
+
+def throttled_jars(lines):
+    return bool(lines) and len(lines) % 4 == 0 and all(
+        throttled_jar(lines[i:i + 4]) for i in range(0, len(lines), 4))
 
 
 def throttled_jar(lines):
@@ -48,7 +52,8 @@ def throttled_jar(lines):
     if not jar:
         return False
     file, group, name, version = jar.groups()
-    if file != f"{name}-{version}.jar":
+    classifier = r"(?:-gradle[0-9]+)?" if group == "org.jetbrains.kotlin" else ""
+    if not re.fullmatch(re.escape(f"{name}-{version}") + classifier + r"\.jar", file):
         return False
     return throttled_resource(lines[1:], group, name, version, file, "      ")
 
@@ -109,7 +114,8 @@ def kotlin_toolchain(work, compiler):
     project = work / "toolchain"
     shutil.copytree(fixtures / "toolchain", project, ignore=shutil.ignore_patterns(".gradle", "build"))
     shutil.copy2(fixtures / "gradle.properties", project)
-    resolve_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler), compiler=compiler)
+    resolve_only([wrapper(ROOT)], project, lambda error: missing_marker(error, compiler) or throttled_classpath(error),
+                 compiler=compiler)
 
 
 def consumer_help(gradle, project, properties):

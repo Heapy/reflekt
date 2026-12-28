@@ -1,4 +1,5 @@
 """Run typed batches and retain portable, executable counterexamples."""
+from contextlib import redirect_stdout
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import shutil
@@ -7,8 +8,9 @@ import sys
 import tempfile
 
 from generate import seeded
+from gradle_preflight import consumer_help, wrapper
 from replay import Outcome, check_classpath, guarded, publish, read_manifest, record
-from .build import BuildError, KOTLIN, ROOT, build, classpath, prepare, run, variants, verify_bytecode
+from .build import BuildError, KOTLIN, ROOT, build, classpath, compiler_properties, prepare, run, variants, verify_bytecode
 from .observations import Difference, compare, expected
 from .programs import FIXED, SURFACES, Fixture, render
 from .reducer import minimize
@@ -201,6 +203,9 @@ def check(seed, version, modes, plan):
     with tempfile.TemporaryDirectory(prefix="fuzz-", dir=ROOT / "build") as directory:
         project = Path(directory)
         prepare(project, modes)
+        # Preserve the exact observation log even when Gradle reports a throttled download.
+        with redirect_stdout(sys.stderr):
+            consumer_help([wrapper(ROOT)], project, compiler_properties(version))
         for ids in plan:
             print(f"Kotlin {version}, seed {seed}, programs {ids.start}..{ids.stop - 1}", flush=True)
             case = Fixture(tuple(seeded(seed, i) for i in ids), tuple(FIXED) if 0 in ids else ())

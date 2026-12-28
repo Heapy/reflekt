@@ -222,6 +222,29 @@ if sys.argv[-1] != "help":
         code, calls = self.attempts("> Task :test FAILED\n" + output, throttled_classpath, devkit=True)
         self.assertEqual((24, 1), (code, len(calls)))
 
+    def test_gradle_variants_require_a_throttled_transfer_for_every_fuzz_plugin_jar(self):
+        def artifact(name, classifier):
+            jar = f"{name}-2.4.21{classifier}.jar"
+            path = f"org/jetbrains/kotlin/{name}/2.4.21/{jar}"
+            return f"""   > Could not download {jar} (org.jetbrains.kotlin:{name}:2.4.21)
+      > Could not get resource 'https://plugins.gradle.org/m2/{path}'.
+         > Could not GET 'https://repo.maven.apache.org/maven2/{path}'.
+            > Received status code 429 from server: Too Many Requests"""
+
+        problem = """A problem occurred configuring root project 'reflekt-fuzz'.
+> Could not resolve all artifacts for configuration 'classpath'."""
+        for name, classifier in (("fus-statistics-gradle-plugin", "-gradle96"),
+                                 ("kotlin-gradle-plugin-api", "-gradle96"), ("kotlin-tooling-core", "")):
+            problem += "\n" + artifact(name, classifier)
+            self.assertTrue(throttled_classpath(problem))
+        code, calls = self.attempts(failed(problem), throttled_classpath)
+        self.assertEqual((0, 2), (code, len(calls)))
+        for fault in (problem.replace("gradle96", "sources"), problem.replace("gradle96", "gradle85", 1),
+                      problem.replace("org.jetbrains.kotlin:", "other:", 1), problem.replace("429", "503", 1),
+                      problem.replace("classpath", "runtimeClasspath"), problem.rsplit("\n", 1)[0]):
+            with self.subTest(fault=fault):
+                self.assertFalse(throttled_classpath(fault))
+
     def test_isolated_marker_recovers_after_a_short_repository_outage(self):
         elapsed = 0
         attempts = []

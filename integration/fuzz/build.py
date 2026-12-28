@@ -55,15 +55,18 @@ def verify_compilations(report: str, version: str, modules: list[str]):
             raise BuildError(f"{name}: expected Reflekt options {wanted}, compiler received {options}")
 
 
+def compiler_properties(version: str) -> list[str]:
+    return [f"compiler={version}", "fuzzPasses=" + ",".join(variants()["enabled"]), "kotlin.incremental=false"]
+
+
 def build(project: Path, version: str, modes: list[str], *, reference=True):
     names = ["oracle", *modes] if reference else modes
     reports = project / "build/reports/kotlin-build"
     previous = set(reports.glob("*.txt"))
     tasks = [f":{module}:bundle" for module in names]
     # Even a repeated reduction candidate needs its own compiler invocation and log.
-    command = [str(ROOT / "gradlew"), "-p", str(project), f"-Pcompiler={version}",
-               "-PfuzzPasses=" + ",".join(variants()["enabled"]), "-Pkotlin.incremental=false", "--no-build-cache",
-               "--rerun-tasks", "--console=plain", *tasks]
+    command = [str(ROOT / "gradlew"), "-p", str(project), *("-P" + arg for arg in compiler_properties(version)),
+               "--no-build-cache", "--rerun-tasks", "--console=plain", *tasks]
     result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise BuildError(result.stdout)
