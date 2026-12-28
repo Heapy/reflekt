@@ -34,10 +34,13 @@ internal object Registry {
             ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
         }
         val lookup: Lookup get() = publish(indexes)
+        val publishedLookup: Lookup? get() = if (indexes.isInitialized()) indexes.value else null
         val fallback: PlatformFallback? get() = publish(fallbacks)
     }
 
     private val primary = Scope(ReflektIndex::class.java.classLoader)
+    // A child lookup may run inside the host's provider discovery. Never start discovery for a cache probe.
+    val publishedPrimary: Lookup? get() = primary.publishedLookup
     private var started = false
     private var installed: List<ReflektIndex>? = null
     private val children = mutableListOf<WeakReference<Scope>>()

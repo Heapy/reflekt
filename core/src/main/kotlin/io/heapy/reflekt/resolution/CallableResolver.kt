@@ -3,7 +3,6 @@ package io.heapy.reflekt.resolution
 import io.heapy.reflekt.access.*
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.TypeEntry
-import io.heapy.reflekt.index.ReflektIndex
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
@@ -14,7 +13,6 @@ import io.heapy.reflekt.metadata.ClassMetadata
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
-import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
@@ -31,26 +29,31 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         this is ReadOnlyProperty -> declaringClass
         this is ProtectedEnumMethod -> declaringClass
         this is SharedFunction -> declaringClass
-        // A plugin can reference its host, and the shared stdlib can carry a plugin's declaration.
-        this is PropertyReference || javaClass === FunctionReferenceImpl::class.java ||
-            javaClass.classLoader !== ReflektIndex::class.java.classLoader ->
-            (owner as? ClassBasedDeclarationContainer)?.jClass ?: javaClass
-        else -> javaClass
+        else -> null
     }
-    return Registry.of(source).lookup.resolveCallable(this, setter)
+    val known = source?.let { Registry.of(it).lookup }
+    return known.resolveCallable(this, setter)
 }
 
-internal fun Lookup.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
+// Probe an already published identity cache before asking an arbitrary reference for its owner.
+// A host reference can name a child declaration even while host services are being discovered.
+internal fun Lookup?.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
     val receiver = ref.boundReceiver
     val cacheable = receiver === CallableReference.NO_RECEIVER && !setter && ref !is SharedFunction
-    if (cacheable) calls[ref]?.let { return it }
-    val target = resolveDeclaration(ref, setter, receiver)
-    if (cacheable && target is GeneratedFunction) calls.remember(ref, target, receiver)
+    val local = if (cacheable) this ?: Registry.publishedPrimary else null
+    local?.calls?.get(ref)?.let { return it }
+    val owner = ref.owner ?: return null
+    val lookup = this ?: Registry.of((owner as? ClassBasedDeclarationContainer)?.jClass ?: ref.javaClass).lookup
+    if (cacheable && lookup !== local) lookup.calls[ref]?.let { return it }
+    val target = lookup.resolveDeclaration(ref, owner, setter, receiver)
+    if (cacheable && target is GeneratedFunction) lookup.calls.remember(ref, target, receiver)
     return target
 }
 
-private fun Lookup.resolveDeclaration(ref: CallableReference, setter: Boolean, receiver: Any?): KFunction<Any?>? {
-    val details = declarations(ref) ?: return null
+private fun Lookup.resolveDeclaration(
+    ref: CallableReference, owner: KDeclarationContainer, setter: Boolean, receiver: Any?,
+): KFunction<Any?>? {
+    val details = declarations(ref, owner) ?: return null
     val functions = if (setter) details.setters else details.functions
     if (receiver === CallableReference.NO_RECEIVER) {
         val fn = functions[ref]
@@ -80,8 +83,7 @@ private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
     return Registry.of(owner.jClass).fallback
 }
 
-private fun Lookup.declarations(ref: CallableReference): ClassMetadata? {
-    val owner = ref.owner
+private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer): ClassMetadata? {
     if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.signature)?.value
     val entry = entry(owner) ?: return null
     return if (ref.name == "<init>") entry.constructorDetails else entry.details
