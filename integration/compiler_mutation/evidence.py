@@ -123,7 +123,7 @@ def exceptions(values, expected=None):
 
 
 def candidates(control, trial):
-    """Match ordinary changes by name and verified exceptions by name and exact response."""
+    """Keep the original and changed observation for the cross-version comparison."""
     if trial["status"] != "ok":
         return {}
     before, after = observations(control), observations(trial)
@@ -134,9 +134,15 @@ def candidates(control, trial):
     reports = sorted(k for k in after if k.startswith("REPORT.") and before[k] != after[k] and not errors)
     failures = sorted(k for k, v in errors.items() if k.endswith("/false") and
                       v.split("|", 2)[2] in NAMED_EXCEPTIONS and v.split("|", 2)[:2] == before[k].split("|", 2)[:2])
-    return {k: ("killed", None) for k in values + reports} | {
-        k: ("verified_exception", after[k]) for k in failures
+    return {k: ("killed", [before[k], after[k]]) for k in values + reports} | {
+        k: ("verified_exception", [before[k], after[k]]) for k in failures
     }
+
+
+def shared_witness(first, *rest):
+    """Preserve selection order and compare structured REPORT responses by value."""
+    return next((name for name, response in first.items()
+                 if all(name in other and other[name] == response for other in rest)), None)
 
 
 def classify(control, trial, repeat=None, *, witness=None):
@@ -147,7 +153,7 @@ def classify(control, trial, repeat=None, *, witness=None):
     if not available:
         return dict(status="application_error", exceptions=errors) if errors else dict(status="survived")
     key = witness or next(iter(available))
-    status, _ = available[key]
+    status, change = available[key]
     scenario = None if key.startswith("REPORT.") else key.split("/")[0]
     if repeat is None:
         return dict(status="repeat", scenario=scenario)
@@ -162,7 +168,7 @@ def classify(control, trial, repeat=None, *, witness=None):
             return {k:result[k] for k in (scenario + "/false", scenario + "/true")}
         if isolated != dict(name=scenario, control=pair(before), mutated=pair(after)):
             return dict(status="unstable", reason="Independent observation did not reproduce")
-    result = dict(status=status, witnesses={key: [before[key], after[key]]})
+    result = dict(status=status, witnesses={key: change})
     if errors:
         result["exceptions"] = errors
     return result
@@ -182,8 +188,7 @@ def decide(folder, baseline, slot, key, *, repeat=None):
             trial = dict(status="uncovered")
         marked[version] = trial
         choices.append(candidates(control, trial))
-    common = set.intersection(*(set(options.items()) for options in choices))
-    witness = next((name for name, kind in choices[0].items() if (name, kind) in common), None)
+    witness = shared_witness(*choices)
 
     results = {}
     for version, trial in marked.items():
@@ -209,10 +214,8 @@ def combine(details):
     if "harness_error" in statuses or "unstable" in statuses:
         return "harness_error" if "harness_error" in statuses else "unstable"
     if statuses in ({"killed"}, {"verified_exception"}):
-        common = set.intersection(*(set(r["witnesses"]) for r in details.values()))
-        if statuses == {"verified_exception"}:
-            common = {k for k in common if len({r["witnesses"][k][1] for r in details.values()}) == 1}
-        return next(iter(statuses)) if common else "version_disagreement"
+        common = shared_witness(*(r["witnesses"] for r in details.values()))
+        return next(iter(statuses)) if common is not None else "version_disagreement"
     return next(iter(statuses)) if len(statuses) == 1 else "version_disagreement"
 
 

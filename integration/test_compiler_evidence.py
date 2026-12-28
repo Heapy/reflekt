@@ -167,6 +167,35 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(row["versions"], observed)
         self.assertEqual(row["status"], "killed")
 
+    def test_first_shared_name_loses_to_a_later_exact_response(self):
+        plan = dict(selected=["candidate"], execution={"timeout": 90, "java": "JDK A"})
+        folder = part_folder(self.root, 0, 1)
+
+        def variant(version, target, **kwargs):
+            receipt(target, changed=self.names, **kwargs)
+            if version == VERSIONS[-1]:
+                log = target / "application.log"
+                prefix = "sample|" + self.names[0] + "|false|1|1|"
+                log.write_text(log.read_text().replace(prefix + "different", prefix + "other"))
+                data = json.loads((target / "receipt.json").read_text())
+                data["logs"][log.name] = file_hash(log)
+                save(target / "receipt.json", data)
+
+        for version in VERSIONS:
+            for phase in ("oracle", "control", "coverage"):
+                receipt(folder / version / phase, marked=phase == "coverage")
+            variant(version, folder / version / "candidate/marked", marked=True)
+        baseline = {version: controls(folder / version, 1) for version in VERSIONS}
+
+        def repeat(version, plain, scenario):
+            self.assertEqual(scenario, self.names[1])
+            variant(version, plain, scenario=scenario)
+
+        observed = decide(folder, baseline, 0, "candidate", repeat=repeat)
+        row = replay(plan, self.root, 0, 1)["rows"][0]
+        self.assertEqual(row["versions"], observed)
+        self.assertEqual(row["status"], "killed")
+
     def test_malformed_trial_leaves_other_results_and_fails_the_merge(self):
         plan = dict(selected=["a", "b"], population="pilot", compiler="jar",
                     execution={"timeout": 90, "java": "JDK A"},

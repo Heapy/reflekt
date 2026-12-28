@@ -208,6 +208,21 @@ class MergeTest(TestCase):
                        dict(status="killed", witnesses={"another":["a", "b"]})):
             self.assertEqual(combine(dict(zip(VERSIONS, [witness, result]))), "version_disagreement")
 
+    def test_merging_requires_the_same_control_and_mutant_response(self):
+        for outcome in ("killed", "verified_exception"):
+            for other in (["a", "c"], ["x", "b"]):
+                with self.subTest(outcome=outcome, other=other):
+                    pair = dict(zip(VERSIONS, (dict(status=outcome, witnesses={"call": values})
+                                               for values in (["a", "b"], other)), strict=True))
+                    self.assertEqual(combine(pair), "version_disagreement")
+
+    def test_matching_structured_public_reports_compare_by_value(self):
+        pair = {v: dict(status="killed", witnesses={"REPORT.java": [[["getName", "reason"]], []]})
+                for v in VERSIONS}
+        self.assertEqual(combine(pair), "killed")
+        pair[VERSIONS[-1]]["witnesses"]["REPORT.java"][1].append(["getName", "different reason"])
+        self.assertEqual(combine(pair), "version_disagreement")
+
     def test_quota_includes_uncovered_timeouts_and_errors(self):
         rows = [dict(status=x) for x in ("killed", "uncovered", "timed_out", "compiler_error", "survived")]
         self.assertEqual(score(rows, 5)["denominator"], 5)

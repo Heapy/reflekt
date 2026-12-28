@@ -143,9 +143,9 @@ def eligible(before, trial):
         return {}
     errors = {name.split("/")[0] for name in evidence.exceptions(trial["samples"], before["samples"])}
     result = {}
-    for key, (kind, _) in evidence.candidates(before, trial).items():
+    for key, (kind, change) in evidence.candidates(before, trial).items():
         if kind == "killed" and key.split("/")[0] not in errors:
-            result[key] = [evidence.observations(row)[key] for row in (before, trial)]
+            result[key] = change
     return result
 
 
@@ -168,8 +168,7 @@ def decide(before, slot, marked, plain=None):
             states[v] = dict(status="application_error", exceptions=errors)
         else:
             states[v] = dict(status="survived")
-    left, right = candidates.values()
-    key = next((name for name, pair in left.items() if right.get(name) == pair), None)
+    key = evidence.shared_witness(*candidates.values())
     if key is not None:
         if plain is None:
             return dict(status="repeat", scenario=None if key.startswith("REPORT.") else key.split("/")[0])
