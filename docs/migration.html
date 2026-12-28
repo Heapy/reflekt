@@ -39,6 +39,11 @@
 <dt>Discovery</dt><dd><code>dsl.set(true)</code> adds <code>reflekt-dsl</code> to the module using the DSL. Other producer modules can publish indexes with the default configuration.</dd>
 </dl>
 <p>Other dependencies can require Full even when Reflekt does not. A third-party JAR keeps calls that were compiled without the plugin.</p>
+<p>When Java invokes a public Kotlin member with <code>KCallable.call</code>, resolve the handle in Kotlin before passing it across the boundary. Calling a raw JVM reference from Java can throw <code>KotlinReflectionNotSupportedError</code> without Full.</p>
+<pre><code>import io.heapy.reflekt.resolution.indexedCallable
+
+val method = Widget::class.members.single { it.name == "run" }
+val handle = indexedCallable(method)</code></pre>
 </section>
 <section id="rebuild">
 <h2>Rebuild indexes</h2>
