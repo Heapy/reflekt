@@ -5,6 +5,7 @@ import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.access.declarationOwner
 import io.heapy.reflekt.invocation.isArgumentOmitted
 import io.heapy.reflekt.platform.PlatformFallback
+import java.util.Collections
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.jvm.internal.ClassReference
@@ -16,7 +17,14 @@ public class FullFallback : PlatformFallback {
     override fun isSubtype(type: KType, other: KType): Boolean = type.isSubtypeOf(other)
     override fun createType(
         classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,
-    ): KType = requireFull(classifier).createType(arguments, nullable, annotations)
+    ): KType = requireFull(classifier).createType(arguments, nullable, annotations).snapshot()
+
+    // Let Full validate arity before reading any list elements. Its native type retains both lists.
+    private fun KType.snapshot(): KType =
+        requireNotNull(classifier).createType(arguments.freeze(), isMarkedNullable, annotations.freeze())
+
+    private fun <T> List<T>.freeze(): List<T> = if (isEmpty()) emptyList() else Collections.unmodifiableList(ArrayList(this))
+
     override fun <A : Annotation> annotations(element: KAnnotatedElement, annotation: KClass<A>): List<A> =
         requireFull(element).findAnnotations(annotation)
     override fun accessible(reference: KCallable<*>): Boolean = reference.isAccessible
@@ -77,7 +85,7 @@ public class FullFallback : PlatformFallback {
         ClassOperation.MEMBER_EXTENSION_FUNCTIONS -> type.memberExtensionFunctions
         ClassOperation.DECLARED_MEMBER_EXTENSION_FUNCTIONS -> type.declaredMemberExtensionFunctions
         ClassOperation.TYPE_PARAMETERS -> type.typeParameters
-        ClassOperation.STAR_PROJECTED_TYPE -> type.starProjectedType
+        ClassOperation.STAR_PROJECTED_TYPE -> type.starProjectedType.let { if (it.arguments.isEmpty()) it else it.snapshot() }
         ClassOperation.SUPERTYPES -> type.supertypes
         ClassOperation.ALL_SUPERTYPES -> type.allSupertypes
         ClassOperation.SUPERCLASSES -> type.superclasses
