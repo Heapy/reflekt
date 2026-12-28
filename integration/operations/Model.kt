@@ -8,7 +8,7 @@ interface Base
 class Sample(var value: Int = 17) : Base {
     companion object
     class Nested
-    @Mark(9) fun plus(delta: Int = 2) = value + delta
+    @Mark(9) fun plus(@Mark(13) delta: Int = 2) = value + delta
     fun String.append() = this + value
     var String.lengthPlus: Int
         get() = length + value

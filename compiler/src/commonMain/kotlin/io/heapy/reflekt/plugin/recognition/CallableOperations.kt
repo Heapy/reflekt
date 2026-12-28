@@ -51,6 +51,7 @@ internal fun Registration.types() {
     member("KTypeParameter", "upperBounds", LIST, standard)
     member("KTypeParameter", "isReified", BOOLEAN, standard)
     member("KParameter", "kind", "$api.KParameter.Kind", standard)
+    if (!lite) member("KParameter", "annotations", LIST, standard)
     member("KParameter", "name", STRING, standard)
     member("KParameter", "type", "$api.KType", standard)
     member("KParameter", "index", INT, standard)

@@ -39,6 +39,14 @@ class OperationRegistryTest {
         }
     }
 
+    @Test fun parameterAnnotationsReadIndexedValuesWithoutClaimingArbitraryElements() {
+        fun annotations(receiver: String) = entries.singleOrNull {
+            it.signature.receiver == "kotlin.reflect.$receiver" && it.signature.name == "annotations"
+        }?.rule
+        assertEquals(Rule.Standard, annotations("KParameter"))
+        assertEquals(Rule.Unsupported, annotations("KAnnotatedElement"))
+    }
+
     @Test fun unrelatedSameNameAndWrongSignaturesDoNotMatch() {
         for (entry in entries) {
             val sig = entry.signature
