@@ -121,16 +121,68 @@ COMPOUND = ["12:5 uses get", "12:5 uses set", "13:19 uses get", "13:19 uses get 
 WIRE = ["%7C", "%25", "%2C", "été"]
 
 
-def method_contract(standard, indexed):
-    # The same property name can denote a different operation on KParameter and KCallable.
-    signatures = {(line, col): (owner, f"GET|{name}|0||{result}")
-                  for owner, name, result, *positions in (*standard, *indexed) for line, col in positions}
-    warnings = sorted(f"{line}:{col} {name} (indexed operation may require JVM fallback)"
-                      for _, name, _, *positions in indexed for line, col in positions)
-    return signatures, warnings
+INDEXED_REASON = "indexed operation may require JVM fallback"
+UNSUPPORTED_REASON = "unsupported operation requires JVM reflection"
 
+
+def source_contract(safe, indexed, unsupported=()):
+    # A plain owner denotes a Kotlin member. Extensions, JVM and Lite specify their
+    # declaring owner and receiver separately. Positions always refer to user calls.
+    signatures, warnings = {}, []
+    for group, reason in ((safe, None), (indexed, INDEXED_REASON), (unsupported, UNSUPPORTED_REASON)):
+        for owner, signature, *positions in group:
+            name = signature.split("|")[1]
+            for site in positions:
+                if site in signatures:
+                    raise ValueError(f"Duplicate source contract for {site}")
+                signatures[site] = (owner, signature)
+                if reason:
+                    warnings.append(f"{site[0]}:{site[1]} {name} ({reason})")
+    return signatures, sorted(warnings)
+
+
+def method_contract(standard, indexed):
+    def getters(entries):
+        return [(owner, f"GET|{name}|0||{result}", *sites) for owner, name, result, *sites in entries]
+    return source_contract(getters(standard), getters(indexed))
+
+
+FULL_CLASS = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClass")
+JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
+LITE_JVM = ("LITE", LITE + ".jvm", "java.lang.Class")
+SHEET_READER = source_contract([
+    ("KClass", "GET|annotations|0||kotlin.collections.List", (19, 30), (21, 30), (22, 36)),
+], [])
 
 SOURCE_CONTRACTS = {
+    "facades": source_contract(
+        [],
+        [
+            (LITE_JVM, "GET|kotlinPackage|1||kotlinx.reflect.lite.KPackage", (7, 63)),
+            (("LITE", LITE + ".KPackage", LITE + ".KPackage"), "GET|members|0||kotlin.collections.Collection", (7, 77)),
+            (("LITE", LITE + ".KCallable", LITE + ".KCallable"), "GET|name|0||kotlin.String", (7, 94)),
+        ],
+        [(("JAVA", "java.lang.Class", ""), "FUNCTION|forName|0|kotlin.String|java.lang.Class", (7, 35))],
+    ),
+    "accessors": source_contract(
+        [
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (27, 33)),
+            ("KCallable", "GET|name|0||kotlin.String", (27, 75), (46, 64)),
+            ("KProperty1", "FUNCTION|get|0|*|*", (37, 25), (42, 25)),
+            (FULL_CLASS, "GET|declaredMemberExtensionProperties|1||kotlin.collections.Collection", (43, 32)),
+        ],
+        [
+            ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (29, 24), (44, 11)),
+            (JVM_CALLABLE, "GET|isAccessible|0||kotlin.Boolean", (30, 25), (47, 52)),
+            (JVM_CALLABLE, "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit", (31, 12), (34, 12), (36, 12), (39, 14)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (32, 12), (33, 29), (44, 18), (45, 30)),
+            ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (33, 22), (45, 23)),
+            ("KProperty1", "FUNCTION|getDelegate|0|*|kotlin.Any", (40, 29)),
+            ("KProperty", "GET|isLateinit|0||kotlin.Boolean", (46, 42)),
+        ],
+    ),
+    "binary-layout": SHEET_READER,
+    "indexed-layout": SHEET_READER,
     "migration": (MIGRATION, MIGRATION_WARNINGS),
     "owned": (OWNED, []),
     "method-owners": method_contract(
@@ -205,10 +257,11 @@ def wire(log):
 def source_decisions(log, profile):
     filename = units(profile)[-1] + ".kt"
     source = (FIXTURES / filename).read_text().splitlines()
+    origins = {filename, f"integration/compiler_oracles/{filename}", (FIXTURES / filename).as_posix()}
     rows = read_trace(log)
     seen = set()
     for row in rows:
-        if row.file != filename or not 1 <= row.line <= len(source) or row.column < 2:
+        if row.source.replace("\\", "/") not in origins or not 1 <= row.line <= len(source) or row.column < 2:
             raise ValueError("Unexpected decision source or position")
         line = source[row.line - 1]
         token = re.match(r"\.(\w+)", line[row.column - 2:])
@@ -430,17 +483,27 @@ def selector_call_count(log):
     return actual.total()
 
 
+def source_reasons(row):
+    if row.route == "Indexed":
+        return {INDEXED_REASON}
+    if row.route == "Unsupported":
+        return {UNSUPPORTED_REASON}
+    if row.route != "Fallback":
+        raise ValueError("A risk needs a fallback or unsupported operation")
+    api, _, receiver, *_ = row.operation.split("|")
+    reasons = {"reflection rewriting is disabled"} if api != "DSL" else set()
+    if api == "LITE":
+        reasons.add("Lite adapter is absent. Enable reflekt { lite.set(true) }")
+    if api == "KOTLIN" and receiver in {"kotlin.reflect.KClass", "kotlin.reflect.KClassifier"}:
+        reasons.add("class index requires a KClass receiver")
+    return reasons
+
+
 def source_report(log, profile):
     signatures, expected = SOURCE_CONTRACTS[profile]
     if log is None:
         return {"REPORT.calls": len(signatures), "REPORT.fallback": expected}
     rows = source_decisions(log, profile)
-    reasons = {
-        "Indexed": {"indexed operation may require JVM fallback"},
-        "Unsupported": {"unsupported operation requires JVM reflection"},
-        "Fallback": {"reflection rewriting is disabled", "class index requires a KClass receiver",
-                     "Lite adapter is absent. Enable reflekt { lite.set(true) }"},
-    }
     risks = {}
     for row in rows:
         site = row.line, row.column
@@ -450,12 +513,14 @@ def source_report(log, profile):
                 raise ValueError("Unexpected business call or signature")
         else:
             owner, signature = signatures.get(site, (None, None))
-            if not owner or row.operation != f"KOTLIN|kotlin.reflect.{owner}|kotlin.reflect.{owner}|{signature}|false":
+            if isinstance(owner, str):
+                owner = ("KOTLIN", f"kotlin.reflect.{owner}", f"kotlin.reflect.{owner}")
+            if not owner or row.operation != "|".join((*owner, signature, "false")):
                 raise ValueError("Unexpected source call or signature")
         if row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk):
             raise ValueError("Invalid source decision")
         if row.risk:
-            risks[row.source, row.line, row.column, row.operation.split("|")[4]] = reasons.get(row.route, set())
+            risks[row.source, row.line, row.column, row.operation.split("|")[4]] = source_reasons(row)
     warnings = []
     for path, line, col, name, reason in diagnostics(log, "REPORT") if "Reflekt REPORT:" in log else ():
         if reason not in risks.pop((path, line, col, name), ()):
