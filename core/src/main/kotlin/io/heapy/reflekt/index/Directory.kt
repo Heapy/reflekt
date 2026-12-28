@@ -10,6 +10,10 @@ public abstract class ReflektDirectory(public val size: Int) : ReflektIndex {
     public abstract fun file(name: String): Int
     public abstract fun provider(index: Int): ReflektIndex
     final override fun register(sink: IndexSink) {
-        repeat(size) { provider(it).apply { validateFormat() }.register(sink) }
+        for (position in 0 until size) {
+            val index = provider(position)
+            index.validateFormat()
+            index.register(sink)
+        }
     }
 }

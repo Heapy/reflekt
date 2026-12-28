@@ -4,7 +4,7 @@ import io.heapy.reflekt.platform.PlatformFallback
 import kotlin.jvm.internal.FunctionReferenceImpl
 
 /** These JVM methods are visible to reflection, but java.base normally forbids access. */
-internal class ProtectedEnumMethod(val declaringClass: Class<*>, name: String) :
+internal class ProtectedEnumMethod(@JvmField val declaringClass: Class<*>, name: String) :
     FunctionReferenceImpl(1, declaringClass, name, if (name == "clone") "clone()Ljava/lang/Object;" else "finalize()V", 0) {
     fun checkAccess() {
         val base = Enum::class.java.module

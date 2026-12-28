@@ -52,7 +52,7 @@ internal val GeneratedFunction.restricted: Boolean
     get() = flags.requiresAccess(defaults = false)
 
 internal class CheckedFunction(
-    target: GeneratedFunction, val grant: AccessGrant,
+    target: GeneratedFunction, @JvmField val grant: AccessGrant,
 ) : InvocationView(target), CheckedCalls {
     override val arity get() = declaration.parameterCount + if (declaration.isSuspend) 1 else 0
     override fun checkAccess() = grant(declaration)
@@ -74,8 +74,8 @@ internal class CheckedFunction(
 internal open class CheckedProperty(
     read: GeneratedFunction, setter: GeneratedFunction?,
 ) : PropertyReference() {
-    val reader = CheckedFunction(read, AccessGrant(inherited = null, modifiers = read.flags.bits))
-    val writer = if (setter == null) null else CheckedFunction(setter, reader.grant)
+    @JvmField val reader = CheckedFunction(read, AccessGrant(inherited = null, modifiers = read.flags.bits))
+    @JvmField val writer = if (setter == null) null else CheckedFunction(setter, reader.grant)
     protected val target get() = reader.declaration
     // User-provided properties can have no JVM declaration.
     private val source get() = target.reference as? CallableReference
@@ -109,9 +109,6 @@ internal open class CheckedProperty(
     override fun call(vararg args: Any?) = reader.dispatch(args, null)
     override fun callBy(args: Map<Any?, Any?>) = reader.dispatchBy(args, parameters, null, true)
     override val getter: KProperty.Getter<Any?> get() = Getter(this, reader)
-    protected fun readHandle() = readMember(this as KProperty1<*, *>, reader)
-    protected fun writeHandle() = writeMember(this as KMutableProperty1<*, *>, checkedWriter)
-    protected fun writeContext() = Setter(this as KMutableProperty<*>, checkedWriter)
 }
 
 internal fun GeneratedFunction.readDelegate(receiver: Any?, grant: AccessGrant): Any? {

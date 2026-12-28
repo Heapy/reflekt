@@ -18,7 +18,8 @@ import kotlin.reflect.*
 
 internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
     if (this is SharedFunction && !setter) {
-        canonical?.let { return it }
+        val linked = canonical
+        if (linked != null) return linked
         val value = Registry.of(declaringClass).lookup.resolveCallable(this)
         if (value is GeneratedFunction) link(value)
         return value
@@ -31,7 +32,7 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         this is SharedFunction -> declaringClass
         else -> null
     }
-    val known = source?.let { Registry.of(it).lookup }
+    val known = if (source == null) null else Registry.of(source).lookup
     return known.resolveCallable(this, setter)
 }
 
@@ -41,10 +42,14 @@ internal fun Lookup?.resolveCallable(ref: CallableReference, setter: Boolean = f
     val receiver = ref.boundReceiver
     val cacheable = receiver === CallableReference.NO_RECEIVER && !setter && ref !is SharedFunction
     val local = if (cacheable) this ?: Registry.publishedPrimary else null
-    local?.calls?.get(ref)?.let { return it }
+    val hit = local?.calls?.get(ref)
+    if (hit != null) return hit
     val owner = ref.owner ?: return null
     val lookup = this ?: Registry.of((owner as? ClassBasedDeclarationContainer)?.jClass ?: ref.javaClass).lookup
-    if (cacheable && lookup !== local) lookup.calls[ref]?.let { return it }
+    if (cacheable && lookup !== local) {
+        val entry = lookup.calls[ref]
+        if (entry != null) return entry
+    }
     val target = lookup.resolveDeclaration(ref, owner, setter, receiver)
     if (cacheable && target is GeneratedFunction) lookup.calls.remember(ref, target, receiver)
     return target
@@ -126,7 +131,8 @@ public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annota
         else -> null
     }
     if (table != null) return table.filterIsInstance(annotation.java)
-    val full = (element as? KCallable<*>)?.let(::declarationFallback) ?: Registry.context().fallback
+    val provider = if (element is KCallable<*>) declarationFallback(element) else null
+    val full = provider ?: Registry.context().fallback
     return full?.annotations(element, annotation) ?: element.annotations.filterIsInstance(annotation.java)
 }
 

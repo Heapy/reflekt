@@ -30,21 +30,27 @@ final class FunctionHandle extends FunctionReference implements CheckedCalls {
 // Keep the erased types at the Java interoperability boundary.
 final class CheckedContextVariable extends CheckedProperty implements KMutableProperty {
     CheckedContextVariable(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
-    @Override public KMutableProperty.Setter<?> getSetter() { return writeContext(); }
+    @Override public KMutableProperty.Setter<?> getSetter() {
+        return new io.heapy.reflekt.access.Setter<>((KMutableProperty<?>) this, getCheckedWriter());
+    }
 }
 
 class CheckedUnaryProperty extends CheckedProperty implements KProperty1 {
     CheckedUnaryProperty(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
     @Override public Object invoke(Object receiver) { return get(receiver); }
-    @Override public Object get(Object receiver) { return getReader().call(receiver); }
-    @Override public KProperty1.Getter<?, Object> getGetter() { return readHandle(); }
+    @Override public Object get(Object receiver) { return reader.call(receiver); }
+    @Override public KProperty1.Getter<?, Object> getGetter() {
+        return AccessPolicyKt.readMember((KProperty1<?, ?>) this, reader);
+    }
     @Override public Object getDelegate(Object receiver) {
-        return AccessPolicyKt.readDelegate(getTarget(), receiver, getReader().getGrant());
+        return AccessPolicyKt.readDelegate(getTarget(), receiver, reader.grant);
     }
 }
 
 final class CheckedUnaryVariable extends CheckedUnaryProperty implements KMutableProperty1 {
     CheckedUnaryVariable(GeneratedFunction read, GeneratedFunction write) { super(read, write); }
-    @Override public KMutableProperty1.Setter<?, ?> getSetter() { return writeHandle(); }
+    @Override public KMutableProperty1.Setter<?, ?> getSetter() {
+        return AccessPolicyKt.writeMember((KMutableProperty1<?, ?>) this, getCheckedWriter());
+    }
     @Override public void set(Object receiver, Object value) { getCheckedWriter().call(receiver, value); }
 }

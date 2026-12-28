@@ -14,11 +14,11 @@ import kotlin.reflect.*
 /** Registration closes before the maps become visible, even if a provider retains its sink. */
 public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     public val types: Map<KClass<*>, TypeEntry>
-    internal val names: Map<String, KClass<*>>
+    @JvmSynthetic @JvmField internal val names: Map<String, KClass<*>>
     public val functions: List<FunctionEntry>
-    internal val facades: Map<KDeclarationContainer, List<KFunction<*>>>
+    @JvmSynthetic @JvmField internal val facades: Map<KDeclarationContainer, List<KFunction<*>>>
     public val declarations: List<KFunction<*>>
-    internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
+    @JvmSynthetic @JvmField internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 
     init {
         val source = Entries()
@@ -76,7 +76,9 @@ internal class Entries {
     }
 }
 
-internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
+internal class CatalogBuilder(private var many: Entries?) : IndexSink {
+    constructor() : this(null)
+
     // A one-type file needs no tables. The aggregate supplies its own upfront.
     private var single: TypeEntry? = null
     private var done = false
@@ -132,15 +134,22 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
     @Synchronized fun include(file: CatalogBuilder) {
         if (done) return
         val aggregate = entries()
-        file.single?.let(aggregate::add)
+        val first = file.single
+        if (first != null) aggregate.add(first)
         val data = file.many ?: return
         // Overwriting an existing type does not move it to the end of the insertion order.
         aggregate.types.putAll(data.types)
         aggregate.names.putAll(data.names)
         aggregate.functions += data.functions
         aggregate.declarations += data.declarations
-        for ((key, members) in data.facades) aggregate.facades.getOrPut(key, ::mutableListOf).addAll(members)
-        for ((key, members) in data.topLevel) aggregate.topLevel.getOrPut(key, ::mutableMapOf).putAll(members)
+        for ((key, members) in data.facades) {
+            val group = aggregate.facades[key]
+            if (group == null) aggregate.facades[key] = ArrayList(members) else group.addAll(members)
+        }
+        for ((key, members) in data.topLevel) {
+            val declarations = aggregate.topLevel[key]
+            if (declarations == null) aggregate.topLevel[key] = LinkedHashMap(members) else declarations.putAll(members)
+        }
     }
 
     @Synchronized
@@ -149,7 +158,13 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
         val data = entries()
         registerTopLevel(function, details)
         if (completeFacade && function is kotlin.jvm.internal.CallableReference) {
-            data.facades.getOrPut(function.owner, ::mutableListOf).add(function)
+            val owner = function.owner
+            var group = data.facades[owner]
+            if (group == null) {
+                group = ArrayList()
+                data.facades[owner] = group
+            }
+            group.add(function)
         }
         data.declarations += function
         if (typed) data.functions += FunctionEntry(function, annotations.qualifiedNames(), signature)
@@ -162,7 +177,13 @@ internal class CatalogBuilder(private var many: Entries? = null) : IndexSink {
 
     private fun registerTopLevel(reference: KCallable<*>, details: (MetadataBuilder) -> Unit) {
         if (reference is kotlin.jvm.internal.CallableReference) {
-            val declarations = entries().topLevel.getOrPut(reference.owner, ::mutableMapOf)
+            val files = entries().topLevel
+            val owner = reference.owner
+            var declarations = files[owner]
+            if (declarations == null) {
+                declarations = LinkedHashMap()
+                files[owner] = declarations
+            }
             declarations[reference.signature] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
         }
     }

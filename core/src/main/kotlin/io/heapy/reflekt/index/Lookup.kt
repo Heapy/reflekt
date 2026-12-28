@@ -13,10 +13,18 @@ public class Lookup internal constructor(
     private val providers = sources.toList()
     // Direct construction and class queries never look up a callable by reference.
     internal val calls by lazy { CallableCache() }
-    init { providers.forEach(ReflektIndex::validateFormat) }
+    private val linked: Boolean
+    init {
+        var directories = true
+        for (provider in providers) {
+            provider.validateFormat()
+            if (provider !is ReflektDirectory) directories = false
+        }
+        linked = directories
+    }
+
     private val files = IdentityHashMap<ReflektDirectory, Array<Lazy<CatalogBuilder>?>>()
     private val names = ConcurrentHashMap<String, TypeEntry>()
-    private val linked = providers.all { it is ReflektDirectory }
     @Volatile private var catalog: Catalog? = null
 
     // Load in service order even when individual files were requested in a different order.
@@ -25,7 +33,7 @@ public class Lookup internal constructor(
         val result = Catalog {
             for (provider in providers) {
                 if (linked && provider is ReflektDirectory) {
-                    repeat(provider.size) { position ->
+                    for (position in 0 until provider.size) {
                         val file = synchronized(this@Lookup) { select(provider, position) }
                         include(Registry.publish(file))
                     }
@@ -50,32 +58,49 @@ public class Lookup internal constructor(
     public fun find(name: String): KClass<*>? =
         if (!linked || catalog != null) all.names[name] else resolve(name, null)?.type
 
+    private fun cached(name: String, type: KClass<*>?): TypeEntry? {
+        val entry = names[name] ?: return null
+        return if (type == null || entry.type == type) entry else null
+    }
+
     // The string switch is pure. A miss must never acquire the global publication lock
     // or retain an arbitrary class (and its class loader) as a negative cache key.
     private fun resolve(name: String, type: KClass<*>?): TypeEntry? {
-        names[name]?.let { if (type == null || it.type == type) return it }
+        val hit = cached(name, type)
+        if (hit != null) return hit
         for (index in providers.indices.reversed()) {
             val directory = providers[index] as ReflektDirectory
             val position = directory.file(name)
             if (position < 0) continue
             // An optional declaration may be absent. A parent loader can also have the same name.
-            open(directory, position, name, type)?.let { return it }
+            val entry = open(directory, position, name, type)
+            if (entry != null) return entry
         }
         return null
     }
 
     private fun select(directory: ReflektDirectory, position: Int): Lazy<CatalogBuilder> {
-        val group = files.getOrPut(directory) { arrayOfNulls(directory.size) }
-        return group[position] ?: lazy(LazyThreadSafetyMode.PUBLICATION) {
+        var group = files[directory]
+        if (group == null) {
+            group = arrayOfNulls(directory.size)
+            files[directory] = group
+        }
+        val existing = group[position]
+        if (existing != null) return existing
+        val pending = lazy(LazyThreadSafetyMode.PUBLICATION) {
             val file = CatalogBuilder()
             try {
-                directory.provider(position).apply { validateFormat() }.register(file)
+                val provider = directory.provider(position)
+                provider.validateFormat()
+                provider.register(file)
             } catch (failure: Throwable) {
                 file.close(false)
                 throw failure
             }
             file.close(true)
-        }.also { group[position] = it }
+        }
+        group[position] = pending
+        return pending
     }
 
     private fun open(directory: ReflektDirectory, position: Int, name: String, type: KClass<*>?): TypeEntry? {
@@ -83,9 +108,11 @@ public class Lookup internal constructor(
         val file = synchronized(this) { if (catalog == null) select(directory, position) else null }
         if (file == null) {
             val full = all
-            return (type ?: full.names[name])?.let { full.types[it] }
+            val owner = type ?: full.names[name] ?: return null
+            return full.types[owner]
         }
-        names[name]?.let { if (type == null || it.type == type) return it }
+        val hit = cached(name, type)
+        if (hit != null) return hit
         val snapshot = Registry.publish(file)
         // An adjacent declaration in the same file may be shadowed by a later provider.
         val entry = snapshot.find(name) ?: return null

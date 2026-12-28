@@ -11,7 +11,7 @@ import kotlin.reflect.KProperty1
 
 /** FunctionReference supplies the arity check. Linked handles reuse the same binder as call. */
 internal class SharedFunction(
-    arity: Int, val declaringClass: Class<*>, name: String, signature: String,
+    arity: Int, @JvmField val declaringClass: Class<*>, name: String, signature: String,
 ) : FunctionReferenceImpl(arity, declaringClass, name, signature, 0),
     Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?> {
     @Transient @Volatile
@@ -33,7 +33,7 @@ internal class SharedFunction(
 }
 
 internal class ReadOnlyProperty(
-    val declaringClass: Class<*>, name: String, signature: String, val read: (Any?) -> Any?,
+    @JvmField val declaringClass: Class<*>, name: String, signature: String, @JvmField val read: (Any?) -> Any?,
 ) : PropertyReference1Impl(declaringClass, name, signature, 0) {
     override fun get(receiver: Any?) = try {
         read(receiver)

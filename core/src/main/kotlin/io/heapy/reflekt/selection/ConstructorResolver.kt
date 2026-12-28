@@ -2,23 +2,36 @@ package io.heapy.reflekt.selection
 
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.requiresView
+import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.model.ClassOperation
 import kotlin.reflect.KCallable
 import kotlin.reflect.KParameter
 
-internal class ConstructorResolver(val metadata: ClassMetadata) {
-    private fun candidate(requireDefaults: Boolean) = metadata.functions.values.singleOrNull { fn ->
-        fn.flags.isConstructor && (!requireDefaults || fn.parameters.all(KParameter::isOptional))
+internal class ConstructorResolver(@JvmField val metadata: ClassMetadata) {
+    private fun candidate(requireDefaults: Boolean): GeneratedFunction? {
+        var result: GeneratedFunction? = null
+        for (fn in metadata.functions.values) {
+            if (!fn.flags.isConstructor) continue
+            if (requireDefaults && !fn.parameters.all(KParameter::isOptional)) continue
+            if (result != null) return null
+            result = fn
+        }
+        return result
     }
 
-    val single = if (metadata.completeness.constructors) {
-        candidate(requireDefaults = false)?.takeUnless(metadata::requiresView)
+    @JvmField val single = if (metadata.completeness.constructors) {
+        val target = candidate(requireDefaults = false)
+        if (target != null && !metadata.requiresView(target)) target else null
     } else null
 
-    private val selection by lazy { Selection(metadata) { it.flags.isConstructor } }
+    private val selection by lazy { Selection(metadata, ClassOperation.CONSTRUCTORS) }
 
-    fun primary() = if (metadata.completeness.primary) metadata.primaryConstructor?.let(metadata::expose)
-        else Unavailable
+    fun primary(): Any? {
+        if (!metadata.completeness.primary) return Unavailable
+        val reference = metadata.primaryConstructor ?: return null
+        return metadata.expose(reference)
+    }
 
     fun all() = if (metadata.completeness.constructors) selection.read(metadata) else Unavailable
 

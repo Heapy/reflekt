@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.*
 
 /** A plan may retain canonical declarations only. Project restricted handles on each read. */
-internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -> Boolean) {
+internal class Selection(metadata: ClassMetadata, operation: ClassOperation) {
     private val references: List<KCallable<*>>
     private val restricted: IntArray?
 
@@ -19,7 +19,7 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
         var positions: MutableList<Int>? = null
         references = buildList {
             for (fn in metadata.functions.values) {
-                if (!include(fn)) continue
+                if (!operation.includes(fn)) continue
                 if (metadata.requiresView(fn)) {
                     if (positions == null) positions = ArrayList()
                     positions.add(size)
@@ -28,6 +28,14 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
             }
         }
         restricted = positions?.toIntArray()
+    }
+
+    private fun ClassOperation.includes(fn: GeneratedFunction): Boolean {
+        if (this == ClassOperation.CONSTRUCTORS) return fn.flags.isConstructor
+        return !fn.flags.isConstructor && (!declaredOnly || fn.flags.isDeclared) &&
+            (if (statics) fn.flags.isStatic else !fn.flags.isStatic || extensions == null) &&
+            (extensions == null || extensions == fn.flags.isExtension && !fn.isContextProperty()) &&
+            accepts(fn.reference)
     }
 
     fun read(metadata: ClassMetadata): List<KCallable<*>> {
@@ -39,7 +47,7 @@ internal class Selection(metadata: ClassMetadata, include: (GeneratedFunction) -
     }
 }
 
-internal class MemberResolver(val metadata: ClassMetadata, private val fallback: Boolean) {
+internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val fallback: Boolean) {
     // Only the owner policy is stable. A child loader can supply its own fallback for one query.
     @JvmField val checkContext = !fallback && metadata.completeness.bits and UNINDEXED_PARENT != 0
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
@@ -48,7 +56,7 @@ internal class MemberResolver(val metadata: ClassMetadata, private val fallback:
 
     fun uniqueNames(): Map<String, GeneratedFunction?> {
         if (!metadata.completeness.stableMembers) return emptyMap()
-        val names = uniqueNames(metadata.functions.values, { it.name }) { it.takeUnless { it.flags.isConstructor } }
+        val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.flags.isConstructor) null else it }
         var guarded: MutableMap<String, KCallable<*>>? = null
         for (entry in names.entries) {
             val fn = entry.value ?: continue
@@ -70,14 +78,10 @@ internal class MemberResolver(val metadata: ClassMetadata, private val fallback:
     fun select(operation: ClassOperation): List<KCallable<*>>? {
         val statics = operation.statics
         if (statics && !metadata.completeness.statics || !statics && !metadata.completeness.covers(operation, fallback)) return null
-        return selections.getOrPut(operation) {
-            Selection(metadata) { fn ->
-                !fn.flags.isConstructor && (!operation.declaredOnly || fn.flags.isDeclared) &&
-                    (if (statics) fn.flags.isStatic else !fn.flags.isStatic || operation.extensions == null) &&
-                    (operation.extensions == null || operation.extensions == fn.flags.isExtension && !fn.isContextProperty()) &&
-                    operation.accepts(fn.reference)
-            }
-        }.read(metadata)
+        val cached = selections[operation]
+        if (cached != null) return cached.read(metadata)
+        val selection = Selection(metadata, operation)
+        return (selections.putIfAbsent(operation, selection) ?: selection).read(metadata)
     }
 }
 

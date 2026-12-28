@@ -18,9 +18,13 @@ internal abstract class Accessor<R, V, P : KProperty<V>>(
     override val parameters: List<KParameter>
         get() {
             if (this !is KProperty.Getter<*>) return function.parameters
-            return keys ?: buildList {
+            val existing = keys
+            if (existing != null) return existing
+            val aliases = buildList {
                 for (parameter in function.parameters) add(ViewParameter(parameter))
-            }.also { keys = it }
+            }
+            keys = aliases
+            return aliases
         }
 
     // Only parameter identity changes. The typed accessor returns the same indexed function's result.

@@ -125,6 +125,8 @@ internal object Registry {
         var parent = loader.parent
         while (parent != null && parent !== primary.loader) parent = parent.parent
         if (parent == null) return primary
-        return Scope(loader).also { children += WeakReference(it) }
+        val scope = Scope(loader)
+        children.add(WeakReference(scope))
+        return scope
     }
 }

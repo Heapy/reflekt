@@ -24,7 +24,10 @@ internal class CallableCache {
         size++
         if (size <= old.length() / 2) return
         val next = AtomicReferenceArray<GeneratedFunction?>(old.length() * 2)
-        for (i in 0 until old.length()) old[i]?.let { probe(next, it.reference, it) }
+        for (i in 0 until old.length()) {
+            val entry = old[i] ?: continue
+            probe(next, entry.reference, entry)
+        }
         slots = next
     }
 

@@ -19,7 +19,9 @@ public class TypeEntry internal constructor(
     // Resolving an annotation can initialize an enum whose class initializer reads this metadata.
     // Build outside monitors and keep the first complete result, including after recursive reads.
     internal val members by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val table = MetadataBuilder().apply(initialize).buildFor(type, modifiers) { indexedEntry(it)?.details }
+        val builder = MetadataBuilder()
+        initialize(builder)
+        val table = builder.buildFor(type, modifiers) { indexedEntry(it)?.details }
         val unindexed = table.completeness.bits and UNINDEXED_PARENT != 0
         MemberResolver(table, unindexed && Registry.of(type.java).fallback != null)
     }
@@ -45,7 +47,11 @@ public class TypeEntry internal constructor(
     private fun loadNames(): Map<String, GeneratedFunction?> {
         val resolver = members
         return Registry.serialize(resolver) {
-            names ?: resolver.uniqueNames().also { names = it }
+            val existing = names
+            if (existing != null) return@serialize existing
+            val table = resolver.uniqueNames()
+            names = table
+            table
         }
     }
 }

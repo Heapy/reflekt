@@ -46,7 +46,8 @@ private fun TypeEntry.create(): Any? {
     } else if (!has(CLASS_INNER)) {
         val table = constructors
         if (!table.metadata.completeness.constructors) return Unavailable
-        table.optionalConstructor()?.let { return it.callBy(emptyMap()) }
+        val constructor = table.optionalConstructor()
+        if (constructor != null) return constructor.callBy(emptyMap())
     }
     throw IllegalArgumentException("Expected one constructor with no required parameters for $type")
 }
