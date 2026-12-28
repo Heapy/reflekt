@@ -42,7 +42,8 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,Boundaries,Context,Excluded}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,Boundaries,Context,Covariant,Excluded}.kt "$folder/frozen/"
+cp "$folder/binary-members/Contracts.kt" "$folder/lib/src/main/kotlin/"
 container=''
 if [[ $version == 2.5.0 ]]; then container='check(fn.container == type)'; fi
 sed "s|// CHECK_CONTAINER|$container|" "$folder/binary-members/Frozen.kt" > "$folder/frozen/Frozen.kt"
@@ -97,6 +98,11 @@ test_pair() {
             cp "$folder/$module/build/install/$module/lib/$module.jar" "$folder/$mode-$revision-$module.jar"
             run "$module" "$mode-$revision"
         done
+        local baseline="$folder/$mode-$revision-oracle.txt"
+        grep -Fxq 'captured [String]' "$baseline"
+        grep -Fxq 'distinct [CharSequence, Number]' "$baseline"
+        test "$(grep -c '^covariant ' "$baseline")" -eq 4
+        test "$(grep -c '^generic ' "$baseline")" -eq 2
         diff -u "$folder/$mode-$revision-oracle.txt" "$folder/$mode-$revision-probe.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-probe-raw.txt"
         diff -u "$folder/$mode-$revision-oracle-boundary.txt" "$folder/$mode-$revision-probe-boundary.txt"

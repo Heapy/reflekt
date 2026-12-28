@@ -133,6 +133,7 @@ private fun <T : Any> inspect(type: KClass<T>, sample: T, full: Boolean) {
 
 fun main(args: Array<String>) {
     if (args.single() == "raw") return inspectRaw()
+    covariant()
     checkEdges()
     val full = args.single() == "oracle"
     println("literal=" + Child::class.members.map { it.name }.sorted())

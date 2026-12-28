@@ -2,6 +2,7 @@ package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.model.Completeness
+import io.heapy.reflekt.model.ParameterMetadata
 import java.util.Collections
 import java.util.StringTokenizer
 import kotlin.jvm.internal.ClassReference
@@ -200,4 +201,39 @@ internal fun KClass<*>.mutableMarker(): Class<*>? = when (java) {
     Iterator::class.java -> KMutableIterator::class.java
     ListIterator::class.java -> KMutableListIterator::class.java
     else -> null
+}
+
+// JVM signatures include return types. Kotlin overload resolution compares projected inputs.
+internal fun GeneratedFunction.narrowerThan(other: GeneratedFunction): Boolean {
+    val first = returnType.classifier as? KClass<*> ?: return false
+    val second = other.returnType.classifier as? KClass<*> ?: return true
+    return first != second && second.javaObjectType.isAssignableFrom(first.javaObjectType)
+}
+
+internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<KTypeParameter>): Boolean {
+    if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
+    if (parameters.size != parent.parameters.size || isSuspend != parent.isSuspend) return false
+    if (typeParameters.size != parent.typeParameters.size) return false
+    val binding = if (typeParameters.isEmpty()) emptyMap() else HashMap<KTypeParameter, KTypeProjection>().apply {
+        // Both views are already projected onto this owner. Only callable parameters change identity.
+        for (parameter in owner) put(parameter, KTypeProjection.invariant(Reflection.typeOf(parameter)))
+        for (i in typeParameters.indices) put(parent.typeParameters[i], KTypeProjection.invariant(Reflection.typeOf(typeParameters[i])))
+    }
+    for (i in typeParameters.indices) {
+        val left = typeParameters[i].upperBounds
+        val right = parent.typeParameters[i].upperBounds
+        if (left.size != right.size) return false
+        for (bound in right) if (bound.project(binding) !in left) return false
+    }
+    return sameInputs(parent, binding)
+}
+
+private fun GeneratedFunction.sameInputs(parent: GeneratedFunction, binding: Map<KTypeParameter, KTypeProjection>): Boolean {
+    for (index in parameters.indices) {
+        val own = parameters[index] as ParameterMetadata
+        val other = parent.parameters[index] as ParameterMetadata
+        if (own.kind != other.kind) return false
+        if (own.type != other.type && own.type != other.type.project(binding)) return false
+    }
+    return true
 }

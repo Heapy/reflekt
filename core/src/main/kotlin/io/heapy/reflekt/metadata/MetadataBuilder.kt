@@ -267,6 +267,7 @@ public class MetadataBuilder internal constructor() {
         for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
         val child = type.token(slots, false)
         val linked = mutableSetOf<KCallable<*>>()
+        val compiled = functions.size
         var complete = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
         var resolved = false
         for (edge in supertypes.orEmpty()) {
@@ -278,6 +279,9 @@ public class MetadataBuilder internal constructor() {
             resolved = true
             complete = complete and link(parent, child, edge, linked)
         }
+        // LinkedHashMap appends only signatures absent at compile time. Wait for every edge
+        // before selecting an override, since an old compiled row may have disappeared.
+        if (functions.size != compiled) mergeOverrides(compiled, linked)
         if (resolved && complete != 0) {
             complete(complete and declared)
             prune(complete, linked)
@@ -334,9 +338,6 @@ public class MetadataBuilder internal constructor() {
         val previous = compiled?.reference
         val key = if (previous != null && (previous is KMutableProperty<*>) == (ref is KMutableProperty<*>)) previous else token
         val rebound = source.inherit(key, child, arguments) ?: return false
-        if (compiled == null) for (fn in functions.values) {
-            if (fn.flags.isDeclared && fn.overrides(rebound)) return true
-        }
         functions[key] = rebound
         val writer = setter?.inherit(key, child, arguments)
         if (writer != null) setters[key] = writer else setters.remove(key)
@@ -360,11 +361,19 @@ public class MetadataBuilder internal constructor() {
         return true
     }
 
-    private fun GeneratedFunction.overrides(parent: GeneratedFunction): Boolean {
-        if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
-        if (parameters.size != parent.parameters.size) return false
-        for (slot in parameters) if (slot.type != parent.parameters[slot.index].type) return false
-        return true
+    private fun mergeOverrides(compiled: Int, linked: Set<KCallable<*>>) {
+        for (next in functions.values.drop(compiled)) {
+            if (next.reference !in functions) continue
+            for (fn in functions.values) {
+                if (fn === next || (!fn.flags.isDeclared && fn.reference !in linked)) continue
+                if (!fn.overrides(next, typeParameters.orEmpty())) continue
+                val key = if (fn.flags.isDeclared || !next.narrowerThan(fn)) next.reference else fn.reference
+                functions.remove(key)
+                setters.remove(key)
+                annotationTypes?.remove(key)
+                break
+            }
+        }
     }
 
     private fun CallableReference.forOwner(type: KClass<*>): KCallable<*> = when (this) {
