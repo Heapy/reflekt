@@ -42,15 +42,19 @@ def rss_bytes(pid, system):
 
 def memory(before, after, retained, samples, gc_log):
     readings = (before, after, retained)
+    counters = ("pid", "started", "heapUsedBytes", "nonHeapUsedBytes", "gcCount", "gcTimeMs")
+    if any(type(event.get(key)) is not int for event in readings for key in counters):
+        raise ValueError("Invalid process identity or memory counter")
     if len({(event["pid"], event["started"]) for event in readings}) != 1:
         raise ValueError("The compiler JVM changed during a task")
     for event in readings:
-        if min(event["heapUsedBytes"], event["nonHeapUsedBytes"]) <= 0:
-            raise ValueError("Missing used heap or non-heap bytes")
-    if (not 0 <= before["gcCount"] <= after["gcCount"] < retained["gcCount"] or "System.gc()" not in gc_log
+        if min(event["pid"], event["started"], event["heapUsedBytes"], event["nonHeapUsedBytes"]) <= 0:
+            raise ValueError("Missing process or used memory")
+    if (not 0 <= before["gcCount"] <= after["gcCount"] < retained["gcCount"]
+            or not re.search(r"\bGC\(\d+\) Pause Full \(System\.gc\(\)\)", gc_log)
             or not 0 <= before["gcTimeMs"] <= after["gcTimeMs"] <= retained["gcTimeMs"]):
         raise ValueError("Missing GC evidence for this task")
-    if len(samples) < 2 or min(samples) <= 0:
+    if not isinstance(samples, list) or len(samples) < 2 or any(type(n) is not int or n <= 0 for n in samples):
         raise ValueError("Missing or invalid RSS samples")
     return {"before": before, "after": after, "retained": retained,
             "peakRssBytes": max(samples), "sampleCount": len(samples)}

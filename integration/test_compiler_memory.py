@@ -148,14 +148,16 @@ class CompilerMemoryTest(unittest.TestCase):
         self.assertEqual(120, result["retained"]["heapUsedBytes"])
         for bad in [dict(retained, **mutation) for mutation in (
                 {"gcCount": 3}, {"started": 12}, {"pid": 32}, {"heapUsedBytes": 0},
-                {"nonHeapUsedBytes": -1})]:
+                {"nonHeapUsedBytes": -1}, {"heapUsedBytes": True}, {"gcCount": 4.0},
+                {"gcTimeMs": 4.0}, {"pid": 31.0})]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 memory(before, after, bad, samples, "GC(4) Pause Full (System.gc())")
-        for bad in ([], [0], [1], [1, -1]):
+        for bad in ([], [0], [1], [1, -1], [True, 4096], [1024.0, 2048], [1234, float("nan")]):
             with self.assertRaises(ValueError):
                 memory(before, after, retained, bad, "GC(4) Pause Full (System.gc())")
-        with self.assertRaises(ValueError):
-            memory(before, after, retained, samples, "GC(4) Pause Young")
+        for invalid in ("GC(4) Pause Young", "System.gc() disabled", "GC(3) Pause Young (System.gc())"):
+            with self.subTest(gc=invalid), self.assertRaises(ValueError):
+                memory(before, after, retained, samples, invalid)
 
 
 class PairingTest(unittest.TestCase):
