@@ -444,6 +444,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["actions"]] * 3 + [["abstract"]])
 
+    def test_suspend_result_routes_require_both_versions_to_exercise_the_branch(self):
+        names = ["handles", "suspend-results"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["suspend-results"][VERSIONS[-1]].remove(2)
+        methods = ["result", "coroutineSuspended_delegate$lambda$0", "result", "privateInvoker"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "CompilerSymbols.kt" if method.startswith("coroutine") else "SuspendViews.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["suspend-results"], ["suspend-results"], ["handles"], ["handles"]])
+
     def test_typed_invocation_checks_use_actual_jvm_callbacks(self):
         names = ["handles", "callbacks", "bridges"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

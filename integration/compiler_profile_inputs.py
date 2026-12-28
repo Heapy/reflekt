@@ -40,8 +40,15 @@ _MEMBER_FIELDS = {
 }
 _MEMBER_CONTRACT = "member.contract|" + "|".join(f"{key}={value}" for key, value in _MEMBER_FIELDS.items())
 
+_SUSPEND_ROWS = [
+    f"{phase}.{kind}=[Ticket(text=7), null, Code(number=7), Payload(data=bridge), Payload(data=bridge), "
+    f"Ticket(text={prefix}), kotlin.Unit, null]/8"
+    for phase in ("now", "later") for kind, prefix in (("pos", "arg"), ("map", "default"))
+]
+
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "suspend-results": ("SuspendResults", None, "boundary.SuspendResultsKt", "suspend.results|" + "|".join(_SUSPEND_ROWS)),
     "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
     "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",
                           "method.parameters|[binary=value:1:VALUE:Int:[]:false:[], "

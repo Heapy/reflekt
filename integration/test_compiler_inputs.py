@@ -25,6 +25,21 @@ class CompilerInputTest(unittest.TestCase):
                 audit.compile_source(cp, src, Path(work), "unused", plugin=plugin, profile=name, launch=launch)
         return commands
 
+    def test_suspend_results_pin_resumed_and_immediate_returns_without_full_fallback(self):
+        name = "suspend-results"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.LITE_PROFILES)
+        expected = profiles.PROFILES[name][-1]
+        cases = expected.split("|")[1:]
+        self.assertEqual([case.split("=", 1)[0] for case in cases],
+                         ["now.pos", "now.map", "later.pos", "later.map"])
+        self.assertEqual([case.split("=", 1)[1] for case in cases[:2]],
+                         [case.split("=", 1)[1] for case in cases[2:]])
+        for case in cases:
+            self.assertIn("Ticket(text=7), null", case)
+            self.assertIn("Payload(data=bridge), Payload(data=bridge)", case)
+            self.assertIn("kotlin.Unit, null", case)
+
     def test_lite_profiles_load_the_official_adapter_only_in_the_transformed_program(self):
         for name in ("lite", "lite-shadow", "facades"):
             oracle, plugin = self.commands(name)
