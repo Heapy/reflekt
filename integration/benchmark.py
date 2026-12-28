@@ -11,7 +11,7 @@ import subprocess
 import time
 from zipfile import ZipFile
 
-from benchmark_forks import CLASSES, JAVA, OPERATIONS, merge_forks, validate_entry
+from benchmark_forks import CLASSES, JAVA, OPERATIONS, elapsed, merge_forks, validate_entry
 from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler
 
@@ -184,7 +184,9 @@ def first_use(cp, *main):
     start = time.perf_counter_ns()
     result = subprocess.check_output([*JAVA, "-cp", cp, *main], text=True)
     wall = time.perf_counter_ns() - start
-    return {"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6}
+    sample = {"wallMs": wall / 1e6, "firstUseMs": int(result.strip()) / 1e6}
+    elapsed(sample)
+    return sample
 
 
 def cold(cases, repeats):

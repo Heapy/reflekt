@@ -6,8 +6,8 @@ import re
 import subprocess
 import tempfile
 
-from benchmark import API, HANDLES, JAVA, PROFILES, ROOT, fork_ci, fork_order, workload_for
-from benchmark_forks import CLASSES, OPERATIONS, merge_forks
+from benchmark import API, HANDLES, PROFILES, ROOT, fork_ci, fork_order, workload_for
+from benchmark_forks import CLASSES, OPERATIONS, elapsed, merge_forks, nonnegative, reported_metrics, validate_entry
 
 REPO = "Heapy/reflekt"
 TARGET = ROOT / "docs" / "measurements.js"
@@ -47,6 +47,11 @@ def snapshot(folder, suite, metadata):
             for case in group.values():
                 if len(case["cold"]) != 11 or any(len(case[k]) != 5 for k in ("clean", "incremental")):
                     raise ValueError("Only the standard scale profile can be published")
+                for phase in ("clean", "incremental"):
+                    for sample in case[phase]:
+                        elapsed(sample, "kotlinMs")
+                for sample in case["cold"]:
+                    elapsed(sample)
         return {**info, "results": raw["results"]}
 
     if raw["profile"] != "standard" or tuple(raw["settings"]) != PROFILES["standard"]:
@@ -56,6 +61,9 @@ def snapshot(folder, suite, metadata):
     if (set(raw["warm"]) != expected or set(raw["cold"]) != fresh
             or any(len(raw["cold"][key]) != 21 for key in fresh)):
         raise ValueError("Incomplete warm or cold results")
+    for samples in raw["cold"].values():
+        for sample in samples:
+            elapsed(sample)
     interleaved = "forkOrder" in raw or (folder / "forks").is_dir()
     if interleaved and (raw["suite"] != suite or raw.get("forkOrder") != fork_order(suite, "standard")):
         raise ValueError("Unexpected JMH launch order")
@@ -66,22 +74,21 @@ def snapshot(folder, suite, metadata):
         if set(keys) != OPERATIONS[workload] or len(keys) != len(set(keys)) or set(measurements) != set(keys):
             raise ValueError(f"Unexpected operations for {suite} on {engine}")
         for benchmark in benchmarks:
-            metric = benchmark["primaryMetric"]
-            samples = metric["rawData"]
             key = benchmark["benchmark"].split(".")[-1]
+            method = f"{CLASSES[workload]}.{key}"
             if interleaved:
-                method = f"{CLASSES[workload]}.{key}"
+                metric, allocated = validate_entry(benchmark, method, PROFILES["standard"])
                 original = merge_forks(folder, engine, key, method, PROFILES["standard"])
-                if original != benchmark or measurements[key].get("forkCI95") != fork_ci(samples):
+                if original != benchmark or measurements[key].get("forkCI95") != fork_ci(metric["rawData"]):
                     raise ValueError(f"Combined data differs from raw forks for {method}")
-            if (metric["scoreUnit"] != "ns/op" or len(samples) != 3 or any(len(fork) != 6 for fork in samples)
-                    or metric["score"] != measurements[key]["ns"] or benchmark["threads"] != 1
-                    or metric["scoreError"] != measurements[key]["error"]
-                    or benchmark["secondaryMetrics"]["gc.alloc.rate.norm"]["score"] != measurements[key]["bytes"]
-                    or benchmark["warmupIterations"] != 4 or benchmark["warmupTime"] != "1 s"
-                    or benchmark["measurementTime"] != "1 s" or benchmark["mode"] != "avgt"
-                    or benchmark["jvmArgs"] != JAVA[1:] or benchmark["jmhVersion"] != "1.37"):
-                raise ValueError(f"Unexpected JMH settings or score for {key}")
+            else:
+                metric, allocated = reported_metrics(benchmark, method, PROFILES["standard"])
+            row = measurements[key]
+            if (not nonnegative(row.get("ns")) or not nonnegative(row.get("bytes"))
+                    or row["ns"] != metric["score"] or row["bytes"] != allocated["score"]
+                    or row["error"] != metric["scoreError"]):
+                raise ValueError(f"Unexpected JMH score for {key}")
+            samples = metric["rawData"]
             # A fork is the independent unit. The six iterations share one JVM and JIT profile.
             measurements[key]["forkCI95"] = fork_ci(samples)
             measurements[key]["samples"] = samples

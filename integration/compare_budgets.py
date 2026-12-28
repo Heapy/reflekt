@@ -13,6 +13,7 @@ import benchmark_typed as typed
 import matrix_allocations as callers
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
+from benchmark_forks import elapsed
 from benchmark_inputs import verified_sizes
 from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
                             daemon_pairs)
@@ -79,10 +80,7 @@ def validate_builds(data, work, profile):
             for sample in samples:
                 if "buildPair" in data and (type(sample.get("daemon")) is not int or sample["daemon"] != data["daemon"]):
                     raise ValueError(f"Different Gradle daemon for {engine} {phase}")
-                times = [sample.get(k) for k in ("kotlinMs", "wallMs")]
-                if (any(type(x) not in (int, float) or not isfinite(x) or x <= 0 for x in times)
-                        or times[0] > times[1]):
-                    raise ValueError(f"Invalid {engine} {phase} compilation time")
+                elapsed(sample, "kotlinMs")
                 if verified:
                     app = sample.get("application", {})
                     if (app.get("name") != "scale.jar" or verified_sizes([app], {})["scale.jar"] <= 0
@@ -248,16 +246,12 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                 cases[name] = (fork_means(entry["primaryMetric"], settings),
                                fork_means(entry["secondaryMetrics"]["gc.alloc.rate.norm"], settings))
             launches = data["cold"][engine]
-            cold = [sample["firstUseMs"] for sample in launches]
-            if selection == "startup":
-                wall = [sample.get("wallMs") for sample in launches]
-                if any(type(w) not in (int, float) or not isfinite(w) or w < start for w, start in zip(wall, cold)):
-                    raise ValueError(f"Invalid fresh JVM wall time in {suite}.{engine}")
-                result.setdefault("startupWall", {})[suite, engine] = wall
-            if (set(cases) != methods or len(cold) != len(expected["cold"])
-                    or any(not isfinite(value) or value <= 0 for value in cold)):
+            if set(cases) != methods or not isinstance(launches, list) or len(launches) != len(expected["cold"]):
                 raise ValueError(f"Incomplete {suite} results for {engine}")
-            result[suite][engine] = (cases, cold)
+            timings = [elapsed(sample) for sample in launches]
+            if selection == "startup":
+                result.setdefault("startupWall", {})[suite, engine] = [wall for _, wall in timings]
+            result[suite][engine] = (cases, [first for first, _ in timings])
     if len(jvms) > 1:
         raise ValueError("JMH fork JVM changed during measurements")
     if len({work["kotlin"] for work in result["workloads"].values()}) != 1:

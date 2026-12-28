@@ -789,6 +789,14 @@ class RuntimePairTest(unittest.TestCase):
                          [control["metric"] for control in row["controls"]])
         after = self.projects["after"] / "api/measurements.json"
         data = json.loads(after.read_text())
+        for key, invalid in (("firstUseMs", True), ("wallMs", -1), ("wallMs", 4), ("wallMs", float("inf")),
+                             ("firstUseMs", float("nan")), ("firstUseMs", "5"), ("wallMs", None)):
+            changed = json.loads(json.dumps(data))
+            changed["cold"]["reflekt"][0][key] = invalid
+            after.write_text(json.dumps(changed))
+            with self.subTest(field=key, bad=invalid), self.assertRaisesRegex(ValueError, "fresh JVM"):
+                read_run(self.projects["after"], "same", "smoke")
+        after.write_text(json.dumps(data))
         dispatch = self.projects["after"] / "dispatch/measurements.json"
         old = dispatch.read_text()
         dispatch.write_text(json.dumps(dict(json.loads(old), classpathProtocol=1)))

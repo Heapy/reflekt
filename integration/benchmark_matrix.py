@@ -1,14 +1,13 @@
 """JMH workloads for shared handles, arities, real suspensions, metadata and catalog queries."""
 import argparse
 import json
-from math import isfinite, sqrt
 from pathlib import Path
 import re
-from statistics import mean, stdev
 import subprocess
 
 import receiver_order
-from benchmark import JAVA, PROFILES, endpoints, prepare_api
+from benchmark import JAVA, PROFILES, endpoints, fork_ci, prepare_api
+from benchmark_forks import reported_metrics
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from receiver_order import RECEIVERS
 
@@ -52,27 +51,28 @@ def expected(suite, engine):
 
 
 def collect(raw, suite, engine, threads, profile, cases=None):
-    forks, warmups, iterations, _, _ = PROFILES[profile]
+    def interval(metric):
+        return fork_ci(metric["rawData"]) if profile == "standard" else None
+
+    settings = PROFILES[profile]
     pending, rows = set(cases) if cases is not None else expected(suite, engine), []
     for entry in raw:
+        if not isinstance(entry, dict) or not isinstance(entry.get("benchmark"), str):
+            raise ValueError("Missing JMH benchmark name")
         operation = entry["benchmark"].removeprefix("perf.")
-        param = entry.get("params", {}).get("count")
-        count = int(param) if param is not None else None
+        params = entry.get("params", {})
+        if not isinstance(params, dict) or (params and not isinstance(params.get("count"), str)):
+            raise ValueError(f"Invalid JMH parameters for {operation}")
+        count = int(params["count"]) if params else None
         if (operation, count) not in pending:
             raise ValueError(f"Duplicate or unexpected case {operation} {count}")
         pending.remove((operation, count))
-        metric = entry["primaryMetric"]
-        samples = metric["rawData"]
-        time = metric["score"]
-        allocated = entry["secondaryMetrics"]["gc.alloc.rate.norm"]
-        if (len(samples) != forks or any(len(fork) != iterations for fork in samples)
-                or entry["warmupIterations"] != warmups or entry["threads"] != threads or entry["mode"] != "avgt"
-                or metric["scoreUnit"] != "ns/op" or allocated["scoreUnit"] != "B/op"
-                or not isfinite(time) or not isfinite(allocated["score"])):
-            raise ValueError(f"Inconsistent measurements for {operation}")
-        ci = 4.302652729911275 * stdev(map(mean, samples)) / sqrt(3) if forks == 3 else None
-        rows.append(dict(operation=operation, count=count, engine=engine, threads=threads, ns=time,
-                         forkCI95=ci, bytes=allocated["score"]))
+        try:
+            metric, allocated = reported_metrics(entry, "perf." + operation, settings, threads=threads, count=count)
+        except ValueError as error:
+            raise ValueError(f"Inconsistent measurements for {operation}: {error}") from error
+        rows.append(dict(operation=operation, count=count, engine=engine, threads=threads, ns=metric["score"],
+                         forkCI95=interval(metric), bytes=allocated["score"], bytesCI95=interval(allocated)))
     if pending:
         raise ValueError(f"Missing measurements for {pending}")
     return rows
@@ -107,14 +107,15 @@ def summary(report):
         verify_orders(OUTPUT, report)
     lines = ["# Extended JVM measurements", "", f"Revision {report['revision']}, {report['profile']} run, dirty checkout {report['dirty']}", "",
              "Only a clean standard run is suitable for comparison. Each receiver group shares callable handles.",
-             "Times are per thread, with a 95% interval across JVM forks for standard runs.", "",
-             "| Operation | Argument or receiver count | Threads | Engine | ns/op | ±95% | B/op |",
-             "| --- | ---: | ---: | --- | ---: | ---: | ---: |"]
+             "Times are per thread. Standard runs show 95% intervals across JVM forks for time and allocation.", "",
+             "| Operation | Argument or receiver count | Threads | Engine | ns/op | ±95% | B/op | ±95% |",
+             "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |"]
     for row in sorted(report["results"], key=lambda r: (r["operation"], r["count"], r["threads"], r["engine"])):
         error = "-" if row["forkCI95"] is None else f"{row['forkCI95']:.2f}"
+        allocation_error = "-" if row["bytesCI95"] is None else f"{row['bytesCI95']:.4g}"
         count = "-" if row["count"] is None else row["count"]
         lines.append(f"| {row['operation']} | {count} | {row['threads']} | {row['engine']} | "
-                     f"{row['ns']:.2f} | {error} | {row['bytes']:.1f} |")
+                     f"{row['ns']:.2f} | {error} | {row['bytes']:.6g} | {allocation_error} |")
     (OUTPUT / "summary.md").write_text("\n".join(lines) + "\n")
 
 

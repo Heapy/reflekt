@@ -70,6 +70,11 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(data["bytes"], 2)
         self.assertIsNone(data["error"])
         self.assertAlmostEqual(data["forkCI95"], 2.48413771, places=6)
+        for key, invalid in (("firstUseMs", True), ("wallMs", False), ("wallMs", 0.5), ("firstUseMs", 0)):
+            broken = copy.deepcopy(report)
+            broken["cold"]["full"][-1][key] = invalid
+            with self.subTest(field=key, value=invalid), self.assertRaisesRegex(ValueError, "fresh JVM"):
+                export(broken)
         for key in ("bytes", "ns"):
             broken = copy.deepcopy(report)
             broken["warm"]["full"]["read"][key] += 5
@@ -91,3 +96,28 @@ class ComparisonTest(unittest.TestCase):
         raw.write_text(json.dumps(sample))
         with self.assertRaises(ValueError):
             export(report)
+
+    def test_scale_export_checks_fresh_jvm_and_compilation_times(self):
+        def samples():
+            return dict(clean=[dict(wallMs=3, kotlinMs=2) for _ in range(5)],
+                        incremental=[dict(wallMs=3, kotlinMs=2) for _ in range(5)],
+                        cold=[dict(firstUseMs=1, wallMs=1) for _ in range(11)])
+
+        results = {n: {engine: samples() for engine in benchmark.API + ["reflektNarrow"]} for n in ("1", "100", "500")}
+
+        def export():
+            report = dict(revision="r", platform="local", java="jdk", results=results)
+            (self.root / "measurements.json").write_text(json.dumps(report))
+            return snapshot(self.root, "scale", {"revision": "r"})
+
+        self.assertEqual(export()["results"], results)
+        row = results["500"]["reflektNarrow"]
+        for phase in ("clean", "incremental"):
+            for field, value in (("kotlinMs", True), ("kotlinMs", 0), ("wallMs", -1), ("wallMs", 1)):
+                row[phase][3][field] = value
+                with self.subTest(phase=phase, field=field, value=value), self.assertRaisesRegex(ValueError, "compilation"):
+                    export()
+                row[phase] = samples()[phase]
+        del row["cold"][8]["wallMs"]
+        with self.assertRaisesRegex(ValueError, "fresh JVM"):
+            export()

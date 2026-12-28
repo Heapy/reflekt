@@ -1,7 +1,7 @@
 """Verifiable JMH settings and raw samples shared by the comparison and paired workflows."""
 import json
-from math import isfinite
 from statistics import mean
+from sys import float_info
 
 JAVA = ["java", "-Xms256m", "-Xmx256m", "-XX:+UseG1GC"]
 CLASSES = {"api": "perf.ApiCalls", "dispatch": "perf.DispatchCalls", "handles": "perf.Construct"}
@@ -12,6 +12,21 @@ OPERATIONS = {
 }
 
 
+def nonnegative(value):
+    # JSON booleans compare equal to 0 and 1. Samples must also fit a finite JVM double.
+    return type(value) in (float, int) and 0 <= value <= float_info.max
+
+
+def elapsed(sample, key="firstUseMs"):
+    label = "fresh JVM" if key == "firstUseMs" else "compilation"
+    if not isinstance(sample, dict):
+        raise ValueError(f"Malformed {label} timing")
+    duration, wall = sample.get(key), sample.get("wallMs")
+    if not nonnegative(duration) or not nonnegative(wall) or not 0 < duration <= wall:
+        raise ValueError(f"Invalid {label} timing: {key}={duration!r}, wallMs={wall!r}")
+    return duration, wall
+
+
 def validate_entry(entry, benchmark, settings, *, threads=1, count=None):
     forks, warmups, iterations, duration, _ = settings
     duration = duration.replace("ms", " ms") if duration.endswith("ms") else duration.replace("s", " s")
@@ -20,13 +35,35 @@ def validate_entry(entry, benchmark, settings, *, threads=1, count=None):
                     warmupTime=duration, measurementTime=duration)
     if count is not None:
         expected["params"] = {"count": str(count)}
-    if any(entry.get(k) != v for k, v in expected.items()):
+    if not isinstance(entry, dict) or any(
+            type(entry.get(k)) is not type(v) or entry[k] != v for k, v in expected.items()):
         raise ValueError(f"Unexpected JMH settings in {benchmark}")
-    for metric, unit in ((entry["primaryMetric"], "ns/op"), (entry["secondaryMetrics"]["gc.alloc.rate.norm"], "B/op")):
-        data = metric["rawData"]
-        if (metric["scoreUnit"] != unit or len(data) != forks or any(len(fork) != iterations for fork in data)
-                or any(not isfinite(value) or value < 0 for fork in data for value in fork)):
+    try:
+        metrics = entry["primaryMetric"], entry["secondaryMetrics"]["gc.alloc.rate.norm"]
+    except (KeyError, TypeError) as error:
+        raise ValueError(f"Missing timing or GC data in {benchmark}") from error
+    for metric, unit in zip(metrics, ("ns/op", "B/op")):
+        data = metric.get("rawData") if isinstance(metric, dict) else None
+        if (not isinstance(data, list) or metric.get("scoreUnit") != unit or len(data) != forks
+                or any(not isinstance(fork, list) or len(fork) != iterations for fork in data)
+                or any(not nonnegative(x) or (unit == "ns/op" and x == 0) for fork in data for x in fork)):
             raise ValueError(f"Unexpected {unit} samples in {benchmark}")
+    return metrics
+
+
+def reported_metrics(entry, benchmark, settings, **case):
+    """Check scores produced by JMH itself, before combining independently launched forks."""
+    metrics = validate_entry(entry, benchmark, settings, **case)
+    for metric in metrics:
+        # JMH 1.37 adds iterations in order. Python's sum() can use compensated summation.
+        total = 0.0
+        for fork in metric["rawData"]:
+            for value in fork:
+                total += value
+        score = metric.get("score")
+        if not nonnegative(score) or score != total / (settings[0] * settings[2]):
+            raise ValueError(f"Inconsistent {metric['scoreUnit']} score in {benchmark}")
+    return metrics
 
 
 def merge_forks(folder, engine, name, benchmark, settings, **case):
