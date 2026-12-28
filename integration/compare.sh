@@ -135,6 +135,11 @@ test "$(grep -c '^case access ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case target-error ' "$folder/oracle.txt")" -eq 6
 test "$(grep -c '^case class-init ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case static-init ' "$folder/oracle.txt")" -eq 28
+# Java getDeclaredMethod selects by name and parameters, ignoring a different return type.
+javap -p "$folder/probe/build/classes/kotlin/main/cases/staticinit/BrokenDefaultKt.class" > "$folder/file-entry.txt"
+for getter in '$reflekt$initialize' 'access$$reflekt$initialize_'; do
+    test "$(grep -Fc " $getter();" "$folder/file-entry.txt")" -eq 1
+done
 for module in oracle probe probe-full; do
     log="$folder/$module.log"
     test "$(grep -c '^enum entries init ' "$log")" -eq 2
