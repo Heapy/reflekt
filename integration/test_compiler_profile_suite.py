@@ -68,6 +68,22 @@ class SuiteStreamTest(unittest.TestCase):
             self.assertEqual(list(data["exceptions"]), ["class.companion/false"])
             self.assertEqual(data["warnings"], {"application": [WARNING.rstrip()]})
 
+    def test_missing_annotation_factory_is_an_application_failure_without_kill_credit(self):
+        message = ("io.heapy.reflekt|io.heapy.reflekt.index.IndexKt unavailableDeclaration|WARNING|"
+                   "Reflekt skipped kotlin.jvm.JvmStatic because kotlin/jvm/ReflektAnnotationFactory_"
+                   "cdf75f2f7f3b204d0ed7cf9f is missing from the runtime classpath\n")
+        control = read(self.trial("control", marked=False), "control")
+        failure = read(self.trial("factory", message), "marked", 0)
+        outcome = decide(pair((control, [0])), 0, pair(failure))
+        self.assertEqual(outcome["status"], "application_error")
+        self.assertIsNone(witness("suite", outcome))
+        for version in VERSIONS:
+            self.assertEqual(outcome["versions"][version]["warnings"], {"application": [message.rstrip()]})
+        for i, malformed in enumerate((message.replace("cdf75", "fff75"), message.replace("kotlin/jvm/", "kotlin/"),
+                                       message.replace("JvmStatic", "JvmField"), message.rstrip(),
+                                       message.replace("WARNING", "ERROR"), message + "noise\n")):
+            self.assertEqual(read(self.trial(str(i), malformed), "marked", 0)["status"], "harness_error")
+
     def test_foreign_stderr_or_damaged_stdout_cannot_be_a_known_warning(self):
         for i, line in enumerate(("noise\n", WARNING + "trailing noise\n", WARNING.replace("WARNING", "SEVERE"),
                                   WARNING.replace("specimen/", "arbitrary/"), WARNING.replace("ReflektAnnotation", "Class"),

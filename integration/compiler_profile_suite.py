@@ -1,4 +1,5 @@
 """Replay the original multi-probe program as an additional fresh input on this compiler."""
+from hashlib import sha256
 import json
 import re
 import shutil
@@ -48,8 +49,22 @@ def record(cp, version, root, work, folder, plugin, scenario):
 
 MISSING_ANNOTATION = re.compile(
     r"io\.heapy\.reflekt\|io\.heapy\.reflekt\.index\.IndexKt unavailableDeclaration\|WARNING\|"
-    r"Reflekt skipped [\w.$]+ because specimen/ReflektAnnotation_[0-9a-f]{24} is missing from the runtime classpath\n"
+    r"Reflekt skipped ([\w.$]+) because ([\w/]+) is missing from the runtime classpath\n"
 )
+
+
+def missing_annotation(line):
+    match = MISSING_ANNOTATION.fullmatch(line)
+    if not match:
+        return False
+    owner, missing = match.groups()
+    if re.fullmatch(r"specimen/ReflektAnnotation_[0-9a-f]{24}", missing):
+        return True
+    # A mutant can claim an external annotation has a generated factory. Check the full
+    # symbol against the declaration, including its package and the compiler's name digest.
+    package, _, _ = owner.rpartition(".")
+    suffix = sha256(owner.encode()).hexdigest()[:24]
+    return missing == f"{package.replace('.', '/')}/ReflektAnnotationFactory_{suffix}"
 
 
 def runtime_warnings(folder, receipt):
@@ -64,7 +79,7 @@ def runtime_warnings(folder, receipt):
         for line in (folder / f"{key}.stderr.log").read_text().splitlines(keepends=True):
             if line.startswith("Picked up JAVA_TOOL_OPTIONS:"):
                 continue
-            if not MISSING_ANNOTATION.fullmatch(line):
+            if not missing_annotation(line):
                 raise evidence.SampleError(f"Unexpected {key} stderr: {line[:200]}")
             warnings.setdefault(key, []).append(line.rstrip())
     return warnings
