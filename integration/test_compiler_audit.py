@@ -64,6 +64,16 @@ class CompilerAuditTest(unittest.TestCase):
         response = classify(self.control, self.hits, 1, self.marked, self.plain)
         self.assertEqual(response, dict(status="diagnostic_change", witnesses={"REPORT.fallback": [["members"], []]}))
 
+    def test_failed_controls_identify_every_failed_process_without_dumping_output(self):
+        compiler = dict(status="compiler_error", exit=1, unit="OuterArguments")
+        failed = dict(status="application_error", exit=2)
+        with self.assertRaises(ValueError) as raised:
+            baseline("outer", compiler, self.control, failed, 4)
+        self.assertEqual("outer control execution failed (oracle=compiler_error[OuterArguments] exit 1, "
+                         "coverage=application_error exit 2)", str(raised.exception))
+        with self.assertRaisesRegex(ValueError, "control=timed_out"):
+            baseline("classes", self.control, dict(status="timed_out"), self.marked, 4)
+
     def test_control_and_markers_are_mandatory(self):
         for broken in (record("unexpected"), record(hits=[1], caller="other"), record(hits=[1], artifact="wrong"),
                        record(hits=[1, 1]), record(hits=[4]), record(), {"status": "compiler_error"}):

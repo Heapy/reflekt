@@ -186,8 +186,14 @@ def strip(result):
 
 def baseline(name, oracle, control, coverage, count):
     expected = {"application": PROFILES[name][-1]}
-    if any(row["status"] != "ok" for row in (oracle, control, coverage)):
-        raise ValueError(f"{name} control execution failed")
+    failures = []
+    for role, row in (("oracle", oracle), ("control", control), ("coverage", coverage)):
+        if row["status"] != "ok":
+            unit = f"[{row['unit']}]" if "unit" in row else ""
+            code = f" exit {row['exit']}" if "exit" in row else ""
+            failures.append(f"{role}={row['status']}{unit}{code}")
+    if failures:
+        raise ValueError(f"{name} control execution failed ({', '.join(failures)})")
     if oracle.get("values") != expected or oracle.get("caller") != control.get("caller"):
         raise ValueError(f"{name} Full oracle or unmodified caller mismatch")
     expected.update(diagnostic_values(name))

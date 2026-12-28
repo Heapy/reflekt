@@ -60,6 +60,16 @@ jobs:
           [[ "$id" =~ ^[0-9a-f]{64}$ ]]
           echo "campaign=$id" >> "$GITHUB_OUTPUT"
           python3 -c "import json; print('partitions=' + json.dumps(list(range($shards))))" >> "$GITHUB_OUTPUT"
+      - name: Preserve failing controls for each Kotlin version
+        if: failure() && steps.pack.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: failed-compiler-inputs
+          path: |
+            ${{ env.BUNDLE }}/controls/**/*.log
+            ${{ env.BUNDLE }}/controls/**/receipt.json
+            ${{ env.BUNDLE }}/controls/**/processes.json
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: compiler-control
