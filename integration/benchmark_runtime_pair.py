@@ -13,6 +13,7 @@ import subprocess
 from uuid import uuid4
 from zipfile import ZipFile
 
+import benchmark_typed as typed
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ROOT, consumer, inputs, verify_inputs
 from benchmark_workload import dependencies, require_same, workload
@@ -27,9 +28,10 @@ MISSES_PROTOCOL = 5
 ORIGINAL_MISS_CASES = ("jdk-1", "jdk-16", "kotlin-1", "kotlin-16")
 SIDES = ("before", "after")
 CLASSES = {**BASE_CLASSES, "handles": "perf.PrivateHandles", "heterogeneous": "perf.Heterogeneous",
-           "borrowed": "perf.Borrowed",
+           "borrowed": "perf.Borrowed", typed.SUITE: typed.MAIN,
            "generic": "perf.CallableFeatures", "cache": "perf.Receivers", "misses": "perf.ClassMisses"}
 SELECTIONS = {
+    typed.SUITE: {typed.SUITE: tuple(typed.CASES)},
     "startup": dict.fromkeys(("api", "dispatch"), ()),
     "lookup": dict.fromkeys(("api", "dispatch"), ("findAndInvoke",)),
     "defaults": dict.fromkeys(("api", "dispatch"), ("invokeDefault",)),
@@ -55,8 +57,8 @@ BORROWED_SHARDS = {
 }
 BORROWED_CASES = {f"invoke-{name}": dict(count=name, threads=1)
                   for group in BORROWED_SHARDS.values() for name in group}
-CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES, **BORROWED_CASES}
-OPERATIONS = {**BUDGETS, "handles": ("findFunction", "findProperty", "invoke", "read"),
+CASES = {**CACHE_CASES, **MISS_CASES, **LOOKUP_CASES, **BORROWED_CASES, **typed.CASES}
+OPERATIONS = {**BUDGETS, typed.SUITE: tuple(typed.CASES), "handles": ("findFunction", "findProperty", "invoke", "read"),
               "heterogeneous": tuple(LOOKUP_CASES), "borrowed": tuple(BORROWED_CASES),
               "generic": ("generic",), "cache": tuple(CACHE_CASES), "misses": tuple(MISS_CASES)}
 
@@ -67,6 +69,8 @@ for suite in ("generic", "handles", "misses"):
 
 
 def engines(suite, selection=None):
+    if suite == typed.SUITE:
+        return typed.ENGINES
     if suite == "borrowed":
         return ("full", "lite", "reflekt", "reflektLite")
     if suite == "handles" or (suite == "cache" and selection in CACHE_SHARDS):
@@ -98,7 +102,7 @@ def paired_settings(profile, selection, suite=None, protocol=STARTUP_PROTOCOL):
     if profile != "standard":
         return settings
     # Bimodal dispatch and scalar replacement need more independent JIT decisions.
-    if suite in ("heterogeneous", "borrowed") or selection in ("lookup", "defaults"):
+    if suite in ("heterogeneous", "borrowed", typed.SUITE) or selection in ("lookup", "defaults"):
         return (12, *settings[1:])
     if protocol < 4:
         return settings
@@ -115,6 +119,8 @@ def schedule(suite, profile, startup_protocol=None, *, selection=None):
     if (type(startup_protocol) is not int or not 1 <= startup_protocol <= current_protocol(suite)
             or suite == "misses" and startup_protocol == 1):
         raise ValueError(f"Unknown startup protocol {startup_protocol!r}")
+    if suite == typed.SUITE and (selection != typed.SUITE or startup_protocol < 4):
+        raise ValueError("Typed invocation requires a standalone balanced selection")
     if suite == "cache" and selection and startup_protocol < 4:
         raise ValueError("Cache acceptance requires balanced pairs")
     forks, _, _, _, starts = paired_settings(profile, selection, suite, startup_protocol)
@@ -172,6 +178,9 @@ def matrix_bytecode(classpath, suite, engine, *, legacy=False):
         f"perf/jmh_generated/{target}_{op.partition('-')[0]}_jmhTest.class" for op in OPERATIONS[suite]}
     if suite == "api":
         required.add("perf/FirstUse.class")
+    if suite == typed.SUITE:
+        required.update(("perf/ApiKt.class", "perf/TypedRoute.class", "perf/AllocationProbe.class", "perf/TypedReceiversKt.class",
+                         "perf/Sample.class", *(f"perf/TypedSample{i}.class" for i in range(1, 32))))
     if suite == "borrowed":
         required.update(("perf/BorrowedTarget.class", "perf/AllocationProbe.class"))
     digest = hashlib.sha256()
@@ -185,7 +194,7 @@ def matrix_bytecode(classpath, suite, engine, *, legacy=False):
             if engine.startswith("reflekt"):
                 if name not in required and not name.startswith((f"perf/{target}.", f"perf/{target}$", f"perf/jmh_generated/{target}_")):
                     continue
-            elif suite != "borrowed" and name in ("perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
+            elif suite not in ("borrowed", typed.SUITE) and name in ("perf/AllocationProbe.class", "perf/DispatchAllocationProbe.class"):
                 continue
             elif name == "perf/Workload.class" and suite in MATRICES:
                 # The separate matrices do not call Workload.
@@ -221,6 +230,8 @@ def check_handles(classpath, engine, folder):
 
 
 def prepare(projects, folders, suite, info, *, cumulative=False, selection=None):
+    if suite == typed.SUITE:
+        typed.install(projects, info)
     if suite == "handles":
         if cumulative:
             raise ValueError("Private handles need two post-split runtimes")
@@ -251,6 +262,8 @@ def prepare(projects, folders, suite, info, *, cumulative=False, selection=None)
             paths[key][engine], artifacts[key][engine] = prepare_api(
                 project, engine, dispatch=suite in ("dispatch", "cache"), output=folders[key],
                 matrix=MATRICES.get(suite), published=info[key]["published"], allow_legacy=key == "before")
+            if suite == typed.SUITE:
+                typed.check(paths[key][engine], folders[key], key, engine)
             if suite == "handles":
                 check_handles(paths[key][engine], engine, folders[key])
             if suite == "misses":
@@ -263,9 +276,11 @@ def prepare(projects, folders, suite, info, *, cumulative=False, selection=None)
         elif suite == "misses":
             verify_miss_controls({key: data[engine]["classpath"] for key, data in artifacts.items()})
         else:
-            require_same({key: matrix_bytecode(paths[key][engine], suite, engine,
-                                                legacy="runtime" in info[key]["published"])
-                          for key in projects})
+            digest = require_same({key: matrix_bytecode(paths[key][engine], suite, engine,
+                                                       legacy="runtime" in info[key]["published"])
+                                   for key in projects})
+            if suite == typed.SUITE:
+                work.setdefault("bytecode", {})[engine] = digest
     return work, paths, artifacts
 
 
@@ -285,13 +300,16 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
     run = paired_settings(profile, selection, suite, protocol)
     settings = (1, *run[1:])
     for report in reports.values():
+        if suite == typed.SUITE:
+            report["caller"] = typed.settings(profile)
         report.update(runtimePair=audit, schedule=plan, startupProtocol=protocol,
                       settings=(*run[:-1], len(plan["cold"])),
                       cold={engine: [] for engine in engines(suite, selection)}, warm={})
     for phase, rounds in plan.items():
         for i, current in enumerate(rounds):
             for engine, name, first in current:
-                for key in (SIDES if first == "before" else reversed(SIDES)):
+                order = SIDES if first == "before" else SIDES[::-1]
+                for key in order:
                     cp = paths[key][engine]
                     if phase == "cold":
                         main = "perf.FirstUse" if suite == "api" else CLASSES[suite]
@@ -303,6 +321,10 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                         case = CASES.get(name, {})
                         entry, = runner(cp, benchmark, destination / f"{engine}-{name}.json", settings, **case)
                         validate_entry(entry, benchmark, settings, **case)
+                if suite == typed.SUITE:
+                    # Keep each pair contiguous, reversing revision order for the caller probe.
+                    for key in reversed(order):
+                        typed.measure_mx(paths[key][engine], folders[key], i, key, engine, name, profile)
     for key, folder in folders.items():
         for engine in engines(suite, selection):
             methods = methods_for(suite, selection, protocol)
@@ -320,6 +342,7 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--check", action="store_true", help="Verify --typed-invoke setup without running timings or MX")
     parser.add_argument("--cumulative", action="store_true",
                         help="Backport the selected --cache, --generic or --misses fixture to the original b3 baseline")
     group = parser.add_mutually_exclusive_group()
@@ -328,6 +351,8 @@ def main():
     for suite in MATRICES.keys() - SELECTIONS.keys():
         group.add_argument(f"--{suite}", action="store_const", const=suite, dest="suite")
     args = parser.parse_args()
+    if args.check and args.selection != typed.SUITE:
+        parser.error("--check requires --typed-invoke")
     if args.cumulative and (args.suite or args.selection) not in ADDED_SOURCES and args.selection not in CACHE_SHARDS:
         parser.error("--cumulative requires cache, a cache shard, generic or misses")
     roots = {"before": args.baseline.resolve(), "after": ROOT}
@@ -350,6 +375,8 @@ def main():
         for suite, arguments in prepared.items():
             for key, root in roots.items():
                 verify_inputs(info[key], root)
+            if args.check:
+                return
             collect(*arguments, suite, args.profile, audit, selection=args.selection)
     for key, root in roots.items():
         verify_inputs(info[key], root)
@@ -365,16 +392,17 @@ def main():
 def summarize_pair(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
     matrix = "cache" if suite in CACHE_SHARDS else suite
-    title = {"handles": "private member lookup and invocation",
+    title = {typed.SUITE: "typed invocation of indexed members", "handles": "private member lookup and invocation",
              "generic": "generic metadata reads", "cache": "calls with two arguments across receivers",
              "misses": "constructor lookups on unindexed classes",
              "construction": "constructor lookup, construction and invocation",
              "lookup": "member lookup and invocation", "defaults": "named default calls",
              "focus": "member lookup, default arguments and property reads"}[matrix]
+    controls = "Full as the unchanged control" if suite == typed.SUITE else "Full and Lite as unchanged controls"
     lines = [f"# Paired {title}", "",
              f"{profile} • {info['before']['revision']} → {info['after']['revision']}", "",
              "Intervals show the mean paired change after minus before, across fresh JVM forks. "
-             "Use Full and Lite as unchanged controls. Only standard runs support comparisons.", ""]
+             f"Use {controls}. Only standard runs support comparisons.", ""]
     if cumulative:
         lines += ["Cumulative comparison with the pre-split baseline. Both revisions use the candidate’s "
                   f"previously absent {', '.join(ADDED_SOURCES[matrix])} sources. Changes include the compiler, "
