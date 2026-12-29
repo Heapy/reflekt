@@ -46,4 +46,13 @@ fun comparePrivateConstruction() {
     constructionTrace.clear()
     val dynamic = listOf(dynamicCreation(PrivateOwner::class), host.dynamic())
     println("private dynamic " + listOf(dynamic, constructionTrace))
+
+    val events = HiddenJava.Trace.events
+    val java = listOf(creation { HiddenJava::class.createInstance() },
+        creation { HiddenJava.PublicNested::class.createInstance() })
+    println("case java-literals " + listOf(java, events))
+    events.clear()
+    val unindexed = listOf(dynamicCreation(HiddenJava::class), dynamicCreation(HiddenJava.PublicNested::class),
+        creation { HiddenJava.PrivateConstructor::class.createInstance() })
+    println("java unindexed " + listOf(unindexed, events))
 }

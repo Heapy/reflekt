@@ -13,6 +13,8 @@ for module in oracle probe; do
 done
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
+grep -Fxq 'case java-literals [[IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
+grep -Fxq 'java unindexed [[IllegalAccessException, created, IllegalAccessException], [public nested]]' "$folder/oracle.log"
 for kind in members declared; do
     test "$(grep -c "^case order-$kind " "$folder/oracle.txt")" -eq 1
 done
@@ -151,6 +153,7 @@ grep -Fxq 'external type annotations [0, 0, 1]' "$folder/probe.log"
 for module in probe probe-full; do
     # Neither classpath installs the optional Full fallback adapter for unindexed dynamic queries.
     grep -Fxq 'private dynamic [[UnsupportedOperationException, UnsupportedOperationException], []]' "$folder/$module.log"
+    grep -Fxq 'java unindexed [[UnsupportedOperationException, UnsupportedOperationException, UnsupportedOperationException], []]' "$folder/$module.log"
     grep -Fxq 'checked-grant hidden [true, false, false, 1, IllegalAccessException, IllegalAccessException, 1]' "$folder/$module.log"
     grep -Fxq 'checked-grant secret [true, false, false, 7, IllegalAccessException, IllegalAccessException, 0]' "$folder/$module.log"
 done

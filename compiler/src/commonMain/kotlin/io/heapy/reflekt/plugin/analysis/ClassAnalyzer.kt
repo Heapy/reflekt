@@ -8,7 +8,6 @@ import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.INTERNAL
-import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PRIVATE
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import io.heapy.reflekt.plugin.recognition.*
@@ -22,7 +21,6 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isArray
 import org.jetbrains.kotlin.ir.types.typeOrNull
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.load.java.JavaDescriptorVisibilities.PACKAGE_VISIBILITY
 
 internal fun IrClass.defaultConstructor(): IrConstructor? =
     constructors.singleOrNull { candidate -> candidate.parameters.all { it.defaultValue != null } }
@@ -105,8 +103,7 @@ private fun IrClassReference.literalClass(): IrClass? {
 internal fun IrClass.hasPrivateOwner(from: IrFile? = null, record: (IrClass) -> Unit = {}): Boolean =
     generateSequence(this) { it.parent as? IrClass }.any {
         record(it)
-        it.visibility == PRIVATE || it.visibility == PACKAGE_VISIBILITY &&
-            (from == null || it.getPackageFragment().packageFqName != from.packageFqName)
+        it.requiresJvmAccess(from)
     }
 
 internal fun IrExpression.containsPrivateType(record: (IrClass) -> Unit = {}): Boolean =

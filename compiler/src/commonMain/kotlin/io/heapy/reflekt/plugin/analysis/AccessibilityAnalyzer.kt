@@ -6,6 +6,12 @@ import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.load.java.JavaDescriptorVisibilities.PACKAGE_VISIBILITY
+
+// Full checks the declaring JVM class. Only code generated into a known file can use package access.
+internal fun IrClass.requiresJvmAccess(from: IrFile? = null): Boolean =
+    visibility == DescriptorVisibilities.PRIVATE || visibility == PACKAGE_VISIBILITY &&
+        (from == null || getPackageFragment().packageFqName != from.packageFqName)
 
 internal fun canGenerateInvoker(target: IrFunction) =
     target.visibility in setOf(DescriptorVisibilities.PUBLIC, DescriptorVisibilities.INTERNAL,
