@@ -39,10 +39,25 @@ fun compareClassDispatch() {
     println("case custom-class ${observations(type)} ${type.calls}")
     val parents = ParentView()
     println("case custom-parents ${relationships(parents)} ${parents.calls}")
+    parents.calls.clear()
+    val classifiers = listOf(parents, String::class, FactoryRoot::class.typeParameters.single())
+    println("case custom-arity ${classifiers.map(::rejectExtraArgument)} ${parents.calls}")
     val view = FactoryView()
     println("case custom-extensions ${extensions(view)} ${view.calls}")
     view.calls.clear()
     println("case custom-hierarchy ${hierarchy(view)} ${view.calls}")
+}
+
+private fun rejectExtraArgument(classifier: KClassifier): String {
+    val annotations = object : AbstractList<Annotation>() {
+        override val size get(): Int = error("Unexpected annotation size")
+        override fun get(index: Int): Annotation = error("Unexpected annotation")
+    }
+    val failure = runCatching { classifier.createType(listOf(KTypeProjection.STAR), annotations = annotations) }
+        .exceptionOrNull()
+    check(failure is IllegalArgumentException)
+    check(failure.message == "Class declares 0 type parameters, but 1 were provided.")
+    return failure.javaClass.simpleName
 }
 
 private class ParentView : KClass<MirrorOwner> by MirrorOwner::class, ClassBasedDeclarationContainer {

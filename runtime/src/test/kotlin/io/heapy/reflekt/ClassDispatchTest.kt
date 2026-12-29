@@ -15,6 +15,30 @@ class ClassDispatchTest {
 
     private annotation class Mark(val id: Int)
 
+    @Test fun invalidTypeArgumentsAreRejectedBeforeTouchingAnnotations() {
+        val trace = mutableListOf<String>()
+        val custom = object : KClass<Item> by Item::class {
+            override val typeParameters get() = emptyList<KTypeParameter>().also { trace += "parameters" }
+        }
+        val arguments = object : AbstractList<KTypeProjection>() {
+            override val size get() = 1.also { trace += "arguments" }
+            override fun get(index: Int): KTypeProjection = error("Unexpected argument")
+        }
+        val annotations = object : AbstractList<Annotation>() {
+            override val size get(): Int = error("Unexpected annotation count")
+            override fun get(index: Int): Annotation = error("Unexpected annotation")
+        }
+        for (classifier in listOf(Item::class, custom)) {
+            trace.clear()
+            val failure = assertFailsWith<IllegalArgumentException> {
+                indexedCreateType(classifier, arguments, annotations = annotations)
+            }
+            assertEquals("Class declares 0 type parameters, but 1 were provided.", failure.message)
+            val expected = if (classifier === custom) listOf("parameters", "arguments") else listOf("arguments")
+            assertEquals(expected, trace)
+        }
+    }
+
     private open class Mirror : KClass<Item> by Item::class {
         override fun hashCode(): Int = error("Unexpected hash")
         override fun equals(other: Any?): Boolean = error("Unexpected equality")

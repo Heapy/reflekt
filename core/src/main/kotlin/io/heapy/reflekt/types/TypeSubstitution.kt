@@ -4,6 +4,7 @@ import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.types.graph.*
 import io.heapy.reflekt.types.graph.resolveSubtype as subtype
+import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
@@ -49,19 +50,18 @@ private fun unindexedArity(type: Class<*>): Int {
 }
 
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
-    if (classifier is KClass<*>) {
-        if (!classifier.isPlatformClass()) {
-            val declared = classifier.typeParameters.size
-            val supplied = arguments.size
-            require(declared == supplied) { "Class declares $declared type parameters, but $supplied were provided." }
-            return TypeReference(classifier, arguments.immutableCopy(), nullable)
-        }
-        val arity = indexedEntry(classifier)?.details?.typeParameters?.size ?: unindexedArity(classifier.java)
-        require(arguments.size == arity) {
-            "$classifier expects $arity type arguments, got ${arguments.size}"
-        }
+    val custom = classifier is KClass<*> && !classifier.isPlatformClass()
+    val declared = when {
+        classifier !is KClass<*> -> 0
+        custom -> classifier.typeParameters.size
+        else -> indexedEntry(classifier)?.details?.typeParameters?.size ?: unindexedArity(classifier.java)
     }
-    return classifier.token(arguments, nullable)
+    val supplied = arguments.size
+    require(declared == supplied) { "Class declares $declared type parameters, but $supplied were provided." }
+    // The source declaration's markers belong to its type, not to a new use of the same slots.
+    val slots = arguments.immutableCopy()
+    if (custom || classifier is ClassReference) return TypeReference(classifier, slots, nullable)
+    return classifier.token(slots, nullable)
 }
 
 /** Generated literal queries supply the direct edges of a class excluded from the runtime index. */
