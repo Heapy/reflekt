@@ -5,7 +5,7 @@
 | Revision | Inputs × budget | Bodies | Paired | Required | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
-| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | CI reported 872 application + 429 REPORT = 1,301 (34.3%), local replay pending |
+| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | 872 application + 429 REPORT = 1,301 (34.3%) |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
@@ -16,10 +16,19 @@
 | b7e63873 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
 | a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
 | ca8c9627 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as a4d743e3, new runtime classpath |
+| 860f6e3c | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as ca8c9627, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
-The four-input replay job reported 10,259 trials and a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening failures or adding new inputs changes that bound. The job logged two harness errors and 16 timeouts. Neither earns credit.
+## What survived at 646b0741
+
+Replaying all 48 shards and 10,259 trials confirmed a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening all failures leaves 138 clean exhaustions and a ceiling of 3,441. Neither bound applies to new inputs.
+
+The four-input run left 75,817 unused pairs. Outcomes overlap across sites. There were 1,412 sites with a survivor, 927 with compiler errors, 393 with application errors, 96 with report errors and 51 with version disagreements. Boolean, null and zero tests account for 719, 716 and 533 sites. Of 881 with changed output on both K2s, 491 changed only generated indexes, including candidates for frozen provider consumers. Another 514 had unchanged outputs, 17 changed on one target and 1,080 had no surviving trials. Public calls or warnings changed at 11 surviving sites and 81 sites with failed applications. None of those hints alone earns credit.
+
+All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
+
+[Replaying 37 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **284 distinct additions on 333 previously uncredited sites**, including seven exhaustions and one blocked site. There were 106 application changes, 16 call-count changes and 162 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,274 K2 launches in 7,029 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -224,22 +233,34 @@ On Linux the controls `class-queries` and `array-roles` earned zero across 32 tr
 
 ## Reproduce
 
-From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
+From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
 
 ```bash
 tool="$PWD/integration/compiler_survivors.py"
 residual="$PWD/integration/compiler_residual.py"
 frozen=$(mktemp -d)
-git archive 1777b518 | tar -xf - -C "$frozen"
-pins=( --archive "$archive"
-  --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b
-  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d
-  --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267
-  --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df )
+case "${campaign:=1777b518}" in
+1777b518)
+  pins=( --archive "$archive"
+    --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b
+    --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d
+    --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267
+    --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df )
+  ;;
+646b0741)
+  pins=( --archive "$archive"
+    --id b378312347b5fbbf73e1fe87f2ffc548c7bb10b8f3651d778890ea6415086d37
+    --plan-id 4a5a0d279791c226979648558596494321022268abd1a51b85980db7bbc743a7
+    --results-sha dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965
+    --summary-sha c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c )
+  ;;
+*) exit 2 ;;
+esac
+git archive "$campaign" | tar -xf - -C "$frozen"
 (cd "$frozen" && python3 -I -B "$tool" "${pins[@]}" --out "$frozen/gaps.json")
 # Set compiler to the original control bundle's compiler directory. Use local mutationInputs for ASM.
 python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
-  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
+  --plan-id "${pins[5]}" \
   --gaps "$frozen/gaps.json" --out "$frozen/branches.json"
 python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
   --plan-id "${pins[5]}" --controls "$(dirname "$compiler")" "${pins[3]}" --out "$frozen/versions.json"
@@ -249,7 +270,7 @@ javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPat
 java -cp "$frozen:$asm" VersionPathsTest
 ```
 
-Use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
+For the residual experiment at `1777b518`, use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
 
 ```bash
 repeat_inputs() (
@@ -264,4 +285,4 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.
+For the primary workstream, preview fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision. Review the paired gaps and runtime budget before dispatch. Keep `--gate`, 85% and every body. Pilot gains cannot predict the full score.
