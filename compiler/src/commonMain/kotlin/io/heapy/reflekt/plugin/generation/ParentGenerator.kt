@@ -15,9 +15,6 @@ import org.jetbrains.kotlin.ir.util.*
 internal class ParentGenerator(
     private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val hierarchy: TypeAnalyzer,
 ) {
-    private val linkedSuperclasses by lazy { symbols.function("io.heapy.reflekt.types", "linkedSuperclasses") }
-    private val linkedSupertypes by lazy { symbols.function("io.heapy.reflekt.types", "linkedSupertypes") }
-
     fun lower(
         builder: IrBuilderWithScope, parent: IrDeclarationParent, owner: IrClass, operation: ClassOperation,
         generic: ((IrType) -> IrExpression?)?,
@@ -43,7 +40,7 @@ internal class ParentGenerator(
         val compiled = typed ?: if (classes) {
             builder.branches(parent, owner, erased(owner, false) ?: return null, true, null)
         } else null
-        return builder.irCall(if (classes) linkedSuperclasses else linkedSupertypes).apply {
+        return builder.irCall(if (classes) symbols.links.superclasses else symbols.links.supertypes).apply {
             arguments[0] = compiled ?: return null
         }
     }
@@ -80,7 +77,7 @@ internal class ParentGenerator(
     private fun IrBuilderWithScope.markedEdge(
         parent: IrDeclarationParent, owner: IrClass, type: IrType,
     ): IrExpression? {
-        val target = symbols.function("io.heapy.reflekt.metadata", "declaredParent")
+        val target = symbols.links.declaredParent
         var emitted = false
         val factory = lambda(plugin, parent, symbols.metadataBuilder.defaultType, target.owner.returnType) { _, sink ->
             val edge = GenericTokens(symbols, this, sink, owner).token(type) ?: return@lambda

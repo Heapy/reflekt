@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin
 import io.heapy.reflekt.plugin.analysis.ancestry
 import io.heapy.reflekt.plugin.generation.supplier
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.PORTABLE_PACKAGE
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -25,8 +26,6 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.platform.jvm.isJvm
 
-internal const val PORTABLE_PACKAGE = "io.heapy.reflekt.portable"
-
 @OptIn(MessageCollectorAccess::class)
 internal fun CompilerConfiguration.reportPortable(
     source: IrFile, offset: Int, message: String, severity: CompilerMessageSeverity = CompilerMessageSeverity.ERROR,
@@ -39,17 +38,14 @@ internal fun CompilerConfiguration.reportPortable(
 
 internal class Portable(private val configuration: CompilerConfiguration) : IrGenerationExtension {
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
-        PortableLowering(pluginContext, configuration).lower(moduleFragment)
+        configuration.reportRuntimeMismatch { PortableLowering(pluginContext, configuration).lower(moduleFragment) }
     }
 }
 
 private class PortableLowering(private val plugin: IrPluginContext, private val configuration: CompilerConfiguration) : IrElementTransformerVoidWithContext() {
     private val builtins = plugin.irBuiltIns
     private val symbols = CompilerSymbols(plugin)
-    private fun helper(name: String) = symbols.function(PORTABLE_PACKAGE, name)
-    private val catalog by lazy { helper("generatedCatalog") }
-    private val selection by lazy { helper("generatedSelection") }
-    private val entry by lazy { helper("generatedEntry") }
+    private val entry get() = symbols.links.entry
     private val tokens = if (plugin.platform.isJvm()) PortableJvmTokens(plugin, symbols, configuration) else null
 
     fun lower(module: IrModuleFragment) {
@@ -79,7 +75,7 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         return with(builder) {
             if (filter != null) plugin.recordLookup(filter, currentFile)
             val entries = roots.distinct().mapNotNull { root -> describeIfSelected(root, operation, filter) }
-            irCall(if (literalQuery) selection else catalog).apply {
+            irCall(if (literalQuery) symbols.links.selection else symbols.links.catalog).apply {
                 arguments[0] = irVararg(entry.owner.returnType, entries)
             }
         }

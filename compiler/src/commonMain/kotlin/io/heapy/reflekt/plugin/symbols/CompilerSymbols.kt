@@ -34,8 +34,8 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
-internal class RuntimeMismatch(symbol: String) :
-    IllegalStateException("Reflekt runtime mismatch. Missing or ambiguous $symbol. Align Reflekt compiler and runtime artifacts.")
+internal class RuntimeMismatch(symbol: String, problem: String = "Missing or ambiguous") :
+    IllegalStateException("Reflekt runtime mismatch. $problem $symbol. Align Reflekt compiler and runtime artifacts.")
 
 internal const val LITE_BRIDGE = "io.heapy.reflekt.lite"
 internal val bridgePackages = listOf(
@@ -54,7 +54,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
     private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
-    private val functions = mutableMapOf<CallableId, IrSimpleFunctionSymbol>()
+    val links by lazy { RuntimeFunctions(this, plugin.irBuiltIns) }
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val namespace = FqName(IndexFormat.NAMESPACE)
@@ -83,7 +83,8 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
     }
 
-    fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
+    fun runtime(name: String, owner: FqName = namespace): IrClass =
+        find(name, owner) ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
     val callableReference by lazy { jvmReference("CallableReference") }
@@ -220,11 +221,8 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 
     fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
         val id = CallableId(FqName(pkg), Name.identifier(name))
-        return functions.getOrPut(id) {
-            requireNotNull(plugin.finderForBuiltins().findFunctions(id).singleOrNull()) {
-                "Missing or ambiguous compiler dependency $id. Align the Reflekt compiler and runtime artifacts."
-            }
-        }
+        return plugin.finderForBuiltins().findFunctions(id).singleOrNull()
+            ?: throw RuntimeMismatch("function $pkg.$name")
     }
 
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {
