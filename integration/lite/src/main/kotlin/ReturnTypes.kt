@@ -39,7 +39,31 @@ private fun checkPublication(method: KCallable<*>) {
     }
 }
 
+abstract class AbstractBox<T : Comparable<T>>(val item: T)
+sealed class SealedBox<K>(val item: K)
+class OuterBox<O> { inner class Inner<I>(val item: I) }
+open class OpenBox<T>(val item: T)
+
+private fun constructorParameters(indexed: Boolean) {
+    for (model in listOf(AbstractBox::class, SealedBox::class, OuterBox.Inner::class, OpenBox::class)) {
+        val owner = model.java.asLite
+        val parameter = owner.typeParameters.first()
+        val constructor = owner.constructors.single()
+        val classifier = constructor.parameters.last().type.classifier
+        if (indexed && model == OpenBox::class) {
+            check(constructor.typeParameters.single() == parameter)
+            check(classifier == parameter)
+        } else {
+            // Lite 1.2.0-RC owns the whole fallback constructor, including parameter identity.
+            check(constructor.typeParameters.isEmpty())
+            check(classifier != parameter)
+        }
+    }
+    println("lite constructor parameter ownership OK")
+}
+
 internal fun compareReturnTypes(indexed: Boolean) {
+    constructorParameters(indexed)
     val type = ReturnTypes::class.java.asLite
     val items = type.members.single { it.name == "items" }
     val nested = type.members.single { it.name == "nested" }

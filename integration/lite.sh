@@ -13,6 +13,7 @@ for rewrite in false true; do
     grep '^lite ' "$log" > "$folder/lite-$rewrite.txt"
     python3 integration/check_number_bounds.py lite "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite return types [T, T, true, null, null, 1]' "$folder/lite-$rewrite.txt"
+    grep -Fxq 'lite constructor parameter ownership OK' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite target-error ' "$folder/lite-$rewrite.txt")" -eq 6
     test "$(grep -c '^lite .*modality ' "$folder/lite-$rewrite.txt")" -eq 2
     test "$(grep -c '^lite direct-access ' "$folder/lite-$rewrite.txt")" -eq 7
