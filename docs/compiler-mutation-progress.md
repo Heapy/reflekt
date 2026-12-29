@@ -244,6 +244,12 @@ On Linux, `compound` and `binary-slots` yielded 25 survivors and five compiler e
 
 On Linux, `binary-slots` gave 12 compiler errors and three survivors (78 launches, 208 s). `published-defaults` **added 12 on 15 paired sites**, leaving three survivors (126 launches, 301 s). On macOS, the prior 30 trials had 24 compiler errors, two application errors and four survivors (132 launches, 537 s). The new input gave the same 12 diagnostic changes on matched sites plus ten survivors, six compiler errors and two application errors. An unmatched site survived (184 launches, 796 s overall). A fresh macOS replay on the same 15 Linux candidates reproduced all 12 (126 launches, 500 s).
 
+### Enum method diagnostics on 860f6e3c
+
+The `commands` CLI compiles reflection-based help and runs normal command selection. All six changes added the public `declaredMemberFunctions` warning in help. Three repeated `bindings` credit and **three were new** where that application failed while registering inherited methods. Every new CLI run succeeded. Separately, unmodified `--help` returned `[apply]` under Full and both optimization settings on both K2s. REPORT and STRICT were clean.
+
+On macOS, 28 / 32 launches took 129 / 126 s. On Linux they took 92 / 89 s. Joint replay with `published-defaults` on each host gave 15 distinct additions on 21 matched sites, three repeats and three survivors.
+
 ## Reproduce
 
 From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

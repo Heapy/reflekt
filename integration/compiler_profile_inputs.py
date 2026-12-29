@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "commands": ("Commands", None, "boundary.CommandsKt", "commands|Command|[START]"),
     "settings": ("Preferences", "SettingsReader", "boundary.SettingsReaderKt",
                  "settings|[label, priority, publish, title]|1:5|desk|desk/new|desk:5"),
     "feature-flags": ("Features", None, "boundary.FeaturesKt",

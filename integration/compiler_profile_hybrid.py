@@ -144,6 +144,7 @@ RULES = (
     (r"SharedReferences\.(descriptor|collectionDescriptor|signature|isSimpleGetter)$", "keys handles bridges"),
     (r"SuspendViews\.result$|CompilerSymbols\.coroutineSuspended", "suspend-results handles"),
     (r"Reference|SuspendViews\.", "handles bridges accessors"),
+    (r"AccessibilityAnalyzer\.isInheritedEnumMethod$", "commands bindings"),
     (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
     (r"ParameterLayout\.isObjectReceiver$", "static-receiver slots reified bridges"),

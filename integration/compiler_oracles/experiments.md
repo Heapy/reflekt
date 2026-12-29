@@ -478,6 +478,29 @@ private=( 62 116 293 1271 1433 1554 1828 1871 1900 2084 2144 2166 2274 2290 2324
 at_slots private-defaults-old binary-slots "${private[@]}"
 at_slots private-defaults-live published-defaults "${private[@]}" 975
 at_slots private-defaults-verified published-defaults 62 116 293 1271 1900 2144 2166 2290 2324 2775 3047 3203 3443 3816 3891
+methods=( 2758 3248 3565 3627 3767 3892 )
+at_slots inherited-enums-old bindings "${methods[@]}"
+at_slots inherited-enums-help commands "${methods[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-commands commands
+```
+
+Separately check the unmodified help command using the six control outputs.
+
+```bash
+python3 - <<'PY'
+import json, os, subprocess
+from pathlib import Path
+for version, cp in json.loads(Path("integration/compiler_mutation/build/inputs.json").read_text()).items():
+    for mode in ("oracle", "enabled", "disabled"):
+        classes = Path("build/modes-mm-commands") / version / "commands" / mode / "classes"
+        paths = [str(classes), cp["runtime"], cp["dsl"]]
+        if mode == "oracle":
+            paths.append(cp["full"])
+        help_text = subprocess.check_output(["java", "-Xverify:all", "-cp", os.pathsep.join(paths),
+                                             "boundary.CommandsKt", "--help"], text=True).strip()
+        print(version, mode, help_text)
+        assert help_text == "[apply]"
+PY
 ```
 
 For `860f6e3c` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
@@ -488,4 +511,7 @@ omitted=( 62 116 293 1271 1900 2144 2166 2290 2324 2775 3047 3203 3443 3816 3891
 at_slots defaults-session binary-slots "${omitted[@]}"
 at_slots defaults-final published-defaults "${omitted[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-modular published-defaults
+methods=( 2758 3248 3565 3627 3767 3892 )
+at_slots help-bindings bindings "${methods[@]}"
+at_slots help-commands commands "${methods[@]}"
 ```
