@@ -15,7 +15,7 @@ from decision_trace import read_trace, same_sites
 from fuzz.observations import compare
 from optimization_matrix import variants
 from signatures.fixtures import candidates, make_fixture, recipes
-from signatures.runner import costs, extraction_skip, parents, run, TrialError
+from signatures.runner import costs, extraction_skip, reference, run, TrialError
 
 SCRIPT = "integration/signature_testing.py"
 INPUTS = TOOLS / "build/inputs.json"
@@ -34,12 +34,7 @@ def check(src, root, cp, jar, modes, binary=False):
     results = {}
     for version in VERSIONS:
         folder = root / version
-        try:
-            libraries = parents(src, folder / "parents", cp[version], jar if binary else None)
-            ref, _ = run(src, folder / "full", version, cp[version], libraries)
-        except (TrialError, ValueError):
-            save(folder / "generator-failure.json", dict(fixture=replay.digest(src)))
-            raise
+        libraries, ref = reference(src, folder, version, cp[version], jar if binary else None)
         baseline = None
         for mode in modes:
             actual, row = run(src, folder / mode, version, cp[version], libraries, jar, mode, ref)
@@ -192,7 +187,7 @@ def main():
     parser.add_argument("--budget", type=int, default=180, help="Compiler seconds per arm")
     parser.add_argument("--seed", type=int, default=21)
     parser.add_argument("--count", type=int, default=6)
-    parser.add_argument("--suite", choices=("arrays", "substitutions"), default="arrays")
+    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults"), default="arrays")
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--passes", action="store_true")

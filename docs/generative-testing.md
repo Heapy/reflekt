@@ -21,22 +21,26 @@ python3 integration/signature_testing.py --platform-regression --out build/isola
 python3 integration/signature_testing.py --seed 21 --count 6 --nullability --out build/signatures
 python3 integration/signature_testing.py --suite substitutions --seed 24 --count 6 \
     --nullability --binary --passes --out build/pass-matrix
+python3 integration/signature_testing.py --suite defaults --seed 32 --count 3 \
+    --binary --nullability --out build/signature-defaults
 ```
 
-Pull requests run the isolated regression and the first six cases of both suites on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per suite, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. Use `--count 120 --shards 4 --shard N` for a complete array traversal in four batches, with N from 0 to 3. For substitutions, change the count to 96. Increasing the count or changing the partition preserves the program at a given ordinal.
+Pull requests run the isolated regression and six array and six substitution cases on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per suite, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
 
 ## What is compared
 
-Both suites specialize a Java or Kotlin parent directly or through a Kotlin relay. A recipe binds the argument type, initializer, method and applicable calls together. An integer overload records a different body.
+Each suite specializes a Java or Kotlin parent directly or through a Kotlin relay. A recipe binds the argument type, initializer, method and applicable calls together. An integer overload records a different body.
 
 | Suite | Shapes | Variation |
 |---|---:|---|
 | `arrays` (default) | 120 | String, invariant array or projected array. Vary zero to two extra dimensions, optional recursive method bound and vararg on an array. |
 | `substitutions` | 96 | Nullable values, nullable arrays and components, nested projections, `in`, `out` and stars. Include Java methods whose only array is an input and Kotlin extension callbacks paired with ordinary functions of the same JVM shape. |
+| `defaults` | 24 | Inherit a Kotlin method with 31, 32 or 33 value parameters. Omit pure defaults at zero-based slots 2, 30, 31 and 32 where present. The dispatch receiver has a reflection index but takes no mask bit. |
 
 One physical batch supplies both builds. Java parents compile first. `--binary` additionally moves public Kotlin parents into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
 
 * The child reports recursive classifiers and projections, callable name and receiver, method bounds, vararg status and the extension marker on callback inputs. Compare `call` and `callBy` with direct Kotlin dispatch. Bind the named arguments in reverse map order after evaluating them in source order. [Trace.kt](../integration/fuzz/Trace.kt) captures values, cause chains, counts and ordered events.
+* For defaults, compare the optional parameter indices and the entire invocation trace with every value supplied explicitly. Removing a required argument must raise `IllegalArgumentException` before the body runs.
 * A transformed JVM has neither Full nor a fallback adapter. A missing provider, untransformed lookup, missing observation, reference rejection, timeout or failed process cannot count as agreement. The reference build uses Full on the same Kotlin version. These checks require the Full API. Lite retains its [own applicability checks](../integration/fuzz/programs.py).
 * CI passes `--nullability` to include recursive `isMarkedNullable` observations. Omit it for comparisons with the original projection experiment. No generated result is normalized against the [upstream discrepancy ledger](library-bugs.md).
 
@@ -90,8 +94,19 @@ At `ec10793a` two of six sites disagreed between K2 versions. On the remaining h
 
 The follow-up at `4a33708e` separates those inputs from the return type. All 96 substitution cases across four shards with seed 35 matched Full, including 776 observations per compiler. The comparison above is a targeted follow-up to known gaps. Its sites cannot establish performance on unseen compiler decisions.
 
+The fixed array audit detected two sites and left five survivors. Training on seed 61 detected two survivors and retained its positive control. A fourth site had no paired reach. The three seed 62 batches were frozen before evaluation.
+
+| Eight programs per batch | Detected previous survivors | Retained positive controls | Compiler seconds | Compiler CPU seconds |
+|---|---:|---:|---:|---:|
+| Training | 2/3 | 1/1 | 325.4 | 209.2 |
+| Existing hierarchy and types | 0/2 | 0/1 | 282.6 | 135.2 |
+| Unguided substitutions | 2/2 | 0/1 | 198.8 | 189.2 |
+| Guided substitutions | 2/2 | 1/1 | 191.4 | 193.9 |
+
+Both composition strategies identified lost extension markers and incorrect Java nullability. Only the guided batch retained the array variance control. Training exceeded the 300-second ceiling, so the overall comparison failed its budget check. Elapsed and CPU rankings differ. This run establishes no efficiency advantage or change to the full campaign score.
+
 ## Design decisions
 
 The standalone Kotlin script keeps the bounded grammar and reduction rules out of published artifacts. A directory lets the existing JVM runner, paired mutation machinery and failure replay operate on identical files without adding a consumer dependency.
 
-Keep the general graph model, additional declaration families and new incremental and default-invocation properties out of this pilot. Before expanding, inspect missed paths and weak observations. Future transformations need a negative control and a recorded reason when inapplicable. For example, an internal Kotlin parent cannot move to another module while preserving visibility.
+The bounded hierarchy keeps declaration identity stable during reduction. The [incremental runner](../integration/stateful.py) still owns edit histories. A transformation needs a negative control and a recorded reason when inapplicable. For example, an internal Kotlin parent cannot move to another module while preserving visibility.

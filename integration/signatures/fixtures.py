@@ -24,7 +24,7 @@ def script(*args):
 
 def recipes(src):
     header, _, *rows = (src / "recipes.csv").read_text().splitlines()
-    if not header.startswith(("# signatures,2,", "# signatures,3,")) or not rows:
+    if not header.startswith(("# signatures,2,", "# signatures,3,", "# signatures,4,")) or not rows:
         raise ValueError(f"Unknown or empty Kotlin batch in {src}")
     return tuple(rows)
 

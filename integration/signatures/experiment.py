@@ -15,7 +15,7 @@ from compiler_profile_inputs import source_hashes
 from fuzz.observations import compare
 import replay
 from signatures.fixtures import candidates, make_fixture, recipes
-from signatures.runner import costs, parents, run, TrialError
+from signatures.runner import costs, reference, run, TrialError
 
 
 PROFILE = "java-arrays"
@@ -96,8 +96,7 @@ def evaluate(src, root, cp, jar, payload, sites, limit):
     variant = root / "variant.jar"
     for v in VERSIONS:
         folder = root / v
-        libraries[v] = parents(src, folder / "parents", cp[v])
-        ref, _ = run(src, folder / "full", v, cp[v], libraries[v])
+        libraries[v], ref = reference(src, folder, v, cp[v])
         references[v] = ref
         control = observe(src, folder / "control", v, cp[v], libraries[v], jar, ref)
         if control["values"]["application"] != ref:

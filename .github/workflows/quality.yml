@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [arrays, substitutions]
+        suite: [arrays, substitutions, defaults]
     env:
       SEED: ${{ needs.fixtures.outputs.seed }}
     steps:

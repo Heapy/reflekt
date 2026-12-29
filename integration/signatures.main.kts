@@ -34,53 +34,70 @@ data class Recipe(
     val nullability: Boolean = false,
     val operation: Operation = Operation.ECHO,
     val focus: String = "all",
+    val arity: Int = 2,
 ) {
     val callback get() = operation == Operation.EXTENSION || operation == Operation.FUNCTION
-    val invokes get() = focus in listOf("all", "direct", "invoke", "named")
+    val invokes get() = focus in listOf("all", "direct", "invoke", "named", "omitted", "missingRequired")
+    val defaultSlots get() = listOf(2, 30, 31, 32).filter { it < arity }
 
     init {
         require(ordinal >= 0 && rank in 0..2 && (!spread || rank > 0))
         if (operation == Operation.CONSUME) require(java && rank > 0 && !generic)
         if (callback) require(!java && !generic && rank == 0 &&
             argument in listOf(Argument.PLAIN, Argument.NULLABLE))
+        if (arity != 2) require(arity in 31..33 && !java && !generic && operation == Operation.ECHO && rank == 0)
+        if (focus in maskChecks) require(arity > 2)
         require(focus in listOf("all", "input", "output", "bounds", "declaration", "vararg") ||
-            invokes || callback && focus == "marker")
+            invokes || callback && focus == "marker" || focus == "optional")
     }
 
     val id get() = "p$ordinal"
 
-    fun encode() = listOf(ordinal, java, relay, rank, argument, generic, spread, overload, nullability, operation, focus)
+    fun encode() = listOf(ordinal, java, relay, rank, argument, generic, spread, overload, nullability, operation, focus, arity)
         .joinToString(",")
 
     fun features() = listOf("java=$java", "relay=$relay", "rank=$rank", "argument=$argument",
         "generic=$generic", "spread=$spread", "array=$java/$rank/$generic", "substitution=$argument/$relay/$java",
-        "operation=$operation", "input=$operation/$argument")
+        "operation=$operation", "input=$operation/$argument", "arity=$arity")
 
     fun simpler(observation: String) = buildList {
-        if (focus == "all") add(copy(focus = observation))
+        if (focus == "all") {
+            val focused = copy(focus = observation)
+            // Try the smallest legal signature first. Fall back to independent edits for interacting features.
+            add(focused.copy(overload = false, relay = false, spread = false, argument = Argument.PLAIN,
+                generic = generic && observation == "bounds", rank = if (operation == Operation.CONSUME) 1 else 0,
+                arity = if (observation in maskChecks) 31 else 2))
+            add(focused)
+        }
         if (overload) add(copy(overload = false))
         if (relay) add(copy(relay = false))
         if (generic) add(copy(generic = false))
         if (spread) add(copy(spread = false))
+        if (arity > 2) {
+            if (observation !in maskChecks) add(copy(arity = 2))
+            for (width in 31 until arity) add(copy(arity = width))
+        }
         val minimum = if (spread || operation == Operation.CONSUME) 1 else 0
         for (r in minimum until rank) add(copy(rank = r))
         for (arg in Argument.entries.take(argument.ordinal))
             if (!callback || arg == Argument.PLAIN) add(copy(argument = arg))
-    }
+    }.distinct()
 
     companion object {
+        val maskChecks = setOf("optional", "omitted", "missingRequired")
+
         fun decode(line: String): Recipe {
             val f = line.split(',')
-            require(f.size == 9 || f.size == 11)
+            require(f.size == 9 || f.size == 11 || f.size == 12)
             return Recipe(f[0].toInt(), f[1].toBooleanStrict(), f[2].toBooleanStrict(), f[3].toInt(),
                 Argument.valueOf(f[4]), f[5].toBooleanStrict(), f[6].toBooleanStrict(),
                 f[7].toBooleanStrict(), f[8].toBooleanStrict(), f.getOrNull(9)?.let(Operation::valueOf) ?: Operation.ECHO,
-                f.getOrElse(10) { "all" })
+                f.getOrElse(10) { "all" }, f.getOrNull(11)?.toInt() ?: 2)
         }
     }
 }
 
-val version = 3
+val version = 4
 val flags = listOf(false, true)
 val originalArguments = listOf(Argument.PLAIN, Argument.ARRAY, Argument.PROJECTED)
 val arrays = buildList {
@@ -102,14 +119,22 @@ val substitutions = buildList {
     }
 }
 
+val defaults = buildList {
+    for (width in 31..33) for (relay in flags)
+        for (argument in listOf(Argument.PLAIN, Argument.NULLABLE, Argument.OUT, Argument.STAR))
+            add(Recipe(0, false, relay, 0, argument, false, false, arity = width))
+}
+
+fun interleave(groups: Collection<List<Recipe>>, random: Random): List<Recipe> {
+    val shuffled = groups.map { it.shuffled(random) }
+    return (0 until shuffled.maxOf { it.size }).flatMap { i -> shuffled.mapNotNull { it.getOrNull(i) } }
+}
+
+// Keep each suite's original permutation so existing seeds still select the same signatures.
 fun pool(seed: Long, suite: String): List<Recipe> = when (suite) {
-    // Keep the original array permutation so existing seeds still select the same signatures.
     "arrays" -> arrays.shuffled(Random(seed xor (2L shl 32)))
-    "substitutions" -> {
-        val random = Random(seed xor (version.toLong() shl 32))
-        val groups = substitutions.groupBy { it.operation }.values.map { it.shuffled(random) }
-        (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
-    }
+    "substitutions" -> interleave(substitutions.groupBy { it.operation }.values, Random(seed xor (3L shl 32)))
+    "defaults" -> interleave(defaults.groupBy { it.arity }.values, Random(seed xor (4L shl 32)))
     else -> error("Unknown suite $suite")
 }
 
@@ -147,6 +172,9 @@ fun proposals(batch: List<Recipe>, id: String, observation: String) = sequence {
 
 fun array(element: String, rank: Int) = (0 until rank).fold(element) { type, _ -> "Array<$type>" }
 
+// JVM masks number value parameters from zero. The reflected dispatch receiver takes slot zero separately.
+fun Recipe.extraArguments(render: (Int) -> String) = (2 until arity).joinToString("") { ", " + render(it) }
+
 fun Recipe.parent() = buildString {
     appendLine("package generated.$id" + if (java) ";" else "")
     if (java) {
@@ -169,7 +197,8 @@ fun Recipe.parent() = buildString {
             else -> "String"
         }
         val trace = if (decoy) "other" else "parent"
-        val effect = if (invokes) "trace += \"$trace\" + tag; " else ""
+        val suffix = if (arity == 2) "" else " + listOf(" + (2 until arity).joinToString { "a$it" } + ")"
+        val effect = if (invokes) "trace += \"$trace\" + tag$suffix; " else ""
         if (java) {
             val bound = if (bounded) "<E extends Comparable<? super E>> " else ""
             val input = "T" + "[]".repeat(depth) + if (spread) "..." else ""
@@ -185,7 +214,10 @@ fun Recipe.parent() = buildString {
             val bound = if (bounded) "<E : Comparable<E>> " else ""
             val input = (if (spread) "vararg " else "") + "x: " + array("T", depth)
             val output = if (spread) "Array<out ${array("T", depth)}>" else array("T", rank)
-            appendLine("    fun ${bound}probe(tag: $tag, $input): $output { ${effect}return x }")
+            val extras = extraArguments { i ->
+                "a$i: Int" + if (!decoy && i in defaultSlots) " = ${100 + i}" else ""
+            }
+            appendLine("    fun ${bound}probe(tag: $tag, $input$extras): $output { ${effect}return x }")
         }
     }
     appendLine("}")
@@ -211,7 +243,6 @@ fun Recipe.shapeHelper(): String {
 
 fun Recipe.child(): String {
     val base = if (relay) "Relay<String>" else "Parent<${argument.type}>"
-    val relaySource = if (relay) "open class Relay<U> : Parent<${argument.specialize("U")}>()" else ""
     val value = when (operation) {
         Operation.EXTENSION -> """${argument.type}.() -> String = { step("body", this + "!") }"""
         Operation.FUNCTION -> """(${argument.type}) -> String = { step("body", it + "!") }"""
@@ -225,6 +256,14 @@ fun Recipe.child(): String {
     val receiver = """step("receiver", receiver)"""
     val tag = """step("tag", "$id")"""
     val input = """step("argument", value)"""
+    val extras = extraArguments { i -> (if (i in defaultSlots) 100 + i else i).toString() }
+    fun callBy(skip: List<Int> = emptyList()): String {
+        val filter = if (skip.isEmpty()) "" else ".filterIndexed { i, _ -> i !in setOf(${skip.joinToString()}) }"
+        return """method().let { fn ->
+            val values = listOf<Any?>($receiver, $tag, $input$extras)
+            fn.callBy(fn.parameters.zip(values)$filter.reversed().toMap())
+        }"""
+    }
     fun invocation(call: String) = """
         val receiver = Child()
         val value: $value
@@ -237,18 +276,22 @@ fun Recipe.child(): String {
         "declaration" to "listOf(method().name, shape(method().parameters.first().type))",
         "bounds" to "method().typeParameters.map { p -> listOf(p.name, p.upperBounds.map { shape(it) }) }",
         "vararg" to "method().parameters.last().isVararg",
-        "direct" to invocation("$receiver.probe($tag, ${if (spread) "*" else ""}$input)"),
-        "invoke" to invocation("method().call($receiver, $tag, $input)"),
-        "named" to invocation("""method().let { fn ->
-            val values = listOf<Any?>($receiver, $tag, $input)
-            fn.callBy(fn.parameters.zip(values).reversed().toMap())
-        }"""),
+        "direct" to invocation("$receiver.probe($tag, ${if (spread) "*" else ""}$input$extras)"),
+        "invoke" to invocation("method().call($receiver, $tag, $input$extras)"),
+        "named" to invocation(callBy()),
     )
+    if (arity > 2) {
+        checks["optional"] = "method().parameters.filter { it.isOptional }.map { it.index }"
+        checks["omitted"] = invocation(callBy(defaultSlots.map { it + 1 }))
+        checks["missingRequired"] = invocation(
+            """try { ${callBy(listOf(1))}; "accepted" } catch (_: IllegalArgumentException) { "rejected" }""")
+    }
     if (callback) checks["marker"] = "method().parameters.last().type.hasAnnotation<ExtensionFunctionType>()"
     if (focus != "all") {
         val required = when (focus) {
             "direct", "invoke" -> setOf("direct", "invoke")
-            "named" -> setOf("direct", "named")
+            "named", "omitted" -> setOf("direct", focus)
+            "missingRequired" -> setOf("direct", "named", focus)
             else -> setOf(focus)
         }
         checks.keys.retainAll(required)
@@ -256,26 +299,30 @@ fun Recipe.child(): String {
     val observations = checks.entries.joinToString("\n") { (op, body) ->
         "    observe(\"$id\", \"$op\") {\n" + body.prependIndent("        ") + "\n    }"
     }
-    return """
-        package generated.$id
+    return buildString {
+        appendLine("package generated.$id")
+        appendLine()
+        appendLine("import harness.*")
+        appendLine("import kotlin.reflect.*")
+        if ("marker" in checks) appendLine("import kotlin.reflect.full.hasAnnotation")
+        appendLine()
+        if (relay) appendLine("open class Relay<U> : Parent<${argument.specialize("U")}>()")
+        appendLine("class Child : $base()")
+        appendLine()
+        append(shapeHelper())
+        appendLine("""
+            private fun method() = Child::class.members.single {
+                it.name == "probe" && it.parameters[1].type.classifier != Int::class
+            }
 
-        import harness.*
-        import kotlin.reflect.*
-        ${if ("marker" in checks) "import kotlin.reflect.full.hasAnnotation" else ""}
-
-        $relaySource
-        class Child : $base()
-    """.trimIndent() + "\n\n" + shapeHelper() + """
-
-        private fun method() = Child::class.members.single {
-            it.name == "probe" && it.parameters[1].type.classifier != Int::class
-        }
-
-        fun full() {
-    """.trimIndent() + "\n$observations\n}\n"
+            fun full() {
+        """.trimIndent())
+        appendLine(observations)
+        appendLine("}")
+    }
 }
 
-fun render(root: File, seed: Long, cases: List<Recipe>) {
+fun render(root: File, seed: Long, cases: List<Recipe>, suite: String = "reduced") {
     require(cases.isNotEmpty() && cases.zipWithNext().all { (a, b) -> a.ordinal < b.ordinal })
     require(root.mkdirs()) { "Expected fresh fixture directory: $root" }
     __FILE__.parentFile.resolve("fuzz/Trace.kt").copyTo(root.resolve("Trace.kt"))
@@ -294,15 +341,15 @@ fun render(root: File, seed: Long, cases: List<Recipe>) {
     val calls = cases.joinToString("\n") { "    generated.${it.id}.full()" }
     root.resolve("Full.kt").writeText("package harness\nfun main() {\n$calls\n}\n")
     root.resolve("observations.tsv").writeText(locations.joinToString("\n", postfix = "\n"))
-    root.resolve("recipes.csv").writeText("# signatures,$version,$seed\n" +
-        "ordinal,java,relay,rank,argument,generic,spread,overload,nullability,operation,focus\n" +
+    root.resolve("recipes.csv").writeText("# signatures,$version,$seed,$suite\n" +
+        "ordinal,java,relay,rank,argument,generic,spread,overload,nullability,operation,focus,arity\n" +
         cases.joinToString("\n", postfix = "\n") { it.encode() })
 }
 
 fun selfTest(suite: String, size: Int) {
-    val pool = pool(942, suite)
-    check(pool.size == size)
-    val batch = generate(pool, size)
+    val all = pool(942, suite)
+    check(all.size == size)
+    val batch = generate(all, size)
     check(batch.size == size && batch.map { it.copy(ordinal = 0) }.distinct().size == batch.size)
     val sharded = (0..6).flatMap { generate(pool(942, suite), size, it, 7) }.sortedBy { it.ordinal }
     check(batch.map { it.child() to it.parent() } == sharded.map { it.child() to it.parent() })
@@ -312,7 +359,12 @@ fun selfTest(suite: String, size: Int) {
     for (case in batch) {
         check(Recipe.decode(case.encode()) == case)
         val source = case.child()
-        check(source.lines().count { "observe(" in it } == if (case.callback) 9 else 8)
+        val count = when {
+            case.callback -> 9
+            case.arity > 2 -> 8 + Recipe.maskChecks.size
+            else -> 8
+        }
+        check(source.lines().count { "observe(" in it } == count)
         check(("hasAnnotation<ExtensionFunctionType>" in source) == case.callback)
         for (small in case.simpler("input")) {
             check(case.id == small.id && small != case && case !in small.simpler("input"))
@@ -322,13 +374,26 @@ fun selfTest(suite: String, size: Int) {
         check(focused.child().lines().count { "observe(" in it } == 1 && "trace" !in focused.parent())
         val named = case.copy(focus = "named").child()
         check(".callBy(" in named && ".probe(" in named && ".call(" !in named)
+        if (case.arity > 2) {
+            val omitted = case.copy(focus = "omitted")
+            val indices = when (case.arity) {
+                31 -> "3, 31"
+                32 -> "3, 31, 32"
+                else -> "3, 31, 32, 33"
+            }
+            check("i !in setOf($indices)" in omitted.child())
+            check(omitted.simpler("omitted").all { it.arity > 2 })
+            check(runCatching { omitted.copy(java = true) }.isFailure)
+        }
     }
     for (p in proposals(batch.take(6), "p2", "input")) {
         check(p.single { it.id == "p2" }.ordinal == 2 && p == p.sortedBy { it.ordinal })
     }
     val chosen = select(batch, 8, batch.takeLast(1))
     check(chosen.take(2) == batch.take(2) && chosen.toSet().size == 8)
-    check(chosen != select(batch, 8, emptyList()))
+    if (suite == "defaults") check(batch.take(3).map { it.arity } == listOf(31, 32, 33))
+    val diverse = select(batch, 8, emptyList())
+    check(batch.any { select(batch, 8, listOf(it)) != diverse })
     println("Verified ${batch.size} signatures in $suite, seven shards, guided selection and reduction")
 }
 
@@ -336,19 +401,21 @@ when (args.firstOrNull()) {
     "test" -> {
         selfTest("arrays", 120)
         selfTest("substitutions", 96)
+        selfTest("defaults", 24)
     }
     "generate" -> {
         val seed = args[2].toLong()
-        val cases = generate(pool(seed, args.getOrElse(7) { "arrays" }), args[3].toInt(), args.getOrNull(4)?.toInt() ?: 0,
+        val suite = args.getOrElse(7) { "arrays" }
+        val cases = generate(pool(seed, suite), args[3].toInt(), args.getOrNull(4)?.toInt() ?: 0,
             args.getOrNull(5)?.toInt() ?: 1, args.getOrNull(6)?.toBooleanStrict() ?: false)
-        render(File(args[1]), seed, cases)
+        render(File(args[1]), seed, cases, suite)
     }
     "guided" -> {
         val seed = args[2].toLong()
         val pool = pool(seed, args[4])
         val witnesses = args.drop(6).map { Recipe.decode(it) }
         val candidates = generate(pool, pool.size, nullability = args[5].toBooleanStrict())
-        render(File(args[1]), seed, select(candidates, args[3].toInt(), witnesses))
+        render(File(args[1]), seed, select(candidates, args[3].toInt(), witnesses), args[4])
     }
     "render" -> render(File(args[1]), args[2].toLong(), args.drop(3).map { Recipe.decode(it) })
     "shrink" -> proposals(args.drop(3).map { Recipe.decode(it) }, args[1], args[2]).forEach {

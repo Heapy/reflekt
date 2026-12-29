@@ -1,7 +1,9 @@
 from argparse import Namespace
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import replay
 from compiler_mutation.evidence import save
@@ -9,7 +11,7 @@ from fuzz.observations import compare
 from signature_testing import differences, matching_differences, transcripts
 from signatures.experiment import paired, split, summary, witness
 from signatures.fixtures import recipes
-from signatures.runner import extraction_skip, transcript, verify_routes
+from signatures.runner import extraction_skip, reference, transcript, verify_routes, TrialError
 from compiler_mutation.plan import VERSIONS
 
 
@@ -72,9 +74,13 @@ class SignatureTesting(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
                 verify_routes(self.root, trace("members", "parameters", "call"), providers)
             verify_routes(self.root, trace("members", "parameters", operation), providers)
+        source.write_text('observe("p1", "named")\nobserve("p1", "omitted")')
+        with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
+            verify_routes(self.root, trace("members", "parameters", "callBy"), providers)
+        verify_routes(self.root, trace("members", "parameters", "callBy", "callBy"), providers)
 
     def test_reference_requires_independent_invocation(self):
-        for operation in ("invoke", "named"):
+        for operation in ("invoke", "named", "omitted"):
             (self.root / "Full1.kt").write_text(f'observe("p1", "direct")\nobserve("p1", "{operation}")')
             ref = ("observe\tp1\tdirect\t1\t\tx=1,y=1\tx,y\n"
                    f"observe\tp1\t{operation}\t1\t\tx=1,y=1\tx,y\n")
@@ -82,6 +88,34 @@ class SignatureTesting(unittest.TestCase):
             for wrong in ("2\t\tx=1,y=1\tx,y", "1\t\ty=1,x=1\ty,x", "1\t\tx=2,y=1\tx,x,y"):
                 with self.subTest(operation=operation, wrong=wrong), self.assertRaisesRegex(ValueError, "dispatch"):
                     transcript(self.root, VERSIONS[0], ref.splitlines()[0] + f"\nobserve\tp1\t{operation}\t{wrong}\n")
+
+    def test_missing_required_argument_must_fail_before_dispatch(self):
+        (self.root / "Full1.kt").write_text('observe("p1", "missingRequired")')
+        ref = "observe\tp1\tmissingRequired\t[s0:,s8:rejected]\t\t\t\n"
+        self.assertEqual(transcript(self.root, VERSIONS[0], ref), ref)
+        for row in (ref.replace("rejected", "accepted"), ref.replace("s0:", "s6:parent")):
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                transcript(self.root, VERSIONS[0], row)
+
+    def test_only_rejected_source_is_a_generator_failure(self):
+        source = self.root / "fixture"
+        source.mkdir()
+        (source / "Full1.kt").touch()
+        cp = dict(compiler="compiler", full="full")
+
+        def execute(command, log, timeout):
+            log.write_text("test compiler output")
+            if "timeout" in log.parts:
+                raise subprocess.TimeoutExpired(command, timeout)
+            return 1
+
+        with patch("signatures.runner.execute", side_effect=execute):
+            for name in ("timeout", "rejection"):
+                with self.assertRaises(TrialError):
+                    reference(source, self.root / name, VERSIONS[0], cp)
+        self.assertTrue((self.root / "timeout/reference-failure.json").is_file())
+        self.assertFalse((self.root / "timeout/generator-failure.json").exists())
+        self.assertTrue((self.root / "rejection/generator-failure.json").is_file())
 
     def test_reduction_preserves_both_compilers_and_the_pass_mode(self):
         ref = "observe\tp5\tinput\tfalse\t\t\t\n"
@@ -99,7 +133,7 @@ class SignatureTesting(unittest.TestCase):
 
     def test_unsupported_or_empty_recipes_are_rejected(self):
         file = self.root / "recipes.csv"
-        for text in ("# signatures,4,0\nheader\n0,true\n", "# signatures,3,0\nheader\n"):
+        for text in ("# signatures,5,0\nheader\n0,true\n", "# signatures,4,0\nheader\n"):
             file.write_text(text)
             with self.assertRaisesRegex(ValueError, "Unknown or empty"):
                 recipes(self.root)

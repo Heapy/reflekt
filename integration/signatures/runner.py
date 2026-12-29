@@ -7,6 +7,7 @@ import resource
 import subprocess
 from time import monotonic
 
+import replay
 from compiler_audit import register_providers
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import file_hash
@@ -92,6 +93,10 @@ def parents(src, folder, cp, binary=False):
     return libraries
 
 
+CALLS = {"output": "returnType", "bounds": "typeParameters", "marker": "hasAnnotation", "invoke": "call",
+         "named": "callBy", "omitted": "callBy", "missingRequired": "callBy"}
+
+
 def verify_routes(src, log, providers):
     report(log)
     decisions = read_trace(normalize(log))
@@ -100,16 +105,13 @@ def verify_routes(src, log, providers):
         if not any(p.startswith(f"generated.{key}.") for p in providers):
             raise ValueError(f"Missing provider for {key}")
         routes = [d for d in decisions if d.file == file.name]
-        reached = {d.operation.split("|")[4] for d in routes if d.route in ("Direct", "Indexed", "Constant")}
+        reached = Counter(d.operation.split("|")[4] for d in routes if d.route in ("Direct", "Indexed", "Constant"))
         if not reached:
             raise ValueError(f"No transformed calls in {file}")
         checks = {op for name, op in operations(file) if name == key}
-        if (src / "recipes.csv").exists() or checks & {"invoke", "named", "platform"}:
-            required = {"members", "parameters"}
-            for observation, method in (("output", "returnType"), ("bounds", "typeParameters"),
-                                        ("invoke", "call"), ("named", "callBy"), ("marker", "hasAnnotation")):
-                if observation in checks:
-                    required.add(method)
+        if (src / "recipes.csv").exists() or checks & {"invoke", "named", "omitted", "platform"}:
+            required = Counter(["members", "parameters"])
+            required.update(CALLS[op] for op in checks if op in CALLS)
             if "platform" in checks:
                 required.update({"returnType", "typeParameters"})
             if required - reached or any(d.route in ("Fallback", "Unsupported", "Invalid") for d in routes):
@@ -126,8 +128,10 @@ def transcript(src, version, output, reference=None):
             _, key, op, *fields = row.split("\t")
             if op == "direct":
                 direct[key] = fields
-            if op in ("invoke", "named") and direct.get(key) != fields:
+            if op in ("invoke", "named", "omitted") and direct.get(key) != fields:
                 raise ValueError(f"Full {op} disagrees with Kotlin dispatch for {key}")
+            if op == "missingRequired" and fields[0] != "[s0:,s8:rejected]":
+                raise ValueError(f"Full accepted a missing required argument or dispatched the body for {key}")
     else:
         def identity(line):
             fields = line.split("\t")
@@ -164,6 +168,20 @@ def run(src, folder, version, cp, libraries, plugin=None, mode="enabled", refere
                artifact=artifact(classes), providers=providers, trace=normalize(log))
     save(folder / "result.json", row)
     return text, row
+
+
+def reference(src, folder, version, cp, parent_plugin=None):
+    try:
+        libraries = parents(src, folder / "parents", cp, parent_plugin)
+        text, _ = run(src, folder / "full", version, cp, libraries)
+        return libraries, text
+    except (TrialError, ValueError) as error:
+        # A failed indexed-parent build, timeout or Full invocation is not a rejected source program.
+        compiles = [folder / "parents/javac.json", folder / "full/compiler.json"]
+        rejected = any(p.exists() and json.loads(p.read_text())["status"] == 1 for p in compiles)
+        name = "generator-failure.json" if rejected else "reference-failure.json"
+        save(folder / name, dict(fixture=replay.digest(src), error=str(error)))
+        raise
 
 
 def costs(root):
