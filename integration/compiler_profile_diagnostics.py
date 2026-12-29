@@ -29,7 +29,7 @@ WARNINGS = {
     "restricted": ["40:39 declaredMemberExtensionProperties", "41:33 declaredMemberExtensionProperties",
                    "42:39 declaredMemberExtensionProperties", "44:35 primaryConstructor", "45:33 primaryConstructor",
                    "allSupertypes", "memberProperties", "visibility"],
-    "local-rows": ["35:31 memberFunctions", "40:34 memberProperties"],
+    "local-rows": ["35:31 memberFunctions", "40:34 memberProperties", "42:46 constructors"],
     "parent-rows": ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"],
     "binary-slots": ["11:22 members"],
     "links": ["memberProperties", "members"],
@@ -398,7 +398,7 @@ def checked_signature(profile, row):
     if profile == "compatibility" and name == "typeOf":
         return source_signature(*TYPE_OF)
     if (profile in {"bindings", "stored", "parent-rows", "local-rows", "derivations"}
-            and name not in {"members", "typeParameters"}):
+            and name not in {"constructors", "members", "typeParameters"}):
         return binding_signature(name)
     if profile == "dsl-owners":
         if name == "classOf":

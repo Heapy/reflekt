@@ -158,7 +158,8 @@ class ParentRowsTest(unittest.TestCase):
             loc = f"{consumer}.kt:{site}: info: reflekt"
             risk = str(label in required).lower()
             route = "Indexed" if producers or label in required else "Direct"
-            lines.append(f"{loc} decision {index} {binding_signature(name)} {route} risk={risk}")
+            signature = class_signature(name) if name == "constructors" else binding_signature(name)
+            lines.append(f"{loc} decision {index} {signature} {route} risk={risk}")
             if label in required:
                 lines.append(f"{loc} REPORT: {name} (indexed operation may require JVM fallback)")
         text = "\n".join(lines) + "\n"
@@ -174,9 +175,10 @@ class ParentRowsTest(unittest.TestCase):
                 self.assertEqual(observe(text.replace(before, after))["status"], "report_error")
 
     def test_source_rows_distinguish_direct_and_relayed_groups(self):
-        required = ["35:31 memberFunctions", "40:34 memberProperties"]
-        self.verify_rows("local-rows", "LocalRows", (), 6, required, (
+        required = ["35:31 memberFunctions", "40:34 memberProperties", "42:46 constructors"]
+        self.verify_rows("local-rows", "LocalRows", (), 7, required, (
             ("LocalRows.kt", "RowQueries.kt"),
+            ("constructors|0", "constructors|1"),
             ("35:31: info: reflekt REPORT", "34:30: info: reflekt REPORT"),
             ("declaredMemberFunctions|0", "memberFunctions|0"),
             ("memberProperties|1", "memberProperties|0"),

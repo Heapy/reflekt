@@ -14,7 +14,7 @@ open class MethodRelay : Actions() {
     private inline fun <reified T> check(value: Any) = value is T
 }
 class DirectMethods : Actions()
-class RelayedMethods : MethodRelay()
+abstract class RelayedMethods : MethodRelay()
 
 // Reverse the two groups. A relay needs a complete declared group to merge inherited properties.
 open class Methods { @LocalTag fun route() = 0 }
@@ -39,5 +39,6 @@ fun main() {
         DirectProperties::class.memberProperties.size,
         RelayedProperties::class.memberProperties.size,
     )
-    println("source.parent-rows|$methods|$properties")
+    val constructors = RelayedMethods::class.constructors.size
+    println("source.parent-rows|$methods|$properties|$constructors")
 }
