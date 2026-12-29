@@ -76,6 +76,19 @@ The worker reuses each mutant JAR across its profiles. Each compilation and each
 Keep `summary.json`, `original/` (when present), `controls/`, `current-plan.json`, `routes.json`, `profile-results.json` and every shard. The merger reopens logs, recorded exit statuses and compiled artifacts. Harness failures, timeouts and unstable repeats fail verification. Compiler failures, application errors, report errors, disagreements and unchanged responses remain separate observations. Compare `paired` with `planned` to identify deferred inputs. A site may change a value in one profile and a diagnostic in another, so the two site counts can overlap.
 
 
+### Compare targeted pilots
+
+Save the bundle ID from the dispatcher, plan digest, and SHA-256 of each merged ledger and summary separately from the evidence. Use the original trusted checkout for each `--pilot-sites` arm. The compiler plan must match across all arms.
+
+```sh
+python3 -I -B integration/compiler_pilot_deltas.py --plan-id "$current_plan" \
+  --before "$old_checkout" "$old_archive" "$old_bundle" "$old_results_sha" "$old_summary_sha" \
+  --after "$new_checkout" "$new_archive" "$new_bundle" "$new_results_sha" "$new_summary_sha" \
+  --out build/pilot-deltas.json
+```
+
+Repeat either option for overlapping pilots. The tool replays each archive in a separate process and compares credits only where both sides executed a trial. Any earlier witness prevents a new gain on the same body. Inspect `lost`, `before_only` and `after_only` before changing routes. The comparison never amends a campaign score.
+
 ### Read the attainable upper bound
 
 Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.
