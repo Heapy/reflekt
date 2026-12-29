@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from . import KOTLIN, ROOT, examples, gradle, migration
+from . import KOTLIN, ROOT, examples, gradle, migration, spi
 
 
 class ProcessTest(unittest.TestCase):
@@ -73,13 +73,34 @@ class ProcessTest(unittest.TestCase):
             self.assertNotEqual(first, profile(1, KOTLIN[1]))
             self.assertNotEqual(first, profile(2, KOTLIN[0]))
 
-    def test_successful_publication_cannot_hide_metaspace_exhaustion(self):
+    def test_provider_history_has_its_own_daemon_per_release(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(spi, "gradle", side_effect=InterruptedError):
+            profiles = set()
+            for attempt, kotlin in enumerate((*KOTLIN, KOTLIN[0])):
+                root = Path(work) / f"release {attempt}"
+                root.mkdir()
+                with self.assertRaises(InterruptedError):
+                    spi.generated_history(root, root / "repo", kotlin)
+                project = root / f"last-provider-{kotlin}"
+                props = (project / "gradle.properties").read_text().splitlines()
+                settings = dict(line.split("=", 1) for line in props)
+                profile = shlex.split(settings["org.gradle.jvmargs"])
+                self.assertIn("-XX:MaxMetaspaceSize=512m", profile)
+                scratch = project / "tmp"
+                self.assertTrue(scratch.is_dir())
+                self.assertIn(f"-Djava.io.tmpdir={scratch.resolve().as_posix()}", profile)
+                self.assertEqual("60000", settings["org.gradle.daemon.idletimeout"])
+                profiles.add(tuple(profile))
+            self.assertEqual(3, len(profiles))
+
+    def test_successful_publication_cannot_hide_memory_exhaustion(self):
         def expire(command, *, stdout, **kwargs):
-            stdout.write(b"The Daemon will expire after the build after running out of JVM Metaspace.\n"
-                         b"BUILD SUCCESSFUL\n")
+            stdout.write(f"The Daemon will expire after the build after running out of JVM {resource}.\n"
+                         "BUILD SUCCESSFUL\n".encode())
             return subprocess.CompletedProcess(command, 0)
 
         with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run", expire):
             root = Path(work)
-            with self.assertRaisesRegex(AssertionError, "Metaspace"):
-                gradle(root, root / "producer.log", "publishSamplePublicationToTestRepository")
+            for resource in ("Metaspace", "heap space"):
+                with self.subTest(resource=resource), self.assertRaisesRegex(AssertionError, resource):
+                    gradle(root, root / "producer.log", "publishSamplePublicationToTestRepository")

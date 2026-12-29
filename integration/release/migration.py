@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from zipfile import ZipFile
 
-from . import GROUP, ROOT, VERSION, gradle, require
+from . import GROUP, ROOT, VERSION, daemon_profile, gradle, incremental_settings, require
 from .site import examples
 
 FORMAT = "shared/io/heapy/reflekt/contract/IndexFormat.kt"
@@ -157,24 +157,14 @@ dependencyResolutionManagement {{
     lib = area / "domain"
     app = area / "app"
 
-    def profile(folder):
-        scratch = area / folder
-        scratch.mkdir(parents=True)
-        return ('-Xmx512m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8 '
-                f'"-Djava.io.tmpdir={scratch.resolve().as_posix()}"')
-
-    # Gradle uses java.io.tmpdir for daemon compatibility. Keep successful builds in
-    # one process. Mixed classpaths load extra compiler classes before the clean rebuild.
-    aligned = profile("tmp")
-    rejected = "-Dorg.gradle.jvmargs=" + profile("failures")
+    # Mixed classpaths load extra compiler classes before the clean rebuild.
+    aligned = daemon_profile(area / "tmp")
+    rejected = "-Dorg.gradle.jvmargs=" + daemon_profile(area / "failures")
     for project, code in ((lib, LIBRARY), (app, APP)):
         source = project / "src/main/kotlin/Main.kt"
         source.parent.mkdir(parents=True)
         source.write_text(code)
-        (project / "gradle.properties").write_text(
-            f"org.gradle.jvmargs={aligned}\n"
-            "org.gradle.daemon.idletimeout=60000\n"
-            "kotlin.build.report.output=file\nkotlin.build.report.verbose=true\n")
+        incremental_settings(project, aligned)
         (project / "settings.gradle").write_text(settings + f"rootProject.name = '{project.name}'\n")
     (lib / "build.gradle").write_text(plugins + """
     id 'maven-publish'

@@ -17,6 +17,20 @@ def require(ok, message):
         raise AssertionError(message)
 
 
+def daemon_profile(scratch: Path):
+    # Gradle includes java.io.tmpdir in daemon compatibility. Reuse one process per history.
+    scratch.mkdir(parents=True)
+    return ('-Xmx512m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8 '
+            f'"-Djava.io.tmpdir={scratch.resolve().as_posix()}"')
+
+
+def incremental_settings(project: Path, profile: str):
+    (project / "gradle.properties").write_text(
+        f"org.gradle.jvmargs={profile}\n"
+        "org.gradle.daemon.idletimeout=60000\n"
+        "kotlin.build.report.output=file\nkotlin.build.report.verbose=true\n")
+
+
 def gradle(project, log, *tasks, failure=None, wrapper=None):
     command = [str(wrapper or ROOT / "gradlew"), "-p", str(project), "--no-build-cache", "--no-configuration-cache",
                "--console=plain", "--warning-mode=fail", "-Pkotlin.compiler.execution.strategy=in-process",
@@ -28,7 +42,8 @@ def gradle(project, log, *tasks, failure=None, wrapper=None):
             f"Unexpected Gradle outcome in {log}\n{output[-2500:]}")
     if not failure and (error := re.search(r"^e: .*", output, re.M)):
         raise AssertionError(f"Unexpected compiler error in {log}\n{error.group()}")
-    require("running out of JVM Metaspace" not in output, f"Gradle reported Metaspace pressure in {log}")
+    for resource in ("Metaspace", "heap space"):
+        require(f"running out of JVM {resource}" not in output, f"Gradle reported {resource} pressure in {log}")
     require(" FROM-CACHE" not in output, f"Unexpected cache restoration in {log}")
     return output
 
