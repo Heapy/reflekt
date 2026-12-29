@@ -279,6 +279,24 @@ SOURCE_CONTRACTS = {
     ),
     "migration": (MIGRATION, MIGRATION_WARNINGS),
     "owned": (OWNED, []),
+    "collection-views": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (21, 66)),
+            ("KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind", (24, 37)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (24, 78)),
+            ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (31, 15), (31, 31), (38, 26), (41, 32)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (38, 53)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (32, 15), (32, 30), (39, 30)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (40, 25)),
+            ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (41, 70), (43, 38)),
+        ],
+        [
+            (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (21, 25)),
+            ("KClass", "GET|typeParameters|0||kotlin.collections.List", (22, 25)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (24, 14)),
+            ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (24, 92)),
+        ],
+    ),
     "java-arrays": source_contract(
         [
             ("KType", "GET|arguments|0||kotlin.collections.List", (11, 25)),

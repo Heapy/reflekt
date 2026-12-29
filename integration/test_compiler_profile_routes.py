@@ -433,6 +433,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table], [["receiver-types"]] * 4 + [["slots"]])
 
+    def test_mutability_checks_type_equality_before_hierarchy_and_invocation(self):
+        names = ["generic", "hierarchy", "suite", "collection-views"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["collection-views"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "TypeAnalyzer.kt"
+            site["method"] = "readOnlyClass"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"], ["collection-views", "suite", "hierarchy"])
+        self.assertEqual(table[1]["planned"], ["hierarchy", "suite", "generic"])
+
     def test_inherited_flags_need_both_parent_orders_and_a_plain_control(self):
         names = ["slots", "suite", "member-contract", "intersections"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

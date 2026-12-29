@@ -49,6 +49,7 @@ RULES = (
     (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors|emitMembers)(\$|$)", "member-contract slots defaults"),
+    (r"TypeAnalyzer\.readOnlyClass$", "collection-views hierarchy generic"),
     (r"TypeAnalyzer\.parents$", "parent-shapes hierarchy generic"),
     (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),
     (r"TypeAnalyzer\.|ParentGenerator\.(lower|typed|erased|rows)$", "hierarchy generic inherited links"),

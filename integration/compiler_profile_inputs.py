@@ -89,6 +89,10 @@ PROFILES = {
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
                     "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
+    "collection-views": ("CollectionViews", None, "boundary.CollectionViewsKt",
+                         "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
+                         "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
+                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"

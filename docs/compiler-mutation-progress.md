@@ -7,6 +7,7 @@
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
+| dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -49,6 +50,16 @@ A separate read-only `member-contract` pilot recovered the one remaining inherit
 The primary agent's `exact-lookup` fixture exposed 34 mutations outside its original 11-site pilot. Eleven affected `isSingle`, seven `analyze` and 16 `named`. All added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
 
 On both compilers, `intersections` and `exact-lookup` matched Full with all six passes enabled and disabled. STRICT rejected exactly the five REPORT sites per profile and configuration. These control checks earn no credit.
+
+### Refreshed inventory
+
+On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, count a site once relative to its comparison input. Keep results separate from the 3,822-body plan.
+
+| Family | Previous input | New input | New witnesses | K2 launches before / after | Seconds before / after |
+| --- | --- | --- | ---: | ---: | ---: |
+| Collection mutability | hierarchy, 8 survivors | collection-views, no survivors | 8 | 24 / 40 | 276 / 683 |
+
+All eight mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Full and both unmodified compilers agreed with the six passes on and off, including four matching REPORT and STRICT sites per configuration.
 
 ## Reproduce
 
@@ -111,6 +122,25 @@ for profile in intersections exact-lookup
 do
   python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
 done
+```
+
+For the refreshed pilots, rebuild the compiler and inputs on this branch, reuse the `pilot` function above and choose the entire named body from the fresh plan.
+
+```bash
+python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
+family() {
+  python3 - "$1" "$2" <<'PY'
+import json, pathlib, sys
+for s in json.load(open("build/inventory/plan.json"))["sites"]:
+    paths = {pathlib.Path(t["path"]).stem for t in s["targets"].values()}
+    if s["scope"] == "body" and paths == {sys.argv[1]} and s["method"] == sys.argv[2]:
+        print(s["id"])
+PY
+}
+views=( $(family TypeAnalyzer readOnlyClass) )
+pilot views-before hierarchy "${views[@]}"
+pilot views-after collection-views "${views[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
 ```
 
 For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.
