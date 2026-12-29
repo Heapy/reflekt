@@ -92,6 +92,7 @@ RULES = (
     (r"CallableAnalyzer\.(analyzeCallables|coversMembers)", "related-indexed hidden related"),
     (r"CallableAnalyzer\.|QuerySpecialization\.", "related scope hidden"),
     (r"CompactMetadata\.(hasPlainClassFacts|hasPlainSignature)$", "facts slots defaults"),
+    (r"^MetadataGenerator\.mask$", "slots defaults bridges internal-paths parent-rows local-rows"),
     (r"CallableMetadataGenerator\.|MetadataGenerator\.|CompactMetadata\.", "slots defaults bridges"),
     (r"ConstantFolding\.|ConstantGenerator\.", "enums abstract"),
 )

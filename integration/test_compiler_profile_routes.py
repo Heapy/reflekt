@@ -134,6 +134,23 @@ class ProfileRoutesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.assign(per_site=1, hybrid=2)
 
+    def test_member_coverage_checks_constructor_completeness_with_source_and_binary_parents(self):
+        names = ["actions", "internal-paths", "parent-rows", "local-rows", "slots", "defaults", "bridges"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        for name in ("slots", "defaults", "bridges"):
+            hits[name] = {v: [0] for v in VERSIONS}
+        hits["local-rows"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["mask", "mask", "mask", "other"]):
+            for target in site["targets"].values():
+                target["path"] = "MetadataGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["slots", "defaults", "bridges"], ["internal-paths", "parent-rows", "local-rows"],
+            ["internal-paths", "parent-rows", "actions"],
+        ])
+        self.assertEqual(table[3]["planned"][0], "actions")
+
     def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
         names = ["hidden", "stored", "parent-rows"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
