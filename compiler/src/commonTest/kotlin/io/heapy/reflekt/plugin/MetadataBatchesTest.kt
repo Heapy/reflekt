@@ -2,9 +2,34 @@ package io.heapy.reflekt.plugin
 
 import io.heapy.reflekt.plugin.generation.REGISTRATION_LIMIT
 import io.heapy.reflekt.plugin.generation.batchEnd
+import io.heapy.reflekt.plugin.generation.forEachBatch
 import kotlin.test.*
 
 class MetadataBatchesTest {
+    @Test fun anInvalidBoundaryFailsBeforeEmittingAnotherHelper() {
+        for (invalid in listOf(-1, 0, 2, 5)) {
+            val emitted = mutableListOf<IntRange>()
+            val failure = assertFailsWith<IllegalStateException> {
+                forEachBatch(4, { if (it == 0) 2 else invalid }) { start, end ->
+                    if (emitted.isNotEmpty()) fail("Emitted invalid range [$start, $end)")
+                    emitted += start until end
+                }
+            }
+            assertContains(failure.message.orEmpty(), "[2, $invalid)")
+            assertEquals(listOf(0..1), emitted)
+        }
+    }
+
+    @Test fun eachRowIsEmittedOnceAcrossAnOversizedMiddleRow() {
+        val rows = listOf(1, REGISTRATION_LIMIT + 1, 4, 3)
+        val emitted = mutableListOf<IntRange>()
+        forEachBatch(rows.size, { start -> rows.batchEnd(start) { it } }) { start, end ->
+            emitted += start until end
+        }
+        assertEquals(listOf(0..0, 1..1, 2..3), emitted)
+        forEachBatch(0, { fail("Empty input") }) { _, _ -> fail("Unexpected helper") }
+    }
+
     @Test fun anOversizedFirstRowMustAdvanceEvenWhenTheFollowingCostWouldOverflow() {
         for (next in listOf(1, REGISTRATION_LIMIT + 2, Int.MAX_VALUE)) {
             val rows = listOf(4, Int.MAX_VALUE, next, 2)

@@ -72,6 +72,17 @@ internal inline fun <T> List<T>.batchEnd(start: Int, limit: Int = REGISTRATION_L
     return end
 }
 
+/** Validate a partition before emitting IR. A stalled cursor would allocate helpers indefinitely. */
+internal inline fun forEachBatch(size: Int, endOf: (Int) -> Int, emit: (Int, Int) -> Unit) {
+    var start = 0
+    while (start < size) {
+        val end = endOf(start)
+        check(end > start && end <= size) { "Invalid metadata batch [$start, $end) for $size rows" }
+        emit(start, end)
+        start = end
+    }
+}
+
 /** Pass the same builder through consecutive helpers so a split cannot finish a pending callable early. */
 internal fun IrBlockBodyBuilder.registrationBatches(
     plugin: IrPluginContext, initializer: IrSimpleFunction, sink: IrValueParameter, name: String,
@@ -88,10 +99,8 @@ internal fun IrStatementsBuilder<*>.batchHelpers(
     size: Int, endOf: (Int) -> Int,
     emit: IrBlockBodyBuilder.(IrSimpleFunction, IrValueParameter, Int, Int) -> Unit,
 ) {
-    var start = 0
     var index = 0
-    while (start < size) {
-        val end = endOf(start)
+    forEachBatch(size, endOf) { start, end ->
         val part = plugin.irFactory.buildFun {
             this.name = Name.identifier("$name$index")
             returnType = plugin.irBuiltIns.unitType
@@ -102,7 +111,6 @@ internal fun IrStatementsBuilder<*>.batchHelpers(
         part.body = DeclarationIrBuilder(plugin, part.symbol).irBlockBody { emit(part, input, start, end) }
         +part
         +irCall(part).apply { arguments[0] = irGet(sink) }
-        start = end
         index++
     }
 }

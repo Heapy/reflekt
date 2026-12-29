@@ -74,11 +74,9 @@ internal fun IrBuilderWithScope.boundedPayload(
             fun array(elements: List<IrVarargElement>) =
                 IrVarargImpl(startOffset, endOffset, expression.type, expression.varargElementType, elements)
             val parts = mutableListOf<IrVarargElement>()
-            var start = 0
-            while (start < values.size) {
-                val end = if (start == 0) first else values.batchEnd(start) { it.payloadSize() }
+            fun end(start: Int) = if (start == 0) first else values.batchEnd(start) { it.payloadSize() }
+            forEachBatch(values.size, ::end) { start, end ->
                 parts += IrSpreadElementImpl(startOffset, endOffset, part(array(values.subList(start, end))))
-                start = end
             }
             return array(parts)
         }
