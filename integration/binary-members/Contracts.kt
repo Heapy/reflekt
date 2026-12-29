@@ -72,3 +72,28 @@ interface IntersectionContract<T> {
     fun applyAll(block: () -> Int): Int
     fun nativeCall(): Int
 }
+
+interface GeneralResult {
+    fun read(): CharSequence
+    val data: CharSequence
+}
+interface VariableResult<T : CharSequence> {
+    fun read(): T
+    val data: T
+}
+interface TextResult {
+    fun read(): String
+    val data: String
+}
+interface BottomResult {
+    fun read(): Nothing
+    val data: Nothing
+}
+interface OptionalTextResult {
+    fun read(): String?
+    val data: String?
+}
+interface OptionalBottomResult {
+    fun read(): Nothing?
+    val data: Nothing?
+}

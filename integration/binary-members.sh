@@ -169,6 +169,10 @@ test_pair() {
         grep -Fxq 'projected-array ArrayChild 4' "$baseline"
         grep -Fxq 'projected-array BoxedChild 4' "$baseline"
         test "$(grep -c '^projection ' "$baseline")" -eq 6
+        test "$(grep -c '^specific-result ' "$baseline")" -eq 12
+        test "$(grep -c '^specific-result .* T, false]' "$baseline")" -eq 4
+        test "$(grep -c '^specific-result .* java\.lang\.Void, true]' "$baseline")" -eq 4
+        test "$(grep -c '^specific-result .* java\.lang\.Void, false]' "$baseline")" -eq 4
         test "$(grep -c "^recursive .*-$revision$" "$baseline")" -eq 8
         test "$(grep -c "^intersection .*-$revision, .*-$revision]" "$baseline")" -eq 4
         test "$(grep -c '^generic ' "$baseline")" -eq 2

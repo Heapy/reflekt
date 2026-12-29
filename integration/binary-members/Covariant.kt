@@ -76,7 +76,32 @@ private fun projectedArrays(owner: KClass<*>, receiver: Any, flat: KType, nested
     println("projected-array " + owner.simpleName + " " + sum)
 }
 
+interface BoundedLast<T : CharSequence> : GeneralResult, VariableResult<T>
+interface BoundedFirst<T : CharSequence> : VariableResult<T>, GeneralResult
+interface BottomLast : TextResult, BottomResult
+interface BottomFirst : BottomResult, TextResult
+interface NullableBottomLast : OptionalTextResult, OptionalBottomResult
+interface NullableBottomFirst : OptionalBottomResult, OptionalTextResult
+
+private fun resultClassifiers() {
+    val owners = listOf(BoundedLast::class, BoundedFirst::class, BottomLast::class, BottomFirst::class,
+        NullableBottomLast::class, NullableBottomFirst::class)
+    for (owner in owners) {
+        val members = owner.members
+        for (name in listOf("read", "data")) {
+            val type = members.single { it.name == name }.returnType
+            val classifier = when (val key = type.classifier) {
+                is KTypeParameter -> key.name
+                is KClass<*> -> key.qualifiedName
+                else -> error("Missing result classifier")
+            }
+            println("specific-result " + listOf(owner.simpleName, name, classifier, type.isMarkedNullable))
+        }
+    }
+}
+
 internal fun covariant() {
+    resultClassifiers()
     projectedArrays(ArrayChild::class, ArrayChild(), typeOf<Array<String>>(), typeOf<Array<Array<String>>>())
     projectedArrays(BoxedChild::class, BoxedChild(), typeOf<Array<Int>>(), typeOf<Array<Array<Int>>>())
     recursiveResults()

@@ -279,11 +279,15 @@ internal fun GeneratedFunction.narrowerThan(
 ): Boolean {
     val offered = signature.arguments.last().type!!
     val current = other.signature.arguments.last().type!!
-    val first = offered.classifier as? KClass<*> ?: return false
-    val second = current.classifier as? KClass<*> ?: return true
-    if (first != second) return second.javaObjectType.isAssignableFrom(first.javaObjectType)
-    return offered != current && resolveSubtype(offered, current) == true &&
-        resolveSubtype(current, offered) != true
+    if (offered == current) return false
+    val first = offered.classifier
+    val second = current.classifier
+    // A type variable can be narrower than its erased JVM result. Keep the concrete
+    // candidate when the other slot has no bound proving greater specificity.
+    if (first is KClass<*> && second is KTypeParameter) return resolveSubtype(current, offered) != true
+    if (first is KClass<*> && second is KClass<*> && first != second && first != Nothing::class)
+        return second.javaObjectType.isAssignableFrom(first.javaObjectType)
+    return resolveSubtype(offered, current) == true && resolveSubtype(current, offered) != true
 }
 
 // The JVM method supplies parameter annotations independently of the declaration's method flag.

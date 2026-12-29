@@ -224,5 +224,22 @@ class ProjectedOverridesTest {
         assertFalse(values.narrowerThan(strings))
         assertTrue(text.narrowerThan(returning(typeOf<String?>())))
         assertFalse(returning(typeOf<String?>()).narrowerThan(text))
+        val bounded = MetadataBuilder().apply {
+            declare(Generic::class, "B", KVariance.INVARIANT)
+            bounds(0, typeOf<CharSequence>())
+        }
+        val variable = returning(bounded.parameterType(0, false))
+        assertTrue(variable.narrowerThan(wide))
+        assertFalse(wide.narrowerThan(variable))
+        assertFalse(variable.narrowerThan(variable))
+        assertFalse(variable.narrowerThan(text))
+
+        val bottom = returning(kotlin.jvm.internal.Reflection.nothingType(typeOf<Void>()))
+        val nullable = returning(kotlin.jvm.internal.Reflection.nothingType(typeOf<Void?>()))
+        assertTrue(bottom.narrowerThan(text))
+        assertFalse(text.narrowerThan(bottom))
+        assertTrue(nullable.narrowerThan(returning(typeOf<String?>())))
+        assertFalse(nullable.narrowerThan(text))
+        assertFalse(returning(typeOf<Void>()).narrowerThan(text))
     }
 }
