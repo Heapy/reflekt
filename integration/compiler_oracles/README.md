@@ -51,6 +51,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | binary-layout, indexed-layout | Read nested defaults from plain and indexed libraries. Check initialization after an empty override, defensive copies, all explicit column names and enum values, and the rank and identity of each array literal. |
 | binary-arrays | A plain dependency supplies grouped annotation defaults. Read primitive, boxed and nested class-literal dimensions after a defensive copy, then check an explicit override. |
 | scope | Exact and prefix filters select nested classes, a partial companion, top-level declarations, marker interfaces and collection-typed methods. |
+| marker-edges | Compare member sets across empty, private-only, mixed, public and inherited interfaces. Private metadata on the superclass makes unsafe table reuse visible in REPORT. |
 | stored | Recompile queries against indexed class files. Distinguish private extension properties, a reified method and a private constructor. Verify six fallback warnings, four safe lookups and one callable name across member categories. |
 | private-table | A second invocation sees a class with private constructors, nested declarations, functions and extension properties. Hidden names, member filters, immediate function names and public diagnostics must agree. |
 | payload | An array of 1,025 elements and two halves of the same sequence cross the metadata budget. Literal and indexed reads preserve every element plus the methods before and after the oversized record. |

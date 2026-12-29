@@ -170,6 +170,17 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "marker-edges": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (34, 69)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (37, 36), (39, 42)),
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (38, 40)),
+        ],
+        [
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (40, 42), (42, 40)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (41, 46)),
+        ],
+    ),
     "detached-rows": source_contract(
         [
             ("KCallable", "GET|name|0||kotlin.String", (44, 69)),

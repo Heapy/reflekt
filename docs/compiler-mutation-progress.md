@@ -8,7 +8,7 @@
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
-| 0b8cc162 | Local inventory | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
+| 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -95,6 +95,12 @@ The incremental application and invalidation checks passed with and without the 
 
 One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
 
+### Interface boundaries
+
+On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, 20 sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s). This comparison does not account for overlap with `replacement`. Three zero tests at `IndexScope.kt:95,99` still survived.
+
+The superclass supplies private metadata. Empty interfaces and private helpers must preserve the safe member lists. Public members and an inherited marker require three warnings. REPORT and STRICT agreed with optimizations on and off on both K2s.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
@@ -127,110 +133,8 @@ repeat_inputs
 repeat_inputs --check "$digest"
 ```
 
-Rebuild `bfa9f160` with the [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
+For individual inputs use the [revision-specific pilot commands](../integration/compiler_oracles/experiments.md) with the same inventory and controls on both arms.
 
-```bash
-inherited=( 0ebe8985d4d4488c33e8dd21 c16bf7a55f444786116736da a6a37b62f28e0b20d9b75ab2
-            39d0e748e6722a06e5f2ba00 b036f518d7a1574a37d8f019 243aec1fa5c9429c1e38344b fff445d81a30e998ad09b72a )
-declared=( 2ba829443f72439a441c33d8 5c1026dede20ca2f520edcb5 b6fbd97f5e07d1be8efa42b4
-           ba0afe819c1012ce784c6b01 d8ea1b64e7064643aff313cc f71476fec2b54febff098531 )
-lookup=( 19b5b8a4beb1f30e67153fdb 212cde02727e2f0c730e0b3b 38e559b58e6bc453adbe922e 7012a73dcfc3da93b54ed351
-         9c9b233180dc8fdb3f3bb167 ef962ab79b60911dfef7dd69 f217aee41bd195189eb9d352 f2fecfa0e08919e35378e5b2 )
-pilot() (
-  set -e
-  out=build/"$1"
-  profile=$2
-  shift 2
-  cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
-  id=$("${cmd[@]}" pack --fresh --jar "$jar" --shards 1 --hybrid 1 --profiles "$profile" --pilot-sites "$@")
-  "${cmd[@]}" run --id "$id" --out "$out" --shard 0
-  "${cmd[@]}" merge --id "$id" --out "$out"
-)
-pilot inherited-before slots "${inherited[@]}"
-pilot inherited-after intersections "${inherited[@]}"
-pilot inherited-read member-contract 243aec1fa5c9429c1e38344b
-pilot declared-before slots "${declared[@]}"
-pilot declared-after actions "${declared[@]}"
-pilot lookup-before selectors "${lookup[@]}"
-pilot lookup-after exact-lookup "${lookup[@]}"
-# Exclude the first eight and the six MemberLookupFusion IDs in the original 11-site pilot.
-more=( $(python3 - "$frozen/gaps.json" "${lookup[@]}" <<'PY'
-import json, sys
-excluded = set(sys.argv[2:]) | {
-    "1a2fd4186964d16492d91b65", "3a691cfd4c57b9fe08d35561", "73c540176b3cba85267547d2",
-    "dca3156b87df79c76b166abe", "e51b4e4502cd29f25b9bd87b", "f54805126d913168fafc2992",
-}
-for row in json.load(open(sys.argv[1]))["sites"]:
-    if ("MemberLookupFusion.kt:" in row["source"][0] and row["id"] not in excluded
-            and row["outcomes"] == ["survived"] and "selectors" in row["trials"]):
-        print(row["id"])
-PY
-) )
-pilot fusion-before selectors "${more[@]}"
-pilot fusion-after exact-lookup "${more[@]}"
-pilot no-predicate related 38e559b58e6bc453adbe922e
-for profile in intersections exact-lookup
-do
-  python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
-done
-```
-
-For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. Verify the plan ID before combining results.
-
-```bash
-pilot history-before java-history 532ef5ee3f7d1ab155fcd4f1
-# Set branch to the absolute path of this worktree.
-git -C "$branch" archive HEAD integration/compiler_oracles 'integration/compiler_profile*.py' \
-  integration/compiler_oracle_modes.py | tar -xf -
-pilot history-after java-history 532ef5ee3f7d1ab155fcd4f1
-python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
-family() {
-  python3 - "$1" "$2" <<'PY'
-import json, pathlib, sys
-for s in json.load(open("build/inventory/plan.json"))["sites"]:
-    paths = {pathlib.Path(t["path"]).stem for t in s["targets"].values()}
-    if s["scope"] == "body" and paths == {sys.argv[1]} and s["method"] == sys.argv[2]:
-        print(s["id"])
-PY
-}
-views=( $(family TypeAnalyzer readOnlyClass) )
-pilot views-before hierarchy "${views[@]}"
-pilot views-after collection-views "${views[@]}"
-access=( $(family CallableModifiers accessBits) )
-pilot grants-before accessors "${access[@]}"
-pilot grants-after access-grants "${access[@]}"
-origins=( $(python3 - "$frozen/gaps.json" <<'PY'
-import json, pathlib, sys
-for r in json.load(open(sys.argv[1]))["sites"]:
-    if (pathlib.Path(r["source"][0].split(":")[0]).stem in {"IndexScope", "LiteralAnalyzer", "CallableOperations"}
-            and any(d["hint"] == "calls_or_warnings" for d in r["report_deltas"].values())):
-        print(r["id"])
-PY
-) )
-pilot origins-before derivations "${origins[@]}"
-pilot origins-after origin-queries "${origins[@]}"
-pilot business-base migration 76b2051271fe260638e5a746
-pilot owned-after owned 76b2051271fe260638e5a746
-registry=( 0fa0011ac0bfa4f3c64c63ff 061251d51756b37b017d3fc5 a480a98982c6f736905362ee
-           28e9a8b44e90d33580c53d45 a271e5f1033d6b1af20f7116 2609e1876004100adf1040f0
-           55137cb61883abb253be1dad 6810986d885e826874121345 fe465e11035ac16a5bae1fb6 )
-pilot registry-before member-contract "${registry[@]}"
-pilot registry-after route-registry "${registry[@]}"
-detached=( $(python3 - "$frozen/gaps.json" <<'PY'
-import json, sys
-rows = json.load(open(sys.argv[1]))["sites"]
-key = next(r["paired_output"] for r in rows if r["id"] == "dfa91b477a2d33fc757f84ae")
-assert key
-print(*(r["id"] for r in rows if r["paired_output"] == key))
-PY
-) )
-pilot detach-before accessors "${detached[@]}"
-pilot detach-after detached-rows "${detached[@]}"
-python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-detached detached-rows
-python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
-python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
-python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries
-python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-owned owned
-```
+## Next campaign
 
 For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.

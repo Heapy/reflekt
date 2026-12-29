@@ -372,6 +372,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
 
+    def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):
+        names = ["scope", "replacement", "suite", "marker-edges"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["marker-edges"][VERSIONS[-1]].remove(2)
+        methods = ["markerOrClass", "hasOnlyMarkerInterfaces", "markerOrClass", "classModifiers"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["marker-edges", "suite", "replacement"]] * 2 + [["replacement", "suite", "scope"]] * 2)
+
     def test_missing_external_parent_coverage_never_beats_a_paired_input(self):
         names = ["scope", "derivations", "inherited", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

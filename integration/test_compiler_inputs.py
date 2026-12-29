@@ -752,6 +752,19 @@ class CompilerInputTest(unittest.TestCase):
             )],
         })
 
+    def test_private_helpers_are_markers_but_public_or_inherited_interfaces_warn(self):
+        profile = "marker-edges"
+        self.assertIn(profile, profiles.PARTIAL)
+        owners = ["Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered"]
+        included = "|".join(f"boundary.{name}" for name in owners)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=" + included, self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 7,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "40:42 memberFunctions", "41:46 memberProperties", "42:40 memberFunctions",
+            )],
+        })
+
     def test_nonreflection_lookalikes_have_no_expected_warnings(self):
         self.assertIn("owned", profiles.PARTIAL)
         self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})

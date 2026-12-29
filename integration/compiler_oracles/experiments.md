@@ -1,0 +1,137 @@
+# Reproduce paired compiler pilots
+
+Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
+
+## 3,822 bodies
+
+Rebuild `bfa9f160` with the [JAR and classpath setup](alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
+
+```bash
+inherited=( 0ebe8985d4d4488c33e8dd21 c16bf7a55f444786116736da a6a37b62f28e0b20d9b75ab2
+            39d0e748e6722a06e5f2ba00 b036f518d7a1574a37d8f019 243aec1fa5c9429c1e38344b fff445d81a30e998ad09b72a )
+declared=( 2ba829443f72439a441c33d8 5c1026dede20ca2f520edcb5 b6fbd97f5e07d1be8efa42b4
+           ba0afe819c1012ce784c6b01 d8ea1b64e7064643aff313cc f71476fec2b54febff098531 )
+lookup=( 19b5b8a4beb1f30e67153fdb 212cde02727e2f0c730e0b3b 38e559b58e6bc453adbe922e 7012a73dcfc3da93b54ed351
+         9c9b233180dc8fdb3f3bb167 ef962ab79b60911dfef7dd69 f217aee41bd195189eb9d352 f2fecfa0e08919e35378e5b2 )
+pilot() (
+  set -e
+  out=build/"$1"
+  profile=$2
+  shift 2
+  cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  id=$("${cmd[@]}" pack --fresh --jar "$jar" --shards 1 --hybrid 1 --profiles "$profile" --pilot-sites "$@")
+  "${cmd[@]}" run --id "$id" --out "$out" --shard 0
+  "${cmd[@]}" merge --id "$id" --out "$out"
+)
+pilot inherited-before slots "${inherited[@]}"
+pilot inherited-after intersections "${inherited[@]}"
+pilot inherited-read member-contract 243aec1fa5c9429c1e38344b
+pilot declared-before slots "${declared[@]}"
+pilot declared-after actions "${declared[@]}"
+pilot lookup-before selectors "${lookup[@]}"
+pilot lookup-after exact-lookup "${lookup[@]}"
+# Exclude the first eight and the six MemberLookupFusion IDs in the original 11-site pilot.
+more=( $(python3 - "$frozen/gaps.json" "${lookup[@]}" <<'PY'
+import json, sys
+excluded = set(sys.argv[2:]) | {
+    "1a2fd4186964d16492d91b65", "3a691cfd4c57b9fe08d35561", "73c540176b3cba85267547d2",
+    "dca3156b87df79c76b166abe", "e51b4e4502cd29f25b9bd87b", "f54805126d913168fafc2992",
+}
+for row in json.load(open(sys.argv[1]))["sites"]:
+    if ("MemberLookupFusion.kt:" in row["source"][0] and row["id"] not in excluded
+            and row["outcomes"] == ["survived"] and "selectors" in row["trials"]):
+        print(row["id"])
+PY
+) )
+pilot fusion-before selectors "${more[@]}"
+pilot fusion-after exact-lookup "${more[@]}"
+pilot no-predicate related 38e559b58e6bc453adbe922e
+for profile in intersections exact-lookup
+do
+  python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
+done
+```
+
+## 3,823 bodies
+
+For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. Verify the plan ID before combining results.
+
+```bash
+pilot history-before java-history 532ef5ee3f7d1ab155fcd4f1
+git -C "$branch" archive HEAD integration/compiler_oracles 'integration/compiler_profile*.py' \
+  integration/compiler_oracle_modes.py | tar -xf -
+pilot history-after java-history 532ef5ee3f7d1ab155fcd4f1
+python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
+family() {
+  python3 - "$1" "$2" <<'PY'
+import json, pathlib, sys
+for s in json.load(open("build/inventory/plan.json"))["sites"]:
+    paths = {pathlib.Path(t["path"]).stem for t in s["targets"].values()}
+    if s["scope"] == "body" and paths == {sys.argv[1]} and s["method"] == sys.argv[2]:
+        print(s["id"])
+PY
+}
+views=( $(family TypeAnalyzer readOnlyClass) )
+pilot views-before hierarchy "${views[@]}"
+pilot views-after collection-views "${views[@]}"
+access=( $(family CallableModifiers accessBits) )
+pilot grants-before accessors "${access[@]}"
+pilot grants-after access-grants "${access[@]}"
+origins=( $(python3 - "$frozen/gaps.json" <<'PY'
+import json, pathlib, sys
+for r in json.load(open(sys.argv[1]))["sites"]:
+    if (pathlib.Path(r["source"][0].split(":")[0]).stem in {"IndexScope", "LiteralAnalyzer", "CallableOperations"}
+            and any(d["hint"] == "calls_or_warnings" for d in r["report_deltas"].values())):
+        print(r["id"])
+PY
+) )
+pilot origins-before derivations "${origins[@]}"
+pilot origins-after origin-queries "${origins[@]}"
+pilot business-base migration 76b2051271fe260638e5a746
+pilot owned-after owned 76b2051271fe260638e5a746
+registry=( 0fa0011ac0bfa4f3c64c63ff 061251d51756b37b017d3fc5 a480a98982c6f736905362ee
+           28e9a8b44e90d33580c53d45 a271e5f1033d6b1af20f7116 2609e1876004100adf1040f0
+           55137cb61883abb253be1dad 6810986d885e826874121345 fe465e11035ac16a5bae1fb6 )
+pilot registry-before member-contract "${registry[@]}"
+pilot registry-after route-registry "${registry[@]}"
+detached=( $(python3 - "$frozen/gaps.json" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1]))["sites"]
+key = next(r["paired_output"] for r in rows if r["id"] == "dfa91b477a2d33fc757f84ae")
+assert key
+print(*(r["id"] for r in rows if r["paired_output"] == key))
+PY
+) )
+pilot detach-before accessors "${detached[@]}"
+pilot detach-after detached-rows "${detached[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-detached detached-rows
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-owned owned
+```
+
+## 3,930 bodies
+
+Use the `0b8cc162` compiler with this branch's fixtures as above. Reuse `pilot` and the pinned `$frozen/gaps.json`.
+
+```bash
+select_sites() {
+  python3 - "$frozen/gaps.json" "$@" <<'PY'
+import json, pathlib, re, sys
+path, source, methods, *failed = sys.argv[1:]
+for r in json.load(open(path))["sites"]:
+    if pathlib.Path(r["source"][0].split(":")[0]).stem != source or not re.fullmatch(methods, r["method"]):
+        continue
+    if failed and r["failed_application_reports"].get(failed[0], {}).get("hint") != "calls_or_warnings":
+        continue
+    print(r["id"])
+PY
+}
+markers=( $(select_sites IndexScope 'markerOrClass|hasOnlyMarkerInterfaces') )
+other=a4588ec0195d6fa54008cf63
+pilot marker-base scope ${markers[@]/$other/}
+pilot marker-java java-owners "$other"
+pilot marker-edges marker-edges "${markers[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-marker marker-edges
+```
