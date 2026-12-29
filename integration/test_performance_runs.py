@@ -23,7 +23,7 @@ def receipt(suite="primary", *, met=True):
     artifacts = []
     for i, (name, outputs) in enumerate(jobs.items()):
         steps = [dict(name="Run actions/upload-artifact@12345", conclusion="success")]
-        if suite in ("primary", "all"):
+        if suite in runs.GATED:
             steps.append(dict(name=runs.GATE, conclusion=result))
         details.append(dict(id=87+i, run_id=45, run_attempt=1, head_sha=HEAD, name=name,
                             runner_name=f"host{i}", status="completed", conclusion=result, steps=steps,
@@ -105,6 +105,40 @@ class ArchiveProvenanceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             runs.select(["primary=1", "all=2"], partial=True)
         self.assertEqual({"primary": 1}, runs.select(["primary=1"], partial=True))
+
+    def test_strict_repeats_cover_only_distinct_workloads_from_the_first_run(self):
+        primary = {"primary": 10}
+        full = {"all": 10, "matrix": 11}
+        self.assertEqual({"primary": 12}, runs.repetitions(primary, ["primary=12"]))
+        self.assertEqual({"all": 13}, runs.repetitions(full, ["all=13"]))
+        specs = ["primary=12", "focus=13", "cache=14", "handles=15", "adapters=16", "generic=17", "misses=18"]
+        repeats = runs.repetitions(full, specs)
+        self.assertCountEqual([key for group in repeats for key in runs.GATED[group]], runs.BUDGETS)
+        for original, invalid in ((primary, ["cache=12"]), (primary, ["all=12"]), ({"memory": 10}, ["primary=12"]),
+                                  (full, ["focus=11"]), (full, ["cache=10"]), (full, ["handles=12", "cache=12"]),
+                                  (full, ["all=12", "cache=13"]), (full, ["focus=12", "focus=13"]),
+                                  (full, ["matrix=12"]), (full, ["cache-32=12"]), (full, ["misses=0"])):
+            with self.subTest(original=original, invalid=invalid), self.assertRaises(ValueError):
+                runs.repetitions(original, invalid)
+        with self.assertRaises(ValueError):
+            runs.select(["cache=12"], partial=True)
+
+    def test_cache_repeat_requires_four_uploads_with_verified_gates(self):
+        batch = receipt("cache", met=False)
+        stamp = runs.validate(batch, "cache", 45, HEAD)
+        self.assertEqual({a["scope"] for a in stamp["artifacts"]}, {"cache-1", "cache-32", "cache-256", "cache-1024"})
+        self.assertFalse(any(a["gatePassed"] for a in stamp["artifacts"]))
+        with self.assertRaises(ValueError):
+            runs.validate(batch, "all", 45, HEAD)
+        batch["jobs"][-1]["steps"][-1]["name"] = "Build failed"
+        with self.assertRaises(ValueError):
+            runs.validate(batch, "cache", 45, HEAD)
+        for job in ("focus", "handles", "generic", "misses", "adapters"):
+            proof = receipt(job)
+            self.assertTrue(runs.validate(proof, job, 45, HEAD)["gatePassed"])
+            proof["jobs"][0]["steps"].pop()
+            with self.subTest(job=job), self.assertRaises(ValueError):
+                runs.validate(proof, job, 45, HEAD)
 
     def test_record_budget_failure_only_after_the_collection_and_upload(self):
         for met in (True, False):

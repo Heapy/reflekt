@@ -16,7 +16,9 @@ GATE = "Require every measured budget after preserving the evidence"
 KOTLIN = ("2.4.21", "2.5.0")
 BUDGETS = ("all", "adapters", "focus", "generic", "misses", "handles",
            "cache-1", "cache-32", "cache-256", "cache-1024")
-GATED = {"all": BUDGETS, "primary": ("all",)}
+GATED = {"all": BUDGETS, "primary": ("all",),
+         "cache": tuple(b for b in BUDGETS if b.startswith("cache-")),
+         **{b: (b,) for b in BUDGETS[1:] if not b.startswith("cache-")}}
 SUITES = ("all", "metadata", "memory", "memory-daemon", "dex", "jit", "matrix", "large", "comparison")
 API = f"repos/{REPO}/actions"
 
@@ -30,25 +32,41 @@ def plan(suite, attempt):
         return "performance-matrix", {"measure": [f"{suite}-standard"]}
     if suite == "comparison":
         return "benchmarks", {"measure": ["jmh-all-standard", "jmh-dispatch-standard", "scale-standard"]}
-    if suite not in (*SUITES, "primary"):
+    if suite not in SUITES and suite not in GATED:
         raise ValueError(f"Unknown suite {suite}")
     return "performance-audit", {f"compare ({key})": [f"budgets-{key}-standard"]
                                  for key in GATED.get(suite, (suite,))}
 
 
-def select(args, *, partial=False):
+def _parse_runs(args, allowed):
     selected = {}
     for arg in args:
         suite, _, run = arg.partition("=")
-        if (suite not in (*SUITES, "primary") or suite in selected or not re.fullmatch("[1-9][0-9]*", run)
+        if (suite not in allowed or suite in selected or not re.fullmatch("[1-9][0-9]*", run)
                 or int(run) in selected.values()):
             raise ValueError(f"Expected a distinct suite and positive run ID, got {arg}")
         selected[suite] = int(run)
+    return selected
+
+
+def select(args, *, partial=False):
+    selected = _parse_runs(args, (*SUITES, "primary"))
     if "primary" in selected and "all" in selected:
         raise ValueError("Use --repeat-primary for an independent primary comparison")
     if not selected or (not partial and set(selected) != set(SUITES)):
         raise ValueError(f"Missing runs for {sorted(set(SUITES) - set(selected))}")
     return selected
+
+
+def repetitions(selected, args):
+    """Match independent dispatches to the original jobs without replacing or duplicating any workload."""
+    remaining = {job for suite in ("all", "primary") if suite in selected for job in GATED[suite]}
+    repeats = _parse_runs(args, GATED)
+    for suite, run in repeats.items():
+        if run in selected.values() or not remaining.issuperset(GATED[suite]):
+            raise ValueError(f"Expected an independent repeat of previously measured jobs, got {suite}={run}")
+        remaining.difference_update(GATED[suite])
+    return repeats
 
 
 def timestamp(value):

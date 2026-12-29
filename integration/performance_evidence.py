@@ -59,13 +59,17 @@ def verdict(results):
     return "met" if states == {"met"} else "repeat"
 
 
-def assess(suites, legacy, primary=None, repeat=None, *, focused=None):
+def assess(suites, legacy, primary=None, repeat=None, *, focused=None, focused_repeats=None):
     missing = sorted(set(runs.SUITES) - set(suites))
     focused = focused or {}
+    focused_repeats = focused_repeats or {}
     if set(focused) - set(runs.BUDGETS[1:]):
         raise ValueError("Unexpected focused budget scope")
+    if set(focused_repeats) - set(focused) or (repeat is not None and primary is None):
+        raise ValueError("A repeat cannot stand in for a missing original budget")
     groups = {"all": decisions(primary, repeat)} if primary is not None else {}
-    groups.update({scope: decisions(focused[scope]) for scope in runs.BUDGETS[1:] if scope in focused})
+    groups.update({scope: decisions(focused[scope], focused_repeats.get(scope))
+                   for scope in runs.BUDGETS[1:] if scope in focused})
     absent = sorted(set(runs.BUDGETS) - set(groups))
     results = [dict(scope=scope, **row) for scope, rows in groups.items() for row in rows]
     status = verdict(results) if results else "unmeasured"
@@ -138,6 +142,8 @@ def verify(suite, stamp, root, after, legacy):
         groups = {item["scope"]: paired_budgets(root / item["name"], after, item["scope"], item["gatePassed"],
                                                legacy=legacy) for item in stamp["artifacts"]}
         same(sorted(groups), sorted(runs.GATED[suite]), "budget scopes")
+        if "all" not in groups:
+            return dict(measurements=groups)
         size, = (r["after"] for r in groups["all"] if r["metric"] == "Minimal runtime" and r["unit"] == "KiB")
         return dict(measurements=groups, advisoryRuntimeKiB=size, excessKiB=size - 200)
     folder, = folders
@@ -182,6 +188,9 @@ def markdown(data):
         lines += ["Missing budget scopes — " + ", ".join(data["missingScopes"]), ""]
     if data["checks"]:
         lines += [" · ".join(f"{n} {state}" for state, n in sorted(data["counts"].items())), ""]
+        repeated = sum(len(row["measurements"]) == 2 for row in data["checks"])
+        if repeated:
+            lines += [f"Independent repeats cover {repeated} of {len(data['checks'])} checks.", ""]
         key = "all" if "all" in data["reports"] else "primary"
         size = data["reports"][key]["advisoryRuntimeKiB"]
         lines += [f"The minimal runtime measured {size:.3f} KiB against the advisory target of 200 KiB.", ""]
@@ -203,21 +212,21 @@ def markdown(data):
     return "\n".join(lines) + "\n"
 
 
-def replay(packet, output, after, selected, *, repeat=None, legacy=False, fetch=False):
+def replay(packet, output, after, selected, *, repeat=None, repeats=(), legacy=False, fetch=False):
     packet, output = packet.resolve(), output.resolve()
-    batches = dict(selected)
+    batches = {suite: (suite, run) for suite, run in selected.items()}
     if repeat is not None:
-        if repeat <= 0 or repeat in selected.values() or not runs.GATED.keys() & selected.keys():
-            raise ValueError("An independent repeat requires a distinct primary comparison")
-        batches["repeat"] = repeat
+        repeats = [f"primary={repeat}", *repeats]
+    for suite, run in runs.repetitions(selected, repeats).items():
+        key = "repeat" if suite == "primary" else f"repeat-{suite}"
+        batches[key] = (suite, run)
     if output == packet or any((packet / name) in (output, *output.parents) for name in batches):
         raise ValueError("Write the assessment separately from the input archives")
     output.mkdir(parents=True, exist_ok=True)
     for name in ("assessment.json", "summary.md"):
         (output / name).unlink(missing_ok=True)
     reports, texts = {}, {}
-    for key, run in batches.items():
-        suite = "primary" if key == "repeat" else key
+    for key, (suite, run) in batches.items():
         print(f"Checking {key} at {run}", flush=True)
         if fetch:
             runs.acquire(packet / key, suite, run, after)
@@ -227,14 +236,15 @@ def replay(packet, output, after, selected, *, repeat=None, legacy=False, fetch=
             proof = verify(suite, stamp, folder, after, legacy)
             names = []
             for name, body in summaries(suite, stamp, folder):
-                label = "repeat-" + name if key == "repeat" else name
+                label = name if key in selected else "repeat-" + name
                 names.append(label)
                 texts[label] = body
             reports[key] = dict(provenance=stamp, reports=names, **proof)
     rows = {key: item.pop("measurements") for key, item in reports.items() if "measurements" in item}
     groups = rows.get("all", rows.get("primary", {}))
-    status = assess(selected, legacy, groups.get("all"), rows.get("repeat", {}).get("all"),
-                    focused={scope: batch for scope, batch in groups.items() if scope != "all"})
+    second = {scope: batch for key in rows if key not in selected for scope, batch in rows[key].items()}
+    status = assess(selected, legacy, groups.get("all"), second.pop("all", None),
+                    focused={scope: batch for scope, batch in groups.items() if scope != "all"}, focused_repeats=second)
     data = dict(before=ORIGINAL, after=after, reports=reports, **status)
     for name, body in texts.items():
         (output / f"{name}.md").write_text(body)
@@ -252,12 +262,14 @@ def main():
     parser.add_argument("--partial", action="store_true", help="Allow a subset for diagnostic replay")
     parser.add_argument("--legacy", action="store_true", help="Read historical matrix and comparison evidence")
     parser.add_argument("--repeat-primary", type=int, help="Another strict primary workflow from this candidate")
+    parser.add_argument("--repeat", action="append", default=[], metavar="SCOPE=RUN",
+                        help="Fresh strict comparison on this candidate. Use disjoint scopes from " + ", ".join(runs.GATED))
     parser.add_argument("--require-met", action="store_true", help="Require a complete current packet and all budgets met")
     parser.add_argument("runs", nargs="+", metavar="SUITE=RUN", help=", ".join(runs.SUITES) + ". Use primary only for partial replay.")
     args = parser.parse_args()
     selected = runs.select(args.runs, partial=args.partial or args.legacy)
     result = replay(args.packet, args.output, args.after, selected,
-                    legacy=args.legacy, repeat=args.repeat_primary, fetch=args.fetch)
+                    legacy=args.legacy, repeat=args.repeat_primary, repeats=args.repeat, fetch=args.fetch)
     print(f"Budgets {result['budgets']}. Verified reports in {args.output}.")
     if args.require_met and not result["accepted"]:
         raise SystemExit("Performance acceptance remains open")

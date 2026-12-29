@@ -3,6 +3,7 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import performance_evidence as audit
 from performance_runs import BUDGETS, SUITES
@@ -94,6 +95,65 @@ class BudgetComparisonTest(unittest.TestCase):
         for broken in ({"other": rows}, {"focus": []}, {"all": rows}):
             with self.assertRaises(ValueError):
                 audit.assess(SUITES, False, rows, focused=broken)
+
+    def test_repeated_budget_jobs_keep_identically_named_checks_in_their_own_scope(self):
+        primary = [reading("met")]
+        focused = {scope: primary for scope in BUDGETS[1:]}
+        focused["cache-32"] = [reading("missed")]
+        second = {"cache-1": primary, "cache-32": [reading("missed")], "handles": [reading("uncertain")]}
+        packet = audit.assess(SUITES, False, primary, focused=focused, focused_repeats=second)
+        checks = {row["scope"]: row for row in packet["checks"]}
+        self.assertEqual({"met": 8, "repeated miss": 1, "disagreement": 1}, packet["counts"])
+        self.assertEqual("repeated miss", checks["cache-32"]["state"])
+        self.assertEqual("disagreement", checks["handles"]["state"])
+        self.assertEqual("met", packet["primary"])
+        self.assertFalse(packet["accepted"])
+        for scope in BUDGETS:
+            self.assertEqual(2 if scope in second else 1, len(checks[scope]["measurements"]))
+        for bad in ({"other": primary}, {"all": primary}, {"handles": [reading("met", "ThreadMXBean")]},
+                    {"cache-32": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                audit.assess(SUITES, False, primary, focused=focused, focused_repeats=bad)
+        with self.assertRaises(ValueError):
+            audit.assess(SUITES, False, primary, focused_repeats={"cache-32": primary})
+
+    def test_offline_repeat_replays_each_receipt_once_and_preserves_every_original_report(self):
+        observed = []
+
+        def restore(folder, target, suite, run, after):
+            observed.append((folder.name, suite, run))
+            artifacts = []
+            for scope in audit.runs.GATED[suite]:
+                name = f"budgets-{scope}-standard"
+                (target / name).mkdir()
+                (target / name / "summary.md").write_text(str(run))
+                artifacts.append(dict(scope=scope, name=name, gatePassed=True))
+            return dict(run=run, artifacts=artifacts)
+
+        size = dict(metric="Minimal runtime", unit="KiB", after=215, budget="monitor")
+        with tempfile.TemporaryDirectory() as work, patch.object(audit.runs, "restore", restore), \
+                patch.object(audit, "paired_budgets", return_value=[reading("met"), size]):
+            root = Path(work)
+            output = root / "report"
+            data = audit.replay(root, output, "1"*40, {"all": 10}, repeat=11, repeats=["cache=12", "focus=13"])
+            self.assertEqual([("all", "all", 10), ("repeat", "primary", 11), ("repeat-cache", "cache", 12),
+                              ("repeat-focus", "focus", 13)], observed)
+            self.assertFalse(data["accepted"])
+            self.assertEqual(6, sum(len(row["measurements"]) == 2 for row in data["checks"]))
+            self.assertIn("Independent repeats cover 6 of 10 checks.", (output / "summary.md").read_text())
+            for label, run in (("all", 11), ("cache-32", 12), ("focus", 13)):
+                self.assertEqual("10", (output / f"budgets-{label}-standard.md").read_text())
+                self.assertEqual(str(run), (output / f"repeat-budgets-{label}-standard.md").read_text())
+            with self.assertRaises(ValueError):
+                audit.replay(root, root / "repeat-cache", "1"*40, {"all": 10}, repeats=["cache=12"])
+            data = audit.replay(root, output, "1"*40, {"all": 10}, repeats=["all=14"])
+            self.assertEqual([("all", "all", 10), ("repeat-all", "all", 14)], observed[-2:])
+            self.assertEqual({"met": len(BUDGETS)}, data["counts"])
+            self.assertEqual(len(BUDGETS), len(data["reports"]["repeat-all"]["reports"]))
+            self.assertIn("Independent repeats cover 10 of 10 checks.", (output / "summary.md").read_text())
+            for label in BUDGETS:
+                self.assertEqual("10", (output / f"budgets-{label}-standard.md").read_text())
+                self.assertEqual("14", (output / f"repeat-budgets-{label}-standard.md").read_text())
 
     def test_invalid_replay_removes_a_previous_decision_without_overwriting_its_inputs(self):
         with tempfile.TemporaryDirectory() as work:
