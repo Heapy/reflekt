@@ -396,6 +396,25 @@ class CompilerInputTest(unittest.TestCase):
         for missing in (expected.replace("true", "false", 1), expected.replace("|7|", "|1|")):
             self.assertEqual(audit.sample(missing, expected), missing)
 
+    def test_generic_registry_reads_declarations_through_a_frozen_caller(self):
+        name = "generic-registry"
+        self.assertEqual(profiles.units(name), ["Decoders"])
+        self.assertEqual(profiles.PROFILES[name][1], "DecoderReader")
+        self.assertNotIn(name, profiles.PARTIAL)
+        reader = profiles.FIXTURES / "DecoderReader.kt"
+        self.assertIn(reader.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(name):
+            self.assertNotIn(reader, command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "Decoders.kt")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertIn("Key:INVARIANT:[Comparable<Key>]", expected)
+        self.assertIn("T:INVARIANT:[CharSequence, Comparable<T>]", expected)
+        self.assertEqual(expected.count("merge["), 2)
+        for changed in ("decoder.registry|[]|[]", expected.replace("[Number]", "[Any?]")):
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])

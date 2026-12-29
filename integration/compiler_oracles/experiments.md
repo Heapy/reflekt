@@ -366,3 +366,13 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-fact
 ```
 
 For the Java history regression, run `at_slots java-regression-base java-history 1293` with the observer at `7545f768` and `at_slots java-regression-retention java-history 1293` with retention support.
+
+On `b7e63873` run
+
+```bash
+select_plan ab80d761ad63041fad772b343612ff7c6828bf9e02dde04b8e42ee089df8e262
+tokens=( 42 49 112 372 563 623 713 887 1373 1953 2523 2648 2773 3152 3460 3784 3827 3884 )
+at_slots generic-previous generic "${tokens[@]}"
+at_slots generic-discovery generic-registry "${tokens[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder generic-registry
+```

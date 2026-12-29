@@ -626,6 +626,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
+    def test_generic_declarations_pair_member_invocation_with_the_binary_inventory(self):
+        names = ["generic", "suite", "generic-registry", "definite", "java-arrays", "receiver-types"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["generic-registry"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["declare", "token", "declare", "classToken", "containsFlexibleArray"]):
+            for target in site["targets"].values():
+                target["path"] = "TypeAnalyzer.kt" if method == "containsFlexibleArray" else "GenericTokens.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([r["planned"][:3] for r in table[:3]], [
+            ["generic", "suite", "generic-registry"], ["generic", "suite", "generic-registry"],
+            ["generic", "suite", "definite"],
+        ])
+        self.assertEqual(table[3]["planned"], ["java-arrays", "suite", "generic", "generic-registry"])
+        self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
+
     def test_declaration_scans_and_getter_visibility_need_different_paired_inputs(self):
         names = ["array-roles", "slots", "defaults", "member-contract"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
