@@ -43,14 +43,15 @@ class ProjectedMemberTest {
         }
 
     private fun link(
-        tables: Map<KClass<*>, ClassMetadata>, jvm: Boolean,
+        tables: Map<KClass<*>, ClassMetadata>, jvm: Boolean, replaceable: Boolean = true,
         child: MetadataBuilder.() -> Unit = {},
     ): ClassMetadata {
         val builder = MetadataBuilder()
         builder.supertypes(tables.keys.map { builder.classType(it, false, false) })
         builder.complete(declared)
         builder.child()
-        val flags = CLASS_LINK_MEMBERS or if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0
+        val links = if (replaceable) CLASS_LINK_MEMBERS else 0
+        val flags = links or if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0
         return builder.buildFor(JoinedReader::class, linkingClass(flags), tables::get)
     }
 
@@ -135,7 +136,7 @@ class ProjectedMemberTest {
                 FUNCTION_METHOD_ANNOTATIONS or visibility, method)
         }
         val edges = if (reverse) listOf(service, port) else listOf(port, service)
-        return link(edges.toMap(), jvm, child)
+        return link(edges.toMap(), jvm, child = child)
     }
 
     private fun checkReader(fn: GeneratedFunction, logical: String, physical: String) {
@@ -178,9 +179,17 @@ class ProjectedMemberTest {
         }
         for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
             val edges = if (reverse) listOf(service, port) else listOf(port, service)
-            val model = link(edges.toMap(), jvm)
+            val model = link(edges.toMap(), jvm, replaceable = false)
             val logical = if (reverse) "service" else "port"
             checkReader(model.functions.values.single(), logical, logical)
+
+            val linked = link(edges.toMap(), jvm).functions.values.single()
+            if (jvm && !reverse) {
+                // JoinedReader's real read(String): CharSequence bridge predates these markers.
+                assertTrue(linked.isOpen)
+                assertEquals(emptyList(), linked.annotations)
+                assertEquals(emptyList(), linked.parameters.last().annotations)
+            } else checkReader(linked, logical, logical)
         }
     }
 

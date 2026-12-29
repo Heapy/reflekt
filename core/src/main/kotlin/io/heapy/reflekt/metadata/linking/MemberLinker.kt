@@ -41,41 +41,56 @@ internal fun MetadataBuilder.bindParents(
             parents[i] = BoundParent(table, arguments)
         }
     }
-    if (resolved) mergeParents(type, parents, mask, modifiers.has(CLASS_JVM_MEMBER_DISPATCH))
+    if (resolved) mergeParents(type, parents, mask, modifiers)
+}
+
+// Rebinding gives every reference the child as its owner. Retain class versus
+// interface origin and parent order until projected signatures have been merged.
+private class ParentProjection(type: KClass<*>, modifiers: ClassModifiers) {
+    val jvmDispatch = modifiers.has(CLASS_JVM_MEMBER_DISPATCH)
+    val changed = mutableSetOf<KCallable<*>>()
+    private val fromClass = mutableMapOf<KCallable<*>, Boolean>()
+    val linked get() = fromClass.keys
+    val annotations = if (jvmDispatch && modifiers.has(CLASS_LINK_MEMBERS)) BridgeLookup(type.java) else null
+
+    fun record(key: KCallable<*>, source: CallableReference? = null): Boolean {
+        val classMethod = jvmDispatch && (source?.owner as? KClass<*>)?.java?.isInterface == false
+        if (classMethod || key !in fromClass) fromClass[key] = classMethod
+        return classMethod
+    }
+
+    fun hasClassImplementation(method: GeneratedFunction) = !method.isAbstract && fromClass[method.reference] == true
 }
 
 context(_: TypeLookup)
 private fun MetadataBuilder.mergeParents(
-    type: KClass<*>, parents: Array<BoundParent?>, available: Int, jvmDispatch: Boolean,
+    type: KClass<*>, parents: Array<BoundParent?>, available: Int, modifiers: ClassModifiers,
 ) {
     val slots = ArrayList<KTypeProjection>()
     for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
     val child = type.token(slots, false)
-    // Rebinding gives every reference the child as its owner. Retain class versus
-    // interface origin until projected signatures and different JVM keys are merged.
-    val linked = mutableMapOf<KCallable<*>, Boolean>()
-    keepUnresolved(parents, child, linked, jvmDispatch)
+    val projection = ParentProjection(type, modifiers)
+    keepUnresolved(parents, child, projection)
     var failed = 0
-    val changed = mutableSetOf<KCallable<*>>()
     for (parent in parents) {
         if (parent == null) continue
         val (table, arguments) = parent
         for (fn in table.functions.values) {
             if (!fn.inheritable()) continue
-            if (!inherit(table, fn, child, arguments, linked, changed, jvmDispatch)) failed = failed or fn.group
+            if (!inherit(table, fn, child, arguments, projection)) failed = failed or fn.group
         }
     }
     // Resolve only after all parent rows have been rebound. A replaced input can
     // collide with a declared overload even when both JVM keys already existed.
-    if (changed.isNotEmpty()) mergeOverrides(changed, linked, jvmDispatch)
+    if (projection.changed.isNotEmpty()) mergeOverrides(projection)
     if (failed != 0) restrictMembers(MEMBER_GROUPS and failed.inv())
     val mask = available and failed.inv()
     complete(mask and declaredMembers)
-    prune(mask, linked.keys, jvmDispatch)
+    prune(mask, projection.linked, projection.jvmDispatch)
 }
 
 private fun MetadataBuilder.keepUnresolved(
-    parents: Array<BoundParent?>, child: KType, linked: MutableMap<KCallable<*>, Boolean>, jvmDispatch: Boolean,
+    parents: Array<BoundParent?>, child: KType, projection: ParentProjection,
 ) {
     val rows = contributors ?: return
     val iterator = rows.iterator()
@@ -83,7 +98,7 @@ private fun MetadataBuilder.keepUnresolved(
         val (key, positions) = iterator.next()
         val slot = functions.getValue(key)
         val covered = positions.isNotEmpty() && positions.all { i ->
-            parents.getOrNull(i)?.provides(slot, child, typeParameters.orEmpty(), jvmDispatch) == true
+            parents.getOrNull(i)?.provides(slot, child, typeParameters.orEmpty(), projection.jvmDispatch) == true
         }
         if (covered) {
             if (slot.hasInheritedBridge || setters[key]?.hasInheritedBridge == true) {
@@ -91,7 +106,7 @@ private fun MetadataBuilder.keepUnresolved(
                 bridges!![key] = slot to setters[key]
             }
             iterator.remove()
-        } else linked[key] = false
+        } else projection.record(key)
     }
 }
 
@@ -125,7 +140,7 @@ private fun MetadataBuilder.replaced(
 context(_: TypeLookup)
 private fun MetadataBuilder.inherit(
     parent: ClassMetadata, source: GeneratedFunction, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
-    linked: MutableMap<KCallable<*>, Boolean>, changed: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
+    projection: ParentProjection,
 ): Boolean {
     val ref = source.reference as? CallableReference ?: return false
     val setter = parent.setters[ref]
@@ -136,20 +151,19 @@ private fun MetadataBuilder.inherit(
     val rebound = source.inherit(key, child, arguments, source.metadata) ?: return false
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
     val writer = if (setter == null) null else setter.inherit(key, child, arguments, setter.metadata) ?: return false
-    val first = if (token in linked) compiled ?: return true else null
-    val classMethod = jvmDispatch && (ref.owner as? KClass<*>)?.java?.isInterface == false
-    if (first == null || classMethod) linked[token] = classMethod
-    val selected = first.mergeSameKey(rebound, classMethod, jvmDispatch)
+    val first = if (token in projection.linked) compiled ?: return true else null
+    val classMethod = projection.record(token, ref)
+    val selected = first.mergeSameKey(rebound, classMethod, projection.jvmDispatch)
     // A val and a var can share a getter key. Only the winning property's shape
     // determines whether a writer survives. Never revive a setter from a frozen row.
     val update = when {
         first == null -> writer
         selected.reference !is KMutableProperty<*> -> null
         writer == null -> setters[key]
-        else -> setters[key].mergeSameKey(writer, classMethod, jvmDispatch)
+        else -> setters[key].mergeSameKey(writer, classMethod, projection.jvmDispatch)
     }
     val markers = if (selected.metadata === rebound.metadata) parent.annotationTypes?.get(ref) else annotationTypes?.get(key)
-    if (compiled == null || !compiled.overrides(selected, typeParameters.orEmpty())) changed.add(key)
+    if (compiled == null || !compiled.overrides(selected, typeParameters.orEmpty())) projection.changed.add(key)
     install(key, selected, update, markers)
     return true
 }
@@ -167,17 +181,15 @@ private fun MetadataBuilder.install(
 }
 
 context(_: TypeLookup)
-private fun MetadataBuilder.mergeOverrides(
-    changed: Set<KCallable<*>>, linked: Map<KCallable<*>, Boolean>, jvmDispatch: Boolean,
-) {
+private fun MetadataBuilder.mergeOverrides(projection: ParentProjection) {
     // A previous pair can rewrite the surviving row's modality or parameter metadata.
     // Always compare its current value, including the identity check below.
-    for (ref in changed) {
+    for (ref in projection.changed) {
         val next = functions[ref] ?: continue
         for (fn in functions.values) {
-            if (fn === next || (!fn.isDeclared && fn.reference !in linked)) continue
+            if (fn === next || (!fn.isDeclared && fn.reference !in projection.linked)) continue
             if (!fn.overrides(next, typeParameters.orEmpty())) continue
-            val key = mergePair(fn, next, linked, jvmDispatch) ?: continue
+            val key = mergePair(fn, next, projection) ?: continue
             functions.remove(key)
             setters.remove(key)
             annotationTypes?.remove(key)
@@ -188,14 +200,13 @@ private fun MetadataBuilder.mergeOverrides(
 
 context(_: TypeLookup)
 private fun MetadataBuilder.mergePair(
-    first: GeneratedFunction, next: GeneratedFunction, linked: Map<KCallable<*>, Boolean>, jvmDispatch: Boolean,
+    first: GeneratedFunction, next: GeneratedFunction, projection: ParentProjection,
 ): KCallable<*>? {
-    val hidden = overriddenKey(first, next, linked.keys, jvmDispatch) ?: return null
+    val hidden = overriddenKey(first, next, projection.linked, projection.jvmDispatch) ?: return null
     if (contributors?.containsKey(first.reference) == true) return next.reference
     if (!first.isDeclared) {
-        val classMethod = linked[hidden] == true
-        if (hidden == first.reference) mergeInherited(next, first, jvmDispatch, classMethod)
-        else mergeInherited(first, next, jvmDispatch, classMethod)
+        if (hidden == first.reference) mergeInherited(next, first, projection)
+        else mergeInherited(first, next, projection)
     }
     return hidden
 }
@@ -203,27 +214,32 @@ private fun MetadataBuilder.mergePair(
 // A generic bridge in the frozen child retains JVM annotations from its compiler.
 // Property annotations belong to the declaration and still follow the installed parent.
 private fun MetadataBuilder.mergeInherited(
-    winner: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean, classMethod: Boolean,
+    winner: GeneratedFunction, other: GeneratedFunction, projection: ParentProjection,
 ) {
+    val jvmDispatch = projection.jvmDispatch
     val key = winner.reference
     val bridge = bridges?.get(key) ?: bridges?.get(other.reference)
     // A private annotation or class literal can require both rows to come from
     // their parents. The missing child row does not make a class method abstract.
-    val implemented = classMethod && !other.isAbstract
+    val implemented = projection.hasClassImplementation(other)
     val implementation = when {
         !jvmDispatch -> other
         key is KProperty<*> -> winner
         bridge != null || implemented -> other
         else -> winner
     }
-    val mutableReader = implemented && key is KProperty<*> && key !is KMutableProperty<*> &&
-        other.reference is KMutableProperty<*>
-    val reader = if (mutableReader) other else winner
-    functions[key] = winner.withImplementation(implementation, bridge?.first ?: reader, other, jvmDispatch)
+    val reader = if (implemented && other.suppliesGetterFor(key)) other else winner
+    val missing = if (implemented && winner.isAbstract && bridge == null) projection.annotations else null
+    functions[key] = winner.withImplementation(implementation, bridge?.first ?: reader, other, jvmDispatch,
+        missing?.find(key))
     val writer = setters[key] ?: return
     val setter = if (jvmDispatch) writer else setters[other.reference] ?: writer
-    setters[key] = writer.withImplementation(setter, bridge?.second ?: writer, setter, jvmDispatch)
+    setters[key] = writer.withImplementation(setter, bridge?.second ?: writer, setter, jvmDispatch,
+        missing?.find(key, setter = true))
 }
+
+private fun GeneratedFunction.suppliesGetterFor(key: KCallable<*>) =
+    key is KProperty<*> && key !is KMutableProperty<*> && reference is KMutableProperty<*>
 
 private fun GeneratedFunction.inheritable(): Boolean =
     !isConstructor && !isStatic && visibility != KVisibility.PRIVATE
@@ -368,27 +384,38 @@ private fun GeneratedFunction?.mergeSameKey(
     return logical.withImplementation(modality, method, other, true)
 }
 
-private fun GeneratedFunction.withImplementation(
-    implementation: GeneratedFunction, method: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean,
-): GeneratedFunction {
+private fun GeneratedFunction.implementationFlags(
+    implementation: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean,
+): Int {
     var flags = if (isAbstract && !implementation.isAbstract)
         (bits and FUNCTION_ABSTRACT.inv()) or (implementation.bits and (FUNCTION_OPEN or FUNCTION_FINAL)) else bits
     if (reference is KFunction<*>) flags = flags or (other.bits and intersectionMask(jvmDispatch))
-    if (method === this && flags == bits) return this
-    val physical = if (hasMethodAnnotations || reference is KFunction<*> && permitsMethodAnnotations()) method else this
-    val slots = if (method === this) parameters else implementationParameters(method)
-    return GeneratedFunction(reference, signature, flags, if (reference is KFunction<*> || isSetter) physical.metadata else metadata,
-        typeParameters, body, slots, physical.getterAnnotations, delegate)
+    return flags
+}
+
+private fun GeneratedFunction.withImplementation(
+    implementation: GeneratedFunction, method: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean,
+    frozen: BridgeAnnotations? = null,
+): GeneratedFunction {
+    val flags = implementationFlags(implementation, other, jvmDispatch)
+    if (method === this && flags == bits && frozen == null) return this
+    val annotated = hasMethodAnnotations || reference is KFunction<*> && permitsMethodAnnotations()
+    val physical = if (annotated) method else this
+    val stored = if (annotated) frozen?.declaration() else null
+    val getter = reference is KProperty<*> && !isSetter
+    val slots = if (method === this && frozen == null) parameters else implementationParameters(method, frozen)
+    return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
+        typeParameters, body, slots, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations, delegate)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for
 // context and extension receivers as well as serialized setter values, independently of method flags.
-private fun GeneratedFunction.implementationParameters(next: GeneratedFunction): List<KParameter> {
+private fun GeneratedFunction.implementationParameters(next: GeneratedFunction, frozen: BridgeAnnotations?): List<KParameter> {
     var copy: ArrayList<KParameter>? = null
     for (i in 1 until parameters.size) {
         val slot = parameters[i] as ParameterMetadata
         if (slot.name == null && slot.kind == KParameter.Kind.VALUE) continue
-        val actual = (next.parameters[i] as ParameterMetadata).metadata
+        val actual = frozen?.parameter(i) ?: (next.parameters[i] as ParameterMetadata).metadata
         if (slot.metadata === actual) continue
         val erased = slot as? ErasedParameter
         if (copy == null) copy = ArrayList(parameters)

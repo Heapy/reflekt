@@ -6,6 +6,10 @@ import shared.*
 class Mapped : Mapper<String>, ConcreteMapper()
 class ReverseMapped : ConcreteMapper(), Mapper<String>
 
+open class HiddenFirst : HiddenPort<String>, HiddenService()
+class HiddenRelay : HiddenFirst()
+class HiddenReverse : HiddenService(), HiddenPort<String>
+
 interface AbstractMapper : Mapper<String>
 interface DefaultMapper : Mapper<String> {
     override fun map(value: String) = value
@@ -20,6 +24,21 @@ abstract class ReverseChild : EvolvingPort, EvolvingBase()
 abstract class EvolvingLeaf : EvolvingChild()
 
 fun main() {
+    for (instance in listOf(HiddenFirst(), HiddenRelay(), HiddenReverse())) {
+        val members = instance::class.members
+        val method = members.single { it.name == "exchange" }
+        val title = members.single { it.name == "title" } as KProperty<*>
+        val status = members.single { it.name == "status" } as KMutableProperty<*>
+        check(method.call(instance, "input") == "input")
+        status.setter.call(instance, "changed")
+        check(status.getter.call(instance) == "changed")
+        println("hidden-bridge " + instance::class.simpleName + " " + listOf(
+            method.isOpen, method.isAbstract, method.annotations.slot(), method.parameters.last().annotations.slot(),
+            title is KMutableProperty<*>, title.annotations.slot(), title.getter.annotations.read(),
+            status.annotations.slot(), status.getter.annotations.slot(), status.setter.annotations.slot(),
+            status.setter.parameters.last().annotations.slot(),
+        ))
+    }
     for (type in listOf(EvolvingChild::class, ReverseChild::class, EvolvingLeaf::class)) {
         // Full 2.5 enumerates equal Kotlin names in a JVM identity-dependent order.
         // Compare both physical signatures, retaining multiplicity and every observable flag.

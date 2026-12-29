@@ -12,7 +12,7 @@ The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/524
 
 At that checkpoint [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52492165039), [portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52496723567) and the [seed replay](quality-and-reliability.md#1-differential-fuzzing) passed. The [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Both local [publication rehearsals](quality-and-reliability.md#16-published-artifacts) passed, including Apple consumer tests. Hosted release and compatibility jobs remain open after runner cancellations.
 
-**Next compiler check** — swap an indexed parent carrying a private annotation. The installed declaration must supply the property metadata while a JVM bridge in an unchanged child retains its original accessor annotations.
+The [frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now distinguish an installed property's annotations from the original JVM bridge, including private class literals and repeated annotations. Next, verify overload selection and suspend invocation through the standard incremental and differential suites.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

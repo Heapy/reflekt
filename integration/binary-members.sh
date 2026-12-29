@@ -93,6 +93,7 @@ run() {
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
     java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
+    test "$(grep -c '^hidden-bridge ' "$folder/$tag-$module-bridges.txt")" -eq 3
     test "$(grep -c '^default-method ' "$folder/$tag-$module-bridges.txt")" -eq 2
     test "$(grep -c '^evolving ' "$folder/$tag-$module-bridges.txt")" -eq 3
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"
@@ -143,6 +144,7 @@ test_pair() {
         if [[ $revision == v2 ]]; then modifier=override; fi
         sed "s|/\* OVERRIDE \*/|$modifier|" "$folder/binary-members/Covariant.kt" > "$folder/frozen/Covariant.kt"
         cp "$folder/binary-members/$revision/Parent.kt" "$folder/lib/src/main/kotlin/Dependency.kt"
+        sed "s/REVISION/$revision/g" "$folder/binary-members/HiddenLabels.kt" > "$folder/lib/src/main/kotlin/HiddenLabels.kt"
         cp "$folder/binary-members/$revision/Facet.kt" "$folder/lib/src/main/kotlin/Facet.kt"
         cp "$folder/binary-members/$revision/JavaParent.java" "$folder/lib/src/main/java/external/"
         local log=$folder/$mode-$revision.log
@@ -262,6 +264,13 @@ class Builtin : java.io.Serializable
 fun siblings() = Local::class.members
 fun bootstrap() = Builtin::class.members
 EOF
+cat > "$folder/strict/Bridge.kt" <<'EOF'
+package frozen
+import kotlin.reflect.full.*
+class Bridge : shared.HiddenPort<String>, shared.HiddenService()
+fun bridgeMembers() = Bridge::class.members
+fun bridgeDeclared() = Bridge::class.declaredMembers
+EOF
 log="$folder/marker-STRICT.log"
 if ./gradlew -p "$folder" -Pcompiler="$version" -Ppolicy=STRICT --no-build-cache --console=plain \
     :probe:compileKotlin --rerun > "$log" 2>&1; then
@@ -279,6 +288,7 @@ for op in members memberFunctions memberProperties; do
 done
 grep -E 'Shadow.kt:4:[0-9]+ Reflekt STRICT: memberFunctions .*indexed operation may require JVM fallback' "$log"
 grep -E 'Shadow.kt:7:[0-9]+ Reflekt STRICT: memberFunctions .*indexed operation may require JVM fallback' "$log"
+grep -E 'Bridge.kt:4:[0-9]+ Reflekt STRICT: members .*indexed operation may require JVM fallback' "$log"
 # The collection and its fused single are separate source sites.
 test "$(grep -cE 'Excluded.kt.*Reflekt STRICT: members .*indexed operation may require JVM fallback' "$log")" -eq 2
 if grep -E '(Stable.kt.*Reflekt STRICT|Reflekt STRICT: declared(Members|MemberFunctions))' "$log"; then exit 1; fi
