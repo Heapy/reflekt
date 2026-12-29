@@ -86,7 +86,13 @@ The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069)
 
 At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` killed 2,174/2,406 core mutations (90.4%) with 188 survivors, 28 uncovered and 16 timed out. The three narrower PIT counts stayed unchanged. All four core and twelve compiler seeds failed their named checks. These seeds are separate from the compiler campaign.
 
+At `4a1a0f98`, local JDK 17 PIT killed 2,216/2,459 core mutations (90.1%). It reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
+
 #### Compiler calibration
+
+The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
+
+Of the 2,408 uncredited sites, 97 had no coverage, 95 had coverage on only one K2 version and 317 exhausted their paired inputs. Four were blocked and 1,895 still had untried inputs. Even crediting every blocked and untried site would give 3,070. Exhausting 28 more sites without a public change would rule out this input set. Rebuild the inventory and controls for later revisions.
 
 The [46-input campaign](https://github.com/Heapy/reflekt/actions/runs/52195831063) at [`688acc77`](https://github.com/Heapy/reflekt/tree/688acc77743edaf3d9741c999e1b4be009a5a620) failed the 85% gate. Of 2,633 mutation sites, 384 changed an application result and 171 changed a public report on both K2 versions. The score was 555/2,633. Crashes, timeouts, unstable runs and changes in a private trace earned no credit.
 
@@ -225,6 +231,10 @@ For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -
 ### 13. Performance regressions
 
 [Checklist](roadmap.md#performance-regressions)
+
+The [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` failed. [Replaying all nine suites](contributing.md#replaying-one-candidate) reproduced 319 decisions across the ten budget jobs. Of these, 242 met the target, 29 missed and 48 were uncertain. The 500-class compressed index fell from 2,277.36 to 1,070.46 KiB (53.0%) and clean Kotlin overhead from 2,445.42 to 1,414.75 ms (42.1%). The minimal runtime was 214.31 KiB, 14,649 bytes over the advisory target.
+
+The primary job alone had 82 passes, 13 misses and 12 uncertain results. Both Reflekt and Reflekt Full default calls rose from 24 to 40 B/op on the caller thread. Reflekt Lite missed the time budget for metadata and three dispatch operations. Finding and invoking a member took 18.39 → 24.47 ns/op. Bare Reflekt first use rose from 83.92 to 86.99 ms with an interval crossing the 5% limit. The [next primary run](https://github.com/Heapy/reflekt/actions/runs/52521987796) includes the binder change and uses a different revision.
 
 The [application comparison](https://github.com/Heapy/reflekt/actions/runs/52492274718) at `1777b518` used one runner for all five engines. Times are ns/op with 95% intervals across fork means. Allocation is per operation. First use is the median in fresh JVMs. These results precede the binder change below.
 
