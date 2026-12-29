@@ -485,7 +485,8 @@ def report(folder, pit, seeds):
                                  row.get("owner"), row.get("method", row["test"]), row["detail"], row.get("reason")])
     lines = ["# Reflekt mutation testing", "",
              "Only reviewed equivalents leave the denominator. PIT scopes overlap. Seeded defects are separate.",
-             "Compiler seeds measure the selected defects. Full compiler mutation coverage is unmeasured.", "",
+             "PIT targets show required kills over applicable mutations. Scores are rounded for display.",
+             "Compiler seeds measure the selected defects. Full compiler mutation coverage is unmeasured by this suite.", "",
              "| Scope | Killed | Survived | Uncovered | Timed out | Equivalent | Error | Score | Target | Verdict |",
              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     failed = False
@@ -493,7 +494,9 @@ def report(folder, pit, seeds):
         n = values["denominator"]
         rate = f"{values['killed'] / n:.1%}" if n else "n/a"
         threshold = values["target"]
-        target = f"{threshold}%" if threshold else "All"
+        target = "All" if threshold is None else f"{threshold}%"
+        if threshold is not None and n:
+            target += f" ({(threshold * n + 99) // 100}/{n})"
         if values["error"]:
             verdict = "Error"
         elif not n:
