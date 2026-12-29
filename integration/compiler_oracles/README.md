@@ -138,6 +138,14 @@ The ordinary Full, Lite or direct-language invocation, unchanged Reflekt plugin 
 
 Read `audit.json` for the inventory digest and source identities, the per-target receipts for evidence and `outcomes.json` for both versions. Value and public diagnostic differences are reported separately. The JVM summary, decision trace and named warnings must agree for each compiler step. An internal trace alone earns no credit. A compile error, timeout, JVM failure, unvisited site, unstable response or unchanged value does not confirm a difference. The command succeeds only if both versions confirm the requested comparisons.
 
+## Compare optimization and diagnostic modes
+
+For a single JVM source with pinned fallback warnings, run the same consumer with all optional passes enabled and disabled. This control check replaces any profile-specific pass exclusions. Each REPORT execution must match Full and the source contract. STRICT must reject exactly those locations, operations and reasons. A rejection never earns mutation credit.
+
+```sh
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
+```
+
 ## Reachability map
 
 Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow` and `serialization` to avoid their optional inputs.
