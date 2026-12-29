@@ -177,6 +177,10 @@ All five paired lookup mutations survived `literals` (18 launches, 66 s). Changi
 
 On 18 generic token sites, `generic` had 17 application errors and one survivor (44 launches, 216 s). A frozen `generic-registry` reader **added 11** (68 launches, 351 s). Seven lost all entries, one lost both overloads, two changed bounds and one substituted class parameters for method parameters. Six applications still failed and one survived. Full and both unmodified compilers agreed, including Linux REPORT and STRICT controls with all passes enabled and disabled.
 
+The same reader added nothing on 11 other metadata sites. `member-contract` had one survivor, six application and four compiler failures (30 launches, 191 s). `generic-registry` had five survivors, two application and four compiler failures (22 fresh launches reusing controls, 129 s).
+
+On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler failures (84 launches, 271 s). `catalog-keys` **added seven** and left 27 survivors (92 launches, 283 s). Counts stayed correct, but keys disagreed with binary references for an internal function, a suspend method, a value class or a bounded generic owner. Both K2s passed REPORT and STRICT with optimizations on and off.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

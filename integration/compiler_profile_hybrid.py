@@ -130,7 +130,8 @@ RULES = (
     (r"OuterReceivers\.", "outer-local outer"),
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),
     (r"DefaultArguments\.|InvokerGenerator\.|IndexedCallGenerator\.", "masks outer slots"),
-    (r"SharedReferences\.(descriptor|collectionDescriptor|signature|supported|isSimpleGetter)$", "keys handles bridges"),
+    (r"SharedReferences\.(supported|isSimpleOwner)$", "keys catalog-keys handles bridges"),
+    (r"SharedReferences\.(descriptor|collectionDescriptor|signature|isSimpleGetter)$", "keys handles bridges"),
     (r"SuspendViews\.result$|CompilerSymbols\.coroutineSuspended", "suspend-results handles"),
     (r"Reference|SuspendViews\.", "handles bridges accessors"),
     (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"

@@ -396,6 +396,23 @@ class CompilerInputTest(unittest.TestCase):
         for missing in (expected.replace("true", "false", 1), expected.replace("|7|", "|1|")):
             self.assertEqual(audit.sample(missing, expected), missing)
 
+    def test_catalog_compares_handles_with_keys_compiled_by_an_independent_reader(self):
+        profile = "catalog-keys"
+        self.assertEqual(profiles.units(profile), ["Directory"])
+        self.assertEqual(profiles.PROFILES[profile][1], "DirectoryReader")
+        self.assertNotIn(profile, profiles.PARTIAL)
+        reader = profiles.FIXTURES / "DirectoryReader.kt"
+        self.assertIn(reader.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(profile):
+            self.assertNotIn(reader, command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "Directory.kt")
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]")
+        for value in ("7/7/[active]", "6/6/[resolve]", "7/6/[]"):
+            changed = expected.replace("7/7/[]", value)
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_generic_registry_reads_declarations_through_a_frozen_caller(self):
         name = "generic-registry"
         self.assertEqual(profiles.units(name), ["Decoders"])

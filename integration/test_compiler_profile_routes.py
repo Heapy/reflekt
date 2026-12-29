@@ -711,6 +711,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["compatibility", "suite"], ["compatibility", "suite"], ["suite", "defaults"]])
 
+    def test_shared_reference_eligibility_checks_binary_keys_where_both_compilers_reach_them(self):
+        names = ["keys", "handles", "suite", "catalog-keys"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["catalog-keys"][VERSIONS[-1]].remove(2)
+        hits["keys"][VERSIONS[0]].remove(3)
+        methods = ["supported", "isSimpleOwner", "supported", "isSimpleOwner", "isSimpleGetter"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "SharedReferences.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in table], [
+            ["keys", "suite", "catalog-keys"], ["keys", "suite", "catalog-keys"],
+            ["keys", "suite", "handles"], ["catalog-keys", "suite", "handles"], ["keys", "suite", "handles"],
+        ])
+
     def test_shared_descriptors_require_reference_identity_in_addition_to_invocation(self):
         names = ["handles", "keys", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

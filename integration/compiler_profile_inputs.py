@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
+                     "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),
     "generic-registry": ("Decoders", "DecoderReader", "boundary.DecoderReaderKt",
                          "decoder.registry|[[Source:IN:[CharSequence], Value:OUT:[Number], Key:INVARIANT:[Comparable<Key>]]]|"
                          "[default[][]->Value, keys[][]->List<Key?>, merge[T:INVARIANT:[CharSequence, Comparable<T>]]"

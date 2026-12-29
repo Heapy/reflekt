@@ -374,5 +374,20 @@ select_plan ab80d761ad63041fad772b343612ff7c6828bf9e02dde04b8e42ee089df8e262
 tokens=( 42 49 112 372 563 623 713 887 1373 1953 2523 2648 2773 3152 3460 3784 3827 3884 )
 at_slots generic-previous generic "${tokens[@]}"
 at_slots generic-discovery generic-registry "${tokens[@]}"
+metadata=( 61 259 1320 1328 1379 1497 1646 2990 3076 3104 3646 )
+at_slots metadata-previous member-contract "${metadata[@]}"
+at_slots metadata-discovery generic-registry "${metadata[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder generic-registry
+```
+
+For `b7e63873` on Linux x64 and Temurin 17.0.21.1+2, compare the two prior inputs jointly.
+
+```bash
+select_plan 738d211b608d85ab4a04c472f492c06b9896db2198f47d5efac21e804813184b
+shared=( 177 246 395 408 449 553 570 647 740 860 920 1215 1668 1708 1778 1959 1961
+         2112 2210 2768 2945 2999 3071 3082 3126 3167 3498 3581 3616 3685 3842 3844 3990 )
+at_slots shared-keys keys "${shared[@]}"
+at_slots shared-abstract abstract 2000
+at_slots shared-catalog catalog-keys "${shared[@]}" 2000
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-catalog catalog-keys
 ```
