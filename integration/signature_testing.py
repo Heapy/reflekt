@@ -187,7 +187,7 @@ def main():
     parser.add_argument("--budget", type=int, default=180, help="Compiler seconds per arm")
     parser.add_argument("--seed", type=int, default=21)
     parser.add_argument("--count", type=int, default=6)
-    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults", "relays"), default="arrays")
+    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults", "relays", "mixed"), default="arrays")
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--passes", action="store_true")

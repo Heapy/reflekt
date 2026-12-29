@@ -139,17 +139,20 @@ val relays = buildList {
             add(Recipe(0, false, Relay.JAVA, rank, argument, generic, spread))
 }
 
-fun interleave(groups: Collection<List<Recipe>>, random: Random): List<Recipe> {
-    val shuffled = groups.map { it.shuffled(random) }
-    return (0 until shuffled.maxOf { it.size }).flatMap { i -> shuffled.mapNotNull { it.getOrNull(i) } }
-}
+fun interleave(groups: Collection<List<Recipe>>) =
+    (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
+
+fun balanced(groups: Collection<List<Recipe>>, random: Random) = interleave(groups.map { it.shuffled(random) })
+
+val families = linkedMapOf("arrays" to 120, "substitutions" to 96, "defaults" to 24, "relays" to 50)
 
 // Keep each suite's original permutation so existing seeds still select the same signatures.
 fun pool(seed: Long, suite: String): List<Recipe> = when (suite) {
     "arrays" -> arrays.shuffled(Random(seed xor (2L shl 32)))
-    "substitutions" -> interleave(substitutions.groupBy { it.operation }.values, Random(seed xor (3L shl 32)))
-    "defaults" -> interleave(defaults.groupBy { it.arity }.values, Random(seed xor (4L shl 32)))
-    "relays" -> interleave(relays.groupBy { it.argument }.values, Random(seed xor (5L shl 32)))
+    "substitutions" -> balanced(substitutions.groupBy { it.operation }.values, Random(seed xor (3L shl 32)))
+    "defaults" -> balanced(defaults.groupBy { it.arity }.values, Random(seed xor (4L shl 32)))
+    "relays" -> balanced(relays.groupBy { it.argument }.values, Random(seed xor (5L shl 32)))
+    "mixed" -> interleave(families.keys.map { pool(seed, it) })
     else -> error("Unknown suite $suite")
 }
 
@@ -433,10 +436,10 @@ when (args.firstOrNull()) {
     "test" -> {
         check(Recipe.decode("0,true,true,1,PLAIN,false,false,false,true").relay == Relay.KOTLIN)
         check(Recipe.decode("0,true,false,1,PLAIN,false,false,false,true,ECHO,input,2").relay == Relay.NONE)
-        selfTest("arrays", 120)
-        selfTest("substitutions", 96)
-        selfTest("defaults", 24)
-        selfTest("relays", 50)
+        families.forEach { (name, size) -> selfTest(name, size) }
+        val mixed = pool(942, "mixed")
+        check(mixed.take(families.size) == families.keys.map { pool(942, it).first() })
+        selfTest("mixed", families.values.sum())
     }
     "generate" -> {
         val seed = args[2].toLong()

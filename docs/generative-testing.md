@@ -25,7 +25,7 @@ python3 integration/signature_testing.py --suite defaults --seed 32 --count 3 \
     --binary --nullability --out build/signature-defaults
 ```
 
-Pull requests run the isolated regression and six array and six substitution cases on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per suite, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
+Pull requests run the isolated regression and six array and six substitution cases on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per family, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
 
 ## What is compared
 
@@ -37,6 +37,8 @@ Each suite specializes a Java or Kotlin parent directly or through an intermedia
 | `substitutions` | 96 | Nullable values, nullable arrays and components, nested projections, `in`, `out` and stars. Include Java methods whose only array is an input and Kotlin extension callbacks paired with ordinary functions of the same JVM shape. |
 | `defaults` | 24 | Inherit a Kotlin method with 31, 32 or 33 value parameters. Omit pure defaults at zero-based slots 2, 30, 31 and 32 where present. The dispatch receiver has a reflection index but takes no mask bit. |
 | `relays` | 50 | Inherit a Kotlin declaration through Java `Relay<U> extends Parent<U>`. Keep Kotlin nullability and nested projections across the Java type parameter. Vary rank, vararg and method bounds. |
+
+Use `--suite mixed` to interleave the four seeded lists. The first twelve cases include three from each family. Exhausted lists drop out until all 290 shapes have appeared once.
 
 One physical batch supplies both builds. Java parents compile first. For a Java intermediate class, K2 reads its source and `javac` compiles it against the resulting Kotlin classes. `--binary` moves public Kotlin parents into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
 
