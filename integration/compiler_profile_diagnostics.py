@@ -169,6 +169,17 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "access-grants": source_contract(
+        [("KCallable", "GET|name|0||kotlin.String", (37, 21))],
+        [
+            ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (21, 45)),
+            ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (21, 62)),
+            (JVM_CALLABLE, "GET|isAccessible|0||kotlin.Boolean", (22, 64)),
+            (JVM_CALLABLE, "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit", (27, 18), (29, 18), (31, 18), (33, 18)),
+            ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (36, 39)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (40, 45)),
+        ],
+    ),
     "intersections": source_contract(
         [("KCallable", "GET|name|0||kotlin.String", (22, 18), (25, 15))],
         [

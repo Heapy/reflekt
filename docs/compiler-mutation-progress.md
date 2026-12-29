@@ -59,8 +59,9 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Family | Previous input | New input | New witnesses | K2 launches before / after | Seconds before / after |
 | --- | --- | --- | ---: | ---: | ---: |
 | Collection mutability | hierarchy, 8 survivors | collection-views, no survivors | 8 | 24 / 40 | 276 / 683 |
+| Property, getter and setter | accessors, 5 survivors + 2 application errors + 1 compiler error | access-grants, no survivors | 8 | 24 / 40 | 175 / 664 |
 
-All eight mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Full and both unmodified compilers agreed with the six passes on and off, including four matching REPORT and STRICT sites per configuration.
+**16 distinct additional application witnesses** across the two comparisons. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection sites and nine access sites per configuration.
 
 ## Reproduce
 
@@ -141,7 +142,11 @@ PY
 views=( $(family TypeAnalyzer readOnlyClass) )
 pilot views-before hierarchy "${views[@]}"
 pilot views-after collection-views "${views[@]}"
+access=( $(family CallableModifiers accessBits) )
+pilot grants-before accessors "${access[@]}"
+pilot grants-after access-grants "${access[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
 ```
 
 For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.

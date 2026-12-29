@@ -458,6 +458,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(table[1]["planned"], ["member-contract", "suite", "intersections"])
         self.assertEqual(table[2]["planned"], ["member-contract", "suite", "slots"])
 
+    def test_property_access_observes_grants_before_invoking_restricted_handles(self):
+        names = ["slots", "suite", "accessors", "access-grants"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "accessBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"], ["access-grants", "suite", "accessors"])
+        self.assertEqual(table[1]["planned"], ["accessors", "suite", "slots"])
+
     def test_function_flags_prefer_declared_modifiers_to_parameter_shapes(self):
         names = ["slots", "suite", "bridges", "actions", "intersections"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
