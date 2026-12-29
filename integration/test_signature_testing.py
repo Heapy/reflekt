@@ -38,6 +38,11 @@ class SignatureTesting(unittest.TestCase):
         parent.parent.mkdir()
         parent.write_text("open class Parent<T> {\n}")
         self.assertIsNone(extraction_skip(self.root))
+        relay = parent.with_name("Relay.java")
+        relay.write_text("class Relay<U> extends Parent<U> {}")
+        self.assertIn("public Java relay", extraction_skip(self.root))
+        relay.write_text("public class Relay<U> extends Parent<U> {}")
+        self.assertIsNone(extraction_skip(self.root))
         parent.write_text("internal open class Parent<T> {\n}")
         self.assertIn("public", extraction_skip(self.root))
 

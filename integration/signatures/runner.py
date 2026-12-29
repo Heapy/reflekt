@@ -67,16 +67,26 @@ def extraction_skip(src):
     for path in kotlin:
         if not re.search(r"^open class Parent<T> \{$", path.read_text(), re.M):
             return f"{path.parent.name} requires a public open parent"
+    for path in src.glob("*/Relay.java"):
+        if not re.search(r"^public class Relay<U> extends Parent<U> ", path.read_text(), re.M):
+            return f"{path.parent.name} requires a public Java relay"
     return None
+
+
+def compile_relays(folder, cp, relays, classes, libraries=()):
+    path = os.pathsep.join(map(str, [classes, cp["full"], *libraries]))
+    launch(folder, "javac", ["javac", "--release", "17", "-proc:none", "-cp", path, "-d", classes, *relays])
 
 
 def parents(src, folder, cp, binary=False):
     folder.mkdir(parents=True)
     libraries = []
+    inventory = {}
     java = sorted(src.glob("*/Parent.java"))
     if java:
         dest = folder / "java"
         launch(folder, "javac", ["javac", "--release", "17", "-proc:none", "-d", dest, *java])
+        inventory["java"] = artifact(dest)
         libraries.append(dest)
     kotlin = sorted(src.glob("*/Parent.kt"))
     if binary and kotlin:
@@ -87,9 +97,14 @@ def parents(src, folder, cp, binary=False):
         for file in kotlin:
             if not any(p.startswith(f"generated.{file.parent.name}.") for p in providers):
                 raise TrialError(f"Missing extracted parent provider for {file}")
+        if relays := sorted(src.glob("*/Relay.java")):
+            (folder / "relays").mkdir()
+            compile_relays(folder / "relays", cp, relays, dest)
         library = folder / "parents.jar"
         launch(folder, "jar", ["jar", "cf", library, "-C", dest, "."])
+        inventory["indexed"] = dict(artifact=artifact(dest), providers=providers, jar=file_hash(library))
         libraries.append(library)
+    save(folder / "result.json", inventory)
     return libraries
 
 
@@ -152,14 +167,14 @@ def run(src, folder, version, cp, libraries, plugin=None, mode="enabled", refere
     folder.mkdir(parents=True)
     classes = folder / "classes"
     sources = sorted(src.glob("*.kt"))
+    relays = []
     if not any(p.suffix == ".jar" for p in libraries):
         sources.extend(sorted(src.glob("*/Parent.kt")))
-    # K2 resolves the Java source between a Kotlin parent and child. javac emits the relay after its parent exists.
-    relays = sorted(src.glob("*/Relay.java"))
+        # K2 resolves the Java source. javac emits the relay after its Kotlin parent exists.
+        relays = sorted(src.glob("*/Relay.java"))
     log = compile_kotlin(folder, cp, sources + relays, plugin, libraries, mode, classes)
     if relays:
-        path = os.pathsep.join(map(str, [classes, cp["full"], *libraries]))
-        launch(folder, "javac", ["javac", "--release", "17", "-proc:none", "-cp", path, "-d", classes, *relays])
+        compile_relays(folder, cp, relays, classes, libraries)
     providers = register_providers(classes)
     if plugin:
         verify_routes(src, log, providers)
