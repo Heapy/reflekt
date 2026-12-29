@@ -44,10 +44,10 @@ def check_service_removal(work, repo, portable, kotlin, publications):
 
 
 def check_native_diagnostic(project):
-    # A passing probe means the older Gradle pin for this KGP can be revisited.
+    # A reused daemon can suppress the deprecation after the first build.
     message = "Using the enum type KotlinNativeBundleArtifactsTypes as an attribute value type has been deprecated."
     log = project / "native-gradle-deprecation.log"
-    output = gradle(project / "portable", log, "-Pcompiler=2.4.21", ":catalog:help", failure=message)
+    output = gradle(project / "portable", log, "--no-daemon", "-Pcompiler=2.4.21", ":catalog:help", failure=message)
     require("Deprecated Gradle features were used in this build, making it incompatible with Gradle 10" in output and
             "Upgrade to KGP 2.5.0 or later" in output and not any(line.startswith("e: ") for line in output.splitlines()),
             f"Unexpected Gradle diagnostic in {log}")

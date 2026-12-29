@@ -167,7 +167,7 @@ plugins { id 'org.jetbrains.kotlin.multiplatform' version '2.4.21' }
 kotlin { macosArm64() }
 ```
 
-Even `gradle --warning-mode=fail help` fails because `KotlinNativeBundleArtifactsTypes` is an enum that does not implement `Named`. The same command passes with Gradle 8.14.4 or with KGP 2.5.0 on Gradle 9.9.4. The [release rehearsal](../integration/release.py) checks this diagnostic and uses Gradle 8.14.4 for the 2.4.21 Native publication.
+`gradle --no-daemon --warning-mode=fail help` fails because `KotlinNativeBundleArtifactsTypes` is an enum that does not implement `Named`. A reused daemon can suppress the warning. The same command passes with Gradle 8.14.4 or with KGP 2.5.0 on Gradle 9.9.4. The [release rehearsal](../integration/release.py) checks this diagnostic in a fresh process and uses Gradle 8.14.4 for the 2.4.21 Native publication.
 
 **G4 · Dokka 2.3.1 emits broken links to an internal supertype.** Use Gradle 9.9.4 and Kotlin JVM 2.5.0. Apply Dokka to the root and a JVM subproject `:core`, then aggregate it with `dependencies { dokka(project(":core")) }`. Compile these two sources without Reflekt.
 
