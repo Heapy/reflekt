@@ -169,6 +169,17 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "exact-lookup": source_contract(
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (16, 29), (17, 29), (18, 32)),
+            ("KCallable", "GET|name|0||kotlin.String", (16, 49), (17, 59), (18, 52), (20, 42),
+             (20, 61), (26, 22), (27, 12), (30, 30)),
+        ],
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (20, 22), (25, 31)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (29, 37), (29, 59), (29, 82)),
+        ],
+    ),
     "facades": source_contract(
         [],
         [
