@@ -43,10 +43,20 @@ private fun signature(type: KClass<*>) = type.members.mapNotNull {
 
 fun main() {
     println("method.parameters|" + signature(LocalSlots::class) + "|" + signature(InheritedSlots::class) +
-        "|" + signature(OverriddenSlots::class))
+        "|" + signature(OverriddenSlots::class) + "|" + signature(SetterStorage::class))
 }
 
 private fun setter(fn: KCallable<*>): String {
     val labels = fn.annotations.filterIsInstance<Label>().map { it.value }
     return "${readSlot(fn)}:${fn.isOpen}:$labels"
+}
+
+class SetterStorage {
+    @set:Label("unused") private var hidden = 0
+    @JvmField @set:Label("unused") var field = 0
+    @set:Label("visible") var restricted = 0
+        protected set
+    @setparam:Label("delegate") var delegated: Int by kotlin.properties.Delegates.notNull()
+    @set:Label("real") private var custom = 0
+        set(input) { field = input }
 }

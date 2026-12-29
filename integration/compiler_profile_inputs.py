@@ -59,7 +59,10 @@ PROFILES = {
                           "[count=next:1:VALUE:Int:[named]:false:[], submit=text:1:VALUE:String:[class-value], "
                           "topic=value:1:VALUE:String:[class-value]:true:[class-write]]|"
                           "[count=next:1:VALUE:Int:[named]:false:[], submit=text:1:VALUE:String:[request], "
-                          "topic=value:1:VALUE:String:[local]:true:[]]"),
+                          "topic=value:1:VALUE:String:[local]:true:[]]|"
+                          "[custom=input:1:VALUE:Int:[]:false:[real], delegated=null:1:VALUE:Int:[delegate]:false:[], "
+                          "field=null:1:VALUE:Int:[]:false:[], hidden=null:1:VALUE:Int:[]:false:[], "
+                          "restricted=value:1:VALUE:Int:[]:false:[visible]]"),
     "method-owners": ("MethodOwners", "OwnerReader", "boundary.OwnerReaderKt",
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",

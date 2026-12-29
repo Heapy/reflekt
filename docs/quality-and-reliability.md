@@ -158,6 +158,10 @@ In an 801-row local comparison against Full, differences per layout fell from 31
 
 A [Kotlin declaration inherited through Java](../integration/compiler_oracles/KotlinRelays.kt) needs two separate decisions. Strip platform nullability before substituting into `T?`. Through a raw intermediary, erase method variables while retaining written Kotlin question marks. In 588 cases with source and binary parents and passes on and off, differences per layout fell from 166 to one on 2.4.21 and from 183 to 52 on 2.5.0. The remaining differences concern [array components](../integration/binary-members/RelayArrays.kt) (F23 and F24). Three raw-parent mutations and four Kotlin relay mutations each changed a public result on both compilers in targeted runs.
 
+The [writer probe](../integration/binary-members/WriterViews.kt) swaps a field with a protected setter that transforms its argument. Both directions check the declaration, child and grandchild, including positional writes, named writes and revocation. A private setter stays restricted even though its inherited visibility is `null` on 2.4.21 and `PRIVATE` on 2.5.0. With no JVM method, [accessor annotations](../integration/binary-members/FieldSlots.kt) are empty. Full 2.5.0 can throw when reading the setter argument ([F25](library-bugs.md#kotlin-reflect)).
+
+In 70 local property cases, source, binary and reread queries matched Full on 2.4.21. All 15 differences per layout on 2.5.0 were F25. A separate 240-row access comparison with a replaced parent retained only the 16 known default-call differences per layout ([F6](library-bugs.md#kotlin-reflect)). Five targeted mutations in parameter naming and annotation selection each changed [application values](../integration/compiler_oracles/MethodParameters.kt) on both compilers.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

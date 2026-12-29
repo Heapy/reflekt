@@ -624,6 +624,19 @@ class ProfileRoutesTest(unittest.TestCase):
                              [["method-owners"], ["method-parameters"], ["method-parameters"], ["binary-arguments"],
                               ["method-owners"]], method)
 
+    def test_setter_metadata_uses_a_consumer_with_both_fields_and_methods(self):
+        names = ["method-owners", "method-parameters", "slots", "extension-annotations"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["extension-annotations"][VERSIONS[0]].remove(2)
+        operations = [("ParameterLayout", "setterParameterName"), ("CallableModifiers", "isOmittedAccessor"),
+                      ("InheritedAnnotations", "annotationValues")]
+        for site, (source, method) in zip(self.plan["sites"], operations):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:3]], [["method-parameters"]] * 3)
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

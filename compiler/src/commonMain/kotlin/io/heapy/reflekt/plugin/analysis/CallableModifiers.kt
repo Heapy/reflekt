@@ -29,6 +29,17 @@ internal fun IrFunction.modifierBits(property: IrProperty?, accessor: IrSimpleFu
 
 internal expect fun IrProperty.emitsAccessor(accessor: IrSimpleFunction): Boolean
 
+// Use the same JVM decision for access flags and runtime annotation carriers.
+internal fun IrAnnotationContainer.isOmittedAccessor(): Boolean {
+    val method = when (this) {
+        is IrSimpleFunction -> this
+        is IrValueParameter -> parent as? IrSimpleFunction
+        else -> null
+    } ?: return false
+    val property = method.correspondingPropertySymbol?.owner ?: return false
+    return !property.emitsAccessor(method)
+}
+
 // For multifile functions the reference points at the part. Full invokes the forwarding facade,
 // so the part's initialization is inside the target and its failures must stay wrapped.
 internal val IrSimpleFunction.staticOwner: IrDeclarationParent?

@@ -14,12 +14,7 @@ internal abstract class InvocationView : IndexedInvoker {
     override val typeParameters: List<KTypeParameter> get() = declaration.typeParameters
     override val isSuspend: Boolean get() = declaration.isSuspend
 
-    override val visibility get() = when (declaration.bits and FUNCTION_VISIBILITY_MASK) {
-        FUNCTION_PUBLIC -> KVisibility.PUBLIC
-        FUNCTION_PROTECTED -> KVisibility.PROTECTED
-        FUNCTION_INTERNAL -> KVisibility.INTERNAL
-        else -> KVisibility.PRIVATE
-    }
+    override val visibility get() = declaration.reflectedVisibility
     override val isFinal get() = has(FUNCTION_FINAL)
     override val isOpen get() = has(FUNCTION_OPEN)
     override val isAbstract get() = has(FUNCTION_ABSTRACT)
@@ -64,8 +59,28 @@ internal class GeneratedFunction(
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : InvocationView() {
+    private companion object {
+        // Link-time only. Kotlin 2.4 hides the visibility of an inherited private
+        // setter, but the original private bits must still govern calls.
+        const val INVISIBLE_INHERITED_SETTER = Int.MIN_VALUE
+    }
+
     override val declaration get() = this
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
+
+    val reflectedVisibility get() = when (bits and (FUNCTION_VISIBILITY_MASK or INVISIBLE_INHERITED_SETTER)) {
+        FUNCTION_PUBLIC -> KVisibility.PUBLIC
+        FUNCTION_PROTECTED -> KVisibility.PROTECTED
+        FUNCTION_INTERNAL -> KVisibility.INTERNAL
+        FUNCTION_PRIVATE -> KVisibility.PRIVATE
+        else -> null
+    }
+
+    fun inheritedBits(jvmDispatch: Boolean): Int {
+        val inherited = bits and (FUNCTION_DECLARED or INVISIBLE_INHERITED_SETTER).inv()
+        return if (!jvmDispatch && isSetter && bits and FUNCTION_VISIBILITY_MASK == FUNCTION_PRIVATE)
+            inherited or INVISIBLE_INHERITED_SETTER else inherited
+    }
 
     fun requiresAccess(defaults: Boolean) = requiresAccess(bits, defaults)
 

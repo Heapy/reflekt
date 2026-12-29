@@ -53,7 +53,7 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order,PlatformCalls,RawArrays,RelayArrays}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,FieldSlots,Internal,Order,PlatformCalls,RawArrays,RelayArrays,WriterViews}.kt "$folder/frozen/"
 cp "$folder"/compiler_oracles/{ArrayViews,KotlinRelays,PlatformTypes,ProjectionViews,RawViews}.kt "$folder/frozen/"
 cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
 cp "$folder"/binary-members/{ArrayParent,JavaBounds,PlatformNumbers,RawParent}.java "$folder/lib/src/main/java/external/"
@@ -83,10 +83,12 @@ signature_views() {
     java -cp "$cp" frozen.PlatformTypesKt >> "$output"
     java -cp "$cp" frozen.RawViewsKt >> "$output"
     java -cp "$cp" frozen.KotlinRelaysKt >> "$output"
+    java -cp "$cp" frozen.WriterViewsKt >> "$output"
     java -cp "$cp" frozen.PlatformCallsKt
     grep -q '^platform.types|' "$output"
     grep -q '^raw.views|' "$output"
     grep -q '^kotlin.relays|' "$output"
+    test "$(grep -c '^writer.views|' "$output")" -eq 3
 }
 
 run() {
@@ -109,9 +111,11 @@ run() {
     java -cp "$dir/lib/*" frozen.BoundChildKt "$version-$module" > "$folder/$tag-$module-bounds.txt"
     java -cp "$dir/lib/*" frozen.RawArraysKt "$version-$module" >> "$folder/$tag-$module-bounds.txt"
     java -cp "$dir/lib/*" frozen.RelayArraysKt "$version-$module" >> "$folder/$tag-$module-bounds.txt"
+    java -cp "$dir/lib/*" frozen.FieldSlotsKt "$version-$module"
     local projections=$folder/$tag-$module-projections.txt
     signature_views "$dir/lib/*" "$projections"
     if [[ $module == probe ]]; then
+        java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FieldSlotsKt "$version-$module"
         signature_views "$dir/lib/*:$folder/$module/build/optional/*" "$projections-full"
         diff -u "$projections" "$projections-full"
     fi

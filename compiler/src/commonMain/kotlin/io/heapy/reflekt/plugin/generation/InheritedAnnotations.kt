@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.AnnotationSite
+import io.heapy.reflekt.plugin.analysis.isOmittedAccessor
 import io.heapy.reflekt.plugin.analysis.referencesClass
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -24,7 +25,9 @@ import java.util.zip.ZipFile
 // that slot. Confirm the extension slot in the declaring binary before copying those annotations.
 internal fun CompilerSymbols.annotationValues(source: IrAnnotationContainer): List<IrAnnotation> {
     val values = source.annotations
-    if (values.isEmpty() || source !is IrValueParameter || source.kind != IrParameterKind.ExtensionReceiver) return values
+    if (values.isEmpty()) return values
+    if (source.isOmittedAccessor()) return emptyList()
+    if (source !is IrValueParameter || source.kind != IrParameterKind.ExtensionReceiver) return values
     val method = source.parent as? IrSimpleFunction ?: return values
     if (method.parameters.none { it.kind == IrParameterKind.Context }) return values
     val original = method.resolveFakeOverrideMaybeAbstract() ?: return values

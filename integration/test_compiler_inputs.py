@@ -458,6 +458,11 @@ class CompilerInputTest(unittest.TestCase):
         self.assertIn("topic=value:1:VALUE:String:[class-value]:true:[class-write]", value)
         self.assertIn("topic=value:1:VALUE:String:[local]:true:[]", value)
         self.assertIn("explicit=number:1:VALUE:Int:[written]:false:[]", value)
+        self.assertIn("delegated=null:1:VALUE:Int:[delegate]:false:[]", value)
+        self.assertIn("hidden=null:1:VALUE:Int:[]:false:[]", value)
+        self.assertIn("field=null:1:VALUE:Int:[]:false:[]", value)
+        self.assertIn("custom=input:1:VALUE:Int:[]:false:[real]", value)
+        self.assertIn("restricted=value:1:VALUE:Int:[]:false:[visible]", value)
 
     def test_inherited_dispatch_keeps_the_wrong_release_and_independent_changes_visible(self):
         interface = ("interface-only,-,interface/-,-,interface-value/"

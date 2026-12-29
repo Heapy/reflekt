@@ -57,8 +57,10 @@ RULES = (
      r"reflectiveDeclaration|reflectiveSetter)$",
      "method-owners binary-arguments"),
     (r"MethodAnnotations\.getLookupJvmMethodAnnotations$", "method-owners binary-arguments"),
-    (r"ParameterLayout\.getIndexName$|ClassAnalyzer\.hasBinaryAnnotations$", "method-parameters method-owners slots"),
-    (r"InheritedAnnotations\.(annotationValues|hasReceiverAnnotations)(\$|$)", "extension-annotations binary-arguments"),
+    (r"ParameterLayout\.(getIndexName|setterParameterName)$|ClassAnalyzer\.hasBinaryAnnotations$|"
+     r"CallableModifiers\.isOmittedAccessor$", "method-parameters method-owners slots"),
+    (r"InheritedAnnotations\.annotationValues(\$|$)", "extension-annotations method-parameters binary-arguments"),
+    (r"InheritedAnnotations\.hasReceiverAnnotations(\$|$)", "extension-annotations binary-arguments"),
     (r"InheritedAnnotations\.defaultImpls$", "archived-annotations binary-arguments"),
     (r"InheritedAnnotations\.", "binary-arguments archived-annotations"),
     (r"AnnotationFactory\.", "indexed-layout"),

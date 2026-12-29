@@ -35,12 +35,19 @@ internal fun IrSimpleFunction.hasPropertyShape(): Boolean =
 
 internal val IrValueParameter.indexName: String?
     get() {
-        // K2 serializes an implicit setter parameter as "value" when its annotations survive in the binary.
-        if (name == SpecialNames.IMPLICIT_SET_PARAMETER && hasBinaryAnnotations())
-            return StandardNames.DEFAULT_VALUE_PARAMETER.asString()
+        if (name == SpecialNames.IMPLICIT_SET_PARAMETER) return setterParameterName()
         if (!kind.indexRole.named || name.isSpecial) return null
         return if (kind == IrParameterKind.Context && hasGeneratedName()) null else name.asString()
     }
+
+// A distinct visibility or parameter annotations give a default setter its own
+// parameter in Kotlin metadata. A delegated setter keeps its synthetic name.
+private fun IrValueParameter.setterParameterName(): String? {
+    val method = (parent as? IrSimpleFunction)?.resolveFakeOverrideMaybeAbstract() ?: return null
+    val property = method.correspondingPropertySymbol?.owner ?: return null
+    if (property.isDelegated || (method.visibility == property.visibility && !hasBinaryAnnotations())) return null
+    return StandardNames.DEFAULT_VALUE_PARAMETER.asString()
+}
 
 // A backtick-quoted identifier can have the same spelling as FIR's synthetic name for '_'.
 private fun IrValueParameter.hasGeneratedName(): Boolean {

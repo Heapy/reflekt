@@ -277,6 +277,25 @@ class ProjectedMemberTest {
         parameter("slot", PARAMETER_VALUE, listOf(ReaderMark("value-" + origin)))
     }
 
+    @Test fun anInheritedPrivateWriterRemainsRestrictedWhenItsVisibilityIsUnknown() {
+        for ((flags, visibility) in mapOf(FUNCTION_PRIVATE to KVisibility.PRIVATE,
+            FUNCTION_PROTECTED to KVisibility.PROTECTED, FUNCTION_INTERNAL to KVisibility.INTERNAL,
+            FUNCTION_PUBLIC to KVisibility.PUBLIC)) {
+            val parent = table(ReaderService::class) {
+                property(it, "parent", String::class, FUNCTION_DECLARED, writerFlags = FUNCTION_DECLARED or flags)
+            }
+            val original = parent.setters.values.single()
+            assertEquals(visibility, original.visibility)
+            for (jvm in listOf(false, true)) {
+                val child = link(mapOf(ReaderService::class to parent), jvm)
+                val writer = child.setters.values.single()
+                assertEquals(if (!jvm && visibility == KVisibility.PRIVATE) null else visibility, writer.visibility)
+                assertEquals(original.requiresAccess(false), writer.requiresAccess(false))
+                if (visibility == KVisibility.PRIVATE) assertTrue(writer.requiresAccess(false))
+            }
+        }
+    }
+
     private fun textParents(reverse: Boolean = false): Map<KClass<*>, ClassMetadata> {
         val port = TextPort::class to table(TextPort::class) {
             property(it, "new", String::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT, erased = Any::class)

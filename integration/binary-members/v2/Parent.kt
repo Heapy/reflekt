@@ -2,6 +2,12 @@ package shared
 
 annotation class Mark(val value: String)
 
+open class WriterParent {
+    @Mark("method") @get:Mark("read") @set:Mark("write") @setparam:Mark("input")
+    var status = "initial"
+        protected set(replacement) { field = replacement.uppercase() }
+}
+
 object Trace { val events = mutableListOf<String>() }
 
 interface Mix { fun marker() = "mix" }
