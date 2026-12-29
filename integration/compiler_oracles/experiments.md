@@ -4,50 +4,52 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use the `1777b518` checkout, its original compiler bundle and Linux x64 Temurin 17.0.21.1+2. Keep the unmodified checkout at `$frozen` for replay. Set `$work` to a new absolute directory and reuse `archive`, `compiler`, `branch` and `pins` from the progress document. Restore classpaths from the independently pinned compiler bundle. Include `lite` in each targeted pack to retain the original adapter classpath. Check which program actually ran in the resulting ledger.
+Use the original Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The [pilot list](1777b518.tsv) records the fixture revision, unique run name, profile, K2 launches, elapsed seconds, observed credits and zero-based slots. Slots select trials only on the pinned inventory. The final comparison rechecks every raw archive and deduplicates results by site. Include `lite` to preserve the original adapter classpath.
 
 ```bash
-set -e
-mkdir "$work"
-git -C "$branch" archive 1777b518 | tar -xf - -C "$work"
+set -eo pipefail
+work=$(mktemp -d)
 cd "$work"
-git -C "$branch" archive ce59f156 integration/compiler_oracles integration/binary-members \
-  'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
-PYTHONPATH=integration python3 - "$compiler" <<'PY'
+PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" <<'PY'
 import json, pathlib, sys
+from compiler_mutation.plan import digest
 from compiler_shards import restore
 root = pathlib.Path(sys.argv[1])
 plan, _, _, paths = restore(root, "80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039")
+assert digest(plan) == sys.argv[2]
+pathlib.Path("sites").write_text("\n".join(plan["selected"]) + "\n")
 for group in ("inputs", "adapters"):
     config = {v: {name: cp for name, cp in row.items()
                   if (name in {"compiler", "dsl", "full", "runtime"}) == (group == "inputs")}
               for v, row in paths.items()}
     pathlib.Path(group + ".json").write_text(json.dumps(config))
 PY
+mapfile -t sites < sites
 after=()
-original_pilot() {
-  local profile=$1 out=$work/$1 id results summary
-  shift
-  local cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
-  id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs inputs.json --adapters adapters.json \
-       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "$@")
+while read -r rev label profile launches seconds credits slots; do
+  [[ $rev == revision ]] && continue
+  src=$work/src-$rev
+  if [[ ! -d $src ]]; then
+    mkdir "$src"
+    git -C "$branch" archive 1777b518 | tar -xf - -C "$src"
+    git -C "$branch" archive "$rev" integration/compiler_oracles integration/binary-members \
+      'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf - -C "$src"
+  fi
+  cd "$src"
+  out=$work/$label
+  ids=()
+  for i in ${slots//,/ }; do ids+=("${sites[i]}"); done
+  cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs "$work/inputs.json" --adapters "$work/adapters.json" \
+       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "${ids[@]}")
   "${cmd[@]}" run --id "$id" --out "$out" --shard 0
   "${cmd[@]}" merge --id "$id" --out "$out"
   results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
   summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
-  after+=( --after "$work" "$out" "$id" "$results" "$summary" )
-}
-dsl=( 1693cf40fb6a4cdf39fb59a4 1ab3db53f7cd8cd722636c31 33c7082c93b556c6d46cf81d 51c8604571fc1157a4bc67b1
-      6fe421ec668abcf5d4c5cd55 ac3b5b331c16bdebafe2008c ca0a92da7b821f8b29a028fd cda7c5199fc07af46c6ec921
-      f1bd26a752e62dd674b5c168 )
-fallback=( 04b846a01481c3658a5c03bc 0f641f749103aebcd7415ac3 2bb7da576313c90f1ad69717 2e7c6b5b8dfccfd5385e54f0
-           304747bf5fb6ed99954ac612 3794f1ddbda47832cc2c959d 3bad475f891e6ac2f6a86c34 3f3f2bd9803b552709051f67
-           4480a731002db3cd4c291048 5dbd7bd99f6496d7d6acca1e a775de208808e9af50415503 ab99688ad4fb70948ba2613c
-           c026c5017f4de231f433442c df30277c3321bc63522430da e535addc843d8e9de5c5ee3f ecf35705b9c61bb20e55c8e6 )
-original_pilot command-factory "${dsl[@]}"
-original_pilot compatibility "${fallback[@]}"
+  after+=( --after "$src" "$out" "$id" "$results" "$summary" )
+done < "$branch/integration/compiler_oracles/1777b518.tsv"
 python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
-  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out deltas.json
+  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out "$work/deltas.json"
 ```
 
 ## 3,822 bodies

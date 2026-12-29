@@ -20,7 +20,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the full `1777b518` plan digest, including the JVM, adapters and all 3,579 bodies. Comparing new pilots with every historical input confirmed **25 additional witnesses on 25 previously uncredited sites**. All had untried pairs. DSL discovery exposed nine changed call totals and Full fallback exposed 16 changed warnings (136 K2 launches, 418 s). The prior 75 trials included 14 survivors, 48 application failures, eight report errors and five compiler errors. [Reproduce the comparison](../integration/compiler_oracles/experiments.md#historical-controls). These follow-ups use new fixtures and leave the historical score unchanged.
+The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 19 pilots against the full campaign](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **180 additional witnesses on 182 sites**. Of these, 40 changed application values, 14 public call counts and 126 public warnings (1,094 K2 launches, 3,353 s summed across workers). All 182 had prior trials. Eleven had exhausted all historical inputs. One exact lookup survived and one failed compilation. New fixtures leave the historical score unchanged.
 
 ### Frozen input limit
 
