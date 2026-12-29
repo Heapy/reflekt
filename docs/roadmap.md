@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. The [compiler matrix](https://github.com/Heapy/reflekt/actions/runs/52559488172) passed at `801323c5`, including source edits and frozen consumers. The [inherited argument history](quality-and-reliability.md#4-stateful-incremental-testing) at `04338af0` verified nullable arrays, boxed numbers and projected varargs on both K2 versions. Recheck [release and Apple consumers](quality-and-reliability.md#16-published-artifacts) after runner cancellations.
+[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. The [compiler matrix](https://github.com/Heapy/reflekt/actions/runs/52559488172) passed at `801323c5`. Both K2 versions passed [incremental histories](quality-and-reliability.md#4-stateful-incremental-testing) for inherited argument layouts and runtime helper changes through `2af7e548`. Recheck [release and Apple consumers](quality-and-reliability.md#16-published-artifacts) after runner cancellations.
 
 The [compiler workstream](compiler-mutation-progress.md) tracks paired public observations. The [last scored campaign](quality-and-reliability.md#compiler-calibration) credited 1,171 of 3,579 sites against 3,043 required. Replay the [next campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) before scheduling a full rescore.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `646b0741` met the index and compilation targets but missed 27 budgets with 41 uncertain. [Replay](contributing.md#replaying-one-candidate) the [rotating-receiver change](https://github.com/Heapy/reflekt/actions/runs/52567319027) at `39282863`, including independent repeats.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `646b0741` met the index and compilation targets but missed 27 budgets with 41 uncertain. [Replay](contributing.md#replaying-one-candidate) the [rotating-receiver change](https://github.com/Heapy/reflekt/actions/runs/52567319027) at `39282863` with independent repeats for primary, focus, handles and cache.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

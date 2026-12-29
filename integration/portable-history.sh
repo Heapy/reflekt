@@ -2,6 +2,7 @@
 # Run after the mixed fixture publishes the JVM-only portable catalog.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source integration/consumer-evidence.sh
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/portable-history-$version
@@ -74,23 +75,11 @@ run() {
     grep '^factory ' "$folder/$tag.log" > "$folder/$tag.txt"
     javap -p -c "$folder/app/build/classes/kotlin/main/query/"Query*Kt*.class > "$folder/$tag.bytecode"
 }
-verify_recompiled() {
-    local reports=("$folder"/build/reports/kotlin-build/*.txt)
-    local report=${reports[${#reports[@]}-1]} changed expected
-    [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
-    changed=$(sed -nE 's@^ *([^/]+)/src/(main/kotlin|catalog)/([^ ]+) <-.*@\1/\3@p' "$report" | sort -u)
-    expected=$(printf '%s.kt\n' "$@" | sort -u)
-    if [[ "$changed" != "$expected" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
-        echo "Expected only $* to recompile. See $report" >&2
-        grep -E ' <-|incremental compilation' "$report" >&2 || true
-        exit 1
-    fi
-}
 compare() {
     local tag=$1
     shift
     run "$tag"
-    verify_recompiled "$@"
+    verify_recompiled "$folder" "$@"
     run "$tag-clean" :app:clean :library:clean
     diff -u "$folder/$tag.txt" "$folder/$tag-clean.txt"
     diff -u "$folder/$tag.bytecode" "$folder/$tag-clean.bytecode"
@@ -127,7 +116,6 @@ for state in baseline:true:true required:false:true restored:true:false overload
 done
 
 # Only the generated call refers to generatedEntry. Keep the public catalogOf API and both queries fixed.
-source integration/consumer-evidence.sh
 catalog=portable/catalog/src/commonMain/kotlin/Catalog.kt
 local_catalog="$folder/library/src/catalog/Catalog.kt"
 mkdir -p "$(dirname "$local_catalog")"
@@ -142,21 +130,9 @@ for change in missing swapped; do
         sed 's/type: KClass<\*>, name: String/name: String, type: KClass<*>/' "$catalog" > "$local_catalog"
         reason=Incompatible
     fi
-    for lane in incremental clean; do
-        log="$folder/$change-$lane.log"
-        tasks=(:app:compileKotlin)
-        if [[ "$lane" = clean ]]; then tasks=(:app:clean :app:compileKotlin); fi
-        touch "$folder/started"
-        if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true -PlocalCatalog --no-build-cache \
-            --console=plain "${tasks[@]}" > "$log" 2>&1; then
-            echo "Accepted $change catalog helper in $lane build" >&2
-            exit 1
-        fi
-        verify_compiler_diagnostic "$log" "^e: Reflekt runtime mismatch[.] $reason function io[.]heapy[.]reflekt[.]portable[.]generatedEntry[.]"
-        if [[ "$lane" = incremental ]]; then
-            verify_recompiled library/Catalog app/QueryLocal app/QueryExternal
-        fi
-    done
+    verify_broken_link "$folder" "$version" "$change" \
+        "$reason function io[.]heapy[.]reflekt[.]portable[.]generatedEntry" \
+        -PlocalCatalog library/Catalog app/QueryLocal app/QueryExternal
     cp "$catalog" "$local_catalog"
     run "$change-restored" -PlocalCatalog
     for suffix in txt bytecode; do

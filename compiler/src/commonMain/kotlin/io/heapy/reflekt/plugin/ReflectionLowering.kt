@@ -105,7 +105,7 @@ internal class ReflectionLowering(
                 ?.let { return emit(expression, it) }
         }
         coverage.record(currentFile, expression, decision)
-        return generator.lower(expression, scope, decision)
+        return generator.lower(expression, currentFile, scope, decision)
     }
 
     // A matched predicate or Lite conversion disappears from IR. Retain its own source decision

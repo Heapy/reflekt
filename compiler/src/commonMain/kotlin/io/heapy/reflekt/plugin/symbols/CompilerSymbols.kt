@@ -2,7 +2,6 @@ package io.heapy.reflekt.plugin.symbols
 
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.plugin.recognition.Form
-import io.heapy.reflekt.plugin.recognition.Rule
 import io.heapy.reflekt.plugin.recognition.Signature
 import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -52,6 +51,12 @@ internal val bridgePackages = listOf(
     "io.heapy.reflekt.runtime", LITE_BRIDGE,
 )
 
+internal fun DeclarationFinder.requiredHelper(name: String): IrSimpleFunctionSymbol {
+    val identifier = Name.identifier(name)
+    return bridgePackages.flatMap { findFunctions(CallableId(FqName(it), identifier)) }.singleOrNull()
+        ?: throw RuntimeMismatch("helper $name")
+}
+
 internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSimpleFunction)
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
@@ -63,7 +68,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
     private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
-    private val adapters = mutableMapOf<IrSimpleFunction, IrSimpleFunctionSymbol>()
     private val bySource = mutableMapOf<IrFile?, RuntimeFunctions>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
@@ -230,18 +234,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     }
 
     fun helper(name: String): IrSimpleFunctionSymbol = helpers.getOrPut(name) {
-        val finder = plugin.finderForBuiltins()
-        val identifier = Name.identifier(name)
-        bridgePackages.flatMap { pkg ->
-            finder.findFunctions(CallableId(FqName(pkg), identifier))
-        }.singleOrNull() ?: throw RuntimeMismatch("helper $name")
-    }
-
-    fun adapter(operation: IrSimpleFunction, rule: Rule.Helper) = adapters.getOrPut(operation) {
-        helper(rule.function).also {
-            if (!it.owner.acceptsAdapterCall(operation, rule.arguments))
-                throw RuntimeMismatch("helper ${rule.function}", "Incompatible")
-        }
+        plugin.finderForBuiltins().requiredHelper(name)
     }
 
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {

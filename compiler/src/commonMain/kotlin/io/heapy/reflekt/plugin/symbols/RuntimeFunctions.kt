@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.symbols
 
+import io.heapy.reflekt.plugin.recognition.Rule
 import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrBuiltIns
@@ -24,6 +25,15 @@ internal fun IrSimpleFunction.isRuntimeVisible(): Boolean =
 internal class RuntimeFunctions(
     private val symbols: CompilerSymbols, private val builtins: IrBuiltIns, private val finder: DeclarationFinder,
 ) {
+    private val adapters = mutableMapOf<IrSimpleFunction, IrSimpleFunctionSymbol>()
+
+    fun adapter(operation: IrSimpleFunction, rule: Rule.Helper) = adapters.getOrPut(operation) {
+        finder.requiredHelper(rule.function).also {
+            if (!it.owner.acceptsAdapterCall(operation, rule.arguments))
+                throw RuntimeMismatch("helper ${rule.function}", "Incompatible")
+        }
+    }
+
     private val token by lazy { builtins.kClassClass.starProjectedType }
     private val type get() = symbols.typeOf.owner.returnType
     private fun list(element: IrType) = builtins.listClass.typeWith(element)

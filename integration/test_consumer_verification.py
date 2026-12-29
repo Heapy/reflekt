@@ -125,6 +125,42 @@ class ConsumerEvidenceTest(unittest.TestCase):
                                "guard", script, name, self.folder, *args], cwd=self.root,
                               text=True, capture_output=True, env=dict(os.environ, **env))
 
+    def test_dependency_edit_requires_both_rejections_and_exact_source_invalidation(self):
+        wrapper = self.root / "gradlew"
+        wrapper.write_text('''#!/usr/bin/env bash
+set -eu
+[[ "$*" == *-PlocalCatalog* ]] || exit 92
+if [[ "$*" == *:app:clean* ]]; then
+    [[ "$*" == *:library:clean* ]] || exit 93
+    echo "$CLEAN"
+else
+    dir="$2/build/reports/kotlin-build"
+    mkdir -p "$dir"
+    echo "$REPORT" > "$dir/latest.txt"
+    touch -t 200001010000 "$2/started"
+    echo "$INCREMENTAL"
+fi
+exit 1
+''')
+        wrapper.chmod(0o755)
+        edit = "    library/src/catalog/Catalog.kt <- modified\n"
+        query = "    app/src/main/kotlin/Query.kt <- dirty member\n"
+        reason = "Incompatible helper indexedContextParameters"
+        message = f"e: Reflekt runtime mismatch. {reason}."
+        valid = dict(INCREMENTAL=message, CLEAN=message, REPORT=edit + query)
+
+        def verify(**changes):
+            return self.run_guard("verify_broken_link", "2.5.0", "wrong", reason,
+                                  "-PlocalCatalog", "library/Catalog", "app/Query", **{**valid, **changes})
+
+        control = verify()
+        self.assertEqual(0, control.returncode, control.stdout + control.stderr)
+        for report in (edit, query, edit + query + query.replace("Query", "Other"),
+                       edit + query + "Non-incremental compilation"):
+            self.assertNotEqual(0, verify(REPORT=report).returncode)
+        self.assertNotEqual(0, verify(INCREMENTAL=self.adapter_error).returncode)
+        self.assertNotEqual(0, verify(CLEAN=self.adapter_error).returncode)
+
     def test_snapshot_requires_actual_providers_in_both_modules(self):
         (self.folder / "output.log").write_text("handlers=ok\n")
         providers = []
