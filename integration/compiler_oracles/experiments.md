@@ -445,6 +445,9 @@ features=( 704 731 1523 2136 2573 )
 at_slots feature-prior array-roles "${features[@]}"
 at_slots feature-repeated feature-flags "${features[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-feature feature-flags
+at_slots settings-previous compound 362 727 952 1118 1146 1375 1513 1621 2626 2690 2965 3056 3625 3825 3886
+at_slots settings-missing binary-slots 3697
+at_slots settings-values settings 362 727 952 1118 1146 1375 1513 1621 2626 2690 2965 3056 3625 3697 3825 3886
 ```
 
 For `ca8c9627` on Linux x64 and Temurin 17.0.21.1+2, compare the two prior inputs jointly.
@@ -454,4 +457,8 @@ select_plan 89d0f20a513fc20db61fa014f2a5c27a96b405d7e2e3e7871414ecc5d76f074a
 at_slots flags-old class-queries 704 731 1532 1667 1828 1871 2136 2573 2915 3091 3293 3368 3637 3877
 at_slots flags-binary array-roles 90 704 731 975 1523 1828 1871 2052 2136 2573 2915 3091 3212 3293 3368 3554 3717 3877
 at_slots flags-joined feature-flags 90 704 731 975 1523 1828 1871 2136 2573 2915 3091 3212 3293 3368 3554 3717 3877
+at_slots property-old compound 362 726 727 952 1118 1146 1375 1433 1513 1621 1628 2040 2451 2520 2626 2690 2908 2965 3023 3056 3203 3336 3372 3625 3708 3816 3825 3886 3900
+at_slots property-missing binary-slots 3697
+at_slots property-values settings 362 727 952 1118 1146 1375 1433 1513 1621 1628 2040 2451 2626 2690 2908 2965 3023 3056 3336 3372 3625 3697 3708 3825 3886 3900
+at_slots property-types classes 727 952 1092 1375 1433 1513 2451 2520 2908 3023 3203 3708 3816
 ```

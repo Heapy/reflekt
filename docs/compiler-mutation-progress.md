@@ -231,6 +231,12 @@ The last five untested leads from failed applications at `1777b518` still occur 
 
 On Linux the controls `class-queries` and `array-roles` earned zero across 32 trials (82 launches, 247 s). The new input used 52 launches and 146 s. On macOS, `array-roles` left two survivors and three application errors (18 launches, 83 s). All three witnesses and both report errors reproduced (28 launches, 101 s).
 
+### Property-only providers on ca8c9627
+
+A frozen `IndexSink` reads a property-only file. Compare the exact multiset against direct references, write a clamped value through a renamed setter, then read the extension and invoke the published callback. Mixing in a top-level function hid two empty-file defects. Of 15 value changes, nine omitted all properties, three exposed only the excluded property, two lost the writable property and one kept only that property. A class-only input separately exposed two missing descendants.
+
+On Linux, `compound` and `binary-slots` yielded 25 survivors and five compiler errors (88 launches, 260 s). `settings` and `classes` **added 17 on 29 matched sites** (132 launches, 319 s), leaving ten survivors and two compiler errors. One site unique to each arm was outside the comparison. Joint replay with `feature-flags` gives 20 additions on 46. On macOS, the prior inputs gave 15 survivors and one compiler error (60 launches, 267 s). `settings` reproduced all 15 property changes and left one survivor (72 launches, 314 s).
+
 ## Reproduce
 
 From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
