@@ -221,6 +221,8 @@ PROFILES = {
     "outer": ("OuterArguments", None, "boundary.OuterArgumentsKt",
               "outer.defaults|true|Ar1|C?|[r2, B, BC?, D]|AAr1Cr3|[1, 2, 3]"),
     "outer-local": ("OuterLocal", None, "boundary.OuterLocalKt", "outer.local|ABC/local|ABC/local"),
+    "exact-lookup": ("ExactLookup", None, "boundary.ExactLookupKt",
+                     "selection.exact|23|17|31|duplicate|read|[code, equals, hashCode, lookup, lookup, read, toString]"),
     "selectors": ("Selectors", None, "boundary.SelectorsKt", "selector.name|left|1|[left, right]|no match"),
     "partitions": ("Parts", "PartitionCaller", "boundary.PartitionCallerKt",
                    "index.parts|[First, Last]|97|4656|true"),
@@ -279,6 +281,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
              "columns": "ColumnQueries"}
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
+INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["internal-paths"] = "boundary.Published|boundary.Own|boundary.Mutable|boundary.Shadow|boundary.Leaf"
 INCLUDES["scope"] = "|".join("boundary." + name for name in (
     "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
@@ -288,7 +291,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "creation-full", "rejections", "restricted", "reified"}
+           "creation-full", "rejections", "restricted", "reified", "exact-lookup"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"

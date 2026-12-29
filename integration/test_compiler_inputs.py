@@ -319,6 +319,23 @@ class CompilerInputTest(unittest.TestCase):
         self.assertIn(flags, plugin)
         self.assertNotIn(flags, self.commands("bindings")[1])
 
+    def test_exact_lookup_requires_named_selection_without_either_lookup_pass(self):
+        name = "exact-lookup"
+        oracle, plugin = self.commands(name)
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(oracle[-1], plugin[-1])
+        for flag in ("indexIncludes=boundary.Table", "disabledOptimizations=MEMBER_LOOKUP_FUSION|QUERY_SPECIALIZATION"):
+            option = "plugin:io.heapy.reflekt:" + flag
+            self.assertNotIn(option, oracle)
+            self.assertIn(option, plugin)
+        expected = reports.observations(name)
+        self.assertEqual(expected["REPORT.calls"], 16)
+        warnings = expected["REPORT.fallback"]
+        self.assertEqual([w.split(" (")[0] for w in warnings],
+                         ["20:22 members", "25:31 members", "29:37 call", "29:59 call", "29:82 call"])
+        self.assertIn("|duplicate|read|[code, equals, hashCode, lookup, lookup, read, toString]", profiles.PROFILES[name][-1])
+
     def test_transitive_java_parents_need_normal_specialization_and_the_full_fallback(self):
         name = "parent-shapes"
         self.assertIn(name, profiles.PARTIAL)

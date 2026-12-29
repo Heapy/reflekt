@@ -40,6 +40,8 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
         flags = ("mode=REPORT", "rewriteReflection=true", "jvmIndex=true", "traceDecisions=true")
         if profile == "related-indexed":
             flags += ("disabledOptimizations=QUERY_SPECIALIZATION",)
+        if profile == "exact-lookup":
+            flags += ("disabledOptimizations=MEMBER_LOOKUP_FUSION|QUERY_SPECIALIZATION",)
         if profile == "class-queries":
             flags += ("disabledOptimizations=QUERY_SPECIALIZATION|CONSTANT_FOLDING|DIRECT_INVOCATION",)
         if portable:
