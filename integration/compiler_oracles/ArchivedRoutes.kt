@@ -20,7 +20,7 @@ fun main() {
     val routes = members.filter { it.name == "accept" }.map {
         val parameter = it.parameters.last()
         val argument = parameter.type.arguments.single().type?.classifier as? KClass<*>
-        argument?.simpleName + ":" + it.annotations.payload() + "/" + parameter.annotations.payload()
+        argument?.simpleName + ":" + it.annotations.payload() + "/" + parameter.annotations.payload() + ":" + it.isAbstract
     }.sorted()
     println("archive.routes|$columns|$routes")
 }
