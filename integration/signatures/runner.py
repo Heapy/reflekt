@@ -103,11 +103,15 @@ def verify_routes(src, log, providers):
         reached = {d.operation.split("|")[4] for d in routes if d.route in ("Direct", "Indexed", "Constant")}
         if not reached:
             raise ValueError(f"No transformed calls in {file}")
-        checks = operations(file)
-        if (key, "invoke") in checks or (key, "platform") in checks:
-            required = {"members", "parameters", "returnType", "typeParameters"}
-            if (key, "invoke") in checks:
-                required.add("call")
+        checks = {op for name, op in operations(file) if name == key}
+        if (src / "recipes.csv").exists() or checks & {"invoke", "named", "platform"}:
+            required = {"members", "parameters"}
+            for observation, method in (("output", "returnType"), ("bounds", "typeParameters"),
+                                        ("invoke", "call"), ("named", "callBy"), ("marker", "hasAnnotation")):
+                if observation in checks:
+                    required.add(method)
+            if "platform" in checks:
+                required.update({"returnType", "typeParameters"})
             if required - reached or any(d.route in ("Fallback", "Unsupported", "Invalid") for d in routes):
                 raise ValueError(f"Wrong inherited signature path in {file}: {reached}")
 
@@ -122,8 +126,8 @@ def transcript(src, version, output, reference=None):
             _, key, op, *fields = row.split("\t")
             if op == "direct":
                 direct[key] = fields
-            if op == "invoke" and direct.get(key) != fields:
-                raise ValueError(f"Full invocation disagrees with Kotlin dispatch for {key}")
+            if op in ("invoke", "named") and direct.get(key) != fields:
+                raise ValueError(f"Full {op} disagrees with Kotlin dispatch for {key}")
     else:
         def identity(line):
             fields = line.split("\t")

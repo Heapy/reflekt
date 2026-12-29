@@ -1,9 +1,14 @@
+from argparse import Namespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import replay
+from compiler_mutation.evidence import save
 from fuzz.observations import compare
-from signatures.experiment import paired, split, summary
+from signature_testing import differences, matching_differences, transcripts
+from signatures.experiment import paired, split, summary, witness
+from signatures.fixtures import recipes
 from signatures.runner import extraction_skip, transcript, verify_routes
 from compiler_mutation.plan import VERSIONS
 
@@ -47,11 +52,100 @@ class SignatureTesting(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
             verify_routes(self.root, log, ["generated.p1.ReflektIndex_test"])
 
+    def test_reduced_marker_and_call_by_require_their_own_decisions(self):
+        source = self.root / "Full1.kt"
+        providers = ["generated.p1.ReflektIndex_test"]
+
+        def trace(*operations):
+            parts = [f"info: reflekt compilation report: calls={len(operations)} constants=0 direct=0 standard=0 "
+                     f"indexed={len(operations)} fallback=0 unsupported=0 supportedCoverage=100.0%"]
+            for n, op in enumerate(operations, 1):
+                parts.append(f"Full1.kt:{n}:1: info: reflekt decision {n} "
+                             f"KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|{op}|0||*|false "
+                             "Indexed risk=true")
+                parts.append(f"Full1.kt:{n}:1: info: reflekt REPORT: {op} (indexed operation may require JVM fallback)")
+            return "\n".join(parts)
+
+        (self.root / "recipes.csv").touch()
+        for observation, operation in (("named", "callBy"), ("marker", "hasAnnotation")):
+            source.write_text(f'observe("p1", "{observation}")')
+            with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
+                verify_routes(self.root, trace("members", "parameters", "call"), providers)
+            verify_routes(self.root, trace("members", "parameters", operation), providers)
+
     def test_reference_requires_independent_invocation(self):
-        (self.root / "Full1.kt").write_text('observe("p1", "direct")\nobserve("p1", "invoke")')
-        ref = "observe\tp1\tdirect\t1\t\t\t\nobserve\tp1\tinvoke\t2\t\t\t\n"
-        with self.assertRaisesRegex(ValueError, "dispatch"):
-            transcript(self.root, VERSIONS[0], ref)
+        for operation in ("invoke", "named"):
+            (self.root / "Full1.kt").write_text(f'observe("p1", "direct")\nobserve("p1", "{operation}")')
+            ref = ("observe\tp1\tdirect\t1\t\tx=1,y=1\tx,y\n"
+                   f"observe\tp1\t{operation}\t1\t\tx=1,y=1\tx,y\n")
+            self.assertEqual(transcript(self.root, VERSIONS[0], ref), ref)
+            for wrong in ("2\t\tx=1,y=1\tx,y", "1\t\ty=1,x=1\ty,x", "1\t\tx=2,y=1\tx,x,y"):
+                with self.subTest(operation=operation, wrong=wrong), self.assertRaisesRegex(ValueError, "dispatch"):
+                    transcript(self.root, VERSIONS[0], ref.splitlines()[0] + f"\nobserve\tp1\t{operation}\t{wrong}\n")
+
+    def test_reduction_preserves_both_compilers_and_the_pass_mode(self):
+        ref = "observe\tp5\tinput\tfalse\t\t\t\n"
+        changed = ref.replace("false", "true")
+        pair = {(v, "enabled"): (ref, changed) for v in VERSIONS}
+        target = differences(pair)[0]
+        single = dict(pair)
+        single[VERSIONS[1], "enabled"] = ref, ref
+        single[VERSIONS[1], "disabled"] = ref, changed
+        self.assertNotEqual(matching_differences(pair, target), matching_differences(single, target))
+        self.assertNotEqual(transcripts(pair, "enabled"), transcripts(single, "enabled"))
+        different = dict(pair)
+        different[VERSIONS[1], "enabled"] = ref, changed.replace("true", "null")
+        self.assertNotEqual(matching_differences(pair, target), matching_differences(different, target))
+
+    def test_unsupported_or_empty_recipes_are_rejected(self):
+        file = self.root / "recipes.csv"
+        for text in ("# signatures,4,0\nheader\n0,true\n", "# signatures,3,0\nheader\n"):
+            file.write_text(text)
+            with self.assertRaisesRegex(ValueError, "Unknown or empty"):
+                recipes(self.root)
+
+    def test_selects_independent_changes_at_the_same_site(self):
+        corpus = self.root / "training"
+        fixture = corpus / "fixture"
+        fixture.mkdir(parents=True)
+        first = dict(key="p1", operation="input")
+        second = dict(key="p4", operation="bounds")
+        save(self.root / "inventory.json", dict(seed=61, evaluation_seed=62, train=["a"], test=["b"]))
+        save(self.root / "frozen.json", dict(training=replay.digest(fixture)))
+        save(corpus / "results.json", dict(a=dict(status="value_change", changes=[first, second])))
+        args = Namespace(corpus=corpus, replay_site=None, reduce_site="a", observation=None)
+        self.assertEqual(witness(args)[3:], (first, 61))
+        args.observation = "p4.bounds"
+        self.assertEqual(witness(args)[3:], (second, 61))
+        args.observation = "p1.output"
+        with self.assertRaisesRegex(ValueError, "Unknown observation"):
+            witness(args)
+        args.reduce_site = "b"
+        with self.assertRaisesRegex(ValueError, "split"):
+            witness(args)
+        args.reduce_site = "a"
+        (fixture / "Full1.kt").touch()
+        with self.assertRaisesRegex(ValueError, "Frozen"):
+            witness(args)
+
+    def test_site_replay_uses_the_confirmed_sources_without_a_generator(self):
+        fixture = self.root / "confirmation/fixture"
+        fixture.mkdir(parents=True)
+        target = dict(key="p1", operation="input")
+        saved = dict(site="a", target=target, seed=61, stable=True, sha256=replay.digest(fixture))
+        save(self.root / "reduction.json", saved)
+        args = Namespace(replay_site=self.root)
+        self.assertEqual(witness(args), (saved, fixture.resolve(), "a", target, 61))
+        (fixture / "Full1.kt").touch()
+        with self.assertRaisesRegex(ValueError, "changed mutation"):
+            witness(args)
+
+    def test_malformed_exception_and_counts_are_never_observations(self):
+        ref = "observe\tp1\tinvoke\t1\t\ttag=1\ttag\n"
+        for row in (ref.replace("\t1\t", "\t-\t"), ref.replace("tag=1", "tag=2"),
+                    ref.replace("\t1\t\t", "\t1\tjava.lang.Error\t")):
+            with self.assertRaisesRegex(ValueError, "Malformed"):
+                transcript(self.root, VERSIONS[0], row, ref)
 
     def test_held_out_sites_do_not_drive_selection(self):
         statuses = dict(a="survived", b="survived", c="value_change", d="value_change",

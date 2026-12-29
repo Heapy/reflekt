@@ -39,6 +39,8 @@ jobs:
         run: |
           python3 -u integration/signature_testing.py --platform-regression --out build/signatures/platform
           python3 -u integration/signature_testing.py --seed 21 --count 6 --nullability --out build/signatures/generated
+          python3 -u integration/signature_testing.py --suite substitutions --seed 24 --count 6 \
+            --nullability --out build/signatures/substitutions
       - name: Compare all named mutation probes with Full on both compilers
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)
