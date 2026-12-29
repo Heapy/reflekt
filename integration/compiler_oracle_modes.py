@@ -15,6 +15,23 @@ from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
 
 
+# A complete catalog uses the portable extension alone. There is no JVM optimization pipeline to toggle.
+CLEAN_CATALOGS = {"catalog", "portable", "portable-tags", "portable-factories", "portable-views"}
+
+
+def catalog_report(command):
+    prefix = "plugin:io.heapy.reflekt:"
+    if (prefix + "portable=true" not in command or prefix + "jvmIndex=false" not in command
+            or any(str(arg).startswith(prefix + "mode=") for arg in command)):
+        raise ValueError("Expected a portable control without a policy override")
+    i = command.index("-classpath")
+    return [*command[:i], "-P", prefix + "mode=REPORT", *command[i:]]
+
+
+def quiet_output(log):
+    return all(not line.strip() or line.startswith("Picked up JAVA_TOOL_OPTIONS:") for line in log.splitlines())
+
+
 def options(command, disabled, policy):
     prefix = "plugin:io.heapy.reflekt:"
     args = list(command)
@@ -67,8 +84,7 @@ def check_strict(path, report, status, expected, *, logfile="strict.log"):
         if status != 1:
             raise ValueError(f"Expected a source rejection in {path}")
         return compare(report, log)
-    if status != 0 or any(line.strip() and not line.startswith("Picked up JAVA_TOOL_OPTIONS:")
-                          for line in log.splitlines()):
+    if status != 0 or not quiet_output(log):
         raise ValueError(f"Expected a clean STRICT compilation in {path}")
     # Compare before service registration. The REPORT application's output then checks both binaries.
     classes = path / "strict-classes"
@@ -87,7 +103,8 @@ def check(cp, root, profile, jar):
     if oracle["status"] != "ok" or oracle["values"] != expected:
         raise ValueError(f"Invalid reference in {base}")
     expected.update(observations(profile))
-    count = len(expected["REPORT.fallback"])
+    catalog = profile in CLEAN_CATALOGS
+    count = 0 if catalog else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
     if count and caller != sources[-1]:
         raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
@@ -103,12 +120,17 @@ def check(cp, root, profile, jar):
             if log.stem != sources[len(checked)]:
                 raise ValueError(f"Unexpected compilation order in {path}")
             disabled = mode == "disabled"
+            if catalog:
+                command = catalog_report(command)
             status = execute(options(command, disabled, "REPORT"), log, timeout)
             if status:
                 return status
             strict = strict_command(command, path, disabled, reader=bool(checked), profile=profile)
             report = log.read_text()
-            if log.stem != caller and any(check_report(normalize(report))):
+            if catalog:
+                if not quiet_output(report):
+                    raise ValueError(f"Unexpected portable diagnostic in {log}")
+            elif log.stem != caller and any(check_report(normalize(report))):
                 raise ValueError(f"Calls outside the caller contract in {log}")
             logfile = "strict.log" if log.stem == caller else f"{log.stem}.strict.log"
             strict_status = execute(strict, path / logfile, timeout)
@@ -121,7 +143,8 @@ def check(cp, root, profile, jar):
             raise ValueError(f"Invalid unmodified control in {path}")
         return sum(checked)
 
-    return {mode: run(mode) for mode in ("enabled", "disabled")}
+    modes = ("portable",) if catalog else ("enabled", "disabled")
+    return {mode: run(mode) for mode in modes}
 
 
 def mode_profiles():
@@ -133,7 +156,7 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("profile", choices=mode_profiles())
+    parser.add_argument("profile", choices=sorted([*mode_profiles(), *CLEAN_CATALOGS]))
     args = parser.parse_args()
     paths, _ = inputs(args.inputs)
     out, jar = args.out.resolve(), args.jar.resolve()

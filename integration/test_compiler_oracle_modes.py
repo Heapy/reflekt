@@ -3,9 +3,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_oracle_modes import check_strict, compare, mode_profiles, options, strict_command
+from compiler_oracle_modes import (
+    CLEAN_CATALOGS, catalog_report, check_strict, compare, mode_profiles, options, quiet_output, strict_command,
+)
 from compiler_profile_diagnostics import CHECKED_PROFILES, SAFE_SITES, WARNINGS, observations
-from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
+from compiler_profile_inputs import ADAPTER_PROFILES, PORTABLE_PROFILES, PROFILES, units
 from optimization_matrix import PASSES
 
 
@@ -17,6 +19,27 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 
 class OracleModesTest(unittest.TestCase):
+    def test_only_complete_catalogs_expect_no_diagnostics_in_either_policy(self):
+        self.assertEqual(CLEAN_CATALOGS, PORTABLE_PROFILES - {"portable-binary"})
+        self.assertFalse(CLEAN_CATALOGS.intersection(mode_profiles()))
+        for profile in CLEAN_CATALOGS:
+            self.assertEqual(observations(profile), {})
+        self.assertIn("REPORT.portable", observations("portable-binary"))
+        prefix = "plugin:io.heapy.reflekt:"
+        flags = ["-P", prefix + "jvmIndex=false", "-P", prefix + "portable=true"]
+        end = ["-classpath", "catalog.jar", Path("TagReader.kt")]
+        command = ["K2", *flags, *end]
+        report = catalog_report(command)
+        self.assertEqual(report, ["K2", *flags, "-P", prefix + "mode=REPORT", *end])
+        self.assertEqual(options(report, False, "STRICT"), ["K2", *flags, "-P", prefix + "mode=STRICT", *end])
+        self.assertEqual(command, ["K2", *flags, *end])
+        for invalid in [report, [*flags[:2], *end], [*flags[2:], *end]]:
+            with self.assertRaises(ValueError):
+                catalog_report(invalid)
+        self.assertTrue(quiet_output("Picked up JAVA_TOOL_OPTIONS: -Xmx1g\n"))
+        for log in ["unexpected output", REPORT, STRICT, "warning: reflekt REPORT: omitted"]:
+            self.assertFalse(quiet_output(log))
+
     def test_mode_choices_require_a_checked_jvm_source_contract(self):
         names = mode_profiles()
         self.assertEqual(names, sorted(set(names)))

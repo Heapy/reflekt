@@ -347,6 +347,21 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["portable-views"], ["portable"], ["portable"]])
 
+    def test_selected_catalogs_can_check_retention_before_inaccessible_annotations(self):
+        names = ["catalog", "portable-binary", "portable", "portable-tags", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["portable-tags"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["lower", "describeIfSelected", "lower"]):
+            for target in site["targets"].values():
+                target["path"] = "Portable.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["portable-tags", "suite", "portable-binary", "catalog"],
+            ["portable", "suite", "portable-tags", "portable-binary"],
+            ["portable-binary", "suite", "catalog", "portable"],
+        ])
+
     def test_plain_annotation_defaults_are_checked_from_outside_the_library(self):
         names = ["foreign-defaults", "array-roles", "columns", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
