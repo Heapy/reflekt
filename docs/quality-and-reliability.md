@@ -82,6 +82,8 @@ PIT enforces all four JVM thresholds on exact counts. A scope without applicable
 
 The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069) at `8265c332` missed the core threshold by three kills (2,100/2,336). With [rebound member tests](../core/src/test/kotlin/io/heapy/reflekt/ReboundMemberTest.kt) and [incomplete parent rows](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt), [Linux PIT](https://github.com/Heapy/reflekt/actions/runs/52492185464/job/162392842249) at `1777b518` killed 2,107/2,336 (90.2%). It reported 185 survivors, 28 uncovered sites and 16 timeouts. Types reached 319/328, binding 148/149 and resolution 281/295. Local JDK 17 PIT reproduced these counts after the binder change at `f212bda8`.
 
+At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` killed 2,174/2,406 core mutations (90.4%) with 188 survivors, 28 uncovered and 16 timed out. The three narrower PIT counts stayed unchanged. All four core and twelve compiler seeds failed their named checks. These seeds are separate from the compiler campaign.
+
 #### Compiler calibration
 
 The [46-input campaign](https://github.com/Heapy/reflekt/actions/runs/52195831063) at [`688acc77`](https://github.com/Heapy/reflekt/tree/688acc77743edaf3d9741c999e1b4be009a5a620) failed the 85% gate. Of 2,633 mutation sites, 384 changed an application result and 171 changed a public report on both K2 versions. The score was 555/2,633. Crashes, timeouts, unstable runs and changes in a private trace earned no credit.
