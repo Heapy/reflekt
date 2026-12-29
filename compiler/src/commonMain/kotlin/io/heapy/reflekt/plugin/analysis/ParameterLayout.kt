@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.SpecialNames
+import org.jetbrains.kotlin.name.StandardClassIds
 
 /** Map physical slots in invocation order. Only named context and value parameters expose names. */
 internal enum class ParameterRole(val bits: Int, val named: Boolean = false) {
@@ -78,6 +79,12 @@ internal fun IrFunction.invocationTarget(): IrFunction =
 internal fun IrValueParameter.slotType(bridge: IrClass? = null): IrType {
     if (bridge != null && kind == IrParameterKind.DispatchReceiver) return bridge.symbol.starProjectedType
     val erased = type.eraseTypeParameters()
+    // Java enhancement can expose Integer as Int, but calls must still accept
+    // null and reject numeric widening for this reference slot.
+    if (erased.isPrimitiveType() && parent is IrFunction && (parent as IrFunction).isFromJava() &&
+        (type.classifierOrNull?.owner is IrTypeParameter ||
+            type.annotations.any { it.classSymbol.owner.classId == StandardClassIds.Annotations.EnhancedNullability }))
+        return erased.makeNullable()
     if (erased.isPrimitiveType() && (type as? IrSimpleType)?.nullability == SimpleTypeNullability.DEFINITELY_NOT_NULL) {
         val parameter = type.classifierOrNull?.owner as? IrTypeParameter
         if (parameter != null) return parameter.defaultType.eraseTypeParameters()
@@ -92,6 +99,7 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrTyp
     val expected = if (parameter.kind == IrParameterKind.DispatchReceiver && visible.isFakeOverride)
         visible.parentAsClass.symbol.starProjectedType else parameter.slotType()
     val actual = parameters[index].slotType()
+    if (actual.isNullablePrimitiveType() && isFromJava()) return actual
     // Arrays with the same Kotlin classifier can have different JVM component classes.
     if (actual.classOrNull == expected.classOrNull && (!actual.isArray() || actual == expected)) return null
     return actual.takeIf { it.classOrNull != null }

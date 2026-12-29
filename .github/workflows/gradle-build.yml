@@ -36,7 +36,9 @@ jobs:
           setup-java: 'false'
       - run: kotlinr integration/signatures.main.kts test
       - name: Compare inherited signatures and dispatch on both compilers
-        run: python3 -u integration/signature_testing.py --seed 21 --count 6 --out build/signatures
+        run: |
+          python3 -u integration/signature_testing.py --platform-regression --out build/signatures/platform
+          python3 -u integration/signature_testing.py --seed 21 --count 6 --nullability --out build/signatures/generated
       - name: Compare all named mutation probes with Full on both compilers
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)

@@ -24,13 +24,22 @@ internal expect val lookupJvmMethodAnnotations: Boolean
 
 internal expect val substituteDeclarationVariance: Boolean
 
-// Full 2.4 substitutes the parent arguments, then rebinds method parameters in a
-// second pass. Only that second pass visits projections inside a replacement.
-internal fun IrFunction.varianceSource(): IrSimpleFunction? {
-    if (this !is IrSimpleFunction || !isFakeOverride) return null
-    if (substituteDeclarationVariance && typeParameters.isNotEmpty()) return this
-    val source = inheritedDeclaration() ?: return null
-    return source.takeIf { it.isFromJava() || substituteDeclarationVariance && it.parentAsClass.typeParameters.isNotEmpty() }
+// A Java edge can make T flexible before it reaches a Kotlin declaration.
+// Keep the original arguments on every edge until their origin is known.
+internal fun IrClass.inheritancePath(owner: IrClass): List<IrSimpleType>? {
+    val visited = mutableSetOf<IrClass>()
+    fun path(child: IrClass): List<IrSimpleType>? {
+        if (!visited.add(child)) return null
+        for (edge in child.superTypes) {
+            val parent = edge.classOrNull?.owner ?: continue
+            if (edge !is IrSimpleType) continue
+            if (parent == owner) return listOf(edge)
+            val rest = path(parent) ?: continue
+            return listOf(edge) + rest
+        }
+        return null
+    }
+    return path(this)
 }
 
 // A fake override already carries the winning return type. Match it after substituting

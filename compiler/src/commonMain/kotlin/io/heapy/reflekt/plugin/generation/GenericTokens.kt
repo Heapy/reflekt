@@ -2,7 +2,6 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
-import io.heapy.reflekt.plugin.analysis.varianceSource
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.redundantProjection
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
@@ -45,14 +44,14 @@ internal class GenericTokens(
             Variance.INVARIANT -> KVariance.INVARIANT
         })
 
-    fun declare(function: IrVariable? = null): Boolean = with(body) {
+    fun declare(function: IrVariable? = null, inherited: InheritedSignature? = null): Boolean = with(body) {
         val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
         val offset = if (method == null) 0 else owner?.typeParameters?.size ?: 0
-        val original = method?.varianceSource()
+        val original = inherited?.declaration
         val bounds = parameters.map { p ->
             val declared = original?.typeParameters?.getOrNull(p.index)?.superTypes
             p.superTypes.mapIndexed { index, type ->
-                token(type.withInheritedVariance(declared?.getOrNull(index))) ?: return false
+                token(type.inheritedType(declared?.getOrNull(index), inherited)) ?: return false
             }
         }
         for (p in parameters) {

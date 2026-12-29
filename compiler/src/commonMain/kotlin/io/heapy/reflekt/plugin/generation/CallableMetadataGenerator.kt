@@ -218,13 +218,14 @@ internal class CallableMetadataGenerator(
         generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ): Boolean {
         val parameters = target.reflectionParameters
-        val original = target.varianceSource()
+        val inherited = target.inheritedSignature()
+        val original = inherited?.declaration
         val declared = original?.reflectionParameters
         val functionType = builtins.functionN(parameters.size)
             .typeWith(parameters.mapIndexed { index, parameter ->
                 if (parameter.kind == IrParameterKind.DispatchReceiver && target.isFakeOverride)
-                    target.parentAsClass.defaultType else parameter.type.withInheritedVariance(declared?.getOrNull(index)?.type)
-            } + target.returnType.withInheritedVariance(original?.returnType))
+                    target.parentAsClass.defaultType else parameter.type.inheritedType(declared?.getOrNull(index)?.type, inherited)
+            } + target.returnType.inheritedType(original?.returnType, inherited))
         val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty())
             irTemporary(requireNotNull(reference)) else null
         val tokens = if (function == null) generic else GenericTokens(symbols, this, sink, target.parentClassOrNull, target as IrSimpleFunction)
@@ -233,7 +234,7 @@ internal class CallableMetadataGenerator(
             val value = tokens.token(functionType) ?: return false
             if (target.signatureSize() > REGISTRATION_LIMIT) boundedPayload(plugin, parent, value) else value
         }
-        if (function != null && tokens?.declare(function) != true) return false
+        if (function != null && tokens?.declare(function, inherited) != true) return false
         register(parent, sink, target, property, if (function == null) reference else irGet(function), signature, flags, defaults, kind)
         emitGetterAnnotations(parent, sink, target, property)
         emitParameters(parent, sink, target, defaults, plain = false)

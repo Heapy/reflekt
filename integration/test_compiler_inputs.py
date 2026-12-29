@@ -65,6 +65,32 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_platform_types_separate_java_slots_from_nullable_kotlin_arguments(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        name = "platform-types"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["java-arrays"])
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 15)
+        self.assertEqual(len(contract["REPORT.fallback"]), 8)
+        fields = profiles.PROFILES[name][-1].split("|")
+        self.assertEqual(fields[1], fields[2])
+        self.assertNotIn("?", fields[1])
+        self.assertIn(",.?/.?,", fields[3])
+        self.assertIn(",.??/.??,", fields[4])
+        self.assertEqual(fields[-2:], ["null/7,null/7", "8"])
+        candidates = ["java-arrays", name, "slots"]
+        rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("InheritedTypes", "javaType"), ("InheritedTypes", "bindings"), ("InheritedTypes", "resolve"),
+                    ("InheritedDeclaration", "inheritancePath"), ("ParameterLayout", "slotType"),
+                    ("ParameterLayout", "differentErasure"),
+                ))]
+        plan_inputs(rows, candidates, 1)
+        self.assertEqual([row["planned"] for row in rows], [[name]] * len(rows))
+
     def test_projection_views_pin_each_full_transcript_and_the_indexed_parent(self):
         from compiler_profile_grade import witness
 
@@ -113,7 +139,7 @@ class CompilerInputTest(unittest.TestCase):
                 for i, (file, method) in enumerate((
                     ("GenericTokens", "classToken"), ("TypeAnalyzer", "containsFlexibleArray"),
                     ("TypeAnalyzer", "hasFlexibleArrayElements"), ("CallableMetadataGenerator", "signatureTokens"),
-                    ("InheritedDeclaration", "varianceSource"), ("InheritedTypes", "withInheritedVariance"),
+                    ("InheritedTypes", "inheritedSignature"), ("InheritedTypes", "withInheritedVariance"),
                 ))]
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))

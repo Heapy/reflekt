@@ -142,6 +142,10 @@ The [Java parent](../integration/binary-members/ArrayParent.java) also declares 
 
 The [projection probe](../integration/compiler_oracles/ProjectionViews.kt) distinguishes nested, mutable and explicit Java types, including method bounds. The [parent edit](../integration/binary-members.sh) changes `List<out T>` to `java.util.List<out T>` without changing the JVM descriptor. A broader local sweep compared 700 Kotlin rows across two compiler versions, source and indexed binary parents, passes on and off, with and without Full on the application classpath. All 11,200 rows matched the corresponding Full build.
 
+At `4a1a0f98` the [reduced Java signature](../integration/compiler_oracles/platform/Full0.kt) reported four nullable types on both compilers. Full reported none. [Resolving each inheritance edge](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/InheritedTypes.kt) clears Java platform nullability before substituting Kotlin arguments. [The mixed hierarchy](../integration/compiler_oracles/PlatformTypes.kt) checks that written question marks survive in nested arguments, arrays and bounds. A 606-row sweep with source and binary parents went from 497 differences per path to zero on 2.4.21 and ten [F22](library-bugs.md#kotlin-reflect) cases on 2.5.0.
+
+[Java invocation](../integration/binary-members/PlatformCalls.kt) checks the JVM slot separately from the visible Kotlin type. Plain, enhanced, nullable and type-variable `Integer` slots accept null and reject a `Byte`. A primitive `int` slot rejects null and widens a `Byte`. Check both `call` and `callBy` with and without Full installed.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

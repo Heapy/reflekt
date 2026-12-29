@@ -274,6 +274,23 @@ SOURCE_CONTRACTS = {
             ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (35, 44)),
         ],
     ),
+    "platform-types": source_contract(
+        [
+            ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (12, 25)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (13, 24)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (13, 56)),
+            ("KCallable", "GET|name|0||kotlin.String", (17, 60), (32, 56)),
+            ("KTypeParameter", "GET|upperBounds|0||kotlin.collections.List", (19, 47)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (22, 66)),
+        ],
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (17, 35), (32, 31)),
+            ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (19, 23)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (22, 25)),
+            ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (23, 27)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (35, 31), (36, 30), (39, 49)),
+        ],
+    ),
     "projection-views": source_contract(
         [
             ("KType", "GET|arguments|0||kotlin.collections.List", (17, 48)),

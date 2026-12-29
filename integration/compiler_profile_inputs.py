@@ -64,6 +64,10 @@ PROFILES = {
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
+    "platform-types": ("PlatformTypes", None, "frozen.PlatformTypesKt",
+                       "platform.types|..:.../..,.../...,./.,../..,./.,.../...|..:.../..,.../...,./.,../..,./.,.../..."
+                       "|..:..?/.?,..?/..?,?/?,.?/.?,./.,..?/..?|..:..??/.??,..??/..??,??/??,.??/.??,./.,..??/..??"
+                       "|null/7,null/7|8"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
                     "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
@@ -272,6 +276,8 @@ LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
+LIBRARIES["platform-types"] = LIBRARIES["java-arrays"]
+JAVA_LIBRARIES["platform-types"] = JAVA_LIBRARIES["java-arrays"]
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["masks"] = FIXTURES / "MaskLibrary.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
@@ -283,7 +289,7 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "projection-views"}
+INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

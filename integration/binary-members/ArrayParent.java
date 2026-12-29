@@ -5,6 +5,11 @@ import java.util.List;
 import shared.KotlinArrays;
 
 public class ArrayParent<T> extends KotlinArrays<T> {
+    public T argument(T input) { return input; }
+    public <E extends Comparable<? super E>> T[] probe(E tag, T[] items) { return items; }
+    public Integer boxed(Integer input) { return input; }
+    public <E extends Integer> E constrained(E input) { return input; }
+    public int primitive(int input) { return input; }
     public String[] fixed(String[] items) { return items; }
     public int[][] primitives(int[][] items) { return items; }
     public String[] spread(String... items) { return items; }

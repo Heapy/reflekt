@@ -53,10 +53,10 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
-cp "$folder"/compiler_oracles/{ArrayViews,ProjectionViews}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order,PlatformCalls}.kt "$folder/frozen/"
+cp "$folder"/compiler_oracles/{ArrayViews,PlatformTypes,ProjectionViews}.kt "$folder/frozen/"
 cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
-cp "$folder"/binary-members/{ArrayParent,JavaBounds}.java "$folder/lib/src/main/java/external/"
+cp "$folder"/binary-members/{ArrayParent,JavaBounds,PlatformNumbers}.java "$folder/lib/src/main/java/external/"
 cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
 # Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
 # six bits must fail when an unchanged client is run with the replacement library.
@@ -97,8 +97,13 @@ run() {
     java -cp "$dir/lib/*" frozen.BoundChildKt "$version-$module" > "$folder/$tag-$module-bounds.txt"
     local projections=$folder/$tag-$module-projections.txt
     java -cp "$dir/lib/*" frozen.ProjectionViewsKt > "$projections"
+    java -cp "$dir/lib/*" frozen.PlatformTypesKt >> "$projections"
+    java -cp "$dir/lib/*" frozen.PlatformCallsKt
+    grep -q '^platform.types|' "$projections"
     if [[ $module == probe ]]; then
         java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.ProjectionViewsKt > "$projections-full"
+        java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.PlatformTypesKt >> "$projections-full"
+        java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.PlatformCallsKt
         diff -u "$projections" "$projections-full"
     fi
     java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
@@ -204,7 +209,7 @@ test_pair() {
         local projections=$folder/$mode-$revision-oracle-projections.txt
         local first=+
         if [[ $version-$revision == 2.4.21-v1 ]]; then first='='; fi
-        test "$(cut -d'|' -f3 "$projections" | cut -c1)" = "$first"
+        test "$(grep '^projection.views|' "$projections" | cut -d'|' -f3 | cut -c1)" = "$first"
         diff -u "$projections" "$folder/$mode-$revision-probe-projections.txt"
         diff -u "$folder/$mode-$revision-oracle-bridges.txt" "$folder/$mode-$revision-probe-bridges.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-probe-raw.txt"
