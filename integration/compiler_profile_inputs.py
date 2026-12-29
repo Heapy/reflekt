@@ -157,7 +157,7 @@ PROFILES = {
     "archived-annotations": (
         "ArchivedRoutes", None, "boundary.ArchivedRoutesKt",
         "archive.routes|[ids:Integer[][]/Long[], names:String[]/int[][]]|"
-        "[Int:String[][]/Double[]:true, String:Boolean[][]/Byte[][]:true]",
+        "[Int:String[][]/Double[]:true, String:Boolean[][]/Byte[][]:true, Unit:Character[]/Short[][]:true]",
     ),
     "binary-arguments": ("BinaryArguments", None, "boundary.BinaryArgumentsKt",
                          "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),

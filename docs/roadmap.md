@@ -8,7 +8,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-The [latest pilot](quality-and-reliability.md#compiler-calibration) no longer rules out 85%. Run the full paired campaign with the batch progress check. Recheck incomplete parent indexes, annotation edits and disabled passes on both K2 versions before closing phase 3. Use the [same revision](contributing.md#replaying-one-candidate) for all ten budget jobs and the supporting measurements.
+The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) and [cost comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` precede the [nullable Unit descriptor fix](quality-and-reliability.md#4-stateful-incremental-testing) and [named invocation change](quality-and-reliability.md#13-performance-regressions). Recheck incomplete parent indexes, annotation edits and disabled passes on both K2 versions before closing phase 3. Repeat acceptance on the [same revision](contributing.md#replaying-one-candidate) with both fixes.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

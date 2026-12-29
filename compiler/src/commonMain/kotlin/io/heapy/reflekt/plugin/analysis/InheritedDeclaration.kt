@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.load.java.JvmAbi
 import org.jetbrains.kotlin.metadata.jvm.deserialization.ClassMapperLite
 import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 import org.jetbrains.kotlin.types.Variance
 
@@ -135,5 +136,6 @@ private fun IrType.argumentDescriptor(box: Boolean = false): String? {
         val java = JavaToKotlinClassMap.mapKotlinToJava(id.asSingleFqName().toUnsafe())
         if (java != null) return "L" + JvmClassName.byClassId(java).internalName + ";"
     }
-    return if (isUnit()) "Lkotlin/Unit;" else ClassMapperLite.mapClass(id.asString())
+    // Only the non-null function return handled above maps to void. Unit? is a JVM reference too.
+    return if (id == StandardClassIds.Unit) "Lkotlin/Unit;" else ClassMapperLite.mapClass(id.asString())
 }

@@ -78,7 +78,7 @@ The [owner initialization tests](../core/src/test/kotlin/io/heapy/reflekt/Invoca
 
 PIT enforces all four JVM thresholds on exact counts. A scope without applicable mutants fails. Uncovered and timed-out cases stay in the denominator. The [calibration run](https://github.com/Heapy/reflekt/actions/runs/52277885890) scored 1,889/2,111 (89.5%) and passed under the earlier reporting-only policy. Replaying its archive now fails the core gate. With accessor and bound parameter tests at `bd9e7a23`, local PIT on JDK 17 reached 1,912/2,115 (90.4%), including 32 uncovered sites and 15 timeouts. Compiler campaigns assess their own denominator separately.
 
-The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069) at `8265c332` missed the core threshold by three kills (2,100/2,336). With [rebound member tests](../core/src/test/kotlin/io/heapy/reflekt/ReboundMemberTest.kt) at `b8d5c3c8`, local JDK 17 PIT killed 2,109/2,336 (90.3%). Types reached 319/328, binding 148/149 and resolution 281/295. Verify the integrated test set on Linux.
+The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069) at `8265c332` missed the core threshold by three kills (2,100/2,336). With [rebound member tests](../core/src/test/kotlin/io/heapy/reflekt/ReboundMemberTest.kt) and [incomplete parent rows](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt), [Linux PIT](https://github.com/Heapy/reflekt/actions/runs/52492185464/job/162392842249) at `1777b518` killed 2,107/2,336 (90.2%). It reported 185 survivors, 28 uncovered sites and 16 timeouts. Types reached 319/328, binding 148/149 and resolution 281/295. Local JDK 17 PIT reproduced these counts after the binder change at `f212bda8`.
 
 #### Compiler calibration
 
@@ -105,6 +105,8 @@ The [four-compilation pilot](https://github.com/Heapy/reflekt/actions/runs/52464
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 
 The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52241884539) for seed 2026362 each had 92 successful builds including the baseline, nine expected failures and nine recoveries. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
+
+On both K2 versions, rereading [overloads from a JAR](../integration/compiler_oracles/ArchivedContract.kt) at `1777b518` lost annotation array dimensions on a `Unit?` return and an `Array<Unit?>` parameter. The JVM uses `Lkotlin/Unit;` for both boxed positions. Only a non-null function return maps to `V`. After matching the class ID, [the reader](../integration/compiler_oracles/ArchivedRoutes.kt) agreed with Full with all optimizations enabled and all disabled. Inverting the class ID check reproduced `String` instead of `String[][]` on both compilers. This focused result leaves the campaign score unchanged.
 
 ### 5. Gradle TestKit
 
@@ -290,7 +292,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
 
-Local replay at `7df58fe8` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
+Local replay at `1777b518` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
