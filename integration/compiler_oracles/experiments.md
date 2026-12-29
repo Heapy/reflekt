@@ -575,6 +575,8 @@ On `6b0614a5` run
 select_plan 384b28b3e13c960457b9357976b0c11a66dbecf3ca193cf8c062899d8f9074c4
 at_slots portable-before portable-binary 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
 at_slots portable-tags-test portable-tags 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
+at_slots tags-x-before portable-binary 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
+at_slots tags-x-check portable-tags 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
 ```
 
 For `6b0614a5` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
@@ -586,4 +588,11 @@ at_slots portable-tags-test portable-tags 102 307 339 664 699 771 1040 1112 1368
 at_slots help-hints commands 342 481 757 887 1448 1634 1754 2182 2737 3215 3653 3938 3952
 at_slots packet-hints packet-edges 342 481 757 887 1448 1754 2182 2737 3653
 at_slots features-hints feature-flags 342 481 757 887 980 1448 1754 2182 2737 3653 3938
+at_slots tags-extra-original portable-binary 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
+at_slots tags-extra-views portable-tags 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-catalog catalog
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable portable
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-views portable-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-factories portable-factories
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-tags portable-tags
 ```

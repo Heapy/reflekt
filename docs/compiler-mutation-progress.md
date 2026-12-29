@@ -30,7 +30,7 @@ The four-input run left 75,817 unused pairs. Outcomes overlap across sites. Ther
 
 All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
 
-[Replaying 57 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **363 distinct additions on 412 previously uncredited sites**, including nine exhaustions and one blocked site. There were 138 application changes, 16 call-count changes and 209 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 3,036 K2 launches in 9,137 s summed across workers. The original 34.3% is unchanged.
+[Replaying 59 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **379 distinct additions on 428 previously uncredited sites**, including 19 exhaustions and one blocked site. There were 154 application changes, 16 call-count changes and 209 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 3,212 K2 launches in 9,598 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -38,7 +38,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 68 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **418 additional witnesses on 611 previously uncredited sites**. Of these, 153 changed application values, 16 public call counts, 248 public warnings and one enum diagnostic. Twenty-four had exhausted every historical input. The other 193 include 145 with only surviving trials, 18 compiler failures, 21 application failures and nine report errors. The 3,798 K2 launches took 11,182 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 70 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **434 additional witnesses on 627 previously uncredited sites**. Of these, 169 changed application values, 16 public call counts, 248 public warnings and one enum diagnostic. Twenty-eight had exhausted every historical input. The other 193 include 145 with only surviving trials, 18 compiler failures, 21 application failures and nine report errors. The 3,974 K2 launches took 11,641 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 The [cross-revision input selector](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) proposed 10 previously untried pairs on `646b0741` and 11 on `1777b518`. Fresh execution verified **all 21**, including six member lookup warnings and one `enums` diagnostic after `lite` survived. These results are included above. No credit moved between inventories.
 
@@ -274,6 +274,8 @@ The mixed numeric profile failed unmodified controls on both historical revision
 Of 4,062 bodies, 3,453 must change to pass. On 17 shared sites, `portable-tags` replaced **12 invalid reports with verified application changes**. The producer's annotation dependencies stay available in a separate reader module. Ten mutations dropped SOURCE tags alone. One lost all tags and one broke only the saved catalog. Four survived and one failed compilation. The previous `portable-binary` arm had three survivors and two compiler failures alongside the invalid reports.
 
 Both hosts produced identical site ledgers. The two arms cost 86 and 132 K2 launches per host (429 / 540 s macOS, 224 / 321 s Linux). On a separate Linux selection, `packet-edges` and `feature-flags` together added one application change to two warnings already detected by `commands` on ten shared sites. One further warning had no paired comparison (112 launches, 328 s).
+
+On 12 further sites the same reader **added four**, bringing the disjoint total to **16 on 29**. Three lost SOURCE tags and one literal query included an unmarked class. Seven survived and one failed compilation. The previous arm had 11 invalid reports and one compiler failure. With controls reused, the two hosts agreed (48 / 64 additional K2 launches each, 122 / 153 s macOS, 122 / 150 s Linux). Both K2s also compiled five complete portable catalogs silently under REPORT and STRICT, with identical classes (36 launches, 88 s Linux). Keep the missing-dependency test's separate diagnostic contract.
 
 ## Reproduce
 

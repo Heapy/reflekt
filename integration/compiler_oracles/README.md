@@ -170,7 +170,10 @@ For a JVM profile with checked source positions and signatures, run the same con
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
 ```
+
+For `catalog`, `portable`, `portable-tags`, `portable-views` and `portable-factories`, both policies must compile silently and emit identical classes. These use only the portable extension, so the JVM pass matrix does not apply. Keep `portable-binary` separate for its required warnings and lookup diagnostics.
 
 ## Reachability map
 
