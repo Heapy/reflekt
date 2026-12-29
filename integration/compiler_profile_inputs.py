@@ -67,7 +67,7 @@ PROFILES = {
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
                        "[receiver, plain]|[receiver, receiver]|xx"),
     "internal-paths": ("InternalQueries", None, "boundary.InternalQueriesKt",
-                       "internal.paths|[INTERNAL:7, PUBLIC:row]|[INTERNAL:7, PUBLIC:row]|[local]|"
+                       "internal.paths|2|[INTERNAL:7, PUBLIC:row]|[INTERNAL:7, PUBLIC:row]|[local]|"
                        "[INTERNAL:9]|[PUBLIC:12]|[86]|[87]|[92]"),
     "parent-shapes": ("ParentShapes", None, "boundary.ParentShapesKt", "parent.shapes|[LongAdder]|"
                       "[LongAdder, Striped64, Number, Any, Serializable]|"

@@ -44,6 +44,18 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.LIBRARIES[name], command)
             self.assertNotIn(profiles.JAVA_LIBRARIES[name], command)
 
+    def test_overload_count_and_both_dispatch_results_are_independent(self):
+        expected = profiles.PROFILES["internal-paths"][-1]
+        fields = expected.split("|")
+        self.assertEqual(fields[1:4], ["2", "[INTERNAL:7, PUBLIC:row]", "[INTERNAL:7, PUBLIC:row]"])
+        fields[1] = "1"
+        partial = "|".join(fields)
+        self.assertEqual(audit.sample(partial, expected), partial)
+        for incomplete in ("|".join(fields[1:]), "|".join(fields[:2] + fields[3:]),
+                           partial.replace("|1|", "||"), partial + "\n" + expected):
+            with self.assertRaises(audit.SampleError):
+                audit.sample(incomplete, expected)
+
     def test_hidden_parent_precedes_unrelated_lookups_when_paired(self):
         from compiler_profile_hybrid import plan_inputs
 

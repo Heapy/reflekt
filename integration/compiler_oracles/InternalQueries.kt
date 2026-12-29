@@ -32,7 +32,12 @@ private fun Collection<KCallable<*>>.keys(receiver: Any) =
     filter { it.name == "key" && it.visibility == KVisibility.PUBLIC }.map { it.call(receiver) }
 
 fun main() {
-    val methods = lookup(raw.MethodParent::class) { Branch::class.memberFunctions }.hidden(Branch())
+    val branch = lookup(raw.MethodParent::class) { Branch::class.memberFunctions }
+    val overloads = branch.count { it.name == "hidden" }
+    // Report the discovered count even if dispatch needs the complete contract.
+    val contract = raw.MethodParent::class.memberFunctions
+    val dispatch = if (overloads == contract.count { it.name == "hidden" }) branch else contract
+    val methods = dispatch.hidden(Branch())
     val inherited = lookup(raw.MethodParent::class) { Leaf::class.members }.hidden(Leaf())
     val local = Branch::class.declaredMemberFunctions.map { it.name }
     val fields = lookup(raw.PropertyParent::class) { Fields::class.memberProperties }.hidden(Fields())
@@ -40,5 +45,5 @@ fun main() {
     val answer = Shadow::class.memberProperties.filter { it.name == "answer" }.map { it.call(Shadow()) }
     val own = Own::class.memberFunctions.keys(Own())
     val published = Published::class.memberFunctions.keys(Published())
-    println("internal.paths|$methods|$inherited|$local|$fields|$mutable|$answer|$own|$published")
+    println("internal.paths|$overloads|$methods|$inherited|$local|$fields|$mutable|$answer|$own|$published")
 }
