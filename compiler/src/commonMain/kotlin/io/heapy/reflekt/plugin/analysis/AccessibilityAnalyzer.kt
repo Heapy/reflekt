@@ -59,7 +59,15 @@ internal fun IrProperty.needsParentRow(plugin: IrPluginContext) = isFakeOverride
     hasLocalAnnotation(plugin, file) || getter?.needsParentRow(plugin) == true || setter?.needsParentRow(plugin) == true
 )
 
-private fun IrAnnotationContainer.hasLocalAnnotation(plugin: IrPluginContext, from: IrFile) = annotations.any { annotation ->
+private fun IrAnnotationContainer.hasLocalAnnotation(plugin: IrPluginContext, from: IrFile): Boolean {
+    if (requiresOwner(plugin, from)) return true
+    // Full can take parameter annotations from the physical JVM implementation, even
+    // when an interface supplies the logical override. Track both sets before filtering.
+    val physical = annotationDeclaration()
+    return physical !== this && physical.requiresOwner(plugin, from)
+}
+
+private fun IrAnnotationContainer.requiresOwner(plugin: IrPluginContext, from: IrFile) = annotations.any { annotation ->
     val type = annotation.classSymbol.owner
     // Neither the marker nor its class literals need appear in the child source.
     val record: (IrClass) -> Unit = { plugin.recordLookup(it, from) }

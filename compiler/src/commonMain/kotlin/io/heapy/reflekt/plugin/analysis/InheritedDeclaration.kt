@@ -1,0 +1,139 @@
+package io.heapy.reflekt.plugin.analysis
+
+import org.jetbrains.kotlin.backend.jvm.InlineClassAbi
+import org.jetbrains.kotlin.backend.jvm.hasMangledParameters
+import org.jetbrains.kotlin.backend.jvm.hasMangledReturnType
+import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
+import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
+import org.jetbrains.kotlin.builtins.StandardNames
+import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
+import org.jetbrains.kotlin.descriptors.Modality
+import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.util.isNullable
+import org.jetbrains.kotlin.load.java.JvmAbi
+import org.jetbrains.kotlin.metadata.jvm.deserialization.ClassMapperLite
+import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.resolve.jvm.JvmClassName
+import org.jetbrains.kotlin.types.Variance
+
+// The DevKit target selects the matching Full semantics even when Gradle supplies a newer stdlib.
+internal expect val lookupJvmMethodAnnotations: Boolean
+
+// A fake override already carries the winning return type. Match it after substituting
+// the parent edge to distinguish equal JVM descriptors such as List<Any> and List<String>.
+internal tailrec fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {
+    if (!isFakeOverride || overriddenSymbols.isEmpty()) return this
+    // A single immediate parent can itself merge several declarations. Follow each
+    // fake override to preserve its covariant choice instead of taking the first leaf.
+    if (overriddenSymbols.size == 1) return overriddenSymbols.single().owner.inheritedDeclaration()
+    val winner = overriddenSymbols.firstOrNull {
+        val candidate = it.owner
+        val owner = candidate.parentAsClass
+        val edge = parentAsClass.superTypes.firstOrNull { type -> type.classOrNull == owner.symbol } as? IrSimpleType
+        val arguments = edge?.arguments?.map { projection -> projection.typeOrNull ?: return@firstOrNull false }
+        arguments != null && candidate.returnType.substitute(
+            owner.typeParameters + candidate.typeParameters, arguments + typeParameters.map { p -> p.defaultType },
+        ) == returnType
+    } ?: return resolveFakeOverrideMaybeAbstract()
+    return winner.owner.inheritedDeclaration()
+}
+
+// A var can implement a val. Full 2.5 reports only the winning declaration's accessors.
+internal fun IrProperty.reflectiveSetter(): IrSimpleFunction? {
+    val writer = setter ?: return null
+    if (!lookupJvmMethodAnnotations || !isFakeOverride) return writer
+    val selected = getter?.inheritedDeclaration()?.correspondingPropertySymbol?.owner
+    return if (selected?.isVar == false) null else writer
+}
+
+internal fun IrSimpleFunction.classImplementation(): IrSimpleFunction? =
+    resolveFakeOverride()?.takeUnless { it.parentAsClass.isInterface }
+
+internal fun IrSimpleFunction.usesBridge(implementation: IrSimpleFunction): Boolean =
+    modality == Modality.ABSTRACT && !matchesDescriptor(implementation)
+
+// Full 2.5 first checks the winning declaration's annotation flag, then reads the
+// physical method. Parameters have no such flag. The child owns generated bridges.
+internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
+    if (!lookupJvmMethodAnnotations) return this
+    val method = annotationMethod()?.takeIf { it.isFakeOverride } ?: return this
+    val logical = method.inheritedDeclaration() ?: return this
+    val concrete = method.classImplementation()
+    val actual = if (concrete != null) {
+        if (logical.matchesDescriptor(concrete)) concrete else logical
+    } else {
+        method.overriddenSymbols.firstNotNullOfOrNull {
+            it.owner.resolveFakeOverrideMaybeAbstract()?.takeIf(logical::matchesDescriptor)
+        } ?: logical
+    }
+    return if (this is IrValueParameter) actual.parameters.getOrNull(indexInParameters) ?: this else actual
+}
+
+private fun IrSimpleFunction.matchesDescriptor(other: IrSimpleFunction): Boolean {
+    if (this === other) return true
+    val left = AnnotationSite(this)
+    val right = AnnotationSite(other)
+    return left.name == right.name && left.matches(right.descriptor() ?: return false)
+}
+
+private fun IrAnnotationContainer.annotationMethod(): IrSimpleFunction? = when (this) {
+    is IrSimpleFunction -> takeIf { hasBinaryAnnotations() }
+    is IrValueParameter -> (parent as? IrSimpleFunction)?.takeUnless {
+        // Full synthesizes an empty parameter when Kotlin did not serialize the setter slot.
+        kind == IrParameterKind.Regular && it.correspondingPropertySymbol?.owner?.setter == it && indexName == null
+    }
+    else -> null
+}
+
+internal class AnnotationSite(private val function: IrSimpleFunction, val property: IrProperty? = null) {
+    private val accessor = function.correspondingPropertySymbol?.owner
+    private val parameters = function.parameters.filter { it.kind != IrParameterKind.DispatchReceiver }
+    val arity = parameters.size + if (function.isSuspend) 1 else 0
+    val name = (function.getJvmNameFromAnnotation() ?: when {
+        function.hasMangledParameters() || function.hasMangledReturnType ->
+            InlineClassAbi.mangledNameFor(function, mangleReturnTypes = true, useOldMangleRules = false).asString()
+        accessor == null -> function.name.asString()
+        accessor.getter == function -> JvmAbi.getterName(accessor.name.asString())
+        else -> JvmAbi.setterName(accessor.name.asString())
+    }) + if (property == null) "" else "\$annotations"
+
+    fun target(index: Int): IrAnnotationContainer? =
+        if (index < 0) property ?: function else parameters.getOrNull(index)
+
+    fun matches(descriptor: String): Boolean = descriptor == descriptor()
+
+    fun descriptor(): String? {
+        // @JvmName can put two distinct Kotlin declarations under the same name and JVM parameters.
+        return buildString {
+            append('(')
+            for (p in parameters) append(p.slotType().unboxInlineClass().argumentDescriptor() ?: return null)
+            if (function.isSuspend) append("Lkotlin/coroutines/Continuation;")
+            append(')')
+            append(when {
+                property != null -> "V"
+                function.isSuspend -> "Ljava/lang/Object;"
+                accessor?.getter != function && function.returnType.isUnit() -> "V"
+                else -> function.returnType.eraseTypeParameters().unboxInlineClass().argumentDescriptor() ?: return null
+            })
+        }
+    }
+}
+
+private fun IrType.argumentDescriptor(box: Boolean = false): String? {
+    if (isArray()) {
+        val component = (this as IrSimpleType).arguments.single() as? IrTypeProjection
+        if (component == null || component.variance == Variance.IN_VARIANCE) return "[Ljava/lang/Object;"
+        return "[" + (component.type.argumentDescriptor(true) ?: return null)
+    }
+    val owner = classOrNull?.owner ?: return null
+    // A suspend function argument has an extra Continuation slot on the JVM.
+    val id = if (isSuspendFunction()) StandardNames.getFunctionClassId(owner.typeParameters.size)
+        else owner.classId ?: return null
+    if (box || isNullable() || !isPrimitiveType()) {
+        val java = JavaToKotlinClassMap.mapKotlinToJava(id.asSingleFqName().toUnsafe())
+        if (java != null) return "L" + JvmClassName.byClassId(java).internalName + ";"
+    }
+    return if (isUnit()) "Lkotlin/Unit;" else ClassMapperLite.mapClass(id.asString())
+}

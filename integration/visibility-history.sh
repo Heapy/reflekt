@@ -30,7 +30,7 @@ reflekt {
             "api.Outer.Child", "query.Local"))
     } else if (policy == "HYBRID") indexIncludes.set(
         if (projectDir.name.endsWith("-members")) setOf("api.MethodChild", "api.ParameterChild", "api.PropertyChild",
-            "api.GetterChild", "api.SetterChild", "api.SetParameterChild")
+            "api.GetterChild", "api.SetterChild", "api.SetParameterChild", "api.JvmChild")
         else setOf("api.State", "api.Loading")
     )
 }
@@ -170,6 +170,7 @@ dir="$dir-members"
 clean="$clean-members"
 kinds=(Method Parameter Property Getter Setter SetParameter)
 children=()
+if [[ $version == 2.5.0 ]]; then children+=(JvmChild); fi
 for kind in "${kinds[@]}"; do
     echo "package api; class ${kind}Child : ${kind}Base()" > "$dir/$src/${kind}Child.kt"
     children+=("${kind}Child")
@@ -177,12 +178,14 @@ done
 cat > "$dir/$src/Base.kt" <<'KOTLIN'
 package api
 open class MethodBase { @Tag fun route() = 0 }
+interface Routing { fun route(n: Int): Int }
 open class ParameterBase { fun route(@Tag n: Int) = n }
 open class PropertyBase { @Tag val count = 1 }
 open class GetterBase { @get:Tag val count = 1 }
 open class SetterBase { @set:Tag var count = 1 }
 open class SetParameterBase { @setparam:Tag var count = 1 }
 KOTLIN
+echo 'package api; class JvmChild : Routing, ParameterBase()' > "$dir/$src/JvmChild.kt"
 cat > "$dir/$src/MemberQuery.kt" <<'KOTLIN'
 package query
 import api.*
@@ -202,7 +205,8 @@ fun memberQuery() = listOf(
     read { PropertyChild::class.count().annotations },
     read { GetterChild::class.count().getter.annotations },
     read { SetterChild::class.writer().annotations },
-    read { SetParameterChild::class.writer().parameters.last().annotations }
+    read { SetParameterChild::class.writer().parameters.last().annotations },
+    read { JvmChild::class.route().parameters.last().annotations }
 )
 KOTLIN
 echo 'package query; fun main() = println("state " + memberQuery())' > "$dir/$src/Main.kt"
@@ -215,7 +219,9 @@ for phase in binary runtime restored visible internal public; do
         internal) visibility=internal; value=requiresFull ;;
     esac
     echo "package api; @Retention(AnnotationRetention.$retention) $visibility annotation class Tag" > "$dir/$src/Tag.kt"
-    expected="state [$value, $value, $value, $value, $value, $value]"
+    physical=none
+    if [[ $version == 2.5.0 ]]; then physical=$value; fi
+    expected="state [$value, $value, $value, $value, $value, $value, $physical]"
     if [[ $phase == binary ]]; then
         trial "$phase" "$expected" clean
     else
@@ -448,10 +454,13 @@ clean="${clean%-rows}-tokens"
 policy=REPORT
 echo 'package api; annotation class Tag(val type: kotlin.reflect.KClass<*>)' > "$dir/$src/Tag.kt"
 children=()
+if [[ $version == 2.5.0 ]]; then children+=(JvmChild); fi
 for kind in Method Parameter Property Getter Setter SetParameter Array Nested Owner; do
     echo "package child; class ${kind}Child : api.${kind}Base()" > "$dir/$src/${kind}Child.kt"
     children+=("${kind}Child")
 done
+echo 'package child; class JvmChild : api.Protocol, api.ParameterBase()' > "$dir/$src/JvmChild.kt"
+if [[ $version == 2.5.0 ]]; then children+=(JvmChild); fi
 for kind in Return Argument Generic Bound; do
     echo "package child; class ${kind}Child : api.Slots.${kind}Base()" > "$dir/$src/${kind}Child.kt"
     children+=("${kind}Child")
@@ -480,6 +489,7 @@ fun tokens() = listOf(
     ArrayChild::class.memberFunctions.size, NestedChild::class.memberFunctions.size, OwnerChild::class.memberFunctions.size,
     read { ReturnChild::class.memberFunctions.size }, read { ArgumentChild::class.memberFunctions.size },
     read { GenericChild::class.memberFunctions.size }, read { BoundChild::class.memberFunctions.size },
+    JvmChild::class.memberFunctions.single { it.name == "route" }.parameters.last().annotations.size,
 )
 KOTLIN
 echo 'package query; fun main() = println("state " + tokens())' > "$dir/$src/Main.kt"
@@ -493,6 +503,7 @@ package api
 $visibility class Token
 $visibility class Vault { class Entry; annotation class Marker }
 open class MethodBase { @Tag(Token::class) fun route() = 0 }
+interface Protocol { fun route(n: Int): Int }
 open class ParameterBase { fun route(@Tag(Token::class) n: Int) = n }
 open class PropertyBase { @Tag(Token::class) val count = 1 }
 open class GetterBase { @get:Tag(Token::class) val count = 1 }
@@ -505,7 +516,9 @@ KOTLIN
     for project in "$dir" "$clean"; do
         echo "package api; $java_visibility class Slot {}" > "$project/src/main/java/api/Slot.java"
     done
-    expected="state [4, 4, 1, 1, 1, 1, 4, 4, 4, $value, $value, $value, $value]"
+    markers=0
+    if [[ $version == 2.5.0 ]]; then markers=1; fi
+    expected="state [4, 4, 1, 1, 1, 1, 4, 4, 4, $value, $value, $value, $value, $markers]"
     if [[ $phase == public ]]; then
         trial "$phase" "$expected" clean
     else
