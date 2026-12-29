@@ -17,9 +17,23 @@ public class FullFallback : PlatformFallback {
     override fun isSubtype(type: KType, other: KType): Boolean = type.isSubtypeOf(other)
     override fun createType(
         classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean, annotations: List<Annotation>,
-    ): KType = requireFull(classifier).createType(arguments, nullable, annotations).snapshot()
+    ): KType {
+        val slots = TypeInput(arguments)
+        val markers = TypeInput(annotations)
+        val type = requireFull(classifier).createType(slots, nullable, markers)
+        slots.freeze()
+        markers.freeze()
+        return type
+    }
 
-    // Let Full validate arity before reading any list elements. Its native type retains both lists.
+    // Full validates arity before reading any list elements and retains both lists. Snapshot
+    // them after validation so a custom classifier's typeParameters getter only runs once.
+    private class TypeInput<T>(private var values: List<T>) : java.util.AbstractList<T>() {
+        override val size get() = values.size
+        override fun get(index: Int): T = values[index]
+        fun freeze() { values = values.toList() }
+    }
+
     private fun KType.snapshot(): KType =
         requireNotNull(classifier).createType(arguments.freeze(), isMarkedNullable, annotations.freeze())
 

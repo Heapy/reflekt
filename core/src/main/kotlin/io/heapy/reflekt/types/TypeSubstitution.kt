@@ -4,6 +4,7 @@ import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.types.graph.*
 import io.heapy.reflekt.types.graph.resolveSubtype as subtype
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 private val installed: TypeLookup = { indexedEntry(it)?.details }
@@ -49,6 +50,12 @@ private fun unindexedArity(type: Class<*>): Int {
 
 public fun projectType(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType {
     if (classifier is KClass<*>) {
+        if (!classifier.isPlatformClass()) {
+            val declared = classifier.typeParameters.size
+            val supplied = arguments.size
+            require(declared == supplied) { "Class declares $declared type parameters, but $supplied were provided." }
+            return TypeReference(classifier, arguments.immutableCopy(), nullable)
+        }
         val arity = indexedEntry(classifier)?.details?.typeParameters?.size ?: unindexedArity(classifier.java)
         require(arguments.size == arity) {
             "$classifier expects $arity type arguments, got ${arguments.size}"
