@@ -6,7 +6,8 @@ import sys
 
 
 def check(prefix, lines):
-    slots = "box nested optional required lift rebound method exact specialized boxed wide boxwide inherited"
+    slots = ("box nested optional required lift rebound method exact specialized boxed wide boxwide inherited "
+             "narrow narrow-required narrow-wide")
     expected = Counter(product(slots.split(), ("true", "false"), ("null", "Short", "Integer", "Long")))
     actual = Counter(tuple(line.split()[2:5]) for line in lines if line.startswith(f"{prefix} number-bound "))
     if actual != expected:

@@ -31,6 +31,7 @@ fi
 test "$(grep -c '^case initialize ' "$folder/oracle.txt")" -eq 12
 test "$(grep -c '^case suspend-unit ' "$folder/oracle.txt")" -eq 14
 python3 integration/check_number_bounds.py case "$folder/oracle.txt"
+grep -Fxq 'case number-default 2' "$folder/oracle.txt"
 for part in mutable accept nested method chars bound; do
     test "$(grep -c "^case definite-$part " "$folder/oracle.txt")" -eq 1
 done

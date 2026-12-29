@@ -4,8 +4,14 @@ package numbers
 class NumberBox<T : Int?>(val value: T)
 open class ExactBase<T : Int> { fun id(x: T): T = x }
 class ExactChild : ExactBase<Int>()
-open class BoxedBase<T : Int?> { fun id(x: T): T = x }
+open class BoxedBase<T : Int?> {
+    var defaults = 0
+    fun id(x: T): T = x
+    fun required(x: T & Any) = x
+    fun defaulted(prefix: Int = ++defaults, x: T) = prefix to x
+}
 class BoxedChild : BoxedBase<Int?>()
+class NarrowChild : BoxedBase<Int>()
 class NestedNumber<T : Int?, S : T>(val value: S)
 class OptionalNumber<T : Int>(val value: T?)
 class RequiredNumber<T : Int?>(val value: T & Any)
@@ -15,9 +21,10 @@ open class ExactWide<T : Int> {
     fun id(a: Int, b: Int, x: T): T = x
 }
 class ExactWideChild : ExactWide<Int>()
-class BoxedWide<T : Int?> {
+open class BoxedWide<T : Int?> {
     fun id(a: Int, b: Int, x: T): T = x
 }
+class NarrowWide : BoxedWide<Int>()
 class NumberCheck {
     fun <T : Int?> checked(x: T): T = requireNotNull(x) { "target" }
 }
@@ -68,4 +75,7 @@ fun <F> compareNumberBounds(
     probe("wide", method(ExactWideChild::class.java, "id"), ExactWideChild(), wide = true)
     probe("boxwide", method(BoxedWide::class.java, "id"), BoxedWide<Int?>(), wide = true)
     probe("inherited", method(BoxedChild::class.java, "id"), boxed)
+    probe("narrow", method(NarrowChild::class.java, "id"), NarrowChild())
+    probe("narrow-required", method(NarrowChild::class.java, "required"), NarrowChild())
+    probe("narrow-wide", method(NarrowWide::class.java, "id"), NarrowWide(), wide = true)
 }

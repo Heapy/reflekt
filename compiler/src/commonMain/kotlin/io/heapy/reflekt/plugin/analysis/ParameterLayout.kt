@@ -106,7 +106,8 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrTyp
     val expected = if (parameter.kind == IrParameterKind.DispatchReceiver && visible.isFakeOverride)
         visible.parentAsClass.symbol.starProjectedType else parameter.slotType()
     val actual = parameters[index].slotType()
-    if (actual.isNullablePrimitiveType() && isFromJava()) return actual
+    // Both Java enhancement and substituting Int for T : Int? can hide a boxed JVM slot.
+    if (actual.isNullablePrimitiveType() && (isFromJava() || expected.isPrimitiveType())) return actual
     // Arrays with the same Kotlin classifier can have different JVM component classes.
     if (actual.classOrNull == expected.classOrNull && (!actual.isReferenceArray() || actual == expected)) return null
     return actual.takeIf { it.classOrNull != null }
