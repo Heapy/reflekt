@@ -31,7 +31,7 @@ class ClassDispatchTest {
         }
         val methods = listOf(method)
         val factories = listOf(factory)
-        override val members get() = methods.also { reads++ }
+        override val members: Collection<KCallable<*>> get() = methods.also { reads++ }
         override val constructors get() = factories.also { reads++ }
     }
 
@@ -61,5 +61,61 @@ class ClassDispatchTest {
             assertEquals("constructor", (indexedConstructorTarget(type).call() as Item).label)
             assertEquals(6, type.reads)
         }
+    }
+
+    @Test fun functionQueriesPreserveOrderDuplicatesAndReferences() {
+        val type = object : Mirror() {
+            override val members get() = listOf<KCallable<*>>(method, factory, Item::label, Item::read, factory)
+                .also { reads++ }
+        }
+        val functions = (indexedClassValue(type, ClassOperation.FUNCTIONS) as Collection<*>).toList()
+        assertEquals(1, type.reads)
+        assertEquals(3, functions.size)
+        assertSame(type.factory, functions[0])
+        assertEquals("read", (functions[1] as KFunction<*>).name)
+        assertSame(type.factory, functions[2])
+    }
+
+    @Test fun companionLookupStopsAtTheFirstMatchAndDefersTheInstance() {
+        val instance = Item("selected")
+        val selected = object : Mirror() {
+            override val isCompanion get() = true
+            override val objectInstance get() = instance.also { reads++ }
+        }
+        val unexpected = object : Mirror() {
+            override val isCompanion: Boolean get() = error("Read after match")
+        }
+        val type = object : Mirror() {
+            override val nestedClasses get() = listOf(selected, unexpected).also { reads++ }
+        }
+        assertSame(selected, indexedClassValue(type, ClassOperation.COMPANION_OBJECT))
+        assertEquals(0, selected.reads)
+        assertSame(instance, indexedClassValue(type, ClassOperation.COMPANION_OBJECT_INSTANCE))
+        assertEquals(1, selected.reads)
+        assertEquals(2, type.reads)
+    }
+
+    @Test fun instanceCreationUsesTheUniqueOptionalConstructor() {
+        val trace = mutableListOf<String>()
+        val make = object : KFunction<Item> by ::Item {
+            override val parameters get() = emptyList<KParameter>().also { trace += "parameters" }
+            override fun callBy(args: Map<KParameter, Any?>): Item {
+                trace += "callBy(${args.size})"
+                return Item("selected")
+            }
+        }
+        val type = object : Mirror() {
+            var count = 1
+            override fun toString() = "custom"
+            override val constructors get() = List(count) { make }.also { reads++ }
+        }
+        assertEquals("selected", (indexedClassValue(type, ClassOperation.CREATE_INSTANCE) as Item).label)
+        assertEquals(listOf("parameters", "callBy(0)"), trace)
+        trace.clear()
+        type.count = 3
+        val error = assertFailsWith<IllegalArgumentException> { indexedClassValue(type, ClassOperation.CREATE_INSTANCE) }
+        assertEquals("Class should have a single no-arg constructor: custom", error.message)
+        assertEquals(listOf("parameters", "parameters"), trace)
+        assertEquals(2, type.reads)
     }
 }

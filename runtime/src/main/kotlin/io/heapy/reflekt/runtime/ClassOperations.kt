@@ -6,6 +6,7 @@ import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.annotationMatches
 import io.heapy.reflekt.resolution.indexedCallable
+import io.heapy.reflekt.resolution.indexedFunction
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
@@ -59,7 +60,7 @@ public fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
     return if (result === Unavailable) fallback(type).classValue(type, operation) else result
 }
 
-// Only extensions require a reflection backend. Interface calls must preserve the receiver's getters.
+// Interface calls must preserve the receiver's getters, even when it exposes an indexed JVM class.
 private fun KClass<*>.customValue(operation: ClassOperation): Any? = when (operation) {
     ClassOperation.IS_DATA -> isData
     ClassOperation.IS_INNER -> isInner
@@ -75,14 +76,35 @@ private fun KClass<*>.customValue(operation: ClassOperation): Any? = when (opera
     ClassOperation.ANNOTATIONS -> annotations
     ClassOperation.CONSTRUCTORS -> constructors
     ClassOperation.MEMBERS -> members
+    ClassOperation.FUNCTIONS -> members.filterIsInstance<KFunction<*>>()
     ClassOperation.TYPE_PARAMETERS -> typeParameters
     ClassOperation.SUPERTYPES -> supertypes
     ClassOperation.SUPERCLASSES -> supertypes.mapNotNull { it.classifier as? KClass<*> }
-    ClassOperation.STAR_PROJECTED_TYPE -> availableFallback(this)?.classValue(this, operation)
-        ?: TypeReference(this, emptyList(), false)
+    ClassOperation.STAR_PROJECTED_TYPE, ClassOperation.CREATE_INSTANCE,
+    ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE -> customExtension(operation)
     ClassOperation.NESTED_CLASSES -> nestedClasses
     ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses
     else -> fallback.classValue(this, operation)
+}
+
+private fun KClass<*>.customExtension(operation: ClassOperation): Any? {
+    val full = availableFallback(this)
+    if (full != null) return full.classValue(this, operation)
+    return when (operation) {
+        ClassOperation.STAR_PROJECTED_TYPE -> TypeReference(this, emptyList(), false)
+        ClassOperation.CREATE_INSTANCE -> {
+            val constructor = constructors.asSequence().map(::indexedFunction)
+                .singleOrNull { function -> function.parameters.all { it.isOptional } }
+                ?: throw IllegalArgumentException("Class should have a single no-arg constructor: $this")
+            constructor.callBy(emptyMap())
+        }
+        ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE -> {
+            val companion = nestedClasses.firstOrNull { indexedClassFlag(it, CLASS_COMPANION) } ?: return null
+            if (operation == ClassOperation.COMPANION_OBJECT) companion
+            else indexedClassValue(companion, ClassOperation.OBJECT_INSTANCE)
+        }
+        else -> error("Unexpected class extension $operation")
+    }
 }
 
 @Suppress("UNCHECKED_CAST")
