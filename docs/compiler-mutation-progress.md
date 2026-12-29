@@ -26,7 +26,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 46 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **322 additional witnesses on 511 previously uncredited sites**. Of these, 98 changed application values, 15 public call counts and 209 public warnings. Twenty-one had exhausted every historical input. The other 189 include 140 with only surviving trials, 17 compiler failures, 22 application failures and ten report errors. The 2,760 K2 launches took 8,293 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 50 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **343 additional witnesses on 546 previously uncredited sites**. Of these, 119 changed application values, 15 public call counts and 209 public warnings. Twenty-two had exhausted every historical input. The other 203 include 150 with only surviving trials, 19 compiler failures, 24 application failures and ten report errors. The 3,046 K2 launches took 9,110 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 ### Frozen input limit
 
