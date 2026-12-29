@@ -53,11 +53,11 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order,PlatformCalls}.kt "$folder/frozen/"
-cp "$folder"/compiler_oracles/{ArrayViews,PlatformTypes,ProjectionViews}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order,PlatformCalls,RawArrays}.kt "$folder/frozen/"
+cp "$folder"/compiler_oracles/{ArrayViews,PlatformTypes,ProjectionViews,RawViews}.kt "$folder/frozen/"
 cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
-cp "$folder"/binary-members/{ArrayParent,JavaBounds,PlatformNumbers}.java "$folder/lib/src/main/java/external/"
-cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
+cp "$folder"/binary-members/{ArrayParent,JavaBounds,PlatformNumbers,RawParent}.java "$folder/lib/src/main/java/external/"
+cp "$folder"/binary-members/{LocalRaw,LocalShadow}.java "$folder/frozen/"
 # Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
 # six bits must fail when an unchanged client is run with the replacement library.
 {
@@ -95,14 +95,18 @@ run() {
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
     java -cp "$dir/lib/*" frozen.BoundChildKt "$version-$module" > "$folder/$tag-$module-bounds.txt"
+    java -cp "$dir/lib/*" frozen.RawArraysKt "$version-$module" >> "$folder/$tag-$module-bounds.txt"
     local projections=$folder/$tag-$module-projections.txt
     java -cp "$dir/lib/*" frozen.ProjectionViewsKt > "$projections"
     java -cp "$dir/lib/*" frozen.PlatformTypesKt >> "$projections"
+    java -cp "$dir/lib/*" frozen.RawViewsKt >> "$projections"
     java -cp "$dir/lib/*" frozen.PlatformCallsKt
     grep -q '^platform.types|' "$projections"
+    grep -q '^raw.views|' "$projections"
     if [[ $module == probe ]]; then
         java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.ProjectionViewsKt > "$projections-full"
         java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.PlatformTypesKt >> "$projections-full"
+        java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.RawViewsKt >> "$projections-full"
         java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.PlatformCallsKt
         diff -u "$projections" "$projections-full"
     fi

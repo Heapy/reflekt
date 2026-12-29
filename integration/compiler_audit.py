@@ -99,10 +99,10 @@ def support(root, name, cp, jar):
         indexed = name in INDEXED_LIBRARIES
         target = libraries[0]
         log = root / ((target.name if indexed else library.stem) + ".log")
-        if compile_source(cp, library, target, log, plugin=jar if indexed else None):
+        java = library if library.suffix == ".java" else JAVA_LIBRARIES.get(name)
+        if library != java and compile_source(cp, library, target, log, plugin=jar if indexed else None):
             raise ValueError(f"Could not compile the dependency for {name}")
-        if name in JAVA_LIBRARIES:
-            java = JAVA_LIBRARIES[name]
+        if java:
             args = ["javac", "--release", "17", "-proc:none", "-classpath", os.pathsep.join((str(target), cp["runtime"])),
                     "-d", target, java]
             if execute(args, root / (java.stem + ".log"), 90):

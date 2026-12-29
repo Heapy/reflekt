@@ -148,6 +148,10 @@ At `4a1a0f98` the [reduced Java signature](../integration/compiler_oracles/platf
 
 [Java invocation](../integration/binary-members/PlatformCalls.kt) checks the JVM slot separately from the visible Kotlin type. Plain, enhanced, nullable and type-variable `Integer` slots accept null and reject a `Byte`. A primitive `int` slot rejects null and widens a `Byte`. Check both `call` and `callBy` with and without Full installed.
 
+On a [raw Java parent](../integration/binary-members/RawParent.java), even an independent `<N extends Number>` method exposes `Number` where `Parent<Object>` retains `N`. K2 gives both parents the same IR type. [Reading the raw marker in FIR](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/analysis/TypeAnalyzer.kt) distinguishes them in Java sources and JARs. The [array probe](../integration/binary-members/RawArrays.kt) checks recursive bounds and calls through both paths. The [collection probe](../integration/compiler_oracles/RawViews.kt) also checks wildcards and Kotlin relays.
+
+In an 801-row local comparison against Full, differences per layout fell from 319 to zero on 2.4.21 and from 301 to 41 on 2.5.0. Source and binary Kotlin parents gave the same answers with optimizations on and off. The remaining rows involved [F22 and F23](library-bugs.md#kotlin-reflect). Full retained a class variable in 16 method bounds and reported `Any?` for 27 array components. Two rows exhibited both. Reflekt preserves the substituted bound and JVM component type.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)
@@ -266,6 +270,8 @@ The generic probe favors Full. The separate annotation search took 14.17 ± 0.29
 The [handle comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) and [repeat](https://github.com/Heapy/reflekt/actions/runs/52501037784) paired `ab723b11` with `1777b518`. Of 36 checks, 27 met the budget twice, three were uncertain twice and five disagreed. Reflekt Lite invocation missed the GC allocation budget twice (16.00003985 → 16.00004185 and 16.00002152 → 16.00002193 B/op). Caller allocation stayed at 16 B/op. Both counters count toward acceptance.
 
 The [cache repeat](https://github.com/Heapy/reflekt/actions/runs/52512988433) at `1777b518` reproduced 69 passes, 16 uncertain results and three misses across 108 checks. The remaining 20 disagreed. With 32 receivers and four threads, Reflekt Lite pair invocation rose from 47.708 to 55.665 ns/op and from 31.402 to 39.268 ns/op. The same case and the 256-receiver, 16-thread case missed the GC budget twice while every paired caller measurement stayed at 64 B/op.
+
+Across 36 warm checks at `1777b518`, the [focus repeat](https://github.com/Heapy/reflekt/actions/runs/52517891447) reproduced 21 passes, two uncertain results and four misses. Nine disagreed. JMH GC measured a 16 B/op increase in Reflekt and Reflekt Full default calls twice. Reflekt Lite dispatch lookup and invocation missed both time and GC budgets twice (18.48 → 24.70 and 43.64 → 56.84 ns/op). This subset has no caller allocation counter.
 
 [Paired comparisons](https://github.com/Heapy/reflekt/actions/runs/52268780864) at `df20b3f2` compare each workload on its own host with `b3aed5fc`, except the handle control at `ab723b11`. Replaying nine completed groups reproduced 213 decisions. Adapters, generic calls and misses met all of their targets. The other six groups had misses or inconclusive results. With 256 receivers and 16 threads, Reflekt Lite pair invocation rose from 77.304 to 106.204 ns/op. Caller allocation stayed at 64 B/op while the JMH GC counter rose from 64.00008108 to 64.00011105 B/op. Both measurements remain in the report. In the focused dispatch workload a default call rose from 20.598 to 24.577 ns/op with Reflekt and 16.573 to 23.712 with Reflekt Lite. The primary job failed during aggregation and supplies no overall verdict.
 

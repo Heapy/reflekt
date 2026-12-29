@@ -2,6 +2,10 @@ package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.ClassOperation
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.fir.lazy.Fir2IrLazyClass
+import org.jetbrains.kotlin.fir.types.CompilerConeAttributes
+import org.jetbrains.kotlin.fir.types.FirResolvedTypeRef
+import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.*
@@ -37,6 +41,34 @@ internal fun IrType.hasFlexibleArrayElements(): Boolean =
 
 internal fun IrType.containsFlexibleArray(): Boolean = hasFlexibleArrayElements() ||
     (this as? IrSimpleType)?.arguments?.any { it.typeOrNull?.containsFlexibleArray() == true } == true
+
+internal fun IrType.isRawJavaType(): Boolean =
+    annotations.any { it.classSymbol.owner.classId == StandardClassIds.Annotations.RawTypeAnnotation }
+
+internal expect val legacyRawBounds: Boolean
+
+// K2 lowers both Parent and Parent<Object> to Parent<Any!>. Only the former
+// erases method variables. The Java declaration retains the marker in FIR.
+internal fun List<IrSimpleType>.hasRawJavaParent(): Boolean {
+    for (i in 1 until size) {
+        val child = this[i - 1].classOrNull?.owner as? Fir2IrLazyClass ?: continue
+        if (!child.isFromJava()) continue
+        val parent = this[i].classOrNull?.owner?.classId ?: continue
+        for (reference in child.fir.superTypeRefs) {
+            val type = (reference as? FirResolvedTypeRef)?.coneType ?: continue
+            if (type.classId == parent && CompilerConeAttributes.RawType in type.attributes) return true
+        }
+    }
+    return false
+}
+
+// Raw List uses the Kotlin declaration's Any? upper bound. Raw Class uses
+// java.lang.Object, marked flexible by K2 and unmarked in a reflected signature.
+internal fun IrType.isNullableRawBound(): Boolean = isNullableAny() &&
+    annotations.none { it.classSymbol.owner.classId == StandardClassIds.Annotations.FlexibleNullability }
+
+internal fun IrType.mentions(parameter: IrTypeParameter): Boolean = this is IrSimpleType &&
+    (classifier == parameter.symbol || arguments.any { it.typeOrNull?.mentions(parameter) == true })
 
 // Read-only and mutable declarations share one JVM class. Its KClass exposes the read-only hierarchy.
 internal fun IrBuiltIns.readOnlyClass(type: IrClassSymbol?): IrClassSymbol? = when (type) {

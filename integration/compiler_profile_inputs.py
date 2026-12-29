@@ -64,6 +64,11 @@ PROFILES = {
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
+    "raw-types": ("RawViews", None, "frozen.RawViewsKt",
+                  "raw.views|List<Any?>;Class<Any>;Map<Any?,Any?>;List<*>;List<String>;List<Array<String>>;N=42|"
+                  "List<Any?>;Class<Any>;Map<Any?,Any?>;List<*>;List<String>;List<Array<Any>>;N=42|"
+                  "List<Any?>;Class<Any>;Map<Any?,Any?>;List<Any?>;List<Any?>;List<Any?>;Number=42|"
+                  "List<Any?>;Class<Any>;Map<Any?,Any?>;List<Any?>;List<Any?>;List<Any?>;Number=42"),
     "platform-types": ("PlatformTypes", None, "frozen.PlatformTypesKt",
                        "platform.types|..:.../..,.../...,./.,../..,./.,.../...|..:.../..,.../...,./.,../..,./.,.../..."
                        "|..:..?/.?,..?/..?,?/?,.?/.?,./.,..?/..?|..:..??/.??,..??/..??,??/??,.??/.??,./.,..??/..??"
@@ -275,6 +280,7 @@ LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
+LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
 LIBRARIES["platform-types"] = LIBRARIES["java-arrays"]

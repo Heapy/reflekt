@@ -17,6 +17,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | --- | --- |
 | java-arrays | Check inherited Java array elements, redundant and necessary wildcards, a recursive bound and vararg identity without Full. Preserve explicit projections in Kotlin type arguments. |
 | platform-types | Track marked nullability across Java arrays, bounds and a Kotlin superclass. Compare nullable replacements with ordinary platform types, boxed number calls and primitive widening. |
+| raw-types | Compare raw Java collections, a raw superclass and an explicit `Object` argument. Check wildcards, nested arrays, erased method variables and invocation after a Kotlin relay. |
 | projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
 | method-owners | A frozen caller checks overloads, accessors, parameters and overrides in both parent orders. Cover an abstract superclass through two generations and a generic interface `val` with a bridge to a superclass `var`. Normalize only the exact Full result for the selected Kotlin line. |
 | archived-annotations | Read an unindexed interface from a separate JAR. Check array dimensions on properties in `DefaultImpls`, getters and five overloads with annotated parameters. Distinguish `Unit` and `Unit?` returns, nullable array components and nullable arrays in both JVM slots. |

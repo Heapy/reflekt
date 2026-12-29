@@ -51,7 +51,7 @@ internal class GenericTokens(
         val bounds = parameters.map { p ->
             val declared = original?.typeParameters?.getOrNull(p.index)?.superTypes
             p.superTypes.mapIndexed { index, type ->
-                token(type.inheritedType(declared?.getOrNull(index), inherited)) ?: return false
+                token(type.inheritedType(declared?.getOrNull(index), inherited, bound = true)) ?: return false
             }
         }
         for (p in parameters) {

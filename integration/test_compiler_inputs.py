@@ -65,6 +65,31 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_raw_types_distinguish_a_raw_parent_from_an_explicit_object_argument(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        name = "raw-types"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/RawParent-external")])
+        self.assertIn("integration/binary-members/RawParent.java", profiles.source_hashes())
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 14)
+        self.assertEqual(len(contract["REPORT.fallback"]), 4)
+        _, text, explicit, legacy, relay = profiles.PROFILES[name][-1].split("|")
+        self.assertEqual(relay, legacy)
+        self.assertIn("List<Array<String>>", text)
+        self.assertIn("List<*>;List<String>;List<Array<Any>>;N=42", explicit)
+        self.assertIn("List<Any?>;List<Any?>;List<Any?>;Number=42", legacy)
+        candidates = ["java-arrays", "platform-types", name]
+        rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("TypeAnalyzer", "isRawJavaType"), ("TypeAnalyzer", "hasRawJavaParent"),
+                    ("InheritedTypes", "rawProjection"), ("InheritedTypes", "rawBound"),
+                ))]
+        plan_inputs(rows, candidates, 1)
+        self.assertEqual([row["planned"] for row in rows], [[name]] * len(rows))
+
     def test_platform_types_separate_java_slots_from_nullable_kotlin_arguments(self):
         from compiler_profile_hybrid import plan_inputs
 
