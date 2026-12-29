@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
+import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
@@ -14,6 +15,10 @@ import org.jetbrains.kotlin.types.Variance
 
 internal const val PORTABLE_PACKAGE = "io.heapy.reflekt.portable"
 private const val TYPES_PACKAGE = "io.heapy.reflekt.types"
+
+internal fun IrSimpleFunction.isRuntimeVisible(): Boolean =
+    visibility == DescriptorVisibilities.PUBLIC ||
+        visibility == DescriptorVisibilities.INTERNAL && hasAnnotation(FqName("kotlin.PublishedApi"))
 
 /** Check the runtime contract before constructing calls. Each lowering resolves only the helpers it uses. */
 internal class RuntimeFunctions(
@@ -51,12 +56,10 @@ internal class RuntimeFunctions(
     ): IrSimpleFunctionSymbol {
         val symbol = finder.requiredFunction(pkg, name)
         val function = symbol.owner
-        val visible = function.visibility == DescriptorVisibilities.PUBLIC ||
-            function.visibility == DescriptorVisibilities.INTERNAL && function.hasAnnotation(FqName("kotlin.PublishedApi"))
         val generics = if (reifiedOwner) function.isInline && function.typeParameters.singleOrNull()?.isReified == true
             else function.typeParameters.isEmpty()
         val parameters = function.parameters
-        if (!visible || !generics || function.isSuspend || function.returnType != result ||
+        if (!function.isRuntimeVisible() || !generics || function.isSuspend || function.returnType != result ||
             parameters.size != inputs.size || parameters.indices.any {
                 parameters[it].kind != IrParameterKind.Regular || parameters[it].type != inputs[it]
             }) throw RuntimeMismatch("function $pkg.$name", "Incompatible")
