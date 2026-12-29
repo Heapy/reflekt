@@ -12,7 +12,7 @@ The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/524
 
 At that checkpoint [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52492165039), [portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52496723567), [JVM and Apple release rehearsals](https://github.com/Heapy/reflekt/actions/runs/52495326377) and the [seed replay](quality-and-reliability.md#1-differential-fuzzing) passed. The [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Two hosted [consumer checks](quality-and-reliability.md#12-compatibility-matrix) remain open after runner cancellations.
 
-The [frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now distinguish an installed property's annotations from the original JVM bridge, including private class literals and repeated annotations. Next, verify overload selection and suspend invocation through the standard incremental and differential suites.
+The [incremental and frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now cover boxed overloads, property and getter selection through three parents, private class literals and repeated annotations. Next, verify suspend invocation across the full pass matrix and check the integrated consumer results.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

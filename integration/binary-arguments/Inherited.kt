@@ -30,6 +30,10 @@ interface Protocol {
     @SourceEdge fun concreteOnly(value: String)
     @get:SourceEdge @set:BinaryEdge @setparam:SourceEdge var setterEdge: Int
     @setparam:BinaryEdge var parameterEdge: Int
+    @Edge("contract") @get:Edge("contract") val selected: String
+    val unmarked: String
+    @get:BinaryEdge val binaryRead: String
+    @Edge("contract") val contractOnly: String
 }
 open class Solid {
     @Box([Array<Array<Visible>>::class])
@@ -47,6 +51,10 @@ open class Solid {
     @Edge("concrete") fun concreteOnly(@Edge("concrete") value: String) {}
     @get:Edge("get") @set:Edge("set") @setparam:Edge("arg") var setterEdge = 0
     @get:Edge("get") @set:Edge("set") @setparam:Edge("arg") var parameterEdge = 0
+    @Edge("class") @get:Edge("read") open var selected = "text"
+    @Edge("class") @get:Edge("read") open var unmarked = "text"
+    @Edge("class") @get:Edge("read") open var binaryRead = "text"
+    open var contractOnly = "text"
 }
 open class Parent : Solid(), Contract<CharSequence> {
     @Box([Array<Array<String>>::class])
@@ -80,6 +88,12 @@ open class Parent : Solid(), Contract<CharSequence> {
     @JvmName("map") @Box([Array<Double>::class]) fun join(values: Array<String>) = values.joinToString()
     @JvmName("map") @Box([Array<Char>::class]) fun raw(id: Key) = id.value
     @JvmName("map") @Box([Array<Boolean>::class]) fun boxed(id: Key?) = id?.value
+
+    // Both are poll(I) on the JVM. Only the return descriptor distinguishes the overloads.
+    @JvmName("poll") @Box([Array<Array<String>>::class])
+    fun ready(@Box([Array<Char>::class]) id: Int): Unit? = null
+    @JvmName("poll") @Box([Array<Int>::class])
+    fun done(@Box([Array<Long>::class]) id: Int) {}
 
     @Box([Array<Int>::class]) fun route(a: Unit) = 1
     @Box([Array<Long>::class]) fun route(b: Array<*>) = 2

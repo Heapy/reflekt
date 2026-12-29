@@ -4,14 +4,17 @@ from pathlib import Path
 
 
 ARRAYS = Path(__file__).resolve().parent / "binary-arguments/expected.txt"
-CLASS_FIRST = "SSSSSS -/- concrete/concrete get/set/arg get/set/arg"
+MUTABLE = "var:class/read var:class/read var:class/read var:-/-"
+CLASS_FIRST = "SSSSSS -/- concrete/concrete get/set/arg get/set/arg " + MUTABLE
 MATCH = "matches target interface dispatch"
 
 
 def interface_first(version):
     # Full changed which parent contributes method and parameter annotations in 2.5.
-    return {"2.4": "PPPPPP abstract/abstract -/- -/-/- -/-/-",
-            "2.5": "SSPSSS -/- -/concrete -/set/- -/-/arg"}[version.rpartition(".")[0]]
+    return {
+        "2.4": "PPPPPP abstract/abstract -/- -/-/- -/-/- " + MUTABLE,
+        "2.5": "SSPSSS -/- -/concrete -/set/- -/-/arg val:contract/read val:-/- val:-/read val:contract/-",
+    }[version.rpartition(".")[0]]
 
 
 def expected(mode, last):

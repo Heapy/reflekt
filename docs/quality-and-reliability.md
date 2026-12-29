@@ -124,6 +124,8 @@ At `63f6d979`, swapping [annotated parents](../integration/binary-members/Hidden
 
 At `72c69aec`, adding a second interface made a merged abstract property hide the class providing the getter. Of 384 rows with a private annotation, four differed after a clean build and 12 after replacing the parent on 2.5.0. [Retaining the concrete row](../core/src/main/kotlin/io/heapy/reflekt/metadata/linking/MemberLinker.kt) fixed the [three-parent case](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt). All 9,216 comparisons matched Full across public and private annotations, source, binary and swapped parents, both K2 targets and both optimization settings.
 
+The [incremental fixture](../integration/binary-arguments/Query.kt) calls two `poll(Int)` JVM overloads that differ only by return descriptor. Four inherited properties vary the annotation flags on their declaration and getter independently. All 24 clean and edited comparisons matched Full across the three JVM default modes, source and unindexed library inputs, and both K2 versions.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

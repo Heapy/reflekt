@@ -37,7 +37,12 @@ private fun competing(members: Collection<KCallable<*>>): String {
         listOf(target.getter.annotations, setter.annotations, setter.parameters.last().annotations)
             .joinToString("/") { it.edge() }
     }
-    return "$origin $edges $accessors"
+    val properties = listOf("selected", "unmarked", "binaryRead", "contractOnly").joinToString(" ") { name ->
+        val target = members.single { it.name == name } as KProperty<*>
+        val kind = if (target is KMutableProperty<*>) "var" else "val"
+        "$kind:${target.annotations.edge()}/${target.getter.annotations.edge()}"
+    }
+    return "$origin $edges $accessors $properties"
 }
 class Other : Contract<CharSequence> {
     var writes = 0
@@ -125,6 +130,10 @@ fun binaryArguments(): String {
             listOf(it.annotations.box(), it.getter.annotations.box(), it.setter.annotations.box(),
                 it.setter.parameters.last().annotations.box())
         } + contract.flatMap { listOf(it.annotations.box(), (it as KProperty<*>).getter.annotations.box()) }
-    return names.joinToString() + " / " + receivers(contract, members) +
+    val poll = listOf("ready", "done").flatMap { name ->
+        val fn = members.single { it.name == name }
+        listOf(fn.annotations.box(), fn.parameters.last().annotations.box(), fn.call(Plain(), 7).toString())
+    }
+    return (names + poll).joinToString() + " / " + receivers(contract, members) +
         " / " + competing(members) + " / " + competing(Outer::class.members)
 }

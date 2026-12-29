@@ -387,9 +387,12 @@ class CompilerInputTest(unittest.TestCase):
         name = "binary-arguments"
         prefix = ("binary.arguments|" + (profiles.ROOT / "integration/binary-arguments/expected.txt").read_text().rstrip("\n")
                   + " / wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, wrong, 99, 0, cast, cast, cast"
-                  + " / SSSSSS -/- concrete/concrete get/set/arg get/set/arg / ")
-        targets = {"2.4.21": "PPPPPP abstract/abstract -/- -/-/- -/-/-",
-                   "2.5.0": "SSPSSS -/- -/concrete -/set/- -/-/arg"}
+                  + " / SSSSSS -/- concrete/concrete get/set/arg get/set/arg "
+                  + "var:class/read var:class/read var:class/read var:-/- / ")
+        targets = {
+            "2.4.21": "PPPPPP abstract/abstract -/- -/-/- -/-/- var:class/read var:class/read var:class/read var:-/-",
+            "2.5.0": "SSPSSS -/- -/concrete -/set/- -/-/arg val:contract/read val:-/- val:-/read val:contract/-",
+        }
         expected = profiles.PROFILES[name][-1]
         for version, last in targets.items():
             raw = prefix + last
@@ -398,6 +401,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(observe(raw), expected)
             for wrong in (raw.replace("[[I", "[I"), raw.replace("99, 0", "99, 1"),
                           raw.replace("SSSSSS", "SSSSSP"), prefix + next(v for v in targets.values() if v != last),
+                          raw.replace("class/read", "class/-"), prefix + last.replace("read", "-"),
                           expected, prefix + "other", prefix.rstrip(" / ")):
                 self.assertNotEqual(observe(wrong), expected)
             self.assertIn("other", observe(prefix + "other"))
