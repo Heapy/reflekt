@@ -402,3 +402,14 @@ at_slots callbacks-only job-binding "${jobs[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binding job-binding
 at_slots policy-changing live-policy 8 472 824 1267 1315 2856 3161
 ```
+
+For `a4d743e3` on Linux x64 and Temurin 17.0.21.1+2, use the same Bash helpers.
+
+```bash
+select_plan d1d46da1a141064aaff7a20443d410e2103d5081086acb9314556d409a5ebcb2
+sales=( 195 278 342 393 507 717 1062 1117 1650 1652 1736 1926 2206 2299
+        2313 2428 2474 2475 2685 2848 2986 2997 3332 3336 3387 3573 3640 3644 )
+at_slots ticket-previous handles "${sales[@]}" 1241 3024
+at_slots ticket-fresh ticket-sales "${sales[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket ticket-sales
+```

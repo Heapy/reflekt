@@ -91,6 +91,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | access-grants | Compare visibility and access through a property, getter and setter. Observe all three handles after each grant and revocation for stored, computed, private and private-set properties. |
 | collection-views | Compare read-only and mutable type pairs for eight collection interfaces. Check equal JVM classifiers, distinct Kotlin types, nested nullability, type parameter identity and repeated return types. |
 | callbacks | Dispatch a multi-arity function, a read-only list and JVM continuation through typed methods and a setter. Observe a side-effecting arity getter, reject a forged unary callback and require the logical owner of a static method. |
+| ticket-sales | Call a typed constructor with invalid arguments before a valid purchase. Observe class initialization independently, reject invalid moves and check JVM numeric widening in accepted calls. |
 | job-binding | A listener implements both a fixed unary callback and FunctionN. Compare its public effects through a typed function handle and call. Both must dispatch once without consulting the variable arity. |
 | foreign-defaults | Read private class literals from a plain library with no generated accessors. Use explicit overrides and a public default as controls, including nested array arguments. |
 | nested-defaults | Repeat the same reads for a public nested JVM class inside a private Kotlin class. Both hidden defaults still need warnings even when the JVM can load the class directly. |

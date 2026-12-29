@@ -121,6 +121,8 @@ RULES = (
     (r"IndexScope\.", "scope inherited hidden"),
     (r"IndexPartitions\.|IndexGenerator\.", "partitions scope"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
+    (r"ReferenceGenerator\.prepareConstructorEntry$", "ticket-sales handles bridges"),
+    (r"ReferenceGenerator\.wrapper$", "handles ticket-sales bridges accessors"),
     (r"ReferenceGenerator\.checkedArgument$", "callbacks job-binding handles bridges"),
     (r"CompilerSymbols\.jvmFunction$", "callbacks handles bridges"),
     (r"(ReferenceGenerator|ParameterLayout)\.slotType$", "platform-types definite bridges"),

@@ -788,6 +788,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["suspend-results"], ["suspend-results"], ["handles"], ["handles"]])
 
+    def test_typed_constructors_check_argument_rejection_before_a_valid_call(self):
+        names = ["handles", "ticket-sales", "suite", "bridges"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["ticket-sales"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["prepareConstructorEntry", "prepareConstructorEntry", "wrapper"]):
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["ticket-sales", "suite", "handles"], ["handles", "suite", "bridges"],
+            ["handles", "suite", "ticket-sales"],
+        ])
+
     def test_typed_invocation_checks_use_actual_jvm_callbacks(self):
         names = ["handles", "callbacks", "bridges"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

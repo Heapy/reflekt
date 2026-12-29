@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "ticket-sales": ("TicketSales", None, "boundary.TicketSalesKt",
+                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
                     "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]"),
     "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),

@@ -882,6 +882,18 @@ class CompilerInputTest(unittest.TestCase):
             ],
         })
 
+    def test_typed_constructor_publishes_initialization_separately_from_successful_calls(self):
+        profile = "ticket-sales"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": ["42:25 call (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]")
+        changed = expected.replace("[open]", "[]")
+        self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_job_binding_observes_arity_checks_even_when_both_calls_return_the_right_value(self):
         profile = "job-binding"
         self.assertNotIn(profile, profiles.PARTIAL)
