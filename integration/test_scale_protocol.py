@@ -117,6 +117,26 @@ class ScaleProtocolTest(unittest.TestCase):
             with self.subTest(failure=failure), self.assertRaises(ValueError):
                 self.collect("--classes", "1", "3", "--engines", "reflekt", "--repeats", "1", "--cold", "1")
 
+    def test_replay_checks_checkout_and_measuring_host_before_rendering_scale(self):
+        head = "b" * 40
+        record = dict(self.collect(), revision=head, platform="Linux x86_64", java='openjdk version "17.0.21"')
+        path = self.root / "measurements.json"
+        path.write_text(json.dumps(record))
+        (self.root / "summary.md").write_text(scale.summary(record))
+        self.assertEqual(record, scale.replay(self.root, head))
+        with self.assertRaises(ValueError):
+            scale.replay(self.root, "a" * 40)
+        with self.assertRaises(ValueError):
+            scale.replay(self.root, head, large=True)
+        for change in (dict(java='openjdk version "25.0.1"'), dict(platform=""), dict(dirty=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                path.write_text(json.dumps(record | change))
+                scale.replay(self.root, head)
+        path.write_text(json.dumps(record))
+        (self.root / "cpu.txt").write_text("Model name:  ")
+        with self.assertRaises(ValueError):
+            scale.replay(self.root, head)
+
     def test_export_replays_jars_after_the_edit_and_during_warmup(self):
         data = self.collect()
         scale.validate_standard(data, self.root)

@@ -15,7 +15,7 @@ from zipfile import ZipFile
 import gradle_timing
 from benchmark import API, JAVA, LEGACY_SERVICE, SERVICE, check_dependencies, cold, index_entries
 from benchmark_forks import elapsed
-from benchmark_inputs import ROOT, consumer, inputs, resolved_jars, verified_sizes, verify_inputs
+from benchmark_inputs import ROOT, check_input, consumer, inputs, raw_json, resolved_jars, verified_sizes, verify_inputs
 from benchmark_workload import compiler, dependencies
 from scale_compilation import compilation, source_inventory
 
@@ -251,6 +251,16 @@ def validate_standard(data, folder, *, large=False):
         raise ValueError("Scale summary differs from recorded measurements")
 
 
+def replay(folder, after, *, large=False):
+    data = raw_json(folder / "measurements.json")
+    check_input(data, "after", after)
+    if (not re.match(r'^openjdk version "17\.[^"]+"', data["java"]) or not data["platform"].strip()
+            or not re.search(r"^Model name:[ \t]+\S", (folder / "cpu.txt").read_text(), re.M)):
+        raise ValueError("Missing or unsupported scale JVM or host")
+    validate_standard(data, folder, large=large)
+    return data
+
+
 def summary(data):
     lines = ["# Kotlin build and first use", "",
              f"Commit `{data['revision']}`. Medians after {data['warmups']} excluded pairs per engine and size.",
@@ -281,7 +291,17 @@ def main():
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--cold", type=int, default=11)
     parser.add_argument("--heap-mib", type=int, help="Override the Gradle and in-process compiler heap")
+    parser.add_argument("--replay", type=Path, help="Check an archived standard scale run without building")
+    parser.add_argument("--after", help="Full checkout SHA recorded by the workflow")
+    parser.add_argument("--large", action="store_true", help="Replay the 1000 and 10000 class workloads")
     args = parser.parse_args()
+    if args.replay is not None:
+        if not args.after:
+            parser.error("--replay requires --after")
+        replay(args.replay, args.after, large=args.large)
+        return
+    if args.after or args.large:
+        parser.error("--after and --large are for replay only")
     if args.heap_mib is not None and args.heap_mib < 1:
         parser.error("Heap size must be positive")
     if min(*args.classes, args.repeats, args.cold, args.warmups) < 1:

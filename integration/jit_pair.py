@@ -152,6 +152,15 @@ def verify_report(path, text, replay):
         path.write_text(text)
 
 
+def verify(output, after, *, replay=True):
+    if {p.name for p in output.iterdir()} != set(SIDES) | (REPORTS if replay else set()):
+        raise ValueError("Unexpected or incomplete JIT archive")
+    report = inspect_pair(output, after)
+    verify_report(output / "diagnostics.json", json.dumps(report, indent=2, allow_nan=False) + "\n", replay)
+    verify_report(output / "summary.md", summary(report), replay)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -163,11 +172,7 @@ def main():
     output = args.output.absolute()
     if not args.replay:
         collect_pair(output, args.baseline, args.after)
-    if {p.name for p in output.iterdir()} != set(SIDES) | (REPORTS if args.replay else set()):
-        raise ValueError("Unexpected or incomplete JIT archive")
-    report = inspect_pair(output, args.after)
-    verify_report(output / "diagnostics.json", json.dumps(report, indent=2, allow_nan=False) + "\n", args.replay)
-    verify_report(output / "summary.md", summary(report), args.replay)
+    report = verify(output, args.after, replay=args.replay)
     print(summary(report), end="")
 
 

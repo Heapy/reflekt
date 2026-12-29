@@ -22,6 +22,18 @@ def metadata(side):
 
 
 class PairTest(unittest.TestCase):
+    def test_replay_does_not_regenerate_a_partial_jit_report(self):
+        import jit_pair
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("before", "after"):
+                (folder / name).mkdir()
+            (folder / "summary.md").write_text("unverified")
+            with self.assertRaisesRegex(ValueError, "incomplete JIT"):
+                jit_pair.verify(folder, HEAD)
+            self.assertFalse((folder / "diagnostics.json").exists())
+            self.assertEqual("unverified", (folder / "summary.md").read_text())
+
     def test_requires_two_specific_clean_revisions_and_complete_publications(self):
         for side in ("before", "after"):
             data = metadata(side)
