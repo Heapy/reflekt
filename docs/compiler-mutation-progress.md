@@ -1,0 +1,98 @@
+# Compiler mutation progress
+
+## Verified baselines
+
+| Revision | Inputs × budget | Bodies | Paired | Required | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
+| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
+| 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
+
+Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
+
+## What survived at 1777b518
+
+Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites have 73,700 unused pairs. The frozen ceiling is **3,070**, only 27 above threshold. That requires turning 1,872 of 1,899 open sites into verified kills (98.6%). Reopening every exhausted site with any failure or inconclusive result leaves only 110 clean exhaustions and raises the ceiling to **3,277**. Neither proves attainability. See the [separate fourth-input experiment](quality-and-reliability.md#compiler-calibration).
+
+Outcomes overlap across inputs. 1,341 sites had a surviving trial, 882 compiler errors, 384 application errors, 76 report errors, 22 version disagreements, 19 uncredited value changes and four sites with 12 timeouts. No harness errors or unstable repeats. Null, boolean and zero tests account for 695, 693 and 503 uncredited sites.
+
+| Subsystem | Uncredited | Both outputs changed on a surviving pair | Identical outputs on every surviving pair |
+| --- | ---: | ---: | ---: |
+| Generation | 1,084 | 443 | 172 |
+| Analysis | 669 | 233 | 204 |
+| Optimization | 171 | 133 | 15 |
+| All subsystems | 2,408 | 856 | 477 |
+
+Another eight sites changed generated output on one target per pair. The other 1,067 had no surviving trial. Hashes compare marked classes to controls for triage only. They neither prove equivalence nor earn credit. **Zero confirmed equivalent sites.**
+
+- Prioritize missing public observations in `CallableMetadataGenerator` (65 paired output changes), `MetadataGenerator` (59), `MemberLookupFusion` (47) and `SharedReferences` (46). Exercise callable equality, overloaded lookups and side effects alongside public fallback warnings. A different lowering alone can be intentional.
+- Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
+- For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry. Keep component and code-size tests for binding failures and alternative metadata partitioning. Neither is a public behavioral witness.
+
+## Targeted evidence
+
+JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored controls. Every credited result matched without instrumentation and survived raw merge. Times include control setup and concurrent builds.
+
+| Family | Previous input | New input | New witnesses | K2 launches before / after | Seconds before / after |
+| --- | --- | --- | ---: | ---: | ---: |
+| Inherited operator and infix flags | slots, 6 survivors + 1 application error | intersections, 1 application error | 6 | 22 / 34 | 154 / 248 |
+| Declared function flags | slots, 5 survivors + 1 application error | actions, no survivors | 6 | 20 / 32 | 153 / 235 |
+| Standard single lookup | selectors, 8 survivors | exact-lookup, 1 survivor | 7 | 24 / 40 | 161 / 266 |
+
+A separate read-only `member-contract` pilot recovered the one remaining inherited site in 12 K2 launches (97 s). Both invocation probes failed at `243aec1fa5c9429c1e38344b`. Reading signatures independently revealed protected visibility on public methods, including `equals` and `hashCode`. Only the successful signature comparison counts.
+
+**20 distinct witnesses across 21 selected sites** relative to the named comparators on plan `602504d668161b1b1b69c865b9e2f71b190fc914c212d0559330bde78613f493`. Of 13 application changes, five lose inherited flags, one adds both flags to the unrelated scale method, five change declared flags and two shift visibility. No historical credit changes. Other profiles might overlap.
+
+The primary agent's `exact-lookup` fixture exposed seven further `isSingle` mutations outside its original 11-site pilot. Each added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
+
+On both compilers, `intersections` and `exact-lookup` matched Full with all six passes enabled and disabled. STRICT rejected exactly the five REPORT sites per profile and configuration. These control checks earn no credit.
+
+## Reproduce
+
+From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
+
+```sh
+tool="$PWD/integration/compiler_survivors.py"
+frozen=$(mktemp -d)
+git archive 1777b518 | tar -xf - -C "$frozen"
+(cd "$frozen" && python3 -I -B "$tool" --archive "$archive" --out "$frozen/gaps.json" \
+  --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b \
+  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
+  --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267 \
+  --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df)
+```
+
+After [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher), run with fresh directory names. IDs select experiments only. For a different compiler rebuild the inventory.
+
+```bash
+inherited=( 0ebe8985d4d4488c33e8dd21 c16bf7a55f444786116736da a6a37b62f28e0b20d9b75ab2
+            39d0e748e6722a06e5f2ba00 b036f518d7a1574a37d8f019 243aec1fa5c9429c1e38344b fff445d81a30e998ad09b72a )
+declared=( 2ba829443f72439a441c33d8 5c1026dede20ca2f520edcb5 b6fbd97f5e07d1be8efa42b4
+           ba0afe819c1012ce784c6b01 d8ea1b64e7064643aff313cc f71476fec2b54febff098531 )
+lookup=( 19b5b8a4beb1f30e67153fdb 212cde02727e2f0c730e0b3b 38e559b58e6bc453adbe922e 7012a73dcfc3da93b54ed351
+         9c9b233180dc8fdb3f3bb167 ef962ab79b60911dfef7dd69 f217aee41bd195189eb9d352 f2fecfa0e08919e35378e5b2 )
+pilot() (
+  set -e
+  out=build/"$1"
+  profile=$2
+  shift 2
+  cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  id=$("${cmd[@]}" pack --fresh --jar "$jar" --shards 1 --hybrid 1 --profiles "$profile" --pilot-sites "$@")
+  "${cmd[@]}" run --id "$id" --out "$out" --shard 0
+  "${cmd[@]}" merge --id "$id" --out "$out"
+)
+pilot inherited-before slots "${inherited[@]}"
+pilot inherited-after intersections "${inherited[@]}"
+pilot inherited-read member-contract 243aec1fa5c9429c1e38344b
+pilot declared-before slots "${declared[@]}"
+pilot declared-after actions "${declared[@]}"
+pilot lookup-before selectors "${lookup[@]}"
+pilot lookup-after exact-lookup "${lookup[@]}"
+pilot no-predicate related 38e559b58e6bc453adbe922e
+for profile in intersections exact-lookup
+do
+  python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
+done
+```
+
+For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.
