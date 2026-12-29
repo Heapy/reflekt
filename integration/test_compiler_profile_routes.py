@@ -746,6 +746,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["hierarchy"], ["hierarchy"], ["inherited"], ["generic"]])
 
+    def test_packet_edges_needs_both_compilers_and_keeps_indexed_parent_rows_separate(self):
+        names = ["hierarchy", "compatibility", "packet-edges"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        for site, (source, method) in zip(self.plan["sites"], [
+            ("TypeAnalyzer", "branches"), ("TypeAnalyzer", "collect"), ("TypeAnalyzer", "relatedClasses"),
+            ("ParentGenerator", "typed"), ("ParentGenerator", "rows"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = method
+        hits["packet-edges"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table], [
+            ["packet-edges"], ["packet-edges"], ["compatibility"], ["packet-edges"], ["compatibility"],
+        ])
+
     def test_queries_keep_reporting_after_an_annotation_or_supertype_path_falls_back(self):
         names = ["array-roles", "links", "hierarchy", "compatibility", "class-queries", "suite"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

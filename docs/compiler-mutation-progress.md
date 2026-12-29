@@ -250,6 +250,12 @@ The `commands` CLI compiles reflection-based help and runs normal command select
 
 On macOS, 28 / 32 launches took 129 / 126 s. On Linux they took 92 / 89 s. Joint replay with `published-defaults` on each host gave 15 distinct additions on 21 matched sites, three repeats and three survivors.
 
+### Parent and sealed-class queries on 860f6e3c
+
+`packet-edges` compares direct, erased and transitive parents, including a nullable argument after substitution. A sealed reply has public and private cases. Restricting the index to a sentinel leaves three public warnings. Full and both optimization settings agree on both K2s, including REPORT and STRICT checks for the plugin runs.
+
+On Linux, `hierarchy` produced 12 survivors, 11 application and five compiler failures on 28 sites (64 K2 launches, 188 s). The new input reached 25 and **added 19** (seven results and 12 warnings), leaving four survivors and two compiler errors (98 launches, 283 s). Eight witnesses replaced survivors, nine replaced application errors and two replaced compiler errors. macOS reproduced the original 28 and all 19 additions (64 / 96 launches, 364 / 444 s). Count the hosts once.
+
 ## Reproduce
 
 From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

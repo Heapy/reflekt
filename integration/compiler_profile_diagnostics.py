@@ -172,6 +172,21 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "packet-edges": source_contract([
+        ("KClass", "GET|simpleName|0||kotlin.String", (22, 27)),
+        ("KTypeParameter", "GET|name|0||kotlin.String", (23, 32)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (25, 28)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (26, 96)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (27, 21)),
+        ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (27, 52)),
+        (FULL_CLASS, "GET|superclasses|0||kotlin.collections.List", (36, 36), (37, 41)),
+        (FULL_CLASS, "GET|allSupertypes|0||kotlin.collections.Collection", (38, 43)),
+        (FULL_CLASS, "GET|allSuperclasses|0||kotlin.collections.Collection", (39, 38)),
+    ], [
+        ("KClass", "GET|supertypes|0||kotlin.collections.List", (35, 38)),
+        ("KClass", "GET|nestedClasses|0||kotlin.collections.Collection", (40, 38)),
+        ("KClass", "GET|sealedSubclasses|0||kotlin.collections.List", (41, 37)),
+    ]),
     "commands": source_contract([
         (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (14, 29)),
         ("KCallable", "GET|name|0||kotlin.String", (14, 62)),
