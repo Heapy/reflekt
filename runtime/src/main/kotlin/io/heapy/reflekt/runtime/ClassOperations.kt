@@ -1,5 +1,6 @@
 package io.heapy.reflekt.runtime
 
+import io.heapy.reflekt.index.availableFallback
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.model.*
@@ -14,6 +15,7 @@ import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
 import io.heapy.reflekt.metadata.annotationSource
 import io.heapy.reflekt.metadata.isPlatformClass
+import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 private fun KClass<*>.platformEntry() = if (isPlatformClass()) indexedEntry(this) else null
@@ -75,6 +77,9 @@ private fun KClass<*>.customValue(operation: ClassOperation): Any? = when (opera
     ClassOperation.MEMBERS -> members
     ClassOperation.TYPE_PARAMETERS -> typeParameters
     ClassOperation.SUPERTYPES -> supertypes
+    ClassOperation.SUPERCLASSES -> supertypes.mapNotNull { it.classifier as? KClass<*> }
+    ClassOperation.STAR_PROJECTED_TYPE -> availableFallback(this)?.classValue(this, operation)
+        ?: TypeReference(this, emptyList(), false)
     ClassOperation.NESTED_CLASSES -> nestedClasses
     ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses
     else -> fallback.classValue(this, operation)
@@ -109,6 +114,10 @@ public fun indexedCreateType(
     nullable: Boolean = false, annotations: List<Annotation> = emptyList(),
 ): KType {
     if (annotations.isNotEmpty()) return fallback(classifier).createType(classifier, arguments, nullable, annotations)
+    if (classifier is KClass<*> && !classifier.isPlatformClass()) {
+        val full = availableFallback(classifier)
+        if (full != null) return full.createType(classifier, arguments, nullable, annotations)
+    }
     return projectType(classifier, arguments, nullable)
 }
 

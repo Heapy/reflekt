@@ -2,11 +2,33 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.types.*
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 import kotlin.test.*
 
 class ProjectionIntegrityTest {
     private class Owner<T>
+
+    @Test fun customClassArityComesFromTheMirrorAndItsIdentitySurvivesProjection() {
+        val parameters = MetadataBuilder().apply { declare(Owner::class, "T", KVariance.INVARIANT) }
+        val parameter = parameters.parameterType(0, false).classifier as KTypeParameter
+        var reads = 0
+        val mirror = object : KClass<String> by String::class, ClassBasedDeclarationContainer {
+            override val jClass: Class<*> get() = error("Unexpected JVM class")
+            override val typeParameters get() = listOf(parameter).also { reads++ }
+        }
+        for (nullable in listOf(false, true)) {
+            val arguments = mutableListOf(KTypeProjection.STAR)
+            val token = projectType(mirror, arguments, nullable)
+            arguments.clear()
+            assertSame(mirror, token.classifier)
+            assertEquals(listOf(KTypeProjection.STAR), token.arguments)
+            assertEquals(nullable, token.isMarkedNullable)
+        }
+        val failure = assertFailsWith<IllegalArgumentException> { projectType(mirror, emptyList(), false) }
+        assertEquals("Class declares 1 type parameters, but 0 were provided.", failure.message)
+        assertEquals(3, reads)
+    }
 
     @Test fun changingTheSourceOrReturnedProjectionsCannotRewriteAnInstalledType() {
         val variables = MetadataBuilder().apply { declare(Owner::class, "T", KVariance.INVARIANT) }

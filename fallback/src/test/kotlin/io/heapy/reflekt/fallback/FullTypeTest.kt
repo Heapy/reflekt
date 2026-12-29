@@ -1,6 +1,7 @@
 package io.heapy.reflekt.fallback
 
 import io.heapy.reflekt.model.ClassOperation
+import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.KTypeProjection
 import kotlin.reflect.full.createType
@@ -16,6 +17,29 @@ class FullTypeTest {
     private val projections = listOf(KTypeProjection.STAR, KTypeProjection.invariant(typeOf<String>()))
 
     private class Outer<A> { inner class Child<B> }
+
+    @Test fun customClassParametersAreReadOnceBeforeFreezingTheArguments() {
+        var reads = 0
+        val mirror = object : KClass<String> by String::class {
+            override val typeParameters get() = Pair::class.typeParameters.also { reads++ }
+        }
+        val inputs = projections.toMutableList()
+        val markers = mutableListOf(marker)
+        val type = FullFallback().createType(mirror, inputs, true, markers)
+        inputs.clear()
+        markers.clear()
+        assertSame(mirror, type.classifier)
+        assertEquals(projections, type.arguments)
+        assertEquals(listOf<Annotation>(marker), type.annotations)
+        assertTrue(type.isMarkedNullable)
+        assertEquals(1, reads)
+        val invalid = object : AbstractList<KTypeProjection>() {
+            override val size = 1
+            override fun get(index: Int): KTypeProjection = error("Unexpected argument read")
+        }
+        assertFailsWith<IllegalArgumentException> { FullFallback().createType(mirror, invalid, false, emptyList()) }
+        assertEquals(2, reads)
+    }
 
     @Test fun projectedStarsRemainNativeForInnerClassesAndArrays() {
         val classes = listOf(

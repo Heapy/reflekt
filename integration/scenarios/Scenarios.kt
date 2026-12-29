@@ -164,6 +164,7 @@ suspend fun main() {
     compareJvmTypes()
     accessorAnnotations(Sites::class)
     compareContracts(Contract::class)
+    compareClassDispatch()
     compareBoundParameters()
     compareAccessorHandles(AccessorProbe::class)
     invocationErrors()

@@ -3,6 +3,7 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.metadata.isPlatformClass
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.platform.PlatformFallback
 import java.lang.ref.WeakReference
@@ -108,9 +109,13 @@ public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? {
     return entry.details.annotationDefaults ?: if (type.java.isAnnotation) ({ null }) else null
 }
 
-private fun availableFallback(type: KClassifier): PlatformFallback? =
-    if (type is ClassBasedDeclarationContainer) Registry.of(type.jClass).fallback ?: Registry.context().fallback
+/** Only platform mirrors can select a provider by the declaring JVM class. */
+@JvmSynthetic
+public fun availableFallback(type: KClassifier): PlatformFallback? {
+    if (type is KClass<*> && !type.isPlatformClass()) return Registry.context().fallback
+    return if (type is ClassBasedDeclarationContainer) Registry.of(type.jClass).fallback ?: Registry.context().fallback
     else Registry.context().fallback
+}
 
 /** An unindexed literal with replaceable ancestors can use its compiled rows only without a fallback. */
 public fun unindexedMembers(type: KClass<*>, operation: ClassOperation): Collection<*>? =

@@ -24,6 +24,7 @@ public final class io/heapy/reflekt/index/FunctionEntry {
 
 public final class io/heapy/reflekt/index/IndexKt {
 	public static final fun annotationDefaults (Lkotlin/reflect/KClass;)Lkotlin/jvm/functions/Function1;
+	public static final synthetic fun availableFallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun fallback (Lkotlin/reflect/KClassifier;)Lio/heapy/reflekt/platform/PlatformFallback;
 	public static final fun getCatalog ()Lio/heapy/reflekt/index/Catalog;
 	public static final fun getFallback ()Lio/heapy/reflekt/platform/PlatformFallback;
