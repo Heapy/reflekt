@@ -89,7 +89,7 @@ At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` kill
 
 Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) both killed 2,216/2,459 core mutations (90.1%). Each reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
 
-At `801323c5` local JDK 17 PIT killed 2,222/2,466 core mutations (90.1%) with 199 survivors, 29 uncovered sites and 16 timeouts. Types reached 319/328, binding 148/149 and resolution 281/295. All 16 seeded defects failed their named checks.
+At `8ecfe1e1` Linux Temurin 17 PIT killed 2,233/2,479 core mutations (90.1%) with 201 survivors, 29 uncovered sites and 16 timeouts. Types reached 319/328, binding 151/154 and resolution 281/295. All 16 seeded defects failed their named checks.
 
 #### Compiler calibration
 
@@ -127,7 +127,9 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) changes the arity of `indexedContextParameters` or its result from `List<KParameter>` to `List<String>` with the same JVM descriptor. A separate edit removes the flag argument of `indexedClassFlag`. Both K2 versions rejected all five edits in incremental and clean builds through `ccacbbdb`. Only the edited library file and the callers of that helper recompiled. Restoring each helper recovered the original bytecode and behavior.
+The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) changes the arity or generic result of `indexedContextParameters`, removes the flag argument of `indexedClassFlag` and makes `intArgument` return a Boolean. Both K2 versions rejected all six edits in incremental and clean builds through `8f6ffdf7`. Only the edited library file and the callers of that helper recompiled. Restoring each helper recovered the original bytecode and behavior.
+
+Of 23 incompatible provider contracts on Kotlin 2.5.0, nine crashed K2 and 14 compiled silently. At `187eae02` both versions diagnosed all 23. The [permanent controls](../integration/consumer-evidence.sh) include a missing parameter slot on `MetadataBuilder` and a wrong constructor callback on `IndexSink` with an unchanged JVM descriptor.
 
 At `9586b069`, direct invocation replaced an application-written lookup and required unrelated member helpers for `ref().call()`. Both calls now run without the standard adapter. Of nine malformed query helpers on K2 2.5.0, four crashed the compiler and five compiled silently. At `2d64ed11` both compilers diagnosed all nine and preserved all 910 valid operation samples across the two versions.
 

@@ -131,6 +131,7 @@ public final class io/heapy/reflekt/metadata/ClassMetadata {
 public final class io/heapy/reflekt/metadata/ClassMetadataKt {
 	public static final synthetic fun annotationSource (Lkotlin/reflect/KAnnotatedElement;)Lkotlin/reflect/KAnnotatedElement;
 	public static final fun declaredParent (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lkotlin/reflect/KType;
+	public static final synthetic fun isPlatformClass (Lkotlin/reflect/KClass;)Z
 }
 
 public final class io/heapy/reflekt/metadata/MetadataBuilder {

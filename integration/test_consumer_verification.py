@@ -198,12 +198,16 @@ case "$*" in
     *-PbadFormat*) echo "$FORMAT" ;;
     *-PmissingAdapter*) echo "$ADAPTER" ;;
     *-PambiguousParent*) echo "$PARENT" ;;
+    *-PincompatibleIndex=index*) echo "$SINK" ;;
+    *-PincompatibleIndex=metadata*) echo "$BUILDER" ;;
     *) exit 92 ;;
 esac
 exit 1
 ''')
         wrapper.chmod(0o755)
-        valid = dict(FORMAT=self.format_error, ADAPTER=self.adapter_error, PARENT=self.parent_error)
+        valid = dict(FORMAT=self.format_error, ADAPTER=self.adapter_error, PARENT=self.parent_error,
+                     SINK="e: Reflekt runtime mismatch. Incompatible method IndexSink.addType.",
+                     BUILDER="e: Reflekt runtime mismatch. Incompatible method MetadataBuilder.plainParameter.")
         control = self.run_guard("verify_runtime_compatibility", "2.5.0", **valid)
         self.assertEqual(0, control.returncode, control.stdout + control.stderr)
         for key, message in valid.items():
@@ -216,6 +220,8 @@ exit 1
                 invalid.append(message.replace("found -1.", "found -10."))
             if key == "PARENT":
                 invalid.append(message.replace("linkedSuperclasses.", "linkedSupertypes."))
+            if key in ("SINK", "BUILDER"):
+                invalid.append(message.replace("Incompatible method", "Missing or ambiguous method"))
             for text in invalid:
                 with self.subTest(key=key, text=text):
                     result = self.run_guard("verify_runtime_compatibility", "2.5.0", **{**valid, key: text})

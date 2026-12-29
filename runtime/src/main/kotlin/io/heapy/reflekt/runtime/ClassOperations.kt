@@ -13,27 +13,30 @@ import io.heapy.reflekt.types.isKotlinSubclass
 import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
 import io.heapy.reflekt.metadata.annotationSource
+import io.heapy.reflekt.metadata.isPlatformClass
 import kotlin.reflect.*
+
+private fun KClass<*>.platformEntry() = if (isPlatformClass()) indexedEntry(this) else null
 
 @Suppress("UNCHECKED_CAST")
 private fun selectMember(type: KClass<*>, name: String) =
     (indexedClassValue(type, ClassOperation.MEMBERS) as Collection<KCallable<*>>).single { it.name == name }
 
 public fun indexedSingleMember(type: KClass<*>, name: String): KCallable<*> =
-    indexedEntry(type)?.uniqueMember(name, invoke = false) ?: selectMember(type, name)
+    type.platformEntry()?.uniqueMember(name, invoke = false) ?: selectMember(type, name)
 
 public fun indexedSingleConstructor(type: KClass<*>): KFunction<*> =
-    indexedEntry(type)?.uniqueConstructor(invoke = false)
+    type.platformEntry()?.uniqueConstructor(invoke = false)
         ?: indexedConstructors(type).single()
 
 // Only an immediately invoked result can skip projecting the original reference back to the caller.
 public fun indexedMemberTarget(type: KClass<*>, name: String): KCallable<*> =
-    indexedEntry(type)?.uniqueMember(name, invoke = true) ?: indexedCallable(selectMember(type, name))
+    type.platformEntry()?.uniqueMember(name, invoke = true) ?: indexedCallable(selectMember(type, name))
 
 public fun indexedConstructorTarget(type: KClass<*>): KCallable<*> =
-    indexedEntry(type)?.uniqueConstructor(invoke = true) ?: indexedCallable(indexedConstructors(type).single())
+    type.platformEntry()?.uniqueConstructor(invoke = true) ?: indexedCallable(indexedConstructors(type).single())
 
-public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = indexedEntry(type)?.has(flag) ?: when (flag) {
+public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = type.platformEntry()?.has(flag) ?: when (flag) {
     CLASS_FINAL -> type.isFinal
     CLASS_OPEN -> type.isOpen
     CLASS_ABSTRACT -> type.isAbstract
@@ -48,9 +51,33 @@ public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = indexedEntry(
 
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 public fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
+    if (!type.isPlatformClass()) return type.customValue(operation)
     val entry = indexedEntry(type) ?: return fallback(type).classValue(type, operation)
     val result = entry.resolve(operation)
     return if (result === Unavailable) fallback(type).classValue(type, operation) else result
+}
+
+// Only extensions require a reflection backend. Interface calls must preserve the receiver's getters.
+private fun KClass<*>.customValue(operation: ClassOperation): Any? = when (operation) {
+    ClassOperation.IS_DATA -> isData
+    ClassOperation.IS_INNER -> isInner
+    ClassOperation.IS_VALUE -> isValue
+    ClassOperation.IS_COMPANION -> isCompanion
+    ClassOperation.IS_OPEN -> isOpen
+    ClassOperation.IS_FINAL -> isFinal
+    ClassOperation.IS_SEALED -> isSealed
+    ClassOperation.IS_ABSTRACT -> isAbstract
+    ClassOperation.IS_FUN -> isFun
+    ClassOperation.VISIBILITY -> visibility
+    ClassOperation.OBJECT_INSTANCE -> objectInstance
+    ClassOperation.ANNOTATIONS -> annotations
+    ClassOperation.CONSTRUCTORS -> constructors
+    ClassOperation.MEMBERS -> members
+    ClassOperation.TYPE_PARAMETERS -> typeParameters
+    ClassOperation.SUPERTYPES -> supertypes
+    ClassOperation.NESTED_CLASSES -> nestedClasses
+    ClassOperation.SEALED_SUBCLASSES -> sealedSubclasses
+    else -> fallback.classValue(this, operation)
 }
 
 @Suppress("UNCHECKED_CAST")

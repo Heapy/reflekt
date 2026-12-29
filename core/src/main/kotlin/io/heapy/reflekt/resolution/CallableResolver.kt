@@ -10,6 +10,7 @@ import io.heapy.reflekt.index.topLevelKey
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata
+import io.heapy.reflekt.metadata.isPlatformClass
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -123,12 +124,12 @@ public fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
 
 /** Generated annotations are already expanded. Full also knows how to open a JVM repeatable container. */
 public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
-    val table = when (element) {
-        is KClass<*> -> indexedEntry(element)?.details?.annotations
+    val table = when {
+        element is KClass<*> && element.isPlatformClass() -> indexedEntry(element)?.details?.annotations
             ?: return fallback(element).annotations(element, annotation)
-        is IndexedInvoker -> element.annotations
-        is KParameter -> element.annotationTable()
-        is KCallable<*> -> element.lookup()?.annotations
+        element is IndexedInvoker -> element.annotations
+        element is KParameter -> element.annotationTable()
+        element is KCallable<*> -> element.lookup()?.annotations
         else -> null
     }
     if (table != null) return table.filterIsInstance(annotation.java)

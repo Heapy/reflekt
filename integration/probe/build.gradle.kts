@@ -42,6 +42,12 @@ if (providers.gradleProperty("ambiguousParent").isPresent) {
     reflekt { indexIncludes.set(setOf("elsewhere.*")) }
 }
 
+providers.gradleProperty("incompatibleIndex").orNull?.let { fixture ->
+    require(fixture == "index" || fixture == "metadata")
+    kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../incompatible-runtime/$fixture")) }
+    reflekt { indexIncludes.set(setOf("io.heapy.reflekt.$fixture.Probe")) }
+}
+
 reflekt {
     mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))
