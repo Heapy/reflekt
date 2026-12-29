@@ -706,6 +706,32 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/BinaryConstructors-external")])
         self.assertEqual(profiles.PROFILES[name][-1], "binary.rejections|rejected|rejected|rejected|rejected|[]")
 
+    def test_nested_class_default_changes_the_library_but_keeps_the_same_reader(self):
+        profile = "nested-defaults"
+        self.assertEqual(profiles.units(profile), profiles.units("foreign-defaults"))
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertNotIn(profile, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.LIBRARIES[profile].name, "NestedDefaults.kt")
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("14:33", "17:30")],
+        })
+
+    def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
+        profile = "creator-rows"
+        self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertNotIn(profile, profiles.INCLUDES)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 21,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "16:25 constructors", "17:23 constructors", "18:22 constructors", "21:45 visibility",
+                "22:23 primaryConstructor", "22:43 visibility", "24:34 nestedClasses",
+                "27:23 companionObject", "31:26 createInstance",
+            )],
+        })
+
     def test_multi_phase_inputs_count_every_compiler_launch(self):
         self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])
         self.assertEqual(profiles.units("parent-rows"), ["RowOrigins", "RowChildren", "RowQueries"])
@@ -747,6 +773,19 @@ class CompilerInputTest(unittest.TestCase):
             "REPORT.calls": 7,
             "REPORT.fallback": [f"{site} memberProperties (indexed operation may require JVM fallback)"
                                 for site in ("19:56", "21:49")],
+        })
+
+    def test_static_default_and_its_initializer_stay_outside_the_callers_file(self):
+        profile = "publish-order"
+        oracle, plugin = self.commands(profile)
+        self.assertEqual(oracle[-2:], plugin[-2:])
+        self.assertEqual([p.name for p in plugin[-2:]], ["Publication.kt", "PublishOrder.kt"])
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "22:26 callBy", "23:25 callBy", "23:43 parameters", "24:23 callBy", "25:24 callBy", "25:43 parameters",
+            )],
         })
 
     def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):

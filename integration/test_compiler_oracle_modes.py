@@ -1,8 +1,9 @@
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_oracle_modes import check_strict, compare, options
+from compiler_oracle_modes import check_strict, compare, options, strict_command
 from optimization_matrix import PASSES
 
 
@@ -14,6 +15,25 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 
 class OracleModesTest(unittest.TestCase):
+    def test_strict_reader_uses_only_its_own_producer_and_preserves_unrelated_paths(self):
+        root = Path("mode")
+        command = ["K2", "-d", root / "classes", "-P", "plugin:io.heapy.reflekt:mode=REPORT", "-classpath"]
+        common = ["stdlib.jar", str(root / "classes-extra")]
+        producer = [*command, os.pathsep.join(common)]
+        reader = [*command, os.pathsep.join([*common, str(root / "classes")])]
+        first = strict_command(producer, root, True, reader=False)
+        second = strict_command(reader, root, True, reader=True)
+        self.assertEqual(first[2], root / "strict-classes")
+        self.assertEqual(first[-1], producer[-1])
+        self.assertEqual(second[-1].split(os.pathsep), [*common, str(first[2])])
+        self.assertEqual(reader[-1].split(os.pathsep)[-1], str(root / "classes"))
+        duplicated = [*reader[:-1], reader[-1] + os.pathsep + str(root / "classes")]
+        for args, follow_up in [(producer, True), (reader, False), (duplicated, True)]:
+            with self.assertRaisesRegex(ValueError, "producer classpath"):
+                strict_command(args, root, False, reader=follow_up)
+        with self.assertRaisesRegex(ValueError, "destination"):
+            strict_command(first[:3] + producer[3:], root, False, reader=False)
+
     def test_warning_free_sources_must_compile_and_match_the_executed_report_binaries(self):
         with TemporaryDirectory() as tmp:
             base = Path(tmp)

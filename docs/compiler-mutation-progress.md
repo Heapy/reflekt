@@ -9,7 +9,7 @@
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
-| 7ffb8acf | Local inventory | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
+| 7ffb8acf | Local targeted pilots | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
 | 2ac754f6 | Local inventory | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
@@ -17,6 +17,10 @@ Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived obs
 ## What survived at 1777b518
 
 Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites had 73,700 unused pairs. The original ceiling of 3,070 required 1,872 of 1,899 open sites (98.6%). Reopening every failure leaves 110 clean exhaustions and a ceiling of 3,277.
+
+### Follow-ups on the original compiler
+
+The Linux VM reproduced the full `1777b518` plan digest, including the JVM, adapters and all 3,579 bodies. Comparing new pilots with every historical input confirmed **25 additional witnesses on 25 previously uncredited sites**. All had untried pairs. DSL discovery exposed nine changed call totals and Full fallback exposed 16 changed warnings (136 K2 launches, 418 s). The prior 75 trials included 14 survivors, 48 application failures, eight report errors and five compiler errors. [Reproduce the comparison](../integration/compiler_oracles/experiments.md#historical-controls). These follow-ups use new fixtures and leave the historical score unchanged.
 
 ### Frozen input limit
 
@@ -119,6 +123,18 @@ Temurin 17.0.21.1+2 produced the same 3,823 bodies, compiler, sources and classp
 On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`. Two applications and one compiler failed (62 K2 launches, 182 s). `unindexed-members` added **nine REPORT witnesses on 17 sites** (62 launches, 169 s). Eight incorrectly warned on public properties and one on overloaded constructors. Two also dropped a necessary warning. Both modes agreed on the delegate and restricted setter. Five survived, two failed compilation and one application failed.
 
 Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let an invalid receiver trigger default evaluation and publish a value. `static-receiver` exposed both events (28 launches, 72 s), then also checked the returned value and public reports (28 launches, 78 s). Four REPORT and STRICT sites agreed per mode. Count these five once, for **14 distinct Linux additions on 22 sites**.
+
+All 19 selected `AnnotationAccess.canRead` sites failed compilation with `foreign-defaults` (50 launches, 122 s). Moving the token inside a private container let `nested-defaults` expose **16 warning changes** (82 launches, 239 s). Three still failed to compile. All 16 lost a required warning and three also warned on a safe lookup. Both optimization modes agreed on two warnings. Indexing the original library instead caught four overlapping sites with 12 survivors and three compiler errors (58 launches, 170 s). That variant adds no distinct witness.
+
+### File initialization on 0b8cc162
+
+Linux plan `d1ff38c400072f18e9569670449682c2a1d27b35c723db957eb6fce70af02d9e`. Nine `FileInitialization.initializationEntry` sites survived `compound` or `abstract` and one failed compilation (36 K2 launches, 114 s). With a top-level default in another file, `publish-order` caught **five changes on ten sites** (38 launches, 112 s). In all five the default ran before file initialization. Five survived. Both modes agreed on six REPORT and STRICT sites. A preliminary version also caught these five (38 launches, 112 s). Validating a supplied argument alone caught none (28 launches, 82 s).
+
+### Binary creator metadata on 7ffb8acf
+
+Linux plan `394880068cc0c700c88aa2d087b4bf7ba06fe0ae4a7d26baaaaacba7ccf528f8`. The `private-table` input had 18 survivors and one application failure (94 K2 launches, 208 s). After compiling the owners separately, `creator-rows` added **ten witnesses on 16 matched sites** (120 launches, 287 s). Three lacked paired coverage. Five survived and one failed compilation. Nine changed only public warnings. One selected `first` for ambiguous public and private constructors and lost five warnings. Count it once.
+
+The two-phase mode checker compiled separate producer outputs for REPORT and STRICT. Both were identical before the reader compiled. With all passes enabled and disabled, both K2s matched Full on the application. REPORT and STRICT agreed on nine reader sites.
 
 ## Reproduce
 

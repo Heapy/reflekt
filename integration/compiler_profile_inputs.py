@@ -50,6 +50,12 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "publish-order": ("PublishOrder", None, "boundary.PublishOrderKt", "publish.order|[]|send-default|send-user|"
+                      "key-label|next-label|[file, default, send-default, send-user, class, key, done, key-label, "
+                      "body, next-label, body]"),
+    "creator-rows": ("CreatorRows", None, "boundary.CreatorQueriesKt", "catalog.builders|"
+                     "[default, local, 5, public, ready]|[2, 2, 2]|[PUBLIC, PRIVATE]|[Body, Header]|"
+                     "[null, Builder, Builder]|rejected"),
     "static-receiver": ("StaticReceiver", None, "boundary.StaticReceiverKt",
                         "sink.emissions|INPUT|DEFAULT|[input, evaluate, default]"),
     "unindexed-members": ("UnindexedMembers", None, "boundary.UnindexedMembersKt", "account.members|"
@@ -273,6 +279,8 @@ PROFILES = {
     "lite": ("Lite", None, "boundary.LiteKt", "lite.literal|false|1"),
     "foreign-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
                          "foreign.readers|foreign.Secret|int|java.lang.String|[foreign.Secret]|[long]"),
+    "nested-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
+                        "foreign.readers|foreign.Vault$Secret|int|java.lang.String|[foreign.Vault$Secret]|[long]"),
     "jvm-factories": ("JavaFactories", None, "boundary.JavaFactoriesKt",
                       "jvm.factories|start|finish|true|1|17|23|[visible]"),
     "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
@@ -303,13 +311,15 @@ PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
 ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
+ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries"}
-FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
+FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+             "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
@@ -329,7 +339,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members"}
+           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
@@ -351,6 +361,7 @@ LIBRARIES["derivations"] = LIBRARIES["inherited"]
 LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
+LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",

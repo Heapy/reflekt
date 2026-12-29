@@ -2,6 +2,54 @@
 
 Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
 
+## Historical controls
+
+Use the `1777b518` checkout, its original compiler bundle and Linux x64 Temurin 17.0.21.1+2. Keep the unmodified checkout at `$frozen` for replay. Set `$work` to a new absolute directory and reuse `archive`, `compiler`, `branch` and `pins` from the progress document. Restore classpaths from the independently pinned compiler bundle. Include `lite` in each targeted pack to retain the original adapter classpath. Check which program actually ran in the resulting ledger.
+
+```bash
+set -e
+mkdir "$work"
+git -C "$branch" archive 1777b518 | tar -xf - -C "$work"
+cd "$work"
+git -C "$branch" archive ce59f156 integration/compiler_oracles integration/binary-members \
+  'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
+PYTHONPATH=integration python3 - "$compiler" <<'PY'
+import json, pathlib, sys
+from compiler_shards import restore
+root = pathlib.Path(sys.argv[1])
+plan, _, _, paths = restore(root, "80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039")
+for group in ("inputs", "adapters"):
+    config = {v: {name: cp for name, cp in row.items()
+                  if (name in {"compiler", "dsl", "full", "runtime"}) == (group == "inputs")}
+              for v, row in paths.items()}
+    pathlib.Path(group + ".json").write_text(json.dumps(config))
+PY
+after=()
+original_pilot() {
+  local profile=$1 out=$work/$1 id results summary
+  shift
+  local cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs inputs.json --adapters adapters.json \
+       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "$@")
+  "${cmd[@]}" run --id "$id" --out "$out" --shard 0
+  "${cmd[@]}" merge --id "$id" --out "$out"
+  results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
+  summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
+  after+=( --after "$work" "$out" "$id" "$results" "$summary" )
+}
+dsl=( 1693cf40fb6a4cdf39fb59a4 1ab3db53f7cd8cd722636c31 33c7082c93b556c6d46cf81d 51c8604571fc1157a4bc67b1
+      6fe421ec668abcf5d4c5cd55 ac3b5b331c16bdebafe2008c ca0a92da7b821f8b29a028fd cda7c5199fc07af46c6ec921
+      f1bd26a752e62dd674b5c168 )
+fallback=( 04b846a01481c3658a5c03bc 0f641f749103aebcd7415ac3 2bb7da576313c90f1ad69717 2e7c6b5b8dfccfd5385e54f0
+           304747bf5fb6ed99954ac612 3794f1ddbda47832cc2c959d 3bad475f891e6ac2f6a86c34 3f3f2bd9803b552709051f67
+           4480a731002db3cd4c291048 5dbd7bd99f6496d7d6acca1e a775de208808e9af50415503 ab99688ad4fb70948ba2613c
+           c026c5017f4de231f433442c df30277c3321bc63522430da e535addc843d8e9de5c5ee3f ecf35705b9c61bb20e55c8e6 )
+original_pilot command-factory "${dsl[@]}"
+original_pilot compatibility "${fallback[@]}"
+python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
+  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out deltas.json
+```
+
 ## 3,822 bodies
 
 Rebuild `bfa9f160` with the [JAR and classpath setup](alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
@@ -138,6 +186,14 @@ receivers=( 1974629455b3b8c05e065b45 8ba1bbf5d7fb1c1cd73bf21d 91f6eb276396678852
 pilot statics-before reified "${receivers[@]}"
 pilot sink-final static-receiver "${receivers[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-sink static-receiver
+defaults=( 0688b41c29341c41b74514ec 0e733f06453f0fd780dc2d3d 1894d005955104b0eb324737 22d7a0085932973d4e20629f
+           307e02dc10c0a1d5f17ef117 311f2c9724601d7e625574b2 3e309162fdda2a167b64cf06 76057840e1e999928a00e4d7
+           765795523cde282eb9a97d38 76ac6e1b0c72051d0d6e1ce7 7a16b994c641d1425504498e a01ac504ec126e5935f40911
+           a64957a6d917dc59d6349066 a8b96721cfaf7c298730d09e ceee8fe9a7cfe4da5431d554 dc827e8544ac6ed2f142ec75
+           f354e88b529a55ac6626b2c0 f876b578088e39f8daa9b280 f97871bc0a4fda0dcfeb473a )
+pilot nested-foreign foreign-defaults "${defaults[@]}"
+pilot nested-first nested-defaults "${defaults[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-defaults nested-defaults
 ```
 
 ## 3,930 bodies
@@ -180,4 +236,33 @@ first=( 0528a3c19f0c9206fdbcff6a 325decf7dac014f96f1e97e5 4993feaba59d62b560e71f
 rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}")) )
 pilot hint-migration migration "${first[@]}" "${owners[@]}"
 pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
+```
+
+### Linux file initialization
+
+Use the same compiler on Linux x64 and Temurin 17.0.21.1+2.
+
+```bash
+top=( 2c820af66be83e8f74609843 7bbe5f6c3bf9726c38537654 98da2f45a102b33d94dd405a )
+other=( 425af867710d85c6d4d7da51 67e05905d1d7dffccfe4864f a48b840dad24df70c7ecf454 b75c14fbc16c853445973269
+        c7061a81d8d16278871e8994 e763295805f346d8e9f05cae a489c436a7f18f29cb9b1f6b )
+pilot init-compound compound "${top[@]}"
+pilot init-abstract abstract "${other[@]}"
+pilot publish-final publish-order "${top[@]}" "${other[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-publish publish-order
+```
+
+## 3,932 bodies
+
+Use the `7ffb8acf` compiler with this branch's fixtures and mode checker on Linux x64 and Temurin 17.0.21.1+2.
+
+```bash
+creators=( 1b9b13852f7e8bc6bce2d5fa 1e91458f6162cc19505a6edc 24e181114e1a2ecbeb7a1e50 27d3185e95219e920e3c50a0
+           2e5ceb6de28261652298c981 306982bb8b242c2425287329 458de0c1615a900915d96c45 52ebc7ba03124af30a8cf258
+           847797b7000e46462522db23 912e9f27f25a16742ee9effc 925bc7d092480c4e705e9a96 d9401de70d40af16d4cdb62e
+           e7acf950c4202ded0fbf2893 ead7be497c7e5bade70ecf1c ebb15c5399b4272240d254f7 fe7dd8a20a010f74ec494d74 )
+extra=( 5c5905ccfa1dc663a49fbf4d 7a31b6f437f08ad772d5b235 b6bca41c955981dda47d9944 )
+pilot creators-before private-table "${creators[@]}" "${extra[@]}"
+pilot creators-after creator-rows "${creators[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-creator-rows creator-rows
 ```
