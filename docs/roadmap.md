@@ -10,9 +10,9 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 [Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. The [compiler matrix](https://github.com/Heapy/reflekt/actions/runs/52559488172) passed at `801323c5`, including source edits and frozen consumers. The [inherited argument history](quality-and-reliability.md#4-stateful-incremental-testing) at `04338af0` verified nullable arrays, boxed numbers and projected varargs on both K2 versions. Recheck [release and Apple consumers](quality-and-reliability.md#16-published-artifacts) after runner cancellations.
 
-The [compiler workstream](compiler-mutation-progress.md) tracks paired public observations. The [last scored campaign](quality-and-reliability.md#compiler-calibration) credited 1,171 of 3,579 sites against 3,043 required. The [paired costs](quality-and-reliability.md#13-performance-regressions) met the index and compilation targets but missed 29 budgets with 48 uncertain. Repeat on [one integrated revision](contributing.md#replaying-one-candidate) including the named and rotating-receiver invocation fixes.
+The [compiler workstream](compiler-mutation-progress.md) tracks paired public observations. The [last scored campaign](quality-and-reliability.md#compiler-calibration) credited 1,171 of 3,579 sites against 3,043 required. Replay the [next campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) before scheduling a full rescore.
 
-Replay the [compiler](https://github.com/Heapy/reflekt/actions/runs/52541487089) and [performance](https://github.com/Heapy/reflekt/actions/runs/52541463811) evidence from `646b0741` before scheduling another full compiler run.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `646b0741` met the index and compilation targets but missed 27 budgets with 41 uncertain. [Replay](contributing.md#replaying-one-candidate) the [rotating-receiver change](https://github.com/Heapy/reflekt/actions/runs/52567319027) at `39282863`, including independent repeats.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

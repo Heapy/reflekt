@@ -274,6 +274,10 @@ For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -
 
 [Checklist](roadmap.md#performance-regressions)
 
+At `646b0741` the [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52541463811) missed the gate. Fetch and offline replay of all nine suites produced identical assessments. Of 319 checks, 251 passed, 27 missed and 41 were uncertain. The 500-class compressed index shrank 53.0% (2,277.36 → 1,070.23 KiB) and clean Kotlin overhead fell 43.4% (2,811.00 → 1,589.83 ms). The minimal runtime measured 225.59 KiB.
+
+The primary job reproduced the lower default-call allocations at `057c99ae`. Lite dispatch lookup and invocation still took 44.04 → 56.84 ns/op. With 32 receivers on one worker, Lite `invokePair` rose from 19.42 to 28.71 ns/op at 64 caller B/op. This workload takes a receiver and two arguments. The [two-slot change](architecture.md#invocation-boundaries) below applies to a receiver and one argument.
+
 The [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` failed. [Replaying all nine suites](contributing.md#replaying-one-candidate) reproduced 319 decisions across the ten budget jobs. Of these, 242 met the target, 29 missed and 48 were uncertain. The 500-class compressed index fell from 2,277.36 to 1,070.46 KiB (53.0%) and clean Kotlin overhead from 2,445.42 to 1,414.75 ms (42.1%). The minimal runtime was 214.31 KiB, 14,649 bytes over the advisory target.
 
 The primary job alone had 82 passes, 13 misses and 12 uncertain results. Both Reflekt and Reflekt Full default calls rose from 24 to 40 B/op on the caller thread. Reflekt Lite missed the time budget for metadata and three dispatch operations. Finding and invoking a member took 18.39 → 24.47 ns/op. Bare Reflekt first use rose from 83.92 to 86.99 ms with an interval crossing the 5% limit. The [next primary run](https://github.com/Heapy/reflekt/actions/runs/52521987796) includes the binder change and uses a different revision.
