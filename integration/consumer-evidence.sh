@@ -47,3 +47,38 @@ verify_runtime_compatibility() {
     verify_compiler_diagnostic "$folder/parents.log" \
         '^e: Reflekt runtime mismatch[.] Missing or ambiguous function io[.]heapy[.]reflekt[.]types[.]linkedSuperclasses[.]'
 }
+
+verify_recompiled() {
+    local folder=$1
+    shift
+    local reports=("$folder"/build/reports/kotlin-build/*.txt)
+    local report=${reports[${#reports[@]}-1]} changed expected
+    [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
+    changed=$(sed -nE 's@^ *([^/]+)/src/(main/kotlin|catalog)/([^ ]+) <-.*@\1/\3@p' "$report" | sort -u)
+    expected=$(printf '%s.kt\n' "$@" | sort -u)
+    if [[ "$changed" != "$expected" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
+        echo "Expected only $* to recompile. See $report" >&2
+        grep -E ' <-|incremental compilation' "$report" >&2 || true
+        exit 1
+    fi
+}
+
+# The queries are unchanged. Only the dependency and the sources that emit the broken link may be dirty.
+verify_broken_link() {
+    local folder=$1 version=$2 change=$3 reason=$4 lane log
+    local args=(-p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true --no-build-cache --console=plain)
+    shift 4
+    while [[ "$1" == -P* ]]; do args+=("$1"); shift; done
+    local tasks=(:app:compileKotlin)
+    for lane in incremental clean; do
+        log="$folder/$change-$lane.log"
+        if [[ "$lane" = clean ]]; then tasks=(:app:clean :library:clean :app:compileKotlin); fi
+        touch "$folder/started"
+        if ./gradlew "${args[@]}" "${tasks[@]}" > "$log" 2>&1; then
+            echo "Accepted incompatible $change in $lane build" >&2
+            return 1
+        fi
+        verify_compiler_diagnostic "$log" "^e: Reflekt runtime mismatch[.] $reason[.]" || return 1
+        if [[ "$lane" = incremental ]]; then verify_recompiled "$folder" "$@" || return 1; fi
+    done
+}
