@@ -22,4 +22,10 @@ interface ArchivedContract {
 
     @PayloadKind(Array<Char>::class)
     fun accept(@PayloadKind(Array<Array<Short>>::class) values: Array<Unit?>): Int
+
+    @PayloadKind(Array<Array<Array<Byte>>>::class)
+    fun accept(@PayloadKind(Array<Array<Float>>::class) values: Array<Long>?): Array<String?>?
+
+    @PayloadKind(Array<Array<Array<Short>>>::class)
+    fun accept(@PayloadKind(Array<LongArray>::class) values: Array<Double>): Array<Boolean>?
 }

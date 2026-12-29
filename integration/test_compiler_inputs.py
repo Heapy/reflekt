@@ -444,7 +444,8 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(command[-1], profiles.FIXTURES / "ArchivedRoutes.kt")
         self.assertEqual(profiles.PROFILES[name][-1].split("|"), [
             "archive.routes", "[ids:Integer[][]/Long[], names:String[]/int[][]]",
-            "[Int:String[][]/Double[]:true, String:Boolean[][]/Byte[][]:true, Unit:Character[]/Short[][]:true]",
+            "[Double:Short[][][]/long[][]:true, Int:String[][]/Double[]:true, Long:Byte[][][]/Float[][]:true, "
+            "String:Boolean[][]/Byte[][]:true, Unit:Character[]/Short[][]:true]",
         ])
 
     def test_inherited_arguments_use_the_same_binary_dependency_query_and_response_as_ic(self):
