@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -7,7 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import paired_startup
 from benchmark import JAVA
+from benchmark_inputs import CLASSPATH_PROTOCOL, fingerprint, resolved_jars
 from benchmark_runtime_pair import collect, engines, schedule
 from compare_budgets import compare, decision, read_run
 
@@ -22,9 +25,37 @@ class BudgetGateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    @staticmethod
+    def startup_paths(folder, report):
+        report.update(classpathProtocol=CLASSPATH_PROTOCOL, published={})
+        paths = {}
+        for engine, artifact in report["artifacts"].items():
+            modules = ["api-benchmarks", "kotlin-stdlib-2.5.0"]
+            if engine.startswith("reflekt"):
+                modules += ["reflekt-core-1", "reflekt-runtime-1"]
+            if engine in ("lite", "reflektLite"):
+                modules.append("kotlinx.reflect.lite-1")
+            if engine in ("full", "reflektFull"):
+                modules.append("kotlin-reflect-2.5.0")
+            if engine == "reflektLite":
+                modules.append("reflekt-lite-1")
+            if engine == "reflektFull":
+                modules.append("reflekt-fallback-1")
+            files = [folder / engine / (module + ".jar") for module in modules]
+            (folder / engine).mkdir(exist_ok=True)
+            (folder / f"{engine}.bytecode.txt").write_text(f"{folder.name} {engine}")
+            for file in files:
+                file.write_text(str(file) if file.name == "api-benchmarks.jar" else file.name)
+                if file.name.startswith("reflekt-"):
+                    report["published"][file.name.removesuffix("-1.jar")] = fingerprint(file)
+            paths[engine] = os.pathsep.join(map(str, files))
+            entries = resolved_jars(paths[engine])
+            artifact.update(classpath=entries, jars={e["name"]: e["bytes"] for e in entries})
+        return paths
+
     def record(self, candidate, *, control=100, allocated=16, profile="standard", selection="defaults"):
         def launch(path, method, target, settings, **case):
-            side, engine = path
+            side, engine = labels[path]
             time = 100 if side == "before" else (control if engine in ("lite", "full") else candidate)
             if isinstance(time, list):
                 time = time[int(target.parent.name) % len(time)]
@@ -46,30 +77,39 @@ class BudgetGateTest(unittest.TestCase):
             return [entry]
 
         suites = (selection,) if selection in ("misses", "generic", "handles") else ("api", "dispatch")
-        for suite in (("cache",) if selection.startswith("cache-") else suites):
+        # Exercise first_use itself with a deterministic clock and a stand-in JVM.
+        clock = 1_000_000_000
+
+        def started(command, **kwargs):
+            nonlocal clock
+            side, engine = labels[command[-2]]
+            value = 100 if side == "before" or engine in ("lite", "full") else candidate
+            clock += int((value + 20) * 1e6)
+            return f"{int(value * 1e6)}\n"
+
+        for suite in (("cache",) if selection and selection.startswith("cache-") else suites):
             tested = engines(suite, selection)
             paths = {side: {engine: (side, engine) for engine in tested} for side in ("before", "after")}
             runs = {side: dict(revision=side, suite=suite, profile=profile, platform="Linux", java="jdk",
                                workload=dict(sha256="a" * 64, kotlin="2.5.0", origin="fixture"),
                                artifacts={engine: {"jars": {"kotlin-stdlib-2.5.0.jar": 10}} for engine in tested})
                     for side in paths}
-            def start(path, _):
-                side, engine = path
-                time = 100 if side == "before" or engine in ("lite", "full") else candidate
-                return dict(firstUseMs=time, wallMs=time + 20)
             folders = {side: self.root / side / suite for side in paths}
             for folder in folders.values():
                 folder.mkdir(parents=True, exist_ok=True)
+            if selection in (None, "startup"):
+                paths = {side: self.startup_paths(folder, runs[side]) for side, folder in folders.items()}
+            labels = {path: (side, engine) for side, items in paths.items() for engine, path in items.items()}
             # Preserve the published protocol 4 JMH-only fixture and its exact historical budget counts.
             legacy = patch("benchmark_runtime_pair.current_protocol", return_value=4) if suite == "cache" else nullcontext()
             with legacy, patch("benchmark_runtime_pair.run_jmh", side_effect=launch), \
-                    patch("benchmark_runtime_pair.first_use", side_effect=start):
+                    patch("benchmark.time.perf_counter_ns", lambda: clock), patch("benchmark.subprocess.check_output", started):
                 collect(paths, folders, runs, suite, profile, "same-audit", selection=selection)
 
     def compare(self, *, profile="standard", require=True, selection="defaults"):
         return subprocess.run([sys.executable, Path(__file__).with_name("compare_budgets.py"), self.root,
                                "--selection", selection, "--before", "before", "--after", "after",
-                               "--profile", profile, *(["--require-met"] if require else [])],
+                               "--profile", profile, "--require-cold-evidence", *(["--require-met"] if require else [])],
                               text=True, capture_output=True)
 
     def test_acceptance_balances_first_revision_for_each_standard_workload(self):
@@ -256,6 +296,116 @@ class BudgetGateTest(unittest.TestCase):
             finally:
                 sample.write_text(original)
         self.assertNotEqual(0, self.compare(selection="cache-256", require=False).returncode)
+
+    def test_startup_cannot_promote_a_regression_by_rewriting_only_the_candidate_samples(self):
+        self.record(106, selection="startup")
+        folder = self.root / "after"
+        for suite in ("api", "dispatch"):
+            file = folder / suite / "measurements.json"
+            data = json.loads(file.read_text())
+            for engine, samples in data["cold"].items():
+                if engine.startswith("reflekt"):
+                    for sample in samples:
+                        self.assertEqual(106, sample["firstUseMs"])
+                        sample["firstUseMs"] = 100.0
+            file.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "fresh JVM samples"):
+            read_run(folder, "after", "standard", selection="startup")
+
+    def test_integrated_run_records_both_120_round_suites_and_checks_its_launch_inputs(self):
+        self.record(100, selection=None)
+        runs = {}
+        for side in ("before", "after"):
+            runs[side] = {}
+            for suite in ("api", "dispatch"):
+                folder = self.root / side / suite
+                data = json.loads((folder / "measurements.json").read_text())
+                self.assertEqual(4, data["startupProtocol"])
+                rounds = schedule(suite, "standard")["cold"]
+                self.assertEqual(120, len(rounds))
+                runs[side][suite] = paired_startup.replay(folder, side, data, rounds, required=True)
+        paired_startup.check_pair(runs["before"], runs["after"])
+        (self.root / "after" / "api" / "full.bytecode.txt").write_text("different workload")
+        with self.assertRaisesRegex(ValueError, "fresh JVM inputs"):
+            read_run(self.root / "after", "after", "standard", require_cold_evidence=True)
+
+    def test_startup_rejects_changed_raw_observations_even_with_a_new_digest(self):
+        self.record(100, selection="startup")
+        folder = self.root / "after"
+        source = folder / "api" / "observations.json"
+        report = source.with_name("measurements.json")
+        data = json.loads(report.read_text())
+        original = source.read_text()
+        for defect in ("case", "main", "stdout", "startNs", "sample", "missing", "extra", "reordered",
+                       "side", "suite", "profile", "runtimePair", "workload", "classpaths", "revision", "jvmArgs"):
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                raw = json.loads(original)
+                rows = raw["cold"]
+                if defect in ("case", "main", "stdout", "startNs"):
+                    rows[0][defect] = {"case": "other", "main": ["perf.DispatchCalls"],
+                                       "stdout": "100000000", "startNs": True}[defect]
+                elif defect == "sample":
+                    rows[0]["stdout"] = "99999999\n"
+                elif defect == "missing":
+                    rows.pop()
+                elif defect == "extra":
+                    rows.append(rows[0])
+                elif defect == "reordered":
+                    rows[:2] = reversed(rows[:2])
+                else:
+                    raw["inputs"][defect] = "other"
+                source.write_text(json.dumps(raw))
+                data["observations"]["after"] = fingerprint(source)
+                report.write_text(json.dumps(data))
+                read_run(folder, "after", "standard", selection="startup")
+
+    def test_startup_binds_both_receipts_and_replays_the_interleaved_process_order(self):
+        self.record(100, selection="startup")
+        sides = ("before", "after")
+        files = {side: self.root / side / "api" / "observations.json" for side in sides}
+        reports = {side: file.with_name("measurements.json") for side, file in files.items()}
+        raw = {side: json.loads(file.read_text()) for side, file in files.items()}
+        data = {side: json.loads(file.read_text()) for side, file in reports.items()}
+
+        # Identical samples. Swap the first two JVMs across revisions, preserving each side's own order.
+        first, second = (raw[side]["cold"][0] for side in sides)
+        for key in ("startNs", "endNs"):
+            first[key], second[key] = second[key], first[key]
+        for side in sides:
+            files[side].write_text(json.dumps(raw[side]))
+            data[side]["observations"][side] = fingerprint(files[side])
+            reports[side].write_text(json.dumps(data[side]))
+        with self.assertRaisesRegex(ValueError, "paired fresh JVM receipts"):
+            compare(self.root, "before", "after", "standard", selection="startup")
+        for side in sides:
+            data[side]["observations"] = {key: fingerprint(file) for key, file in files.items()}
+            reports[side].write_text(json.dumps(data[side]))
+        with self.assertRaisesRegex(ValueError, "launch order"):
+            compare(self.root, "before", "after", "standard", selection="startup")
+
+    def test_legacy_startup_can_be_read_but_cannot_supply_a_new_gate(self):
+        self.record(100, selection="startup")
+        folder = self.root / "before"
+        verified = read_run(folder, "before", "standard", selection="startup", require_cold_evidence=True)
+        for file in self.root.glob("*/*/measurements.json"):
+            file.with_name("observations.json").unlink()
+            data = json.loads(file.read_text())
+            del data["observations"]
+            file.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "fresh JVM observations"):
+            read_run(folder, "before", "standard", selection="startup")
+        for file in self.root.glob("*/*/measurements.json"):
+            data = json.loads(file.read_text())
+            data["runtimePair"] = "same-audit"
+            file.write_text(json.dumps(data))
+        legacy = read_run(folder, "before", "standard", selection="startup")
+        self.assertNotIn("freshJvms", legacy)
+        for field in ("api", "dispatch", "startupWall"):
+            self.assertEqual(verified[field], legacy[field])
+        stale = self.root / "budget-status.json"
+        stale.write_text('{"met":true}')
+        self.assertIn("fresh JVM evidence", self.compare(selection="startup", require=False).stderr)
+        self.assertFalse(stale.exists())
 
     def test_startup_rejects_relabelled_or_truncated_archives(self):
         self.record(100, selection="startup")

@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 import benchmark_typed as typed
 import matrix_allocations as callers
+import paired_startup
 import receiver_order
 from benchmark import API, JAVA, PROFILES, endpoints, first_use, prepare_api, run_jmh
 from benchmark_inputs import ORIGINAL, ROOT, consumer, inputs, verify_inputs
@@ -349,6 +350,10 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
     protocol = callers.PROTOCOL if caller_probe and suite != "cache" else current_protocol(suite, selection)
     plan = schedule(suite, profile, protocol, selection=selection)
     run = paired_settings(profile, selection, suite, protocol)
+    observations = {}
+    if profile == "standard" and plan["cold"]:
+        audit = paired_startup.PREFIX + audit
+        observations = {side: [] for side in SIDES}
     if protocol == CACHE_ORDER_PROTOCOL:
         if caller_probe != measure_callers(suite, selection):
             raise ValueError("Cache shards require caller allocation counters")
@@ -374,7 +379,10 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                     cp = paths[key][engine]
                     if phase == "cold":
                         main = "perf.FirstUse" if suite == "api" else CLASSES[suite]
-                        reports[key]["cold"][engine].append(first_use(cp, main))
+                        rows = observations.get(key)
+                        reports[key]["cold"][engine].append(first_use(cp, main, observations=rows))
+                        if rows is not None:
+                            rows[-1]["case"] = engine
                     else:
                         destination = folders[key] / "forks" / str(i)
                         destination.mkdir(parents=True, exist_ok=True)
@@ -389,6 +397,8 @@ def collect(paths, folders, reports, suite, profile, audit, *, selection=None, r
                 elif suite == typed.SUITE:
                     for key in reversed(order):
                         typed.measure_mx(paths[key][engine], folders[key], i, key, engine, name, profile)
+    if observations:
+        paired_startup.save(folders, paths, reports, observations)
     for key, folder in folders.items():
         for engine in engines(suite, selection):
             methods = methods_for(suite, selection, protocol)
@@ -451,7 +461,7 @@ def main():
         from compare_budgets import compare
         details = "" if args.selection == "startup" else "\n" + (args.output / "summary.md").read_text()
         compare(args.output, info["before"]["revision"], info["after"]["revision"], args.profile,
-                selection=args.selection, details=details)
+                selection=args.selection, details=details, require_cold_evidence=True)
 
 
 def summarize_pair(output, profile, info, suite, *, cumulative=False):

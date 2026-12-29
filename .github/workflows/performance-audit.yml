@@ -155,7 +155,7 @@ jobs:
           flags=()
           if [[ "$SCOPE" == builds ]]; then flags+=(--builds-only); fi
           if [[ "$SCOPE" == adapters ]]; then flags+=(--adapter-builds); fi
-          python3 after/integration/compare_budgets.py results --before "$BASELINE" --after "$GITHUB_SHA" --profile "$PROFILE" "${flags[@]}"
+          python3 after/integration/compare_budgets.py results --require-cold-evidence --before "$BASELINE" --after "$GITHUB_SHA" --profile "$PROFILE" "${flags[@]}"
           cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -172,5 +172,5 @@ jobs:
             adapters) flags+=(--adapter-builds) ;;
             *) flags+=(--selection "$SCOPE") ;;
           esac
-          python3 after/integration/compare_budgets.py results --before "$BASELINE" --after "$GITHUB_SHA" \
+          python3 after/integration/compare_budgets.py results --require-cold-evidence --before "$BASELINE" --after "$GITHUB_SHA" \
             --profile "$PROFILE" "${flags[@]}" --output "$RUNNER_TEMP/acceptance" --require-met

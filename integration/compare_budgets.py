@@ -12,9 +12,11 @@ from statistics import mean, median, variance
 import benchmark_typed as typed
 import gradle_timing
 import matrix_allocations as callers
+import paired_startup
 from allocation_samples import read_allocations
 from benchmark import API, PROFILES, check_dependencies
 from benchmark_forks import elapsed
+from benchmark_inputs import raw_json
 from benchmark_scale import check_application, check_size
 from benchmark_pair import (ADAPTER_ENGINES, BUILD_PROTOCOL, ENGINES as BUILD_ENGINES, PROFILES as BUILD_PROFILES,
                             daemon_pairs, trial_order)
@@ -160,13 +162,14 @@ def check_miss_inventory(folder, data, tested, methods, forks):
         raise ValueError("Unexpected misses raw forks")
 
 
-def read_run(folder, revision, profile, builds_only=False, *, selection=None):
+def read_run(folder, revision, profile, builds_only=False, *, selection=None, require_cold_evidence=False):
     result = {"workloads": {}, "allocationInputs": {}}
     environments = set()
     jvms = set()
     suites = ("scale",) if builds_only else ("api", "dispatch", "scale")
     for suite in (SELECTIONS[selection] if selection else suites):
-        data = measured(folder / suite / "measurements.json")
+        reader = raw_json if (folder / suite / "observations.json").exists() else measured
+        data = reader(folder / suite / "measurements.json")
         if data["revision"] != revision or data.get("dirty", False):
             raise ValueError(f"{folder} has dirty or mismatched {suite} measurements")
         protocol = data.get("classpathProtocol")
@@ -202,6 +205,9 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
                 or bool(pair) != ("schedule" in data) or (pair and data["schedule"] != expected)):
             raise ValueError(f"Inconsistent runtime audit schedule for {suite}")
         tested = engines(suite, selection)
+        fresh = paired_startup.replay(folder / suite, folder.name, data, expected["cold"], required=require_cold_evidence)
+        if fresh is not None:
+            result.setdefault("freshJvms", {})[suite] = fresh
         if suite == "cache":
             verify_cache(folder / suite, data, selection)
         if suite == typed.SUITE:
@@ -668,6 +674,7 @@ def runtime_rows(before, after, profile, *, trials=None, selection=None):
     interleaved = bool(before.get("runtimePair"))
     if before.get("runtimePair") != after.get("runtimePair"):
         raise ValueError("Different JMH and cold-start schedules")
+    paired_startup.check_pair(before.get("freshJvms", {}), after.get("freshJvms", {}))
     if before.get("jmhJvm") != after.get("jmhJvm"):
         raise ValueError("JMH used different JVMs")
     rows = []
@@ -864,7 +871,8 @@ def summary(rows, outcome, *, verified_classpath=False):
     return "\n".join(lines) + "\n"
 
 
-def compare(folder, before, after, profile, *, builds_only=False, adapters=False, selection=None, output=None, details=""):
+def compare(folder, before, after, profile, *, builds_only=False, adapters=False, selection=None, output=None,
+            details="", require_cold_evidence=False):
     output = output or folder
     output.mkdir(parents=True, exist_ok=True)
     # A failed replay must not leave the green decision of a previous run.
@@ -872,8 +880,10 @@ def compare(folder, before, after, profile, *, builds_only=False, adapters=False
     result.unlink(missing_ok=True)
     if adapters and (not builds_only or selection):
         raise ValueError("Adapter build scope must be requested independently")
-    base = read_run(folder / "before", before, profile, builds_only, selection=selection)
-    head = read_run(folder / "after", after, profile, builds_only, selection=selection)
+    base = read_run(folder / "before", before, profile, builds_only, selection=selection,
+                    require_cold_evidence=require_cold_evidence)
+    head = read_run(folder / "after", after, profile, builds_only, selection=selection,
+                    require_cold_evidence=require_cold_evidence)
     for side in (base, head):
         if adapters != ("series" in side and "reflektFull" in side["series"][0]):
             raise ValueError("Build measurements do not match the requested scope")
@@ -913,6 +923,8 @@ def main():
         scope.add_argument(f"--{suite}", dest="calls", action="store_const", const=suite,
                            help=f"Verify and compare all {suite} argument shards")
     parser.add_argument("--output", type=Path, help="Write replay results separately from the source artifact")
+    parser.add_argument("--require-cold-evidence", action="store_true",
+                        help="Require raw launch records when replaying standard cold-start budgets")
     parser.add_argument("--require-met", action="store_true",
                         help="Fail after writing the report unless every budget in the measured scope is met")
     args = parser.parse_args()
@@ -921,7 +933,8 @@ def main():
     else:
         outcome = compare(args.folder, args.before, args.after, args.profile,
                           builds_only=args.builds_only or args.adapter_builds,
-                          adapters=args.adapter_builds, selection=args.selection, output=args.output)
+                          adapters=args.adapter_builds, selection=args.selection, output=args.output,
+                          require_cold_evidence=args.require_cold_evidence)
     if args.require_met and not outcome["met"]:
         raise SystemExit(f"Unmet {outcome['scope']} budgets. See budget-status.json.")
 
