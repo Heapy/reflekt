@@ -69,15 +69,20 @@ class SignatureTesting(unittest.TestCase):
             return "\n".join(parts)
 
         (self.root / "recipes.csv").touch()
+        source.write_text('observe("p1", "input")')
+        with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
+            verify_routes(self.root, trace("members", "parameters"), providers)
+        verify_routes(self.root, trace("members", "parameters", "parameters"), providers)
         for observation, operation in (("named", "callBy"), ("marker", "hasAnnotation")):
             source.write_text(f'observe("p1", "{observation}")')
             with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
-                verify_routes(self.root, trace("members", "parameters", "call"), providers)
-            verify_routes(self.root, trace("members", "parameters", operation), providers)
+                verify_routes(self.root, trace("members", "parameters", "parameters", "call"), providers)
+            verify_routes(self.root, trace("members", "parameters", "parameters", operation), providers)
         source.write_text('observe("p1", "named")\nobserve("p1", "omitted")')
+        lookups = ["members", "parameters", "parameters", "parameters"]
         with self.assertRaisesRegex(ValueError, "Wrong inherited signature path"):
-            verify_routes(self.root, trace("members", "parameters", "callBy"), providers)
-        verify_routes(self.root, trace("members", "parameters", "callBy", "callBy"), providers)
+            verify_routes(self.root, trace(*lookups, "callBy"), providers)
+        verify_routes(self.root, trace(*lookups, "callBy", "callBy"), providers)
 
     def test_reference_requires_independent_invocation(self):
         for operation in ("invoke", "named", "omitted"):
@@ -117,6 +122,31 @@ class SignatureTesting(unittest.TestCase):
         self.assertFalse((self.root / "timeout/generator-failure.json").exists())
         self.assertTrue((self.root / "rejection/generator-failure.json").is_file())
 
+    def test_java_relay_is_resolved_by_k2_then_checked_against_the_kotlin_classes(self):
+        source = self.root / "fixture"
+        parent = source / "p1/Parent.kt"
+        parent.parent.mkdir(parents=True)
+        relay = parent.with_name("Relay.java")
+        for file in (parent, relay, source / "Full1.kt"):
+            file.touch()
+        calls = []
+
+        def execute(command, log, timeout):
+            calls.append(command)
+            log.write_text("test compiler output")
+            return int(command[0] == "javac")
+
+        out = self.root / "relay"
+        with patch("signatures.runner.execute", side_effect=execute):
+            with self.assertRaisesRegex(TrialError, "javac failed"):
+                reference(source, out, VERSIONS[0], dict(compiler="compiler", full="full"))
+        k2, javac = calls
+        self.assertIn(parent, k2)
+        self.assertIn(relay, k2)
+        self.assertIn(relay, javac)
+        self.assertIn(str(out / "full/classes"), javac[javac.index("-cp") + 1])
+        self.assertTrue((out / "generator-failure.json").is_file())
+
     def test_reduction_preserves_both_compilers_and_the_pass_mode(self):
         ref = "observe\tp5\tinput\tfalse\t\t\t\n"
         changed = ref.replace("false", "true")
@@ -133,7 +163,7 @@ class SignatureTesting(unittest.TestCase):
 
     def test_unsupported_or_empty_recipes_are_rejected(self):
         file = self.root / "recipes.csv"
-        for text in ("# signatures,5,0\nheader\n0,true\n", "# signatures,4,0\nheader\n"):
+        for text in ("# signatures,6,0\nheader\n0,true\n", "# signatures,5,0\nheader\n"):
             file.write_text(text)
             with self.assertRaisesRegex(ValueError, "Unknown or empty"):
                 recipes(self.root)

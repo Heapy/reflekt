@@ -95,6 +95,7 @@ def parents(src, folder, cp, binary=False):
 
 CALLS = {"output": "returnType", "bounds": "typeParameters", "marker": "hasAnnotation", "invoke": "call",
          "named": "callBy", "omitted": "callBy", "missingRequired": "callBy"}
+PARAMETER_READS = {"input", "declaration", "vararg", "marker", "optional", "named", "omitted", "missingRequired"}
 
 
 def verify_routes(src, log, providers):
@@ -111,6 +112,8 @@ def verify_routes(src, log, providers):
         checks = {op for name, op in operations(file) if name == key}
         if (src / "recipes.csv").exists() or checks & {"invoke", "named", "omitted", "platform"}:
             required = Counter(["members", "parameters"])
+            # The overload selector's own lookup cannot stand in for the observation.
+            required["parameters"] += len(checks & PARAMETER_READS)
             required.update(CALLS[op] for op in checks if op in CALLS)
             if "platform" in checks:
                 required.update({"returnType", "typeParameters"})
@@ -151,7 +154,12 @@ def run(src, folder, version, cp, libraries, plugin=None, mode="enabled", refere
     sources = sorted(src.glob("*.kt"))
     if not any(p.suffix == ".jar" for p in libraries):
         sources.extend(sorted(src.glob("*/Parent.kt")))
-    log = compile_kotlin(folder, cp, sources, plugin, libraries, mode, classes)
+    # K2 resolves the Java source between a Kotlin parent and child. javac emits the relay after its parent exists.
+    relays = sorted(src.glob("*/Relay.java"))
+    log = compile_kotlin(folder, cp, sources + relays, plugin, libraries, mode, classes)
+    if relays:
+        path = os.pathsep.join(map(str, [classes, cp["full"], *libraries]))
+        launch(folder, "javac", ["javac", "--release", "17", "-proc:none", "-cp", path, "-d", classes, *relays])
     providers = register_providers(classes)
     if plugin:
         verify_routes(src, log, providers)
@@ -177,7 +185,7 @@ def reference(src, folder, version, cp, parent_plugin=None):
         return libraries, text
     except (TrialError, ValueError) as error:
         # A failed indexed-parent build, timeout or Full invocation is not a rejected source program.
-        compiles = [folder / "parents/javac.json", folder / "full/compiler.json"]
+        compiles = [folder / "parents/javac.json", folder / "full/compiler.json", folder / "full/javac.json"]
         rejected = any(p.exists() and json.loads(p.read_text())["status"] == 1 for p in compiles)
         name = "generator-failure.json" if rejected else "reference-failure.json"
         save(folder / name, dict(fixture=replay.digest(src), error=str(error)))

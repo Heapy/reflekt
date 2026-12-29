@@ -21,11 +21,12 @@ enum class Argument(private val template: String, val expression: String) {
 }
 
 enum class Operation { ECHO, CONSUME, EXTENSION, FUNCTION }
+enum class Relay { NONE, KOTLIN, JAVA }
 
 data class Recipe(
     val ordinal: Int,
     val java: Boolean,
-    val relay: Boolean,
+    val relay: Relay,
     val rank: Int,
     val argument: Argument,
     val generic: Boolean,
@@ -42,6 +43,7 @@ data class Recipe(
 
     init {
         require(ordinal >= 0 && rank in 0..2 && (!spread || rank > 0))
+        if (relay == Relay.JAVA) require(!java && operation == Operation.ECHO && arity == 2)
         if (operation == Operation.CONSUME) require(java && rank > 0 && !generic)
         if (callback) require(!java && !generic && rank == 0 &&
             argument in listOf(Argument.PLAIN, Argument.NULLABLE))
@@ -64,13 +66,13 @@ data class Recipe(
         if (focus == "all") {
             val focused = copy(focus = observation)
             // Try the smallest legal signature first. Fall back to independent edits for interacting features.
-            add(focused.copy(overload = false, relay = false, spread = false, argument = Argument.PLAIN,
+            add(focused.copy(overload = false, relay = Relay.NONE, spread = false, argument = Argument.PLAIN,
                 generic = generic && observation == "bounds", rank = if (operation == Operation.CONSUME) 1 else 0,
                 arity = if (observation in maskChecks) 31 else 2))
             add(focused)
         }
         if (overload) add(copy(overload = false))
-        if (relay) add(copy(relay = false))
+        if (relay != Relay.NONE) add(copy(relay = Relay.NONE))
         if (generic) add(copy(generic = false))
         if (spread) add(copy(spread = false))
         if (arity > 2) {
@@ -89,7 +91,12 @@ data class Recipe(
         fun decode(line: String): Recipe {
             val f = line.split(',')
             require(f.size == 9 || f.size == 11 || f.size == 12)
-            return Recipe(f[0].toInt(), f[1].toBooleanStrict(), f[2].toBooleanStrict(), f[3].toInt(),
+            val relay = when (f[2]) {
+                "false" -> Relay.NONE
+                "true" -> Relay.KOTLIN
+                else -> Relay.valueOf(f[2])
+            }
+            return Recipe(f[0].toInt(), f[1].toBooleanStrict(), relay, f[3].toInt(),
                 Argument.valueOf(f[4]), f[5].toBooleanStrict(), f[6].toBooleanStrict(),
                 f[7].toBooleanStrict(), f[8].toBooleanStrict(), f.getOrNull(9)?.let(Operation::valueOf) ?: Operation.ECHO,
                 f.getOrElse(10) { "all" }, f.getOrNull(11)?.toInt() ?: 2)
@@ -97,17 +104,18 @@ data class Recipe(
     }
 }
 
-val version = 4
+val version = 5
 val flags = listOf(false, true)
+val kotlinPaths = listOf(Relay.NONE, Relay.KOTLIN)
 val originalArguments = listOf(Argument.PLAIN, Argument.ARRAY, Argument.PROJECTED)
 val arrays = buildList {
-    for (java in flags) for (relay in flags) for (rank in 0..2) for (argument in originalArguments)
+    for (java in flags) for (relay in kotlinPaths) for (rank in 0..2) for (argument in originalArguments)
         for (generic in flags) for (spread in flags) if (rank > 0 || !spread)
             add(Recipe(0, java, relay, rank, argument, generic, spread))
 }
 
 val substitutions = buildList {
-    for (relay in flags) {
+    for (relay in kotlinPaths) {
         for (argument in Argument.entries - originalArguments) for (java in flags) for (spread in flags)
             add(Recipe(0, java, relay, if (spread) 1 else 0, argument, generic = spread, spread = spread))
         for (argument in listOf(Argument.PLAIN, Argument.PROJECTED, Argument.IN, Argument.STAR))
@@ -120,9 +128,15 @@ val substitutions = buildList {
 }
 
 val defaults = buildList {
-    for (width in 31..33) for (relay in flags)
+    for (width in 31..33) for (relay in kotlinPaths)
         for (argument in listOf(Argument.PLAIN, Argument.NULLABLE, Argument.OUT, Argument.STAR))
             add(Recipe(0, false, relay, 0, argument, false, false, arity = width))
+}
+
+val relays = buildList {
+    for (argument in listOf(Argument.PLAIN, Argument.NULLABLE, Argument.ELEMENTS, Argument.OUT, Argument.IN))
+        for (rank in 0..2) for (generic in flags) for (spread in flags) if (rank > 0 || !spread)
+            add(Recipe(0, false, Relay.JAVA, rank, argument, generic, spread))
 }
 
 fun interleave(groups: Collection<List<Recipe>>, random: Random): List<Recipe> {
@@ -135,6 +149,7 @@ fun pool(seed: Long, suite: String): List<Recipe> = when (suite) {
     "arrays" -> arrays.shuffled(Random(seed xor (2L shl 32)))
     "substitutions" -> interleave(substitutions.groupBy { it.operation }.values, Random(seed xor (3L shl 32)))
     "defaults" -> interleave(defaults.groupBy { it.arity }.values, Random(seed xor (4L shl 32)))
+    "relays" -> interleave(relays.groupBy { it.argument }.values, Random(seed xor (5L shl 32)))
     else -> error("Unknown suite $suite")
 }
 
@@ -241,8 +256,17 @@ fun Recipe.shapeHelper(): String {
     """.trimIndent() + "\n"
 }
 
+fun Recipe.javaRelay() = """
+    package generated.$id;
+    public class Relay<U> extends Parent<U> {}
+""".trimIndent() + "\n"
+
 fun Recipe.child(): String {
-    val base = if (relay) "Relay<String>" else "Parent<${argument.type}>"
+    val base = when (relay) {
+        Relay.NONE -> "Parent<${argument.type}>"
+        Relay.KOTLIN -> "Relay<String>"
+        Relay.JAVA -> "Relay<${argument.type}>"
+    }
     val value = when (operation) {
         Operation.EXTENSION -> """${argument.type}.() -> String = { step("body", this + "!") }"""
         Operation.FUNCTION -> """(${argument.type}) -> String = { step("body", it + "!") }"""
@@ -306,7 +330,7 @@ fun Recipe.child(): String {
         appendLine("import kotlin.reflect.*")
         if ("marker" in checks) appendLine("import kotlin.reflect.full.hasAnnotation")
         appendLine()
-        if (relay) appendLine("open class Relay<U> : Parent<${argument.specialize("U")}>()")
+        if (relay == Relay.KOTLIN) appendLine("open class Relay<U> : Parent<${argument.specialize("U")}>()")
         appendLine("class Child : $base()")
         appendLine()
         append(shapeHelper())
@@ -330,6 +354,7 @@ fun render(root: File, seed: Long, cases: List<Recipe>, suite: String = "reduced
     for (case in cases) {
         val dir = root.resolve(case.id).apply { mkdir() }
         dir.resolve(if (case.java) "Parent.java" else "Parent.kt").writeText(case.parent())
+        if (case.relay == Relay.JAVA) dir.resolve("Relay.java").writeText(case.javaRelay())
         val file = root.resolve("Full${case.ordinal}.kt")
         val source = case.child()
         file.writeText(source)
@@ -352,13 +377,20 @@ fun selfTest(suite: String, size: Int) {
     val batch = generate(all, size)
     check(batch.size == size && batch.map { it.copy(ordinal = 0) }.distinct().size == batch.size)
     val sharded = (0..6).flatMap { generate(pool(942, suite), size, it, 7) }.sortedBy { it.ordinal }
-    check(batch.map { it.child() to it.parent() } == sharded.map { it.child() to it.parent() })
+    fun sources(recipe: Recipe) = listOfNotNull(recipe.child(), recipe.parent(),
+        if (recipe.relay == Relay.JAVA) recipe.javaRelay() else null)
+    check(batch.map(::sources) == sharded.map(::sources))
     check(batch.take(5) == generate(pool(942, suite), 5))
     check(runCatching { batch.first().copy(rank = 0, spread = true) }.isFailure)
     check(runCatching { generate(batch, 3, 3, 3) }.isFailure)
     for (case in batch) {
         check(Recipe.decode(case.encode()) == case)
         val source = case.child()
+        if (case.relay == Relay.JAVA) {
+            check("class Child : Relay<${case.argument.type}>" in source && "class Relay" !in source)
+            check(runCatching { case.copy(java = true) }.isFailure)
+            check(case.simpler("input").any { it.relay == Relay.NONE })
+        }
         val count = when {
             case.callback -> 9
             case.arity > 2 -> 8 + Recipe.maskChecks.size
@@ -399,9 +431,12 @@ fun selfTest(suite: String, size: Int) {
 
 when (args.firstOrNull()) {
     "test" -> {
+        check(Recipe.decode("0,true,true,1,PLAIN,false,false,false,true").relay == Relay.KOTLIN)
+        check(Recipe.decode("0,true,false,1,PLAIN,false,false,false,true,ECHO,input,2").relay == Relay.NONE)
         selfTest("arrays", 120)
         selfTest("substitutions", 96)
         selfTest("defaults", 24)
+        selfTest("relays", 50)
     }
     "generate" -> {
         val seed = args[2].toLong()

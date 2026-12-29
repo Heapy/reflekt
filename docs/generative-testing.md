@@ -29,15 +29,16 @@ Pull requests run the isolated regression and six array and six substitution cas
 
 ## What is compared
 
-Each suite specializes a Java or Kotlin parent directly or through a Kotlin relay. A recipe binds the argument type, initializer, method and applicable calls together. An integer overload records a different body.
+Each suite specializes a Java or Kotlin parent directly or through an intermediate class. A recipe binds the argument type, initializer, method and applicable calls together. An integer overload records a different body.
 
 | Suite | Shapes | Variation |
 |---|---:|---|
 | `arrays` (default) | 120 | String, invariant array or projected array. Vary zero to two extra dimensions, optional recursive method bound and vararg on an array. |
 | `substitutions` | 96 | Nullable values, nullable arrays and components, nested projections, `in`, `out` and stars. Include Java methods whose only array is an input and Kotlin extension callbacks paired with ordinary functions of the same JVM shape. |
 | `defaults` | 24 | Inherit a Kotlin method with 31, 32 or 33 value parameters. Omit pure defaults at zero-based slots 2, 30, 31 and 32 where present. The dispatch receiver has a reflection index but takes no mask bit. |
+| `relays` | 50 | Inherit a Kotlin declaration through Java `Relay<U> extends Parent<U>`. Keep Kotlin nullability and nested projections across the Java type parameter. Vary rank, vararg and method bounds. |
 
-One physical batch supplies both builds. Java parents compile first. `--binary` additionally moves public Kotlin parents into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
+One physical batch supplies both builds. Java parents compile first. For a Java intermediate class, K2 reads its source and `javac` compiles it against the resulting Kotlin classes. `--binary` moves public Kotlin parents into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
 
 * The child reports recursive classifiers and projections, callable name and receiver, method bounds, vararg status and the extension marker on callback inputs. Compare `call` and `callBy` with direct Kotlin dispatch. Bind the named arguments in reverse map order after evaluating them in source order. [Trace.kt](../integration/fuzz/Trace.kt) captures values, cause chains, counts and ordered events.
 * For defaults, compare the optional parameter indices and the entire invocation trace with every value supplied explicitly. Removing a required argument must raise `IllegalArgumentException` before the body runs.
@@ -106,6 +107,8 @@ The fixed array audit detected two sites and left five survivors. Training on se
 Both composition strategies identified lost extension markers and incorrect Java nullability. Only the guided batch retained the array variance control. Training exceeded the 300-second ceiling, so the overall comparison failed its budget check. Elapsed and CPU rankings differ. This run establishes no efficiency advantage or change to the full campaign score.
 
 The existing `receiver-types` and `platform-types` profiles already detected the marker and nullability changes. Both the array and platform probes missed `070fe32ea747cd92b3c3990f`. Reduction and independent replay isolated a Java method with a `T[]` input and a `String` return. The [permanent check](../integration/compiler_oracles/PlatformTypes.kt) now detects that mutation on both targets. Only the input variance changes, from `INVARIANT` to `OUT`.
+
+A separate follow-up reached the missed `bindings` site `f338e645a32338e7e48498b3`. With a Kotlin `Parent<T>` and a `String?` argument, the mutant preserved the input for direct inheritance and a Kotlin intermediate class. Through Java `Relay<U> extends Parent<U>`, both targets lost the question mark. This observation motivated the `relays` suite and is excluded from the frozen comparison.
 
 ## Design decisions
 
