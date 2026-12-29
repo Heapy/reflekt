@@ -9,6 +9,19 @@ import kotlin.test.*
 class ProjectionIntegrityTest {
     private class Owner<T>
 
+    @Test fun creatingATypeFromAnotherTypesArgumentsDoesNotInheritItsDeclarationMarker() {
+        val original = MetadataBuilder().extensionType(typeOf<(String) -> Int>(), ExtensionFunctionType())
+        val inputs = original.arguments
+        val copy = projectType(requireNotNull(original.classifier), inputs, nullable = true)
+        assertEquals(inputs, copy.arguments)
+        assertTrue(copy.isMarkedNullable)
+        assertEquals(emptyList(), copy.annotationSource().annotations)
+        assertIs<ExtensionFunctionType>(original.annotationSource().annotations.single())
+        val nested = projectType(Owner::class, listOf(KTypeProjection.invariant(original)), false)
+        val inner = requireNotNull(nested.arguments.single().type)
+        assertIs<ExtensionFunctionType>(inner.annotationSource().annotations.single())
+    }
+
     @Test fun customClassArityComesFromTheMirrorAndItsIdentitySurvivesProjection() {
         val parameters = MetadataBuilder().apply { declare(Owner::class, "T", KVariance.INVARIANT) }
         val parameter = parameters.parameterType(0, false).classifier as KTypeParameter

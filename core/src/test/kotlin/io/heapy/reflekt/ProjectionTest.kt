@@ -118,7 +118,7 @@ class ProjectionTest {
                 val failure = assertFailsWith<IllegalArgumentException> {
                     projectType(owner, List(size) { KTypeProjection.STAR }, false)
                 }
-                assertEquals("$owner expects $arity type arguments, got $size", failure.message)
+                assertEquals("Class declares $arity type parameters, but $size were provided.", failure.message)
             }
         }
     }
@@ -131,7 +131,8 @@ class ProjectionTest {
         val key = parameter.classifier as KTypeParameter
         assertEquals(parameter, projectType(key, emptyList(), false))
         assertEquals(maybe, projectType(key, emptyList(), true))
-        assertFailsWith<IllegalArgumentException> { projectType(key, listOf(text), false) }
+        val failure = assertFailsWith<IllegalArgumentException> { projectType(key, listOf(text), false) }
+        assertEquals("Class declares 0 type parameters, but 1 were provided.", failure.message)
         assertEquals(true, resolveSubtype(parameter, maybe))
         assertEquals(false, resolveSubtype(maybe, parameter))
         assertNull(resolveSubtype(typeOf<String>(), parameter))

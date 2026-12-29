@@ -154,12 +154,14 @@ public fun indexedCreateType(
     classifier: KClassifier, arguments: List<KTypeProjection> = emptyList(),
     nullable: Boolean = false, annotations: List<Annotation> = emptyList(),
 ): KType {
-    if (annotations.isNotEmpty()) return fallback(classifier).createType(classifier, arguments, nullable, annotations)
     if (classifier is KClass<*> && !classifier.isPlatformClass()) {
         val full = availableFallback(classifier)
         if (full != null) return full.createType(classifier, arguments, nullable, annotations)
     }
-    return projectType(classifier, arguments, nullable)
+    // Validate the arity before observing annotations. Reuse the validated snapshot for Full.
+    val projected = projectType(classifier, arguments, nullable)
+    if (annotations.isEmpty()) return projected
+    return fallback(classifier).createType(classifier, projected.arguments, nullable, annotations)
 }
 
 public inline fun <reified A : Annotation> indexedFindAnnotations(element: KAnnotatedElement): List<A> =
