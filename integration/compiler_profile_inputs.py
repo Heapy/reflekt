@@ -64,6 +64,13 @@ PROFILES = {
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
+    "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",
+                      "kotlin.relays|String,String?,List<String?>?,List<String?>?,N=null/42|"
+                      "String,String?,List<String?>?,List<String?>?,N=null/42|"
+                      "String?,String?,List<String?>?,List<String?>?,N=null/42|"
+                      "List<String?>,List<String?>?,List<List<String?>?>?,List<String?>?,N=null/42|"
+                      "Any?,Any?,List<Any?>?,List<Any?>?,Number=null/42|"
+                      "Any,Any?,List<Any?>?,List<Any?>?,Number=null/42"),
     "raw-types": ("RawViews", None, "frozen.RawViewsKt",
                   "raw.views|List<Any?>;Class<Any>;Map<Any?,Any?>;List<*>;List<String>;List<Array<String>>;N=42|"
                   "List<Any?>;Class<Any>;Map<Any?,Any?>;List<*>;List<String>;List<Array<Any>>;N=42|"
@@ -283,8 +290,9 @@ LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
-LIBRARIES["platform-types"] = LIBRARIES["java-arrays"]
-JAVA_LIBRARIES["platform-types"] = JAVA_LIBRARIES["java-arrays"]
+for profile in ("platform-types", "kotlin-relays"):
+    LIBRARIES[profile] = LIBRARIES["java-arrays"]
+    JAVA_LIBRARIES[profile] = JAVA_LIBRARIES["java-arrays"]
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["masks"] = FIXTURES / "MaskLibrary.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
@@ -296,7 +304,8 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views"}
+INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
+                     "kotlin-relays"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

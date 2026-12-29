@@ -27,9 +27,12 @@ internal class InheritedSignature(
     private val parameters = declaration.parentAsClass.typeParameters + declaration.typeParameters
     private val arguments = path?.bindings()?.plus(method.typeParameters.map { it.defaultType })
     private val java = declaration.isFromJava()
-    private val erased = java && path.orEmpty().hasRawJavaParent()
+    private val erased = path.orEmpty().hasRawJavaParent()
 
     fun resolve(actual: IrType, original: IrType, bound: Boolean): IrType {
+        // A raw Java intermediary erases Kotlin method variables too. The fake
+        // override still carries the Kotlin declaration's explicit question marks.
+        if (erased && !java) return actual.erasedKotlinType()
         if (erased && (!bound || legacyRawBounds))
             return actual.javaType(erased = !original.isRawJavaType())
         val type = if (arguments == null || arguments.size != parameters.size) actual
@@ -62,8 +65,26 @@ private fun List<IrSimpleType>.bindings(): List<IrType>? {
     return arguments
 }
 
-// Clear Java enhancement before substituting the Kotlin argument. Only the
-// argument can supply a written question mark, including inside arrays or bounds.
+// Drop the flexible marker itself before substituting. Otherwise typeOf lowers
+// a written Kotlin T? with the replacement String! back to the platform type.
+private fun IrSimpleType.reflectedType(nested: List<IrTypeArgument>, java: Boolean): IrType {
+    val markers = annotations.filterNot { it.isFlexibleNullability() }
+    val flexible = markers.size != annotations.size
+    return buildSimpleType {
+        if (java || flexible) nullability = SimpleTypeNullability.DEFINITELY_NOT_NULL
+        annotations = markers
+        arguments = nested
+    }
+}
+
+private fun IrType.erasedKotlinType(): IrType {
+    if (this !is IrSimpleType) return this
+    val nested = arguments.map {
+        if (it is IrTypeProjection) makeTypeProjection(it.type.erasedKotlinType(), it.variance) else it
+    }
+    return reflectedType(nested, java = false)
+}
+
 private fun IrType.javaType(erased: Boolean = false): IrType {
     if (this !is IrSimpleType) return this
     // Substituting a variable also copies its flexible marker to the replacement.
@@ -75,10 +96,7 @@ private fun IrType.javaType(erased: Boolean = false): IrType {
         if (parameter == null) makeTypeProjection(argument.type.javaType(erased), argument.variance)
         else argument.rawProjection(parameter, erased)
     }
-    return buildSimpleType {
-        nullability = SimpleTypeNullability.DEFINITELY_NOT_NULL
-        arguments = nested
-    }
+    return reflectedType(nested, java = true)
 }
 
 private fun IrTypeProjection.rawProjection(parameter: IrTypeParameter, erased: Boolean): IrTypeArgument {

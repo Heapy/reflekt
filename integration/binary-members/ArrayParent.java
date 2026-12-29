@@ -5,6 +5,11 @@ import java.util.List;
 import shared.KotlinArrays;
 
 public class ArrayParent<T> extends KotlinArrays<T> {
+    public static class Text extends KotlinArrays<String> {}
+    public static class Nested<U> extends KotlinArrays<List<U>> {}
+    @SuppressWarnings("rawtypes") public static class RawKotlin extends KotlinArrays {}
+    @SuppressWarnings("rawtypes") public static class RawRelay extends ArrayParent {}
+
     public T argument(T input) { return input; }
     public <E extends Comparable<? super E>> T[] probe(E tag, T[] items) { return items; }
     public Integer boxed(Integer input) { return input; }

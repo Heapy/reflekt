@@ -274,6 +274,25 @@ SOURCE_CONTRACTS = {
             ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (35, 44)),
         ],
     ),
+    "kotlin-relays": source_contract(
+        [
+            ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (15, 38)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (16, 30)),
+            ("KTypeParameter", "GET|name|0||kotlin.String", (17, 35)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (20, 23)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (20, 49)),
+            ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (21, 38)),
+            ("KCallable", "GET|name|0||kotlin.String", (25, 60)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (28, 46)),
+        ],
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (25, 35)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 28), (33, 36)),
+            ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (29, 29)),
+            ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (34, 26)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (35, 47)),
+        ],
+    ),
     "raw-types": source_contract(
         [
             ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (12, 38)),

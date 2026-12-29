@@ -31,13 +31,15 @@ RULES = (
     (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$|GenericTokens\.classToken$",
      "java-arrays generic receiver-types"),
     (r"TypeAnalyzer\.redundantProjection$|GenericTokens\.registeredType$", "projection-views java-arrays generic"),
+    (r"InheritedTypes\.(erasedKotlinType|reflectedType)$|TypeAnalyzer\.isFlexibleNullability$",
+     "kotlin-relays platform-types raw-types"),
     (r"TypeAnalyzer\.(isRawJavaType|hasRawJavaParent|isNullableRawBound|mentions)$"
-     r"|InheritedTypes\.(rawProjection|rawBound)$", "raw-types platform-types java-arrays"),
+     r"|InheritedTypes\.(rawProjection|rawBound)$", "raw-types kotlin-relays platform-types java-arrays"),
     (r"InheritedTypes\.(inheritedSignature|withInheritedVariance)$",
      "java-arrays platform-types projection-views generic receiver-types"),
     (r"InheritedTypes\.(javaType|inheritedType|bindings|resolve)$|InheritedDeclaration\.inheritancePath"
      r"|ParameterLayout\.differentErasure$",
-     "platform-types java-arrays slots"),
+     "platform-types kotlin-relays java-arrays slots"),
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types platform-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),

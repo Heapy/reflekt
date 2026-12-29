@@ -65,6 +65,31 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_kotlin_relays_keep_declared_nulls_and_erase_raw_method_variables(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        name = "kotlin-relays"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["java-arrays"])
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 14)
+        self.assertEqual(len(contract["REPORT.fallback"]), 6)
+        _, direct, text, nullable, nested, raw, relay = profiles.PROFILES[name][-1].split("|")
+        self.assertEqual(direct, text)
+        self.assertEqual(nullable, text.replace("String,", "String?,", 1))
+        self.assertIn("List<List<String?>?>?", nested)
+        self.assertTrue(raw.endswith("Number=null/42"))
+        self.assertEqual(relay, raw.replace("Any?,", "Any,", 1))
+        candidates = ["raw-types", "platform-types", name]
+        rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("InheritedTypes", "erasedKotlinType"), ("InheritedTypes", "reflectedType"),
+                    ("TypeAnalyzer", "isFlexibleNullability"),
+                ))]
+        plan_inputs(rows, candidates, 1)
+        self.assertEqual([row["planned"] for row in rows], [[name]] * len(rows))
+
     def test_raw_types_distinguish_a_raw_parent_from_an_explicit_object_argument(self):
         from compiler_profile_hybrid import plan_inputs
 

@@ -152,6 +152,8 @@ On a [raw Java parent](../integration/binary-members/RawParent.java), even an in
 
 In an 801-row local comparison against Full, differences per layout fell from 319 to zero on 2.4.21 and from 301 to 41 on 2.5.0. Source and binary Kotlin parents gave the same answers with optimizations on and off. The remaining rows involved [F22 and F23](library-bugs.md#kotlin-reflect). Full retained a class variable in 16 method bounds and reported `Any?` for 27 array components. Two rows exhibited both. Reflekt preserves the substituted bound and JVM component type.
 
+A [Kotlin declaration inherited through Java](../integration/compiler_oracles/KotlinRelays.kt) needs two separate decisions. Strip platform nullability before substituting into `T?`. Through a raw intermediary, erase method variables while retaining written Kotlin question marks. In 588 cases with source and binary parents and passes on and off, differences per layout fell from 166 to one on 2.4.21 and from 183 to 52 on 2.5.0. The remaining differences concern [array components](../integration/binary-members/RelayArrays.kt) (F23 and F24). Three raw-parent mutations and four Kotlin relay mutations each changed a public result on both compilers in targeted runs.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

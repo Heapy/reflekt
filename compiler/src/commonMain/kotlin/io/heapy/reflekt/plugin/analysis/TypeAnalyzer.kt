@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.fir.types.CompilerConeAttributes
 import org.jetbrains.kotlin.fir.types.FirResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.ir.IrBuiltIns
+import org.jetbrains.kotlin.ir.expressions.IrAnnotation
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.descriptors.ClassKind
@@ -64,8 +65,10 @@ internal fun List<IrSimpleType>.hasRawJavaParent(): Boolean {
 
 // Raw List uses the Kotlin declaration's Any? upper bound. Raw Class uses
 // java.lang.Object, marked flexible by K2 and unmarked in a reflected signature.
-internal fun IrType.isNullableRawBound(): Boolean = isNullableAny() &&
-    annotations.none { it.classSymbol.owner.classId == StandardClassIds.Annotations.FlexibleNullability }
+internal fun IrType.isNullableRawBound(): Boolean = isNullableAny() && annotations.none { it.isFlexibleNullability() }
+
+internal fun IrAnnotation.isFlexibleNullability(): Boolean =
+    classSymbol.owner.classId == StandardClassIds.Annotations.FlexibleNullability
 
 internal fun IrType.mentions(parameter: IrTypeParameter): Boolean = this is IrSimpleType &&
     (classifier == parameter.symbol || arguments.any { it.typeOrNull?.mentions(parameter) == true })
