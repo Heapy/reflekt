@@ -12,7 +12,30 @@ public fun resolveSubtype(type: KType, other: KType): Boolean? =
     with(installed) { subtype(type, other) }
 
 public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean =
-    mappedSubclass(source, target)
+    if (source.isPlatformClass()) target.isPlatformClass() && mappedSubclass(source, target)
+    else source == target || followsParents(source, target)
+
+// Full visits direct parents in declaration order. After a match it still compares pending
+// siblings, but never asks for their parents. Equality and the getters can run user code.
+private fun followsParents(source: KClass<*>, target: KClass<*>): Boolean {
+    val seen = HashSet<KClass<*>>()
+    val pending = ArrayDeque<KClass<*>>()
+    pending.addLast(source)
+    var matched = false
+    while (pending.isNotEmpty()) {
+        val next = pending.removeLast()
+        if (!seen.add(next)) continue
+        if (next == target) matched = true
+        if (matched) continue
+        if (next.isPlatformClass()) {
+            matched = target.isPlatformClass() && mappedSubclass(next, target)
+        } else {
+            val parents = next.supertypes.mapNotNull { it.classifier as? KClass<*> }
+            for (index in parents.indices.reversed()) pending.addLast(parents[index])
+        }
+    }
+    return matched
+}
 
 // Unindexed JVM signatures include the type parameters of a non-static owner's enclosing classes.
 private fun unindexedArity(type: Class<*>): Int {
