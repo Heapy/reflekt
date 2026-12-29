@@ -462,3 +462,30 @@ at_slots property-missing binary-slots 3697
 at_slots property-values settings 362 727 952 1118 1146 1375 1433 1513 1621 1628 2040 2451 2626 2690 2908 2965 3023 3056 3336 3372 3625 3697 3708 3825 3886 3900
 at_slots property-types classes 727 952 1092 1375 1433 1513 2451 2520 2908 3023 3203 3708 3816
 ```
+
+On `860f6e3c` keep its `integration/mutation.py` for the pinned plan. On each host overlay the current harness after building the compiler.
+
+```bash
+git -C "$branch" archive HEAD integration/compiler_oracles integration/binary-members \
+  'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
+```
+
+On `860f6e3c` run
+
+```bash
+select_plan 3e7acdc9fa8a654b39cc1de2f1fb98dc0472921307860dd8c4e6c990ad681a1d
+private=( 62 116 293 1271 1433 1554 1828 1871 1900 2084 2144 2166 2274 2290 2324 2520 2610 2750 2775 2820 2823 2830 3047 3164 3203 3212 3443 3816 3877 3891 )
+at_slots private-defaults-old binary-slots "${private[@]}"
+at_slots private-defaults-live published-defaults "${private[@]}" 975
+at_slots private-defaults-verified published-defaults 62 116 293 1271 1900 2144 2166 2290 2324 2775 3047 3203 3443 3816 3891
+```
+
+For `860f6e3c` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan edd876ef53acc6324f2d9b7a1226edfd79f5c2e93f5122e607bb9b1c9e7836c3
+omitted=( 62 116 293 1271 1900 2144 2166 2290 2324 2775 3047 3203 3443 3816 3891 )
+at_slots defaults-session binary-slots "${omitted[@]}"
+at_slots defaults-final published-defaults "${omitted[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-modular published-defaults
+```

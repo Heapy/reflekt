@@ -10,7 +10,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import artifact, execute, normalize
 from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations, report_unit
-from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
+from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, module_paths, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
 
@@ -42,20 +42,21 @@ def compare(report, strict):
     return compare_modes(normalize(report), "\n".join(errors))
 
 
-def strict_command(command, path, disabled, reader):
+def strict_command(command, path, disabled, reader, profile=None):
     """Keep the two compilations separate, including the producer on the reader's classpath."""
     strict = options(command, disabled, "STRICT")
     output = strict.index("-d") + 1
-    classes = path / "classes"
-    if Path(strict[output]) != classes:
+    producer, consumer = module_paths(profile, path / "classes")
+    library, client = module_paths(profile, path / "strict-classes")
+    if Path(strict[output]) != (consumer if reader else producer):
         raise ValueError(f"Unexpected REPORT destination in {path}")
-    strict[output] = path / "strict-classes"
+    strict[output] = client if reader else library
     index = strict.index("-classpath") + 1
     cp = strict[index].split(os.pathsep)
-    if cp.count(str(classes)) != int(reader):
+    if cp.count(str(producer)) != int(reader) or (consumer != producer and str(consumer) in cp):
         raise ValueError(f"Unexpected producer classpath in {path}")
     if reader:
-        cp[cp.index(str(classes))] = str(strict[output])
+        cp[cp.index(str(producer))] = str(library)
         strict[index] = os.pathsep.join(cp)
     return strict
 
@@ -105,7 +106,7 @@ def check(cp, root, profile, jar):
             status = execute(options(command, disabled, "REPORT"), log, timeout)
             if status:
                 return status
-            strict = strict_command(command, path, disabled, reader=bool(checked))
+            strict = strict_command(command, path, disabled, reader=bool(checked), profile=profile)
             report = log.read_text()
             if log.stem != caller and any(check_report(normalize(report))):
                 raise ValueError(f"Calls outside the caller contract in {log}")

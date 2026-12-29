@@ -237,6 +237,12 @@ A frozen `IndexSink` reads a property-only file. Compare the exact multiset agai
 
 On Linux, `compound` and `binary-slots` yielded 25 survivors and five compiler errors (88 launches, 260 s). `settings` and `classes` **added 17 on 29 matched sites** (132 launches, 319 s), leaving ten survivors and two compiler errors. One site unique to each arm was outside the comparison. Joint replay with `feature-flags` gives 20 additions on 46. On macOS, the prior inputs gave 15 survivors and one compiler error (60 launches, 267 s). `settings` reproduced all 15 property changes and left one survivor (72 launches, 314 s).
 
+### Published annotation defaults on 860f6e3c
+
+`IndexScope.inCurrentModule` matches the binary location against the output path. Compile a producer and its client to sibling directories, then load both service catalogs. For an omitted nested class literal or an omitted array containing it, a missing published accessor now has a public consequence. Full still returns the right values, but REPORT flags both uses. The explicit arguments and public literal stay warning-free. With the unmodified compiler both REPORT and STRICT are clean with optimization enabled and disabled.
+
+On Linux, `binary-slots` gave 12 compiler errors and three survivors (78 launches, 208 s). `published-defaults` **added 12 on 15 paired sites**, leaving three survivors (126 launches, 301 s). On macOS, the prior 30 trials had 24 compiler errors, two application errors and four survivors (132 launches, 537 s). The new input gave the same 12 diagnostic changes on matched sites plus ten survivors, six compiler errors and two application errors. An unmatched site survived (184 launches, 796 s overall). A fresh macOS replay on the same 15 Linux candidates reproduced all 12 (126 launches, 500 s).
+
 ## Reproduce
 
 From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

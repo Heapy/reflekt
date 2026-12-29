@@ -719,6 +719,49 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn("creation", profiles.PARTIAL)
         self.assertTrue(profiles.LIBRARIES["creation"].is_file())
 
+    def test_cross_module_defaults_use_two_fresh_sibling_outputs_and_only_the_producer_on_the_reader_path(self):
+        name = "published-defaults"
+        self.assertEqual(profiles.units(name), ["NestedDefaults", "ForeignReaders"])
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.report_unit(name), "ForeignReaders")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 5, "REPORT.fallback": []})
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[name], "boundary.*")
+        self.assertEqual(profiles.PROFILES[name][-1], profiles.PROFILES["nested-defaults"][-1])
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            self.assertEqual(profiles.dependencies(base, name), [])
+            cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2")
+            for plugin in (None, "plugin.jar"):
+                root = base / ("plugin" if plugin else "oracle")
+                producer, consumer = root / "classes/lib", root / "classes/client"
+                paths = {}
+                outputs = {}
+
+                def launch(command, log, timeout):
+                    app = log.stem == "application"
+                    paths[log.stem] = command[command.index("-cp" if app else "-classpath") + 1].split(os.pathsep)
+                    if not app:
+                        destination = command[command.index("-d") + 1]
+                        outputs[log.stem] = destination
+                        destination.mkdir(parents=True)
+                        if plugin:
+                            self.assertIn("-Xplugin=plugin.jar", command)
+                            (destination / f"ReflektIndex_{log.stem}.class").touch()
+                    log.write_text(profiles.PROFILES[name][-1] if app else "")
+                    return 1 if app and plugin else 0
+
+                result = audit.observe(cp, root, name, plugin, [], launch, base)
+                self.assertEqual(result["status"], "application_error" if plugin else "ok")
+                self.assertEqual(outputs, {"NestedDefaults": producer, "ForeignReaders": consumer})
+                self.assertNotIn(str(producer), paths["NestedDefaults"])
+                self.assertEqual(paths["ForeignReaders"], [*paths["NestedDefaults"], str(producer)])
+                self.assertEqual(paths["application"][:2], [str(producer), str(consumer)])
+                if plugin:
+                    for unit, output in outputs.items():
+                        service = output / "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
+                        self.assertEqual(service.read_text(), f"ReflektIndex_{unit}\n")
+
     def test_nested_annotation_defaults_are_read_from_an_unindexed_jar(self):
         src = profiles.LIBRARIES["binary-layout"]
         self.assertNotEqual(src, profiles.LIBRARIES["binary-arrays"])

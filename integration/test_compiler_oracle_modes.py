@@ -53,6 +53,22 @@ class OracleModesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "destination"):
             strict_command(first[:3] + producer[3:], root, False, reader=False)
 
+    def test_strict_dependency_reader_cannot_reuse_report_outputs(self):
+        root = Path("mode")
+        name = "published-defaults"
+        lib, client = root / "classes/lib", root / "classes/client"
+        flags = ["-P", "plugin:io.heapy.reflekt:mode=REPORT", "-classpath"]
+        first = ["K2", "-d", lib, *flags, "stdlib.jar"]
+        second = ["K2", "-d", client, *flags, os.pathsep.join(["stdlib.jar", str(lib)])]
+        producer = strict_command(first, root, False, reader=False, profile=name)
+        reader = strict_command(second, root, False, reader=True, profile=name)
+        self.assertEqual(producer[2], root / "strict-classes/lib")
+        self.assertEqual(reader[2], root / "strict-classes/client")
+        self.assertEqual(reader[-1].split(os.pathsep), ["stdlib.jar", str(producer[2])])
+        for invalid in [first, [*second[:-1], str(client)], [*second[:-1], second[-1] + os.pathsep + str(client)]]:
+            with self.assertRaises(ValueError):
+                strict_command(invalid, root, False, reader=True, profile=name)
+
     def test_warning_free_sources_must_compile_and_match_the_executed_report_binaries(self):
         with TemporaryDirectory() as tmp:
             base = Path(tmp)

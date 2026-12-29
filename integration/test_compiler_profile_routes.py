@@ -511,6 +511,11 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["message-formats"], ["columns"], ["columns"], ["message-formats"]])
+        names.append("published-defaults")
+        hits["published-defaults"] = {v: [1, 2, 3] for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["message-formats"], ["published-defaults"], ["columns"], ["message-formats"]])
 
     def test_related_lookups_use_retention_edits_only_when_both_compilers_record_them(self):
         names = ["literals", "java-history", "retention-history", "suite"]
