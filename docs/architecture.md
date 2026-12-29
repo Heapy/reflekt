@@ -85,6 +85,8 @@ Generated directories have a fixed mapping from a binary name to a file. A custo
 
 Lowered class queries use those slots only for platform mirrors. A [custom `KClass`](../integration/scenarios/ClassDispatch.kt) controls its getters even if it exposes the same Java class. Fused lookups read the selected collection once. [Subclass checks](../core/src/test/kotlin/io/heapy/reflekt/MappedParentsTest.kt) follow custom supertypes in declaration order and stop expanding a branch at a platform mirror.
 
+For `allSupertypes` and `allSuperclasses`, a custom mirror uses the Full adapter when available. Otherwise the [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.kt) follows its edges depth first and substitutes each indexed ancestor’s type arguments. Missing metadata leaves the query unresolved. The [hierarchy tests](../runtime/src/test/kotlin/io/heapy/reflekt/CustomHierarchyTest.kt) check traversal order and getter failures.
+
 Type factories retain the custom classifier. A star projection needs no parameter lookup. For `createType`, the [Full adapter](../fallback/src/main/kotlin/io/heapy/reflekt/fallback/FullFallback.kt) lets Kotlin validate arity before copying the arguments and annotations. Invalid arity reads no elements and a valid call reads the classifier’s parameters once.
 
 An unbound [parameter key](../core/src/main/kotlin/io/heapy/reflekt/invocation/ParameterMetadata.kt) identifies its declaration, position and accessor. A retained key still works after a weak registry reload. Identically named classes from separate loaders keep distinct keys. [Lite views](../lite/src/test/kotlin/io/heapy/reflekt/lite/LitePublicationTest.kt) allow concurrent initialization and publish one complete result without sharing access grants.

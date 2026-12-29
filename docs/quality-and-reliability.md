@@ -436,7 +436,12 @@ On Linux at `ed44b426`, both K2 versions reproduced all 43 JVM publication files
 
 These are duration targets. Compare each job separately from queue time. Keep long campaigns off the pull request path and promote minimized regressions into the fast suite.
 
-After separating the histories from differential tests, [both incremental jobs](https://github.com/Heapy/reflekt/actions/runs/52590809583) exceeded the target at `2ac754f6` (15m10s and 17m54s). The build took 5m42s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. At [`ed44b426`](https://github.com/Heapy/reflekt/actions/runs/52610360852) the build took 3m38s and the paired checks took 4m04s. All three job groups must pass.
+At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the build took 5m42s and incremental checks took 15m10s and 17m54s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. All 21 jobs passed on both revisions below. Times in each pair follow Kotlin 2.4.21 then 2.5.0.
+
+| Revision | Build | Paired payloads | Incremental | Archives and providers |
+|---|---:|---:|---:|---:|
+| [`ed44b426`](https://github.com/Heapy/reflekt/actions/runs/52610360852) | 3m38s | 4m04s | 10m15s / 6m22s | 8m44s / 6m49s |
+| [`0abc54f8`](https://github.com/Heapy/reflekt/actions/runs/52613885792) | 3m55s | 3m34s | 7m29s / 9m46s | 8m11s / 7m31s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|

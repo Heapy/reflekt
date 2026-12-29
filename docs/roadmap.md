@@ -8,7 +8,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. Both [Linux release rehearsals](quality-and-reliability.md#16-published-artifacts) passed at `ed44b426` and the operation matrices matched the [hosted results](https://github.com/Heapy/reflekt/actions/runs/52559488172). Check the [split PR matrix](quality-and-reliability.md#ci-targets), Apple consumers and [custom class queries](architecture.md#registry-lifetime) on the integrated revision.
+[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. Both [Linux release rehearsals](quality-and-reliability.md#16-published-artifacts) passed at `ed44b426`. All 21 jobs in the [split PR matrix](quality-and-reliability.md#ci-targets) passed there and at `0abc54f8`. Recheck Apple consumers, Android execution and [custom hierarchies](architecture.md#registry-lifetime) on the integrated revision.
 
 The [compiler campaign](quality-and-reliability.md#compiler-calibration) at `646b0741` credited 1,301 of 3,793 sites against 3,225 required. Verify the archive and integrate the [compiler workstream’s new public observations](compiler-mutation-progress.md) before the next full run.
 
@@ -187,7 +187,7 @@ P1 · [Evidence and controls for §13](quality-and-reliability.md#13-performance
 - [x] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size. The [paired assessment](contributing.md#replaying-one-candidate) preserves each observation separately from the acceptance decision.
 - [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
 - [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
-- [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change. The [repeat reader](contributing.md#replaying-one-candidate) verified 180 of 319 checks twice at `1777b518`. Repeat unresolved scopes on the integrated revision.
+- [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change. The [repeat reader](contributing.md#replaying-one-candidate) verified 287 of 319 checks twice at `39282863`. Repeat unresolved scopes on the integrated revision.
 
 ### Published artifacts
 

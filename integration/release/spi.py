@@ -5,7 +5,7 @@ import tempfile
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from . import GROUP, KOTLIN, ROOT, VERSION, checkout, gradle, require
+from . import GROUP, KOTLIN, ROOT, VERSION, checkout, daemon_profile, gradle, incremental_settings, require
 
 SERVICE = "META-INF/services/io.heapy.reflekt.index.ReflektIndex"
 
@@ -75,8 +75,7 @@ plugins {{
     id 'io.heapy.reflekt' version '{VERSION}'
 }}
 """)
-    (project / "gradle.properties").write_text(
-        "kotlin.build.report.output=file\nkotlin.build.report.verbose=true\n")
+    incremental_settings(project, daemon_profile(project / "tmp"))
     source = project / "src/main/kotlin/Provider.kt"
     source.parent.mkdir(parents=True)
     binary = project / "build/libs/provider.jar"
