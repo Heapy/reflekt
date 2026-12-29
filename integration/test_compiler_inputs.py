@@ -810,6 +810,21 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("(0, [0])", "(1, [1])")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_feature_lookup_checks_expanded_markers_and_binary_creation_with_fallback(self):
+        name = "feature-flags"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/Library-external")])
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": ["24:46 findAnnotations (indexed operation may require JVM fallback)",
+                                "28:32 findAnnotation (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "features|[[edit, view], []]|[]:[WEST]:true|remote:required")
+        for changed in (expected.replace("edit, ", ""), expected.replace("[WEST]", "[]"),
+                        expected.replace("remote", "required")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_schema_update_compiles_against_the_old_provider_and_runs_with_only_the_new_one(self):
         name = "schema-update"
         self.assertEqual(profiles.units(name), ["HeaderReader", "UpdatedHeader"])

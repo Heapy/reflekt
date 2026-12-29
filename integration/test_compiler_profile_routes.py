@@ -1023,6 +1023,19 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "compound"],
                           ["exact-lookup", "suite", "links"]])
 
+    def test_choose_full_backed_annotation_queries_only_with_paired_reach(self):
+        names = ["lite", "lite-shadow", "array-roles", "feature-flags"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["feature-flags"][VERSIONS[-1]].remove(3)
+        for site, owner, method in zip(self.plan["sites"], [
+            "LiteralAnalyzer", "ReflectionRecognizer", "AnnotationAccess", "AnnotationAccess",
+        ], ["getLite", "belongsTo", "canRead", "canRead"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]], [["feature-flags"]] * 3 + [["array-roles"]])
+
     def test_dsl_owner_matching_preserves_the_lite_and_dispatch_alternatives(self):
         names = ["dispatch", "command-factory", "lite-shadow", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
