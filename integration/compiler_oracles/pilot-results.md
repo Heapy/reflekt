@@ -227,3 +227,9 @@ The `5b9c8415` refresh matched all 21 outcomes and all 11 changed application va
 Of 60 selected sites, 50 hit both `callbacks` and `ledger-totals` on both K2s. The latter **added two** and repeated one. A null logical owner let a static call append to the ledger. The two new cases failed in the callback application. The older `static-receiver` input survived all three. All changes are in `ReferenceGenerator.checkedArgument`. Keep the broader callback test first. No additional witnesses came from the invoker selection.
 
 Across all 54 ledger trials, 22 survived, 16 failed compilation and 13 failed in the application. Linux used 114 / 122 / 14 K2 launches (381 / 375 / 70 s). Both optimization settings matched three REPORT and STRICT sites. macOS reproduced the three changes and the callback comparison (16 / 20 launches, 59 / 71 s).
+
+### Revoked private defaults on 5b9c8415
+
+Four of 30 shared sites in `access-grants` and `revoked-defaults` **added application witnesses**. All four failed in the property test. A lost `ReflectionResolver.needsBridge` rewrite let a private method with access set to false return 9 a second time and repeat both side effects. Full has [F6](../../docs/library-bugs.md), so its independent negative control passes the last argument explicitly. The plugin must deny the call with the argument omitted. An exception while access is granted still fails the application.
+
+Both hosts reproduced four changes, seven survivors, 12 compiler failures, two application failures and five invalid reports. One invalid report claimed the Lite adapter was missing on Kotlin calls. Keep it uncredited even though the body ran twice. The arms used 68 / 78 K2 launches per host (203 / 233 s macOS, 237 / 249 s Linux). Both optimization settings matched ten REPORT and STRICT sites on Linux.

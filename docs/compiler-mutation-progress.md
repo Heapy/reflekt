@@ -79,6 +79,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
 | 5b9c8415 | Three-argument invocations after invalid receivers | 2 / 50 |
+| 5b9c8415 | Revoke private access before a second omitted-argument call | 4 / 30 |
 | 6b0614a5 | Stored and literal catalogs with all annotation dependencies available | 16 / 29 |
 | 6b0614a5 and 5b9c8415 | Inherited recursive Java bounds isolated from other array projections | Same 11 / 21 |
 | a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |

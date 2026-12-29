@@ -12,6 +12,7 @@ RULES = (
     (r"CallableAnalyzer\.requiresParent$", "internal-paths unindexed-members related-indexed inherited"),
     (r"IncrementalLookups\.ancestry$", "java-history"),
     (r"IncrementalLookups\.record$", "retention-history java-history literals"),
+    (r"ReflectionResolver\.getNeedsBridge$", "revoked-defaults related-indexed private-table abstract"),
     (r"ReflectionResolver\.resolve$|OperationRegistry\.classes$", "migration related-indexed dispatch"),
     (r"ReflectionRecognizer\.(surface|recognize)$", "owned dispatch migration"),
     (r"ReflectionRecognizer\.enumOperation", "enums foreign"),
