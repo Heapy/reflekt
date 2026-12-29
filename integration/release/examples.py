@@ -27,9 +27,10 @@ fun main() {
 
 
 def verify_report(output):
-    task = re.search(r"^> Task :report:compileKotlin\n(.*?)(?=^> Task |\Z)", output, re.M | re.S)
-    require(task, "Missing :report:compileKotlin output")
-    rows = [match.groups() for line in task[1].splitlines() if (match := TOTAL.search(line))]
+    # Gradle repeats the task header when a worker resumes logging after another project.
+    sections = re.findall(r"^> Task :report:compileKotlin\n(.*?)(?=^> Task |\Z)", output, re.M | re.S)
+    require(sections, "Missing :report:compileKotlin output")
+    rows = [match.groups() for section in sections for line in section.splitlines() if (match := TOTAL.search(line))]
     require(len(rows) == 1, f"Expected one compilation report for :report, got {rows}")
     calls, *counts = map(int, rows[0][:-1])
     require(calls > 0 and calls == sum(counts) and rows[0][-1] == "100.0%", f"Unexpected :report totals {rows}")
