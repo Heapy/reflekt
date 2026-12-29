@@ -18,20 +18,21 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 
 /** The generated SAM must also supply the array entry consumed by the ordinary binder. */
-internal fun DeclarationFinder.pairInvoker(builtins: IrBuiltIns): IrClassSymbol {
-    val id = ClassId.topLevel(FqName("io.heapy.reflekt.invocation.PairInvoker"))
-    val type = findClass(id) ?: throw RuntimeMismatch("class PairInvoker")
+internal fun DeclarationFinder.slotInvoker(builtins: IrBuiltIns, suffix: String, arity: Int): IrClassSymbol {
+    val name = "${suffix}Invoker"
+    val id = ClassId.topLevel(FqName("io.heapy.reflekt.invocation.$name"))
+    val type = findClass(id) ?: throw RuntimeMismatch("class $name")
     val owner = type.owner
-    fun incompatible(): Nothing = throw RuntimeMismatch("interface PairInvoker", "Incompatible")
+    fun incompatible(): Nothing = throw RuntimeMismatch("interface $name", "Incompatible")
     // Record both member lookups for the source that emits the conversion.
     fun method(name: String) = findFunctions(CallableId(id, Name.identifier(name))).singleOrNull()?.owner
         ?: incompatible()
     if (owner.kind != ClassKind.INTERFACE || owner.visibility != DescriptorVisibilities.PUBLIC ||
         owner.typeParameters.isNotEmpty() || owner.properties.any { it.modality == Modality.ABSTRACT }) incompatible()
-    val scalar = method("invokePair")
+    val scalar = method("invoke$suffix")
     val array = method("invoke")
     if (owner.functions.singleOrNull { it.modality == Modality.ABSTRACT } != scalar ||
-        !scalar.accepts(builtins, 2) { it.classOrNull == builtins.anyClass } ||
+        !scalar.accepts(builtins, arity) { it.classOrNull == builtins.anyClass } ||
         !array.accepts(builtins, 1) { it.isSlotArray(builtins) }) incompatible()
     if (!owner.isArrayFunction(builtins)) incompatible()
     return type
