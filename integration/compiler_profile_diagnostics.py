@@ -171,6 +171,8 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "catalog-keys": source_contract([], []),
+    "generic-registry": source_contract([], []),
     "factory-keys": source_contract(
         [(DSL, "FUNCTION|constructor|2||*", (19, 71), (20, 76), (21, 76))],
         [(DSL, "FUNCTION|constructor|2||*", (22, 74), (29, 17))],

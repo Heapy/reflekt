@@ -50,6 +50,13 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
+                     "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),
+    "generic-registry": ("Decoders", "DecoderReader", "boundary.DecoderReaderKt",
+                         "decoder.registry|[[Source:IN:[CharSequence], Value:OUT:[Number], Key:INVARIANT:[Comparable<Key>]]]|"
+                         "[default[][]->Value, keys[][]->List<Key?>, merge[T:INVARIANT:[CharSequence, Comparable<T>]]"
+                         "[Key, T?, List<in T>]->Pair<Value,T?>, merge[T:INVARIANT:[Comparable<T>]]"
+                         "[List<*>, Array<T?>]->T?, read[][Source]->Value]"),
     "factory-keys": ("FactoryKeys", None, "boundary.FactoryKeysKt", "factory.overloads|sent|a-b|lib|wide:item|ambiguous"),
     "source-keys": ("Returns", "KeyReader", "boundary.KeyReaderKt", "binary.references|[true, true, true]|mail|7|next:ok"),
     "facade-keys": ("Messages", "MessageReader", "boundary.MessageReaderKt",

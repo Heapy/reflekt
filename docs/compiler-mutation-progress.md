@@ -13,7 +13,7 @@
 | 2ac754f6 | Local targeted pilots | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 | 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
 | 1455d328 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
-| b7e63873 | Local inventory | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
+| b7e63873 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -25,7 +25,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 32 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **275 additional witnesses on 337 previously uncredited sites**, after removing two overlapping warning changes. Of these, 68 changed application values, 15 public call counts and 192 public warnings. Twenty-one had exhausted every historical input. The other 62 included 40 survivors, ten report errors, ten compiler failures and two application failures. The 1,890 K2 launches took 5,711 s summed across workers. New fixtures leave the historical score unchanged.
+The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 41 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **298 additional witnesses on 453 previously uncredited sites**. Of these, 81 changed application values, 15 public call counts and 202 public warnings. Twenty-one had exhausted every historical input. The other 155 include 115 with only surviving trials, 14 compiler failures, 16 application failures and ten report errors. The 2,498 K2 launches took 7,535 s summed across workers. The total counts two overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 ### Frozen input limit
 
@@ -172,6 +172,14 @@ Of seven factory sites, `links` failed in six applications and one survived (24 
 ### Incremental annotation retention on 1455d328
 
 All five paired lookup mutations survived `literals` (18 launches, 66 s). Changing a Kotlin annotation from BINARY to RUNTIME **added three** in `retention-history` (98 launches, 340 s). Their unchanged query still saw zero annotations after the edit. The clean rebuild saw one, and the independent canary refreshed. Two survived. The Java history control retained its warning change (50 launches per arm, 164 / 251 s). Across both histories and factory overloads, raw replay found nine distinct additions, one retained witness and three uncredited sites.
+
+### Binary provider consumers on b7e63873
+
+On 18 generic token sites, `generic` had 17 application errors and one survivor (44 launches, 216 s). A frozen `generic-registry` reader **added 11** (68 launches, 351 s). Seven lost all entries, one lost both overloads, two changed bounds and one substituted class parameters for method parameters. Six applications still failed and one survived. Full and both unmodified compilers agreed, including Linux REPORT and STRICT controls with all passes enabled and disabled.
+
+The same reader added nothing on 11 other metadata sites. `member-contract` had one survivor, six application and four compiler failures (30 launches, 191 s). `generic-registry` had five survivors, two application and four compiler failures (22 fresh launches reusing controls, 129 s).
+
+On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler failures (84 launches, 271 s). `catalog-keys` **added seven** and left 27 survivors (92 launches, 283 s). Counts stayed correct, but keys disagreed with binary references for an internal function, a suspend method, a value class or a bounded generic owner. Both K2s passed REPORT and STRICT with optimizations on and off.
 
 ## Reproduce
 

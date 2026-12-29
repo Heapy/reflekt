@@ -626,6 +626,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
+    def test_generic_declarations_pair_member_invocation_with_the_binary_inventory(self):
+        names = ["generic", "suite", "generic-registry", "definite", "java-arrays", "receiver-types"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["generic-registry"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["declare", "token", "declare", "classToken", "containsFlexibleArray"]):
+            for target in site["targets"].values():
+                target["path"] = "TypeAnalyzer.kt" if method == "containsFlexibleArray" else "GenericTokens.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([r["planned"][:3] for r in table[:3]], [
+            ["generic", "suite", "generic-registry"], ["generic", "suite", "generic-registry"],
+            ["generic", "suite", "definite"],
+        ])
+        self.assertEqual(table[3]["planned"], ["java-arrays", "suite", "generic", "generic-registry"])
+        self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
+
     def test_declaration_scans_and_getter_visibility_need_different_paired_inputs(self):
         names = ["array-roles", "slots", "defaults", "member-contract"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
@@ -694,6 +710,22 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["compatibility", "suite"], ["compatibility", "suite"], ["suite", "defaults"]])
+
+    def test_shared_reference_eligibility_checks_binary_keys_where_both_compilers_reach_them(self):
+        names = ["keys", "handles", "suite", "catalog-keys"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["catalog-keys"][VERSIONS[-1]].remove(2)
+        hits["keys"][VERSIONS[0]].remove(3)
+        methods = ["supported", "isSimpleOwner", "supported", "isSimpleOwner", "isSimpleGetter"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "SharedReferences.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in table], [
+            ["keys", "suite", "catalog-keys"], ["keys", "suite", "catalog-keys"],
+            ["keys", "suite", "handles"], ["catalog-keys", "suite", "handles"], ["keys", "suite", "handles"],
+        ])
 
     def test_shared_descriptors_require_reference_identity_in_addition_to_invocation(self):
         names = ["handles", "keys", "suite"]
