@@ -14,8 +14,12 @@ import kotlin.reflect.typeOf
 @Repeatable
 annotation class Mark(val label: String)
 
+@Repeatable
+private annotation class HiddenMark(val label: String)
+
 class LocalTagged {
     @Mark("x") @Mark("y")
+    @HiddenMark("first") @HiddenMark("second")
     fun read(@Mark("p") @Mark("q") input: String): String = input
 }
 
@@ -23,6 +27,7 @@ private fun indexedRepeatables(type: KClass<*>) {
     val function = type.members.single { it.name == "read" }
     check(function.findAnnotations<Mark>().map { it.label } == listOf("x", "y"))
     check(function.findAnnotations(Mark::class) == listOf(Mark("x"), Mark("y")))
+    check(function.findAnnotations<HiddenMark>().map { it.label } == listOf("first", "second"))
     check(function.parameters.last().findAnnotations<Mark>().map { it.label } == listOf("p", "q"))
     check(function.parameters.first().findAnnotations<Mark>().isEmpty())
     check(function.findAnnotations<Tagged.Tag>().isEmpty())
