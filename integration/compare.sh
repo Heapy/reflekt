@@ -13,6 +13,8 @@ for module in oracle probe; do
 done
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'case custom-class [false, true, 8, [8, 3], read, member, created, custom visibility] [members, members, constructors]' "$folder/oracle.txt"
+# ParentView delegates equals to MirrorOwner::class. Even the self-query traverses its parents.
+grep -Fxq 'case custom-parents [true, true, 0, true, [String], false, true, false, false] [parameters, parents, parents, parents, parents]' "$folder/oracle.txt"
 grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
 grep -Fxq 'case java-literals [[IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'java unindexed [[IllegalAccessException, created, IllegalAccessException], [public nested]]' "$folder/oracle.log"

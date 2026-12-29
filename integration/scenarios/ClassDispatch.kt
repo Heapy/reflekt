@@ -37,4 +37,23 @@ private fun observations(type: KClass<MirrorOwner>) = listOf(
 fun compareClassDispatch() {
     val type = Mirror()
     println("case custom-class ${observations(type)} ${type.calls}")
+    val parents = ParentView()
+    println("case custom-parents ${relationships(parents)} ${parents.calls}")
+}
+
+private class ParentView : KClass<MirrorOwner> by MirrorOwner::class, ClassBasedDeclarationContainer {
+    val calls = mutableListOf<String>()
+    override val jClass: Class<*> get() = error("Unexpected class lookup")
+    override val supertypes get() = listOf(typeOf<String>()).also { calls += "parents" }
+    override val typeParameters get() = emptyList<KTypeParameter>().also { calls += "parameters" }
+}
+
+private fun relationships(type: KClass<*>): List<Any?> {
+    val token = type.createType(nullable = true)
+    return listOf(
+        token.classifier === type, token.isMarkedNullable, token.arguments.size,
+        type.starProjectedType.classifier === type, type.superclasses.map { it.simpleName },
+        type.isSubclassOf(type), type.isSubclassOf(CharSequence::class),
+        Number::class.isSuperclassOf(type), String::class.isSubclassOf(type),
+    )
 }
