@@ -93,6 +93,8 @@ At `8ecfe1e1` Linux Temurin 17 PIT killed 2,233/2,479 core mutations (90.1%) wit
 
 #### Compiler calibration
 
+The [93-input campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) at `646b0741` completed all 48 shards. CI replay credited 872 application changes and 429 REPORT changes, or 1,301/3,793 (34.3%) against 3,225 required. With up to four input pairs per site, workers ran 10,259 trials and skipped 2,698 after confirmation. Sixteen timeouts and two harness errors earned no credit. The [workstream record](compiler-mutation-progress.md#verified-baselines) tracks independent verification and the remaining coverage limit.
+
 The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
 
 Of the 2,408 uncredited sites, 97 had no coverage, 95 had coverage on only one K2 version and 317 exhausted their paired inputs. Four were blocked and 1,895 still had untried inputs. All twelve timeouts were in [initialization name selection](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/FileInitialization.kt). The [archive verifier](../integration/recheck_compiler_profiles.py) reproduced the score and found no changes in the 3,542 trials eligible for report review.
