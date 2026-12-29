@@ -46,7 +46,9 @@ Group the 856 by `paired_output` to choose a first probe. This groups identical 
 - Of 856 paired changes, 427 changed only generated index classes, 162 only file facades and 42 only generated annotations across surviving trials. These are filename groups over verified entry hashes. Try frozen provider consumers for `CallableMetadataGenerator` (63 index-only) and `SharedReferences` (45). Check annotation equality, hashes and spelling for `AnnotationObject` (26). All 47 `MemberLookupFusion` sites changed only facades.
 - Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Of 36 version disagreements, 21 paired a surviving run with a compiler error and seven had different successful observations. Keep both versions' details even when they disagree only in enum getter visibility or inherited annotations.
 - Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
-- For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry. Keep component and code-size tests for binding failures and alternative metadata partitioning. Neither is a public behavioral witness.
+- For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Of 152 branches where one successor must throw inside its method, 64 are in that file. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry.
+
+The [branch scan](../integration/compiler_branch_paths.py) found 119 throwing fallthroughs and 33 throwing jump targets on both K2s. Nine had no hits. All 392 trials at the other 143 sites failed compilation. A caller could handle the exception, so keep every site open to new witnesses. Iterator tests were more productive (101 of 291 credited). Try inputs with nonempty collections before testing empty cases. The two groups contain 152 and 309 sites at `646b0741`, 161 and 316 at `0b8cc162`.
 
 ## Targeted evidence
 
@@ -108,9 +110,13 @@ pins=( --archive "$archive"
   --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267
   --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df )
 (cd "$frozen" && python3 -I -B "$tool" "${pins[@]}" --out "$frozen/gaps.json")
+# Set compiler to the original control bundle's compiler directory. Use local mutationInputs for ASM.
+python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
+  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
+  --gaps "$frozen/gaps.json" --out "$frozen/branches.json"
 ```
 
-Set `compiler` to the intact control bundle's absolute `compiler` path. Use JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
+Use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
 
 ```bash
 repeat_inputs() (
