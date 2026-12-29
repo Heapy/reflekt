@@ -1,4 +1,4 @@
-revision	run	profile	launches	seconds	credits	slots
+revision	run	profile	launches	seconds	credits	slots	limit
 ce59f156	command-factory-full	command-factory	52	162	9	292,354,742,1167,1601,2466,2835,2879,3360
 ce59f156	compatibility-full	compatibility	84	256	16	60,191,607,660,683,792,849,899,970,1354,2398,2454,2707,3108,3188,3290
 ce59f156	unindexed-members	unindexed-members	54	184	9	189,449,2388,2755,2891,3370,3399,3404,3527
@@ -54,3 +54,14 @@ bae9d1d8	schema-update	schema-update	58	191	4	3,246,1326,1730
 d72747ef	settings	settings	78	192	15	319,655,1031,1059,1260,1395,1502,2419,2472,2693,2771,3252,3311,3420,3465
 d72747ef	classes-only	classes	26	63	2	868,1317
 86e5d3eb	branch-hints	compatibility	46	117	6	673,1840,2445,2479,2862,3422,3495
+20e22a8b	published-defaults	published-defaults	122	310	12	64,107,257,1168,1754,1977,1995,2098,2129,2533,2888,3110
+7d2cc9ca	commands	commands	40	109	6	2514,2931,3208,3255,3371,3473
+7d2cc9ca	cross-compatibility	compatibility	40	108	5	740,877,2236,3384,3540
+7d2cc9ca	cross-bindings	bindings	22	62	1	2624
+7d2cc9ca	cross-hidden	hidden	34	80	1	738
+7d2cc9ca	cross-slots	slots	20	60	1	767
+7d2cc9ca	cross-creation-full	creation-full	24	68	1	1042
+7d2cc9ca	cross-parent-rows	parent-rows	46	119	1	1334
+7d2cc9ca	cross-enums	enums	18	51	0	3146
+3c0a5ff0	packet-edges	packet-edges	66	203	12	133,1528,2019,2333,2445,2712,2811,2954,3125,3246,3538,3557
+7d2cc9ca	cross-enums-pair	enums	22	54	1	3146	2
