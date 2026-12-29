@@ -165,6 +165,10 @@ public class MetadataBuilder internal constructor() {
         invoke: (Arguments) -> Any?,
     ) {
         finishCallable()
+        if (flags and FUNCTION_PAIR_BODY != 0) {
+            require(reference is SharedFunction && invoke is PairInvoker)
+            require(flags and (FUNCTION_SETTER or FUNCTION_CHECKED_BODY or FUNCTION_DELEGATED_DEFAULTS) == 0)
+        }
         current = reference
         callableType = signature
         callableBits = flags

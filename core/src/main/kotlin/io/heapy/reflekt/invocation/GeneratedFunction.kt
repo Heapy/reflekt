@@ -117,7 +117,8 @@ internal class GeneratedFunction(
         val second = if (args.size > 1) args[1] else null
         val third = if (args.size > 2) args[2] else null
         return try {
-            body(args)
+            // Use the captured slots directly only when the producer guarantees the same scalar body.
+            if (has(FUNCTION_PAIR_BODY)) (body as PairInvoker).invokePair(first, second) else body(args)
         } catch (cause: Throwable) {
             throw failure(cause, checkBefore, if (args === caller) null else args, first, second, third)
         }

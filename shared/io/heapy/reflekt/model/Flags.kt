@@ -35,6 +35,8 @@ internal const val FUNCTION_METHOD_ANNOTATIONS = 1 shl 24
 // A synthetic JVM bridge belongs to the consuming class and keeps its annotation payload.
 internal const val FUNCTION_INHERITED_BRIDGE = 1 shl 25
 internal const val FUNCTION_INTERNAL_GETTER = 1 shl 26
+// The provider permits scalar dispatch after binding. Older pairs can override the array entry.
+internal const val FUNCTION_PAIR_BODY = 1 shl 27
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
 
 // Descriptor-based Full inherits operator and infix from every overridden function.

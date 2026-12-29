@@ -41,9 +41,14 @@ class PairDispatchTest {
         plainParameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL)
     }.linkShared().functions.getValue(handle)
 
-    @Test fun anAbstractPairDispatchesOnEachReceiverAndOnlyOmissionsRunTheDefault() {
-        val handle = reference()
-        val method = publish(handle)
+    private fun eachPair(block: (SharedFunction, GeneratedFunction) -> Unit) {
+        for (flags in listOf(0, FUNCTION_PAIR_BODY)) {
+            val handle = reference()
+            block(handle, publish(handle, flags))
+        }
+    }
+
+    @Test fun anAbstractPairDispatchesOnEachReceiverAndOnlyOmissionsRunTheDefault() = eachPair { handle, method ->
         assertSame(method, indexedCallable(handle))
         assertTrue(method.isAbstract)
         val (instance, value) = method.parameters
@@ -61,9 +66,63 @@ class PairDispatchTest {
         assertEquals(3, right.calls)
     }
 
-    @Test fun invalidScalarAndNamedArgumentsNeverReachTheTargetOrItsDefault() {
-        val handle = reference()
-        val fn = publish(handle)
+    @Test fun onlyOptedInPairsUseScalarSlotsAfterBinding() {
+        for (flags in listOf(0, FUNCTION_PAIR_BODY)) {
+            val handle = reference()
+            var arrays = 0
+            val body = object : PairInvoker {
+                override fun invoke(args: Arguments): Any? {
+                    arrays++
+                    return super.invoke(args)
+                }
+
+                override fun invokePair(first: Any?, second: Any?): Any {
+                    val receiver = first as Operation
+                    return if (isOmitted(second)) receiver.evaluate() else receiver.evaluate(intArgument(second))
+                }
+            }
+            val fn = buildMetadata {
+                addPlain(handle, flags, typeOf<Int>(), typeOf<Operation>(), typeOf<Int>(), body)
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            }.linkShared().functions.getValue(handle)
+            val target = Add(40)
+            assertEquals(42, fn.call(target, 2.toByte()))
+            assertEquals(42, fn.callBy(mapOf(fn.parameters[1] to 2, fn.parameters[0] to target)))
+            assertEquals(42, BoundFunction(fn, target).callBy(emptyMap()))
+            assertEquals(43, fn.callBy(mapOf(fn.parameters[0] to target)))
+            assertEquals(2, target.defaults)
+            assertEquals(4, target.calls)
+            assertEquals(if (flags == 0) 4 else 0, arrays)
+        }
+    }
+
+    @Test fun aScalarDispatchHintCannotChangeAnArrayBodyOrAnotherCallingConvention() {
+        val pair = PairInvoker { _, _ -> error("unreachable") }
+        fun invalid(extra: Int, body: (Arguments) -> Any?) {
+            val handle = reference()
+            assertFailsWith<IllegalArgumentException> {
+                buildMetadata {
+                    addPlain(handle, FUNCTION_PAIR_BODY or extra, typeOf<Int>(), typeOf<Operation>(), typeOf<Int>(), body)
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    plainParameter("value", PARAMETER_VALUE)
+                }
+            }
+            assertNull(handle.canonical)
+        }
+        invalid(0) { error("array only") }
+        for (other in listOf(FUNCTION_SETTER, FUNCTION_SUSPEND, FUNCTION_CHECKED_BODY, FUNCTION_DELEGATED_DEFAULTS))
+            invalid(other, pair)
+        assertFailsWith<IllegalArgumentException> {
+            buildMetadata {
+                addPlain(Operation::evaluate, FUNCTION_PAIR_BODY, typeOf<Int>(), typeOf<Operation>(), typeOf<Int>(), pair)
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("value", PARAMETER_VALUE)
+            }
+        }
+    }
+
+    @Test fun invalidScalarAndNamedArgumentsNeverReachTheTargetOrItsDefault() = eachPair { handle, fn ->
         val row = Add(40)
         val (instance, value) = fn.parameters
         assertFailsWith<NullPointerException> { handle.invoke(null, 2) }
@@ -78,9 +137,7 @@ class PairDispatchTest {
         assertEquals(0, row.defaults)
     }
 
-    @Test fun targetFailuresRetainTheirIdentityAcrossScalarArrayAndDefaultCalls() {
-        val handle = reference()
-        val fn = publish(handle)
+    @Test fun targetFailuresRetainTheirIdentityAcrossScalarArrayAndDefaultCalls() = eachPair { handle, fn ->
         for (cause in listOf(ClassCastException(), NullPointerException(), IllegalArgumentException(), LinkageError())) {
             val row = Add(40, cause)
             assertSame(cause, assertFailsWith<InvocationTargetException> { handle.invoke(row, 2) }.cause)

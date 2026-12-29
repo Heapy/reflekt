@@ -158,7 +158,11 @@ internal class CallableMetadataGenerator(
         val typed = if (inherited) null else shared?.emit(this, parent, target, property)
         val reference = if (inherited) null else typed ?: reference(parent, target, property) ?: return false
         val kind = if (directInvocation && property == null) invokers.kind(target, defaults, typed != null) else InvokerKind.ARRAY
-        val flags = if (kind == InvokerKind.CHECKED) base or FUNCTION_CHECKED_BODY else base
+        val flags = when (kind) {
+            InvokerKind.ARRAY -> base
+            InvokerKind.CHECKED -> base or FUNCTION_CHECKED_BODY
+            InvokerKind.PAIR -> base or FUNCTION_PAIR_BODY
+        }
         val tokens = signatureTokens(sink, target, flags, generic)
         if (reference != null && target.compactSignature(tokens, property)) {
             emitPlain(parent, sink, target, reference, flags, defaults, kind, sharedReader = typed != null && property != null)

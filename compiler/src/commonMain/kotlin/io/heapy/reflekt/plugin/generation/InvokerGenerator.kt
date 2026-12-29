@@ -82,8 +82,7 @@ internal class InvokerGenerator(
         }
     }
 
-    // A single lambda serves Function2.invoke and the array binder. The interface default method
-    // unpacks positional and named arguments, including the marker for each missing default.
+    // Both typed calls and bound argument slots enter this body, including omitted-value markers.
     private fun IrBuilderWithScope.pairInvoker(parent: IrSimpleFunction, target: IrFunction): IrExpression {
         val type = symbols.pairInvoker.defaultType
         val slot = builtins.anyNType
