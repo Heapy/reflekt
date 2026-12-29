@@ -72,21 +72,21 @@ Moving the catalog sources to another checkout reruns the JS, Wasm and Native co
 
 ### Replaying one candidate
 
-Use the standard profile throughout. Choose `primary` with `requireMet=true`, then `metadata`, `memory` and `memory-daemon` in [Architecture performance budgets](../.github/workflows/performance-audit.yml). Run [DEX](../.github/workflows/dex-pair.yml), [JIT](../.github/workflows/jit-evidence.yml), [matrix and large](../.github/workflows/performance-matrix.yml) and [comparison](../.github/workflows/benchmarks.yml) at the same commit. Give each run its own runner. Keep both revisions of each pair on the same host.
+Use the standard profile throughout. Choose `all` with `requireMet=true`, then `metadata`, `memory` and `memory-daemon` in [Architecture performance budgets](../.github/workflows/performance-audit.yml). Run [DEX](../.github/workflows/dex-pair.yml), [JIT](../.github/workflows/jit-evidence.yml), [matrix and large](../.github/workflows/performance-matrix.yml) and [comparison](../.github/workflows/benchmarks.yml) at the same commit. Give each run its own runner. Keep both revisions of each pair on the same host.
 
 Set `sha` to the full commit ID and the other variables to Actions run IDs. Run from that checkout with the matching evidence reader.
 
 ```bash
 python3 integration/performance_evidence.py --fetch --after "$sha" \
   --packet "build/measurements/$sha" --output "build/reports/performance/$sha" \
-  primary="$primary" metadata="$metadata" memory="$memory" memory-daemon="$daemon" \
+  all="$all" metadata="$metadata" memory="$memory" memory-daemon="$daemon" \
   dex="$dex" jit="$jit" matrix="$matrix" large="$large" comparison="$comparison" \
   --require-met
 ```
 
-Archive the packet with its GitHub receipts before artifact expiry. Omit `--fetch` to replay it offline. The reader checks the workflow, job, commit, ZIP digests and raw observations before writing `assessment.json`, `summary.md` and the individual reports. A failed primary run qualifies only if the final budget check failed after all uploads and replay reproduces that decision.
+Archive the packet with its GitHub receipts before artifact expiry. Omit `--fetch` to replay it offline. The reader checks the workflow, job, commit, ZIP digests and raw observations before writing `assessment.json`, `summary.md` and the individual reports. The `all` run must contain ten budget jobs. Each failed job must have completed its upload before failing at the final gate. Replay must reproduce each decision independently. A passing primary job cannot cover a failed or missing receiver count.
 
-Inspect unresolved results with `--repeat-primary "$second"` using a fresh strict run at the same SHA. Each run keeps its own intervals. A repeated miss, control drift, a split decision or an inconclusive interval leaves the gate open. Omitting `--require-met` checks the evidence without enforcing the budgets. `--partial` allows fewer suites. `--legacy` reads historical JMH results without the current command and cold process records. Missing suites and legacy evidence always fail acceptance.
+For primary diagnostics alone, use `--partial primary="$primary"`. Inspect unresolved primary results with `--repeat-primary "$second"` using a fresh strict `primary` run at the same SHA. To repeat all ten jobs, supply the second `all` run in a separate packet. Each run keeps its own intervals. A repeated miss, control drift, a split decision or an inconclusive interval leaves the gate open. Omitting `--require-met` checks the evidence without enforcing the budgets. `--partial` allows fewer suites. `--legacy` reads historical JMH results without the current command and cold process records. Missing suites and legacy evidence always fail acceptance. A nonempty Gradle CodeCache warning log invalidates the affected build series at collection and replay.
 
 ### Interpreting budgets
 

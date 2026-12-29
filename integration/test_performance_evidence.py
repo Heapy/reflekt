@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 import performance_evidence as audit
-from performance_runs import SUITES
+from performance_runs import BUDGETS, SUITES
 
 
 def reading(verdict, source="JMH GC", *, label="reflekt invoke"):
@@ -59,16 +59,41 @@ class BudgetComparisonTest(unittest.TestCase):
 
     def test_a_partial_or_historical_packet_cannot_receive_a_passing_decision(self):
         rows = [reading("met")]
+        focused = dict.fromkeys(BUDGETS[1:], rows)
         for missing in SUITES:
             with self.subTest(missing=missing):
-                data = audit.assess(set(SUITES) - {missing}, False, rows if missing != "primary" else None)
+                data = audit.assess(set(SUITES) - {missing}, False, rows if missing != "all" else None, focused=focused)
                 self.assertFalse(data["complete"])
                 self.assertFalse(data["accepted"])
-        data = audit.assess(SUITES, True, rows)
+        data = audit.assess(SUITES, True, rows, focused=focused)
         self.assertFalse(data["complete"])
         self.assertFalse(data["accepted"])
-        self.assertTrue(audit.assess(SUITES, False, rows)["accepted"])
-        self.assertFalse(audit.assess(SUITES, False, [reading("uncertain")])["accepted"])
+        self.assertTrue(audit.assess(SUITES, False, rows, focused=focused)["accepted"])
+        self.assertFalse(audit.assess(SUITES, False, [reading("uncertain")], focused=focused)["accepted"])
+
+    def test_passing_primary_does_not_hide_a_missing_or_failing_focused_workload(self):
+        rows = [reading("met")]
+        self.assertFalse(audit.assess(SUITES, False, rows)["accepted"])
+        for scope in BUDGETS[1:]:
+            rest = {k: rows for k in BUDGETS[1:] if k != scope}
+            data = audit.assess(SUITES, False, rows, focused=rest)
+            self.assertEqual([scope], data["missingScopes"])
+            self.assertFalse(data["accepted"])
+            for state in ("missed", "incomparable", "uncertain"):
+                with self.subTest(scope=scope, state=state):
+                    data = audit.assess(SUITES, False, rows, rows, focused={**rest, scope: [reading(state)]})
+                    self.assertTrue(data["complete"])
+                    self.assertFalse(data["accepted"])
+                    self.assertEqual("met", data["primary"])
+                    self.assertEqual("missed" if state == "missed" else "repeat", data["budgets"])
+                    self.assertEqual(9, data["counts"]["met"])
+                    self.assertEqual(1, data["counts"][state])
+                    failed, = (r for r in data["checks"] if r["state"] != "met")
+                    self.assertEqual(scope, failed["scope"])
+                    self.assertEqual(1, len(failed["measurements"]))
+        for broken in ({"other": rows}, {"focus": []}, {"all": rows}):
+            with self.assertRaises(ValueError):
+                audit.assess(SUITES, False, rows, focused=broken)
 
     def test_invalid_replay_removes_a_previous_decision_without_overwriting_its_inputs(self):
         with tempfile.TemporaryDirectory() as work:

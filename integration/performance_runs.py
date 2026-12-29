@@ -14,7 +14,10 @@ from replay import digest
 REPO = "Heapy/reflekt"
 GATE = "Require every measured budget after preserving the evidence"
 KOTLIN = ("2.4.21", "2.5.0")
-SUITES = ("primary", "metadata", "memory", "memory-daemon", "dex", "jit", "matrix", "large", "comparison")
+BUDGETS = ("all", "adapters", "focus", "generic", "misses", "handles",
+           "cache-1", "cache-32", "cache-256", "cache-1024")
+GATED = {"all": BUDGETS, "primary": ("all",)}
+SUITES = ("all", "metadata", "memory", "memory-daemon", "dex", "jit", "matrix", "large", "comparison")
 API = f"repos/{REPO}/actions"
 
 
@@ -27,20 +30,22 @@ def plan(suite, attempt):
         return "performance-matrix", {"measure": [f"{suite}-standard"]}
     if suite == "comparison":
         return "benchmarks", {"measure": ["jmh-all-standard", "jmh-dispatch-standard", "scale-standard"]}
-    if suite not in SUITES:
+    if suite not in (*SUITES, "primary"):
         raise ValueError(f"Unknown suite {suite}")
-    key = "all" if suite == "primary" else suite
-    return "performance-audit", {f"compare ({key})": [f"budgets-{key}-standard"]}
+    return "performance-audit", {f"compare ({key})": [f"budgets-{key}-standard"]
+                                 for key in GATED.get(suite, (suite,))}
 
 
 def select(args, *, partial=False):
     selected = {}
     for arg in args:
         suite, _, run = arg.partition("=")
-        if (suite not in SUITES or suite in selected or not re.fullmatch("[1-9][0-9]*", run)
+        if (suite not in (*SUITES, "primary") or suite in selected or not re.fullmatch("[1-9][0-9]*", run)
                 or int(run) in selected.values()):
             raise ValueError(f"Expected a distinct suite and positive run ID, got {arg}")
         selected[suite] = int(run)
+    if "primary" in selected and "all" in selected:
+        raise ValueError("Use --repeat-primary for an independent primary comparison")
     if not selected or (not partial and set(selected) != set(SUITES)):
         raise ValueError(f"Missing runs for {sorted(set(SUITES) - set(selected))}")
     return selected
@@ -53,7 +58,7 @@ def timestamp(value):
 def inspect_job(job, suite, run):
     if (job["status"] != "completed" or not job["runner_name"] or job["run_id"] != run["id"]
             or job["head_sha"] != run["head_sha"] or not 1 <= job["run_attempt"] <= run["run_attempt"]
-            or job["conclusion"] != run["conclusion"]):
+            or job["conclusion"] not in ("success", "failure")):
         raise ValueError("Incomplete or unrelated measurement job")
     steps = job["steps"]
     uploads = [i for i, step in enumerate(steps)
@@ -62,7 +67,7 @@ def inspect_job(job, suite, run):
     passed = job["conclusion"] == "success"
     if not uploads or failures != ([] if passed else [GATE]):
         raise ValueError("Measurement or artifact upload failed")
-    if suite == "primary":
+    if suite in GATED:
         gates = [i for i, step in enumerate(steps) if step["name"] == GATE]
         if len(gates) != 1 or gates[0] <= max(uploads) or steps[gates[0]]["conclusion"] != job["conclusion"]:
             raise ValueError("Expected the strict budget gate after the completed upload")
@@ -71,7 +76,7 @@ def inspect_job(job, suite, run):
 
 
 def validate(receipt, suite, run_id, after):
-    """Only a measured primary budget miss may accompany a failed workflow."""
+    """Require each failure to come from a budget gate after its own successful upload."""
     run, jobs, artifacts = (receipt[name] for name in ("run", "jobs", "artifacts"))
     repo = run["repository"]
     workflow, expected = plan(suite, run["run_attempt"])
@@ -80,12 +85,15 @@ def validate(receipt, suite, run_id, after):
             or run["event"] != "workflow_dispatch" or run["head_branch"] != "master"
             or run["path"] != f".github/workflows/{workflow}.yml" or repo["full_name"] != REPO
             or run["head_repository"]["full_name"] != REPO or repo["id"] != run["head_repository"]["id"]
+            or len({job["id"] for job in jobs}) != len(expected)
+            or (run["conclusion"] == "success") != all(j["conclusion"] == "success" for j in jobs)
             or sorted(job["name"] for job in jobs) != sorted(expected)):
         raise ValueError(f"Expected completed {suite} measurements for {REPO}@{after}")
     names = [name for outputs in expected.values() for name in outputs]
     if (sorted(a["name"] for a in artifacts) != sorted(names)
             or len({a["id"] for a in artifacts}) != len(names)):
         raise ValueError(f"Expected exactly {names}")
+    scopes = {f"compare ({scope})": scope for scope in GATED.get(suite, ())}
     results = []
     for job in jobs:
         inspect_job(job, suite, run)
@@ -100,7 +108,10 @@ def validate(receipt, suite, run_id, after):
                 raise ValueError(f"Wrong or unverifiable CI archive for {name}")
             results.append(dict(name=name, id=item["id"], digest=item["digest"], size_in_bytes=item["size_in_bytes"],
                                 job=job["id"], runner=job["runner_name"]))
-    return dict(run=run_id, attempt=run["run_attempt"], gatePassed=run["conclusion"] == "success", artifacts=results)
+            if suite in GATED:
+                results[-1].update(scope=scopes[job["name"]], gatePassed=job["conclusion"] == "success")
+    passed = run["conclusion"] == "success" if suite in GATED else None
+    return dict(run=run_id, attempt=run["run_attempt"], gatePassed=passed, artifacts=results)
 
 
 def check_zip(path, meta):

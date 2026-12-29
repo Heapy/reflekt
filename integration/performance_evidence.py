@@ -59,34 +59,60 @@ def verdict(results):
     return "met" if states == {"met"} else "repeat"
 
 
-def assess(suites, legacy, primary=None, repeat=None):
+def assess(suites, legacy, primary=None, repeat=None, *, focused=None):
     missing = sorted(set(runs.SUITES) - set(suites))
-    results = decisions(primary, repeat) if primary else []
+    focused = focused or {}
+    if set(focused) - set(runs.BUDGETS[1:]):
+        raise ValueError("Unexpected focused budget scope")
+    groups = {"all": decisions(primary, repeat)} if primary is not None else {}
+    groups.update({scope: decisions(focused[scope]) for scope in runs.BUDGETS[1:] if scope in focused})
+    absent = sorted(set(runs.BUDGETS) - set(groups))
+    results = [dict(scope=scope, **row) for scope, rows in groups.items() for row in rows]
     status = verdict(results) if results else "unmeasured"
-    complete = not (missing or legacy) and bool(results)
-    return dict(complete=complete, accepted=complete and status == "met", missing=missing,
-                legacy=legacy, primary=status, counts=dict(Counter(row["state"] for row in results)),
-                checks=results)
+    complete = not (missing or absent or legacy)
+    return dict(complete=complete, accepted=complete and status == "met", missing=missing, missingScopes=absent,
+                legacy=legacy, primary=verdict(groups["all"]) if "all" in groups else "unmeasured", budgets=status,
+                counts=dict(Counter(row["state"] for row in results)), checks=results)
 
 
-def primary_budgets(folder, after, passed):
-    for side in ("before", "after"):
-        for suite in ("api", "dispatch", "scale"):
+# The original monolith lacks the private handle API used by this comparison.
+HANDLES = "ab723b1188264fd2b9ab365f55f29c7d6407cd1b"
+
+
+def paired_budgets(folder, after, scope, passed, *, legacy):
+    before = HANDLES if scope == "handles" else ORIGINAL
+    adapters = scope == "adapters"
+    selection = None if scope == "all" or adapters else scope
+    if selection:
+        suites = benchmark_runtime_pair.SELECTIONS[selection]
+    else:
+        suites = ("scale",) if adapters else ("api", "dispatch", "scale")
+    cumulative = scope in benchmark_runtime_pair.CACHE_SHARDS or scope in ("generic", "misses")
+    info = {"before": {"revision": before}, "after": {"revision": after}}
+    for side in info:
+        for suite in suites:
             raw = raw_json(folder / side / suite / "measurements.json")
-            check_input(raw, side, after)
+            check_input(raw, side, after, baseline=before)
             if suite == "scale":
                 same(raw.get("buildProtocol"), benchmark_pair.BUILD_PROTOCOL, "paired build protocol")
             else:
-                same(raw.get("startupProtocol"), benchmark_runtime_pair.STARTUP_PROTOCOL, "runtime protocol")
+                same("cumulative" in raw["workload"], cumulative, "backported workload")
+                protocol = benchmark_runtime_pair.collection_protocol(suite, selection)
+                same(raw.get("startupProtocol"), protocol, "runtime protocol")
+    details = ""
+    if selection:
+        details = "\n" + benchmark_runtime_pair.pair_summary(folder, "standard", info, selection, cumulative=cumulative)
     with TemporaryDirectory() as work:
         target = Path(work)
-        outcome = compare_budgets.compare(folder, ORIGINAL, after, "standard", output=target)
+        outcome = compare_budgets.compare(folder, before, after, "standard", output=target, builds_only=adapters,
+                                          adapters=adapters, selection=selection, details=details,
+                                          require_cold_evidence=not legacy)
         for name in ("budgets.json", "budget-status.json", "summary.md"):
             if (target / name).read_bytes() != (folder / name).read_bytes():
-                raise ValueError(f"{name} differs from the paired observations")
-    same(passed, outcome["met"], "workflow gate")
+                raise ValueError(f"{scope} {name} differs from the paired observations")
+    same(passed, outcome["met"], f"{scope} workflow gate")
     rows = raw_json(folder / "budgets.json")
-    same(outcome["met"], all(r["verdict"] == "met" for r in checks(rows).values()), "primary eligibility")
+    same(outcome["met"], all(r["verdict"] == "met" for r in checks(rows).values()), f"{scope} eligibility")
     return rows
 
 
@@ -108,11 +134,13 @@ def verify(suite, stamp, root, after, legacy):
         return comparison(root, after, legacy)
     if suite == "dex":
         return {k: dex_pair.replay(root / f"dex-pair-{k}", after, k)["comparison"] for k in runs.KOTLIN}
+    if suite in runs.GATED:
+        groups = {item["scope"]: paired_budgets(root / item["name"], after, item["scope"], item["gatePassed"],
+                                               legacy=legacy) for item in stamp["artifacts"]}
+        same(sorted(groups), sorted(runs.GATED[suite]), "budget scopes")
+        size, = (r["after"] for r in groups["all"] if r["metric"] == "Minimal runtime" and r["unit"] == "KiB")
+        return dict(measurements=groups, advisoryRuntimeKiB=size, excessKiB=size - 200)
     folder, = folders
-    if suite == "primary":
-        rows = primary_budgets(folder, after, stamp["gatePassed"])
-        size, = (r["after"] for r in rows if r["metric"] == "Minimal runtime" and r["unit"] == "KiB")
-        return dict(measurements=rows, advisoryRuntimeKiB=size, excessKiB=size - 200)
     if suite in ("memory", "memory-daemon"):
         if {p.name for p in folder.iterdir() if p.is_dir()} != set(runs.KOTLIN):
             raise ValueError("Expected both compiler versions")
@@ -143,23 +171,26 @@ def summaries(suite, stamp, root):
 def markdown(data):
     lines = ["# Reflekt performance evidence", "",
              f"Baseline `{data['before']}` · Candidate `{data['after']}`.",
-             f"Paired budgets **{data['primary']}** · Evidence **{'complete' if data['complete'] else 'incomplete'}**.",
+             f"Paired budgets **{data['budgets']}** · Evidence **{'complete' if data['complete'] else 'incomplete'}**.",
              "Independent runs retain separate measurements and intervals. No timings are pooled across hosts.", ""]
     if data["legacy"]:
-        lines += ["Historical JMH archives lack commands, matrix binaries and cold JVM logs. They cannot pass acceptance.", ""]
+        lines += ["Historical evidence can omit launch commands, binaries and JVM logs. It cannot pass acceptance.", ""]
     if data["missing"]:
         lines += ["Missing suites — " + ", ".join(data["missing"]), ""]
+    if data["missingScopes"]:
+        lines += ["Missing budget scopes — " + ", ".join(data["missingScopes"]), ""]
     if data["checks"]:
         lines += [" · ".join(f"{n} {state}" for state, n in sorted(data["counts"].items())), ""]
-        size = data["reports"]["primary"]["advisoryRuntimeKiB"]
+        key = "all" if "all" in data["reports"] else "primary"
+        size = data["reports"][key]["advisoryRuntimeKiB"]
         lines += [f"The minimal runtime measured {size:.3f} KiB against the advisory target of 200 KiB.", ""]
         if data["counts"].keys() & {"uncertain", "incomparable", "disagreement"}:
             lines += ["Repeat inconclusive measurements on the same revision. Opposing decisions remain unresolved.", ""]
         if any(row["state"] != "met" for row in data["checks"]):
-            lines += ["| Check | Source | Budget | Decision |", "|---|---|---|---|"]
+            lines += ["| Scope | Check | Source | Budget | Decision |", "|---|---|---|---|---|"]
             for row in data["checks"]:
                 if row["state"] != "met":
-                    lines.append(f"| {row['metric']} | {row['source'] or '—'} | {row['budget']} {row['unit']} | {row['state']} |")
+                    lines.append(f"| {row['scope']} | {row['metric']} | {row['source'] or '—'} | {row['budget']} {row['unit']} | {row['state']} |")
             lines.append("")
     lines += ["## Verified reports", "",
               "Each original-to-candidate pair shares one runner. The JVM matrix, large projects and comparison measure the "
@@ -175,7 +206,7 @@ def replay(packet, output, after, selected, *, repeat=None, legacy=False, fetch=
     packet, output = packet.resolve(), output.resolve()
     batches = dict(selected)
     if repeat is not None:
-        if repeat <= 0 or repeat in selected.values() or "primary" not in selected:
+        if repeat <= 0 or repeat in selected.values() or not runs.GATED.keys() & selected.keys():
             raise ValueError("An independent repeat requires a distinct primary comparison")
         batches["repeat"] = repeat
     if output == packet or any((packet / name) in (output, *output.parents) for name in batches):
@@ -200,7 +231,9 @@ def replay(packet, output, after, selected, *, repeat=None, legacy=False, fetch=
                 texts[label] = body
             reports[key] = dict(provenance=stamp, reports=names, **proof)
     rows = {key: item.pop("measurements") for key, item in reports.items() if "measurements" in item}
-    status = assess(selected, legacy, rows.get("primary"), rows.get("repeat"))
+    groups = rows.get("all", rows.get("primary", {}))
+    status = assess(selected, legacy, groups.get("all"), rows.get("repeat", {}).get("all"),
+                    focused={scope: batch for scope, batch in groups.items() if scope != "all"})
     data = dict(before=ORIGINAL, after=after, reports=reports, **status)
     for name, body in texts.items():
         (output / f"{name}.md").write_text(body)
@@ -219,12 +252,12 @@ def main():
     parser.add_argument("--legacy", action="store_true", help="Read historical matrix and comparison evidence")
     parser.add_argument("--repeat-primary", type=int, help="Another strict primary workflow from this candidate")
     parser.add_argument("--require-met", action="store_true", help="Require a complete current packet and all budgets met")
-    parser.add_argument("runs", nargs="+", metavar="SUITE=RUN", help=", ".join(runs.SUITES))
+    parser.add_argument("runs", nargs="+", metavar="SUITE=RUN", help=", ".join(runs.SUITES) + ". Use primary only for partial replay.")
     args = parser.parse_args()
-    selected = runs.select(args.runs, partial=args.partial)
+    selected = runs.select(args.runs, partial=args.partial or args.legacy)
     result = replay(args.packet, args.output, args.after, selected,
                     legacy=args.legacy, repeat=args.repeat_primary, fetch=args.fetch)
-    print(f"Budgets {result['primary']}. Verified reports in {args.output}.")
+    print(f"Budgets {result['budgets']}. Verified reports in {args.output}.")
     if args.require_met and not result["accepted"]:
         raise SystemExit("Performance acceptance remains open")
 

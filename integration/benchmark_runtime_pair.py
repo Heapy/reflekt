@@ -103,6 +103,12 @@ def measure_callers(suite, selection):
     return suite == "handles" and selection == suite or suite == "cache" and selection in CACHE_SHARDS
 
 
+def collection_protocol(suite, selection, caller_probe=None):
+    if caller_probe is None:
+        caller_probe = measure_callers(suite, selection)
+    return callers.PROTOCOL if caller_probe and suite != "cache" else current_protocol(suite, selection)
+
+
 def current_protocol(suite, selection=None):
     if suite == "cache":
         return CACHE_ORDER_PROTOCOL
@@ -347,7 +353,7 @@ def verify_cache(folder, data, selection):
 
 def collect(paths, folders, reports, suite, profile, audit, *, selection=None, runner=None, caller_probe=False):
     runner = runner or run_jmh
-    protocol = callers.PROTOCOL if caller_probe and suite != "cache" else current_protocol(suite, selection)
+    protocol = collection_protocol(suite, selection, caller_probe)
     plan = schedule(suite, profile, protocol, selection=selection)
     run = paired_settings(profile, selection, suite, protocol)
     observations = {}
@@ -465,6 +471,10 @@ def main():
 
 
 def summarize_pair(output, profile, info, suite, *, cumulative=False):
+    (output / "summary.md").write_text(pair_summary(output, profile, info, suite, cumulative=cumulative))
+
+
+def pair_summary(output, profile, info, suite, *, cumulative=False):
     from compare_budgets import margin
     matrix = "cache" if suite in CACHE_SHARDS else suite
     protocol = STARTUP_PROTOCOL
@@ -526,7 +536,7 @@ def summarize_pair(output, profile, info, suite, *, cumulative=False):
                 interval = f"[{low:.2f}, {high:.2f}]"
             lines.append(f"| {engine} | {mean(a):.2f} | {mean(b):.2f} | {interval} | {x:.2f} | {y:.2f} |")
         lines.append("")
-    (output / "summary.md").write_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":

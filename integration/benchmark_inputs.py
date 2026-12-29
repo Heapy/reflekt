@@ -41,11 +41,12 @@ def raw_json(path):
     return json.loads(path.read_text(), object_pairs_hook=unique, parse_float=finite, parse_constant=finite)
 
 
-def check_input(data, side, head):
-    expected = set(LEGACY) if side == "before" else {"reflekt-" + name for name in MODULES}
+def check_input(data, side, head, *, baseline=ORIGINAL):
+    revision = baseline if side == "before" else head
+    expected = set(LEGACY) if revision == ORIGINAL else {"reflekt-" + name for name in MODULES}
     published = data["published"]
-    if (head == ORIGINAL or not re.fullmatch("[a-f0-9]{40}", head)
-            or data.get("revision") != (ORIGINAL if side == "before" else head)
+    if (head in (ORIGINAL, baseline) or not re.fullmatch("[a-f0-9]{40}", head)
+            or not re.fullmatch("[a-f0-9]{40}", baseline) or data.get("revision") != revision
             or data.get("dirty") is not False or "prepared" in data
             or type(data.get("classpathProtocol")) is not int or data["classpathProtocol"] != CLASSPATH_PROTOCOL
             or set(published) != expected):

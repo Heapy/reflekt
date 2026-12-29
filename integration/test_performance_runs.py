@@ -23,7 +23,7 @@ def receipt(suite="primary", *, met=True):
     artifacts = []
     for i, (name, outputs) in enumerate(jobs.items()):
         steps = [dict(name="Run actions/upload-artifact@12345", conclusion="success")]
-        if suite == "primary":
+        if suite in ("primary", "all"):
             steps.append(dict(name=runs.GATE, conclusion=result))
         details.append(dict(id=87+i, run_id=45, run_attempt=1, head_sha=HEAD, name=name,
                             runner_name=f"host{i}", status="completed", conclusion=result, steps=steps,
@@ -59,6 +59,52 @@ class ArchiveProvenanceTest(unittest.TestCase):
                 fetch.assert_called_once()
             runs.restore(folder, root / "decoded", "large", 45, HEAD)
             self.assertEqual("10 ns/op", (root / "decoded/large-standard/run.log").read_text())
+
+    def test_observations_do_not_claim_that_a_gate_was_executed(self):
+        for suite in ("metadata", "memory", "memory-daemon", "matrix", "large", "jit", "dex", "comparison"):
+            with self.subTest(suite=suite):
+                self.assertIsNone(runs.validate(receipt(suite), suite, 45, HEAD)["gatePassed"])
+
+    def test_scope_all_requires_every_job_and_its_own_gate_even_when_the_run_failed(self):
+        scopes = ("all", "adapters", "focus", "generic", "misses", "handles",
+                  "cache-1", "cache-32", "cache-256", "cache-1024")
+        data = receipt("all")
+        self.assertEqual({f"compare ({scope})" for scope in scopes}, {j["name"] for j in data["jobs"]})
+        self.assertTrue(runs.validate(data, "all", 45, HEAD)["gatePassed"])
+        failed, = (job for job in data["jobs"] if job["name"] == "compare (cache-256)")
+        failed["conclusion"] = failed["steps"][-1]["conclusion"] = "failure"
+        with self.assertRaises(ValueError):
+            runs.validate(data, "all", 45, HEAD)
+        data["run"]["conclusion"] = "failure"
+        stamp = runs.validate(data, "all", 45, HEAD)
+        self.assertFalse(stamp["gatePassed"])
+        by_scope = {a["scope"]: a["gatePassed"] for a in stamp["artifacts"]}
+        self.assertEqual({s: s != "cache-256" for s in scopes}, by_scope)
+        failed["steps"][-1]["name"] = "Compilation"
+        with self.assertRaises(ValueError):
+            runs.validate(data, "all", 45, HEAD)
+        incomplete = receipt("all")
+        incomplete["jobs"] = [j for j in incomplete["jobs"] if j["name"] != "compare (cache-256)"]
+        incomplete["artifacts"] = [a for a in incomplete["artifacts"] if a["name"] != "budgets-cache-256-standard"]
+        for broken in (incomplete, receipt("primary")):
+            with self.assertRaises(ValueError):
+                runs.validate(broken, "all", 45, HEAD)
+        data = receipt("all")
+        data["run"]["conclusion"] = "failure"
+        with self.assertRaises(ValueError):
+            runs.validate(data, "all", 45, HEAD)
+        data = receipt("all")
+        data["jobs"][-1]["id"] = data["jobs"][0]["id"]
+        with self.assertRaises(ValueError):
+            runs.validate(data, "all", 45, HEAD)
+
+    def test_primary_alone_cannot_replace_the_complete_budget_matrix(self):
+        others = [f"{s}={200+i}" for i, s in enumerate(runs.SUITES) if s not in ("primary", "all")]
+        with self.assertRaises(ValueError):
+            runs.select(["primary=1", *others])
+        with self.assertRaises(ValueError):
+            runs.select(["primary=1", "all=2"], partial=True)
+        self.assertEqual({"primary": 1}, runs.select(["primary=1"], partial=True))
 
     def test_record_budget_failure_only_after_the_collection_and_upload(self):
         for met in (True, False):
