@@ -172,6 +172,15 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "revoked-defaults": source_contract([], [
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (17, 33)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (18, 39)),
+        (JVM_CALLABLE, "GET|isAccessible|0||kotlin.Boolean", (20, 25), (23, 26), (25, 24)),
+        (JVM_CALLABLE, "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit", (21, 12), (24, 12)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (22, 24), (29, 16)),
+    ], [
+        ("full.IllegalCallableAccessException", "GET|cause|0||kotlin.Throwable", (33, 23)),
+    ]),
     "ledger-totals": source_contract([
         (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (33, 32), (35, 31)),
     ], [

@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "revoked-defaults": ("RevokedDefaults", None, "boundary.RevokedDefaultsKt",
+                         "revoke|false:true:false|9|rejected|[fee, change]"),
     "ledger-totals": ("LedgerTotals", None, "boundary.LedgerTotalsKt",
                       "ledger|[]|41|42|50|saved:7.0|[3:2, 4:1, 5:0, saved]"),
     "java-bounds": ("MethodBounds", None, "frozen.MethodBoundsKt",
@@ -390,6 +392,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
            "jvm-factories", "derivations", "packet-edges",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
+           "revoked-defaults",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}

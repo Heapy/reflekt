@@ -65,6 +65,29 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_revocation_observes_success_after_access_is_removed_and_both_user_side_effects(self):
+        from compiler_profile_grade import witness
+
+        name = "revoked-defaults"
+        self.assertIn(name, profiles.PARTIAL)
+        expected = "revoke|false:true:false|9|rejected|[fee, change]"
+        self.assertEqual(profiles.PROFILES[name][-1], expected)
+        for change in ("revoke|false:true:false|9|9|[fee, change, fee, change]",
+                       expected.replace("change]", "change, fee]"), expected.replace("true:false", "true:true")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        denied = expected.replace("|9|", "|rejected|")
+        self.assertIsNone(witness(name, dict(status="value_change", witnesses={"application": [expected, denied]})))
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 10)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "17:33 declaredMemberFunctions", "18:39 parameters", "20:25 isAccessible", "21:12 isAccessible",
+            "22:24 callBy", "23:26 isAccessible", "24:12 isAccessible", "25:24 isAccessible", "29:16 callBy",
+            "33:23 cause",
+        ])
+
     def test_ledger_observes_rejections_before_valid_widened_and_omitted_arguments(self):
         from compiler_profile_grade import witness
 

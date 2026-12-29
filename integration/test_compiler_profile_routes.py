@@ -1194,6 +1194,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:2]], [["binary-layout"], ["binary-arrays"]])
 
+    def test_bridge_selection_checks_revocation_only_when_both_versions_exercise_it(self):
+        names = ["related-indexed", "revoked-defaults", "migration", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["revoked-defaults"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["getNeedsBridge", "getNeedsBridge", "resolve"]):
+            for target in site["targets"].values():
+                target["path"] = "ReflectionResolver.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["revoked-defaults", "suite"], ["related-indexed", "suite"], ["migration", "suite"],
+        ])
+
     def test_resolution_diagnostics_can_be_checked_with_full_installed(self):
         names = ["related-indexed", "migration", "suite"]
         hits = {name: {v: [0] for v in VERSIONS} for name in names}
