@@ -181,6 +181,8 @@ The same reader added nothing on 11 other metadata sites. `member-contract` had 
 
 On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler failures (84 launches, 271 s). `catalog-keys` **added seven** and left 27 survivors (92 launches, 283 s). Counts stayed correct, but keys disagreed with binary references for an internal function, a suspend method, a value class or a bounded generic owner. Both K2s passed REPORT and STRICT with optimizations on and off.
 
+On nine more Linux sites, all `callbacks` applications failed (26 launches, 89 s). `job-binding` **added one**. Both calls still returned 11, but each read the listener’s side-effecting arity getter. Six survived and two applications failed (28 launches, 94 s). REPORT and STRICT agreed on one warning per K2 with optimizations on and off. Combining ordinary and suspend callbacks lost this witness (26 launches, 83 s). Together with the catalog checks, Linux replay added **eight distinct witnesses on 43 sites**.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

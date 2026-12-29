@@ -784,6 +784,15 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = "jvmFunction" if i == 1 else "checkedArgument"
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["callbacks"], ["callbacks"], ["handles"]])
+        names += ["job-binding", "suite"]
+        hits["job-binding"] = {v: [0, 1, 2] for v in VERSIONS}
+        hits["job-binding"][VERSIONS[0]].remove(2)
+        hits["suite"] = {v: [0, 1, 2] for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["callbacks", "suite", "job-binding"], ["callbacks", "suite", "handles"],
+            ["handles", "suite", "bridges"],
+        ])
 
     def test_generic_jvm_slots_use_the_bound_sensitive_input_on_both_compilers(self):
         names = ["handles", "bridges", "definite", "slots"]

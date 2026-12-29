@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),
     "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
                      "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),
     "generic-registry": ("Decoders", "DecoderReader", "boundary.DecoderReaderKt",
