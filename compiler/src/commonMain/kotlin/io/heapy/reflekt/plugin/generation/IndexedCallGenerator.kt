@@ -10,6 +10,7 @@ import io.heapy.reflekt.plugin.resolution.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
@@ -43,13 +44,13 @@ internal class IndexedCallGenerator(
         }
     }
 
-    fun lower(call: IrCall, scope: IrSymbol, decision: ResolvedCall): IrExpression {
+    fun lower(call: IrCall, file: IrFile, scope: IrSymbol, decision: ResolvedCall): IrExpression {
         if (!decision.needsBridge) return call
         val builder = DeclarationIrBuilder(plugin, scope, call.startOffset, call.endOffset)
         return with(builder) {
             when (val rule = decision.operation.rule) {
                 is Rule.ClassQuery -> query(call, rule.operation)
-                is Rule.Helper -> emitHelper(call, rule)
+                is Rule.Helper -> emitHelper(call, file, rule)
                 is Rule.Callable -> callable(call, decision.operation.signature, rule)
                 else -> error("No bridge for $rule")
             }
@@ -66,8 +67,8 @@ internal class IndexedCallGenerator(
         return indexedClassValue(symbols, requireNotNull(call.arguments[0]), operation, call.type)
     }
 
-    private fun IrBuilderWithScope.emitHelper(call: IrCall, rule: Rule.Helper): IrExpression {
-        val target = symbols.adapter(call.symbol.owner, rule)
+    private fun IrBuilderWithScope.emitHelper(call: IrCall, file: IrFile, rule: Rule.Helper): IrExpression {
+        val target = symbols.links(file).adapter(call.symbol.owner, rule)
         val builtins = plugin.irBuiltIns
         val narrow = rule.arguments == TypeArguments.NARROW_RESULT || rule.arguments == TypeArguments.ERASED_CAST
         val value = irCall(target, if (narrow) target.owner.returnType else call.type).apply {
