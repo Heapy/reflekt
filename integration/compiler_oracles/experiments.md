@@ -138,6 +138,7 @@ PY
 markers=( $(select_sites IndexScope 'markerOrClass|hasOnlyMarkerInterfaces') )
 other=a4588ec0195d6fa54008cf63
 pilot marker-base scope ${markers[@]/$other/}
+pilot marker-replaced replacement ${markers[@]/$other/}
 pilot marker-java java-owners "$other"
 pilot marker-edges marker-edges "${markers[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-marker marker-edges
@@ -145,5 +146,16 @@ dispatch=( $(select_sites ReflectionRecognizer 'signature|classifierName|belongs
 pilot dispatch-base dispatch "${dispatch[@]}"
 factory=( $(printf '%s\n' "${dispatch[@]}" | grep -Ev '^(1693cf40|cda7c519|2e548237|8ad5f49d)') )
 pilot dsl-after command-factory "${factory[@]}"
+owners=( $(select_sites ReflectionRecognizer belongsTo dispatch) )
+pilot dsl-owner command-factory "${owners[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory command-factory
+links=( $(select_sites ReflectionLowering 'analyzeLiteral|visitCall|resolve' links)
+        $(select_sites QuerySpecialization specialize links) )
+scope=( $(select_sites QuerySpecialization specialize scope) )
+pilot hint-links links "${links[@]}"
+pilot hint-scope scope "${scope[@]}"
+first=( 0528a3c19f0c9206fdbcff6a 325decf7dac014f96f1e97e5 4993feaba59d62b560e71f90 51dfcc7caa36d63a742185ae )
+rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}")) )
+pilot hint-migration migration "${first[@]}" "${owners[@]}"
+pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
 ```

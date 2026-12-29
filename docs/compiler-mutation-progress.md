@@ -40,7 +40,7 @@ Another eight sites changed generated output on one target per pair. The other 1
 
 The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
 
-Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, valid compiler reports changed calls or warnings on both versions. Five other pairs had unverifiable reports. These still earn zero. Try Full-backed controls for `ReflectionLowering.visitCall` (8 sites) and `QuerySpecialization.specialize` (10) so a program can complete after losing direct calls.
+Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, valid compiler reports changed calls or warnings on both versions. Five other pairs had unverifiable reports. These still earn zero. The [Full-backed pilots](#interface-boundaries-and-dsl-recognition) test the same behavior in applications that can complete.
 
 Group the 856 by `paired_output` to choose a first probe. This groups identical changed artifacts and report deltas on the same both-target surviving inputs. There are 557 groups, including 117 shared by 416 sites. Other inputs and failures can differ. Always verify each site independently.
 
@@ -101,11 +101,15 @@ The first annotation probe caught seven and failed twice (42 launches, 244 s). U
 
 ### Interface boundaries and DSL recognition
 
-On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, 20 sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s). This comparison does not account for overlap with `replacement`. Three zero tests at `IndexScope.kt:95,99` still survived.
+On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, **40 distinct additions on 53 matched sites**. All 40 changed public diagnostics. Seven more were already detectable, six remain uncredited and two dispatch sites had no matching trial.
+
+Twenty sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `replacement` already caught seven of the 20 (126 launches, 584 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s), adding 11. Three zero tests at `IndexScope.kt:95,99` still survived.
 
 The superclass supplies private metadata. Empty interfaces and private helpers must preserve the safe member lists. Public members and an inherited marker require three warnings. REPORT and STRICT agreed with optimizations on and off on both K2s.
 
-All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL discovery and binding program reached eight, caught seven and had one compiler error (38 launches, 259 s). All seven reduced the public call total from eight to zero while returning correct results. Both optimization modes agreed on the two warnings for named and resolver-based creation. Together these pilots add **25 distinct witnesses on 29 matched sites**. Four dispatch sites had no matching DSL trial.
+All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL program caught seven signature checks and two owner checks through reduced public call counts, with one compiler error (54 launches, 319 s). Both optimization modes agreed on the two warnings for named and resolver-based creation.
+
+All 13 `links` and nine `scope` applications failed at lowering and specialization sites (62 launches, 365 s). Full fallback let `migration` catch four lost call totals and `compatibility` expose 16 changed warnings (110 launches, 619 s). Two `resolve` trials still failed compilation or report validation. The two DSL owner changes also produced invalid reports in `migration`. Only the independent successful DSL applications count.
 
 ## Reproduce
 

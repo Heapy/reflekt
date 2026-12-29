@@ -769,6 +769,35 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_lowering_reports_need_a_working_fallback_on_both_versions(self):
+        names = ["links", "suite", "compound", "exact-lookup", "migration", "compatibility"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["compatibility"][VERSIONS[-1]].remove(3)
+        hits["compatibility"][VERSIONS[0]].remove(4)
+        for site, method in zip(self.plan["sites"], ["visitCall", "analyzeLiteral", "specialize",
+                                                    "visitCall", "specialize"]):
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt" if method == "specialize" else "ReflectionLowering.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["compatibility", "suite", "migration"]] * 2 +
+                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "compound"],
+                          ["exact-lookup", "suite", "links"]])
+
+    def test_dsl_owner_matching_preserves_the_lite_and_dispatch_alternatives(self):
+        names = ["dispatch", "command-factory", "lite-shadow", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["command-factory"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "ReflectionRecognizer.kt"
+            site["method"] = "belongsTo"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["command-factory", "suite", "lite-shadow", "dispatch"],
+                          ["lite-shadow", "suite", "dispatch"]])
+
     def test_generated_annotation_contracts_precede_array_defaults_only_on_paired_hits(self):
         names = ["spelling", "suite", "annotation-keys", "array-roles"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
