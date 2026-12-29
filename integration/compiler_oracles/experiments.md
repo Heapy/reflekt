@@ -133,6 +133,11 @@ pilot unindex-ctor class-queries "${ctors[@]}"
 pilot unindex-bindings bindings "$binding"
 pilot unindex-after unindexed-members "${members[@]}" "${ctors[@]}" "$binding"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-unindexed unindexed-members
+receivers=( 1974629455b3b8c05e065b45 8ba1bbf5d7fb1c1cd73bf21d 91f6eb276396678852c9cf58
+            a5db4fc292257e01a78f3666 c9b18334b2625dada35e59d8 )
+pilot statics-before reified "${receivers[@]}"
+pilot sink-final static-receiver "${receivers[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-sink static-receiver
 ```
 
 ## 3,930 bodies

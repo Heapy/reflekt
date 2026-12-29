@@ -120,6 +120,7 @@ RULES = (
     (r"Reference|SuspendViews\.", "handles bridges accessors"),
     (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
+    (r"ParameterLayout\.isObjectReceiver$", "static-receiver slots reified bridges"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
     (r"AccessibilityAnalyzer\.requiresJvmAccess$", "rejections jvm-factories detached-rows creation-full restricted"),
     (r"QuerySpecialization\.creation$|CompilerSymbols\.illegalAccess",

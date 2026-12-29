@@ -769,6 +769,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_static_object_default_probe_requires_both_compilers(self):
+        names = ["reified", "static-receiver", "slots", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["static-receiver"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["isObjectReceiver", "isObjectReceiver", "modifierBits"]):
+            for target in site["targets"].values():
+                target["path"] = "ParameterLayout.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["static-receiver", "suite", "slots"], ["slots", "suite", "reified"],
+                          ["slots", "suite", "reified"]])
+
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

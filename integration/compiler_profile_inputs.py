@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "static-receiver": ("StaticReceiver", None, "boundary.StaticReceiverKt",
+                        "sink.emissions|INPUT|DEFAULT|[input, evaluate, default]"),
     "unindexed-members": ("UnindexedMembers", None, "boundary.UnindexedMembersKt", "account.members|"
                           "[balance, id]|[label]|[debit, debit]|[<init>, <init>]|<init>|[revision]|[published]"),
     "annotation-keys": ("AnnotationKeys", None, "boundary.AnnotationKeysKt", "annotations.keys|"

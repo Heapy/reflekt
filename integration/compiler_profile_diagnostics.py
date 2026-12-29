@@ -171,6 +171,14 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "static-receiver": source_contract(
+        [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (15, 31))],
+        [
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (16, 28)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (17, 26)),
+            ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (18, 28), (22, 36)),
+        ],
+    ),
     "unindexed-members": source_contract(
         [
             ("KCallable", "GET|name|0||kotlin.String", (30, 69), (37, 55)),

@@ -749,6 +749,15 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("19:56", "21:49")],
         })
 
+    def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):
+        profile = "static-receiver"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in
+                                ("16:28 parameters", "17:26 call", "18:28 callBy", "22:36 callBy")],
+        })
+
     def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
         profile = "unindexed-members"
         self.assertIn(profile, profiles.PARTIAL)

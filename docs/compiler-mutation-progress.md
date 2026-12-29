@@ -10,6 +10,7 @@
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
 | 7ffb8acf | Local inventory | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
+| 2ac754f6 | Local inventory | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -116,6 +117,8 @@ All 13 `links` and nine `scope` applications failed at lowering and specializati
 Temurin 17.0.21.1+2 produced the same 3,823 bodies, compiler, sources and classpaths as the Mac. Only the recorded Java host changed. Keep Linux plan `a3ace819209c37e0ff7a92cf6260747734ca64bb41b74201ee9ab8534b0c870e` separate.
 
 On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`. Two applications and one compiler failed (62 K2 launches, 182 s). `unindexed-members` added **nine REPORT witnesses on 17 sites** (62 launches, 169 s). Eight incorrectly warned on public properties and one on overloaded constructors. Two also dropped a necessary warning. Both modes agreed on the delegate and restricted setter. Five survived, two failed compilation and one application failed.
+
+Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let an invalid receiver trigger default evaluation and publish a value. `static-receiver` exposed both events (28 launches, 72 s), then also checked the returned value and public reports (28 launches, 78 s). Four REPORT and STRICT sites agreed per mode. Count these five once, for **14 distinct Linux additions on 22 sites**.
 
 ## Reproduce
 
