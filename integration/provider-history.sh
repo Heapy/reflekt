@@ -22,8 +22,16 @@ cat > "$src/Discover.kt" <<'KOTLIN'
 package cases
 
 import io.heapy.reflekt.Reflekt
+import kotlin.reflect.KCallable
+import kotlin.reflect.KProperty
+
+// Both fields have the same nominal getter as the real function in LeftRoutes.
+private fun read(key: KCallable<*>) = listOf((key as? KProperty<*>)?.isConst, key.call())
 
 fun main() {
+    check(read(::level) == listOf(true, 1))
+    check(read(::Level) == listOf(false, 2))
+    check(read(::getLevel) == listOf(null, 3))
     val result = Reflekt.topLevelFunctions().filter { it.name == "route" }.map { f ->
         val value = if (f.parameters.single().type.classifier == Int::class) 1 else "two"
         f.call(value).toString()
@@ -35,6 +43,9 @@ cat > "$src/left/Routes.kt" <<'KOTLIN'
 @file:JvmName("LeftRoutes")
 package cases
 fun route(number: Int) = "left" + number
+const val level = 1
+@JvmField val Level = 2
+fun getLevel() = 3
 KOTLIN
 right() {
     cat > "$src/right/Routes.kt" <<KOTLIN

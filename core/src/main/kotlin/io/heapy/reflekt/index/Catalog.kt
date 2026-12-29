@@ -8,6 +8,7 @@ import io.heapy.reflekt.metadata.qualifiedNames
 import io.heapy.reflekt.metadata.snapshot
 import java.util.Collections
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
 /** Registration closes before the maps become visible, even if a provider retains its sink. */
@@ -33,6 +34,11 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
         topLevel = source.topLevel.snapshot { it.snapshot() }
     }
 }
+
+// A field without a getter can share its nominal JVM signature with a real method
+// or a second property. A method name cannot contain '/' before its descriptor.
+internal fun CallableReference.topLevelKey(): String =
+    if (this is PropertyReference) "$name/$signature" else signature
 
 internal class Entries {
     @JvmField val types = linkedMapOf<KClass<*>, TypeEntry>()
@@ -78,7 +84,7 @@ internal class Entries {
 
     inline fun <T> registerTopLevel(reference: CallableReference, noinline details: (MetadataBuilder) -> Unit, prepare: () -> T): T {
         val owner = reference.owner
-        val key = reference.signature
+        val key = reference.topLevelKey()
         // Finish all reads from provider code before replacing a working declaration.
         val entry = prepare()
         val declarations = topLevel.getOrPut(owner) { LinkedHashMap() }

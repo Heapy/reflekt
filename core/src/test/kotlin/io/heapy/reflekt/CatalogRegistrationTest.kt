@@ -6,6 +6,7 @@ import io.heapy.reflekt.index.CatalogBuilder
 import io.heapy.reflekt.index.IndexSink
 import io.heapy.reflekt.index.Lookup
 import io.heapy.reflekt.index.ReflektIndex
+import io.heapy.reflekt.index.topLevelKey
 import io.heapy.reflekt.resolution.resolveCallable
 import kotlin.jvm.internal.FunctionReference
 import kotlin.jvm.internal.PropertyReference0
@@ -137,6 +138,40 @@ class CatalogRegistrationTest {
         }
     }
 
+    @Test fun nominalGettersDoNotReplaceEachOtherOrAFunctionAcrossCatalogs() {
+        val owner = Facade()
+        val function = Top(owner, "getLabel")
+        fun property(key: String) = object : PropertyReference0() {
+            override fun getOwner() = owner
+            override fun getSignature() = function.signature
+            override val name get() = key
+            override fun get() = key
+        }
+        val fields = listOf(property("label"), property("Label"))
+        val entries = fields.map { field ->
+            CatalogBuilder().apply {
+                addProperty(field) { it.addPlain(field, 0, typeOf<String>(), null, null) { field.get() } }
+            }.close(true)
+        }
+        for (first in listOf(true, false)) {
+            val lookup = Lookup(listOf(object : ReflektIndex {
+                override fun formatVersion() = IndexFormat.VERSION
+                override fun register(sink: IndexSink) {
+                    fun registerFunction() {
+                        sink.addFunction(function, "", typeOf<() -> String>(), {
+                            it.addPlain(function, 0, typeOf<String>(), null, null) { "call" }
+                        }, false, true)
+                    }
+                    if (first) registerFunction()
+                    for (entry in entries) (sink as CatalogBuilder).include(entry)
+                    if (!first) registerFunction()
+                }
+            }))
+            assertEquals("call", assertNotNull(lookup.resolveCallable(function)).call())
+            for (field in fields) assertEquals(field.get(), assertNotNull(lookup.resolveCallable(field)).call())
+        }
+    }
+
     @Test fun hashingAPropertyFacadePreservesBothLazyInitializers() {
         val owner = Facade()
         val property = object : PropertyReference0() {
@@ -153,7 +188,7 @@ class CatalogRegistrationTest {
             addProperty(property) { error("eager getter") }
         }
         val registered = catalog.topLevel.getValue(owner)
-        assertEquals(setOf(property.signature, nested.signature), registered.keys)
+        assertEquals(setOf(property.topLevelKey(), nested.signature), registered.keys)
         assertTrue(registered.values.none { it.isInitialized() })
     }
 

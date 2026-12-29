@@ -6,6 +6,7 @@ import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.topLevelKey
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata
@@ -89,7 +90,7 @@ private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
 }
 
 private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer): ClassMetadata? {
-    if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.signature)?.value?.linkShared()
+    if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.topLevelKey())?.value?.linkShared()
     val entry = entry(owner) ?: return null
     return if (ref.name == "<init>") entry.constructorDetails else entry.details
 }
