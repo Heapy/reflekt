@@ -13,7 +13,17 @@ Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived obs
 
 ## What survived at 1777b518
 
-Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites have 73,700 unused pairs. The frozen ceiling is **3,070**, only 27 above threshold. That requires turning 1,872 of 1,899 open sites into verified kills (98.6%). Reopening every exhausted site with any failure or inconclusive result leaves only 110 clean exhaustions and raises the ceiling to **3,277**. Neither proves attainability. See the [separate fourth-input experiment](quality-and-reliability.md#compiler-calibration).
+Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites had 73,700 unused pairs. The original ceiling of 3,070 required 1,872 of 1,899 open sites (98.6%). Reopening every failure leaves 110 clean exhaustions and a ceiling of 3,277.
+
+### Frozen input limit
+
+**Conditional ceiling of 3,029, fourteen short of 3,043.** Keep all 3,579 bodies. Reopen 29 ambiguous exhaustions, leaving 288. Select every uncredited, unblocked site with conclusive prior trials and exactly two unused one-pass inputs. Of 71, one gained a witness and 70 exhausted all pairs. Even perfect detection elsewhere gives 3,387 − 288 − 70. This excludes the [separate fourth-input experiment](quality-and-reliability.md#compiler-calibration).
+
+This assumes stable outcomes across hosts and treats compiler and application failures, including compiler crashes, as spent inputs with zero credit. All 65 new compiler failures exited with code 2 on both versions. Reopening all failures gives 3,254 (133 clean exhaustions). The limit concerns only the frozen 88 inputs. It cannot bound new fixtures, a new compiler or retries of failed launches.
+
+The original Linux x64 Temurin and local macOS ARM64 BellSoft JDK 17 plans matched except for the Java host. All 30 fresh controls matched the archived observations and hits on both K2s. Raw replay verified 141 trials (69 survivors, 65 compiler errors, six application errors, one application change), 540 K2 launches in 4,576 s. At `ffa96d6e1b37cecb4531fe55` the `module` factory accepted an ambiguous overload and returned `code` in marked and plain runs, ending that site early. Historical credit stays fixed.
+
+### Survivor triage
 
 Outcomes overlap across inputs. 1,341 sites had a surviving trial, 882 compiler errors, 384 application errors, 76 report errors, 22 version disagreements, 19 uncredited value changes and four sites with 12 timeouts. No harness errors or unstable repeats. Null, boolean and zero tests account for 695, 693 and 503 uncredited sites.
 
@@ -73,15 +83,28 @@ The original `owned` lacked coverage for the Java case. Reading `InvocationTarge
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
 
-```sh
+```bash
 tool="$PWD/integration/compiler_survivors.py"
+residual="$PWD/integration/compiler_residual.py"
 frozen=$(mktemp -d)
 git archive 1777b518 | tar -xf - -C "$frozen"
-(cd "$frozen" && python3 -I -B "$tool" --archive "$archive" --out "$frozen/gaps.json" \
-  --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b \
-  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
-  --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267 \
-  --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df)
+pins=( --archive "$archive"
+  --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b
+  --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d
+  --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267
+  --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df )
+(cd "$frozen" && python3 -I -B "$tool" "${pins[@]}" --out "$frozen/gaps.json")
+```
+
+Set `compiler` to the intact control bundle's absolute `compiler` path. Use JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
+
+```bash
+repeat_inputs() (
+  cd "$frozen" && python3 -I -B "$residual" "${pins[@]}" --compiler "$compiler" \
+    --out "$frozen/residual" --remaining 2 --max-passes 2 "$@"
+)
+repeat_inputs
+repeat_inputs --check "$digest"
 ```
 
 Rebuild `bfa9f160` with the [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
