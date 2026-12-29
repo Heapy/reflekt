@@ -65,6 +65,30 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_java_method_bounds_are_compared_independently_of_relayed_array_types(self):
+        from compiler_profile_grade import witness
+
+        name = "java-bounds"
+        self.assertIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), profiles.dependencies(Path("bundle"), "java-arrays"))
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["java-arrays"])
+        self.assertEqual(profiles.units(name), ["MethodBounds"])
+        expected = "java.bounds|[true:INVARIANT:true:true, true:INVARIANT:true:true]|true|book"
+        self.assertEqual(profiles.PROFILES[name][-1], expected)
+        for change in (expected.replace("INVARIANT", "IN"), expected.replace("true", "false", 1),
+                       expected.replace("true]", "false]"), expected.replace("|true|", "|false|")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 16)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], sorted([
+            "9:27 typeParameters", "12:24 parameters", "19:32 members", "22:24 call",
+            "23:27 returnType", "23:59 typeParameters",
+        ]))
+
     def test_kotlin_relays_keep_declared_nulls_and_erase_raw_method_variables(self):
         from compiler_profile_hybrid import plan_inputs
 

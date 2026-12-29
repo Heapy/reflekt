@@ -19,6 +19,7 @@
 | 860f6e3c | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as ca8c9627, new runtime classpath |
 | a0735fb1 | Local targeted pilots | 4,054 | Profile-specific | 3,446 | 3,828 IDs shared with 860f6e3c after the PairInvoker checks |
 | 6b0614a5 | Local targeted pilots | 4,062 | Profile-specific | 3,453 | 3,411 IDs shared with a0735fb1, 226 branches with a throwing successor |
+| 5b9c8415 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | 3,926 IDs shared with 6b0614a5 after the three-slot dispatch change, 226 branches with a throwing successor |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -276,6 +277,12 @@ Of 4,062 bodies, 3,453 must change to pass. On 17 shared sites, `portable-tags` 
 Both hosts produced identical site ledgers. The two arms cost 86 and 132 K2 launches per host (429 / 540 s macOS, 224 / 321 s Linux). On a separate Linux selection, `packet-edges` and `feature-flags` together added one application change to two warnings already detected by `commands` on ten shared sites. One further warning had no paired comparison (112 launches, 328 s).
 
 On 12 further sites the same reader **added four**, bringing the disjoint total to **16 on 29**. Three lost SOURCE tags and one literal query included an unmarked class. Seven survived and one failed compilation. The previous arm had 11 invalid reports and one compiler failure. With controls reused, the two hosts agreed (48 / 64 additional K2 launches each, 122 / 153 s macOS, 122 / 150 s Linux). Both K2s also compiled five complete portable catalogs silently under REPORT and STRICT, with identical classes (36 launches, 88 s Linux). Keep the missing-dependency test's separate diagnostic contract.
+
+### Recursive Java bounds on 6b0614a5
+
+On 21 paired sites `java-bounds` **added 11 witnesses**. All had version disagreements in `java-arrays`. The two inherited Java methods have a recursive `Comparable<? super E>` bound. Each changed from INVARIANT to IN on both K2s. The complete array views still expose other, differing projections. One disagreement, five survivors, two compiler and two application failures remain. Both hosts reproduced the site ledger (52 / 74 K2 launches per host, 253 / 208 s macOS, 178 / 213 s Linux). Enabled and disabled passes gave six matching REPORT and STRICT sites on Linux.
+
+On a separate selection of class and signature generation, `receiver-types` left 24 survivors and six compiler failures (68 launches, 209 s Linux). No credit.
 
 ## Reproduce
 
