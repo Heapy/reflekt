@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "command-factory": ("CommandFactory", None, "boundary.CommandFactoryKt",
+                        "commands.register|[true, true, true]|[urgent:7, untitled:1, bulk:1, untitled:3]|2"),
     "marker-edges": ("MarkerEdges", None, "boundary.MarkerEdgesKt", "service.members|[revision]|"
                      "[equals, hashCode, serve, toString]|[revision]|[audit, equals, hashCode, serve, toString]|"
                      "[name, revision]|[equals, hashCode, serve, toString]"),

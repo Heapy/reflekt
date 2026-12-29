@@ -134,4 +134,9 @@ pilot marker-base scope ${markers[@]/$other/}
 pilot marker-java java-owners "$other"
 pilot marker-edges marker-edges "${markers[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-marker marker-edges
+dispatch=( $(select_sites ReflectionRecognizer 'signature|classifierName|belongsTo' dispatch) )
+pilot dispatch-base dispatch "${dispatch[@]}"
+factory=( $(printf '%s\n' "${dispatch[@]}" | grep -Ev '^(1693cf40|cda7c519|2e548237|8ad5f49d)') )
+pilot dsl-after command-factory "${factory[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory command-factory
 ```

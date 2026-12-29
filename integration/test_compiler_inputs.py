@@ -765,6 +765,21 @@ class CompilerInputTest(unittest.TestCase):
             )],
         })
 
+    def test_command_factory_observes_dsl_bindings_without_full(self):
+        profile = "command-factory"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} createInstance (indexed operation may require JVM fallback)"
+                                for site in ("22:68", "28:20")],
+        })
+        calls, _ = reports.SOURCE_CONTRACTS[profile]
+        self.assertEqual({owner for owner, _ in calls.values()}, {reports.DSL})
+        self.assertEqual({signature for _, signature in calls.values() if "|createInstance|" in signature}, {
+            "FUNCTION|createInstance|1||*", "FUNCTION|createInstance|1|kotlin.collections.Map|*",
+            "FUNCTION|createInstance|1|kotlin.Function1|*",
+        })
+
     def test_nonreflection_lookalikes_have_no_expected_warnings(self):
         self.assertIn("owned", profiles.PARTIAL)
         self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})

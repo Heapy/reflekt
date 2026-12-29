@@ -9,6 +9,7 @@
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
+| 7ffb8acf | Local inventory | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -95,11 +96,13 @@ The incremental application and invalidation checks passed with and without the 
 
 One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
 
-### Interface boundaries
+### Interface boundaries and DSL recognition
 
 On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, 20 sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s). This comparison does not account for overlap with `replacement`. Three zero tests at `IndexScope.kt:95,99` still survived.
 
 The superclass supplies private metadata. Empty interfaces and private helpers must preserve the safe member lists. Public members and an inherited marker require three warnings. REPORT and STRICT agreed with optimizations on and off on both K2s.
+
+All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL discovery and binding program reached eight, caught seven and had one compiler error (38 launches, 259 s). All seven reduced the public call total from eight to zero while returning correct results. Both optimization modes agreed on the two warnings for named and resolver-based creation. Together these pilots add **25 distinct witnesses on 29 matched sites**. Four dispatch sites had no matching DSL trial.
 
 ## Reproduce
 

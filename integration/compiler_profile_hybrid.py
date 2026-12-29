@@ -15,6 +15,7 @@ RULES = (
     (r"ReflectionRecognizer\.(surface|recognize)$", "owned dispatch migration"),
     (r"ReflectionRecognizer\.enumOperation", "enums foreign"),
     (r"ReflectionRecognizer\.belongsTo", "lite-shadow dispatch"),
+    (r"ReflectionRecognizer\.(signature|classifierName)$", "command-factory dispatch enums lite-shadow"),
     (r"ReflectionRecognizer\.|ReflectionOperation\.|OperationRegistry\.", "dispatch enums lite-shadow compound"),
     (r"ReflectionLowering\.(literalPlan|fuse)$|QuerySpecialization\.specialize$", "exact-lookup links related"),
     (r"CoverageReport\.|ReflectionLowering\.", "compound links dispatch enums"),

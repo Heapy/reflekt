@@ -757,6 +757,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["method-parameters"]] * 3)
 
+    def test_signature_recognition_can_fall_back_to_ordinary_dsl_implementations(self):
+        names = ["dispatch", "enums", "suite", "command-factory"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["command-factory"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["signature", "classifierName", "signature"]):
+            for target in site["targets"].values():
+                target["path"] = "ReflectionRecognizer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
