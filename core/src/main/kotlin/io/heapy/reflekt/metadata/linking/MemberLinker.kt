@@ -51,7 +51,9 @@ private fun MetadataBuilder.mergeParents(
     val slots = ArrayList<KTypeProjection>()
     for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
     val child = type.token(slots, false)
-    val linked = mutableSetOf<KCallable<*>>()
+    // Rebinding gives every reference the child as its owner. Retain class versus
+    // interface origin until projected signatures and different JVM keys are merged.
+    val linked = mutableMapOf<KCallable<*>, Boolean>()
     keepUnresolved(parents, child, linked, jvmDispatch)
     var failed = 0
     val changed = mutableSetOf<KCallable<*>>()
@@ -69,11 +71,11 @@ private fun MetadataBuilder.mergeParents(
     if (failed != 0) restrictMembers(MEMBER_GROUPS and failed.inv())
     val mask = available and failed.inv()
     complete(mask and declaredMembers)
-    prune(mask, linked, jvmDispatch)
+    prune(mask, linked.keys, jvmDispatch)
 }
 
 private fun MetadataBuilder.keepUnresolved(
-    parents: Array<BoundParent?>, child: KType, linked: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
+    parents: Array<BoundParent?>, child: KType, linked: MutableMap<KCallable<*>, Boolean>, jvmDispatch: Boolean,
 ) {
     val rows = contributors ?: return
     val iterator = rows.iterator()
@@ -89,7 +91,7 @@ private fun MetadataBuilder.keepUnresolved(
                 bridges!![key] = slot to setters[key]
             }
             iterator.remove()
-        } else linked.add(key)
+        } else linked[key] = false
     }
 }
 
@@ -123,7 +125,7 @@ private fun MetadataBuilder.replaced(
 context(_: TypeLookup)
 private fun MetadataBuilder.inherit(
     parent: ClassMetadata, source: GeneratedFunction, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
-    linked: MutableSet<KCallable<*>>, changed: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
+    linked: MutableMap<KCallable<*>, Boolean>, changed: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
 ): Boolean {
     val ref = source.reference as? CallableReference ?: return false
     val setter = parent.setters[ref]
@@ -134,8 +136,9 @@ private fun MetadataBuilder.inherit(
     val rebound = source.inherit(key, child, arguments, source.metadata) ?: return false
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
     val writer = if (setter == null) null else setter.inherit(key, child, arguments, setter.metadata) ?: return false
-    val first = if (linked.add(token)) null else compiled ?: return true
-    val classMethod = jvmDispatch && first != null && !(source.container as KClass<*>).java.isInterface
+    val first = if (token in linked) compiled ?: return true else null
+    val classMethod = jvmDispatch && (ref.owner as? KClass<*>)?.java?.isInterface == false
+    if (first == null || classMethod) linked[token] = classMethod
     val selected = first.mergeSameKey(rebound, classMethod, jvmDispatch)
     // A val and a var can share a getter key. Only the winning property's shape
     // determines whether a writer survives. Never revive a setter from a frozen row.
@@ -165,7 +168,7 @@ private fun MetadataBuilder.install(
 
 context(_: TypeLookup)
 private fun MetadataBuilder.mergeOverrides(
-    changed: Set<KCallable<*>>, linked: Set<KCallable<*>>, jvmDispatch: Boolean,
+    changed: Set<KCallable<*>>, linked: Map<KCallable<*>, Boolean>, jvmDispatch: Boolean,
 ) {
     // A previous pair can rewrite the surviving row's modality or parameter metadata.
     // Always compare its current value, including the identity check below.
@@ -185,24 +188,38 @@ private fun MetadataBuilder.mergeOverrides(
 
 context(_: TypeLookup)
 private fun MetadataBuilder.mergePair(
-    first: GeneratedFunction, next: GeneratedFunction, linked: Set<KCallable<*>>, jvmDispatch: Boolean,
+    first: GeneratedFunction, next: GeneratedFunction, linked: Map<KCallable<*>, Boolean>, jvmDispatch: Boolean,
 ): KCallable<*>? {
-    val hidden = overriddenKey(first, next, linked, jvmDispatch) ?: return null
+    val hidden = overriddenKey(first, next, linked.keys, jvmDispatch) ?: return null
     if (contributors?.containsKey(first.reference) == true) return next.reference
     if (!first.isDeclared) {
-        if (hidden == first.reference) mergeInherited(next, first, jvmDispatch)
-        else mergeInherited(first, next, jvmDispatch)
+        val classMethod = linked[hidden] == true
+        if (hidden == first.reference) mergeInherited(next, first, jvmDispatch, classMethod)
+        else mergeInherited(first, next, jvmDispatch, classMethod)
     }
     return hidden
 }
 
 // A generic bridge in the frozen child retains JVM annotations from its compiler.
 // Property annotations belong to the declaration and still follow the installed parent.
-private fun MetadataBuilder.mergeInherited(winner: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean) {
+private fun MetadataBuilder.mergeInherited(
+    winner: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean, classMethod: Boolean,
+) {
     val key = winner.reference
     val bridge = bridges?.get(key) ?: bridges?.get(other.reference)
-    val implementation = if (jvmDispatch && (key is KProperty<*> || bridge == null)) winner else other
-    functions[key] = winner.withImplementation(implementation, bridge?.first ?: winner, other, jvmDispatch)
+    // A private annotation or class literal can require both rows to come from
+    // their parents. The missing child row does not make a class method abstract.
+    val implemented = classMethod && !other.isAbstract
+    val implementation = when {
+        !jvmDispatch -> other
+        key is KProperty<*> -> winner
+        bridge != null || implemented -> other
+        else -> winner
+    }
+    val mutableReader = implemented && key is KProperty<*> && key !is KMutableProperty<*> &&
+        other.reference is KMutableProperty<*>
+    val reader = if (mutableReader) other else winner
+    functions[key] = winner.withImplementation(implementation, bridge?.first ?: reader, other, jvmDispatch)
     val writer = setters[key] ?: return
     val setter = if (jvmDispatch) writer else setters[other.reference] ?: writer
     setters[key] = writer.withImplementation(setter, bridge?.second ?: writer, setter, jvmDispatch)

@@ -22,9 +22,9 @@ class ProjectedMemberTest {
 
     private fun MetadataBuilder.reader(
         type: KClass<*>, label: String, result: KClass<*>, flags: Int,
-        method: String = "read", input: KClass<*> = String::class,
+        method: String = "read", input: KClass<*> = String::class, erasedResult: KClass<*> = result,
     ) {
-        val signature = method + "(" + input.java.descriptorString() + ")" + result.java.descriptorString()
+        val signature = method + "(" + input.java.descriptorString() + ")" + erasedResult.java.descriptorString()
         val key = FunctionReferenceImpl(2, type.java, "read", signature, 0)
         val shape = classType(Function2::class, false, false,
             KTypeProjection.invariant(classType(type, false, false)),
@@ -168,6 +168,22 @@ class ProjectedMemberTest {
         }
     }
 
+    @Test fun anUnrecordedBridgeKeepsTheInterfacesAnnotationsAndTheClassModality() {
+        val port = ReaderPort::class to table(ReaderPort::class) {
+            reader(it, "port", String::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT or FUNCTION_METHOD_ANNOTATIONS,
+                erasedResult = CharSequence::class)
+        }
+        val service = ReaderService::class to table(ReaderService::class) {
+            reader(it, "service", String::class, FUNCTION_DECLARED or FUNCTION_OPEN)
+        }
+        for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
+            val edges = if (reverse) listOf(service, port) else listOf(port, service)
+            val model = link(edges.toMap(), jvm)
+            val logical = if (reverse) "service" else "port"
+            checkReader(model.functions.values.single(), logical, logical)
+        }
+    }
+
     @Test fun aFrozenBridgeSuppliesAnnotationsWithoutReplacingTheUpdatedParentSignature() {
         for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
             for (bridge in listOf(String::class, CharSequence::class)) {
@@ -238,6 +254,30 @@ class ProjectedMemberTest {
                 assertEquals(listOf(ReaderMark("set-parent")), writer.annotations)
                 assertEquals(Unit, writer.call(JoinedReader(), "text"))
             } else assertTrue(model.setters.isEmpty())
+        }
+    }
+
+    @Test fun anUnrecordedGetterBridgeUsesTheClassReaderAndKeepsTheReadOnlyView() {
+        val contract = ReaderPort::class to table(ReaderPort::class) {
+            val key = PropertyReference1Impl(it.java, "text", "getText()Ljava/lang/Object;", 0)
+            val flags = FUNCTION_ABSTRACT or FUNCTION_DECLARED or FUNCTION_METHOD_ANNOTATIONS
+            add(key, typeOf<(ReaderPort) -> String>(), flags, listOf(ReaderMark("port"))) { "port" }
+            getterAnnotations(listOf(ReaderMark("read-port")))
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val parent = ReaderService::class to table(ReaderService::class) {
+            property(it, "parent", String::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+        }
+        for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
+            val edges = if (reverse) listOf(parent, contract) else listOf(contract, parent)
+            val model = link(edges.toMap(), jvm)
+            val fn = model.functions.values.single()
+            val view = jvm && !reverse
+            assertEquals(view, fn.isAbstract)
+            assertEquals(view, model.setters.isEmpty())
+            assertEquals(!view, fn.reference is KMutableProperty<*>)
+            assertEquals(listOf(ReaderMark(if (view) "port" else "parent")), fn.annotations)
+            assertEquals(listOf(ReaderMark("get-parent")), fn.getterAnnotations)
         }
     }
 

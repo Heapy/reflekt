@@ -118,6 +118,8 @@ When an interface `val` and a superclass `var` have the same type, Full 2.4 sele
 
 At `53fdc02a`, 40 of 256 inherited members differed on Kotlin 2.5.0. JVM lookup prefers a matching [abstract superclass method](../integration/compiler_oracles/MethodParents.kt) to an interface method. When their descriptors differ, a generated getter bridge can copy annotations from the superclass `var`. The [reader](../integration/compiler_oracles/OwnerReader.kt) caught both errors with passes enabled and disabled. After the fix, all 256 rows matched Full across source, indexed and unindexed dependencies and incremental rereads on both compilers in both settings (4,096 comparisons).
 
+A private annotation or class literal keeps the row in its declaring provider. At `ddb53dbe`, 20 of the 256 rows then differed on 2.5.0 even without changing the dependency. Rebinding lost the distinction between an interface default and a superclass implementation. Retaining that distinction fixed [method modality and getter selection](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt) in clean, binary and incremental runs. A separate library swap still changed the annotations of a frozen bridge.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

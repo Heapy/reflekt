@@ -10,7 +10,9 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) and [cost comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` precede the [boxed Unit, inherited property and JVM annotation fixes](quality-and-reliability.md#4-stateful-incremental-testing), [suspend default fix](quality-and-reliability.md#1-differential-fuzzing) and [named invocation change](quality-and-reliability.md#13-performance-regressions). Recheck incomplete parent indexes and annotation edits on both K2 versions before closing phase 3. Repeat acceptance on the [same revision](contributing.md#replaying-one-candidate) with these fixes.
 
-At that checkpoint [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52492165039) and the [seed replay](quality-and-reliability.md#1-differential-fuzzing) passed. The [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Both local [publication rehearsals](quality-and-reliability.md#16-published-artifacts) passed, including Apple consumer tests. Hosted Apple verification remains open after runner cancellations.
+At that checkpoint [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52492165039), [portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52496723567) and the [seed replay](quality-and-reliability.md#1-differential-fuzzing) passed. The [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Both local [publication rehearsals](quality-and-reliability.md#16-published-artifacts) passed, including Apple consumer tests. Hosted release and compatibility jobs remain open after runner cancellations.
+
+**Next compiler check** — swap an indexed parent carrying a private annotation. The installed declaration must supply the property metadata while a JVM bridge in an unchanged child retains its original accessor annotations.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
