@@ -39,6 +39,8 @@ fun compareClassDispatch() {
     println("case custom-class ${observations(type)} ${type.calls}")
     val parents = ParentView()
     println("case custom-parents ${relationships(parents)} ${parents.calls}")
+    val view = FactoryView()
+    println("case custom-extensions ${extensions(view)} ${view.calls}")
 }
 
 private class ParentView : KClass<MirrorOwner> by MirrorOwner::class, ClassBasedDeclarationContainer {
@@ -57,3 +59,25 @@ private fun relationships(type: KClass<*>): List<Any?> {
         Number::class.isSuperclassOf(type), String::class.isSubclassOf(type),
     )
 }
+
+class FactoryOwner(val label: String = "default") {
+    fun read() = label
+    companion object Selected
+}
+
+private class FactoryView : KClass<FactoryOwner> by FactoryOwner::class, ClassBasedDeclarationContainer {
+    val calls = mutableListOf<String>()
+    override val jClass: Class<*> get() = error("Unexpected class lookup")
+    override val members get() = listOf<KCallable<*>>(FactoryOwner::read, FactoryOwner::label, FactoryOwner::read)
+        .also { calls += "members" }
+    override val constructors get() = listOf(::FactoryOwner).also { calls += "constructors" }
+    override val nestedClasses get() = listOf(String::class, FactoryOwner::class, FactoryOwner.Selected::class)
+        .also { calls += "nested" }
+}
+
+private fun extensions(type: KClass<FactoryOwner>) = listOf(
+    type.functions.map { it.name },
+    type.createInstance().label,
+    type.companionObject == FactoryOwner.Selected::class,
+    type.companionObjectInstance === FactoryOwner.Selected,
+)
