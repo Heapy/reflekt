@@ -87,6 +87,41 @@ class ProjectedMemberTest {
         }
     }
 
+    @Test fun anIncompleteContributorMustSupplyAnInheritableMatchBeforeReplacingAFrozenIntersection() {
+        val port = ReaderPort::class to table(ReaderPort::class) {
+            reader(it, "port", CharSequence::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT)
+        }
+        for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
+            for (visibility in listOf(FUNCTION_PRIVATE, FUNCTION_INTERNAL, FUNCTION_PUBLIC)) {
+                val service = ReaderService::class to table(ReaderService::class, complete = false) {
+                    val method = if (visibility == FUNCTION_INTERNAL) "read\$producer" else "read"
+                    reader(it, "service", String::class, FUNCTION_DECLARED or visibility, method)
+                }
+                val edges = if (reverse) listOf(service, port) else listOf(port, service)
+                val model = link(edges.toMap(), jvm) {
+                    reader(JoinedReader::class, "frozen", CharSequence::class, FUNCTION_OPEN)
+                    inheritedFrom(0, 1)
+                }
+                assertFalse(model.knowsFunctions)
+                val split = jvm && visibility == FUNCTION_INTERNAL
+                val methods = model.functions.values
+                assertEquals(if (split) 2 else 1, methods.size)
+                val public = methods.single { it.visibility == KVisibility.PUBLIC }
+                val expected = when {
+                    visibility == FUNCTION_PRIVATE || split -> "frozen"
+                    visibility == FUNCTION_INTERNAL -> "port"
+                    else -> "service"
+                }
+                assertEquals(expected, public.parameters.last().name)
+                assertEquals(expected, public.call(JoinedReader(), "key"))
+                if (split) {
+                    val hidden = methods.single { it.visibility == KVisibility.INTERNAL }
+                    assertEquals("service", hidden.call(JoinedReader(), "key"))
+                }
+            }
+        }
+    }
+
     private fun linked(
         jvm: Boolean, reverse: Boolean, result: KClass<*> = String::class,
         method: String = "read", visibility: Int = FUNCTION_PUBLIC,
