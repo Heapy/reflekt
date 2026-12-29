@@ -141,7 +141,7 @@ Constructor access must fail before class initialization or default evaluation o
 
 The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers seven edits to query helpers, numeric conversion, the pair invoker, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Only the edited dependency and the emitters of that call recompiled. Restoring the dependency recovered the original bytecode and behavior.
 
-At `33c60d07`, changing `PairInvoker.invokePair` could produce an `AbstractMethodError` on first use. Both compilers now diagnose ten missing or incompatible interfaces. The [binary root check](../integration/output_roots.py) swaps only the library under a frozen client. Before `d1bde20f`, clients compiled against a JAR or a class directory beneath their output kept the old scalar, array and nested annotation defaults. Both layouts now match Full and the sibling-directory control, including explicit values.
+At `33c60d07`, changing `PairInvoker.invokePair` could produce an `AbstractMethodError` on first use. Both compilers now diagnose ten missing or incompatible interfaces. The [binary root check](../integration/output_roots.py) swaps only the library under a frozen client. Before `d1bde20f`, clients compiled against a JAR or a class directory beneath their output kept the old scalar, array and nested annotation defaults. Both layouts now match Full and the sibling-directory control, including explicit values. The [integrated checks](https://github.com/Heapy/reflekt/actions/runs/52628612689) passed on both compilers. An independent Linux replay of seed `2026364` also matched clean builds after 35 edits per compiler.
 
 Of 23 incompatible provider contracts on Kotlin 2.5.0, nine crashed K2 and 14 compiled silently. At `187eae02` both versions diagnosed all 23. The [permanent controls](../integration/consumer-evidence.sh) include a missing parameter slot on `MetadataBuilder` and a wrong constructor callback on `IndexSink` with an unchanged JVM descriptor.
 
@@ -291,7 +291,7 @@ At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heap
 
 For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
 
-Both pinned rows also passed locally against the `33c60d07` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. On the [first hosted attempt](https://github.com/Heapy/reflekt/actions/runs/52622406891/attempts/1) 37 jobs passed and neither Apple job acquired a runner.
+Both pinned rows also passed locally against the `33c60d07` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. The [quality run](https://github.com/Heapy/reflekt/actions/runs/52622406891) passed 37 jobs. Neither Apple job acquired a runner in three attempts.
 
 ## P1 · Performance and architecture
 
@@ -421,7 +421,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-The Linux `matrix.json` files at `1777b518`, [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531436844) and [`801323c5`](https://github.com/Heapy/reflekt/actions/runs/52559488172) matched the original local macOS replay byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+The Linux `matrix.json` files at [`801323c5`](https://github.com/Heapy/reflekt/actions/runs/52559488172), [`33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622373697) and [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) match the macOS and independent Linux replays byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -446,7 +446,7 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
-Independent checkouts reproduced 43 JVM files on Linux at `66a345de` and 79 files including portable variants on macOS ARM64 at `33c60d07`. Each checkout verified 11,071 links. Both Kotlin versions passed 18 JVM samples and the format 41 → 42 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. Track hosted Apple jobs in [portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52622399803) and [release verification](https://github.com/Heapy/reflekt/actions/runs/52622392935).
+Independent checkouts reproduced 43 JVM files on Linux at `66a345de` and 79 files including portable variants on macOS ARM64 at `33c60d07`. Each checkout verified 11,071 links. Both Kotlin versions passed 18 JVM samples and the format 41 → 42 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. Both Linux [catalog jobs](https://github.com/Heapy/reflekt/actions/runs/52622399803) and [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/52622392935) passed. The 2.4.21 Apple catalog passed on retry. Three attempts left the 2.5.0 Apple catalog and both Apple release jobs without a hosted runner.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
@@ -462,6 +462,7 @@ At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the b
 | [`0abc54f8`](https://github.com/Heapy/reflekt/actions/runs/52613885792) | 3m55s | 3m34s | 7m29s / 9m46s | 8m11s / 7m31s |
 | [`74a1aef3`](https://github.com/Heapy/reflekt/actions/runs/52618384449) | 2m40s | 2m55s | 7m12s / 8m20s | 9m24s / 8m13s |
 | [`33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622373697) | 3m31s | 3m24s | 10m27s / 8m06s | 9m42s / 9m44s |
+| [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) | 3m15s | 4m05s | 8m59s / 8m36s | 7m21s / 9m54s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
