@@ -67,7 +67,7 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
         if plugin:
             args.append("-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization>io.heapy.reflekt")
     # Compile portable helpers once, with the consumer. Repeating them shadows the binary declarations.
-    publish = profile == "portable-binary" and src.stem == PROFILES[profile][0]
+    publish = profile in {"portable-binary", "portable-tags"} and src.stem == PROFILES[profile][0]
     sources = [CATALOG] if portable and not publish else []
     if not publish and profile in ADDITIONAL_SOURCES:
         sources.append(ADDITIONAL_SOURCES[profile])

@@ -568,3 +568,22 @@ at_slots narrow-platform platform-types 47 924 1138 1327 2117 2326 2802 3027 316
 at_slots narrow-final numeric-slots 47 121 358 889 906 924 979 1327 1819 2027 2117 2326 2372 2405 2445 2592 2710 2802 2951 3027 3169 3452 3607 3647 3751 3892 3895 4050
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-nn-slots numeric-slots
 ```
+
+On `6b0614a5` run
+
+```bash
+select_plan 384b28b3e13c960457b9357976b0c11a66dbecf3ca193cf8c062899d8f9074c4
+at_slots portable-before portable-binary 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
+at_slots portable-tags-test portable-tags 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
+```
+
+For `6b0614a5` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan 7b6c5e9a8c4a83322c2542f58395ae7f5590f5278f85691e8a07c914bd29a85e
+at_slots portable-before portable-binary 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
+at_slots portable-tags-test portable-tags 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
+at_slots help-hints commands 342 481 757 887 1448 1634 1754 2182 2737 3215 3653 3938 3952
+at_slots packet-hints packet-edges 342 481 757 887 1448 1754 2182 2737 3653
+at_slots features-hints feature-flags 342 481 757 887 980 1448 1754 2182 2737 3653 3938
+```
