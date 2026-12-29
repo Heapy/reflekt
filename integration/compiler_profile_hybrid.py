@@ -38,7 +38,7 @@ RULES = (
     (r"InheritedTypes\.(javaType|inheritedType|bindings|resolve)$|InheritedDeclaration\.inheritancePath"
      r"|ParameterLayout\.differentErasure$",
      "platform-types java-arrays slots"),
-    (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types java-arrays slots generic"),
+    (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types platform-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations|registrationFlags)$"

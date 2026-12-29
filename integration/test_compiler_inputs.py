@@ -98,20 +98,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
         self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["java-arrays"])
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 15)
-        self.assertEqual(len(contract["REPORT.fallback"]), 8)
+        self.assertEqual(contract["REPORT.calls"], 19)
+        self.assertEqual(len(contract["REPORT.fallback"]), 9)
         fields = profiles.PROFILES[name][-1].split("|")
         self.assertEqual(fields[1], fields[2])
         self.assertNotIn("?", fields[1])
         self.assertIn(",.?/.?,", fields[3])
         self.assertIn(",.??/.??,", fields[4])
-        self.assertEqual(fields[-2:], ["null/7,null/7", "8"])
+        self.assertEqual(fields[-3:], ["INVARIANT", "null/7,null/7", "8"])
+        expected = profiles.PROFILES[name][-1]
+        changed = expected.replace("INVARIANT", "OUT")
+        self.assertEqual(audit.sample(changed, expected), changed)
         candidates = ["java-arrays", name, "slots"]
         rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
                 for i, (file, method) in enumerate((
                     ("InheritedTypes", "javaType"), ("InheritedTypes", "bindings"), ("InheritedTypes", "resolve"),
                     ("InheritedDeclaration", "inheritancePath"), ("ParameterLayout", "slotType"),
                     ("ParameterLayout", "differentErasure"),
+                    ("CallableMetadataGenerator", "signatureTokens"),
                 ))]
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [[name]] * len(rows))

@@ -296,16 +296,17 @@ SOURCE_CONTRACTS = {
     "platform-types": source_contract(
         [
             ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (12, 25)),
-            ("KType", "GET|arguments|0||kotlin.collections.List", (13, 24)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (13, 24), (40, 69)),
             ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (13, 56)),
+            ("KTypeProjection", "GET|variance|0||kotlin.reflect.KVariance", (40, 88)),
             ("KCallable", "GET|name|0||kotlin.String", (17, 60), (32, 56)),
             ("KTypeParameter", "GET|upperBounds|0||kotlin.collections.List", (19, 47)),
-            ("KParameter", "GET|type|0||kotlin.reflect.KType", (22, 66)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (22, 66), (40, 64)),
         ],
         [
             ("KClass", "GET|members|0||kotlin.collections.Collection", (17, 35), (32, 31)),
             ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (19, 23)),
-            ("KCallable", "GET|parameters|0||kotlin.collections.List", (22, 25)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (22, 25), (40, 46)),
             ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (23, 27)),
             ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (35, 31), (36, 30), (39, 49)),
         ],

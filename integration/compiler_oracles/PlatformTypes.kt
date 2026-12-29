@@ -37,5 +37,6 @@ fun main() {
         "$nullable/$integer"
     }
     val widened = methods.getValue("primitive").call(text, 8.toByte())
-    println("platform.types|$marks|$values|$widened")
+    val input = methods.getValue("describe").parameters.last().type.arguments.single().variance
+    println("platform.types|$marks|$input|$values|$widened")
 }

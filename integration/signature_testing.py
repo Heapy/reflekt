@@ -10,12 +10,12 @@ from tempfile import TemporaryDirectory
 import replay
 from compiler_campaign import inputs
 from compiler_mutation.evidence import save
-from compiler_mutation.plan import ROOT, TOOLS, VERSIONS
+from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest
 from decision_trace import read_trace, same_sites
 from fuzz.observations import compare
 from optimization_matrix import variants
 from signatures.fixtures import candidates, make_fixture, recipes
-from signatures.runner import costs, extraction_skip, parents, run, TrialError
+from signatures.runner import costs, extraction_skip, reference, run, TrialError
 
 SCRIPT = "integration/signature_testing.py"
 INPUTS = TOOLS / "build/inputs.json"
@@ -34,12 +34,7 @@ def check(src, root, cp, jar, modes, binary=False):
     results = {}
     for version in VERSIONS:
         folder = root / version
-        try:
-            libraries = parents(src, folder / "parents", cp[version], jar if binary else None)
-            ref, _ = run(src, folder / "full", version, cp[version], libraries)
-        except (TrialError, ValueError):
-            save(folder / "generator-failure.json", dict(fixture=replay.digest(src)))
-            raise
+        libraries, ref = reference(src, folder, version, cp[version], jar if binary else None)
         baseline = None
         for mode in modes:
             actual, row = run(src, folder / mode, version, cp[version], libraries, jar, mode, ref)
@@ -56,6 +51,17 @@ def differences(results):
             for diff in compare(ref.splitlines(), actual)]
 
 
+def matching_differences(results, target):
+    """Keep the original version split, including a clean second compiler for a unilateral bug."""
+    _, mode, diff = target
+    return {v: d for v, m, d in differences(results)
+            if m == mode and (d.key, d.operation) == (diff.key, diff.operation)}
+
+
+def transcripts(results, mode):
+    return {v: [digest(text) for text in results[v, mode]] for v in VERSIONS}
+
+
 def reduce_failure(root, cases, seed, cp, jar, binary, target, original, limit):
     version, mode, diff = target
     history = []
@@ -65,13 +71,14 @@ def reduce_failure(root, cases, seed, cp, jar, binary, target, original, limit):
         replay.record(root / name, fixture=src, seed=seed, kotlin=version, passes=variants()[mode],
                       classpath=artifacts(cp, jar), edits=history.copy(), expected=ref, actual=actual,
                       command=["python3", SCRIPT, "--replay", "{manifest}"], check=f"{diff.key}.{diff.operation}",
-                      layout=dict(mode=mode, binary=binary))
+                      layout=dict(mode=mode, binary=binary, transcripts=transcripts(results, mode)))
 
     src, results = original
+    wanted = matching_differences(results, target)
     store("raw", src, results)
     seen = {tuple(cases)}
     while len(history) < limit:
-        for proposal in candidates(cases, diff.key):
+        for proposal in candidates(cases, diff.key, diff.operation):
             if tuple(proposal) in seen:
                 continue
             seen.add(tuple(proposal))
@@ -84,7 +91,7 @@ def reduce_failure(root, cases, seed, cp, jar, binary, target, original, limit):
                     break
                 continue
             attempt = check(fixture, trial, cp, jar, [mode], binary)
-            accepted = target in differences(attempt)
+            accepted = matching_differences(attempt, target) == wanted
             history.append(dict(cases=proposal, accepted=accepted))
             save(root / "history.json", history)
             if accepted:
@@ -113,17 +120,23 @@ def replay_signatures(path):
     with TemporaryDirectory() as work:
         result = check(path.parent / "fixture", Path(work), cp, jar, [mode], data["layout"]["binary"])
     ref, actual = result[data["kotlin"], mode]
-    if ref != (path.parent / "expected.txt").read_text():
+    recorded = data["layout"].get("transcripts")
+    current = transcripts(result, mode)
+    if ref != (path.parent / "expected.txt").read_text() or (
+            recorded and any(current[v][0] != recorded[v][0] for v in VERSIONS)):
         return replay.Outcome.ERROR
     if not differences(result):
         return replay.Outcome.CLEAN
+    if recorded and recorded != current:
+        return replay.Outcome.DIFFERENT
     if ref != actual and actual == (path.parent / "actual.txt").read_text():
         return replay.Outcome.REPRODUCED
     return replay.Outcome.DIFFERENT
 
 
 def explore(args, cp, jar, root):
-    src = make_fixture(root, args.seed, "generate", args.count, args.shard, args.shards, str(args.nullability).lower())
+    src = make_fixture(root, args.seed, "generate", args.count, args.shard, args.shards,
+                       str(args.nullability).lower(), args.suite)
     cases = recipes(src)
     modes = list(variants()) if args.passes else ["enabled"]
     save(root / "inputs.json", dict(classpath=replay.artifacts(artifacts(cp, jar)), toolchain=replay.toolchain(),
@@ -167,11 +180,14 @@ def main():
     parser.add_argument("--jar", type=Path)
     action.add_argument("--platform-regression", action="store_true")
     action.add_argument("--reduce-site", help="Paired mutant ID to isolate and recheck from --corpus")
+    action.add_argument("--replay-site", type=Path, help="Recheck a saved reduction directory on both targets")
+    parser.add_argument("--observation", help="Select a particular key.operation for --reduce-site")
     parser.add_argument("--corpus", type=Path)
     action.add_argument("--audit", type=Path, help="Compare generators using a frozen java-arrays audit")
     parser.add_argument("--budget", type=int, default=180, help="Compiler seconds per arm")
     parser.add_argument("--seed", type=int, default=21)
     parser.add_argument("--count", type=int, default=6)
+    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults", "relays", "mixed"), default="arrays")
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--passes", action="store_true")
@@ -182,6 +198,8 @@ def main():
     args = parser.parse_args()
     if bool(args.reduce_site) != bool(args.corpus):
         parser.error("--reduce-site and --corpus must be used together")
+    if args.observation and not args.reduce_site:
+        parser.error("--observation requires --reduce-site")
     if args.replay:
         return replay.guarded(replay_signatures, args.replay.resolve())
     if not args.out or args.steps < 0 or args.witnesses < 1:
@@ -199,14 +217,14 @@ def main():
         for v, _, diff in differences(results):
             print(v, diff)
         return int(bool(differences(results)))
-    if args.reduce_site:
+    if args.reduce_site or args.replay_site:
         from signatures.experiment import minimize_site
-        if args.corpus.name not in ("guided", "unguided"):
-            parser.error("Supply --reduce-site ID and --corpus pointing to the guided or unguided directory")
+        if args.corpus and args.corpus.name not in ("training", "guided", "unguided"):
+            parser.error("Supply --reduce-site ID and --corpus pointing to training, guided or unguided")
         return minimize_site(args, cp, compiler, jar, out)
     if args.audit:
         from signatures.experiment import campaign
-        if args.shards != 1 or args.shard or args.binary or args.passes or args.nullability or args.budget <= 0 or args.count < 2:
+        if args.shards != 1 or args.shard or args.binary or args.passes or args.budget <= 0 or args.count < 2:
             parser.error("Audit comparisons need two or more unsharded cases, default passes and a positive budget")
         return campaign(args, cp, compiler, jar, out)
     return explore(args, cp, jar, out)
