@@ -72,23 +72,30 @@ def output_reader(archive, shards):
     # Distinct mutations often emit byte-identical classes. Raw replay already checked every receipt.
     cache = {}
 
-    def files(path, profile):
-        key = fingerprint(path, profile)
+    def files(path, key):
         if key not in cache:
             cache[key] = entries(path, key)
         return cache[key]
 
-    def read(row, targets):
+    def read(row, targets, reports):
         if not any(targets.values()):
-            return []
+            return [], None
         kinds = set()
+        paired = {}
         base = part_folder(archive, row["shard"], shards) / "attempts" / row["id"]
         for name, versions in targets.items():
+            hashes = {}
             for v in versions:
-                before = files(archive / "controls" / v / name / "control", name)
-                after = files(base / name / v / "marked", name)
+                control = archive / "controls" / v / name / "control"
+                marked = base / name / v / "marked"
+                hashes[v] = fingerprint(marked, name)
+                before = files(control, fingerprint(control, name))
+                after = files(marked, hashes[v])
                 kinds.update(output_kind(p, name) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
-        return sorted(kinds)
+            if set(hashes) == set(VERSIONS):
+                paired[name] = [hashes, reports.get(name, {})]
+        # Compare only these paired changes. Other inputs can still distinguish members of a group.
+        return sorted(kinds), digest(paired) if paired else None
     return read
 
 
@@ -176,7 +183,9 @@ def summarize(plan, ledger, changes, reports=None, outputs=None):
         if row["credit"]:
             continue
         entry = classify(row, changes, reports)
-        entry["outputs"] = outputs(row, entry["changed_targets"]) if outputs else []
+        entry["outputs"], entry["paired_output"] = (
+            outputs(row, entry["changed_targets"], entry["report_deltas"]) if outputs else ([], None)
+        )
         site = sites[row["id"]]
         entry.update(area=site["area"], owner=site["owner"], descriptor=site["descriptor"])
         rows.append(entry)
@@ -190,7 +199,9 @@ def summarize(plan, ledger, changes, reports=None, outputs=None):
     reached = len(sites) - sum(states[s] for s in NO_PAIR)
     # Sensitivity analysis: reopen every exhausted site with any failure or inconclusive result.
     clean = sum(r["availability"] == "exhausted" and r["outcomes"] == ["survived"] for r in rows)
+    sizes = Counter(r["paired_output"] for r in rows if r["paired_output"])
     return dict(purpose="survivor-triage-no-score", denominator=len(sites), minimum=minimum_kills(len(sites)),
+                paired_output_groups=len(sizes), paired_output_sizes=Counter(sizes.values()),
                 uncredited=len(rows), availability=states, paired=reached,
                 frozen_ceiling=reached - states["exhausted"], clean_only_ceiling=reached - clean,
                 remaining_pairs=sum(len(r["remaining"]) for r in rows),

@@ -38,6 +38,8 @@ Another eight sites changed generated output on one target per pair. The other 1
 
 The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
 
+Group the 856 by `paired_output` to choose a first probe. This groups identical changed artifacts and report deltas on the same both-target surviving inputs. There are 557 groups, including 117 shared by 416 sites. Other inputs and failures can differ. Always verify each site independently.
+
 - Of 856 paired changes, 427 changed only generated index classes, 162 only file facades and 42 only generated annotations across surviving trials. These are filename groups over verified entry hashes. Try frozen provider consumers for `CallableMetadataGenerator` (63 index-only) and `SharedReferences` (45). Check annotation equality, hashes and spelling for `AnnotationObject` (26). All 47 `MemberLookupFusion` sites changed only facades.
 - Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Of 36 version disagreements, 21 paired a surviving run with a compiler error and seven had different successful observations. Keep both versions' details even when they disagree only in enum getter visibility or inherited annotations.
 - Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
@@ -45,7 +47,7 @@ The raw replay found 14 survivors with matching changes in public warnings or ca
 
 ## Targeted evidence
 
-JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored controls. Every credited result matched without instrumentation and survived raw merge. Times include control setup and concurrent builds.
+JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored controls. Every credited result matched without instrumentation and survived raw merge. Use the [paired pilot comparison](../integration/compiler_oracles/alternatives.md#compare-targeted-pilots) to deduplicate. Times include control setup and concurrent builds.
 
 | Family | Previous input | New input | New witnesses | K2 launches before / after | Seconds before / after |
 | --- | --- | --- | ---: | ---: | ---: |

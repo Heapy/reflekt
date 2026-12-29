@@ -35,9 +35,36 @@ class SurvivorTest(unittest.TestCase):
                     entries(folder, "wrong")
             changes = output_reader(root, 1)
             row = dict(id="first", shard=0)
-            self.assertEqual(changes(row, {"suite": [version]}), ["facade", "index", "resource"])
-            self.assertFalse(changes(row, {"suite": []}))
-            self.assertFalse(changes(dict(id="unpaired", shard=None), {}))
+            kinds = ["facade", "index", "resource"]
+            self.assertEqual(changes(row, {"suite": [version]}, {}), (kinds, None))
+            self.assertEqual(changes(row, {"suite": []}, {}), ([], None))
+            self.assertEqual(changes(dict(id="unpaired", shard=None), {}, {}), ([], None))
+
+    def test_paired_output_group_includes_profile_both_outputs_and_public_diagnostics(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = dict(id="first", shard=0)
+            read = output_reader(root, 1)
+
+            def write(folder, data):
+                (folder / "classes").mkdir(parents=True, exist_ok=True)
+                (folder / "classes/A.class").write_bytes(data)
+                save(folder / "receipt.json", {"artifact": digest({"A.class": sha256(data).hexdigest()})})
+
+            base = part_folder(root, 0, 1) / "attempts/first"
+            for name in ("selectors", "enums"):
+                for version in VERSIONS:
+                    write(root / "controls" / version / name / "control", b"before")
+                    write(base / name / version / "marked", b"after")
+            targets = {"enums": VERSIONS}
+            kinds, key = read(row, targets, {})
+            self.assertEqual(kinds, ["other_class"])
+            self.assertIsNotNone(key)
+            self.assertEqual(key, read(row, {"enums": VERSIONS[::-1]}, {})[1])
+            self.assertNotEqual(key, read(row, {"selectors": VERSIONS}, {})[1])
+            self.assertNotEqual(key, read(row, targets, {"enums": {"hint": "calls_or_warnings"}})[1])
+            write(base / "enums" / VERSIONS[1] / "marked", b"different")
+            self.assertNotEqual(key, read(row, targets, {})[1])
         self.assertEqual(output_kind("History/query/QueryKt.class", "java-history"), "facade")
         self.assertEqual(output_kind("boundary/ReflektAnnotationFactory_abc.class", "selectors"), "annotation")
         self.assertEqual(output_kind("boundary/Request.class", "selectors"), "other_class")
