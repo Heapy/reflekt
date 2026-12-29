@@ -12,6 +12,7 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
+grep -Fxq 'case custom-class [false, true, 8, [8, 3], read, member, created, custom visibility] [members, members, constructors]' "$folder/oracle.txt"
 grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
 grep -Fxq 'case java-literals [[IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'java unindexed [[IllegalAccessException, created, IllegalAccessException], [public nested]]' "$folder/oracle.log"
