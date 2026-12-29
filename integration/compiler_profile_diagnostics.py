@@ -172,6 +172,21 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "java-bounds": source_contract([
+        ("KTypeParameter", "GET|upperBounds|0||kotlin.collections.List", (10, 26)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (11, 26)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (12, 38)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (13, 21), (14, 27), (14, 59), (23, 38)),
+        ("KTypeProjection", "GET|variance|0||kotlin.reflect.KVariance", (13, 65)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (14, 21)),
+        ("KCallable", "GET|name|0||kotlin.String", (19, 57)),
+    ], [
+        ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (9, 27), (23, 59)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (12, 24)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (19, 32)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (22, 24)),
+        ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (23, 27)),
+    ]),
     "numeric-slots": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (28, 57)),
     ], [

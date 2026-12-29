@@ -577,6 +577,8 @@ at_slots portable-before portable-binary 102 307 339 664 699 771 1040 1112 1368 
 at_slots portable-tags-test portable-tags 102 307 339 664 699 771 1040 1112 1368 1780 1781 1836 1959 2581 2655 3541 4013
 at_slots tags-x-before portable-binary 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
 at_slots tags-x-check portable-tags 244 362 392 1494 1588 2380 3289 3293 3471 3584 3953 3985
+at_slots bounds-source java-arrays 5 254 370 480 697 832 1058 1061 1166 2036 2195 2549 2624 2777 2914 2975 3018 3176 3193 3613 3870
+at_slots bounds-new java-bounds 5 254 370 480 697 832 1058 1061 1166 2036 2195 2549 2624 2777 2914 2975 3018 3176 3193 3613 3870
 ```
 
 For `6b0614a5` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
@@ -595,4 +597,8 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-p
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-views portable-views
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-factories portable-factories
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/quiet-oo-portable-tags portable-tags
+at_slots bounds-previous java-arrays 5 254 370 480 697 832 1058 1061 1166 2036 2195 2549 2624 2777 2914 2975 3018 3176 3193 3613 3870
+at_slots bounds-case java-bounds 5 254 370 480 697 832 1058 1061 1166 2036 2195 2549 2624 2777 2914 2975 3018 3176 3193 3613 3870
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-oo-bounds java-bounds
+at_slots facts-receiver receiver-types 112 114 194 327 363 544 635 828 1072 1214 1225 1437 1539 1545 1708 1789 1852 1913 2245 2356 2428 2574 2764 2938 3327 3404 3435 3536 3605 4017
 ```

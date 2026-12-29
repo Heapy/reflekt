@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "java-bounds": ("MethodBounds", None, "frozen.MethodBoundsKt",
+                    "java.bounds|[true:INVARIANT:true:true, true:INVARIANT:true:true]|true|book"),
     "portable-tags": ("PublishedTags", None, "boundary.TagReaderKt",
                       "portable.tags|[Preview, Packed, Enabled]|[Enabled, Preview]|"
                       "[Read, Write]|[Read, Write]|[Read, Inspect]|[Read, Inspect]"),
@@ -396,7 +398,7 @@ LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
-for profile in ("platform-types", "kotlin-relays"):
+for profile in ("platform-types", "kotlin-relays", "java-bounds"):
     LIBRARIES[profile] = LIBRARIES["java-arrays"]
     JAVA_LIBRARIES[profile] = JAVA_LIBRARIES["java-arrays"]
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
@@ -417,7 +419,7 @@ LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays", "schema-update"}
+                     "kotlin-relays", "java-bounds", "schema-update"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

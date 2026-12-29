@@ -323,6 +323,24 @@ class ProfileRoutesTest(unittest.TestCase):
             ["rejections", "suite", "creation-full"], ["creation", "suite"], ["creation-full", "suite", "creation"],
         ])
 
+    def test_recursive_java_bounds_complement_array_and_kotlin_projections_on_paired_hits(self):
+        names = ["java-arrays", "projection-views", "java-bounds", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["java-bounds"][VERSIONS[-1]].remove(2)
+        methods = ["inheritedSignature", "withInheritedVariance", "withInheritedVariance",
+                   "redundantProjection", "registeredType"]
+        files = ["InheritedTypes"] * 3 + ["TypeAnalyzer", "GenericTokens"]
+        for site, method, file in zip(self.plan["sites"], methods, files, strict=True):
+            for target in site["targets"].values():
+                target["path"] = file + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table], [
+            ["java-bounds", "suite", "java-arrays"], ["java-bounds", "suite", "java-arrays"],
+            ["java-arrays", "suite", "projection-views"], ["projection-views", "suite", "java-bounds"],
+            ["projection-views", "suite", "java-arrays"],
+        ])
+
     def test_binary_portable_tags_keep_inaccessible_lookups_and_missing_tokens_separate(self):
         names = ["catalog", "portable-binary", "portable-tags"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
