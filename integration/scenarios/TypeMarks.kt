@@ -52,6 +52,9 @@ fun compareTypeMarks() {
     equivalent(raw, literal)
     equivalent(raw, extension)
     equivalent(raw, nested)
+    val recreated = requireNotNull(raw.classifier).createType(raw.arguments)
+    equivalent(raw, recreated)
+    println("case recreated-receiver ${listOf(raw.marked(), recreated.marked())}")
     println("case receiver-types " + listOf(raw, literal, extension, nested, properties.getValue("nullable")).map { it.marked() })
     for (owner in listOf(MarkedTypes::class, MarkedGeneric::class, MarkedChild::class)) {
         val members = owner.memberProperties.associate { it.name to it.returnType }
