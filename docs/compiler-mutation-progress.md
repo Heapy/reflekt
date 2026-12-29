@@ -7,6 +7,7 @@
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 872 application + 429 REPORT = 1,301 (34.3%) |
 | 5b9c8415 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | 3,926 IDs shared with 6b0614a5 after the three-slot dispatch change, 226 branches with a throwing successor |
+| 8727f323 | Local inventory | 4,069 | Profile-specific | 3,459 | Same IDs and compiler inputs as 5b9c8415. The mutation runner changed the plan digest. |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -18,7 +19,7 @@ The four-input run left 75,817 unused pairs. Outcomes overlap across sites. Ther
 
 All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
 
-[Replaying 59 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **379 distinct additions on 428 previously uncredited sites**, including 19 exhaustions and one blocked site. There were 154 application changes, 16 call-count changes and 209 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 3,212 K2 launches in 9,598 s summed across workers. The original 34.3% is unchanged.
+[Replaying 60 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **390 distinct additions on 439 previously uncredited sites**, including 19 exhaustions and one blocked site. There were 165 application changes, 16 call-count changes and 209 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 3,274 K2 launches in 9,830 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -77,8 +78,9 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 5b9c8415 | Three-argument invocations after invalid receivers | 2 / 50 |
 | 6b0614a5 | Stored and literal catalogs with all annotation dependencies available | 16 / 29 |
-| 6b0614a5 | Inherited recursive Java bounds isolated from other array projections | 11 / 21 |
+| 6b0614a5 and 5b9c8415 | Inherited recursive Java bounds isolated from other array projections | Same 11 / 21 |
 | a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |
 
 Prioritize partial providers, inherited defaults and version disagreements with an independent shared behavior. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.

@@ -172,6 +172,13 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "ledger-totals": source_contract([
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (33, 32), (35, 31)),
+    ], [
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (44, 25)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (45, 23)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (46, 25)),
+    ]),
     "java-bounds": source_contract([
         ("KTypeParameter", "GET|upperBounds|0||kotlin.collections.List", (10, 26)),
         ("KType", "GET|arguments|0||kotlin.collections.List", (11, 26)),
