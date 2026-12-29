@@ -115,14 +115,14 @@ internal class PortableJvmTokens(
         if (type.kind == ClassKind.ANNOTATION_CLASS) annotationReader(type)?.let { return builder.irCall(it) }
         if (type.kind == ClassKind.CLASS) {
             val depth = generateSequence(root) { it.superClass }.indexOf(type)
-            if (depth > 0) return builder.irCall(symbols.links.jvmAncestor).apply {
+            if (depth > 0) return builder.irCall(symbols.links(file).jvmAncestor).apply {
                 arguments[0] = builder.portableLiteral(root)
                 arguments[1] = builder.irInt(depth)
             }
         }
         val name = JvmClassName.byClassId(requireNotNull(type.classId)).internalName.replace('/', '.')
         builder.reportLookup(file, root, name)
-        return builder.irCall(symbols.links.jvmToken).apply {
+        return builder.irCall(symbols.links(file).jvmToken).apply {
             typeArguments[0] = root.symbol.starProjectedType
             arguments[0] = builder.irString(name)
         }

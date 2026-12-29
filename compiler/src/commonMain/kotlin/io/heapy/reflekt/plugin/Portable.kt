@@ -45,7 +45,8 @@ internal class Portable(private val configuration: CompilerConfiguration) : IrGe
 private class PortableLowering(private val plugin: IrPluginContext, private val configuration: CompilerConfiguration) : IrElementTransformerVoidWithContext() {
     private val builtins = plugin.irBuiltIns
     private val symbols = CompilerSymbols(plugin)
-    private val entry get() = symbols.links.entry
+    private val links get() = symbols.links(currentFile)
+    private val entry get() = links.entry
     private val tokens = if (plugin.platform.isJvm()) PortableJvmTokens(plugin, symbols, configuration) else null
 
     fun lower(module: IrModuleFragment) {
@@ -75,7 +76,7 @@ private class PortableLowering(private val plugin: IrPluginContext, private val 
         return with(builder) {
             if (filter != null) plugin.recordLookup(filter, currentFile)
             val entries = roots.distinct().mapNotNull { root -> describeIfSelected(root, operation, filter) }
-            irCall(if (literalQuery) symbols.links.selection else symbols.links.catalog).apply {
+            irCall(if (literalQuery) links.selection else links.catalog).apply {
                 arguments[0] = irVararg(entry.owner.returnType, entries)
             }
         }

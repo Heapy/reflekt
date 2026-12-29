@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.symbols
 
+import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
@@ -7,6 +8,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
 import org.jetbrains.kotlin.ir.util.hasAnnotation
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.types.Variance
 
@@ -14,7 +16,9 @@ internal const val PORTABLE_PACKAGE = "io.heapy.reflekt.portable"
 private const val TYPES_PACKAGE = "io.heapy.reflekt.types"
 
 /** Check the runtime contract before constructing calls. Each lowering resolves only the helpers it uses. */
-internal class RuntimeFunctions(private val symbols: CompilerSymbols, private val builtins: IrBuiltIns) {
+internal class RuntimeFunctions(
+    private val symbols: CompilerSymbols, private val builtins: IrBuiltIns, private val finder: DeclarationFinder,
+) {
     private val token by lazy { builtins.kClassClass.starProjectedType }
     private val type get() = symbols.typeOf.owner.returnType
     private fun list(element: IrType) = builtins.listClass.typeWith(element)
@@ -28,7 +32,8 @@ internal class RuntimeFunctions(private val symbols: CompilerSymbols, private va
         link("io.heapy.reflekt.metadata", "declaredParent", type, token, create)
     }
 
-    private fun portable(name: String) = symbols.runtime(name, FqName(PORTABLE_PACKAGE)).symbol.defaultType
+    private fun portable(name: String) = finder.findClass(ClassId.topLevel(FqName("$PORTABLE_PACKAGE.$name")))?.defaultType
+        ?: throw RuntimeMismatch("class $PORTABLE_PACKAGE.$name")
     private val entryType by lazy { portable("Entry") }
     val catalog by lazy { link(PORTABLE_PACKAGE, "generatedCatalog", portable("Catalog"), array(entryType)) }
     val selection by lazy { link(PORTABLE_PACKAGE, "generatedSelection", list(entryType), array(entryType)) }
@@ -44,7 +49,7 @@ internal class RuntimeFunctions(private val symbols: CompilerSymbols, private va
     private fun link(
         pkg: String, name: String, result: IrType, vararg inputs: IrType, reifiedOwner: Boolean = false,
     ): IrSimpleFunctionSymbol {
-        val symbol = symbols.function(pkg, name)
+        val symbol = finder.requiredFunction(pkg, name)
         val function = symbol.owner
         val visible = function.visibility == DescriptorVisibilities.PUBLIC ||
             function.visibility == DescriptorVisibilities.INTERNAL && function.hasAnnotation(FqName("kotlin.PublishedApi"))

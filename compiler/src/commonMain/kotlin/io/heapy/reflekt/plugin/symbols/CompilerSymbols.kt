@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.symbols
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.plugin.recognition.Form
 import io.heapy.reflekt.plugin.recognition.Signature
+import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.config.CompilerConfiguration
@@ -10,6 +11,8 @@ import org.jetbrains.kotlin.config.MessageCollectorAccess
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.declarations.IrDeclaration
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrEnumEntry
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
@@ -26,6 +29,7 @@ import org.jetbrains.kotlin.ir.types.classOrFail
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.util.constructors
+import org.jetbrains.kotlin.ir.util.fileOrNull
 import org.jetbrains.kotlin.ir.util.functions
 import org.jetbrains.kotlin.ir.util.getAnnotation
 import org.jetbrains.kotlin.ir.util.properties
@@ -36,6 +40,10 @@ import org.jetbrains.kotlin.name.Name
 
 internal class RuntimeMismatch(symbol: String, problem: String = "Missing or ambiguous") :
     IllegalStateException("Reflekt runtime mismatch. $problem $symbol. Align Reflekt compiler and runtime artifacts.")
+
+internal fun DeclarationFinder.requiredFunction(pkg: String, name: String): IrSimpleFunctionSymbol =
+    findFunctions(CallableId(FqName(pkg), Name.identifier(name))).singleOrNull()
+        ?: throw RuntimeMismatch("function $pkg.$name")
 
 internal const val LITE_BRIDGE = "io.heapy.reflekt.lite"
 internal val bridgePackages = listOf(
@@ -54,10 +62,19 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
     private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
-    val links by lazy { RuntimeFunctions(this, plugin.irBuiltIns) }
+    private val bySource = mutableMapOf<IrFile?, RuntimeFunctions>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val namespace = FqName(IndexFormat.NAMESPACE)
+
+    // A cached symbol also caches its lookup. Each source emitting a call needs its own dependency.
+    fun links(parent: IrDeclarationParent): RuntimeFunctions {
+        val file = parent as? IrFile ?: (parent as? IrDeclaration)?.fileOrNull
+        return bySource.getOrPut(file) {
+            val finder = file?.let(plugin::finderForSource) ?: plugin.finderForBuiltins()
+            RuntimeFunctions(this, plugin.irBuiltIns, finder)
+        }
+    }
 
     private fun find(name: String, owner: FqName = namespace) = plugin.finderForBuiltins()
         .findClass(ClassId.topLevel(owner.child(Name.identifier(name))))?.owner
@@ -83,8 +100,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
     }
 
-    fun runtime(name: String, owner: FqName = namespace): IrClass =
-        find(name, owner) ?: throw RuntimeMismatch("class $name")
+    fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
     val callableReference by lazy { jvmReference("CallableReference") }
@@ -171,7 +187,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         }?.owner?.getter?.symbol
             ?: throw RuntimeMismatch("KClass.java")
     }
-    val typeOf by lazy { function("kotlin.reflect", "typeOf") }
+    val typeOf by lazy { plugin.finderForBuiltins().requiredFunction("kotlin.reflect", "typeOf") }
     val nothingType by lazy { method(jvmReference("Reflection"), "nothingType") }
     val arrayList by lazy { requireNotNull(find("ArrayList", FqName("java.util"))) }
     val sizedList by lazy {
@@ -180,7 +196,7 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val appendList by lazy {
         arrayList.functions.single { it.name.asString() == "add" && it.parameters.size == 2 }.symbol
     }
-    val emptyList by lazy { function("kotlin.collections", "emptyList") }
+    val emptyList by lazy { plugin.finderForBuiltins().requiredFunction("kotlin.collections", "emptyList") }
     private val listOfNotNull by lazy { listFactory("listOfNotNull", variadic = true) }
     private val singleton by lazy { listFactory("listOf", variadic = false) }
     private val singletonNotNull by lazy { listFactory("listOfNotNull", variadic = false) }
@@ -217,12 +233,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         bridgePackages.flatMap { pkg ->
             finder.findFunctions(CallableId(FqName(pkg), identifier))
         }.singleOrNull() ?: throw RuntimeMismatch("helper $name")
-    }
-
-    fun function(pkg: String, name: String): IrSimpleFunctionSymbol {
-        val id = CallableId(FqName(pkg), Name.identifier(name))
-        return plugin.finderForBuiltins().findFunctions(id).singleOrNull()
-            ?: throw RuntimeMismatch("function $pkg.$name")
     }
 
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {
