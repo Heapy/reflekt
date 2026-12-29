@@ -6,7 +6,7 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
     private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection|class-of) ;;
-    private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
+    private-this|companion-hybrid|argument-slots|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
@@ -520,7 +520,7 @@ KOTLIN
                 annotations:4:54 companionObject:4:80 companionObjectInstance:4:110
         done
         ;;&
-    private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
+    private-this|companion-hybrid|argument-slots|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all)
         # Fresh Reflekt and plain Full compile the exact same sources in their own output trees.
         # Neither clean task can reset the IC history that the next edit will use.
         echo 'include("fresh", "plain")' >> "$folder/settings.gradle.kts"
@@ -565,6 +565,54 @@ GRADLE
             printf "state %s %s\n" fresh "$expected" ic "$expected" plain "$expected" |
                 diff -u - "$folder/$tag-results.txt"
         }
+        ;;&
+    argument-slots|all)
+        # Two JVM descriptors change under fixed Kotlin types. The row component changes
+        # under a fixed Object[] descriptor, including through the method's second bound.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+class Plain : api.Model<String, Int, api.Row>()
+fun main() {
+    val child = Plain()
+    val members = Plain::class.members
+    fun invoke(name: String, value: Any?): Any? {
+        val fn = members.single { it.name == name }
+        return try {
+            fn.callBy(mapOf(fn.parameters.first() to child, fn.parameters.last() to value))
+        } catch (_: IllegalArgumentException) {
+            "rejected"
+        }
+    }
+    val rows = members.single { it.name == "rows" }
+    val component = (rows.returnType.classifier as kotlin.reflect.KClass<*>).java.typeName
+    val empty = rows.callBy(mapOf(rows.parameters.first() to child))!!.javaClass.typeName
+    val values = listOf(invoke("array", arrayOf<Any>("x")), invoke("array", arrayOf<CharSequence>("y")),
+        invoke("number", null), invoke("number", 3.toShort()), child.defaults, component, empty)
+    println("state " + System.getProperty("lane", "ic") + " " + values)
+}
+KOTLIN
+        slot_parent() {
+            cat > "$src/Model.kt" <<KOTLIN
+package api
+typealias Row = Array<$3>
+open class Model<E : $1, N : $2, B> {
+    var defaults = 0
+    fun array(prefix: Int = ++defaults, entries: Array<E>?) = prefix.toString() + "/" + entries?.size
+    fun number(prefix: Int = ++defaults, input: N) = prefix.toString() + "/" + input
+    fun <T : B, U : T> rows(vararg values: U) = values
+}
+KOTLIN
+        }
+        boxed='[1/1, 2/1, 3/null, rejected, 3, java.lang.String[][], java.lang.String[][]]'
+        primitive='[rejected, 1/1, rejected, 2/3, 2, java.lang.CharSequence[][][], java.lang.CharSequence[][][]]'
+        slot_parent Any 'Int?' String
+        cross_check slots-base "$boxed" clean -PdisabledOptimizations=all
+        echo '// Only the child recompiles.' >> "$src/Query.kt"
+        cross_check slots-reread "$boxed" Query -PdisabledOptimizations=all
+        slot_parent CharSequence Int 'Array<CharSequence>'
+        cross_check slots-changed "$primitive" 'Model Query' -PdisabledOptimizations=all
+        slot_parent Any 'Int?' String
+        cross_check slots-restored "$boxed" 'Model Query' -PdisabledOptimizations=all
         ;;&
     multifile)
         cp "$folder"/multifile/*.kt "$src/"

@@ -91,6 +91,34 @@ open class BoundedArrays<T : CharSequence> {
 
 class ArrayStrings : BoundedArrays<String>()
 
+open class Varargs<T>(val fallback: Array<T>) {
+    var defaults = 0
+    fun collect(prefix: Int = ++defaults, vararg items: T) = "$prefix/${items.javaClass.typeName}/${items.size}"
+    fun preset(vararg items: T = fallback) = items.single()
+    fun <U : T> bounded(vararg items: U) = items.javaClass.typeName
+}
+
+class StringVarargs : Varargs<String>(arrayOf("saved"))
+class BoxedVarargs : Varargs<Int>(arrayOf(7))
+
+private fun projectedVarargs() {
+    val strings = StringVarargs()
+    val boxed = BoxedVarargs()
+    val collect = StringVarargs::class.members.single { it.name == "collect" }
+    val receiver = mapOf(collect.parameters.first() to strings)
+    val omitted = collect.callBy(receiver)
+    val explicit = collect.callBy(receiver + (collect.parameters.last() to arrayOf<Any>(7)))
+    val bound = strings::collect.callBy(emptyMap())
+    println("case supplied-vararg $explicit ${strings::preset.callBy(emptyMap())} ${strings.defaults}")
+    fun bounded(target: Any): Any? {
+        val fn = target::class.members.single { it.name == "bounded" }
+        return runCatching { fn.callBy(mapOf(fn.parameters.first() to target)) }.getOrElse { it.javaClass.simpleName }
+    }
+    println("case method-vararg ${bounded(strings)}")
+    // Full 2.5.0 uses the erased parent classifier for T and a primitive array for U : Int.
+    println("projected-vararg $omitted $bound ${bounded(boxed)}")
+}
+
 private fun inheritedArrays() {
     val child = ArrayChild()
     val bounded = ArrayStrings()
@@ -143,6 +171,7 @@ private fun nullableArrays() {
 fun compareArrayArguments() {
     inheritedArrays()
     nullableArrays()
+    projectedVarargs()
     val fail = ArrayTarget::class.members.single { it.name == "fail" }
     val wide = forJava(ArrayTarget::class.members.single { it.name == "wide" })
     val property = ArrayTarget::class.members.single { it.name == "secret" } as KMutableProperty<*>

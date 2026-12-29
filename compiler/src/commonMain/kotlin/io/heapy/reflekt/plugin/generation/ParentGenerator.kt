@@ -15,9 +15,6 @@ import org.jetbrains.kotlin.ir.util.*
 internal class ParentGenerator(
     private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val hierarchy: TypeAnalyzer,
 ) {
-    private val linkedSuperclasses by lazy { symbols.function("io.heapy.reflekt.types", "linkedSuperclasses") }
-    private val linkedSupertypes by lazy { symbols.function("io.heapy.reflekt.types", "linkedSupertypes") }
-
     fun lower(
         builder: IrBuilderWithScope, parent: IrDeclarationParent, owner: IrClass, operation: ClassOperation,
         generic: ((IrType) -> IrExpression?)?,
@@ -41,10 +38,11 @@ internal class ParentGenerator(
         if (direct?.singleOrNull()?.isAny() == true) return builder.rows(parent, owner, direct, classes, null)
         val typed = direct?.let { builder.branches(parent, owner, it, false, null) }
         val compiled = typed ?: if (classes) {
-            builder.branches(parent, owner, erased(owner, false) ?: return null, true, null)
-        } else null
-        return builder.irCall(if (classes) linkedSuperclasses else linkedSupertypes).apply {
-            arguments[0] = compiled ?: return null
+            builder.branches(parent, owner, erased(owner, false) ?: return null, true, null) ?: return null
+        } else return null
+        val links = symbols.links(parent)
+        return builder.irCall(if (classes) links.superclasses else links.supertypes).apply {
+            arguments[0] = compiled
         }
     }
 
@@ -80,7 +78,7 @@ internal class ParentGenerator(
     private fun IrBuilderWithScope.markedEdge(
         parent: IrDeclarationParent, owner: IrClass, type: IrType,
     ): IrExpression? {
-        val target = symbols.function("io.heapy.reflekt.metadata", "declaredParent")
+        val target = symbols.links(parent).declaredParent
         var emitted = false
         val factory = lambda(plugin, parent, symbols.metadataBuilder.defaultType, target.owner.returnType) { _, sink ->
             val edge = GenericTokens(symbols, this, sink, owner).token(type) ?: return@lambda

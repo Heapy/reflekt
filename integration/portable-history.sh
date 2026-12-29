@@ -17,7 +17,10 @@ plugins {
     id("io.heapy.reflekt.portable") apply false
 }
 GRADLE
-echo 'plugins { kotlin("jvm") }' > "$folder/library/build.gradle.kts"
+cat > "$folder/library/build.gradle.kts" <<'GRADLE'
+plugins { kotlin("jvm") }
+if (providers.gradleProperty("localCatalog").isPresent) kotlin.sourceSets.main { kotlin.srcDir("src/catalog") }
+GRADLE
 cat > "$folder/app/build.gradle.kts" <<'GRADLE'
 plugins {
     kotlin("jvm")
@@ -26,7 +29,9 @@ plugins {
 }
 dependencies {
     implementation(project(":library"))
-    implementation("io.heapy.reflekt:reflekt-portable-jvm:2.0.0-SNAPSHOT")
+    if (!providers.gradleProperty("localCatalog").isPresent) {
+        implementation("io.heapy.reflekt:reflekt-portable-jvm:2.0.0-SNAPSHOT")
+    }
 }
 application { mainClass = "query.MainKt" }
 GRADLE
@@ -69,20 +74,23 @@ run() {
     grep '^factory ' "$folder/$tag.log" > "$folder/$tag.txt"
     javap -p -c "$folder/app/build/classes/kotlin/main/query/"Query*Kt*.class > "$folder/$tag.bytecode"
 }
-compare() {
-    local tag=$1
-    shift
-    run "$tag"
+verify_recompiled() {
     local reports=("$folder"/build/reports/kotlin-build/*.txt)
     local report=${reports[${#reports[@]}-1]} changed expected
     [[ "$report" -nt "$folder/started" ]] || { echo "Missing fresh Kotlin build report" >&2; exit 1; }
-    changed=$(sed -nE 's|^ *([^/]+)/src/main/kotlin/([^ ]+) <-.*|\1/\2|p' "$report" | sort -u)
+    changed=$(sed -nE 's@^ *([^/]+)/src/(main/kotlin|catalog)/([^ ]+) <-.*@\1/\3@p' "$report" | sort -u)
     expected=$(printf '%s.kt\n' "$@" | sort -u)
     if [[ "$changed" != "$expected" ]] || grep -Fq 'Non-incremental compilation' "$report"; then
         echo "Expected only $* to recompile. See $report" >&2
         grep -E ' <-|incremental compilation' "$report" >&2 || true
         exit 1
     fi
+}
+compare() {
+    local tag=$1
+    shift
+    run "$tag"
+    verify_recompiled "$@"
     run "$tag-clean" :app:clean :library:clean
     diff -u "$folder/$tag.txt" "$folder/$tag-clean.txt"
     diff -u "$folder/$tag.bytecode" "$folder/$tag-clean.bytecode"
@@ -116,4 +124,42 @@ expected_factory() {
 for state in baseline:true:true required:false:true restored:true:false overload:false:true external:false:false; do
     IFS=: read -r tag first second <<< "$state"
     { expected_factory Local "$first"; expected_factory External "$second"; } | diff -u - "$folder/$tag.txt"
+done
+
+# Only the generated call refers to generatedEntry. Keep the public catalogOf API and both queries fixed.
+source integration/consumer-evidence.sh
+catalog=portable/catalog/src/commonMain/kotlin/Catalog.kt
+local_catalog="$folder/library/src/catalog/Catalog.kt"
+mkdir -p "$(dirname "$local_catalog")"
+cp "$catalog" "$local_catalog"
+run local-catalog -PlocalCatalog :app:clean :library:clean
+diff -u "$folder/external.txt" "$folder/local-catalog.txt"
+for change in missing swapped; do
+    if [[ "$change" = missing ]]; then
+        sed 's/fun generatedEntry(/fun legacyEntry(/' "$catalog" > "$local_catalog"
+        reason='Missing or ambiguous'
+    else
+        sed 's/type: KClass<\*>, name: String/name: String, type: KClass<*>/' "$catalog" > "$local_catalog"
+        reason=Incompatible
+    fi
+    for lane in incremental clean; do
+        log="$folder/$change-$lane.log"
+        tasks=(:app:compileKotlin)
+        if [[ "$lane" = clean ]]; then tasks=(:app:clean :app:compileKotlin); fi
+        touch "$folder/started"
+        if ./gradlew -p "$folder" -Pcompiler="$version" -Pkotlin.incremental=true -PlocalCatalog --no-build-cache \
+            --console=plain "${tasks[@]}" > "$log" 2>&1; then
+            echo "Accepted $change catalog helper in $lane build" >&2
+            exit 1
+        fi
+        verify_compiler_diagnostic "$log" "^e: Reflekt runtime mismatch[.] $reason function io[.]heapy[.]reflekt[.]portable[.]generatedEntry[.]"
+        if [[ "$lane" = incremental ]]; then
+            verify_recompiled library/Catalog app/QueryLocal app/QueryExternal
+        fi
+    done
+    cp "$catalog" "$local_catalog"
+    run "$change-restored" -PlocalCatalog
+    for suffix in txt bytecode; do
+        diff -u "$folder/local-catalog.$suffix" "$folder/$change-restored.$suffix"
+    done
 done

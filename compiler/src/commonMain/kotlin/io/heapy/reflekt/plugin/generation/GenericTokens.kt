@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
+import io.heapy.reflekt.plugin.analysis.isReferenceArray
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.redundantProjection
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
@@ -14,7 +15,23 @@ import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
+import org.jetbrains.kotlin.ir.types.impl.buildSimpleType
+import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
 import org.jetbrains.kotlin.ir.util.*
+
+// Substitution can turn <U : T> into <U : Array<String>>. Ordinary IR erasure
+// replaces that bound with Array<*>, losing the component of Array<U>.
+private fun IrType.arrayClassType(): IrType {
+    if (this is IrSimpleType && isReferenceArray()) {
+        val element = arguments.single() as? IrTypeProjection ?: return this
+        val nested = makeTypeProjection(element.type.arrayClassType(), element.variance)
+        return buildSimpleType { arguments = listOf(nested) }
+    }
+    val erased = eraseTypeParameters()
+    if (!erased.isReferenceArray()) return erased
+    val bounds = (classifierOrNull?.owner as? IrTypeParameter)?.superTypes ?: return erased
+    return (bounds.firstOrNull { it.isReferenceArray() } ?: bounds.first()).arrayClassType()
+}
 
 /** Build the parameters before their bounds so F-bounded and mutually recursive types can refer to them. */
 internal class GenericTokens(
@@ -89,8 +106,7 @@ internal class GenericTokens(
             } else invoke("projection", irNull(), irNull())
         }
         val owner = if (classifier.symbol == builtins.arrayClass) {
-            // A JVM array class keeps the erased component, including nested array dimensions.
-            classToken(simple.eraseTypeParameters())
+            classToken(simple.arrayClassType())
         } else reference(classifier)
         val mutable = builtins.readOnlyClass(classifier.symbol) != null
         val result = registeredType(simple, owner, mutable, projections)

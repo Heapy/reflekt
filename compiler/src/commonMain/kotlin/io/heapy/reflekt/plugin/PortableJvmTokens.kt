@@ -32,10 +32,8 @@ internal class SavedAnnotation(val id: ClassId, val sourceOnly: Boolean)
 
 /** JVM class literals are resolved from the query class, including metadata the caller never reads. */
 internal class PortableJvmTokens(
-    private val plugin: IrPluginContext, symbols: CompilerSymbols, private val configuration: CompilerConfiguration,
+    private val plugin: IrPluginContext, private val symbols: CompilerSymbols, private val configuration: CompilerConfiguration,
 ) {
-    private val jvmToken by lazy { symbols.function(PORTABLE_PACKAGE, "generatedJvmToken") }
-    private val jvmAncestor by lazy { symbols.function(PORTABLE_PACKAGE, "generatedJvmAncestor") }
     private val readers = mutableMapOf<IrClass, IrSimpleFunction>()
 
     // A later incremental build can add a query without recompiling the private annotation.
@@ -117,14 +115,14 @@ internal class PortableJvmTokens(
         if (type.kind == ClassKind.ANNOTATION_CLASS) annotationReader(type)?.let { return builder.irCall(it) }
         if (type.kind == ClassKind.CLASS) {
             val depth = generateSequence(root) { it.superClass }.indexOf(type)
-            if (depth > 0) return builder.irCall(jvmAncestor).apply {
+            if (depth > 0) return builder.irCall(symbols.links(file).jvmAncestor).apply {
                 arguments[0] = builder.portableLiteral(root)
                 arguments[1] = builder.irInt(depth)
             }
         }
         val name = JvmClassName.byClassId(requireNotNull(type.classId)).internalName.replace('/', '.')
         builder.reportLookup(file, root, name)
-        return builder.irCall(jvmToken).apply {
+        return builder.irCall(symbols.links(file).jvmToken).apply {
             typeArguments[0] = root.symbol.starProjectedType
             arguments[0] = builder.irString(name)
         }

@@ -18,16 +18,20 @@ import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.util.file
 
+@OptIn(MessageCollectorAccess::class)
+internal inline fun CompilerConfiguration.reportRuntimeMismatch(lower: () -> Unit) {
+    try {
+        lower()
+    } catch (failure: RuntimeMismatch) {
+        messageCollector.report(CompilerMessageSeverity.ERROR, failure.message.orEmpty())
+    }
+}
+
 internal class Discovery(private val configuration: CompilerConfiguration) : IrGenerationExtension {
-    @OptIn(MessageCollectorAccess::class)
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         val symbols = CompilerSymbols(pluginContext)
         if (!symbols.compatible(configuration)) return
-        try {
-            generate(moduleFragment, pluginContext, symbols)
-        } catch (failure: RuntimeMismatch) {
-            configuration.messageCollector.report(CompilerMessageSeverity.ERROR, failure.message.orEmpty())
-        }
+        configuration.reportRuntimeMismatch { generate(moduleFragment, pluginContext, symbols) }
     }
 
     private fun generate(

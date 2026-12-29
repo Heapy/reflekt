@@ -1,5 +1,6 @@
 package io.heapy.reflekt.invocation
 
+import java.lang.reflect.Array as JvmArray
 import kotlin.coroutines.Continuation
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
@@ -79,8 +80,11 @@ private fun <P> InvocationView.bindNamed(
             val parameter = target.parameters[index]
             if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
                 firstDefault = minOf(index, firstDefault)
-            } else require(parameter.isVararg) { "Missing argument $parameter for $name" }
-            omittedArgument
+                omittedArgument
+            } else {
+                require(parameter.isVararg) { "Missing argument $parameter for $name" }
+                parameter.emptyVararg()
+            }
         }
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
@@ -93,6 +97,12 @@ private fun <P> InvocationView.bindNamed(
     for (index in firstDefault + 1 until target.parameterCount) target.validate(index, values[index], defaults = true)
     return defaults
 }
+
+// A parent invoker can only create its erased array. For an inherited vararg the caller
+// sees the projected component, even when the target accepts a wider explicit array.
+private fun KParameter.emptyVararg(): Any = if (this is ErasedParameter)
+    JvmArray.newInstance(requireNotNull(token.erasedClass()?.componentType), 0)
+else omittedArgument
 
 private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean) {
     val receiver = parameters.firstOrNull() ?: return

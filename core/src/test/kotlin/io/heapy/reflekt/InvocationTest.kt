@@ -28,6 +28,34 @@ class InvocationTest {
         parameter("extras", PARAMETER_VALUE or PARAMETER_VARARG, emptyList())
     }.functions.getValue(Target::combine)
 
+    private open class Parent<T> {
+        fun collect(vararg items: T) = items
+    }
+
+    private class Child : Parent<String>()
+
+    @Test fun anOmittedVarargUsesTheProjectedComponentButExplicitArraysKeepTheirIdentity() {
+        val fn = buildMetadata {
+            add(Child::collect, typeOf<(Child, Array<out String>) -> Array<out String>>(), 0, emptyList()) { args ->
+                if (isOmitted(args[1])) emptyArray<Any>() else args[1] as Array<*>
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            erasedParameter("items", PARAMETER_VALUE or PARAMETER_VARARG, emptyList(), Array<Any>::class, Array<Any>::class)
+        }.functions.getValue(Child::collect)
+        val receiver = Child()
+        val bound = BoundFunction(fn, receiver)
+        val arguments = mapOf(fn.parameters.first() to receiver)
+        val first = assertIs<Array<*>>(fn.callBy(arguments))
+        val second = assertIs<Array<*>>(bound.callBy(emptyMap()))
+        assertEquals<Class<*>>(Array<String>::class.java, first.javaClass)
+        assertEquals<Class<*>>(Array<String>::class.java, second.javaClass)
+        assertTrue(first.isEmpty() && second.isEmpty())
+        assertNotSame(first, second)
+        val explicit = arrayOf<Any>(1)
+        assertSame(explicit, fn.callBy(arguments + (fn.parameters.last() to explicit)))
+        assertSame(explicit, bound.callBy(mapOf(bound.parameters.single() to explicit)))
+    }
+
     @Test fun onlyACompletePositionalCallCanReachTheCheckedBody() {
         var received: Arguments? = null
         val fn = buildMetadata {
