@@ -101,7 +101,7 @@ def main():
     if args.action == "local":
         run(args.kotlin, args.jdk, args.gradle)
         return
-    matrix = plan()
+    matrix = plan(apple_image=os.environ.get("REFLEKT_APPLE_IMAGE"))
     selected = matrix["stable"] + matrix["eap"]
     if args.action == "plan":
         report = ROOT / "build/compatibility/plan.json"

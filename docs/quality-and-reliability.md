@@ -206,7 +206,9 @@ Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../int
 
 The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479) completed all 15 jobs. The [pairwise plan](../integration/compatibility/matrix.py) covers 91 feasible pairs in 11 stable rows. Its report lists excluded and unscheduled combinations. Removing a necessary row fails validation. The [Android lanes](../.github/workflows/closed.yml) exercise both API levels on a manual run. Cancelled jobs on later revisions still require a rerun.
 
-At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1). GitHub could not assign the two ARM64 macOS jobs. Local macOS 27.3.1 replay used the pinned JDK archives for OpenJ9 21 with Gradle 9.9.4 and Kotlin 2.4.21, and GraalVM 17 with Gradle 8.14 and Kotlin 2.5.0. In each row the edited JAR differed from the initial JAR and matched both cache restoration and a clean rebuild. The hosted rows target macOS 26.
+At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1). GitHub could not assign the two macOS 26 ARM64 jobs in [four attempts](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/4). Local macOS 27.3.1 replay used the pinned JDK archives for OpenJ9 21 with Gradle 9.9.4 and Kotlin 2.4.21, and GraalVM 17 with Gradle 8.14 and Kotlin 2.5.0. In each row the edited JAR differed from the initial JAR and matched both cache restoration and a clean rebuild.
+
+For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan.
 
 ## P1 · Performance and architecture
 

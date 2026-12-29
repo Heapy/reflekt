@@ -144,6 +144,17 @@ class WrapperDownloadTest(unittest.TestCase):
 
 
 class CoverageTest(unittest.TestCase):
+    def test_alternate_apple_image_preserves_row_order_and_pinned_archives(self):
+        expected = plan()
+        apple = [row for row in expected["stable"] if (row["os"], row["arch"]) == ("macos", "arm64")]
+        self.assertTrue(apple)
+        for row in apple:
+            self.assertEqual("macos-26", row["runner"])
+            row["runner"] = "xcode-27"
+        self.assertEqual(expected, plan(apple_image="xcode-27"))
+        with self.assertRaisesRegex(ValueError, "Unsupported macOS ARM64 runner"):
+            plan(apple_image="macos-26-intel")
+
     def test_selected_rows_cover_every_supported_pair(self):
         matrix = plan()
         dimensions = ("jdk", "vm", "os", "arch", "gradle", "kotlin")

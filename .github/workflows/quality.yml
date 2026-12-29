@@ -12,6 +12,11 @@ on:
       seed:
         description: Optional numeric seed for both Kotlin versions, defaults to UTC year and day of year
         type: string
+      appleImage:
+        description: Apple Silicon runner for consumer compatibility
+        type: choice
+        options: [macos-26, xcode-27]
+        default: macos-26
 
 permissions:
   contents: read
@@ -183,3 +188,5 @@ jobs:
   compatibility:
     if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'compatibility'
     uses: ./.github/workflows/compatibility.yml
+    with:
+      appleImage: ${{ inputs.appleImage || 'macos-26' }}
