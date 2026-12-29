@@ -20,7 +20,7 @@ consumer_snapshot() {
 
 verify_compiler_diagnostic() {
     local log=$1 message=$2
-    if grep -Ei 'Internal compiler error|BackendException|Exception in thread|Exception while analyzing|^e: .*Exception:|^e: .*Error:' "$log"; then
+    if grep -Ei 'Internal compiler error|BackendException|IrGenerationExtensionException|Exception in thread|Exception while analyzing|^exception:|^e: .*Exception:|^e: .*Error:' "$log"; then
         return 1
     fi
     grep -E "$message" "$log"

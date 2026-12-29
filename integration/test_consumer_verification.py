@@ -110,6 +110,7 @@ exit 1
 class ConsumerEvidenceTest(unittest.TestCase):
     format_error = "e: Reflekt index format mismatch in compile classpath. Expected 31, found -1."
     adapter_error = "e: Reflekt runtime mismatch. Missing or ambiguous helper indexedContextParameters."
+    parent_error = "e: Reflekt runtime mismatch. Missing or ambiguous function io.heapy.reflekt.types.linkedSuperclasses."
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -160,21 +161,25 @@ class ConsumerEvidenceTest(unittest.TestCase):
 case "$*" in
     *-PbadFormat*) echo "$FORMAT" ;;
     *-PmissingAdapter*) echo "$ADAPTER" ;;
+    *-PambiguousParent*) echo "$PARENT" ;;
     *) exit 92 ;;
 esac
 exit 1
 ''')
         wrapper.chmod(0o755)
-        valid = dict(FORMAT=self.format_error, ADAPTER=self.adapter_error)
+        valid = dict(FORMAT=self.format_error, ADAPTER=self.adapter_error, PARENT=self.parent_error)
         control = self.run_guard("verify_runtime_compatibility", "2.5.0", **valid)
         self.assertEqual(0, control.returncode, control.stdout + control.stderr)
         for key, message in valid.items():
             invalid = [message.replace("e: ", "e: java.lang.IllegalStateException: "), message[3:], ""]
             invalid.extend(message + "\n" + crash for crash in (
-                "Internal compiler error", "BackendException", "Exception in thread",
+                "Internal compiler error", "BackendException", "IrGenerationExtensionException",
+                "exception: java.lang.IndexOutOfBoundsException", "Exception in thread",
                 "Exception while analyzing", "e: java.lang.IllegalStateException: unexpected"))
             if key == "FORMAT":
                 invalid.append(message.replace("found -1.", "found -10."))
+            if key == "PARENT":
+                invalid.append(message.replace("linkedSuperclasses.", "linkedSupertypes."))
             for text in invalid:
                 with self.subTest(key=key, text=text):
                     result = self.run_guard("verify_runtime_compatibility", "2.5.0", **{**valid, key: text})
