@@ -781,6 +781,56 @@ def check_report(log):
     risks = Counter((d.source, d.line, d.column, unquote(d.operation.split("|")[4])) for d in rows if d.risk)
     if risks != Counter(message[:4] for message in messages):
         raise ValueError("Public REPORT warnings do not match the recorded operations")
+    return rows, messages
+
+
+_FUNCTIONS = (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection")
+_NAME = ("KCallable", "GET|name|0||kotlin.String")
+HISTORY_SITES = {
+    ("Canary.kt", 11, 46): _FUNCTIONS,
+    ("Query.kt", 8, 38): _FUNCTIONS,
+    ("Query.kt", 9, 38): _FUNCTIONS,
+    ("Query.kt", 10, 44): _NAME,
+    ("Query.kt", 10, 65): ("KCallable", "FUNCTION|call|0|kotlin.Array...|*"),
+    ("Query.kt", 11, 41): _NAME,
+    ("Query.kt", 11, 75): _NAME,
+}
+
+
+def history_report(logs):
+    """Keep warnings separate across initial compilation, edit, query refresh and clean rebuild."""
+    rounds = ("History", "HistoryEdit", "HistoryRefresh", "HistoryClean")
+    if logs is None:
+        return {"REPORT.fallback": sorted(
+            f"{phase}/{file}:{line}:{column} {sig[1].split('|')[1]} ({INDEXED_REASON})"
+            for phase in rounds if phase != "HistoryEdit"
+            for (file, line, column), sig in HISTORY_SITES.items() if sig != _NAME
+        )}
+    if set(logs) != set(rounds):
+        raise ValueError("Incomplete history reports")
+    warnings = []
+    root = None
+    for phase in rounds:
+        rows, messages = check_report(normalize(logs[phase]))
+        seen, reasons = set(), {}
+        for row in rows:
+            directory, _, file = row.source.replace("\\", "/").rpartition("/")
+            if root is None:
+                root = directory
+            site = file, row.line, row.column
+            if (directory != root or not directory.endswith("/src") or phase == "HistoryEdit" or site in seen
+                    or site not in HISTORY_SITES or row.operation != source_signature(*HISTORY_SITES[site])
+                    or row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk)):
+                raise ValueError("Unexpected history source decision")
+            seen.add(site)
+            if row.risk:
+                reasons[site] = source_reasons(row)
+        for source, line, column, name, reason in messages:
+            file = source.replace("\\", "/").rsplit("/", 1)[-1]
+            if reason not in reasons[file, line, column]:
+                raise ValueError("Unexpected history source warning")
+            warnings.append(f"{phase}/{file}:{line}:{column} {name} ({reason})")
+    return {"REPORT.fallback": sorted(warnings)}
 
 
 def emitted(name, logs, version):
@@ -789,7 +839,9 @@ def emitted(name, logs, version):
         return observations(name, logs["PortableReader"], version=version)
     if name in PORTABLE_PROFILES or name == "js":
         return {}
-    for unit in (logs if name == "java-history" else units(name)):
+    if name == "java-history":
+        return history_report(logs)
+    for unit in units(name):
         output = normalize(logs[unit])
         check_report(output)
     return observations(name, output)
@@ -838,6 +890,8 @@ def portable_report(log, version):
 def observations(name, log=None, *, version=None):
     """With no log, return the fixture contract. Every supplied log must pass independent checks."""
     values = {}
+    if name == "java-history":
+        return history_report(log)
     if name == "portable-binary":
         return {"REPORT.portable": portable_report(log, version)}
     if name in SOURCE_CONTRACTS:

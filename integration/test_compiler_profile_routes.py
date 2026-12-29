@@ -331,6 +331,22 @@ class ProfileRoutesTest(unittest.TestCase):
             ["derivations", "suite", "creation-full"],
         ])
 
+    def test_module_stability_prefers_incremental_warnings_after_inherited_and_hidden_inputs(self):
+        names = ["origin-queries", "suite", "module", "java-history", "scope", "hidden"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        for name in ("scope", "hidden"):
+            hits[name] = {v: [2] for v in VERSIONS}
+        hits["java-history"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt"
+            site["method"] = "stable"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["java-history", "suite", "origin-queries"], ["suite", "origin-queries", "module"],
+            ["scope", "suite", "hidden"],
+        ])
+
     def test_only_a_second_compilation_can_observe_a_replaced_parent(self):
         names = ["scope", "replacement", "derivations", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

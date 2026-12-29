@@ -38,7 +38,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | migration | A service discovers handlers while Full is still installed. Match seven explicit operations against the public call count and source warnings. A change in the internal lowering strategy alone earns no credit. |
 | module | A query in another file reads nested and sealed classes plus an internal array annotation. Two same-arity constructors test signature ambiguity against Full parameter subtyping. |
 | java-owners | A Callable and a Runnable share mutable state. Verify their JVM supertypes, invocation order and a platform no-argument constructor with no fallback installed. |
-| java-history | Rename a Kotlin method behind an unchanged Java superclass. Compare both literal and indexed queries and invoke the renamed method after a real K2 incremental build, then repeat from clean sources. |
+| java-history | Rename a Kotlin method behind an unchanged Java superclass. Compare literal and indexed queries, invoke the renamed method, and verify public fallback warnings independently for the initial build, ancestor edit, query refresh and clean rebuild. |
 | restricted | Protected inherited properties and three extensions with restricted access need complete lists. Check KProperty2, two primary constructors and non-public supertypes against Full. Pin each fallback warning to its call. |
 | binary-slots | A separate producer owns an annotation default containing a private array type and an overloaded method with one private candidate. Recheck that candidate, a unique lookup and the warning for each site. |
 | compound | Distinguish dropped and consumed increments, duplicate getter labels, Java method discovery and invocation, and a caught exception accessor. |

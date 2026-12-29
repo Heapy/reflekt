@@ -8,6 +8,7 @@
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
+| 0b8cc162 | Local inventory | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -75,14 +76,17 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Same file, adjacent source and binary | derivations, 6 survivors + 4 REPORT changes | origin-queries, no survivors | 6 | 40 / 52 | 451 / 474 |
 | Ordinary Java property | migration, 1 survivor | owned, no survivors | 1 | 12 / 14 | 91 / 100 |
 | Generated registry | member-contract, 2 survivors + 7 application errors | route-registry, 7 survivors | 2 | 26 / 32 | 208 / 257 |
+| Kotlin rename behind Java | java-history, 1 survivor | java-history with phase warnings | 1 | 42 / 50 | 178 / 232 |
 
-**25 distinct additions across 36 sites** including 18 application changes and seven REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**26 distinct additions across 37 sites** including 18 application changes and eight REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
 The original `owned` lacked coverage for the Java case. Reading `InvocationTargetException.cause` as ordinary data exposed a spurious unsupported warning and raised the public total from one to two. With optimizations on and off, clean STRICT emitted identical classes to REPORT with no warnings on both versions.
 
 Two `emitMembers` mutations removed all six declared methods while preserving six properties. A frozen DSL reader exposed the partial tables without requiring a complete callable index. Seven changes to method and property coverage still passed the registry's declaration filters.
+
+The incremental application and invalidation checks passed with and without the mutation. Comparing public reports by phase exposed the missing `memberFunctions` warning on the initial build, query refresh and clean rebuild. The ancestor edit remained warning-free. Count both K2 iterations in the edit process.
 
 ## Reproduce
 
@@ -160,9 +164,14 @@ do
 done
 ```
 
-For the refreshed pilots, rebuild the compiler and inputs on this branch, reuse the `pilot` function above and choose the entire named body from the fresh plan.
+For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. Verify the plan ID before combining results.
 
 ```bash
+pilot history-before java-history 532ef5ee3f7d1ab155fcd4f1
+# Set branch to the absolute path of this worktree.
+git -C "$branch" archive HEAD integration/compiler_oracles 'integration/compiler_profile*.py' \
+  integration/compiler_oracle_modes.py | tar -xf -
+pilot history-after java-history 532ef5ee3f7d1ab155fcd4f1
 python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
 family() {
   python3 - "$1" "$2" <<'PY'

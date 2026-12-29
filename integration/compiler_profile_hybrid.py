@@ -90,7 +90,7 @@ RULES = (
     (r"IndexScope\.(indexed|origin)$", "origin-queries scope inherited hidden"),
     (r"IndexScope\.inCurrentModule$", "inherited hidden origin-queries scope"),
     # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
-    (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation"),
+    (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation hidden java-history"),
     (r"IndexScope\.", "scope inherited hidden"),
     (r"IndexPartitions\.|IndexGenerator\.", "partitions scope"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
