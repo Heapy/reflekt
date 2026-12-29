@@ -98,6 +98,8 @@ RULES = (
     (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
+    (r"AccessibilityAnalyzer\.requiresJvmAccess$|QuerySpecialization\.creation$|CompilerSymbols\.illegalAccess",
+     "rejections jvm-factories creation-full restricted"),
     (r"AccessibilityAnalyzer\.|AccessorEmission\.", "restricted accessors private-table"),
     (r"LiteralAnalyzer\.rejectDependencyCreation$", "rejections creation-full creation"),
     (r"LiteralAnalyzer\.analyze$", "jvm-factories related-indexed creation-full"),

@@ -193,8 +193,10 @@ class CurrentScoreTest(unittest.TestCase):
         self.assertIsNone(witness("creation-full", broken))
         warning = dict(status="diagnostic_change", witnesses={"REPORT.fallback": [[], ["13:48 createInstance"]]})
         self.assertEqual(witness("rejections", warning), "REPORT.fallback")
-        accepted = value("rejections", "binary.rejections|rejected|rejected|rejected|wrong")
+        accepted = value("rejections", "binary.rejections|rejected|rejected|rejected|wrong|[]")
         self.assertEqual(witness("rejections", accepted), "application")
+        effects = value("rejections", PROFILES["rejections"][-1].replace("[]", "[initialize, default, constructed-19]"))
+        self.assertEqual(witness("rejections", effects), "application")
 
     def test_traces_exceptions_disagreements_and_failures_are_not_evidence(self):
         from compiler_profile_diagnostics import WIRE

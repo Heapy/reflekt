@@ -112,6 +112,8 @@ Nine [visibility mutations](../compiler/src/commonMain/kotlin/io/heapy/reflekt/p
 
 The [binary construction probe](../integration/compiler_oracles/Creation.kt) can lose a valid factory and change an unrelated warning in the same trial. That trial earns no credit. The [rejection probe](../integration/compiler_oracles/RejectedConstructors.kt) isolates missing arguments and ambiguous constructors. Of ten previously uncredited mutations in `rejectDependencyCreation` replayed at `95c67fc6`, four added a public fallback warning and two returned a value from an ambiguous class. Both K2 versions reproduced each change without instrumentation. Four survived.
 
+Constructor access must fail before class initialization or default evaluation on a private owner. A [public nested class](../integration/compiler_oracles/JavaFactories.kt) inside a private owner runs its own default without initializing the outer class. At `f71a1082` four mutations crashed the JVM factory probe before it reached the private owner. Moving the denied case to the rejection probe exposed initialization, default evaluation and construction for three mutations on both compilers. The fourth site was unreached in that probe. These targeted trials do not change the campaign score.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing

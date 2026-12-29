@@ -650,7 +650,7 @@ class CompilerInputTest(unittest.TestCase):
         name = "rejections"
         self.assertIn(name, profiles.PARTIAL)
         self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/BinaryConstructors-external")])
-        self.assertEqual(profiles.PROFILES[name][-1], "binary.rejections|rejected|rejected|rejected|rejected")
+        self.assertEqual(profiles.PROFILES[name][-1], "binary.rejections|rejected|rejected|rejected|rejected|[]")
 
     def test_multi_phase_inputs_count_every_compiler_launch(self):
         self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])

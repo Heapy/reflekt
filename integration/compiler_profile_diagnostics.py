@@ -45,7 +45,8 @@ WARNINGS = {
 # Multiple identical operations can have different risk. Pin their warning-free calls too.
 SAFE_SITES = {
     "foreign-defaults": ["15:36 annotations", "16:33 annotations", "18:34 annotations"],
-    "jvm-factories": ["9:48 createInstance", "10:49 createInstance", "11:41 createInstance", "12:30 createInstance"],
+    "jvm-factories": ["9:48 createInstance", "10:49 createInstance", "11:41 createInstance", "12:30 createInstance",
+                      "13:40 createInstance"],
     "derivations": ["18:59 name", "19:27 declaredMemberProperties", "19:61 name", "20:55 name",
                     "21:31 memberProperties", "21:57 name", "22:32 memberFunctions", "22:57 name", "23:58 name"],
     "compatibility": ["21:26 objectInstance", "22:29 companionObject", "23:30 companionObjectInstance",
@@ -77,7 +78,8 @@ SAFE_SITES = {
     "binary-slots": ["7:29 annotations", "9:30 members"],
     "private-table": ["14:32 members"],
     "creation-full": ["16:44 createInstance", "17:46 createInstance", "18:40 createInstance", "19:43 createInstance"],
-    "rejections": ["13:48 createInstance", "14:46 createInstance", "15:50 createInstance", "16:42 createInstance"],
+    "rejections": ["13:48 createInstance", "14:46 createInstance", "15:50 createInstance", "16:42 createInstance",
+                   "18:40 createInstance"],
 }
 # The inner class is indexed locally. Invoking a selected KCallable remains dynamic.
 INNER_SITES = {

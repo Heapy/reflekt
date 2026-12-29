@@ -10,5 +10,16 @@ fun main() {
     val second = java.lang.StringBuilder::class.createInstance().append("finish")
     val sequence = AtomicInteger::class.createInstance().incrementAndGet()
     val stamp = Stamp::class.createInstance().slot
-    println("jvm.factories|$first|$second|${first !== second}|$sequence|$stamp")
+    val nested = Hidden.Visible::class.createInstance().slot
+    println("jvm.factories|$first|$second|${first !== second}|$sequence|$stamp|$nested|$events")
+}
+
+private val events = mutableListOf<String>()
+
+private class Hidden {
+    companion object {
+        init { events += "initialize" }
+    }
+
+    class Visible(val slot: Int = 23.also { events += "visible" })
 }

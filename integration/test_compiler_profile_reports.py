@@ -384,7 +384,7 @@ class FactoryReports(unittest.TestCase):
         def observe(text):
             return observations("rejections", PROFILES["rejections"][-1], {"RejectedConstructors": text}, True)
 
-        sites = ["13:48", "14:46", "15:50", "16:42"]
+        sites = ["13:48", "14:46", "15:50", "16:42", "18:40"]
         log = repeated_class_queries("RejectedConstructors", "createInstance", sites, {"13:48", "14:46"})
         self.assertEqual(observe(log)["values"]["REPORT.fallback"], ["13:48 createInstance", "14:46 createInstance"])
         for bad in (log.replace("14:46: info: reflekt REPORT", "15:50: info: reflekt REPORT"),
@@ -396,12 +396,13 @@ class FactoryReports(unittest.TestCase):
         def observe(text):
             return observations("jvm-factories", PROFILES["jvm-factories"][-1], {"JavaFactories": text}, True)
 
-        sites = ["9:48", "10:49", "11:41", "12:30"]
+        sites = ["9:48", "10:49", "11:41", "12:30", "13:40"]
         clean = repeated_class_queries("JavaFactories", "createInstance", sites)
         warning = repeated_class_queries("JavaFactories", "createInstance", sites, {"10:49"})
         self.assertEqual(observe(clean)["values"]["REPORT.fallback"], [])
         self.assertEqual(observe(warning)["values"]["REPORT.fallback"], ["10:49 createInstance"])
         for bad in (warning.replace("10:49: info: reflekt REPORT", "9:48: info: reflekt REPORT"),
+                    clean.replace("12:30", "13:40"), repeated_class_queries("JavaFactories", "createInstance", sites[:-1]),
                     clean.replace("10:49", "9:48"), clean.replace("createInstance|1", "createInstance|0"),
                     clean.replace("kotlin.reflect.full", "io.heapy.reflekt.Reflekt"),
                     clean.replace("FUNCTION|createInstance", "GET|createInstance")):

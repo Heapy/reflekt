@@ -302,6 +302,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["jvm-factories"], ["related-indexed"], ["jvm-factories"]])
 
+    def test_denied_creation_reaches_the_initializer_and_nested_class_controls(self):
+        names = ["restricted", "suite", "jvm-factories", "creation-full", "rejections"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["jvm-factories"][VERSIONS[-1]].remove(2)
+        sites = [("AccessibilityAnalyzer", "requiresJvmAccess"), ("QuerySpecialization", "creation"),
+                 ("CompilerSymbols", "illegalAccess_delegate$lambda$0")]
+        for site, (owner, method) in zip(self.plan["sites"], sites):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["rejections", "suite", "jvm-factories"]] * 2 + [["rejections", "suite", "creation-full"]])
+
     def test_dependency_stability_pairs_creation_with_its_public_fallback_report(self):
         names = ["creation", "creation-full", "internal-paths", "suite", "derivations"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
