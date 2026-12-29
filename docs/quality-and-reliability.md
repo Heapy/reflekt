@@ -40,7 +40,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-The [seed 2026362 run](https://github.com/Heapy/reflekt/actions/runs/52241884539) matched 156,984 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of [seed 2026363](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) at `1777b518` matched 156,048 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -108,7 +108,7 @@ The [binary construction probe](../integration/compiler_oracles/Creation.kt) can
 
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 
-The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52241884539) for seed 2026362 each had 92 successful builds including the baseline, nine expected failures and nine recoveries. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
+The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) for seed 2026363 each had 93 successful builds including the baseline and eight expected failures. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
 
 On both K2 versions, rereading [overloads from a JAR](../integration/compiler_oracles/ArchivedContract.kt) at `1777b518` lost annotation array dimensions on a `Unit?` return and an `Array<Unit?>` parameter. The JVM uses `Lkotlin/Unit;` for both boxed positions. Only a non-null function return maps to `V`. After matching the class ID, [the reader](../integration/compiler_oracles/ArchivedRoutes.kt) agreed with Full with all optimizations enabled and all disabled. Inverting the class ID check reproduced `String` instead of `String[][]` on both compilers. This focused result leaves the campaign score unchanged.
 
@@ -194,6 +194,8 @@ Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../int
 
 The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479) completed all 15 jobs. The [pairwise plan](../integration/compatibility/matrix.py) covers 91 feasible pairs in 11 stable rows. Its report lists excluded and unscheduled combinations. Removing a necessary row fails validation. The [Android lanes](../.github/workflows/closed.yml) exercise both API levels on a manual run. Cancelled jobs on later revisions still require a rerun.
 
+At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1). GitHub could not assign the two ARM64 macOS jobs. Local macOS 27.3.1 replay used the pinned JDK archives for OpenJ9 21 with Gradle 9.9.4 and Kotlin 2.4.21, and GraalVM 17 with Gradle 8.14 and Kotlin 2.5.0. In each row the edited JAR differed from the initial JAR and matched both cache restoration and a clean rebuild. The hosted rows target macOS 26.
+
 ## P1 · Performance and architecture
 
 ### 13. Performance regressions
@@ -246,12 +248,12 @@ With 1,024 classes and one lookup, Reflekt opened one provider. Median first acc
 
 Touching every class opened 1,024 providers. Reflekt used less live heap than Lite or Full and more Metaspace than either. Heap deltas compare full-GC histograms from a separate process. The shallow size of Reflekt objects rose from 1,072 to 1,322 KiB, excluding shared collections and arrays. Metaspace includes compressed class space.
 
-In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/52390128344) each version ran six paired clean builds of 1,000 classes and six one-file edits. The median peak RSS of the Kotlin daemon fell in both phases.
+In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/52492248982) at `1777b518` each version ran six paired clean builds of 1,000 classes and six one-file edits. The median peak RSS of the Kotlin daemon fell in both phases for the fully indexed application.
 
 | Kotlin | Clean, MiB | Incremental, MiB | 95% interval for clean change, MiB |
 |---|---:|---:|---:|
-| 2.4.21 | 1,140 → 1,057 | 1,179 → 1,098 | −95 to −50 |
-| 2.5.0 | 1,160 → 1,015 | 1,180 → 1,054 | −155 to −79 |
+| 2.4.21 | 1,114 → 879 | 1,227 → 981 | −238 to −230 |
+| 2.5.0 | 1,156 → 1,019 | 1,200 → 1,074 | −143 to −111 |
 
 Clean-build Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52390111865) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
 
