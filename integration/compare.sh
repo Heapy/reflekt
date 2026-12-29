@@ -15,6 +15,7 @@ grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessExceptio
 grep -Fxq 'case custom-class [false, true, 8, [8, 3], read, member, created, custom visibility] [members, members, constructors]' "$folder/oracle.txt"
 # ParentView delegates equals to MirrorOwner::class. Even the self-query traverses its parents.
 grep -Fxq 'case custom-parents [true, true, 0, true, [String], false, true, false, false] [parameters, parents, parents, parents, parents]' "$folder/oracle.txt"
+grep -Fxq 'case custom-extensions [[read, read], default, true, true] [members, constructors, nested, nested]' "$folder/oracle.txt"
 grep -Fxq 'private dynamic [[IllegalAccessException, IllegalAccessException], []]' "$folder/oracle.log"
 grep -Fxq 'case java-literals [[IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'java unindexed [[IllegalAccessException, created, IllegalAccessException], [public nested]]' "$folder/oracle.log"
@@ -186,7 +187,7 @@ test "$(grep -c '^case class-init ' "$folder/oracle.txt")" -eq 2
 test "$(grep -c '^case static-init ' "$folder/oracle.txt")" -eq 90
 # Java getDeclaredMethod selects by name and parameters, ignoring a different return type.
 javap -p "$folder/probe/build/classes/kotlin/main/cases/staticinit/BrokenDefaultKt.class" > "$folder/file-entry.txt"
-for getter in '$reflekt$initialize' 'access$$reflekt$initialize_'; do
+for getter in "\$reflekt\$initialize" "access\$\$reflekt\$initialize_"; do
     test "$(grep -Fc " $getter();" "$folder/file-entry.txt")" -eq 1
 done
 for module in oracle probe probe-full; do
