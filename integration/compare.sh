@@ -39,6 +39,12 @@ for owner in Open Closed Maybe Text Concrete Rebound OpenList NonNullList; do
 done
 test "$(grep -c '^case inherited-array ' "$folder/oracle.txt")" -eq 16
 grep -Fxq 'case inherited-array short [null, InvocationTargetException, IllegalArgumentException, 2, 0]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array target [null, InvocationTargetException, IllegalArgumentException, 1, 0, 0]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array bounded [4, null, null, 1, 0, 1]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array wrong-bound [null, IllegalArgumentException, null, 1, 0, 1]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array default [8, null, null, 2, 1, 1]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array wrong-rank [null, IllegalArgumentException, null, 2, 1, 1]' "$folder/oracle.txt"
+grep -Fxq 'case nullable-array absent-array [7, null, null, 3, 2, 1]' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors wide 10 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors pair 3 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors short 6 null' "$folder/oracle.txt"

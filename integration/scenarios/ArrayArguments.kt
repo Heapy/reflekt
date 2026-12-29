@@ -46,6 +46,7 @@ class BorrowedPair(a: Int, b: Int) {
 
 open class ArrayBase<T> {
     var calls = 0
+    var defaults = 0
 
     fun wide(a: Int, b: Int, vararg entries: T): Int {
         calls++
@@ -61,6 +62,16 @@ open class ArrayBase<T> {
         calls++
         return prefix + entries.size
     }
+
+    fun nullableFailure(entries: Array<T>?): Nothing {
+        calls++
+        throw IllegalArgumentException("body ${entries?.size}")
+    }
+
+    fun nested(prefix: Int = 7.also { defaults++ }, entries: Array<Array<T>?>?): Int {
+        calls++
+        return prefix + (entries?.size ?: 0)
+    }
 }
 
 class ArrayChild : ArrayBase<String>()
@@ -70,6 +81,11 @@ open class BoundedArrays<T : CharSequence> {
     fun size(first: Int, second: Int, rest: Array<T>): Int {
         calls++
         return first + second + rest.size
+    }
+
+    fun nullableSize(first: Int, second: Int, rest: Array<T>?): Int {
+        calls++
+        return first + second + (rest?.size ?: 0)
     }
 }
 
@@ -99,8 +115,34 @@ private fun inheritedArrays() {
     }
 }
 
+// Substitution exposes String arrays. The JVM still accepts Object[] and CharSequence[] here.
+private fun nullableArrays() {
+    val child = ArrayChild()
+    val bounded = ArrayStrings()
+    val members = ArrayChild::class.members
+    val fail = members.single { it.name == "nullableFailure" }
+    val nested = members.single { it.name == "nested" }
+    val size = ArrayStrings::class.members.single { it.name == "nullableSize" }
+
+    fun trial(label: String, run: () -> Any?) {
+        val result = runCatching(run)
+        val error = result.exceptionOrNull()
+        println("case nullable-array $label " + listOf(result.getOrNull(), error?.javaClass?.simpleName,
+            error?.cause?.javaClass?.simpleName, child.calls, child.defaults, bounded.calls))
+    }
+
+    trial("target") { fail.call(child, arrayOf<Any>("x")) }
+    trial("bounded") { size.call(bounded, 1, 2, arrayOf<CharSequence>("y")) }
+    trial("wrong-bound") { size.call(bounded, 1, 2, arrayOf<Any>("z")) }
+    fun omitted(value: Any?) = nested.callBy(mapOf(nested.parameters.first() to child, nested.parameters.last() to value))
+    trial("default") { omitted(arrayOf(arrayOf<Any>("x"))) }
+    trial("wrong-rank") { omitted(arrayOf<Any>("x")) }
+    trial("absent-array") { omitted(null) }
+}
+
 fun compareArrayArguments() {
     inheritedArrays()
+    nullableArrays()
     val fail = ArrayTarget::class.members.single { it.name == "fail" }
     val wide = forJava(ArrayTarget::class.members.single { it.name == "wide" })
     val property = ArrayTarget::class.members.single { it.name == "secret" } as KMutableProperty<*>

@@ -108,7 +108,7 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrTyp
     val actual = parameters[index].slotType()
     if (actual.isNullablePrimitiveType() && isFromJava()) return actual
     // Arrays with the same Kotlin classifier can have different JVM component classes.
-    if (actual.classOrNull == expected.classOrNull && (!actual.isArray() || actual == expected)) return null
+    if (actual.classOrNull == expected.classOrNull && (!actual.isReferenceArray() || actual == expected)) return null
     return actual.takeIf { it.classOrNull != null }
 }
 
