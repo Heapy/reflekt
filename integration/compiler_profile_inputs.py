@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "schema-update": ("HeaderReader", None, "boundary.HeaderReaderKt",
+                      "headers.schema|queue:3:true|jobs:3:true|batch:9:true"),
     "message-formats": ("Formats", None, "reader.MessageQueriesKt",
                         "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
                         "[(java.lang.String, [int[], java.lang.String[]])]|true"),
@@ -340,8 +342,9 @@ LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries"}
-FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
-             "replacement": "Replacement", "live-policy": "CurrentPolicy", "portable-binary": "PortableReader"}
+REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader"}
+FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+             "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["factory-keys"] = "boundary.Sentinel"
@@ -385,12 +388,13 @@ LIBRARIES["derivations"] = LIBRARIES["inherited"]
 LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
+LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays"}
+                     "kotlin-relays", "schema-update"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

@@ -5,7 +5,7 @@ from urllib.parse import unquote
 
 from compiler_mutation.plan import VERSIONS
 from compiler_mutation.runner import MARKER, normalize
-from compiler_profile_inputs import FIXTURES, PORTABLE_PROFILES, units
+from compiler_profile_inputs import FIXTURES, PORTABLE_PROFILES, REPLACEMENTS, units
 from decision_trace import read_trace
 from mode_diagnostics import diagnostics
 
@@ -171,6 +171,9 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "schema-update": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (18, 36), (19, 31), (20, 33)),
+    ], []),
     "message-formats": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (18, 33), (19, 31), (20, 32)),
     ], []),
@@ -592,7 +595,7 @@ def repeated_handle_lookup(rows):
 
 def report_unit(profile):
     # A library upgrade follows the already compiled caller.
-    return units(profile)[0 if profile == "live-policy" else -1]
+    return units(profile)[0 if profile in REPLACEMENTS else -1]
 
 
 def source_decisions(log, profile):
@@ -964,7 +967,7 @@ def emitted(name, logs, version):
     reports = {unit: normalize(logs[unit]) for unit in units(name)}
     for unit, output in reports.items():
         rows, _ = check_report(output)
-        if name == "live-policy" and unit != caller and rows:
+        if name in REPLACEMENTS and unit != caller and rows:
             raise ValueError("Unexpected reflection in the replacement library")
     return observations(name, reports[caller])
 

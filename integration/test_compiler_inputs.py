@@ -810,6 +810,39 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("(0, [0])", "(1, [1])")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_schema_update_compiles_against_the_old_provider_and_runs_with_only_the_new_one(self):
+        name = "schema-update"
+        self.assertEqual(profiles.units(name), ["HeaderReader", "UpdatedHeader"])
+        self.assertEqual(reports.report_unit(name), "HeaderReader")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 3, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "headers.schema|queue:3:true|jobs:3:true|batch:9:true")
+        for changed in (expected.replace("true", "false"), expected.replace("jobs", "web"), expected.replace("9", "3")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            extra = profiles.dependencies(base, name)
+            self.assertEqual(extra, [base / "InitialHeader-indexed"])
+            paths = {}
+
+            def launch(command, log, timeout):
+                app = log.stem == "application"
+                index = command.index("-cp" if app else "-classpath")
+                paths[log.stem] = command[index + 1].split(os.pathsep)
+                log.write_text(expected if app else "")
+                return 0
+
+            cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2")
+            result = audit.observe(cp, base / "run", name, None, extra, launch, base)
+            self.assertEqual(result["status"], "ok")
+            self.assertIn(str(extra[0]), paths["HeaderReader"])
+            for phase in ("UpdatedHeader", "application"):
+                self.assertIn(str(base / "run/classes"), paths[phase])
+                self.assertNotIn(str(extra[0]), paths[phase])
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])

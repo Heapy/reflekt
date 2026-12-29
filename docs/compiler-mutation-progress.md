@@ -209,6 +209,12 @@ On Linux, `handles` had 25 survivors, four compiler failures and one application
 
 The binary-only prototype had four phase marker mismatches (116 launches, 280 s). It earns no credit. Comparing the same annotation on a source class in the second compilation exercised the operation independently in both phases. All ten witnesses passed fresh marker checks and uninstrumented reruns. Combined Linux replay with the constructor cases found **13 distinct additions on 48 matched sites**.
 
+### Annotation schema evolution on a4d743e3
+
+Compile the caller against an indexed annotation library. Replace it with one that reorders members, changes defaults and adds a defaulted array. Compare the public hash with a fresh annotation built from the same fields. Reading the new getter directly produced five application failures and a harness error (114 launches, 495 s), with zero credit.
+
+On macOS, `indexed-layout` and `array-roles` left 15 survivors, 12 compiler failures and two application failures (76 launches, 391 s). `schema-update` **added four on 29 matched sites**, with 12 survivors, 11 compiler and two application failures (130 launches, 480 s). Both K2s agreed with Full, REPORT and STRICT under both settings. All four changed only hash agreement, including the fully explicit original arguments. Linux reproduced all four (seven sites, 62 launches, 164 s). Keeping the first library instead yielded six matched survivors (22 launches, 72 s). The combined Linux replay now has **17 distinct additions on 54 matched sites**.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
