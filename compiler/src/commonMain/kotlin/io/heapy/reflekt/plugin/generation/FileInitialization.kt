@@ -61,7 +61,15 @@ private fun entryName(owner: IrDeclarationContainer): String {
     }.toSet()
     // K2 suffixes the private method in a multifile part, but its synthetic accessor keeps the raw name.
     val suffix = if (owner is IrFile && owner.multifileFacade) "\$${owner.getFileClassInfo().fileClassFqName.shortName()}" else ""
-    return generateSequence("\$reflekt\$initialize") { it + "_" }.first {
-        it !in names && "$it$suffix" !in names && "access\$$it" !in names
+    return initializationEntryName(names, suffix)
+}
+
+internal fun initializationEntryName(names: Set<String>, suffix: String): String {
+    // Each occupied JVM name rules out at most one underscore count.
+    var candidate = "\$reflekt\$initialize"
+    repeat(names.size + 1) {
+        if (candidate !in names && "$candidate$suffix" !in names && "access\$$candidate" !in names) return candidate
+        candidate += "_"
     }
+    error("No initialization entry available among ${names.size} JVM names")
 }
