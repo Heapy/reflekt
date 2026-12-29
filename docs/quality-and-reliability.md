@@ -96,6 +96,8 @@ At `33c60d07` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5262240
 
 #### Compiler calibration
 
+The [121-input campaign](https://github.com/Heapy/reflekt/actions/runs/52622413753) at `33c60d07` paired 3,773 of 4,000 sites. Linux replay of the [control archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18191718921) reproduced all 48 partitions and plan `67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129`. The gate requires 3,400 observed changes.
+
 The [93-input campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) at `646b0741` credited 872 application changes and 429 REPORT changes, or 1,301/3,793 (34.3%) against 3,225 required. Workers ran 10,259 trials and skipped 2,698 after confirmation. Sixteen timeouts and two harness errors earned no credit. See the [remaining coverage limit](compiler-mutation-progress.md#verified-baselines).
 
 On Linux x64 with Temurin 17.0.21.1+2, the matching checkout restored the frozen compiler plan and replayed all 48 shards from the verified GitHub archive. The gate failed again. Both files matched CI byte for byte.
@@ -139,7 +141,7 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers seven edits to query helpers, numeric conversion, the pair invoker, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Only the edited dependency and the emitters of that call recompiled. Restoring the dependency recovered the original bytecode and behavior.
+The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers eight edits to query helpers, numeric conversion, scalar invokers, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Changing the third slot of `TripleInvoker` recompiled only the edited dependency and its one emitter. Restoring the dependency recovered the original bytecode and behavior.
 
 At `33c60d07`, changing `PairInvoker.invokePair` could produce an `AbstractMethodError` on first use. Both compilers now diagnose ten missing or incompatible interfaces. The [binary root check](../integration/output_roots.py) swaps only the library under a frozen client. Before `d1bde20f`, clients compiled against a JAR or a class directory beneath their output kept the old scalar, array and nested annotation defaults. Both layouts now match Full and the sibling-directory control, including explicit values. The [integrated checks](https://github.com/Heapy/reflekt/actions/runs/52628612689) passed on both compilers. An independent Linux replay of seed `2026364` also matched clean builds after 35 edits per compiler.
 
@@ -463,6 +465,7 @@ At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the b
 | [`74a1aef3`](https://github.com/Heapy/reflekt/actions/runs/52618384449) | 2m40s | 2m55s | 7m12s / 8m20s | 9m24s / 8m13s |
 | [`33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622373697) | 3m31s | 3m24s | 10m27s / 8m06s | 9m42s / 9m44s |
 | [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) | 3m15s | 4m05s | 8m59s / 8m36s | 7m21s / 9m54s |
+| [`42635edf`](https://github.com/Heapy/reflekt/actions/runs/52632278907) | 1m57s | 3m34s | 10m02s / 7m09s | 6m55s / 6m44s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|

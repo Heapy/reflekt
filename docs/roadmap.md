@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. At `6b0614a5` all 21 [PR jobs](quality-and-reliability.md#ci-targets) passed, including [generated method dependencies and nested classpath roots](quality-and-reliability.md#4-stateful-incremental-testing). At `33c60d07` both Android levels, Native Image and the [local Apple rehearsal](quality-and-reliability.md#16-published-artifacts) passed. Rerun outstanding hosted Apple checks on the next candidate.
+[Format 43](architecture.md#changes-across-modules) requires a coordinated rebuild. Verify the 42 → 43 migration, published consumers and [hosted Apple targets](quality-and-reliability.md#16-published-artifacts) on the integrated revision. The last [21-job PR run](quality-and-reliability.md#ci-targets) passed at `42635edf`.
 
-Independent Linux replay of the [compiler campaign](quality-and-reliability.md#compiler-calibration) at `646b0741` confirmed 1,301 of 3,793 sites against 3,225 required. Verify the [48-shard run at `33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622413753) against its frozen controls. Later compiler edits require a fresh campaign.
+Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The 4,069-site format 43 compiler needs a fresh campaign.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Prioritize Lite three-slot dispatch across 32 and 256 receivers. Recheck private property reads and metadata on the same candidate.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Remeasure Lite three-slot dispatch after `5b9c8415`, private property reads and metadata on one candidate.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
