@@ -41,10 +41,26 @@ import kotlin.reflect.full.contextParameters
 fun read$name(callable: KCallable<*>) = callable.contextParameters
 KOTLIN
 done
+cat > "$app/Explicit.kt" <<'KOTLIN'
+package io.heapy.reflekt.runtime
+import kotlin.reflect.*
+import query.Box
+fun indexedSingleConstructor(type: KClass<*>): KFunction<*> {
+    check(type == Box::class)
+    return ::Box
+}
+KOTLIN
 cat > "$app/Main.kt" <<'KOTLIN'
 package query
+import io.heapy.reflekt.runtime.*
+import kotlin.reflect.KCallable
+class Box
+private fun ordinary(): KCallable<*> = ::Box
 fun main() {
     check(readFirst(::main).isEmpty() && readSecond(::main).isEmpty())
+    // Neither receiver came from lookup fusion. The library provides no invocation targets.
+    check(ordinary().call() is Box)
+    check(indexedSingleConstructor(Box::class).call() is Box)
     println("Both adapters linked")
 }
 KOTLIN
@@ -64,8 +80,9 @@ valid() {
     adapter 'receiver: KCallable<*>' KParameter
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
-    javap -p -c "$folder/app/build/classes/kotlin/main/query/"{First,Second}Kt.class > "$folder/$tag.bytecode"
+    javap -p -c "$folder/app/build/classes/kotlin/main/query/"{First,Second,Main}Kt.class > "$folder/$tag.bytecode"
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
+    grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
 }
 valid baseline :app:clean :library:clean
 for change in result arity; do
