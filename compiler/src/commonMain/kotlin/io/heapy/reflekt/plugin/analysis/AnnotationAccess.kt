@@ -15,6 +15,7 @@ internal class AnnotationAccess(
     // Both positive and negative proofs can change without altering the annotation class.
     // Memoize the traversal per source file so each dependent receives the same lookups.
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
+    private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
     fun constructor(call: IrAnnotation): IrConstructor? {
         val owner = call.classSymbol.owner
@@ -25,9 +26,9 @@ internal class AnnotationAccess(
     fun canRead(parameter: IrValueParameter): Boolean = defaults.getOrPut(parameter) {
         val value = parameter.defaultValue?.expression ?: return@getOrPut true
         val owner = (parameter.parent as IrConstructor).parentAsClass
-        if (owner.fileOrNull !== file) plugin.recordLookup(owner, file)
+        record(owner)
         // A local indexed owner and its synthetic readers stay in the declaring file across IC rounds.
-        val accessible = scope.inCurrentModule(owner) || !value.containsPrivateType { plugin.recordLookup(it, file) } ||
+        val accessible = scope.inCurrentModule(owner) || !value.containsPrivateType(record) ||
             plugin.hiddenFacts(owner).annotationAccessor
         accessible && canRead(value)
     }
@@ -35,7 +36,7 @@ internal class AnnotationAccess(
     private fun canRead(call: IrConstructorCall, ctor: IrConstructor): Boolean = ctor.parameters.all { parameter ->
         val value = call.argument(parameter)
         if (value == null) canRead(parameter)
-        else canRead(value) && (!value.needsInitialization(parameter) || canRead(parameter))
+        else canRead(value) && (!value.needsInitialization(parameter, record) || canRead(parameter))
     }
 
     private fun canRead(value: IrExpression): Boolean = when (value) {
@@ -49,8 +50,8 @@ internal class AnnotationAccess(
 internal fun IrConstructorCall.argument(parameter: IrValueParameter): IrExpression? =
     if (this is IrAnnotation) argumentMapping[parameter.name] else arguments[parameter.indexInParameters]
 
-internal fun IrExpression.needsInitialization(parameter: IrValueParameter) =
-    mayOmitEnum() && parameter.type.containsEnumArray()
+internal fun IrExpression.needsInitialization(parameter: IrValueParameter, record: (IrClass) -> Unit = {}) =
+    mayOmitEnum() && parameter.type.containsEnumArray(record = record)
 
 private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
     is IrVararg -> elements.isEmpty() || elements.any { (it as? IrExpression)?.mayOmitEnum() == true }
@@ -62,6 +63,7 @@ private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
 /** Replacing an array, even inside another annotation, can hide its only enum reference. */
 internal fun IrType.containsEnumArray(
     inArray: Boolean = false, visited: MutableSet<Pair<IrClass, Boolean>>? = null,
+    record: (IrClass) -> Unit = {},
 ): Boolean {
     val array = isArray()
     val element = if (array) (this as IrSimpleType).arguments.single().typeOrNull else this
@@ -72,8 +74,11 @@ internal fun IrType.containsEnumArray(
             // A shared subtree contributes at most once in each context, inside and outside arrays.
             val nested = inArray || array
             val seen = visited ?: hashSetOf()
-            seen.add(owner to nested) && owner.annotationConstructor()?.parameters?.any {
-                it.type.containsEnumArray(nested, seen)
+            if (!seen.add(owner to nested)) return false
+            // A nested signature can introduce an enum without changing the enclosing annotation.
+            record(owner)
+            owner.annotationConstructor()?.parameters?.any {
+                it.type.containsEnumArray(nested, seen, record)
             } == true
         }
         else -> false

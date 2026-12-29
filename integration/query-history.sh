@@ -903,6 +903,38 @@ KOTLIN
             fi
             cross_check "defaults-$phase" "[$value, $value, fixed, $value, $value, $value]" "$dirty" -Pmode=STRICT
         done
+
+        # The empty array hides the default. Only the transitive annotation signature changes.
+        cat > "$src/Packet.kt" <<'KOTLIN'
+package api
+val initializations = mutableListOf<String>()
+enum class Gate { READY; init { initializations += "gate" } }
+annotation class Packet(val items: Array<Carrier> = [Carrier()])
+KOTLIN
+        echo 'package api; annotation class Carrier(val entry: Leaf = Leaf())' > "$src/Carrier.kt"
+        cat > "$src/Changing.kt" <<'KOTLIN'
+package api
+@Packet([]) class Changing
+@Packet([]) class UnindexedPacket
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.*
+fun main() {
+    check(initializations.isEmpty())
+    val indexed = Changing::class.annotations.single() as Packet
+    val direct = UnindexedPacket::class.annotations.single() as Packet
+    val result = listOf(indexed.items.size, direct.items.size, initializations)
+    println("state " + System.getProperty("lane", "ic") + " " + result)
+}
+KOTLIN
+        for phase in base added restored; do
+            dirty="Leaf Carrier Changing Query" parameter="n: Int = 0" events="[]"
+            if [[ $phase == base ]]; then dirty=clean; fi
+            if [[ $phase == added ]]; then parameter="gate: Gate = Gate.READY" events="[gate]"; fi
+            echo "package api; annotation class Leaf(val $parameter)" > "$src/Leaf.kt"
+            cross_check "enum-array-$phase" "[0, 0, $events]" "$dirty" -Pmode=STRICT
+        done
         ;;&
     unindexed-defaults|unindexed-arguments|ordinary-access)
         echo 'include("ordinary", "cleanOrdinary")' >> "$folder/settings.gradle.kts"
