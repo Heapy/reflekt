@@ -67,7 +67,7 @@ internal class IndexedCallGenerator(
     }
 
     private fun IrBuilderWithScope.emitHelper(call: IrCall, rule: Rule.Helper): IrExpression {
-        val target = helper(rule.function)
+        val target = symbols.adapter(call.symbol.owner, rule)
         val builtins = plugin.irBuiltIns
         val narrow = rule.arguments == TypeArguments.NARROW_RESULT || rule.arguments == TypeArguments.ERASED_CAST
         val value = irCall(target, if (narrow) target.owner.returnType else call.type).apply {
