@@ -171,6 +171,10 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "job-binding": source_contract(
+        [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 38))],
+        [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 30))],
+    ),
     "catalog-keys": source_contract([], []),
     "generic-registry": source_contract([], []),
     "factory-keys": source_contract(

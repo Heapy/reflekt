@@ -869,6 +869,18 @@ class CompilerInputTest(unittest.TestCase):
             ],
         })
 
+    def test_job_binding_observes_arity_checks_even_when_both_calls_return_the_right_value(self):
+        profile = "job-binding"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": ["38:30 call (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "jobs.routing|11|11|[enqueue, work, enqueue, work]")
+        changed = expected.replace("enqueue", "arity, enqueue")
+        self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):
         profile = "static-receiver"
         self.assertNotIn(profile, profiles.PARTIAL)

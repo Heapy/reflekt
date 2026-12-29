@@ -17,7 +17,7 @@ from compiler_mutation.evidence import minimum_kills, save
 from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
 from compiler_mutation.runner import normalize
 from compiler_profile_diagnostics import check_report
-from compiler_profile_grade import NO_PAIR
+from compiler_profile_grade import BLOCKING, NO_PAIR
 from compiler_profile_inputs import units
 from decision_trace import TOTAL
 from mode_diagnostics import diagnostics
@@ -162,6 +162,23 @@ def report_hint(changes):
     return "calls_or_warnings" if {"calls", "warnings"} & first.keys() else "breakdown_only"
 
 
+def failed_targets(trials):
+    """Keep the original per-K2 status, phase and failure cause. Never infer credit from a target alone."""
+    details = {}
+    for profile, trial in trials.items():
+        if trial["status"] == "survived" or "versions" not in trial:
+            continue
+        targets = trial["versions"]
+        if set(targets) != set(VERSIONS):
+            raise ValueError(f"Incomplete target outcomes for {profile}")
+        details[profile] = {
+            version: {k: v for k, v in targets[version].items()
+                      if k in {"status", "exit", "unit", "phase", "failure", "reason", "repeat"}}
+            for version in VERSIONS
+        }
+    return details
+
+
 def classify(row, changes, reports=None):
     """Keep mixed outcomes visible. A clean run can accompany errors on other inputs."""
     statuses = {name: result["status"] for name, result in row["observations"].items()}
@@ -197,7 +214,8 @@ def classify(row, changes, reports=None):
     return dict(id=row["id"], source=row["source"], method=row["method"], operation=row["operation"],
                 availability=row["availability"], outcomes=sorted(set(statuses.values())), trials=statuses,
                 remaining=sorted(set(row["paired"]) - statuses.keys()), artifacts=artifacts, changed_targets=modified,
-                report_deltas=deltas, failed_application_reports=incomplete)
+                report_deltas=deltas, failed_application_reports=incomplete,
+                failed_targets=failed_targets(row["observations"]))
 
 
 def summarize(plan, ledger, changes, reports=None, outputs=None):
@@ -227,7 +245,18 @@ def summarize(plan, ledger, changes, reports=None, outputs=None):
     # Sensitivity analysis: reopen every exhausted site with any failure or inconclusive result.
     clean = sum(r["availability"] == "exhausted" and r["outcomes"] == ["survived"] for r in rows)
     sizes = Counter(r["paired_output"] for r in rows if r["paired_output"])
+    disagreements = Counter()
+    for row in rows:
+        for profile, targets in row["failed_targets"].items():
+            if row["trials"][profile] == "version_disagreement":
+                disagreements[tuple(targets[v]["status"] for v in VERSIONS)] += 1
+    # A later witness may resolve a site without resolving an earlier worker failure.
+    blocked = [dict(id=row["id"], profile=p, status=t["status"], credited=bool(row["credit"]))
+               for row in ledger for p, t in row["observations"].items() if t["status"] in BLOCKING]
     return dict(purpose="survivor-triage-no-score", denominator=len(sites), minimum=minimum_kills(len(sites)),
+                blocking_trials=blocked,
+                disagreements=[dict(targets=dict(zip(VERSIONS, pair, strict=True)), trials=count)
+                               for pair, count in sorted(disagreements.items())],
                 paired_output_groups=len(sizes), paired_output_sizes=Counter(sizes.values()),
                 uncredited=len(rows), availability=states, paired=reached,
                 frozen_ceiling=reached - states["exhausted"], clean_only_ceiling=reached - clean,

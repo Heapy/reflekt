@@ -390,4 +390,8 @@ at_slots shared-keys keys "${shared[@]}"
 at_slots shared-abstract abstract 2000
 at_slots shared-catalog catalog-keys "${shared[@]}" 2000
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-catalog catalog-keys
+jobs=( 0 94 283 325 825 1139 1724 2724 3400 )
+at_slots callbacks-control callbacks "${jobs[@]}"
+at_slots callbacks-only job-binding "${jobs[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binding job-binding
 ```

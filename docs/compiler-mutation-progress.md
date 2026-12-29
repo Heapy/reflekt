@@ -55,7 +55,8 @@ Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, 
 Group the 856 by `paired_output` to choose a first probe. This groups identical changed artifacts and report deltas on the same both-target surviving inputs. There are 557 groups, including 117 shared by 416 sites. Other inputs and failures can differ. Always verify each site independently.
 
 - Of 856 paired changes, 427 changed only generated index classes, 162 only file facades and 42 only generated annotations across surviving trials. These are filename groups over verified entry hashes. Try frozen provider consumers for `CallableMetadataGenerator` (63 index-only) and `SharedReferences` (45). Check annotation equality, hashes and spelling for `AnnotationObject` (26). All 47 `MemberLookupFusion` sites changed only facades.
-- Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Of 36 version disagreements, 21 paired a surviving run with a compiler error and seven had different successful observations. Keep both versions' details even when they disagree only in enum getter visibility or inherited annotations.
+- Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Five paired compiler failures exhausted the Java heap in `CallableOperations.accessors` or `IndexPartitions.forEachPart`. See `failed_targets` for exit codes, phases and reasons. `blocking_trials` includes the whole ledger.
+- Of 36 version disagreements, 21 paired a survivor with a compiler error (six failures on 2.4.21, 15 on 2.5.0). Five paired a survivor with an application failure on 2.5.0. Seven had different successful observations. `disagreements` preserves the direction of every pair.
 - Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
 - For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Of 152 branches where one successor must throw inside its method, 64 are in that file. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry.
 
@@ -180,6 +181,8 @@ On 18 generic token sites, `generic` had 17 application errors and one survivor 
 The same reader added nothing on 11 other metadata sites. `member-contract` had one survivor, six application and four compiler failures (30 launches, 191 s). `generic-registry` had five survivors, two application and four compiler failures (22 fresh launches reusing controls, 129 s).
 
 On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler failures (84 launches, 271 s). `catalog-keys` **added seven** and left 27 survivors (92 launches, 283 s). Counts stayed correct, but keys disagreed with binary references for an internal function, a suspend method, a value class or a bounded generic owner. Both K2s passed REPORT and STRICT with optimizations on and off.
+
+On nine more Linux sites, all `callbacks` applications failed (26 launches, 89 s). `job-binding` **added one**. Both calls still returned 11, but each read the listener’s side-effecting arity getter. Six survived and two applications failed (28 launches, 94 s). REPORT and STRICT agreed on one warning per K2 with optimizations on and off. Combining ordinary and suspend callbacks lost this witness (26 launches, 83 s). Together with the catalog checks, Linux replay added **eight distinct witnesses on 43 sites**.
 
 ## Reproduce
 
