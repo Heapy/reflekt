@@ -126,6 +126,8 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
+The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) changes the arity of `indexedContextParameters` or its result from `List<KParameter>` to `List<String>` with the same JVM descriptor. Both K2 versions rejected all four edits in incremental and clean builds at `2af7e548`. Only the edited library file and its two callers recompiled incrementally. Restoring each helper recovered the original bytecode and behavior.
+
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 
 The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) for seed 2026363 each had 93 successful builds including the baseline and eight expected failures. Offline replay of both archives reproduced all 202 invalidation and class inventories. The stale-provider control failed and reduced to an addition followed by deletion.
