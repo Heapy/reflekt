@@ -142,3 +142,7 @@ open class IntersectionBase {
     inline fun applyAll(block: () -> Int) = block()
     external fun nativeCall(): Int
 }
+
+open class EvolvingInput<T> {
+    open fun pick(value: Any): Any = value
+}

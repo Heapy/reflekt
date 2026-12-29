@@ -54,18 +54,18 @@ private fun MetadataBuilder.mergeParents(
     val linked = mutableSetOf<KCallable<*>>()
     keepUnresolved(parents, child, linked, jvmDispatch)
     var failed = 0
-    val compiled = functions.size
+    val changed = mutableSetOf<KCallable<*>>()
     for (parent in parents) {
         if (parent == null) continue
         val (table, arguments) = parent
         for (fn in table.functions.values) {
             if (!fn.inheritable()) continue
-            if (!inherit(table, fn, child, arguments, linked, jvmDispatch)) failed = failed or fn.group
+            if (!inherit(table, fn, child, arguments, linked, changed, jvmDispatch)) failed = failed or fn.group
         }
     }
-    // LinkedHashMap appends only signatures absent at compile time. Wait for every edge
-    // before selecting an override, since an old compiled row may have disappeared.
-    if (functions.size != compiled) mergeOverrides(compiled, linked, jvmDispatch)
+    // Resolve only after all parent rows have been rebound. A replaced input can
+    // collide with a declared overload even when both JVM keys already existed.
+    if (changed.isNotEmpty()) mergeOverrides(changed, linked, jvmDispatch)
     if (failed != 0) restrictMembers(MEMBER_GROUPS and failed.inv())
     val mask = available and failed.inv()
     complete(mask and declaredMembers)
@@ -123,7 +123,7 @@ private fun MetadataBuilder.replaced(
 context(_: TypeLookup)
 private fun MetadataBuilder.inherit(
     parent: ClassMetadata, source: GeneratedFunction, child: KType, arguments: Map<KTypeParameter, KTypeProjection>,
-    linked: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
+    linked: MutableSet<KCallable<*>>, changed: MutableSet<KCallable<*>>, jvmDispatch: Boolean,
 ): Boolean {
     val ref = source.reference as? CallableReference ?: return false
     val setter = parent.setters[ref]
@@ -146,6 +146,7 @@ private fun MetadataBuilder.inherit(
         else -> setters[key].mergeSameKey(writer, classMethod, jvmDispatch)
     }
     val markers = if (selected.metadata === rebound.metadata) parent.annotationTypes?.get(ref) else annotationTypes?.get(key)
+    if (compiled == null || !compiled.overrides(selected, typeParameters.orEmpty())) changed.add(key)
     install(key, selected, update, markers)
     return true
 }
@@ -164,11 +165,11 @@ private fun MetadataBuilder.install(
 
 context(_: TypeLookup)
 private fun MetadataBuilder.mergeOverrides(
-    compiled: Int, linked: Set<KCallable<*>>, jvmDispatch: Boolean,
+    changed: Set<KCallable<*>>, linked: Set<KCallable<*>>, jvmDispatch: Boolean,
 ) {
     // A previous pair can rewrite the surviving row's modality or parameter metadata.
     // Always compare its current value, including the identity check below.
-    for (ref in functions.keys.drop(compiled)) {
+    for (ref in changed) {
         val next = functions[ref] ?: continue
         for (fn in functions.values) {
             if (fn === next || (!fn.isDeclared && fn.reference !in linked)) continue

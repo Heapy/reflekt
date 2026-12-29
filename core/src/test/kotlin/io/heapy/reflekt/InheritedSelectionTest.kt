@@ -206,7 +206,7 @@ class InheritedSelectionTest {
         val zero: KFunction1<ConcreteMapper, String> = ConcreteMapper::convert
         val int: KFunction2<ConcreteMapper, Int, Int> = ConcreteMapper::convert
         val string: KFunction2<ConcreteMapper, String, String> = ConcreteMapper::convert
-        for (includeOverride in listOf(false, true)) {
+        for (includeOverride in listOf(false, true)) for (existing in listOf(false, true)) {
             val owner = typeOf<ConcreteMapper>()
             val builder = MetadataBuilder().apply {
                 complete(declared)
@@ -219,6 +219,14 @@ class InheritedSelectionTest {
                 addPlain(int, FUNCTION_DECLARED, typeOf<Int>(), owner, typeOf<Int>()) { it[1] }
                 plainParameter(null, PARAMETER_INSTANCE)
                 plainParameter("value", PARAMETER_VALUE)
+                if (existing) {
+                    // In the old JAR convert(Any) had the same JVM key as the replacement convert(T).
+                    val frozen = FunctionReferenceImpl(2, ConcreteMapper::class.java, "convert",
+                        "convert(Ljava/lang/Object;)Ljava/lang/Object;", 0)
+                    addPlain(frozen, FUNCTION_OPEN, typeOf<Any>(), owner, typeOf<Any>()) { "frozen" }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    plainParameter("input", PARAMETER_VALUE)
+                }
                 if (includeOverride) {
                     addPlain(string, FUNCTION_DECLARED, typeOf<String>(), owner, typeOf<String>()) { "local:" + it[1] }
                     plainParameter(null, PARAMETER_INSTANCE)

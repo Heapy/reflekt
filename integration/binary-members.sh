@@ -53,7 +53,7 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,Bridges,Context,Covariant,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
+cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,Bridges,Context,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
 cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
 # Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
 # six bits must fail when an unchanged client is run with the replacement library.
@@ -139,6 +139,9 @@ test_pair() {
     local mode=$1
     shift
     for revision in v1 v2; do
+        local modifier=''
+        if [[ $revision == v2 ]]; then modifier=override; fi
+        sed "s|/\* OVERRIDE \*/|$modifier|" "$folder/binary-members/Covariant.kt" > "$folder/frozen/Covariant.kt"
         cp "$folder/binary-members/$revision/Parent.kt" "$folder/lib/src/main/kotlin/Dependency.kt"
         cp "$folder/binary-members/$revision/Facet.kt" "$folder/lib/src/main/kotlin/Facet.kt"
         cp "$folder/binary-members/$revision/JavaParent.java" "$folder/lib/src/main/java/external/"
@@ -166,6 +169,9 @@ test_pair() {
         grep -Fxq 'receiver-argument outside [true, true]' "$baseline"
         test "$(grep -c '^receiver-argument ' "$baseline")" -eq 6
         test "$(grep -c '^covariant ' "$baseline")" -eq 6
+        local inputs=2
+        if [[ $revision == v2 ]]; then inputs=1; fi
+        grep -Fxq "rebound [$inputs, true, child:x]" "$baseline"
         grep -Fxq 'projected-array ArrayChild 4' "$baseline"
         grep -Fxq 'projected-array BoxedChild 4' "$baseline"
         test "$(grep -c '^projection ' "$baseline")" -eq 6

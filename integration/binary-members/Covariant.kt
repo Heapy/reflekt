@@ -100,7 +100,15 @@ private fun resultClassifiers() {
     }
 }
 
+// Only the new declaration is an override. The old JVM descriptor is unchanged.
+class LocalInput : EvolvingInput<String>() {
+    /* OVERRIDE */ fun pick(value: String): String = "child:$value"
+}
+
 internal fun covariant() {
+    val options = LocalInput::class.members.filter { it.name == "pick" }
+    val local = options.single { it.parameters.last().type == typeOf<String>() }
+    println("rebound " + listOf(options.size, local.returnType == typeOf<String>(), local.call(LocalInput(), "x")))
     resultClassifiers()
     projectedArrays(ArrayChild::class, ArrayChild(), typeOf<Array<String>>(), typeOf<Array<Array<String>>>())
     projectedArrays(BoxedChild::class, BoxedChild(), typeOf<Array<Int>>(), typeOf<Array<Array<Int>>>())
