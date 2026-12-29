@@ -153,6 +153,10 @@ Exclude a prototype that nested argument rejection in a list. Seven of the 20 su
 
 On the 4,000-body plan, `creation-full` left three survivors and nine uncredited exception changes alongside two changed warnings (62 launches, 284 s). `rejections` retained those two and **added seven on 14 sites** (58 launches, 281 s). Three accepted an ambiguous creator and four changed warnings. Five survived.
 
+Mode verification now accepts another 14 profiles with pinned source signatures. On `187eae02` both K2 versions reproduced the clean `rejections` and `compatibility` outputs and the three `class-queries` warnings in REPORT and STRICT with all optional optimizations enabled and disabled.
+
+An indexed `NestedDefaults` producer and `ForeignReaders` consumer added no witnesses for private defaults and nested class literals. Of 27 `columns` attempts, nine survived and 18 failed compilation (122 launches, 543 s). The alternative reached 23, with 21 survivors and two compiler errors (106 launches, 505 s). It did not cover the four `needsAnnotationAccessor` checks. Retain the plain dependency case for `canRead`.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

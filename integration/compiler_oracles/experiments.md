@@ -339,4 +339,7 @@ select_plan 8b2b09f6c6b36979b687b8f73415f146912ca822d46274f2975b8a92a5812a42
 dependency=( 1 709 1405 1463 1543 2002 2774 3058 3130 3201 3421 3782 3800 3935 )
 at_slots reject-previous creation-full "${dependency[@]}"
 at_slots reject-only rejections "${dependency[@]}"
+for profile in rejections compatibility class-queries; do
+  python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
+done
 ```

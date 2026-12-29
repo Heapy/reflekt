@@ -9,7 +9,7 @@ from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import artifact, execute, normalize
-from compiler_profile_diagnostics import SOURCE_CONTRACTS, check_report, observations
+from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations
 from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
@@ -120,13 +120,16 @@ def check(cp, root, profile, jar):
     return {mode: run(mode) for mode in ("enabled", "disabled")}
 
 
+def mode_profiles():
+    return sorted((SOURCE_CONTRACTS.keys() | CHECKED_PROFILES) - ADAPTER_PROFILES)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
     parser.add_argument("--out", required=True, type=Path)
-    choices = sorted(SOURCE_CONTRACTS.keys() - ADAPTER_PROFILES)
-    parser.add_argument("profile", choices=choices)
+    parser.add_argument("profile", choices=mode_profiles())
     args = parser.parse_args()
     paths, _ = inputs(args.inputs)
     out, jar = args.out.resolve(), args.jar.resolve()

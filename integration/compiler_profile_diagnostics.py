@@ -644,6 +644,12 @@ def checked_signature(profile, row):
     return class_signature(name)
 
 
+CHECKED_PROFILES = {
+    "bindings", "parent-rows", "local-rows", "class-queries", "dsl-owners", "stored", "parent-shapes",
+    "columns", "compatibility", "derivations", "jvm-factories", "foreign-defaults", "creation-full", "rejections",
+}
+
+
 def risks(log, profile):
     rows = source_decisions(log, profile)
     if profile == "outer-local":
@@ -652,9 +658,7 @@ def risks(log, profile):
                       for site, (owner, signature) in INNER_SITES.items()}:
             raise ValueError("Unexpected inner-class operation or signature")
     expected = Counter([*WARNINGS[profile], *SAFE_SITES.get(profile, ())])
-    checked = {"bindings", "parent-rows", "local-rows", "class-queries", "dsl-owners", "stored", "parent-shapes",
-               "columns", "compatibility", "derivations", "jvm-factories", "foreign-defaults", "creation-full", "rejections"}
-    if profile in checked and (len(rows) != expected.total() or any(
+    if profile in CHECKED_PROFILES and (len(rows) != expected.total() or any(
             row.operation != checked_signature(profile, row) for row in rows)):
         raise ValueError("Unexpected source call or signature")
     repeated = {label.split()[1] for label in expected if " " in label}

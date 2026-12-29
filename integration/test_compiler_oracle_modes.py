@@ -3,7 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_oracle_modes import check_strict, compare, options, strict_command
+from compiler_oracle_modes import check_strict, compare, mode_profiles, options, strict_command
+from compiler_profile_diagnostics import CHECKED_PROFILES, SAFE_SITES, WARNINGS, observations
+from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
 from optimization_matrix import PASSES
 
 
@@ -15,6 +17,23 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 
 class OracleModesTest(unittest.TestCase):
+    def test_mode_choices_require_a_checked_jvm_source_contract(self):
+        names = mode_profiles()
+        self.assertEqual(names, sorted(set(names)))
+        self.assertFalse(ADAPTER_PROFILES.intersection(names))
+        self.assertNotIn("private-table", names)
+        self.assertTrue({"compatibility", "class-queries", "rejections", "creator-rows"}.issubset(names))
+        for name in names:
+            with self.subTest(name=name):
+                self.assertIn(name, PROFILES)
+                self.assertTrue(units(name))
+                self.assertIsInstance(observations(name)["REPORT.fallback"], list)
+                if name in CHECKED_PROFILES:
+                    sites = [*WARNINGS[name], *SAFE_SITES[name]]
+                    self.assertTrue(sites)
+                    for site in sites:
+                        self.assertRegex(site, r"^\d+:\d+ \w+$")
+
     def test_strict_reader_uses_only_its_own_producer_and_preserves_unrelated_paths(self):
         root = Path("mode")
         command = ["K2", "-d", root / "classes", "-P", "plugin:io.heapy.reflekt:mode=REPORT", "-classpath"]

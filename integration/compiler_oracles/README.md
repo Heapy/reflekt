@@ -153,7 +153,7 @@ Read `audit.json` for the inventory digest and source identities, the per-target
 
 ## Compare optimization and diagnostic modes
 
-For a single JVM source with pinned fallback warnings, run the same consumer with all optional passes enabled and disabled. This control check replaces any profile-specific pass exclusions. Each REPORT execution must match Full and the source contract. STRICT must reject exactly those locations, operations and reasons. A rejection never earns mutation credit.
+For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match Full and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
