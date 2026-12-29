@@ -71,6 +71,11 @@ public fun linkedSupertypes(compiled: List<List<KType>>): List<KType> =
 public fun linkedSuperclasses(compiled: List<List<KType>>): List<KClass<*>> =
     linkedSupertypes(compiled).classes()
 
+/** A custom mirror supplies its own direct edges. Platform ancestors still use the installed index. */
+@JvmSynthetic
+public fun customSupertypes(type: KClass<*>): List<KType>? =
+    with(installed) { expandCustomParents(type) }
+
 private fun List<KType>.classes(): List<KClass<*>> {
     val classes = ArrayList<KClass<*>>(size)
     for (type in this) classes.add(type.classifier as KClass<*>)

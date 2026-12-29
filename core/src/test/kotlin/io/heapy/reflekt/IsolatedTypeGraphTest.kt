@@ -1,7 +1,9 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.metadata.buildMetadata
+import io.heapy.reflekt.types.customSupertypes
 import io.heapy.reflekt.types.graph.TypeLookup
+import io.heapy.reflekt.types.graph.expandCustomParents
 import io.heapy.reflekt.types.graph.resolveSubtype
 import kotlin.reflect.*
 import kotlin.test.*
@@ -29,6 +31,81 @@ class IsolatedTypeGraphTest {
             },
         )
         return declarations::get
+    }
+
+    private open class Mirror(vararg parents: KType) : KClass<Child> by Child::class {
+        override val supertypes = parents.toList()
+        override fun hashCode(): Int = error("Unexpected class hash")
+        override fun equals(other: Any?): Boolean = error("Unexpected class equality")
+    }
+
+    private class Edge(
+        override val classifier: KClassifier?,
+        override val arguments: List<KTypeProjection> = emptyList(),
+    ) : KType by typeOf<Any>()
+
+    @Test fun customParentsProjectIndexedAncestorsWithoutLosingTheirOrder() {
+        val indexed = graph(KVariance.OUT)
+        val child = typeOf<Child>()
+        val edge = typeOf<Forward<String>>()
+        val root = Mirror(child, edge, typeOf<Any>())
+        val seen = mutableListOf<KClass<*>>()
+        val lookup: TypeLookup = { seen.add(it); indexed(it) }
+        val result = with(lookup) { expandCustomParents(root) }
+        assertEquals(listOf(child, edge, typeOf<Producer<List<String>>>(), typeOf<Any>()), result)
+        assertSame(child, result!!.first())
+        assertEquals(listOf<KClass<*>>(Child::class, Forward::class, Producer::class), seen)
+        val incomplete: TypeLookup = { if (it == Producer::class) null else indexed(it) }
+        assertNull(with(incomplete) { expandCustomParents(root) })
+        assertNull(with(incomplete) { expandCustomParents(Mirror(edge)) })
+    }
+
+    @Test fun genericCustomEdgesBindTheSuppliedParametersBeforeContinuingIntoTheIndex() {
+        val indexed = graph(KVariance.OUT)
+        val metadata = requireNotNull(indexed(Forward::class))
+        val parent = object : Mirror() {
+            override val typeParameters = requireNotNull(metadata.typeParameters)
+            override val supertypes = requireNotNull(metadata.supertypes)
+        }
+        val argument = KTypeProjection.invariant(typeOf<String>())
+        val edge = Edge(parent, listOf(argument))
+        with(indexed) {
+            assertEquals(
+                listOf(edge, typeOf<Producer<List<String>>>(), typeOf<Any>()),
+                expandCustomParents(Mirror(edge)),
+            )
+            assertNull(expandCustomParents(Mirror(Edge(parent, listOf(argument, argument)))))
+        }
+    }
+
+    @Test fun customEdgesKeepTheirIdentityAndMayFormADiamondOrCycle() {
+        val edges = mutableListOf<KType>()
+        val shared = Edge(object : Mirror() { override val supertypes get() = edges })
+        val left = Edge(Mirror(shared))
+        val right = Edge(Mirror(shared))
+        edges += left
+        val root = Mirror(left, right, left)
+        assertEquals(listOf(left, shared, right), customSupertypes(root))
+        edges.clear()
+        edges += typeOf<Any>()
+        assertEquals(listOf(left, shared, typeOf<Any>(), right), customSupertypes(root))
+        assertEquals(emptyList(), customSupertypes(Mirror()))
+    }
+
+    @Test fun malformedParentsCannotPublishAPartialHierarchy() {
+        val argument = listOf(KTypeProjection.invariant(typeOf<Int>()))
+        assertNull(customSupertypes(Mirror(typeOf<Any>(), Edge(null))))
+        assertNull(customSupertypes(Mirror(Edge(Any::class, argument))))
+        assertNull(customSupertypes(Mirror(Edge(Child::class))))
+        val unstable = object : Mirror() {
+            var reads = 0
+            override val supertypes: List<KType> get() {
+                check(++reads <= 2)
+                return listOf(Edge(this))
+            }
+        }
+        assertNull(customSupertypes(unstable))
+        assertEquals(2, unstable.reads)
     }
 
     @Test fun varianceAndInheritedArgumentsBelongToTheSuppliedGraph() {

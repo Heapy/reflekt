@@ -290,6 +290,7 @@ public final class io/heapy/reflekt/selection/Unavailable {
 }
 
 public final class io/heapy/reflekt/types/TypeSubstitutionKt {
+	public static final synthetic fun customSupertypes (Lkotlin/reflect/KClass;)Ljava/util/List;
 	public static final fun getAllSuperclasses (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
 	public static final fun getAllSupertypes (Lio/heapy/reflekt/metadata/ClassMetadata;)Ljava/util/List;
 	public static final fun isKotlinSubclass (Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)Z
