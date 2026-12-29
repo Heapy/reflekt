@@ -118,8 +118,18 @@ def bytecode_for(events, version: str):
     return [step for event in events for step in (event[version] if isinstance(event, dict) else [event])]
 
 
+def verify_pair_flags(dump: str):
+    # The pair factory alone does not opt Target.plus into scalar dispatch after binding.
+    flags = re.findall(r'ARG signature: CONST String type=kotlin\.String value="plus\(I\)I"\s+'
+                       r'ARG arity: CONST Int type=kotlin\.Int value=2\s+'
+                       r'ARG flags: CONST Int type=kotlin\.Int value=(-?\d+)', dump)
+    if len(flags) != 1 or not int(flags[0]) & (1 << 27):  # FUNCTION_PAIR_BODY in format 42
+        raise ValueError(f"Expected scalar dispatch for Target.plus, got flags {flags}")
+
+
 def verify_golden(version: str, mode: str, report: Report, dump: str, log: str):
     cases = json.loads((TOOLS / "golden.json").read_text())
+    verify_pair_flags(dump)
     if mode == "report":
         compare("Changed reflection decisions", {k: v["decisions"] for k, v in cases.items()}, source_decisions(log))
     selected = {k for k in cases if not k.endswith(":main") and (mode == "report" or k.startswith("Static.kt:"))}

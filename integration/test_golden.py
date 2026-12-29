@@ -1,10 +1,20 @@
 import unittest
 
 from classfiles import TOOLS, Report
-from golden import bytecode_for, compare, ir_event, ir_fragments, jvm_sequence, source_decisions
+from golden import bytecode_for, compare, ir_event, ir_fragments, jvm_sequence, source_decisions, verify_pair_flags
 
 
 class GoldenTest(unittest.TestCase):
+    def test_pair_dispatch_hint_belongs_to_the_exact_shared_reference(self):
+        pair = ('ARG signature: CONST String type=kotlin.String value="plus(I)I"\n'
+                'ARG arity: CONST Int type=kotlin.Int value=2\n'
+                'ARG flags: CONST Int type=kotlin.Int value=134217860')
+        other = pair.replace("plus(I)I", "other(I)I")
+        verify_pair_flags(pair + "\n" + other)
+        for invalid in (pair.replace("134217860", "132"), pair.replace("value=2", "value=3"), pair + "\n" + pair):
+            with self.assertRaisesRegex(ValueError, "scalar dispatch"):
+                verify_pair_flags(invalid + "\n" + other)
+
     def test_adjacent_compilers_only_accept_the_reviewed_variant(self):
         events = ["before", {"2.4.21": ["A", "B"], "2.5.0": ["C"]}, "after"]
         self.assertEqual(bytecode_for(events, "2.4.21"), ["before", "A", "B", "after"])
