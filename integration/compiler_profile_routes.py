@@ -3,6 +3,7 @@ from collections import Counter
 import json
 
 from compiler_profile_hybrid import plan_inputs
+from compiler_profile_history import NAMES as HISTORIES
 from compiler_profile_inputs import PROFILE_NAMES, units
 from compiler_mutation.evidence import combine, minimum_kills, score
 from compiler_mutation.plan import VERSIONS, digest, file_hash
@@ -37,8 +38,8 @@ def passes(profile):
     # JVM phases compile into the same output directory. JS adds a separate linking invocation.
     if profile == "suite":
         return 1
-    # Java history enters K2 twice within its edit process.
-    return len(units(profile)) + int(profile in {"js", "java-history"})
+    # Each incremental edit enters K2 twice in the same process.
+    return len(units(profile)) + int(profile == "js" or profile in HISTORIES)
 
 
 def weight(row):

@@ -473,6 +473,17 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
 
+    def test_related_lookups_use_retention_edits_only_when_both_compilers_record_them(self):
+        names = ["literals", "java-history", "retention-history", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["retention-history"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            site["method"] = "record" if i < 2 else "ancestry"
+            for target in site["targets"].values():
+                target["path"] = "IncrementalLookups.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([r["planned"] for r in table[:3]], [["retention-history"], ["java-history"], ["java-history"]])
+
     def test_multifile_binary_keys_require_paired_reach_and_leave_lite_completeness_separate(self):
         names = ["facades", "handles", "bindings", "facade-keys", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

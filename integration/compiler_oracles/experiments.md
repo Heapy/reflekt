@@ -359,5 +359,10 @@ select_plan 4d9450ffa5286981f761bde58744f27368d8504aa640b56a362d42742fdc86cc
 factories=( 53 92 1188 1958 2340 3608 3993 )
 at_slots factory-links links "${factories[@]}"
 at_slots factory-overloads factory-keys "${factories[@]}"
+lookups=( 762 815 2239 2345 2722 )
+at_slots retention-literal literals "${lookups[@]}"
+at_slots retention-edited retention-history "${lookups[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory-keys factory-keys
 ```
+
+For the Java history regression, run `at_slots java-regression-base java-history 1293` with the observer at `7545f768` and `at_slots java-regression-retention java-history 1293` with retention support.

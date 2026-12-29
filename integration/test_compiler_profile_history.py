@@ -25,6 +25,67 @@ def logs():
                 initial=OLD, clean=NEW)
 
 
+class RetentionHistoryTests(unittest.TestCase):
+    profile = "retention-history"
+    saved = "retention|previous:1|0"
+    current = "retention|current:1|1"
+    stale = "retention|current:1|0"
+
+    def timeline(self, query):
+        source = "false [Ancestor.kt, Canary.kt, Model.kt, Query.kt] OK"
+        changed = ("IC-MSG: Process SignatureChanged(fqName = sample.Tag)\n"
+                   "IC-MSG: /tmp/Model.kt is marked dirty: dirty member sample#Tag\n")
+        if query:
+            changed += "IC-MSG: /tmp/Query.kt is marked dirty: dirty member sample#Tag\n"
+        steps = "Canary.kt, Model.kt, Query.kt]" if query else "Canary.kt, Model.kt]"
+        edit = EDIT.replace("Canary.kt]", steps).replace("IC-STEP: true [Ancestor.kt,",
+                                                        changed + "IC-STEP: true [Ancestor.kt,")
+        return dict(History="IC-STEP: " + source, HistoryEdit=edit, HistoryClean="IC-STEP: " + source,
+                    initial=self.saved, clean=self.current)
+
+    def test_only_the_delayed_observation_may_be_stale(self):
+        self.assertEqual(PROFILES[self.profile][-1], self.current)
+        self.assertEqual(passes(self.profile), 4)
+        self.assertEqual(observations(self.profile), {"REPORT.fallback": []})
+        for plugin, query, value in [(False, False, self.current), (True, True, self.current), (True, False, self.stale)]:
+            phases = validate(self.timeline(query), value, audit.sample, plugin, self.profile)
+            self.assertEqual(set(phases), {"History", "HistoryEdit", "HistoryRefresh", "HistoryClean"})
+        inputs = self.timeline(False)
+        for changes, value in (
+            (dict(clean=self.stale), self.stale), (dict(initial=self.current), self.stale),
+            ({}, self.current), ({}, self.saved), ({}, "retention|current:1|missing"),
+            (dict(HistoryEdit=inputs["HistoryEdit"].replace("sample.Tag", "sample.Other")), self.stale),
+            (dict(HistoryEdit=inputs["HistoryEdit"].replace("sample#Tag", "sample#Other")), self.stale),
+            (dict(HistoryEdit=inputs["HistoryEdit"].replace("Model.kt]", "Model.kt, Query.kt]")), self.stale),
+        ):
+            with self.subTest(changes=changes, value=value), self.assertRaises(SampleError):
+                validate(inputs | changes, value, audit.sample, True, self.profile)
+        with self.assertRaises(SampleError):
+            validate(self.timeline(True), self.current, audit.sample, False, self.profile)
+
+    def test_a_missing_query_cannot_hide_a_missing_marker_or_change_the_canary_site(self):
+        hit = "Reflekt mutation site 33\n"
+        report = ("info: reflekt compilation report: calls=1 constants=0 direct=1 standard=0 "
+                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=100.0%\n"
+                  "/tmp/src/Canary.kt:8:47: info: reflekt decision 1 KOTLIN|kotlin.reflect.KClass|"
+                  "kotlin.reflect.KClass|GET|annotations|0||kotlin.collections.List|false Direct risk=false\n")
+        empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
+                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a\n")
+        logs = self.timeline(False)
+        logs["HistoryEdit"] = empty + logs["HistoryEdit"] + hit + report
+        for phase in ("History", "HistoryClean"):
+            logs[phase] += "\n" + hit + report
+        row = audit.observations(self.profile, self.stale, logs, True)
+        self.assertEqual(row["values"], {"application": self.stale, "REPORT.fallback": []})
+        self.assertEqual(row["hits"], dict(History=[33], HistoryEdit=[], HistoryRefresh=[33], HistoryClean=[33]))
+        missed = logs | dict(HistoryEdit=logs["HistoryEdit"].replace(hit, ""))
+        with self.assertRaisesRegex(ValueError, "planned phases"):
+            audit.classify({}, row["hits"], 33, audit.observations(self.profile, self.stale, missed, True))
+        for bad in (logs["HistoryEdit"].replace("8:47", "8:46"), logs["HistoryEdit"].replace("Canary.kt:8", "Query.kt:8")):
+            changed = audit.observations(self.profile, self.stale, logs | dict(HistoryEdit=bad), True)
+            self.assertEqual(changed["status"], "report_error")
+
+
 class JavaHistoryTests(unittest.TestCase):
     def test_public_warnings_are_compared_per_source_and_iteration(self):
         empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "

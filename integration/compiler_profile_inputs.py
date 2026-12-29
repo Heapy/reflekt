@@ -184,6 +184,7 @@ PROFILES = {
     "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",
                "module.queries|[[Ljava.lang.String;|[Branch, Factory, Leaf]|[Branch, Leaf]|ambiguous|wide:code"),
     history.NAME: (history.PHASES[0], None, "query.QueryKt", history.NEW),
+    history.RETENTION: (history.PHASES[0], None, "query.QueryKt", history.RETAINED),
     "java-owners": ("JavaOwners", None, "boundary.JavaOwnersKt",
                     "java.owners|[Any, Callable, Runnable]|[0, 0, 1]|[call, run]|2:2|0"),
     "restricted": ("Restricted", None, "boundary.RestrictedKt",
@@ -385,7 +386,7 @@ LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
 
 
 def units(name):
-    if name == history.NAME:
+    if name in history.NAMES:
         return list(history.PHASES)
     source = PROFILES[name][0]
     if name == "parent-rows":

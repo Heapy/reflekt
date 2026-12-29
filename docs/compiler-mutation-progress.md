@@ -13,6 +13,7 @@
 | 2ac754f6 | Local targeted pilots | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 | 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
 | 1455d328 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
+| b7e63873 | Local inventory | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -167,6 +168,10 @@ A combined source and provider prototype gained four but lost one to a compiler 
 ### Typed constructor overloads on 1455d328
 
 Of seven factory sites, `links` failed in six applications and one survived (24 launches, 158 s). With Full available, `factory-keys` **added six** (38 launches, 198 s). Five changed public warnings and one accepted an ambiguous overload. The dependency branch survived. Both K2s agreed with the original application, REPORT and STRICT on all three flagged calls with optimizations enabled and disabled.
+
+### Incremental annotation retention on 1455d328
+
+All five paired lookup mutations survived `literals` (18 launches, 66 s). Changing a Kotlin annotation from BINARY to RUNTIME **added three** in `retention-history` (98 launches, 340 s). Their unchanged query still saw zero annotations after the edit. The clean rebuild saw one, and the independent canary refreshed. Two survived. The Java history control retained its warning change (50 launches per arm, 164 / 251 s). Across both histories and factory overloads, raw replay found nine distinct additions, one retained witness and three uncredited sites.
 
 ## Reproduce
 

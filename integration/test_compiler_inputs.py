@@ -779,7 +779,8 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.INCLUDES["private-table"], "boundary.Sentinel")
         self.assertFalse(any("indexIncludes" in str(arg) for arg in self.commands("stored")[1]))
         for name in profiles.PROFILES:
-            self.assertEqual(passes(name), len(profiles.units(name)) + (name in {"js", "java-history"}), name)
+            self.assertEqual(passes(name), len(profiles.units(name)) +
+                             (name in {"js", "java-history", "retention-history"}), name)
 
     def test_migration_exercises_the_production_full_fallback(self):
         name = "migration"
