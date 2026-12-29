@@ -70,6 +70,26 @@ Moving the catalog sources to another checkout reruns the JS, Wasm and Native co
 
 ## Checking performance budgets
 
+### Replaying one candidate
+
+Use the standard profile throughout. Choose `primary` with `requireMet=true`, then `metadata`, `memory` and `memory-daemon` in [Architecture performance budgets](../.github/workflows/performance-audit.yml). Run [DEX](../.github/workflows/dex-pair.yml), [JIT](../.github/workflows/jit-evidence.yml), [matrix and large](../.github/workflows/performance-matrix.yml) and [comparison](../.github/workflows/benchmarks.yml) at the same commit. Give each run its own runner. Keep both revisions of each pair on the same host.
+
+Set `sha` to the full commit ID and the other variables to Actions run IDs. Run from that checkout with the matching evidence reader.
+
+```bash
+python3 integration/performance_evidence.py --fetch --after "$sha" \
+  --packet "build/measurements/$sha" --output "build/reports/performance/$sha" \
+  primary="$primary" metadata="$metadata" memory="$memory" memory-daemon="$daemon" \
+  dex="$dex" jit="$jit" matrix="$matrix" large="$large" comparison="$comparison" \
+  --require-met
+```
+
+Archive the packet with its GitHub receipts before artifact expiry. Omit `--fetch` to replay it offline. The reader checks the workflow, job, commit, ZIP digests and raw observations before writing `assessment.json`, `summary.md` and the individual reports. A failed primary run qualifies only if the final budget check failed after all uploads and replay reproduces that decision.
+
+Inspect unresolved results with `--repeat-primary "$second"` using a fresh strict run at the same SHA. Each run keeps its own intervals. A repeated miss, control drift, a split decision or an inconclusive interval leaves the gate open. Omitting `--require-met` checks the evidence without enforcing the budgets. `--partial` allows fewer suites. `--legacy` reads historical JMH results without the current command and cold process records. Missing suites and legacy evidence always fail acceptance.
+
+### Interpreting budgets
+
 Use `scope=startup` for fresh JVMs only. In the standard profile, this study runs 480 pairs per engine and workload. The integrated audit and earlier archives keep 120. Each pair uses a fresh process for each revision. The starting revision alternates and the filesystem cache stays warm. `focusBaseline=names` selects `13ea3610` before the directory lookup change. The process includes JVM startup and shutdown. The 5% budget applies to first use inside the JVM.
 
 Since protocol 7 the receiver and private handle suites run a second JVM per JMH fork on each revision, reversing their order. The driver invokes the same application JAR and records allocated bytes on every caller thread. Require a zero-byte primitive store and a positive allocation control per worker. Replay checks the worker IDs, batch sizes, application digest and probe bytecode before averaging within a fork. Older archives remain readable. Without caller samples, `budget-status.json` reports `missing caller allocation` and `--require-met` fails.
