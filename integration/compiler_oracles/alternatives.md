@@ -89,6 +89,8 @@ python3 -I -B integration/compiler_pilot_deltas.py --plan-id "$current_plan" \
 
 Repeat either option for overlapping pilots. The tool replays each archive in a separate process and compares credits only where both sides executed a trial. Any earlier witness prevents a new gain on the same body. Inspect `lost`, `before_only` and `after_only` before changing routes. The comparison never amends a campaign score.
 
+To compare against all inputs of a completed campaign, replace `--before` with `--campaign` using its original checkout, archive and three pins. This requires an eligible full run with every paired site scheduled. The output covers only the sites tested in the follow-ups. Inspect `previously_untested` for newly reached sites and `availability` for their earlier coverage. A new witness on a previously credited site is a retention. Never sum results across plans.
+
 ### Read the attainable upper bound
 
 Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.

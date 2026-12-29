@@ -18,6 +18,10 @@ Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived obs
 
 Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites had 73,700 unused pairs. The original ceiling of 3,070 required 1,872 of 1,899 open sites (98.6%). Reopening every failure leaves 110 clean exhaustions and a ceiling of 3,277.
 
+### Follow-ups on the original compiler
+
+The Linux VM reproduced the full `1777b518` plan digest, including the JVM, adapters and all 3,579 bodies. Comparing new pilots with every historical input confirmed **25 additional witnesses on 25 previously uncredited sites**. All had untried pairs. DSL discovery exposed nine changed call totals and Full fallback exposed 16 changed warnings (136 K2 launches, 418 s). The prior 75 trials included 14 survivors, 48 application failures, eight report errors and five compiler errors. [Reproduce the comparison](../integration/compiler_oracles/experiments.md#historical-controls). These follow-ups use new fixtures and leave the historical score unchanged.
+
 ### Frozen input limit
 
 **Conditional ceiling of 3,029, fourteen short of 3,043.** Keep all 3,579 bodies. Reopen 29 ambiguous exhaustions, leaving 288. Select every uncredited, unblocked site with conclusive prior trials and exactly two unused one-pass inputs. Of 71, one gained a witness and 70 exhausted all pairs. Even perfect detection elsewhere gives 3,387 − 288 − 70. This excludes the [separate fourth-input experiment](quality-and-reliability.md#compiler-calibration).
