@@ -51,6 +51,46 @@ internal class RuntimeFunctions(
     private fun requiredClass(name: String) = finder.findClass(ClassId.topLevel(FqName(name)))
         ?: throw RuntimeMismatch("class $name")
 
+    private val conversions = mutableMapOf<String, IrSimpleFunctionSymbol>()
+    fun conversion(name: String, result: IrType) = conversions.getOrPut(name) {
+        helper(name, result.classOrFail.defaultType, builtins.anyNType)
+    }
+
+    val omitted by lazy { helper("isOmitted", builtins.booleanType, builtins.anyNType) }
+    val inherited by lazy {
+        helper("callInherited", builtins.anyNType, builtins.kFunctionClass.starProjectedType,
+            array(builtins.anyNType), symbols.completion)
+    }
+    val prepareConstruction by lazy {
+        helper("prepareConstruction", builtins.unitType, symbols.javaClassGetter.owner.returnType.classOrFail.starProjectedType)
+    }
+    val invocationFailure by lazy {
+        helper("invocationFailure", builtins.throwableType, builtins.throwableType, token.makeNullable())
+    }
+    val sharedFunction by lazy {
+        helper("sharedFunctionReference", builtins.kFunctionClass.starProjectedType, token,
+            builtins.stringType, builtins.stringType, builtins.intType)
+    }
+    val sharedProperty by lazy {
+        helper("sharedProperty", builtins.kProperty1Class.starProjectedType, token,
+            builtins.stringType, builtins.stringType, builtins.functionN(1).symbol.starProjectedType)
+    }
+    val registerInherited by lazy {
+        helper("registerInherited", builtins.unitType, symbols.metadataBuilder.symbol.defaultType,
+            builtins.stringType, type, builtins.intType)
+    }
+    val unavailable by lazy {
+        helper("unavailableDeclaration", builtins.unitType,
+            requiredClass("java.lang.NoClassDefFoundError").defaultType, builtins.stringType)
+    }
+    val fallback by lazy {
+        helper("fallback", requiredClass("io.heapy.reflekt.platform.PlatformFallback").defaultType,
+            requiredClass("kotlin.reflect.KClassifier").defaultType)
+    }
+    val annotationDefaults by lazy {
+        helper("annotationDefaults", builtins.functionN(1).typeWith(builtins.stringType, builtins.anyNType).makeNullable(), token)
+    }
+
     private val operation by lazy { requiredClass("io.heapy.reflekt.model.ClassOperation").defaultType }
     private val callable by lazy { builtins.kCallableClass.starProjectedType }
     val classValue by lazy { helper("indexedClassValue", builtins.anyNType, token, operation) }

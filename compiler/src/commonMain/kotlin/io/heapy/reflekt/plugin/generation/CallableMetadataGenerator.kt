@@ -266,7 +266,7 @@ internal class CallableMetadataGenerator(
         reference: IrExpression?, signature: IrExpression, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ) {
         if (reference == null) {
-            +irCall(symbols.helper("registerInherited")).apply {
+            +irCall(symbols.links(parent).registerInherited).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = irString(target.name.asString())
                 arguments[2] = signature

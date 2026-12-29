@@ -135,7 +135,7 @@ internal fun IrBuilderWithScope.isolate(
     symbols: CompilerSymbols, parent: IrDeclarationParent, source: IrDeclarationWithName,
     registration: IrExpression, fallback: IrExpression? = null,
 ): IrExpression {
-    val unavailable = symbols.unavailable
+    val unavailable = symbols.links(parent).unavailable
     val missing = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
         Name.identifier("missing"), unavailable.owner.parameters.first().type)
     val report = irCall(unavailable).apply {

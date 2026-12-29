@@ -26,7 +26,8 @@ internal class SharedReferenceGenerator(
             val type = types.functionN(fn.parameters.size).typeWith(fn.parameters.map { it.type } + fn.returnType)
             IrFunctionExpressionImpl(startOffset, endOffset, type, fn, IrStatementOrigin.LAMBDA)
         }
-        irCall(symbols.helper(if (property == null) "sharedFunctionReference" else "sharedProperty")).apply {
+        val links = symbols.links(parent)
+        irCall(if (property == null) links.sharedFunction else links.sharedProperty).apply {
             arguments[0] = IrClassReferenceImpl(startOffset, endOffset, types.kClassClass.starProjectedType,
                 owner.symbol, owner.symbol.starProjectedType)
             arguments[1] = irString((property ?: target).name.asString())

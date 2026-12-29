@@ -30,10 +30,8 @@ internal class InvokerGenerator(
 ) {
     private val builtins = plugin.irBuiltIns
     private val value = symbols.arrayGet
-    private val omitted = symbols.helper("isOmitted")
     private val receivers = OuterReceivers(plugin)
-    private val inherited by lazy { symbols.helper("callInherited") }
-    private val completion by lazy { inherited.owner.parameters.last().type }
+    private val completion get() = symbols.completion
     private val views by lazy { SuspendViews(plugin, completion, symbols) }
 
     fun kind(target: IrFunction, defaults: DefaultArguments, shared: Boolean): InvokerKind = when {
@@ -70,7 +68,7 @@ internal class InvokerGenerator(
                     val missing = defaults.slots.map { missing(slot(args, it)) }.reduce { left, right ->
                         irIfThenElse(builtins.booleanType, left, irTrue(), right)
                     }
-                    val inheritedCall = irCall(inherited).apply {
+                    val inheritedCall = irCall(symbols.links(parent).inherited).apply {
                         arguments[0] = callable(plugin, wrapper, defaults.declaration, symbols)
                         arguments[1] = irGet(args)
                         arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
@@ -118,9 +116,8 @@ internal class InvokerGenerator(
         arguments[1] = irInt(index)
     }
 
-    private fun IrBuilderWithScope.missing(input: IrExpression): IrExpression = irCall(omitted).apply {
-        arguments[0] = input
-    }
+    private fun IrBuilderWithScope.missing(input: IrExpression): IrExpression =
+        irCall(symbols.links(scope.getLocalDeclarationParent()).omitted).apply { arguments[0] = input }
 
     /** Leave absent arguments empty so Kotlin generates its own default dispatch in declaration order. */
     private fun IrBuilderWithScope.kotlinCall(
@@ -159,7 +156,7 @@ internal class InvokerGenerator(
             ))
             call.arguments[i] = checkedArgument(actual, parameter, symbols)
         }
-        +irReturn(invocationBoundary(wrapper, call, symbols.helper("invocationFailure")))
+        +irReturn(invocationBoundary(wrapper, call, symbols.links(wrapper).invocationFailure))
     }
 
     private fun IrBlockBodyBuilder.argumentReader(

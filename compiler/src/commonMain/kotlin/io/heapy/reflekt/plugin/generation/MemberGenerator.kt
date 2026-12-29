@@ -23,7 +23,6 @@ internal class MemberGenerator(
     private val hierarchy = TypeAnalyzer(plugin)
     private val typeOf = symbols.typeOf
     val parents = ParentGenerator(plugin, symbols, hierarchy)
-    private val failure by lazy { symbols.helper("invocationFailure") }
     private val provider by lazy { symbols.runtime("ReflektIndex").symbol }
     private val guards = mutableMapOf<Triple<IrClass, IrClass, IrType>, IrSimpleFunction>()
 
@@ -156,6 +155,7 @@ internal class MemberGenerator(
         val setter = prop.reflectiveSetter()
         if (getter.hasContextSlots()) return contextPropertyKey(parent, prop, getter)
         val ref = propertyClass(getter.parameters.size, setter != null) ?: return null
+        val failure = symbols.links(parent).invocationFailure
         return IrRichPropertyReferenceImpl(
             startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()),
             prop.referenceTarget(plugin).symbol,
