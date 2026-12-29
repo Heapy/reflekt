@@ -79,8 +79,9 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Ordinary Java property | migration, 1 survivor | owned, no survivors | 1 | 12 / 14 | 91 / 100 |
 | Generated registry | member-contract, 2 survivors + 7 application errors | route-registry, 7 survivors | 2 | 26 / 32 | 208 / 257 |
 | Kotlin rename behind Java | java-history, 1 survivor | java-history with phase warnings | 1 | 42 / 50 | 178 / 232 |
+| Child without parent provider | accessors, 15 survivors | detached-rows, no survivors | 15 | 38 / 70 | 299 / 490 |
 
-**26 distinct additions across 37 sites** including 18 application changes and eight REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**41 distinct additions across 52 sites** including 18 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
@@ -89,6 +90,8 @@ The original `owned` lacked coverage for the Java case. Reading `InvocationTarge
 Two `emitMembers` mutations removed all six declared methods while preserving six properties. A frozen DSL reader exposed the partial tables without requiring a complete callable index. Seven changes to method and property coverage still passed the registry's declaration filters.
 
 The incremental application and invalidation checks passed with and without the mutation. Comparing public reports by phase exposed the missing `memberFunctions` warning on the initial build, query refresh and clean rebuild. The ancestor edit remained warning-free. Count both K2 iterations in the edit process.
+
+One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
 
 ## Reproduce
 
@@ -207,6 +210,17 @@ registry=( 0fa0011ac0bfa4f3c64c63ff 061251d51756b37b017d3fc5 a480a98982c6f736905
            55137cb61883abb253be1dad 6810986d885e826874121345 fe465e11035ac16a5bae1fb6 )
 pilot registry-before member-contract "${registry[@]}"
 pilot registry-after route-registry "${registry[@]}"
+detached=( $(python3 - "$frozen/gaps.json" <<'PY'
+import json, sys
+rows = json.load(open(sys.argv[1]))["sites"]
+key = next(r["paired_output"] for r in rows if r["id"] == "dfa91b477a2d33fc757f84ae")
+assert key
+print(*(r["id"] for r in rows if r["paired_output"] == key))
+PY
+) )
+pilot detach-before accessors "${detached[@]}"
+pilot detach-after detached-rows "${detached[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-detached detached-rows
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries

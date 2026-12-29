@@ -75,6 +75,8 @@ RULES = (
     (r"BinaryAnnotationArrays\.(restore|visitEnum)$", "binary-layout binary-arrays"),
     (r"BinaryAnnotationArrays\.", "binary-arrays binary-layout defaults"),
     (r"AnnotationLiterals\.render$", "integral-text spelling array-roles"),
+    (r"AccessibilityAnalyzer\.(needsParentRow|hasLocalType|requiresOwner|hasLocalAnnotation)$",
+     "detached-rows local-rows parent-rows restricted"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"(CallableModifiers|ParameterLayout)\.modifierBits$", "actions receiver-types slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
@@ -111,7 +113,8 @@ RULES = (
     (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
-    (r"AccessibilityAnalyzer\.requiresJvmAccess$|QuerySpecialization\.creation$|CompilerSymbols\.illegalAccess",
+    (r"AccessibilityAnalyzer\.requiresJvmAccess$", "rejections jvm-factories detached-rows creation-full restricted"),
+    (r"QuerySpecialization\.creation$|CompilerSymbols\.illegalAccess",
      "rejections jvm-factories creation-full restricted"),
     (r"AccessibilityAnalyzer\.|AccessorEmission\.", "restricted accessors private-table"),
     (r"LiteralAnalyzer\.rejectDependencyCreation$", "rejections creation-full creation"),

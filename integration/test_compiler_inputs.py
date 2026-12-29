@@ -737,6 +737,21 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("19:56", "21:49")],
         })
 
+    def test_detached_children_need_their_parents_only_for_private_metadata(self):
+        profile = "detached-rows"
+        self.assertIn(profile, profiles.PARTIAL)
+        included = profiles.INCLUDES[profile]
+        self.assertEqual(included.split("|"), ["boundary." + name for name in
+                                              ("Catalog", "Service", "Shutdown", "Form", "Display", "Editor")])
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=" + included, self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "49:40 memberFunctions", "50:43 memberFunctions", "51:36 memberProperties",
+                "52:40 memberProperties", "53:39 memberProperties",
+            )],
+        })
+
     def test_nonreflection_lookalikes_have_no_expected_warnings(self):
         self.assertIn("owned", profiles.PARTIAL)
         self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})

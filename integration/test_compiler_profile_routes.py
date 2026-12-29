@@ -316,6 +316,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["rejections", "suite", "jvm-factories"]] * 2 + [["rejections", "suite", "creation-full"]])
 
+    def test_detached_metadata_precedes_the_same_file_relay_only_on_paired_hits(self):
+        names = ["restricted", "suite", "parent-rows", "local-rows", "detached-rows", "rejections"]
+        hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}
+        hits["detached-rows"][VERSIONS[-1]].remove(3)
+        methods = ["needsParentRow", "hasLocalType", "requiresOwner", "hasLocalAnnotation", "requiresJvmAccess"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "AccessibilityAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["detached-rows", "suite", "local-rows"]] * 3 +
+                         [["local-rows", "suite", "parent-rows"], ["rejections", "suite", "detached-rows"]])
+
     def test_dependency_stability_pairs_creation_with_its_public_fallback_report(self):
         names = ["creation", "creation-full", "internal-paths", "suite", "derivations"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

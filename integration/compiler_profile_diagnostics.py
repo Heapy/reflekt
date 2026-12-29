@@ -170,6 +170,17 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "detached-rows": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (44, 69)),
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (47, 40)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (48, 40)),
+        ],
+        [
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (49, 40), (50, 43)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (51, 36), (52, 40), (53, 39)),
+        ],
+    ),
     "origin-queries": source_contract(
         [
             ("KCallable", "GET|name|0||kotlin.String", (14, 25)),
