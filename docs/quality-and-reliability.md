@@ -224,18 +224,18 @@ The [application comparison](https://github.com/Heapy/reflekt/actions/runs/52492
 | Reflekt Lite | 3.67 ± 0.85 | 16 | 19.35 ± 0.29 | 40 | 126.62 |
 | Reflekt Full | 4.31 ± 0.68 | 16 | 20.17 ± 1.06 | 40 | 146.07 |
 
-The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52390188734) at `ab4d4603` reproduced all 248 rows from raw JMH data. These are one-thread means in ns/op with 95% intervals across three fork means. Each fork ran four warm-up iterations and six one-second measurement iterations. Reflekt Lite uses the indexed adapter.
+The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52492264973) at `1777b518` reproduced all 248 rows from raw JMH data and launch records. These are one-thread means in ns/op with 95% intervals across three fork means. Each fork ran four warm-up iterations and six one-second measurement iterations. Reflekt Lite uses the indexed adapter.
 
 | Operation | Full | Lite | Reflekt | Reflekt Lite |
 |---|---:|---:|---:|---:|
-| Call with no arguments | 4.78 ± 0.61 | 5.04 ± 0.50 | 2.27 ± 0.02 | 2.03 ± <0.01 |
-| Generic signature | 2.32 ± 0.04 | 262.22 ± 15.20 | 4.51 ± 0.03 | 3.84 ± 0.14 |
-| Suspend call | 66.21 ± 0.76 | 304.81 ± 6.88 | 56.81 ± 11.39 | 60.16 ± 3.65 |
-| Find and invoke, 32 receivers | 57.10 ± 3.47 | 74.85 ± 3.53 | 22.34 ± 2.54 | 18.39 ± 2.76 |
+| Call with no arguments | 8.69 ± 0.07 | 9.20 ± 0.04 | 4.05 ± 0.04 | 3.62 ± 0.04 |
+| Generic signature | 4.27 ± 0.02 | 487.86 ± 5.27 | 8.73 ± 0.02 | 7.45 ± 0.03 |
+| Suspend call | 108.45 ± 4.60 | 599.84 ± 23.70 | 76.25 ± 9.99 | 75.97 ± 5.09 |
+| Find and invoke, 32 receivers | 100.00 ± 3.20 | 137.19 ± 2.38 | 61.45 ± 3.93 | 62.64 ± 4.77 |
 
-The generic probe favors Full. The separate annotation search took 8.04 ± 0.27 ns/op with Full and 3.52 ± 0.01 with Reflekt. No Lite comparison was collected for that operation.
+The generic probe favors Full. The separate annotation search took 14.17 ± 0.29 ns/op with Full and 6.90 ± 0.07 with Reflekt. No Lite comparison was collected for that operation.
 
-The historical matrix grouped forks by engine, so host drift can affect the comparison. Its archive predates complete launch records. [Replay](contributing.md#replaying-one-candidate) with `--legacy` cannot establish acceptance.
+The [handle comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) and [repeat](https://github.com/Heapy/reflekt/actions/runs/52501037784) paired `ab723b11` with `1777b518`. Of 36 checks, 27 met the budget twice, three were uncertain twice and five disagreed. Reflekt Lite invocation missed the GC allocation budget twice (16.00003985 → 16.00004185 and 16.00002152 → 16.00002193 B/op). Caller allocation stayed at 16 B/op. Both counters count toward acceptance.
 
 [Paired comparisons](https://github.com/Heapy/reflekt/actions/runs/52268780864) at `df20b3f2` compare each workload on its own host with `b3aed5fc`, except the handle control at `ab723b11`. Replaying nine completed groups reproduced 213 decisions. Adapters, generic calls and misses met all of their targets. The other six groups had misses or inconclusive results. With 256 receivers and 16 threads, Reflekt Lite pair invocation rose from 77.304 to 106.204 ns/op. Caller allocation stayed at 64 B/op while the JMH GC counter rose from 64.00008108 to 64.00011105 B/op. Both measurements remain in the report. In the focused dispatch workload a default call rose from 20.598 to 24.577 ns/op with Reflekt and 16.573 to 23.712 with Reflekt Lite. The primary job failed during aggregation and supplies no overall verdict.
 
