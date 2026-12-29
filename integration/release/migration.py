@@ -19,6 +19,7 @@ interface Greeter {
     fun greet(user: User): String
 }
 class User(val name: String = "Ada") {
+    fun rank(offset: Int, factor: Int) = (name.length + offset) * factor
     fun <T> missing(value: T): Pair<T, Nothing?> = value to null
     fun <T> foreign(value: T): Pair<T, Void?> = value to null
     var count: Int = 0
@@ -43,6 +44,8 @@ fun main() {
     val type = requireNotNull(Reflekt.findClass("domain.User"))
     val user = type.constructors.single().callBy(emptyMap()) as User
     check(user.name == "Ada")
+    val rank = type.members.single { it.name == "rank" }
+    check(rank.call(user, 4.toByte(), 6.toShort()) == 42)
     val welcome = requireNotNull(Reflekt.findClass("sample.Welcome"))
     val greet = welcome.members.single { it.name == "greet" }
     check(greet.parameters.first().type.classifier == Welcome::class)
@@ -119,7 +122,11 @@ def executions(output, marker, failed=False):
     for task in ("run", "linked"):
         lines = task_output(output, task, failed)
         if failed:
-            require(any("Reflekt index format mismatch" in line and marker in line for line in lines),
+            errors = [line for line in lines if line.startswith("Exception in thread ")]
+            expected = (r'Exception in thread "main" java\.lang\.IllegalArgumentException: '
+                        r'Reflekt index format mismatch in \S+\. ' + re.escape(marker) +
+                        r' Align the compiler plugin and runtime, then rebuild all indexed modules\.')
+            require(len(errors) == 1 and re.fullmatch(expected, errors[0]),
                     f"{task} did not reject the producer with {marker!r}")
         else:
             require(lines.count(marker) == 1, f"{task} did not report {marker!r} exactly once")

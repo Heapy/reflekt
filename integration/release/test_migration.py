@@ -9,6 +9,12 @@ from .migration import executions
 from .site import examples
 
 
+def mismatch(reason):
+    return ('Exception in thread "main" java.lang.IllegalArgumentException: '
+            f'Reflekt index format mismatch in domain.Directory. {reason} '
+            'Align the compiler plugin and runtime, then rebuild all indexed modules.\n')
+
+
 class UpgradeTest(unittest.TestCase):
     def test_both_mixed_producers_and_compiler_classpaths_are_rejected_before_upgrade(self):
         actual = []
@@ -30,7 +36,7 @@ class UpgradeTest(unittest.TestCase):
                 return ""
             if failure:
                 actual.append((failure, *tasks))
-                return "".join(f"> Task :{task} FAILED\nReflekt index format mismatch. {failure}\n"
+                return "".join(f"> Task :{task} FAILED\n{mismatch(failure)}"
                                for task in ("run", "linked"))
             return "".join(f"> Task :{task}\nmigration OK true false\n" for task in ("run", "linked"))
 
@@ -77,19 +83,30 @@ class UpgradeTest(unittest.TestCase):
                 migration.compiler_failure(output, reason)
 
     def test_each_application_launch_must_report_the_expected_failure(self):
-        header = "> Task :run FAILED\nReflekt index format mismatch. Expected 29, found 28.\n"
-        executions(header + "> Task :linked FAILED\nReflekt index format mismatch. Expected 29, found 28.\n", "Expected 29, found 28.", failed=True)
-        split = "> Task :run\nReflekt index format mismatch. Expected 29, found 28.\n> Task :run FAILED\n"
-        executions(split + split.replace(":run", ":linked"), "Expected 29, found 28.", failed=True)
+        reason = "Expected 29, found 28."
+        header = "> Task :run FAILED\n" + mismatch(reason)
+        executions(header + header.replace(":run", ":linked"), reason, failed=True)
+        split = "> Task :run\n" + mismatch(reason) + "> Task :run FAILED\n"
+        executions(split + split.replace(":run", ":linked"), reason, failed=True)
         with self.assertRaisesRegex(AssertionError, "linked"):
             executions(header + "Expected 29, found 28.\n> Task :linked FAILED\nLinkageError\n",
                        "Expected 29, found 28.", failed=True)
         with self.assertRaisesRegex(AssertionError, "run"):
-            executions(header + "> Task :linked FAILED\nReflekt index format mismatch. Expected 28, found 29.\n",
+            executions(header + "> Task :linked FAILED\n" + mismatch("Expected 28, found 29."),
                        "Expected 28, found 29.", failed=True)
         with self.assertRaisesRegex(AssertionError, "escaped"):
             executions("migration OK true false\n" + header + header.replace(":run", ":linked"),
                        "Expected 29, found 28.", failed=True)
+
+    def test_format_diagnostic_must_be_the_primary_failure_and_explain_recovery(self):
+        reason = "Expected 42, found 43."
+        diagnostic = mismatch(reason)
+        linkage = 'Exception in thread "main" java.lang.NoClassDefFoundError: io/heapy/reflekt/invocation/TripleInvoker\n'
+        for error in (linkage + diagnostic.replace('Exception in thread "main"', '    Suppressed:'),
+                      linkage + diagnostic, diagnostic.split(" Align")[0] + "\n"):
+            with self.subTest(error=error), self.assertRaisesRegex(AssertionError, "linked"):
+                executions("> Task :run FAILED\n" + diagnostic + "> Task :linked FAILED\n" + error,
+                           reason, failed=True)
 
     def test_public_preview_and_rebuild_commands_must_not_silently_change(self):
         temp = tempfile.TemporaryDirectory()
