@@ -138,6 +138,7 @@ internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boole
         if (nullable) Reflection.nullableTypeOf(this) else Reflection.typeOf(this)
     }
     // The stdlib factory can expose a writable array as the argument list, even for all-star types.
+    arguments is MarkedList -> TypeReference(this, arguments, nullable)
     this is ClassReference || arguments.needsLocalType() ->
         TypeReference(this, arguments.immutableCopy(), nullable)
     nullable -> Reflection.nullableTypeOf(java, *arguments.toTypedArray())
@@ -168,13 +169,9 @@ internal fun KType.freezeProjection(): KType {
     return if (this == copy) copy else this
 }
 
-private fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
-    if (this is TypeReference) {
-        val source = this.arguments
-        if (source is MarkedList)
-            return TypeReference(classifier, MarkedList(arguments.immutableCopy(), source.annotations), nullable)
-    }
-    val type = classifier.token(arguments, nullable)
+internal fun KType.reproject(classifier: KClassifier, arguments: List<KTypeProjection>, nullable: Boolean): KType? {
+    val source = if (this is TypeReference) this.arguments as? MarkedList else null
+    val type = classifier.token(source?.rebind(arguments.immutableCopy()) ?: arguments, nullable)
     if (classifier !is KClass<*> || classifier.mutableMarker() == null) return type
     return if (mutableProjection(classifier) ?: return null) type.asMutable() else type
 }
@@ -206,12 +203,12 @@ public fun KAnnotatedElement.annotationSource(): KAnnotatedElement {
     return if (type is TypeReference) type.arguments as? MarkedList<*> ?: type else type
 }
 
-internal fun KType.hasReceiverType(): Boolean {
-    if (this is DefinitelyNotNull) return raw.hasReceiverType()
+internal fun KType.hasTypeMarkers(): Boolean {
+    if (this is DefinitelyNotNull) return raw.hasTypeMarkers()
     if (this !is TypeReference) return false
     val slots = arguments
     if (slots is MarkedList<*>) return true
-    for (slot in slots) if (slot.type?.hasReceiverType() == true) return true
+    for (slot in slots) if (slot.type?.hasTypeMarkers() == true) return true
     return false
 }
 

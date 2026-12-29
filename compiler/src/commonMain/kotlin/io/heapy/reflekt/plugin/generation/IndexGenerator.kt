@@ -6,6 +6,7 @@ import io.heapy.reflekt.plugin.optimization.SharedReferences
 import io.heapy.reflekt.plugin.analysis.*
 import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.model.CLASS_JVM_MEMBER_DISPATCH
+import io.heapy.reflekt.model.CLASS_SUBSTITUTE_VARIANCE
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.backend.jvm.lower.getFileClassInfo
@@ -26,7 +27,8 @@ internal class IndexGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols, scope: IndexScope,
     disabled: Set<Optimization>, references: SharedReferences?,
 ) {
-    private val memberPolicy = if (lookupJvmMethodAnnotations) CLASS_JVM_MEMBER_DISPATCH else 0
+    private val memberPolicy = (if (lookupJvmMethodAnnotations) CLASS_JVM_MEMBER_DISPATCH else 0) or
+        (if (substituteDeclarationVariance) CLASS_SUBSTITUTE_VARIANCE else 0)
     private val lookups = scope.lookups
     private val builtins = context.irBuiltIns
     private val details = MetadataGenerator(context, symbols, scope, disabled,

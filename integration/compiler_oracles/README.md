@@ -16,6 +16,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | Profile | Observable contract |
 | --- | --- |
 | java-arrays | Check inherited Java array elements, redundant and necessary wildcards, a recursive bound and vararg identity without Full. Preserve explicit projections in Kotlin type arguments. |
+| projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
 | method-owners | A frozen caller checks overloads, accessors, parameters and overrides in both parent orders. Cover an abstract superclass through two generations and a generic interface `val` with a bridge to a superclass `var`. Normalize only the exact Full result for the selected Kotlin line. |
 | archived-annotations | Read an unindexed interface from a separate JAR. Check array dimensions on properties in `DefaultImpls`, interface getters and three abstract overloads with annotated parameters. Distinguish `Unit` from `Unit?` returns and a nullable `Unit` array component. |
 | extension-annotations | Read an unindexed binary interface through inherited overloads, getters and a setter. Check array ranks, parameter names and separate context, receiver and value annotations, including unannotated receivers. |

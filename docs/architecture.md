@@ -136,6 +136,8 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
+Format 42 records which explicit projections repeat a classifier's declared variance. The compiler emits `projectedClassType` only for those positions. A JVM class lookup cannot distinguish Kotlin `List<out T>` from `java.util.List<out T>`. During [inherited substitution](../core/src/main/kotlin/io/heapy/reflekt/metadata/InheritedProjections.kt), a 2.4.21 child makes the repeated projections invariant. A method with its own type parameters also revisits the replacement arguments. A 2.5.0 child retains the written projections. Reading the parent directly preserves its declaration on both versions.
+
 Format 41 records the zero-based supertype positions behind a merged member. The [linker](../core/src/main/kotlin/io/heapy/reflekt/metadata/linking/MemberLinker.kt) asks each contributing parent for a complete group or a matching projected slot. A partial parent may update a single signature without certifying the entire table. Rows with an unresolved contributor stay intact. The linker resolves covariant overrides against the current row on every pass, including after a previous merge changed its modality.
 
 A recursive return type may refer to a class being linked. Only the linking thread sees its frozen type parameters and supertypes. Member rows always come from a published table. The temporary lookup is restored on both failure and success. [Recursive types](../core/src/test/kotlin/io/heapy/reflekt/cycle/ReturnCycleTest.kt) and [concurrent publication](../core/src/test/kotlin/io/heapy/reflekt/ProviderPublicationTest.kt) exercise both paths.

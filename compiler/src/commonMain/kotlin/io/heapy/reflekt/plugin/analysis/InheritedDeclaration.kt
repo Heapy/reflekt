@@ -22,8 +22,16 @@ import org.jetbrains.kotlin.types.Variance
 // The DevKit target selects the matching Full semantics even when Gradle supplies a newer stdlib.
 internal expect val lookupJvmMethodAnnotations: Boolean
 
-internal fun IrFunction.javaDeclaration(): IrSimpleFunction? =
-    if (this is IrSimpleFunction && isFakeOverride) inheritedDeclaration()?.takeIf { it.isFromJava() } else null
+internal expect val substituteDeclarationVariance: Boolean
+
+// Full 2.4 substitutes the parent arguments, then rebinds method parameters in a
+// second pass. Only that second pass visits projections inside a replacement.
+internal fun IrFunction.varianceSource(): IrSimpleFunction? {
+    if (this !is IrSimpleFunction || !isFakeOverride) return null
+    if (substituteDeclarationVariance && typeParameters.isNotEmpty()) return this
+    val source = inheritedDeclaration() ?: return null
+    return source.takeIf { it.isFromJava() || substituteDeclarationVariance && it.parentAsClass.typeParameters.isNotEmpty() }
+}
 
 // A fake override already carries the winning return type. Match it after substituting
 // the parent edge to distinguish equal JVM descriptors such as List<Any> and List<String>.

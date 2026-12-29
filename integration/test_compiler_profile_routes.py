@@ -412,7 +412,7 @@ class ProfileRoutesTest(unittest.TestCase):
         hits["receiver-types"][VERSIONS[-1]].remove(4)
         for site, owner, method in zip(self.plan["sites"], [
             "TypeAnalyzer", "TypeAnalyzer", "ParentGenerator", "CallableMetadataGenerator", "CallableMetadataGenerator",
-        ], ["extensionMarker", "hasExtensionType", "markedEdge", "signatureTokens", "signatureTokens"]):
+        ], ["extensionMarker", "hasTypeMarkers", "markedEdge", "signatureTokens", "signatureTokens"]):
             for target in site["targets"].values():
                 target["path"] = owner + ".kt"
             site["method"] = method

@@ -11,13 +11,24 @@ import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.StandardClassIds
+import org.jetbrains.kotlin.types.Variance
 
 internal fun IrType.extensionMarker(): IrClass? = annotations.firstOrNull {
     it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.ExtensionFunctionType"
 }?.classSymbol?.owner
 
-internal fun IrType.hasExtensionType(): Boolean =
-    extensionMarker() != null || (this as? IrSimpleType)?.arguments?.any { it.typeOrNull?.hasExtensionType() == true } == true
+internal fun IrSimpleType.redundantProjection(index: Int): Boolean {
+    val argument = arguments[index] as? IrTypeProjection ?: return false
+    if (argument.variance == Variance.INVARIANT) return false
+    val owner = classifier.owner as? IrClass ?: return false
+    return owner.typeParameters.getOrNull(index)?.variance == argument.variance
+}
+
+internal fun IrType.hasTypeMarkers(): Boolean {
+    if (extensionMarker() != null) return true
+    val type = this as? IrSimpleType ?: return false
+    return type.arguments.indices.any { type.redundantProjection(it) || type.arguments[it].typeOrNull?.hasTypeMarkers() == true }
+}
 
 // K2 presents a Java array as Array<out E> for type checking. Reflection reads
 // the invariant component. A Kotlin Array<out E> used as E has no such marker.

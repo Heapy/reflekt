@@ -65,6 +65,46 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_projection_views_pin_each_full_transcript_and_the_indexed_parent(self):
+        from compiler_profile_grade import witness
+
+        name = "projection-views"
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/ProjectionParent-indexed")])
+        self.assertIn("integration/binary-members/ProjectionParent.kt", profiles.source_hashes())
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 10)
+        self.assertEqual(len(contract["REPORT.fallback"]), 4)
+        old = "projection.views|+,+,+,+++,-,+,++,,:|=,+,+,+==,=,=,=+,,:|=,+,+,+==,=,=,=+,,:|=+,++,++,++==+,=+,=+,=++,+,:=|=:="
+        new = "projection.views|+,+,+,+++,-,+,++,,:|+,+,+,+++,-,+,++,,:|+,+,+,+++,-,+,++,,:|++,++,++,+++++,-+,++,+++,+,:+|+:-"
+        expected = profiles.PROFILES[name][-1]
+        for version, valid, other in (("2.4.21", old, new), ("2.5.0", new, old)):
+            def read(raw):
+                return audit.observations(name, raw, {}, False, version=version)["values"]["application"]
+            self.assertEqual(read(valid), expected)
+            for change in (other, valid[:-1] + "+", expected, valid.replace(",+,", ",=,", 1),
+                           valid.replace("++", "++/==", 1), valid.replace("+++", "---", 1)):
+                result = read(change)
+                self.assertNotEqual(result, expected)
+                for actual, wanted, field, label in zip(
+                        change.split("|"), valid.split("|"), result.split("|"), expected.split("|"), strict=True):
+                    self.assertEqual(field, label if actual == wanted else "unexpected " + actual)
+                trial = dict(status="value_change", witnesses={"application": [expected, result]})
+                self.assertEqual(witness(name, trial), "application")
+        with self.assertRaises(ValueError):
+            audit.observations(name, old, {}, False)
+
+    def test_projection_generation_prefers_inputs_with_both_kotlin_and_explicit_java_lists(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        candidates = ["generic", "java-arrays", "projection-views"]
+        rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("TypeAnalyzer", "redundantProjection"), ("GenericTokens", "registeredType"),
+                ))]
+        plan_inputs(rows, candidates, 1)
+        self.assertEqual([row["planned"] for row in rows], [["projection-views"]] * len(rows))
+
     def test_array_generation_selects_a_java_parent_when_both_compilers_reach_it(self):
         from compiler_profile_hybrid import plan_inputs
 
@@ -73,7 +113,7 @@ class CompilerInputTest(unittest.TestCase):
                 for i, (file, method) in enumerate((
                     ("GenericTokens", "classToken"), ("TypeAnalyzer", "containsFlexibleArray"),
                     ("TypeAnalyzer", "hasFlexibleArrayElements"), ("CallableMetadataGenerator", "signatureTokens"),
-                    ("InheritedDeclaration", "javaDeclaration"), ("InheritedTypes", "withJavaVariance"),
+                    ("InheritedDeclaration", "varianceSource"), ("InheritedTypes", "withInheritedVariance"),
                 ))]
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))

@@ -138,6 +138,22 @@ public class MetadataBuilder internal constructor() {
         return if (mutable) token.asMutable() else token
     }
 
+    /** Zero-based positions whose use-site projection repeats the declared Kotlin variance. */
+    public fun projectedClassType(
+        type: KClass<*>, nullable: Boolean, mutable: Boolean, redundant: IntArray, vararg args: KTypeProjection,
+    ): KType {
+        require(redundant.isNotEmpty())
+        val positions = redundant.copyOf()
+        for (i in positions.indices) {
+            val index = positions[i]
+            require(index in args.indices && (i == 0 || positions[i - 1] < index))
+            require(args[index].variance == KVariance.IN || args[index].variance == KVariance.OUT)
+        }
+        val arguments = MarkedList(args.asList().immutableCopy(), emptyList(), positions)
+        val token = TypeReference(type, arguments, nullable)
+        return if (mutable) token.asMutable() else token
+    }
+
     public fun extensionType(type: KType, marker: ExtensionFunctionType): KType =
         TypeReference(requireNotNull(type.classifier), MarkedList(type.arguments, listOf(marker)), type.isMarkedNullable)
 
@@ -344,7 +360,7 @@ public class MetadataBuilder internal constructor() {
 
     @JvmSynthetic internal fun publishFor(owner: KClass<*>): ClassMetadata {
         // Keep the structural tokens during linking. Full must expose its own KTypes for symmetric equality.
-        if (fullReferences && supertypes?.any { it.hasReceiverType() } == true) supertypes = owner.supertypes
+        if (fullReferences && supertypes?.any { it.hasTypeMarkers() } == true) supertypes = owner.supertypes
         return build()
     }
 }

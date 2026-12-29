@@ -39,3 +39,4 @@
 41	compatible	917b7b979a111f7bdf654037faabd17b743dfe588ca62d9c3f79c37e10fe9392	Route bound, checked and direct calls through one invocation view. Generated invoker descriptors are unchanged.
 41	compatible	27bffbdd2a776a163bd7fbbfa6d68507207301814658d36421c3368d500134eb	Keep recursive linking state in the index. TypeEntry no longer implements an internal interface. Generated calls are unchanged.
 41	compatible	3bcc86deda49528e9ea4e8d640f2eb30941c076fc8f80a5caaf11e31a1a3a68d	Disambiguate nominal getter keys in a catalog helper. Providers still register references through the original IndexSink methods.
+42	breaking	25b91e804c2cd04c55b95a7662b02f1edea074b3443be9f1ca7c885185e046b8	Record redundant projections before JVM class mapping. Every provider must emit the declaration positions used by the consuming class during substitution.

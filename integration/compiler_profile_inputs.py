@@ -62,6 +62,8 @@ PROFILES = {
                           "topic=value:1:VALUE:String:[local]:true:[]]"),
     "method-owners": ("MethodOwners", "OwnerReader", "boundary.OwnerReaderKt",
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
+    "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
+                         "projection.views|parent|child|relay|replacement|method"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
                     "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
@@ -267,6 +269,7 @@ LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryCo
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
+LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
@@ -280,7 +283,7 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays"}
+INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "projection-views"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
@@ -361,6 +364,23 @@ def member_contract(observed, version):
     if fields[-1] == expected:
         return observed.rpartition("|")[0] + "|staticProperties=matches target"
     return observed
+
+
+def projection_views(observed, version):
+    """Keep each unexpected signature intact, including input/return disagreements and method bounds."""
+    declared = "+,+,+,+++,-,+,++,,:"
+    substituted = "=,+,+,+==,=,=,=+,,:"
+    expected = {
+        "2.4.21": f"projection.views|{declared}|{substituted}|{substituted}|=+,++,++,++==+,=+,=+,=++,+,:=|=:=",
+        "2.5.0": f"projection.views|{declared}|{declared}|{declared}|++,++,++,+++++,-+,++,+++,+,:+|+:-",
+    }
+    if version not in expected:
+        raise ValueError("Missing Kotlin version for projection-views")
+    fields = observed.split("|")
+    labels = PROFILES["projection-views"][-1].split("|")
+    reference = expected[version].split("|")
+    return "|".join(label if actual == wanted else "unexpected " + actual
+                    for actual, wanted, label in zip(fields, reference, labels, strict=True))
 
 
 def owner_dispatch(observed, version):

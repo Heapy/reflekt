@@ -49,6 +49,7 @@ internal fun MetadataBuilder.bindParents(
 // the actual implementation until all other JVM keys have been compared.
 private class ParentProjection(type: KClass<*>, modifiers: ClassModifiers) {
     val jvmDispatch = modifiers.has(CLASS_JVM_MEMBER_DISPATCH)
+    val substituteVariance = modifiers.has(CLASS_SUBSTITUTE_VARIANCE)
     val changed = mutableSetOf<KCallable<*>>()
     private val implementations = mutableMapOf<KCallable<*>, GeneratedFunction?>()
     val linked get() = implementations.keys
@@ -104,7 +105,7 @@ private fun MetadataBuilder.keepUnresolved(
         val (key, positions) = iterator.next()
         val slot = functions.getValue(key)
         val covered = positions.isNotEmpty() && positions.all { i ->
-            parents.getOrNull(i)?.provides(slot, child, typeParameters.orEmpty(), projection.jvmDispatch) == true
+            parents.getOrNull(i)?.provides(slot, child, typeParameters.orEmpty(), projection) == true
         }
         if (covered) {
             if (slot.hasInheritedBridge || setters[key]?.hasInheritedBridge == true) {
@@ -154,9 +155,9 @@ private fun MetadataBuilder.inherit(
     val compiled = functions[token]
     if (compiled?.isDeclared == true || contributors?.containsKey(token) == true) return true
     val key = token.matchingKey(compiled?.reference)
-    val rebound = source.inherit(key, child, arguments, source.metadata) ?: return false
+    val rebound = source.inherit(key, child, arguments, projection.substituteVariance) ?: return false
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
-    val writer = if (setter == null) null else setter.inherit(key, child, arguments, setter.metadata) ?: return false
+    val writer = if (setter == null) null else setter.inherit(key, child, arguments, projection.substituteVariance) ?: return false
     val first = if (token in projection.linked) compiled ?: return true else null
     val classMethod = projection.record(token, ref, rebound)
     val selected = first.mergeSameKey(rebound, classMethod, projection.jvmDispatch)
@@ -253,7 +254,7 @@ private fun GeneratedFunction.inheritable(): Boolean =
 // An incomplete table can still contain the exact row. Compare projected parameters
 // because covariant JVM return descriptors and generic owner slots can differ.
 private fun BoundParent.provides(
-    slot: GeneratedFunction, child: KType, owner: List<KTypeParameter>, jvmDispatch: Boolean,
+    slot: GeneratedFunction, child: KType, owner: List<KTypeParameter>, projection: ParentProjection,
 ): Boolean {
     val (table, arguments) = this
     if (table.inheritableGroups and slot.group != 0) return true
@@ -261,8 +262,8 @@ private fun BoundParent.provides(
         if (fn.name != slot.name || !fn.inheritable()) continue
         val key = (fn.reference as? CallableReference)?.forOwner(child.classifier as KClass<*>) ?: continue
         if (key == slot.reference) return true
-        val projected = fn.inherit(key, child, arguments, fn.metadata) ?: continue
-        if (slot.matches(projected, owner, jvmDispatch)) return true
+        val projected = fn.inherit(key, child, arguments, projection.substituteVariance) ?: continue
+        if (slot.matches(projected, owner, projection.jvmDispatch)) return true
     }
     return false
 }
@@ -335,7 +336,7 @@ private fun GeneratedFunction.permitsMethodAnnotations() = hasMethodAnnotations 
 
 /** Bind each inherited signature against the concrete parent edge, including type-use markers. */
 private fun GeneratedFunction.inherit(
-    key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>, annotations: List<Annotation>?,
+    key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>, substituteVariance: Boolean,
 ): GeneratedFunction? {
     var method = emptyList<KTypeParameter>()
     val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
@@ -348,7 +349,7 @@ private fun GeneratedFunction.inherit(
         }
         for (i in currentParameters.indices) {
             val old = typeParameters[i].upperBounds
-            val bounds = Array(old.size) { old[it].project(this, arguments) ?: return null }
+            val bounds = Array(old.size) { old[it].projectMember(this, arguments, substituteVariance, true) ?: return null }
             Reflection.setUpperBounds(currentParameters[i], *bounds)
         }
         method = currentParameters.immutableCopy()
@@ -357,21 +358,22 @@ private fun GeneratedFunction.inherit(
     val types = ArrayList<KTypeProjection>(parameters.size + 1)
     for (input in parameters) {
         val slot = input as ParameterMetadata
-        val type = if (input.index == 0) child else slot.token.project(bindings) ?: return null
+        val type = if (input.index == 0) child
+        else slot.token.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
         val erased = if (slot.token != type) slot.erasedClass() else null
-        val modifiers = if (input.index != 0 && type.hasReceiverType())
+        val modifiers = if (input.index != 0 && type.hasTypeMarkers())
             slot.bits or PARAMETER_MARKED_TYPE else slot.bits
         val original = input as? ErasedParameter
         inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, isSetter,
             original?.direct ?: erased, original?.defaults ?: erased))
         types.add(KTypeProjection.invariant(type))
     }
-    val result = signature.arguments.last().type?.project(bindings) ?: return null
+    val result = signature.arguments.last().type?.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
     types.add(KTypeProjection.invariant(result))
     val signature = (signature.classifier as KClass<*>).token(types, false)
     val inherited = bits and FUNCTION_DECLARED.inv()
-    val bits = if (result.hasReceiverType()) inherited or FUNCTION_MARKED_RETURN else inherited
-    return GeneratedFunction(key, signature, bits, annotations,
+    val bits = if (result.hasTypeMarkers()) inherited or FUNCTION_MARKED_RETURN else inherited
+    return GeneratedFunction(key, signature, bits, metadata,
         method, body, inputs.immutableCopy(), getterAnnotations, delegate)
 }
 

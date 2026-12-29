@@ -19,6 +19,60 @@ class ProjectionTest {
     private val int = KTypeProjection.invariant(typeOf<Int>())
     private val text = KTypeProjection.invariant(typeOf<String>())
 
+    @Test fun projectedClassTypesValidateTheGeneratedPositions() {
+        val builder = MetadataBuilder()
+        val first = KTypeProjection.contravariant(typeOf<String>())
+        val last = KTypeProjection.covariant(typeOf<Int>())
+        for (positions in listOf(intArrayOf(), intArrayOf(-1), intArrayOf(2), intArrayOf(1, 0), intArrayOf(1, 1))) {
+            assertFailsWith<IllegalArgumentException> {
+                builder.projectedClassType(Function1::class, false, false, positions, first, last)
+            }
+        }
+        for (invalid in listOf(int, KTypeProjection.STAR)) {
+            assertFailsWith<IllegalArgumentException> {
+                builder.projectedClassType(Function1::class, false, false, intArrayOf(1), first, invalid)
+            }
+        }
+    }
+
+    @Test fun projectionPositionsAreImmutableAndCoexistWithTheReceiverAnnotation() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "T", KVariance.INVARIANT)
+        builder.bounds(0, typeOf<Any?>())
+        val variable = builder.parameterType(0, false)
+        val bindings = mapOf(variable.classifier as KTypeParameter to text)
+        val positions = intArrayOf(0, 1)
+        val token = builder.projectedClassType(Function1::class, false, false, positions,
+            KTypeProjection.contravariant(variable), KTypeProjection.covariant(typeOf<Int>()))
+        positions.fill(-1)
+        assertFails { (token.arguments as MutableList).clear() }
+        assertTrue(token.annotationSource().annotations.isEmpty())
+        val receiver = assertNotNull(builder.extensionType(token, ExtensionFunctionType()).asNullable())
+        val retained = assertNotNull(receiver.projectMember(bindings, null, false, true))
+        assertEquals(listOf(KVariance.IN, KVariance.OUT), retained.arguments.map { it.variance })
+        assertEquals(typeOf<String>(), retained.arguments.first().type)
+        for (generic in listOf(false, true)) {
+            val result = assertNotNull(receiver.projectMember(bindings, null, true, generic))
+            assertEquals(typeOf<((String) -> Int)?>(), result)
+            assertIs<ExtensionFunctionType>(result.annotationSource().annotations.single())
+        }
+        assertSame(receiver, receiver.projectMember(emptyMap(), null, true, false))
+    }
+
+    @Test fun normalizingNestedVariancePreservesTheMutableContainerAndStars() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "T", KVariance.INVARIANT)
+        builder.bounds(0, typeOf<Any?>())
+        val variable = builder.parameterType(0, false)
+        val bindings = mapOf(variable.classifier as KTypeParameter to text)
+        val view = builder.projectedClassType(List::class, true, false, intArrayOf(0), KTypeProjection.covariant(variable))
+        val mutable = builder.classType(Map::class, false, true, KTypeProjection.STAR, KTypeProjection.covariant(view))
+        val result = assertNotNull(mutable.projectMember(bindings, null, true, true))
+        assertEquals(typeOf<MutableMap<*, out List<String>?>>(), result)
+        assertNotEquals(typeOf<Map<*, List<String>?>>(), result)
+        assertTrue(mutable.hasTypeMarkers())
+    }
+
     @Test fun externalArgumentsAreReadOnceDuringNullabilityProjection() {
         var reads = 0
         val external = object : KType by typeOf<ProjectionOwner<Int>>() {
@@ -43,11 +97,11 @@ class ProjectionTest {
         assertEquals(ordinary.hashCode(), projected.hashCode())
         for (type in listOf(handler, projected, assertNotNull(projected.asNullable()))) {
             assertIs<ExtensionFunctionType>(type.annotationSource().annotations.single())
-            assertTrue(type.hasReceiverType())
+            assertTrue(type.hasTypeMarkers())
             val bound = builder.definiteParameterType(0).project(
                 mapOf(variable.classifier as KTypeParameter to KTypeProjection.invariant(type)))
             assertIs<ExtensionFunctionType>(assertNotNull(bound).annotationSource().annotations.single())
-            assertTrue(bound.hasReceiverType())
+            assertTrue(bound.hasTypeMarkers())
         }
     }
 

@@ -2,8 +2,9 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
-import io.heapy.reflekt.plugin.analysis.javaDeclaration
+import io.heapy.reflekt.plugin.analysis.varianceSource
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
+import io.heapy.reflekt.plugin.analysis.redundantProjection
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
 import kotlin.reflect.KVariance
@@ -12,6 +13,7 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
@@ -46,11 +48,11 @@ internal class GenericTokens(
     fun declare(function: IrVariable? = null): Boolean = with(body) {
         val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
         val offset = if (method == null) 0 else owner?.typeParameters?.size ?: 0
-        val original = method?.javaDeclaration()
+        val original = method?.varianceSource()
         val bounds = parameters.map { p ->
             val declared = original?.typeParameters?.getOrNull(p.index)?.superTypes
             p.superTypes.mapIndexed { index, type ->
-                token(type.withJavaVariance(declared?.getOrNull(index))) ?: return false
+                token(type.withInheritedVariance(declared?.getOrNull(index))) ?: return false
             }
         }
         for (p in parameters) {
@@ -92,11 +94,23 @@ internal class GenericTokens(
             classToken(simple.eraseTypeParameters())
         } else reference(classifier)
         val mutable = builtins.readOnlyClass(classifier.symbol) != null
-        val result = invoke("classType", owner, irBoolean(simple.isMarkedNullable()), irBoolean(mutable), array("classType", projections))
+        val result = registeredType(simple, owner, mutable, projections)
         val marker = simple.extensionMarker()
         if (marker != null) return invoke("extensionType", result,
             irCallConstructor(requireNotNull(marker.primaryConstructor).symbol, emptyList()))
         if (classifier.symbol != builtins.nothingClass) return result
         irCall(symbols.nothingType).apply { arguments[0] = result }
+    }
+
+    private fun registeredType(
+        type: IrSimpleType, owner: IrExpression, mutable: Boolean, arguments: List<IrExpression>,
+    ): IrExpression = with(body) {
+        val nullable = irBoolean(type.isMarkedNullable())
+        val projections = array("classType", arguments)
+        val redundant = type.arguments.indices.filter { type.redundantProjection(it) }
+        if (redundant.isEmpty()) return invoke("classType", owner, nullable, irBoolean(mutable), projections)
+        val positions = IrVarargImpl(startOffset, endOffset, builtins.intArray.defaultType, builtins.intType,
+            redundant.map { irInt(it) })
+        invoke("projectedClassType", owner, nullable, irBoolean(mutable), positions, projections)
     }
 }

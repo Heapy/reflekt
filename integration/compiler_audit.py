@@ -19,7 +19,7 @@ from compiler_profile_diagnostics import emitted, observations as diagnostic_val
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, JAVA_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
-    dependencies, member_contract, owner_dispatch, source_hashes, units,
+    dependencies, member_contract, owner_dispatch, projection_views, source_hashes, units,
 )
 
 
@@ -208,6 +208,8 @@ def observations(name, runtime, logs, plugin, *, version=None):
         observed = binary_arguments.comparable(observed, version)
     elif name == "method-owners":
         observed = owner_dispatch(observed, version)
+    elif name == "projection-views":
+        observed = projection_views(observed, version)
     values = {"application": observed}
     if plugin:
         try:

@@ -3,7 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.TypeAnalyzer
-import io.heapy.reflekt.plugin.analysis.hasExtensionType
+import io.heapy.reflekt.plugin.analysis.hasTypeMarkers
 import io.heapy.reflekt.plugin.analysis.supportsCallableIndex
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.builders.*
@@ -69,7 +69,7 @@ internal class ParentGenerator(
             val shared = mutableMapOf<IrType, IrVariable>()
             val values = paths.mapIndexed { i, branch ->
                 rows(parent, owner, branch, false, generic, roots[i]) { type, value ->
-                    if (type.hasExtensionType()) value else irGet(shared.getOrPut(type) { irTemporary(value) })
+                    if (type.hasTypeMarkers()) value else irGet(shared.getOrPut(type) { irTemporary(value) })
                 } ?: return null
             }
             +literalList(plugin, symbols, element, values)
@@ -98,7 +98,7 @@ internal class ParentGenerator(
         parent: IrDeclarationParent, owner: IrClass, type: IrType, generic: ((IrType) -> IrExpression?)?,
     ): IrExpression? = when {
         generic != null -> generic(type)
-        type.hasExtensionType() -> markedEdge(parent, owner, type)
+        type.hasTypeMarkers() -> markedEdge(parent, owner, type)
         else -> irCall(symbols.typeOf).apply { typeArguments[0] = type }
     }
 

@@ -12,11 +12,15 @@ private open class LiveParent<T>(var value: T) {
     val label: String get() = "value=$value"
     open fun echo(item: T): T = item
     fun <U : T> select(other: U): U = other
+    @Suppress("REDUNDANT_PROJECTION")
+    fun views(items: List<out T>): Map<out T, out List<out T>> = mapOf(value to items)
     fun pair(a: Int, b: Int) = a + b
     fun own() = "own"
 }
 
 private interface LiveMarker
+@Suppress("REDUNDANT_PROJECTION")
+private class LiveList : LiveParent<List<out String>>(emptyList())
 private class LiveLeaf : LiveParent<String>("initial"), LiveMarker, java.io.Serializable {
     var past = 0
     fun gone() = "removed"
@@ -302,6 +306,61 @@ class LiveInheritanceTest {
         assertEquals(fresh.returnType, fresh.parameters.last().type)
         assertEquals("result", fresh.call(LiveLeaf(), "result"))
         assertFails { (fresh.parameters as MutableList).clear() }
+    }
+
+    @Test fun onlyRedundantProjectionsDisappearWhenTheParentIsSubstituted() {
+        val key = LiveParent<String>::views
+        val installed = parent { owner, slot ->
+            val list = projectedClassType(List::class, false, false, intArrayOf(0), KTypeProjection.covariant(slot))
+            val map = projectedClassType(Map::class, false, false, intArrayOf(1),
+                KTypeProjection.covariant(slot), KTypeProjection.covariant(list))
+            add(key, signature(owner, list, map), FUNCTION_DECLARED, emptyList()) { null }
+            receiver()
+            plainParameter("items", PARAMETER_VALUE)
+        }
+        for (jvm in listOf(false, true, false)) {
+            val flags = CLASS_LINK_MEMBERS or if (jvm) CLASS_JVM_MEMBER_DISPATCH else CLASS_SUBSTITUTE_VARIANCE
+            val method = child(installed, flags).functions.getValue(LiveLeaf::views)
+            val variance = if (jvm) KVariance.OUT else KVariance.INVARIANT
+            val input = method.parameters.last().type
+            assertEquals(variance, input.arguments.single().variance)
+            assertEquals(typeOf<String>(), input.arguments.single().type)
+            val result = method.returnType.arguments
+            assertEquals(KTypeProjection.covariant(typeOf<String>()), result.first())
+            assertEquals(KTypeProjection(variance, input), result.last())
+        }
+        assertEquals(KVariance.OUT, installed.functions.getValue(key).returnType.arguments.last().variance)
+    }
+
+    @Suppress("REDUNDANT_PROJECTION")
+    @Test fun rebindingAMethodParameterRevisitsTheSubstitutedArgument() {
+        val select: (LiveParent<List<String>>, List<String>) -> List<String> = LiveParent<List<String>>::select
+        val reference = select as KFunction<*>
+        val installed = parent { owner, slot ->
+            add(LiveParent<List<String>>::echo, signature(owner, slot, slot), FUNCTION_DECLARED, emptyList()) { it[1] }
+            receiver()
+            plainParameter("item", PARAMETER_VALUE)
+            declare(reference, "U", KVariance.INVARIANT)
+            bounds(1, slot)
+            val item = parameterType(1, false)
+            add(reference, signature(owner, item, item), FUNCTION_DECLARED, emptyList()) { it[1] }
+            receiver()
+            plainParameter("other", PARAMETER_VALUE)
+        }
+        for (jvm in listOf(false, true)) {
+            val flags = CLASS_LINK_MEMBERS or if (jvm) CLASS_JVM_MEMBER_DISPATCH else CLASS_SUBSTITUTE_VARIANCE
+            val builder = MetadataBuilder().apply {
+                val value = projectedClassType(List::class, false, false, intArrayOf(0),
+                    KTypeProjection.covariant(typeOf<String>()))
+                supertypes(listOf(classType(LiveParent::class, false, false, KTypeProjection.invariant(value))))
+                complete(declared)
+            }
+            val table = builder.buildFor(LiveList::class, linkingClass(flags)) { if (it == LiveParent::class) installed else null }
+            val methods = table.functions.values.associateBy { it.name }
+            assertEquals(KVariance.OUT, methods.getValue("echo").returnType.arguments.single().variance)
+            val bound = methods.getValue("select").typeParameters.single().upperBounds.single()
+            assertEquals(if (jvm) KVariance.OUT else KVariance.INVARIANT, bound.arguments.single().variance)
+        }
     }
 
     @Test fun linkedPropertiesForwardTheirGetterSetterAndDelegateToTheParent() {

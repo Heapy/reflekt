@@ -173,7 +173,7 @@ internal class CallableMetadataGenerator(
         if (generic != null || target is IrSimpleFunction && target.typeParameters.isNotEmpty()) return generic
         val flexible = target is IrSimpleFunction && target.isFakeOverride &&
             (target.returnType.containsFlexibleArray() || target.parameters.any { it.type.containsFlexibleArray() })
-        if (!flexible && flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasExtensionType() }) return null
+        if (!flexible && flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasTypeMarkers() }) return null
         return GenericTokens(symbols, this, sink, target.parentClassOrNull)
     }
 
@@ -218,13 +218,13 @@ internal class CallableMetadataGenerator(
         generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ): Boolean {
         val parameters = target.reflectionParameters
-        val original = target.javaDeclaration()
+        val original = target.varianceSource()
         val declared = original?.reflectionParameters
         val functionType = builtins.functionN(parameters.size)
             .typeWith(parameters.mapIndexed { index, parameter ->
                 if (parameter.kind == IrParameterKind.DispatchReceiver && target.isFakeOverride)
-                    target.parentAsClass.defaultType else parameter.type.withJavaVariance(declared?.getOrNull(index)?.type)
-            } + target.returnType.withJavaVariance(original?.returnType))
+                    target.parentAsClass.defaultType else parameter.type.withInheritedVariance(declared?.getOrNull(index)?.type)
+            } + target.returnType.withInheritedVariance(original?.returnType))
         val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty())
             irTemporary(requireNotNull(reference)) else null
         val tokens = if (function == null) generic else GenericTokens(symbols, this, sink, target.parentClassOrNull, target as IrSimpleFunction)

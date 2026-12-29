@@ -62,6 +62,7 @@ internal const val CLASS_ABSTRACT_CREATOR = 1 shl 15
 internal const val CLASS_INACCESSIBLE_CREATOR = 1 shl 16
 // The consuming class selects the matching Full dispatch policy, even for mixed-version providers.
 internal const val CLASS_JVM_MEMBER_DISPATCH = 1 shl 17
+internal const val CLASS_SUBSTITUTE_VARIANCE = 1 shl 18
 
 internal const val PARAMETER_INSTANCE = 0
 internal const val PARAMETER_EXTENSION = 1

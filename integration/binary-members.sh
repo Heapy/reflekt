@@ -54,7 +54,7 @@ EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
 cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
-cp "$folder/compiler_oracles/ArrayViews.kt" "$folder/frozen/"
+cp "$folder"/compiler_oracles/{ArrayViews,ProjectionViews}.kt "$folder/frozen/"
 cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
 cp "$folder"/binary-members/{ArrayParent,JavaBounds}.java "$folder/lib/src/main/java/external/"
 cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
@@ -95,6 +95,12 @@ run() {
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
     java -cp "$dir/lib/*" frozen.BoundChildKt "$version-$module" > "$folder/$tag-$module-bounds.txt"
+    local projections=$folder/$tag-$module-projections.txt
+    java -cp "$dir/lib/*" frozen.ProjectionViewsKt > "$projections"
+    if [[ $module == probe ]]; then
+        java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.ProjectionViewsKt > "$projections-full"
+        diff -u "$projections" "$projections-full"
+    fi
     java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
     grep -q '^array.views|' "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
@@ -149,6 +155,11 @@ test_pair() {
         if [[ $revision == v2 ]]; then modifier=override; fi
         sed "s|/\* OVERRIDE \*/|$modifier|" "$folder/binary-members/Covariant.kt" > "$folder/frozen/Covariant.kt"
         cp "$folder/binary-members/$revision/Parent.kt" "$folder/lib/src/main/kotlin/Dependency.kt"
+        # Kotlin and explicit Java List have the same JVM descriptor but different declaration variance.
+        local list=List
+        if [[ $revision == v2 ]]; then list=java.util.List; fi
+        sed "s/edited(input: List</edited(input: $list</" "$folder/binary-members/ProjectionParent.kt" \
+            > "$folder/lib/src/main/kotlin/ProjectionParent.kt"
         sed "s/REVISION/$revision/g" "$folder/binary-members/HiddenLabels.kt" > "$folder/lib/src/main/kotlin/HiddenLabels.kt"
         cp "$folder/binary-members/$revision/Facet.kt" "$folder/lib/src/main/kotlin/Facet.kt"
         cp "$folder/binary-members/$revision/JavaParent.java" "$folder/lib/src/main/java/external/"
@@ -190,6 +201,11 @@ test_pair() {
         test "$(grep -c "^intersection .*-$revision, .*-$revision]" "$baseline")" -eq 4
         test "$(grep -c '^generic ' "$baseline")" -eq 2
         diff -u "$folder/$mode-$revision-oracle.txt" "$folder/$mode-$revision-probe.txt"
+        local projections=$folder/$mode-$revision-oracle-projections.txt
+        local first=+
+        if [[ $version-$revision == 2.4.21-v1 ]]; then first='='; fi
+        test "$(cut -d'|' -f3 "$projections" | cut -c1)" = "$first"
+        diff -u "$projections" "$folder/$mode-$revision-probe-projections.txt"
         diff -u "$folder/$mode-$revision-oracle-bridges.txt" "$folder/$mode-$revision-probe-bridges.txt"
         diff -u "$folder/$mode-$revision-oracle-raw.txt" "$folder/$mode-$revision-probe-raw.txt"
         diff -u "$folder/$mode-$revision-oracle-boundary.txt" "$folder/$mode-$revision-probe-boundary.txt"
@@ -208,6 +224,7 @@ test_pair() {
             cp "$folder/$mode-$change.jar" "$dir/lib/lib.jar"
             run "$module" "$mode-$base-$change"
             diff -u "$folder/$mode-$change-oracle.txt" "$folder/$mode-$base-$change-$module.txt"
+            diff -u "$folder/$mode-$change-oracle-projections.txt" "$folder/$mode-$base-$change-$module-projections.txt"
             diff -u "$folder/$mode-$change-oracle-raw.txt" "$folder/$mode-$base-$change-$module-raw.txt"
             diff -u "$folder/$mode-$change-oracle-boundary.txt" "$folder/$mode-$base-$change-$module-boundary.txt"
         done

@@ -51,12 +51,12 @@ class MarkedDeclarationTest {
 
     @Test fun definiteWrappersPreserveLocalMarkersAndForeignTokensOwnTheirAnnotations() {
         val marked = MetadataBuilder().extensionType(typeOf<(String) -> Int>(), ExtensionFunctionType())
-        assertTrue(DefinitelyNotNull(marked).hasReceiverType())
-        assertFalse(DefinitelyNotNull(typeOf<List<*>>()).hasReceiverType())
+        assertTrue(DefinitelyNotNull(marked).hasTypeMarkers())
+        assertFalse(DefinitelyNotNull(typeOf<List<*>>()).hasTypeMarkers())
         val external = object : KType by marked {
             override val annotations = listOf(Deprecated("external"))
         }
-        assertFalse(external.hasReceiverType())
+        assertFalse(external.hasTypeMarkers())
         assertSame(external, external.annotationSource())
         assertSame(external, DefinitelyNotNull(external).annotationSource())
     }
