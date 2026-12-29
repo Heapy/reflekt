@@ -19,6 +19,8 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 | 6 · Cost | Compare time, allocation and artifact size on one machine. Retain the original workload. | [Measurements and gaps](#measurement-record) |
 | 7 · Enforcement | Validate dependencies, API, compiler signatures, complexity and consumer bytecode in CI | [K2 verification](../.github/workflows/gradle-build.yml), [structural rules](#enforcing-boundaries) |
 
+Seven independent reviews of `4cdb69c6` covered architecture, transformations, runtime concurrency, incremental compilation, the public API, tests and performance. The resulting regressions cover [Java constructor access](../integration/compare.sh), [the declaration that owns an inherited annotation](../integration/visibility-history.sh), [a parent JAR changing a generic input without changing the JVM descriptor](../integration/binary-members.sh), [field and getter collisions](../integration/provider-history.sh) and [retrying a missing Lite class](../lite/src/test/kotlin/io/heapy/reflekt/lite/DirectoryMissTest.kt). Recheck the integrated candidate after these changes.
+
 ## Module boundaries
 
 | Artifact | Responsibility | Reflekt dependencies |
@@ -221,7 +223,7 @@ The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew chec
 
 ## Performance gates
 
-Use the [comparison workflow](contributing.md#updating-the-jvm-comparison). Keep all inputs, the Kotlin and JVM versions and hardware constant. Compare independent forks and fresh processes. Treat noisy differences as inconclusive. The targets are at most 5% regression for warm calls and cold start, no extra allocation, 50% smaller compressed full indexes and 30% less clean Kotlin overhead. Measure overhead against the matching build without the plugin. The 200 KiB target for the minimal runtime is advisory. Track the application JAR and third-party libraries separately.
+Use the [comparison workflow](contributing.md#updating-the-jvm-comparison) and [replay one candidate](contributing.md#replaying-one-candidate). Keep all inputs, the Kotlin and JVM versions and hardware constant. Compare independent forks and fresh processes. Treat noisy differences as inconclusive. The targets are at most 5% regression for warm calls and cold start, no extra allocation, 50% smaller compressed full indexes and 30% less clean Kotlin overhead. Measure overhead against the matching build without the plugin. The 200 KiB target for the minimal runtime is advisory. Track the application JAR and third-party libraries separately.
 
 The [pre-migration run](https://github.com/Heapy/reflekt/actions/runs/51991604938) used JDK 17.0.21.1 on an AMD EPYC 9V74. A cached one-class call took 5.98 ns/op and allocated 16 B/op. With 32 classes the mean was 34.00 ns/op, within the fork-level uncertainty of Lite’s 35.47 ns/op. First use took 73.06 ms across 21 fresh JVMs (median). The runtime JAR was 198,642 bytes.
 

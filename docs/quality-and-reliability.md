@@ -90,6 +90,8 @@ A [71-input campaign](https://github.com/Heapy/reflekt/actions/runs/52226548993)
 
 An independent replay of all 2,819 reached sites found one false positive among the 539 application credits. At `574ff692e2ea86ff60d0cbbf` (shard 10), the only witness was a different exception wrapped by `method.targetFailure`. Both compilers reproduced the changed cause in marked, uninstrumented and isolated execution. The original score above is historical. The [grader](../integration/compiler_mutation/evidence.py) now distinguishes that cause from a normal return and from receiver side effects. Any remaining profiles at that site require a fresh campaign.
 
+The [pilot with at most three inputs per site](https://github.com/Heapy/reflekt/actions/runs/52382108707) at `af638908` needed 3,018 credits across 3,550 sites. Controls reached 3,290 on both compilers. Of 524 sampled sites, 165 changed application values, 56 changed public reports, 302 exhausted every available input without a witness and one timed out twice. Even crediting the timeout and all 2,766 untried sites would yield at most 2,988. This is a ceiling for that input set, not a projected score. A new campaign must include the additional inherited, internal, relayed and local member cases in its controls. Keep the 85% threshold and the full denominator.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing
@@ -186,59 +188,71 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 
 [Checklist](roadmap.md#performance-regressions)
 
-The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52268791963) at `df20b3f2` reproduced all 248 rows from raw JMH data. These are one-thread means in ns/op with 95% intervals across three fork means. Each fork ran four warm-up iterations and six one-second measurement iterations. Reflekt Lite uses the indexed adapter.
+The [application comparison](https://github.com/Heapy/reflekt/actions/runs/52390217189) at `ab4d4603` used one runner for all five engines. Times are ns/op with 95% intervals across fork means. Allocation is per operation. First use is the median in fresh JVMs.
+
+| Engine | Call | Call B/op | Default call | Default B/op | First use, ms |
+|---|---:|---:|---:|---:|---:|
+| Full | 26.93 ± 0.42 | 104 | 56.88 ± 0.89 | 80 | 238.21 |
+| Lite | 27.09 ± 0.13 | 104 | 105.46 ± 3.35 | 248 | 151.30 |
+| Reflekt | 3.11 ± 0.07 | 16 | 17.40 ± 0.20 | 40 | 75.96 |
+| Reflekt Lite | 2.63 ± 0.01 | 16 | 16.04 ± 0.82 | 40 | 82.30 |
+| Reflekt Full | 3.09 ± 0.04 | 16 | 17.38 ± 0.18 | 40 | 91.76 |
+
+The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52390188734) at `ab4d4603` reproduced all 248 rows from raw JMH data. These are one-thread means in ns/op with 95% intervals across three fork means. Each fork ran four warm-up iterations and six one-second measurement iterations. Reflekt Lite uses the indexed adapter.
 
 | Operation | Full | Lite | Reflekt | Reflekt Lite |
 |---|---:|---:|---:|---:|
-| Call with no arguments | 8.93 ± 0.02 | 9.58 ± 1.49 | 4.33 ± 0.05 | 3.73 ± 0.01 |
-| Generic signature | 4.19 ± <0.01 | 458.26 ± 31.41 | 8.39 ± 0.14 | 7.10 ± 0.04 |
-| Suspend call | 114.45 ± 2.59 | 534.30 ± 20.38 | 68.31 ± 2.35 | 71.13 ± 7.39 |
-| Find and invoke, 32 receivers | 106.01 ± 0.91 | 139.17 ± 2.20 | 69.65 ± 11.32 | 73.75 ± 2.08 |
+| Call with no arguments | 4.78 ± 0.61 | 5.04 ± 0.50 | 2.27 ± 0.02 | 2.03 ± <0.01 |
+| Generic signature | 2.32 ± 0.04 | 262.22 ± 15.20 | 4.51 ± 0.03 | 3.84 ± 0.14 |
+| Suspend call | 66.21 ± 0.76 | 304.81 ± 6.88 | 56.81 ± 11.39 | 60.16 ± 3.65 |
+| Find and invoke, 32 receivers | 57.10 ± 3.47 | 74.85 ± 3.53 | 22.34 ± 2.54 | 18.39 ± 2.76 |
 
-The generic probe favors Full. The separate annotation search took 15.73 ± 0.72 ns/op with Full and 6.75 ± 0.04 with Reflekt. No Lite comparison was collected for that operation.
+The generic probe favors Full. The separate annotation search took 8.04 ± 0.27 ns/op with Full and 3.52 ± 0.01 with Reflekt. No Lite comparison was collected for that operation.
 
-[Paired comparisons](https://github.com/Heapy/reflekt/actions/runs/52268780864) at the same commit compare each workload on its own host with `b3aed5fc`, except the handle control at `ab723b11`. Replaying nine completed groups reproduced 213 decisions. Adapters, generic calls and misses met all of their targets. The other six groups had misses or inconclusive results. With 256 receivers and 16 threads, Reflekt Lite pair invocation rose from 77.304 to 106.204 ns/op. Caller allocation stayed at 64 B/op while the JMH GC counter rose from 64.00008108 to 64.00011105 B/op. Both measurements remain in the report. In the focused dispatch workload a default call rose from 20.598 to 24.577 ns/op with Reflekt and 16.573 to 23.712 with Reflekt Lite. The primary job failed during aggregation and supplies no overall verdict.
+These historical archives support recalculation of fork statistics. The matrix grouped forks by engine, so host drift can affect the comparison. The archives predate complete launch commands, matrix binaries and cold JVM logs. [Replay](contributing.md#replaying-one-candidate) with `--legacy` cannot establish acceptance.
 
-[A complete primary run](https://github.com/Heapy/reflekt/actions/runs/52354302121) at `aed69163` reproduced 108 decisions from the archived observations. Against `b3aed5fc`, 71 met the budget, eight missed and 29 were inconclusive. The API default-argument call grew from 24 to 40 B/op for Reflekt and Reflekt with Full. Both allocation observers agree. The Lite adapter's metadata read rose from 0.506 to 0.573 ns and its dispatch default call from 16.359 to 24.234 ns. Their JMH allocation counters increased by less than 0.0001 B/op each. Both still count as misses.
+[Paired comparisons](https://github.com/Heapy/reflekt/actions/runs/52268780864) at `df20b3f2` compare each workload on its own host with `b3aed5fc`, except the handle control at `ab723b11`. Replaying nine completed groups reproduced 213 decisions. Adapters, generic calls and misses met all of their targets. The other six groups had misses or inconclusive results. With 256 receivers and 16 threads, Reflekt Lite pair invocation rose from 77.304 to 106.204 ns/op. Caller allocation stayed at 64 B/op while the JMH GC counter rose from 64.00008108 to 64.00011105 B/op. Both measurements remain in the report. In the focused dispatch workload a default call rose from 20.598 to 24.577 ns/op with Reflekt and 16.573 to 23.712 with Reflekt Lite. The primary job failed during aggregation and supplies no overall verdict.
 
-The [12 paired build runs](https://github.com/Heapy/reflekt/actions/runs/52369152430) at `f6bf9653` met all three build targets. For 500 classes the compressed index shrank from 2,277.36 to 1,067.33 KiB. Clean Kotlin overhead above Full fell from 1,928.75 to 1,096.75 ms. The minimal runtime was 199.15 KiB. Both comparisons used format 40. The local format 41 runtime at `4d1d3bf2` measures 218,346 bytes (206,543 core and 11,803 runtime), 13,546 bytes above the advisory target.
+The [primary run](https://github.com/Heapy/reflekt/actions/runs/52390094763) compared `b3aed5fc` with `ab4d4603`. Replaying the archives reproduced 107 decisions. Of these, 84 met the budgets, 17 missed, five were uncertain and one was incomparable. The default call rose from 24 to 40 B/op for Reflekt and Reflekt Full. Both the calling thread and JMH GC counters detected the increase.
 
-The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52369137708) paired `b3aed5fc` with `f6bf9653`. Replaying 1,800 raw JVM observations and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
+For 500 classes the compressed index shrank from 2,277.36 to 1,070.46 KiB (53.0%). Clean Kotlin overhead fell from 2,757.83 to 1,520.33 ms (44.9%). The minimum runtime grew from 193.99 to 213.23 KiB, exceeding the advisory target by 13,546 bytes.
 
-With 1,024 classes and one lookup, Reflekt opened one provider. Median first access was 104.56 ms, compared with 277.69 ms for Lite and 354.98 ms for Full. The paired 95% interval for Reflekt's change was −11.10 to +7.13 ms. The immediate second lookup slowed from 22.45 to 47.34 µs (+22.78 to +37.23 µs). This second pass in a fresh process also regressed in the [earlier run](https://github.com/Heapy/reflekt/actions/runs/52255679513). Warm JMH calls measure a different phase.
+The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52390144139) paired `b3aed5fc` with `ab4d4603`. Replaying 1,800 raw JVM observations and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
+
+With 1,024 classes and one lookup, Reflekt opened one provider. Median first access was 105.63 → 110.66 ms (95% interval for the change −7.65 to +7.86 ms), versus 301.67 ms for Lite and 381.97 ms for Full. The immediate second lookup slowed from 21.72 to 49.39 µs (95% interval +23.25 to +32.26 µs).
 
 | Process growth in KiB | Original Reflekt | Reflekt | Lite | Full |
 |---|---:|---:|---:|---:|
-| Live heap after 1 class | 128 | 151 | 491 | 1,952 |
-| Live heap after 1,024 classes | 14,801 | 8,824 | 10,811 | 26,742 |
-| Metaspace after 1,024 classes | 26,990 | 17,189 | 5,242 | 8,771 |
-| Compressed class space within Metaspace | 6,683 | 3,481 | 426 | 821 |
+| Live heap after 1 class | 128 | 152 | 491 | 1,952 |
+| Live heap after 1,024 classes | 14,801 | 8,825 | 10,812 | 26,742 |
+| Metaspace after 1,024 classes | 27,035 | 17,210 | 5,239 | 8,774 |
+| Compressed class space within Metaspace | 6,683 | 3,482 | 426 | 821 |
 
 Touching every class opened 1,024 providers. Reflekt used less live heap than Lite or Full and more Metaspace than either. Heap deltas compare full-GC histograms from a separate process. The shallow size of Reflekt objects rose from 1,072 to 1,322 KiB, excluding shared collections and arrays. Metaspace includes compressed class space.
 
-In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/52255702780) each version ran six paired clean builds of 1,000 classes and six one-file edits. The median peak RSS of the Kotlin daemon fell in both phases.
+In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/52390128344) each version ran six paired clean builds of 1,000 classes and six one-file edits. The median peak RSS of the Kotlin daemon fell in both phases.
 
 | Kotlin | Clean, MiB | Incremental, MiB | 95% interval for clean change, MiB |
 |---|---:|---:|---:|
-| 2.4.21 | 1,113 → 888 | 1,205 → 980 | −240 to −194 |
-| 2.5.0 | 1,152 → 1,024 | 1,189 → 1,068 | −140 to −120 |
+| 2.4.21 | 1,140 → 1,057 | 1,179 → 1,098 | −95 to −50 |
+| 2.5.0 | 1,160 → 1,015 | 1,180 → 1,054 | −155 to −79 |
 
-Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52255690114) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
+Clean-build Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52390111865) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
 
-The [large-project run](https://github.com/Heapy/reflekt/actions/runs/52268804131) at `df20b3f2` used five build pairs after warm-up and 11 fresh JVMs per case. The narrow configuration indexes one class. The table shows medians. Application JAR size excludes dependencies.
+The [large-project run](https://github.com/Heapy/reflekt/actions/runs/52390202652) at `ab4d4603` used five build pairs after warm-up and 11 fresh JVMs per case. The narrow configuration indexes one class. The table shows medians. Application JAR size excludes dependencies.
 
 | Classes | Index | Clean Kotlin, ms | One-file edit, ms | App JAR, KiB | First use, ms |
 |---:|---|---:|---:|---:|---:|
-| 1,000 | Full | 1,383 | 240 | 702.0 | 206.7 |
-| 1,000 | All | 3,719 | 278 | 3,005.9 | 65.0 |
-| 1,000 | One | 1,627 | 277 | 705.9 | 62.1 |
-| 10,000 | Full | 9,678 | 402 | 7,033.2 | 216.9 |
-| 10,000 | All | 27,347 | 518 | 30,101.1 | 94.8 |
-| 10,000 | One | 10,162 | 457 | 7,037.1 | 65.9 |
+| 1,000 | Full | 1,373 | 187 | 702.0 | 275.1 |
+| 1,000 | All | 3,993 | 295 | 3,013.4 | 85.6 |
+| 1,000 | One | 1,409 | 280 | 705.9 | 82.7 |
+| 10,000 | Full | 12,013 | 505 | 7,033.2 | 270.6 |
+| 10,000 | All | 36,023 | 626 | 30,177.3 | 125.6 |
+| 10,000 | One | 12,571 | 530 | 7,037.1 | 83.7 |
 
-The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52263961119) confirmed a size regression at `c592af10`. Uncompressed DEX grew from 46,456 to 72,664 bytes on Kotlin 2.4.21 (+56.4%) and from 46,572 to 73,116 on 2.5.0 (+57.0%). Both grew from 102 to 129 class definitions. This measurement has no size threshold.
+The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52390159939) at `ab4d4603` reproduced the expected API 26 and 36 outcomes. Uncompressed DEX grew from 46,456 to 83,016 bytes on Kotlin 2.4.21 (+78.7%) and from 46,572 to 83,436 on 2.5.0 (+79.2%). DEX method IDs grew from 384 to 654 and 385 to 658, respectively. This measurement has no size threshold.
 
-[Eight pairs of C2 profiles](https://github.com/Heapy/reflekt/actions/runs/52378424323) at `87a472ec` reproduced the receiver counts, call sites, GC events and allocation counters from the raw archive. For 32 receivers HotSpot declined to inline the Reflekt route at bytecode offset 31. The compiled callee retained a virtual invocation at offset 19. The caller has no inline receiver sample there. These data describe the compiler decision, without attributing timing differences to it.
+[Eight pairs of C2 profiles](https://github.com/Heapy/reflekt/actions/runs/52390174369) at `ab4d4603` reproduced the receiver counts, call sites, GC events and allocation counters from the raw archive. For 32 receivers HotSpot declined to inline the Reflekt route at bytecode offset 31. The compiled callee retained a virtual invocation at offset 19. The caller has no inline receiver sample there. These data describe the compiler decision, without attributing timing differences to it.
 
 The [manual HotSpot 17 workflow](../.github/workflows/jit-evidence.yml) runs the original `b3aed5fc` and the selected commit sequentially on one runner. It backports the same receiver sources to the original fixture. For both Reflekt adapters, one worker rotates across 1, 32, 256 and 1,024 classes. The archive includes the actual runtime classpaths, order probes, allocation counters, class loads, G1 logs and compilation XML. Replay verifies the last live C2 compilation of both the matrix caller and standalone `PairRoute.invoke`. It reports their dispatch sites separately. When C2 records `already compiled into a big method` followed by a direct call to that compiled method at the same bytecode position, the report shows the refusal and marks the caller body unavailable. An unconfirmed refusal, invalidated compilation or missing standalone profile fails the audit.
 
