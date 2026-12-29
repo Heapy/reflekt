@@ -27,5 +27,17 @@ fun main() {
         kotlin.reflect.typeOf<Path<List<Int>>>(),
         kotlin.reflect.typeOf<Any>(),
     )
-    println("compatibility.links|$key|$token|$handle|$classes|$types")
+    println("compatibility.links|$key|$token|$handle|$classes|$types|${Access().levels()}")
+}
+
+open class Access {
+    protected class Extension
+    private class Detail
+
+    fun levels() = listOf(
+        Host::class.visibility,
+        Host.Address::class.visibility,
+        Extension::class.visibility,
+        Detail::class.visibility,
+    )
 }

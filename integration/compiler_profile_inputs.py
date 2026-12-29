@@ -218,7 +218,8 @@ PROFILES = {
     "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
     "derivations": ("Derivations", None, "boundary.DerivationsKt",
                     "derivations.links|[group, item, remote]|[item]|[item]|[item]|[equals, hashCode, run, toString]|[group, remote]"),
-    "compatibility": ("Compatibility", None, "boundary.CompatibilityKt", "compatibility.links|true|true|true|true|true"),
+    "compatibility": ("Compatibility", None, "boundary.CompatibilityKt",
+                      "compatibility.links|true|true|true|true|true|[PUBLIC, INTERNAL, PROTECTED, PRIVATE]"),
     "columns": ("Columns", None, "reader.ColumnQueriesKt", "columns.axes|"
                 "[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|"
                 "[[I, [Lboundary.Internal$Entry;]"),

@@ -458,6 +458,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["hierarchy"], ["hierarchy"], ["inherited"], ["generic"]])
 
+    def test_visibility_lowering_observes_warnings_with_full_installed(self):
+        names = ["defaults", "suite", "compatibility"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["compatibility"][VERSIONS[-1]].remove(2)
+        for site, source in zip(self.plan["sites"], ["ConstantFolding", "ConstantGenerator", "ConstantGenerator"]):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = "foldConstant" if source == "ConstantFolding" else "emitConstant"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["compatibility", "suite"], ["compatibility", "suite"], ["suite", "defaults"]])
+
     def test_shared_descriptors_require_reference_identity_in_addition_to_invocation(self):
         names = ["handles", "keys", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

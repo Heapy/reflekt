@@ -94,7 +94,7 @@ RULES = (
     (r"CompactMetadata\.(hasPlainClassFacts|hasPlainSignature)$", "facts slots defaults"),
     (r"^MetadataGenerator\.mask$", "slots defaults bridges internal-paths parent-rows local-rows"),
     (r"CallableMetadataGenerator\.|MetadataGenerator\.|CompactMetadata\.", "slots defaults bridges"),
-    (r"ConstantFolding\.|ConstantGenerator\.", "enums abstract"),
+    (r"ConstantFolding\.|ConstantGenerator\.", "enums compatibility abstract"),
 )
 PREFERENCES = [(re.compile(pattern), names.split()) for pattern, names in RULES]
 

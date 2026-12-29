@@ -417,16 +417,18 @@ class ColumnReports(unittest.TestCase):
 
 
 class CompatibilityReports(unittest.TestCase):
-    def test_external_parents_and_singletons_have_distinct_warning_sites(self):
+    def test_external_parents_singletons_and_visibility_have_distinct_warning_sites(self):
         def observe(text):
             return observations("compatibility", PROFILES["compatibility"][-1], {"Compatibility": text}, True)
 
         def log(risky=None):
             count = int(risky is not None)
-            lines = [f"info: reflekt compilation report: calls=8 constants=0 direct={5-count} standard=3 "
+            constant = int(risky is not None and risky > 8)
+            lines = [f"info: reflekt compilation report: calls=12 constants={4-constant} direct={5-count+constant} standard=3 "
                      f"indexed={count} fallback=0 unsupported=0 supportedCoverage=100.0%"]
             sites = ["21:26 objectInstance", "22:29 companionObject", "23:30 companionObjectInstance",
-                     "24:33 allSuperclasses", "25:28 allSupertypes", "26:24 typeOf", "27:24 typeOf", "28:24 typeOf"]
+                     "24:33 allSuperclasses", "25:28 allSupertypes", "26:24 typeOf", "27:24 typeOf", "28:24 typeOf",
+                     "38:21 visibility", "39:29 visibility", "40:26 visibility", "41:23 visibility"]
             for n, label in enumerate(sites, 1):
                 site, call = label.split()
                 prefix = f"Compatibility.kt:{site}: info: reflekt"
@@ -434,6 +436,8 @@ class CompatibilityReports(unittest.TestCase):
                 if call == "typeOf":
                     signature = "KOTLIN|kotlin.reflect||FUNCTION|typeOf|1||kotlin.reflect.KType|false"
                     route = "Standard risk=false"
+                if call == "visibility":
+                    route = "Constant risk=false"
                 if n == risky:
                     route = "Indexed risk=true"
                 lines.append(f"{prefix} decision {n} {signature} {route}")
@@ -443,7 +447,10 @@ class CompatibilityReports(unittest.TestCase):
 
         self.assertEqual(observe(log())["values"]["REPORT.fallback"], [])
         self.assertEqual(observe(log(2))["values"]["REPORT.fallback"], ["22:29 companionObject"])
+        self.assertEqual(observe(log(11))["values"]["REPORT.fallback"], ["40:26 visibility"])
         for bad in (log(2).replace("22:29: info: reflekt REPORT", "23:30: info: reflekt REPORT"),
+                    log(11).replace("40:26: info: reflekt REPORT", "41:23: info: reflekt REPORT"),
+                    log().replace("visibility|0||kotlin.reflect.KVisibility", "visibility|0||kotlin.String"),
                     log().replace("26:24", "27:24"), log().replace("allSuperclasses", "allSupertypes"),
                     log().replace("typeOf|1", "typeOf|0"), log().replace("objectInstance|0", "objectInstance|1"),
                     log().replace("companionObjectInstance|0||kotlin.Any", "companionObjectInstance|0||kotlin.String")):

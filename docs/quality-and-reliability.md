@@ -96,6 +96,8 @@ The [pilot with at most three inputs per site](https://github.com/Heapy/reflekt/
 
 The [four-compilation pilot](https://github.com/Heapy/reflekt/actions/runs/52464129706) at `8265c332` reached 3,382 of 3,569 sites on both compilers. Of 641 sampled sites, 321 earned credit, 319 exhausted their inputs and one timed out twice. The upper bound of 3,063 still allows the required 3,034. The two timeouts came from the same arithmetic mutation in [batchEnd](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/MetadataBatches.kt). Subtracting one instead of advancing past an oversized first row caused unbounded helper generation in both `payload` and `wide-signature`. With [range checks](../compiler/src/commonTest/kotlin/io/heapy/reflekt/plugin/MetadataBatchesTest.kt) both K2 versions rejected the stalled cursor before emitting another helper. The targeted replay also rejected a negative end index. All eight outcomes were compiler errors and earned no credit.
 
+Nine [visibility mutations](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/ConstantGenerator.kt) crashed the pilot's minimal application. Replaying those IDs at `f1c39c3c` with [Full installed](../integration/compiler_oracles/Compatibility.kt) preserved all four visibility values but added four public fallback warnings per mutation on both compilers. Marked and uninstrumented trials agreed. This new input requires fresh controls and a full rescore.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing
