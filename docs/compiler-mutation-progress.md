@@ -38,12 +38,13 @@ JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored con
 | Inherited operator and infix flags | slots, 6 survivors + 1 application error | intersections, 1 application error | 6 | 22 / 34 | 154 / 248 |
 | Declared function flags | slots, 5 survivors + 1 application error | actions, no survivors | 6 | 20 / 32 | 153 / 235 |
 | Standard single lookup | selectors, 8 survivors | exact-lookup, 1 survivor | 7 | 24 / 40 | 161 / 266 |
+| Remaining selector survivors | selectors, 27 survivors | exact-lookup, no survivors | 27 | 62 / 118 | 431 / 879 |
 
 A separate read-only `member-contract` pilot recovered the one remaining inherited site in 12 K2 launches (97 s). Both invocation probes failed at `243aec1fa5c9429c1e38344b`. Reading signatures independently revealed protected visibility on public methods, including `equals` and `hashCode`. Only the successful signature comparison counts.
 
-**20 distinct witnesses across 21 selected sites** relative to the named comparators on plan `602504d668161b1b1b69c865b9e2f71b190fc914c212d0559330bde78613f493`. Of 13 application changes, five lose inherited flags, one adds both flags to the unrelated scale method, five change declared flags and two shift visibility. No historical credit changes. Other profiles might overlap.
+**47 distinct witnesses across 48 selected sites** relative to the named comparators on plan `602504d668161b1b1b69c865b9e2f71b190fc914c212d0559330bde78613f493`. Of 13 application changes, five lose inherited flags, one adds both flags to the unrelated scale method, five change declared flags and two shift visibility. No historical credit changes. Other profiles might overlap.
 
-The primary agent's `exact-lookup` fixture exposed seven further `isSingle` mutations outside its original 11-site pilot. Each added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
+The primary agent's `exact-lookup` fixture exposed 34 mutations outside its original 11-site pilot. Eleven affected `isSingle`, seven `analyze` and 16 `named`. All added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
 
 On both compilers, `intersections` and `exact-lookup` matched Full with all six passes enabled and disabled. STRICT rejected exactly the five REPORT sites per profile and configuration. These control checks earn no credit.
 
@@ -62,7 +63,7 @@ git archive 1777b518 | tar -xf - -C "$frozen"
   --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df)
 ```
 
-After [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher), run with fresh directory names. IDs select experiments only. For a different compiler rebuild the inventory.
+Rebuild `bfa9f160` with the [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
 
 ```bash
 inherited=( 0ebe8985d4d4488c33e8dd21 c16bf7a55f444786116736da a6a37b62f28e0b20d9b75ab2
@@ -88,6 +89,21 @@ pilot declared-before slots "${declared[@]}"
 pilot declared-after actions "${declared[@]}"
 pilot lookup-before selectors "${lookup[@]}"
 pilot lookup-after exact-lookup "${lookup[@]}"
+# Exclude the first eight and the six MemberLookupFusion IDs in the original 11-site pilot.
+more=( $(python3 - "$frozen/gaps.json" "${lookup[@]}" <<'PY'
+import json, sys
+excluded = set(sys.argv[2:]) | {
+    "1a2fd4186964d16492d91b65", "3a691cfd4c57b9fe08d35561", "73c540176b3cba85267547d2",
+    "dca3156b87df79c76b166abe", "e51b4e4502cd29f25b9bd87b", "f54805126d913168fafc2992",
+}
+for row in json.load(open(sys.argv[1]))["sites"]:
+    if ("MemberLookupFusion.kt:" in row["source"][0] and row["id"] not in excluded
+            and row["outcomes"] == ["survived"] and "selectors" in row["trials"]):
+        print(row["id"])
+PY
+) )
+pilot fusion-before selectors "${more[@]}"
+pilot fusion-after exact-lookup "${more[@]}"
 pilot no-predicate related 38e559b58e6bc453adbe922e
 for profile in intersections exact-lookup
 do
