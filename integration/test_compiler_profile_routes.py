@@ -207,6 +207,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["dsl-owners"], ["binary-layout"], ["related-indexed"]])
 
+    def test_edited_defaults_prefer_a_replacement_with_paired_coverage(self):
+        names = ["array-roles", "live-policy", "defaults"]
+        hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}
+        hits["live-policy"][VERSIONS[-1]].remove(2)
+        for site, owner, method in zip(self.plan["sites"], [
+            "MetadataGenerator", "AnnotationGenerator", "AnnotationGenerator", "MetadataGenerator", "AnnotationAccess",
+        ], ["emitDefaults", "initialize", "instance", "defaultReader", "canRead"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["live-policy"], ["live-policy"], ["array-roles"], ["live-policy"], ["array-roles"]])
+
     def test_enum_initialization_checks_nested_and_direct_arguments(self):
         names = ["array-roles", "enum-layers"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

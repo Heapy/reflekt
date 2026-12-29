@@ -783,6 +783,19 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("14:33", "17:30")],
         })
 
+    def test_explicit_arrays_are_read_after_the_dependency_changes_its_defaults(self):
+        name = "live-policy"
+        self.assertEqual(profiles.units(name), ["PolicyReader", "CurrentPolicy"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialPolicy-external")])
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 1, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]")
+        for changed in (expected.replace("replacement", "original"), expected.replace("EAST, ", ""),
+                        expected.replace("(0, [0])", "(1, [1])")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])
@@ -984,7 +997,7 @@ class CompilerInputTest(unittest.TestCase):
 
     def test_literal_diagnostic_anchors_still_point_at_the_expected_calls(self):
         for profile, (signatures, _) in reports.SOURCE_CONTRACTS.items():
-            filename = profiles.units(profile)[-1] + ".kt"
+            filename = reports.report_unit(profile) + ".kt"
             source = (profiles.FIXTURES / filename).read_text().splitlines()
             for (row, col), (_, signature) in signatures.items():
                 name = signature.split("|")[1]

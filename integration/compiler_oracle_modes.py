@@ -9,7 +9,7 @@ from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import artifact, execute, normalize
-from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations
+from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations, report_unit
 from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
@@ -87,6 +87,10 @@ def check(cp, root, profile, jar):
         raise ValueError(f"Invalid reference in {base}")
     expected.update(observations(profile))
     count = len(expected["REPORT.fallback"])
+    caller = report_unit(profile)
+    if count and caller != sources[-1]:
+        raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
+    warnings = [count if unit == caller else 0 for unit in sources]
 
     def run(mode):
         path = base / mode
@@ -102,20 +106,19 @@ def check(cp, root, profile, jar):
             if status:
                 return status
             strict = strict_command(command, path, disabled, reader=bool(checked))
-            final = log.stem == sources[-1]
             report = log.read_text()
-            if not final and any(check_report(normalize(report))):
-                raise ValueError(f"Producer contains calls outside the reader contract in {log}")
-            logfile = "strict.log" if final else f"{log.stem}.strict.log"
+            if log.stem != caller and any(check_report(normalize(report))):
+                raise ValueError(f"Calls outside the caller contract in {log}")
+            logfile = "strict.log" if log.stem == caller else f"{log.stem}.strict.log"
             strict_status = execute(strict, path / logfile, timeout)
-            checked.append(check_strict(path, report, strict_status, count if final else 0, logfile=logfile))
+            checked.append(check_strict(path, report, strict_status, warnings[len(checked)], logfile=logfile))
             return status
 
         row = attempt(cp, path, profile, jar, extra, launch=launch, controls=root)
         if (row["status"] != "ok" or row["values"] != expected or row["caller"] != oracle["caller"]
-                or any(row["hits"].values()) or checked != [0] * (len(sources) - 1) + [count]):
+                or any(row["hits"].values()) or checked != warnings):
             raise ValueError(f"Invalid unmodified control in {path}")
-        return checked[-1]
+        return sum(checked)
 
     return {mode: run(mode) for mode in ("enabled", "disabled")}
 

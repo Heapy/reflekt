@@ -184,6 +184,14 @@ On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler fail
 
 On nine more Linux sites, all `callbacks` applications failed (26 launches, 89 s). `job-binding` **added one**. Both calls still returned 11, but each read the listener’s side-effecting arity getter. Six survived and two applications failed (28 launches, 94 s). REPORT and STRICT agreed on one warning per K2 with optimizations on and off. Combining ordinary and suspend callbacks lost this witness (26 launches, 83 s). Together with the catalog checks, Linux replay added **eight distinct witnesses on 43 sites**.
 
+On 17 visibility checks across Java and Kotlin parents, `internal-paths` and a Full-backed member catalog both gained zero (44 / 46 K2 launches, 155 / 145 s). A narrower query without Full reached six, with four survivors and two failed applications (22 launches, 86 s). Neither prototype was retained.
+
+### Annotation replacement on b7e63873
+
+`array-roles` and `indexed-layout` left 22 survivors and four compiler errors (70 launches, 458 s). `live-policy` **added seven on 26 sites** (150 launches, 635 s). The empty arguments remained empty, but neither enum initialized after replacement. Fifteen survived, three compilations and one application failed. The unmodified caller matched Full with both optimization settings, one reported call and clean STRICT output. Together with generic registry checks, macOS replay added 18 unique witnesses on 55 sites.
+
+Linux reproduced all seven (74 launches, 192 s). Keeping the original library reached only three of them and all three survived (16 launches, 53 s). The Linux repeats add no extra credit.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

@@ -378,6 +378,12 @@ metadata=( 61 259 1320 1328 1379 1497 1646 2990 3076 3104 3646 )
 at_slots metadata-previous member-contract "${metadata[@]}"
 at_slots metadata-discovery generic-registry "${metadata[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder generic-registry
+direct=( 8 126 458 472 542 770 824 1267 1315 1352 1659 1879 1994 2052 2659 3015 3161 3554 3717 3738 3823 )
+indexed=( 917 1041 1793 2608 2856 )
+at_slots policy-previous array-roles "${direct[@]}"
+at_slots policy-indexed indexed-layout "${indexed[@]}"
+at_slots policy-live live-policy "${direct[@]}" "${indexed[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-live live-policy
 ```
 
 For `b7e63873` on Linux x64 and Temurin 17.0.21.1+2, compare the two prior inputs jointly.
@@ -394,4 +400,5 @@ jobs=( 0 94 283 325 825 1139 1724 2724 3400 )
 at_slots callbacks-control callbacks "${jobs[@]}"
 at_slots callbacks-only job-binding "${jobs[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binding job-binding
+at_slots policy-changing live-policy 8 472 824 1267 1315 2856 3161
 ```

@@ -65,6 +65,8 @@ RULES = (
     (r"ParentGenerator\.branches$", "compatibility links inherited java-owners"),
     (r"TypeAnalyzer\.|ParentGenerator\.(lower|erased)$", "hierarchy generic inherited links"),
     (r"\.(mayMissInterface|local)$|ParentGenerator\.", "inherited links java-owners"),
+    (r"^MetadataGenerator\.(emitDefaults|defaultReader)$", "live-policy defaults array-roles"),
+    (r"^AnnotationGenerator\.(initialize|instance)$", "live-policy array-roles spelling defaults"),
     (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
     (r"AnnotationAccess\.canRead$", "nested-defaults foreign-defaults columns array-roles"),
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),

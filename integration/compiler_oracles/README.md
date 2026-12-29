@@ -35,6 +35,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
+| live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |
 | array-roles | Replacing an enum-array default with an empty value must still initialize its enum. Compare the JVM return type of a class-array annotation method with its implementation. Check the names, kinds and visibility of the enum’s declared members independently of static lookup. |
 | generic-key | Read and invoke a generic member extension getter without Full. Its expected type parameter comes from the declaration because Full 2.4.21 omits getter parameters. |
 | reified | Preserve both reified declarations through fallback, a JVM field and the receiver slot of object and companion static methods. |
