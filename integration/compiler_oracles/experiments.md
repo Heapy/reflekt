@@ -4,7 +4,7 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv) and [646b0741](646b0741.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits and zero-based slots. Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv) and [646b0741](646b0741.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
@@ -31,7 +31,7 @@ for group in ("inputs", "adapters"):
 PY
 mapfile -t sites < sites
 after=()
-while read -r rev label profile launches seconds credits slots; do
+while read -r rev label profile launches seconds credits slots limit; do
   [[ $rev == revision ]] && continue
   src=$work/src-$rev
   if [[ ! -d $src ]]; then
@@ -46,16 +46,40 @@ while read -r rev label profile launches seconds credits slots; do
   for i in ${slots//,/ }; do ids+=("${sites[i]}"); done
   cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
   id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs "$work/inputs.json" --adapters "$work/adapters.json" \
-       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "${ids[@]}")
+       --profiles "$profile" lite --shards 1 --hybrid "${limit:-1}" --pilot-sites "${ids[@]}")
   "${cmd[@]}" run --id "$id" --out "$out" --shard 0
   "${cmd[@]}" merge --id "$id" --out "$out"
   results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
   summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
   after+=( --after "$src" "$out" "$id" "$results" "$summary" )
-done < "$branch/integration/compiler_oracles/$campaign.tsv"
+done < "${runlist:-$branch/integration/compiler_oracles/$campaign.tsv}"
 python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
   --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out "$work/deltas.json"
 ```
+
+### Select inputs across revisions
+
+Use the same Bash session for both campaigns. Set `runlist` before each historical replay to reproduce the original selections. Unset it for full lists. A later replay excludes newly detected sites. For campaigns without follow-ups use the verified `gaps.json` instead of `deltas.json`.
+
+```bash
+# Before running the historical controls above
+runlist=$(mktemp)
+case "$campaign" in
+  1777b518) head -n 56 "$branch/integration/compiler_oracles/$campaign.tsv" >"$runlist" ;;
+  646b0741) head -n 49 "$branch/integration/compiler_oracles/$campaign.tsv" >"$runlist" ;;
+esac
+# After verification of the historical controls
+replay=("$compiler/plan.json" "$archive" "$work/deltas.json" "$(sha256sum "$work/deltas.json" | cut -d' ' -f1)")
+case "$campaign" in
+  1777b518) three=("${replay[@]}") ;;
+  646b0741) four=("${replay[@]}") ;;
+esac
+# Once both arrays are ready
+python3 "$branch/integration/compiler_cross_plan.py" --source "${three[@]}" --target "${four[@]}" --out to-four.json
+python3 "$branch/integration/compiler_cross_plan.py" --source "${four[@]}" --target "${three[@]}" --out to-three.json
+```
+
+The tool only proposes inputs. It matches JVM method descriptors and each method's complete set of mutation operators, opcodes, source paths and instruction offsets on both K2s. Of 3,423 shared positions, 3,374 met this condition. It excluded a coincident offset after the Java enhancement checks in `slotType` changed. Another 49 shared IDs refer to different positions. Matching positions cannot prove equivalent behavior. Check paired coverage again and replay every proposed trial on the target.
 
 ## 3,822 bodies
 

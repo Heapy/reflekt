@@ -29,7 +29,7 @@ The four-input run left 75,817 unused pairs. Outcomes overlap across sites. Ther
 
 All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
 
-[Replaying 48 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **319 distinct additions on 374 previously uncredited sites**, including nine exhaustions and one blocked site. There were 127 application changes, 16 call-count changes and 176 warning changes. Another 26 sites repeated existing credit. Of 55 uncredited sites, 35 survived, 11 failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,644 K2 launches in 8,047 s summed across workers. The original 34.3% is unchanged.
+[Replaying 55 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **359 distinct additions on 408 previously uncredited sites**, including nine exhaustions and one blocked site. There were 137 application changes, 16 call-count changes and 206 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,982 K2 launches in 8,980 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -37,7 +37,9 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 55 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **373 additional witnesses on 579 previously uncredited sites**. Of these, 142 changed application values, 16 public call counts and 215 public warnings. Twenty-four had exhausted every historical input. The other 206 include 150 with only surviving trials, 20 compiler failures, 24 application failures and 12 report errors. The 3,290 K2 launches took 9,802 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 66 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **414 additional witnesses on 611 previously uncredited sites**. Of these, 152 changed application values, 16 public call counts, 245 public warnings and one enum diagnostic. Twenty-four had exhausted every historical input. The other 197 include 145 with only surviving trials, 19 compiler failures, 22 application failures and 11 report errors. The 3,744 K2 launches took 11,026 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+
+The [cross-revision input selector](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) proposed 10 previously untried pairs on `646b0741` and 11 on `1777b518`. Fresh execution verified **all 21**, including six member lookup warnings and one `enums` diagnostic after `lite` survived. These results are included above. No credit moved between inventories.
 
 ### Frozen input limit
 
