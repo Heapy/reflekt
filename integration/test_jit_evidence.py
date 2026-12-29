@@ -1,11 +1,11 @@
 import unittest
 from xml.etree import ElementTree as ET
 
-from jit_evidence import CALLER, decisions, paired_profiles, process_log
+from jit_evidence import CALLER, body_dispatch, decisions, paired_profiles, process_log
 from receiver_order import verify_order
 
 
-def profile(many):
+def profile(many, *, scalar=False):
     root = ET.fromstring("""
     <hotspot_log><nmethod compile_id="7" method="perf.PairRoute invoke (II)I" compiler="c2" level="4"/>
     <task compile_id="7" method="perf.PairRoute invoke (II)I">
@@ -15,6 +15,7 @@ def profile(many):
     <call method="4" virtual="1" receiver="5" count="512" receiver_count="512"/>
     </parse></parse></parse><task_done success="1"/></task><hotspot_log_done/></hotspot_log>""")
     task = root.find("task")
+    ET.SubElement(task, "klass", id="8", name="java.lang.Object")
     for i, method in enumerate(["perf.PairRoute.invoke", "kotlin.reflect.KCallable.call",
                                 "io.heapy.reflekt.invocation.GeneratedFunction.call",
                                 "io.heapy.reflekt.invocation.GeneratedFunction.invoke$core",
@@ -23,7 +24,14 @@ def profile(many):
                                 "perf.Handler0.combine"]):
         owner, _, name = method.rpartition(".")
         ET.SubElement(task, "klass", id=str(i), name=owner)
-        ET.SubElement(task, "method", id=str(i), name=name, holder=str(i))
+        target = ET.SubElement(task, "method", id=str(i), name=name, holder=str(i))
+        if i in (4, 5, 6):
+            target.set("return", "8")
+            target.set("arguments", "8 8 8" if scalar else "8")
+            if scalar:
+                target.set("name", "invokeTriple")
+    if scalar:
+        task.find("klass[@id='4']").set("name", "io.heapy.reflekt.invocation.TripleInvoker")
     site = task.find(".//parse[@method='3']")
     if many:
         site.find("call").attrib.update(receiver_count="16", receiver2="6", receiver2_count="16")
@@ -97,6 +105,25 @@ class InliningTest(unittest.TestCase):
         root.find(".//parse[@method='3']").insert(2, ET.Element("call", method="7"))
         with self.assertRaises(ValueError):
             decisions(root, "reflekt", 32, False)
+
+    def test_scalar_dispatch_needs_the_exact_generated_entry_and_receiver_profile(self):
+        for count, mode in ((1, "inline"), (32, "virtual")):
+            row = decisions(profile(count > 1, scalar=True), "reflekt", count, False)
+            self.assertEqual(row["target"], mode)
+            self.assertEqual(row["sites"][0]["entry"], "invokeTriple")
+            self.assertEqual(body_dispatch(row), f"{mode} invokeTriple@18")
+        for count, tag, key, value in [
+                (32, "klass[@id='4']", "name", "perf.TripleInvoker"),
+                (32, "method[@id='4']", "arguments", "8 8"),
+                (32, "method[@id='4']", "return", "6"),
+                (32, "call[@receiver]", "receiver2_count", "496"),
+                (1, "method[@id='5']", "name", "invoke"),
+                (1, "method[@id='5']", "arguments", "8 8 6"),
+                (1, "method[@id='7']", "name", "other")]:
+            root = profile(count > 1, scalar=True)
+            root.find(".//" + tag).set(key, value)
+            with self.subTest(tag=tag, key=key), self.assertRaises(ValueError):
+                decisions(root, "reflekt", count, False)
 
     def test_rejected_pair_keeps_the_standalone_body_out_of_the_caller(self):
         root = rejected_pair()

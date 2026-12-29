@@ -26,6 +26,7 @@ ENGINES = ("reflekt", "reflektLite")
 PAIR = "perf.PairRoute invoke (II)I"
 CALLER = "perf.Receivers invokePair (Lperf/Receivers$Shared;)I"
 INDEX = r"perf\.ReflektIndex_[0-9a-f]+"
+TRIPLE = "io.heapy.reflekt.invocation.TripleInvoker"
 
 
 def owners(legacy):
@@ -106,12 +107,19 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
         raise ValueError(f"No unique completed parse for {method} #{version}")
     task = tasks[0]
     classes = {x.get("id"): x.get("name") for x in task.iter("klass")}
-    methods = {x.get("id"): classes.get(x.get("holder"), "") + "." + x.get("name") for x in task.iter("method")}
+    declarations = {x.get("id"): x for x in task.iter("method")}
+    methods = {i: classes.get(x.get("holder"), "") + "." + x.get("name") for i, x in declarations.items()}
     generated, adapter = owners(legacy)
     api, implementation = (("kotlin.reflect.KCallable.call", generated + ".call") if engine == "reflekt"
                            else ("kotlinx.reflect.lite.KCallable.call", adapter + ".call"))
     misses, sites = [], []
     target = None
+
+    def object_signature(method, arity):
+        declaration = declarations[method]
+        args = declaration.get("arguments", "").split()
+        return (len(args) == arity and
+                all(classes.get(i) == "java.lang.Object" for i in [*args, declaration.get("return")]))
 
     def walk(frame):
         # A predicted concrete target follows the interface call at the same BCI.
@@ -157,8 +165,15 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
         raise ValueError(f"No unique inlined {api} -> {implementation} {misses}")
     for owner, bci, call, children, virtual in nested(edges[0][1]):
         body = owner == generated + ".call" if legacy else owner.startswith(generated + ".invoke$")
-        if not body or methods[call.get("method")] != "kotlin.jvm.functions.Function1.invoke":
+        if not body:
             continue
+        method = call.get("method")
+        scalar = not legacy and methods[method] == TRIPLE + ".invokeTriple"
+        if not scalar and methods[method] != "kotlin.jvm.functions.Function1.invoke":
+            continue
+        entry_name, arity = ("invokeTriple", 3) if scalar else ("invoke", 1)
+        if not object_signature(method, arity):
+            raise ValueError(f"Wrong body signature at {owner}@{bci}")
         receivers = [classes[call.get(key)] for key in ("receiver", "receiver2") if call.get(key)]
         indices = [r.partition("$")[0] for r in receivers]
         hits = [int(call.get(key)) for key in ("receiver_count", "receiver2_count") if call.get(key)]
@@ -169,7 +184,8 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
             raise ValueError(f"Missing generated receiver profile at {owner}@{bci}")
         if count == 1:
             if (virtual or hits != [total] or len(children) != 1
-                    or methods[children[0].get("method")] != receivers[0] + ".invoke"
+                    or methods[children[0].get("method")] != receivers[0] + "." + entry_name
+                    or not object_signature(children[0].get("method"), arity)
                     or not any(methods[x.get("method")] == "perf.Handler0.combine"
                                for _, _, _, parsed, _ in nested(children[0]) for x in parsed)):
                 raise ValueError(f"No inlined path to Handler0.combine at {owner}@{bci} {misses}")
@@ -179,6 +195,8 @@ def decisions(root, engine, count, legacy, *, caller=False, dynamic=None):
             dynamic.update(receivers)
         target = "virtual" if virtual else "inline"
         sites.append(dict(bci=bci, samples=total, receiverCounts=hits, indices=indices))
+        if scalar:
+            sites[-1]["entry"] = entry_name
     if not sites:
         raise ValueError(f"No body dispatch in {PAIR} {misses}")
     return dict(compileId=int(version), apiBci=edges[0][0], target=target,
@@ -281,9 +299,12 @@ def vm_receipt(root, flags, main, cp):
 
 
 def paired_profiles(root, engine, count, legacy, dynamic):
+    def locations(record):
+        return [(s["bci"], s.get("entry", "invoke")) for s in record["sites"]]
+
     row = decisions(root, engine, count, legacy, caller=True, dynamic=dynamic)
     direct = decisions(root, engine, count, legacy, dynamic=dynamic)
-    if "pairRefusal" not in row and [s["bci"] for s in row["sites"]] != [s["bci"] for s in direct["sites"]]:
+    if "pairRefusal" not in row and locations(row) != locations(direct):
         raise ValueError(f"Different body call sites in the matrix caller and standalone {PAIR}")
     return row, direct
 
@@ -316,6 +337,8 @@ def inspect(folder, engine, count, data):
         origins["kotlinx.reflect.lite.KCallable"] = jar("kotlinx.reflect.lite-")
     dynamic = set()
     row, direct = paired_profiles(root, engine, count, legacy, dynamic)
+    if any(s.get("entry") == "invokeTriple" for s in direct["sites"]):
+        origins[TRIPLE] = origins[generated]
     profiled = [name for r in (row, direct) for site in r["sites"] for name in site["indices"]]
     pauses = process_log((folder / f"{tag}.log").read_text(), root.get("process"), origins, count, profiled, dynamic)
     expected = [*main[1:6], jars[0]["sha256"]]
@@ -395,7 +418,9 @@ def pair_status(row):
 def body_dispatch(row):
     if "pairRefusal" in row:
         return "unavailable"
-    return row["target"] + " " + ", ".join(str(s["bci"]) for s in row["sites"])
+    return row["target"] + " " + ", ".join(
+        f"{s['entry']}@{s['bci']}" if "entry" in s else str(s["bci"]) for s in row["sites"]
+    )
 
 
 def main():
