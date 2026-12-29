@@ -26,7 +26,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 46 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **322 additional witnesses on 511 previously uncredited sites**. Of these, 98 changed application values, 15 public call counts and 209 public warnings. Twenty-one had exhausted every historical input. The other 189 include 140 with only surviving trials, 17 compiler failures, 22 application failures and ten report errors. The 2,760 K2 launches took 8,293 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 50 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **343 additional witnesses on 546 previously uncredited sites**. Of these, 119 changed application values, 15 public call counts and 209 public warnings. Twenty-two had exhausted every historical input. The other 203 include 150 with only surviving trials, 19 compiler failures, 24 application failures and ten report errors. The 3,046 K2 launches took 9,110 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 ### Frozen input limit
 
@@ -62,6 +62,12 @@ Group the 856 by `paired_output` to choose a first probe. This groups identical 
 - For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Of 152 branches where one successor must throw inside its method, 64 are in that file. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry.
 
 The [branch scan](../integration/compiler_branch_paths.py) found 119 throwing fallthroughs and 33 throwing jump targets on both K2s. Nine had no hits. All 392 trials at the other 143 sites failed compilation. A caller could handle the exception, so keep every site open to new witnesses. Iterator tests were more productive (101 of 291 credited). Try inputs with nonempty collections before testing empty cases. The two groups contain 152 and 309 sites at `646b0741`, 161 and 316 at `0b8cc162`.
+
+### Version-specific paths
+
+The [version scan](../integration/compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. At `646b0741`, 20 sites on 2.4.21 and nine on 2.5.0 lie behind closed branches. Another 24 on 2.4.21 have only guarded direct callers. Together they account for 53 of the 113 single-version sites. Fifteen of 101 unseen sites are in the inline `MetadataBatches` templates with no direct call in either payload. The respective totals were 37 and 15 at `1777b518`. Both control bundles had zero contradictory hits. At `ca8c9627` the scan found 53 and 16, including `Discovery.reportRuntimeMismatch`.
+
+These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
 ## Targeted evidence
 
@@ -222,6 +228,12 @@ pins=( --archive "$archive"
 python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
   --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
   --gaps "$frozen/gaps.json" --out "$frozen/branches.json"
+python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
+  --plan-id "${pins[5]}" --controls "$(dirname "$compiler")" "${pins[3]}" --out "$frozen/versions.json"
+# Run the synthetic control-flow tests with the same compiler-embeddable JAR.
+asm=$(PYTHONPATH=integration python3 -c 'from compiler_branch_paths import default_asm; print(default_asm())')
+javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPaths{,Test}.java
+java -cp "$frozen:$asm" VersionPathsTest
 ```
 
 Use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
