@@ -72,6 +72,42 @@ class LiveInheritanceTest {
         plainParameter("value", PARAMETER_VALUE)
     }
 
+    @Test fun plainClassesPublishAnyWithoutRequestingParentLinking() {
+        for (flags in listOf(0, CLASS_LINK_MEMBERS)) {
+            val builder = MetadataBuilder().apply {
+                complete(declared)
+                supertypes(listOf(typeOf<LiveParent<String>>()))
+                plainClass(LiveLeaf::class)
+                assertFailsWith<NoSuchElementException> { allSupertypes(listOf(emptyList())) }
+            }
+            assertNull(builder.parentEdges(ClassModifiers(flags)))
+            val table = builder.publishFor(LiveLeaf::class)
+            assertEquals(listOf(typeOf<Any>()), table.supertypes)
+            assertNull(table.inheritedTypes)
+            assertEquals(0, table.completeness and UNINDEXED_PARENT)
+        }
+    }
+
+    @Test fun bothExplicitParentFormatsRestoreLinkingAfterPlainClass() {
+        for (branches in listOf(false, true)) {
+            val edge = typeOf<LiveParent<String>>()
+            val builder = MetadataBuilder().apply {
+                complete(declared)
+                plainClass(LiveLeaf::class)
+                if (branches) allSupertypes(listOf(listOf(edge))) else supertypes(listOf(edge))
+                assertFailsWith<NoSuchElementException> { allSupertypes(listOf(emptyList())) }
+            }
+            val lookups = mutableListOf<KClass<*>>()
+            val table = builder.buildFor(LiveLeaf::class, linkingClass(0)) {
+                lookups.add(it)
+                parent()
+            }
+            assertEquals(listOf<KClass<*>>(LiveParent::class), lookups)
+            assertEquals(listOf(edge), table.supertypes)
+            assertTrue(table.knowsMembers)
+        }
+    }
+
     @Test fun aFrozenChildCannotCertifyAGroupThatAnInstalledParentNoLongerCovers() {
         for (missing in listOf(COMPLETE_FUNCTIONS, COMPLETE_PROPERTIES, members)) {
             val builder = MetadataBuilder().apply {

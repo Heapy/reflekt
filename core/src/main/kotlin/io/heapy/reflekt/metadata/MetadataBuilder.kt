@@ -35,6 +35,8 @@ public class MetadataBuilder internal constructor() {
     private var superclasses: List<KClass<*>>? = null
     private var allSuperclasses: List<KClass<*>>? = null
     private var supertypes: List<KType>? = null
+    // A program using only plainClass can discard the parent linker after shrinking.
+    private var explicitParents = false
     private var allSupertypes: List<List<KType>>? = null
     private var starProjectedType: KType? = null
     @JvmSynthetic @JvmField internal var typeParameters: List<KTypeParameter>? = null
@@ -51,6 +53,7 @@ public class MetadataBuilder internal constructor() {
         typeParameters(emptyList())
         starProjectedType(Reflection.typeOf(type.java))
         supertypes = listOf(typeOf<Any>())
+        explicitParents = false
         allSupertypes = null
         superclasses = listOf(Any::class)
         allSuperclasses = null
@@ -65,6 +68,7 @@ public class MetadataBuilder internal constructor() {
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
     public fun supertypes(value: List<KType>) {
         supertypes = value.immutableCopy()
+        explicitParents = true
         allSupertypes = null
     }
     /** Each branch starts with its direct parent and preserves that parent's own traversal order. */
@@ -78,6 +82,7 @@ public class MetadataBuilder internal constructor() {
         }
         allSupertypes = java.util.Collections.unmodifiableList(copy)
         supertypes = java.util.Collections.unmodifiableList(direct)
+        explicitParents = true
     }
     public fun starProjectedType(value: KType) { starProjectedType = value.freezeProjection() }
     public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value.immutableCopy() }
@@ -331,9 +336,10 @@ public class MetadataBuilder internal constructor() {
             if (linked) restrictMembers(UNINDEXED_PARENT)
             return null
         }
+        val link = explicitParents
         finishCallable()
         frozenParameters()
-        return edges
+        return if (link) edges else null
     }
 
     @JvmSynthetic internal fun publishFor(owner: KClass<*>): ClassMetadata {
