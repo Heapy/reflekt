@@ -36,11 +36,22 @@ emulator=$!
 trap 'kill "$emulator" 2>/dev/null || true' EXIT
 trap 'tail -80 "$work/reflekt-emulator.log" >&2' ERR
 timeout 240 "$adb" wait-for-device
-# A shell opened during boot can stall even after Android reports boot completion.
-# Bound each transport separately and keep the original deadline for the whole poll.
+# A responsive device may still be booting. Reconnect only the selected emulator after
+# consecutive transport failures, inside the same deadline and before running any DEX.
 # shellcheck disable=SC2016 # The inner shell receives the adb path as its first argument.
 timeout 180 bash -o pipefail -c '
-    until timeout 5 "$1" shell getprop sys.boot_completed | tr -d "\r" | grep -Fxq 1; do
+    failures=0
+    while true; do
+        if state=$(timeout -k 1 5 "$1" shell getprop sys.boot_completed | tr -d "\r"); then
+            if [[ $state = 1 ]]; then exit 0; fi
+            failures=0
+        else
+            echo "Boot poll for $ANDROID_SERIAL failed with status $?" >&2
+            failures=$((failures + 1))
+            if ((failures == 2)); then
+                timeout -k 1 5 "$1" -s "$ANDROID_SERIAL" reconnect || echo "Reconnect failed with status $?" >&2
+            fi
+        fi
         sleep 1
     done
 ' wait-for-boot "$adb"
