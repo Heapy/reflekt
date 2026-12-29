@@ -116,6 +116,8 @@ On both K2 versions, rereading [overloads from a JAR](../integration/compiler_or
 
 When an interface `val` and a superclass `var` have the same type, Full 2.4 selects the mutable property. Full 2.5 can select the interface property and still read annotations from the superclass getter if the interface getter has a binary annotation. At `1777b518` the [frozen reader](../integration/compiler_oracles/OwnerReader.kt) saw superclass annotations on the property and on an unmarked getter in both the [interface-first class and its child](../integration/compiler_oracles/MethodOwners.kt). Resolving the property and getter separately matched both versions of Full with all passes enabled and all disabled.
 
+At `53fdc02a`, 40 of 256 inherited members differed on Kotlin 2.5.0. JVM lookup prefers a matching [abstract superclass method](../integration/compiler_oracles/MethodParents.kt) to an interface method. When their descriptors differ, a generated getter bridge can copy annotations from the superclass `var`. The [reader](../integration/compiler_oracles/OwnerReader.kt) caught both errors with passes enabled and disabled. After the fix, all 256 rows matched Full across source, indexed and unindexed dependencies and incremental rereads on both compilers in both settings (4,096 comparisons).
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

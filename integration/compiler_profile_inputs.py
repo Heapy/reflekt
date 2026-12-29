@@ -365,10 +365,14 @@ def owner_dispatch(observed, version):
     prefix, _, dispatch = observed.rpartition("|")
     store = "var:store/read,var:store/read"
     view = "val:view/read,val:-/-"
+    protocol = ("interface-only,-,interface/-,-,interface-value/"
+                "-,interface-property/-,interface-read/-,interface-write/-,interface-value")
+    deferred = ("interface-only,-,abstract/-,-,abstract-value/"
+                "-,interface-property/-,abstract-read/-,abstract-write/-,abstract-value")
     expected = {
-        "2.4": "F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
-               f"-,interface-property/-,interface-read/-,interface-write/-,interface-value/{store};{store};{store}",
+        "2.4": f"F,F,O,F,O,F,O,F,O/{protocol}/{store};{store};{store};{store}/{protocol};{protocol}",
         "2.5": "F,F,O,A,A,A,A,A,A/-,-,class/-,class-value,class-value/"
-               f"-,interface-property/-,class-read/-,class-write/-,class-value/{view};{view};{store}",
+               f"-,interface-property/-,class-read/-,class-write/-,class-value/{view};{view};{store};"
+               f"val:projection/read,val:-/-/{deferred};{deferred}",
     }[version.rpartition(".")[0]]
     return prefix + "|" + ("matches target dispatch" if dispatch == expected else "unexpected " + dispatch)

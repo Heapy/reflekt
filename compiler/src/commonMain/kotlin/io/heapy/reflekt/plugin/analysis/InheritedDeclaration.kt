@@ -50,8 +50,15 @@ private fun IrProperty.reflectiveDeclaration(): IrProperty =
 
 internal fun IrProperty.reflectiveSetter(): IrSimpleFunction? = setter?.takeIf { reflectiveDeclaration().isVar }
 
+// JVM lookup searches the class hierarchy before interfaces, even for an abstract method.
+private tailrec fun IrSimpleFunction.classDeclaration(): IrSimpleFunction? {
+    if (!isFakeOverride) return takeUnless { parentAsClass.isInterface }
+    val parent = overriddenSymbols.firstOrNull { !it.owner.parentAsClass.isInterface } ?: return null
+    return parent.owner.classDeclaration()
+}
+
 internal fun IrSimpleFunction.classImplementation(): IrSimpleFunction? =
-    resolveFakeOverride()?.takeUnless { it.parentAsClass.isInterface }
+    classDeclaration()?.takeUnless { it.modality == Modality.ABSTRACT }
 
 internal fun IrSimpleFunction.usesBridge(implementation: IrSimpleFunction): Boolean =
     modality == Modality.ABSTRACT && !matchesDescriptor(implementation)
@@ -64,15 +71,25 @@ internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContaine
     val method = annotationMethod()?.takeIf { it.isFakeOverride } ?: return this
     val logical = method.inheritedDeclaration() ?: return this
     if (this is IrSimpleFunction && !logical.hasBinaryAnnotations()) return logical
-    val concrete = method.classImplementation()
-    val actual = if (concrete != null) {
-        if (logical.matchesDescriptor(concrete)) concrete else logical
-    } else {
-        method.overriddenSymbols.firstNotNullOfOrNull {
-            it.owner.resolveFakeOverrideMaybeAbstract()?.takeIf(logical::matchesDescriptor)
-        } ?: logical
-    }
+    val actual = method.physicalDeclaration(logical)
     return if (this is IrValueParameter) actual.parameters.getOrNull(indexInParameters) ?: this else actual
+}
+
+private fun IrSimpleFunction.physicalDeclaration(logical: IrSimpleFunction): IrSimpleFunction {
+    val member = classDeclaration()
+    if (member != null) {
+        if (logical.matchesDescriptor(member)) return member
+        if (member.modality != Modality.ABSTRACT) {
+            // The bridge copies K2's selected getter. A var wins over an interface val
+            // even when Full takes the property's annotations from that val.
+            if (logical.correspondingPropertySymbol?.owner?.isVar == false &&
+                member.correspondingPropertySymbol?.owner?.isVar == true) return member
+            return logical
+        }
+    }
+    return overriddenSymbols.firstNotNullOfOrNull {
+        it.owner.resolveFakeOverrideMaybeAbstract()?.takeIf(logical::matchesDescriptor)
+    } ?: logical
 }
 
 private fun IrSimpleFunction.matchesDescriptor(other: IrSimpleFunction): Boolean {

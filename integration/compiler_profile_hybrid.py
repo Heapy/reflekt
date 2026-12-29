@@ -41,7 +41,8 @@ RULES = (
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.(callables|types)$", "method-parameters method-owners"),
-    (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|reflectiveDeclaration|reflectiveSetter)$",
+    (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"
+     r"reflectiveDeclaration|reflectiveSetter)$",
      "method-owners binary-arguments"),
     (r"MethodAnnotations\.getLookupJvmMethodAnnotations$", "method-owners binary-arguments"),
     (r"ParameterLayout\.getIndexName$|ClassAnalyzer\.hasBinaryAnnotations$", "method-parameters method-owners slots"),

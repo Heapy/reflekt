@@ -54,11 +54,21 @@ open class ViewFirst : View, Store()
 class Relay : ViewFirst()
 class StoreFirst : Store(), View
 
-fun propertyOrigins() = listOf(ViewFirst::class, Relay::class, StoreFirst::class).joinToString(";") { type ->
+fun propertyOrigins() = views().joinToString(";") { type ->
     val members = type.members
     listOf("title", "plain").joinToString(",") { name ->
         val property = members.single { it.name == name } as KProperty<*>
         val kind = if (property is KMutableProperty<*>) "var" else "val"
         "$kind:${property.annotations.labels()}/${property.getter.annotations.labels()}"
     }
+}
+
+class BridgeView : Projection<String>, Store()
+private fun views() = listOf(ViewFirst::class, Relay::class, StoreFirst::class, BridgeView::class)
+
+abstract class Deferred : Protocol, AbstractService()
+abstract class Indirect : Deferred()
+
+fun abstractOrigins() = listOf(Deferred::class, Indirect::class).joinToString(";") {
+    snapshot(it.members).drop(3).joinToString("/")
 }

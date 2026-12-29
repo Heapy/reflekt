@@ -30,3 +30,18 @@ open class Service {
     var count: Int = 0
         set(@Label("named") next) { field = next }
 }
+
+abstract class AbstractService {
+    @Label("abstract") abstract fun submit(@Label("abstract-value") text: String): String
+
+    @Label("abstract-property")
+    @get:Label("abstract-read")
+    @set:Label("abstract-write")
+    @setparam:Label("abstract-value")
+    abstract var topic: String
+}
+
+interface Projection<T> {
+    @Label("projection") @get:Label("projection") val title: T
+    val plain: String
+}

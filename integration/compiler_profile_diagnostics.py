@@ -276,7 +276,7 @@ SOURCE_CONTRACTS = {
             ("KCallable", "isFinal", "kotlin.Boolean", (28, 87)),
             ("KCallable", "annotations", "kotlin.collections.List",
              (30, 40), (32, 39), (33, 46), (34, 46), (62, 27), (62, 67)),
-            ("KClass", "members", "kotlin.collections.Collection", (40, 34), (58, 24)),
+            ("KClass", "members", "kotlin.collections.Collection", (40, 34), (58, 24), (73, 17)),
         ],
     ),
     "method-parameters": method_contract(

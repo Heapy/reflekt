@@ -602,7 +602,8 @@ class ProfileRoutesTest(unittest.TestCase):
             for target in site["targets"].values():
                 target["path"] = source + ".kt"
             site["method"] = method
-        for method in ("annotationDeclaration", "reflectiveDeclaration", "reflectiveSetter"):
+        for method in ("annotationDeclaration", "classDeclaration", "physicalDeclaration",
+                       "reflectiveDeclaration", "reflectiveSetter"):
             self.plan["sites"][0]["method"] = method
             table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
             self.assertEqual([row["planned"] for row in table[:5]],

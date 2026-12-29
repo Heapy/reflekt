@@ -30,5 +30,6 @@ fun main() {
         if (owner == "InterfaceFirst") dispatch = values.joinToString("/")
         else if (values != declarations[owner]) deviations.add("$owner=$values")
     }
-    println("method.owners|" + rows.map { it.first } + "|$deviations|$dispatch/" + propertyOrigins())
+    val origins = propertyOrigins() + "/" + abstractOrigins()
+    println("method.owners|" + rows.map { it.first } + "|$deviations|$dispatch/$origins")
 }
