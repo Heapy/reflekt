@@ -446,6 +446,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(table[1]["planned"], ["member-contract", "suite", "intersections"])
         self.assertEqual(table[2]["planned"], ["member-contract", "suite", "slots"])
 
+    def test_function_flags_prefer_declared_modifiers_to_parameter_shapes(self):
+        names = ["slots", "suite", "bridges", "actions", "intersections"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["actions"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "functionFlags"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"], ["actions", "suite", "bridges"])
+        self.assertEqual(table[1]["planned"], ["bridges", "suite", "intersections"])
+
     def test_modifier_observations_include_the_receiver_marker_alongside_callable_flags(self):
         names = ["actions", "slots", "receiver-types", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

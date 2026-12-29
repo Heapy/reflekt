@@ -73,6 +73,7 @@ RULES = (
     (r"AnnotationLiterals\.render$", "integral-text spelling array-roles"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"(CallableModifiers|ParameterLayout)\.modifierBits$", "actions receiver-types slots bridges"),
+    (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
     (r"CallableModifiers\.methodBits$", "actions slots bridges"),
     (r"\.(abstractCreation|modifierBits|companionDeclaration)", "abstract related-indexed enums"),
     (r"LiteralAnalyzer\.indexCovers$", "class-queries stored related-indexed bindings"),
