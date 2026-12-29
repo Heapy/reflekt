@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "intersections": ("Intersections", None, "boundary.IntersectionsKt",
+                      "method.intersections|[minus:PUBLIC:-I:4, plus:PUBLIC:--:6, scale:PUBLIC:--:10]"
+                      + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
     "suspend-results": ("SuspendResults", None, "boundary.SuspendResultsKt", "suspend.results|" + "|".join(_SUSPEND_ROWS)),
     "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
     "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",

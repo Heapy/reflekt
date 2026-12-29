@@ -433,6 +433,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table], [["receiver-types"]] * 4 + [["slots"]])
 
+    def test_inherited_flags_need_both_parent_orders_and_a_plain_control(self):
+        names = ["slots", "suite", "member-contract", "intersections"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["intersections"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["intersectionFlags", "registrationFlags", "registrationFlags"]):
+            for target in site["targets"].values():
+                target["path"] = "CallableMetadataGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"][:2], ["intersections", "suite"])
+        self.assertEqual(table[1]["planned"], ["member-contract", "suite", "intersections"])
+        self.assertEqual(table[2]["planned"], ["member-contract", "suite", "slots"])
+
     def test_modifier_observations_include_the_receiver_marker_alongside_callable_flags(self):
         names = ["actions", "slots", "receiver-types", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

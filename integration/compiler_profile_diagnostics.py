@@ -169,6 +169,16 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "intersections": source_contract(
+        [("KCallable", "GET|name|0||kotlin.String", (22, 18), (25, 15))],
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (20, 58)),
+            ("KFunction", "GET|isOperator|0||kotlin.Boolean", (24, 29)),
+            ("KFunction", "GET|isInfix|0||kotlin.Boolean", (24, 65)),
+            ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (25, 26)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (25, 50)),
+        ],
+    ),
     "facades": source_contract(
         [],
         [

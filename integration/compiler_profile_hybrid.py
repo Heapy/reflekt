@@ -43,7 +43,9 @@ RULES = (
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types platform-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),
-    (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations|registrationFlags)$"
+    (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections actions bridges"),
+    (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections slots defaults"),
+    (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors|emitMembers)(\$|$)", "member-contract slots defaults"),
     (r"TypeAnalyzer\.parents$", "parent-shapes hierarchy generic"),
     (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),
