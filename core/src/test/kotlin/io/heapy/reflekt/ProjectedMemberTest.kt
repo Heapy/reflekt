@@ -24,6 +24,8 @@ private interface TextPort<T> {
 }
 private open class TextService { open var text = "" }
 private class FrozenText : TextPort<String>, TextService()
+private interface TextAlias { var text: String }
+private class JoinedText : TextPort<String>, TextAlias, TextService()
 
 class ProjectedMemberTest {
     private val members = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
@@ -319,6 +321,26 @@ class ProjectedMemberTest {
             assertEquals(listOf(ReaderMark(if (indexed) "get-frozen" else "old-get")), property.getterAnnotations)
             assertEquals(listOf(ReaderMark(if (indexed) "set-frozen" else "old-set")), setter.annotations)
             assertEquals(listOf(ReaderMark(if (indexed) "value-frozen" else "old-value")), setter.parameters[1].annotations)
+        }
+    }
+
+    @Test fun anAbstractAliasDoesNotHideTheClassImplementationBehindAnErasedBridge() {
+        val parents = textParents()
+        val alias = table(TextAlias::class) {
+            property(it, "alias", String::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT)
+        }
+        val port = TextPort::class to parents.getValue(TextPort::class)
+        val service = TextService::class to parents.getValue(TextService::class)
+        for (first in listOf(false, true)) {
+            val peer = TextAlias::class to alias
+            val order = if (first) listOf(port, peer, service) else listOf(port, service, peer)
+            val model = link(order.toMap(), jvm = true, target = JoinedText::class)
+            val read = model.functions.values.single()
+            val write = model.setters.values.single()
+            assertEquals(listOf(ReaderMark("new")), read.annotations)
+            assertEquals(listOf(ReaderMark("old-get")), read.getterAnnotations)
+            assertEquals(listOf(ReaderMark("old-set")), write.annotations)
+            assertEquals(listOf(ReaderMark("old-value")), write.parameters[1].annotations)
         }
     }
 

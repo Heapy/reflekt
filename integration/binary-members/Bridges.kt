@@ -9,6 +9,8 @@ class ReverseMapped : ConcreteMapper(), Mapper<String>
 open class HiddenFirst : HiddenPort<String>, HiddenService()
 class HiddenRelay : HiddenFirst()
 class HiddenReverse : HiddenService(), HiddenPort<String>
+open class HiddenJoined : HiddenPort<String>, HiddenAlias, HiddenService()
+class HiddenJoinedRelay : HiddenJoined()
 
 interface AbstractMapper : Mapper<String>
 interface DefaultMapper : Mapper<String> {
@@ -24,7 +26,7 @@ abstract class ReverseChild : EvolvingPort, EvolvingBase()
 abstract class EvolvingLeaf : EvolvingChild()
 
 fun main() {
-    for (instance in listOf(HiddenFirst(), HiddenRelay(), HiddenReverse())) {
+    for (instance in listOf(HiddenFirst(), HiddenRelay(), HiddenReverse(), HiddenJoined(), HiddenJoinedRelay())) {
         val members = instance::class.members
         val method = members.single { it.name == "exchange" }
         val title = members.single { it.name == "title" } as KProperty<*>

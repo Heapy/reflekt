@@ -44,22 +44,28 @@ internal fun MetadataBuilder.bindParents(
     if (resolved) mergeParents(type, parents, mask, modifiers)
 }
 
-// Rebinding gives every reference the child as its owner. Retain class versus
-// interface origin and parent order until projected signatures have been merged.
+// Rebinding gives every reference the child as its owner. A same-key merge can
+// keep an abstract interface property even when the class supplies a var. Save
+// the actual implementation until all other JVM keys have been compared.
 private class ParentProjection(type: KClass<*>, modifiers: ClassModifiers) {
     val jvmDispatch = modifiers.has(CLASS_JVM_MEMBER_DISPATCH)
     val changed = mutableSetOf<KCallable<*>>()
-    private val fromClass = mutableMapOf<KCallable<*>, Boolean>()
-    val linked get() = fromClass.keys
+    private val implementations = mutableMapOf<KCallable<*>, GeneratedFunction?>()
+    val linked get() = implementations.keys
     val annotations = if (jvmDispatch && modifiers.has(CLASS_LINK_MEMBERS)) BridgeLookup(type.java) else null
 
-    fun record(key: KCallable<*>, source: CallableReference? = null): Boolean {
-        val classMethod = jvmDispatch && (source?.owner as? KClass<*>)?.java?.isInterface == false
-        if (classMethod || key !in fromClass) fromClass[key] = classMethod
+    fun retain(key: KCallable<*>) {
+        implementations[key] = null
+    }
+
+    fun record(key: KCallable<*>, source: CallableReference, rebound: GeneratedFunction): Boolean {
+        val classMethod = jvmDispatch && (source.owner as? KClass<*>)?.java?.isInterface == false
+        if (classMethod && !rebound.isAbstract) implementations[key] = rebound
+        else if (key !in implementations) retain(key)
         return classMethod
     }
 
-    fun hasClassImplementation(method: GeneratedFunction) = !method.isAbstract && fromClass[method.reference] == true
+    fun implementation(method: GeneratedFunction) = implementations[method.reference]
 }
 
 context(_: TypeLookup)
@@ -106,7 +112,7 @@ private fun MetadataBuilder.keepUnresolved(
                 bridges!![key] = slot to setters[key]
             }
             iterator.remove()
-        } else projection.record(key)
+        } else projection.retain(key)
     }
 }
 
@@ -152,7 +158,7 @@ private fun MetadataBuilder.inherit(
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
     val writer = if (setter == null) null else setter.inherit(key, child, arguments, setter.metadata) ?: return false
     val first = if (token in projection.linked) compiled ?: return true else null
-    val classMethod = projection.record(token, ref)
+    val classMethod = projection.record(token, ref, rebound)
     val selected = first.mergeSameKey(rebound, classMethod, projection.jvmDispatch)
     // A val and a var can share a getter key. Only the winning property's shape
     // determines whether a writer survives. Never revive a setter from a frozen row.
@@ -221,15 +227,15 @@ private fun MetadataBuilder.mergeInherited(
     val bridge = bridges?.get(key) ?: bridges?.get(other.reference)
     // A private annotation or class literal can require both rows to come from
     // their parents. The missing child row does not make a class method abstract.
-    val implemented = projection.hasClassImplementation(other)
+    val concrete = projection.implementation(other)
     val implementation = when {
         !jvmDispatch -> other
         key is KProperty<*> -> winner
-        bridge != null || implemented -> other
+        bridge != null || concrete != null -> other
         else -> winner
     }
-    val reader = if (implemented && other.suppliesGetterFor(key)) other else winner
-    val missing = if (implemented && winner.isAbstract && bridge == null) projection.annotations else null
+    val reader = if (concrete != null && concrete.suppliesGetterFor(key)) concrete else winner
+    val missing = if (concrete != null && winner.isAbstract && bridge == null) projection.annotations else null
     functions[key] = winner.withImplementation(implementation, bridge?.first ?: reader, other, jvmDispatch,
         missing?.find(key))
     val writer = setters[key] ?: return

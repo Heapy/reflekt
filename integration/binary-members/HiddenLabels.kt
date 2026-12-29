@@ -29,6 +29,18 @@ interface HiddenPort<T> {
     var status: T
 }
 
+// The next interface shares JVM keys with the class, but has no implementation.
+interface HiddenAlias {
+    @Slot("alias-REVISION") fun exchange(@Slot("alias-arg-REVISION") value: String): String
+
+    @Slot("alias-title-REVISION") @get:Read("alias-projection-REVISION", Token::class)
+    val title: String
+
+    @Slot("alias-item-REVISION") @get:Slot("alias-get-REVISION")
+    @set:Slot("alias-set-REVISION") @setparam:Slot("alias-value-REVISION")
+    var status: String
+}
+
 open class HiddenService {
     @Slot("class-REVISION") open fun exchange(@Slot("input-REVISION") value: String) = value
 

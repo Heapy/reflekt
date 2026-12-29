@@ -122,6 +122,8 @@ A private annotation or class literal keeps the row in its declaring provider. A
 
 At `63f6d979`, swapping [annotated parents](../integration/binary-members/HiddenLabels.kt) still changed 28 of 256 rows on 2.5.0. The installed parent supplies property annotations, while the child's bridge retains its original method, accessor and parameter annotations. After recovering missing bridge metadata, [both frozen binaries](../integration/binary-members/Bridges.kt) matched Full in both swap directions and with their original parents, with passes enabled and disabled on both K2 versions. [Core tests](../core/src/test/kotlin/io/heapy/reflekt/BridgeAnnotationsTest.kt) distinguish Kotlin's expanded repeats from explicit JVM containers.
 
+At `72c69aec`, adding a second interface made a merged abstract property hide the class providing the getter. Of 384 rows with a private annotation, four differed after a clean build and 12 after replacing the parent on 2.5.0. [Retaining the concrete row](../core/src/main/kotlin/io/heapy/reflekt/metadata/linking/MemberLinker.kt) fixed the [three-parent case](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt). All 9,216 comparisons matched Full across public and private annotations, source, binary and swapped parents, both K2 targets and both optimization settings.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)
@@ -327,7 +329,7 @@ The [published consumer tests](contributing.md#checking-publication-contents) ca
 
 On macOS ARM64 at `1777b518` both K2 versions reproduced all 79 publication files by SHA-256 across independent checkouts. Each checkout verified 10,966 local links. Each compiler ran 18 JVM samples, compiled seven portable targets and verified a failed mixed installation followed by a successful format 40 → 41 rebuild. Both passed the published consumer tests on macOS and the iOS simulator and linked the iOS device test binary.
 
-Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. Both JVM jobs passed in [hosted verification](https://github.com/Heapy/reflekt/actions/runs/52492190699). GitHub cancelled both Apple jobs before assigning a runner. These rehearsals publish only to a local repository.
+Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. After [macOS 26 runner cancellations](https://github.com/Heapy/reflekt/actions/runs/52492190699), all four [hosted release checks](https://github.com/Heapy/reflekt/actions/runs/52495326377) passed on the same revision using Linux and Xcode 27. These rehearsals publish only to a local repository.
 
 ## CI targets
 

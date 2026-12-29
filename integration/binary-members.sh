@@ -93,7 +93,7 @@ run() {
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
     java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
-    test "$(grep -c '^hidden-bridge ' "$folder/$tag-$module-bridges.txt")" -eq 3
+    test "$(grep -c '^hidden-bridge ' "$folder/$tag-$module-bridges.txt")" -eq 5
     test "$(grep -c '^default-method ' "$folder/$tag-$module-bridges.txt")" -eq 2
     test "$(grep -c '^evolving ' "$folder/$tag-$module-bridges.txt")" -eq 3
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"
