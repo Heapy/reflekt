@@ -323,6 +323,19 @@ class ProfileRoutesTest(unittest.TestCase):
             ["rejections", "suite", "creation-full"], ["creation", "suite"], ["creation-full", "suite", "creation"],
         ])
 
+    def test_binary_portable_tags_keep_inaccessible_lookups_and_missing_tokens_separate(self):
+        names = ["catalog", "portable-binary", "portable-tags"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["portable-tags"][VERSIONS[-1]].remove(3)
+        methods = ["publish", "publishAnnotations", "savedAnnotations", "restore", "read"]
+        for site, method in zip(self.plan["sites"], methods, strict=True):
+            for target in site["targets"].values():
+                target["path"] = "PortableJvmTokens.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table],
+                         [["portable-tags"]] * 3 + [["portable-binary"]] * 2)
+
     def test_jvm_aliases_and_the_local_class_filter_have_separate_consumers(self):
         names = ["catalog", "portable-views", "portable", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

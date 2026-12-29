@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "portable-tags": ("PublishedTags", None, "boundary.TagReaderKt",
+                      "portable.tags|[Preview, Packed, Enabled]|[Enabled, Preview]|"
+                      "[Read, Write]|[Read, Write]|[Read, Inspect]|[Read, Inspect]"),
     "numeric-slots": ("NumericSlots", None, "frozen.NumericSlotsKt", "slots.numbers" + "|rejected" * 16),
     "packet-edges": ("PacketEdges", None, "boundary.PacketEdgesKt",
                      "packet.edges|[Any, Retry, Transport<List<T?>>]|[Any, Retry, Transport]|[Packet]|"
@@ -348,7 +351,8 @@ ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["facade-keys"] = FIXTURES / "Delivery.kt"
 ADDITIONAL_SOURCES["source-keys"] = FIXTURES / "Messages.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
-PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
+ADDITIONAL_SOURCES["portable-tags"] = ADDITIONAL_SOURCES["portable-binary"]
+PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories", "portable-tags"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
@@ -356,7 +360,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
 REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader"}
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
-             "replacement": "Replacement", "portable-binary": "PortableReader"}
+             "replacement": "Replacement", "portable-binary": "PortableReader", "portable-tags": "TagReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["packet-edges"] = "boundary.Sentinel"
@@ -437,7 +441,9 @@ def units(name):
 def module_paths(name, root):
     # K2 treats an earlier output under the destination as part of this module.
     # Separate sibling directories force the consumer to rely on published metadata.
-    return (root / "lib", root / "client") if name in DEPENDENCY_READERS else (root, root)
+    if name in DEPENDENCY_READERS or name == "portable-tags":
+        return root / "lib", root / "client"
+    return root, root
 
 
 def dependencies(root, name):

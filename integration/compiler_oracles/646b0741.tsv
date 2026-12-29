@@ -54,3 +54,5 @@ d72747ef	classes-only	classes	26	65	2	900,1377
 7d2cc9ca	cross-member-contract	member-contract	24	77	2	1578,2536
 7d2cc9ca	cross-compatibility	compatibility	24	65	1	2017
 3c0a5ff0	packet-edges	packet-edges	66	202	12	1,128,1378,1771,2105,2838,2951,3088,3261,3445,3751,3773
+3c0a5ff0	packet-hints	packet-edges	30	86	3	286,414,1655	2
+3c0a5ff0	feature-creation	feature-flags	24	71	1	895	2

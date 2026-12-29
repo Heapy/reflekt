@@ -11,7 +11,7 @@ from compiler_profile_routes import passes
 
 
 class CompilerInputTest(unittest.TestCase):
-    def commands(self, name):
+    def commands(self, name, unit=None):
         commands = []
         cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2", lite="lite", bridge="bridge")
 
@@ -19,7 +19,7 @@ class CompilerInputTest(unittest.TestCase):
             commands.append(command)
             return 0
 
-        src = profiles.FIXTURES / (profiles.PROFILES[name][0] + ".kt")
+        src = profiles.FIXTURES / ((unit or profiles.PROFILES[name][0]) + ".kt")
         with tempfile.TemporaryDirectory() as work:
             for plugin in (None, "plugin.jar"):
                 audit.compile_source(cp, src, Path(work), "unused", plugin=plugin, profile=name, launch=launch)
@@ -305,6 +305,29 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn("plugin:io.heapy.reflekt:portable=true", plugin)
             self.assertIn("plugin:io.heapy.reflekt:jvmIndex=false", plugin)
             self.assertNotIn("plugin:io.heapy.reflekt:jvmIndex=true", plugin)
+
+    def test_portable_retention_has_all_dependencies_and_a_separate_consumer(self):
+        name = "portable-tags"
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [])
+        self.assertEqual(profiles.module_paths(name, Path("classes")),
+                         (Path("classes/lib"), Path("classes/client")))
+        self.assertEqual(profiles.units(name), ["PublishedTags", "TagReader"])
+        runtime = profiles.ADDITIONAL_SOURCES["portable-binary"]
+        for producer, reader in zip(self.commands(name), self.commands(name, "TagReader"), strict=True):
+            self.assertNotIn(profiles.CATALOG, producer)
+            self.assertNotIn(runtime, producer)
+            self.assertNotIn(producer[-1], reader)
+            self.assertEqual(reader[-3:], [profiles.CATALOG, runtime, profiles.FIXTURES / "TagReader.kt"])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|")[1:],
+                         ["[Preview, Packed, Enabled]", "[Enabled, Preview]"] +
+                         ["[Read, Write]"] * 2 + ["[Read, Inspect]"] * 2)
+        changed = expected.replace("[Read, Write]", "[]", 1)
+        self.assertEqual(audit.sample(changed, expected), changed)
+        with self.assertRaises(audit.SampleError):
+            audit.sample(changed.rsplit("|", 1)[0], expected)
 
     def test_portable_factory_witness_does_not_depend_on_an_invalid_call(self):
         from compiler_profile_hybrid import plan_inputs
