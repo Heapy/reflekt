@@ -167,6 +167,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"][0] for row in table[2:4]], ["parent-rows", "local-rows"])
         self.assertNotIn("local-rows", table[2]["planned"])
 
+    def test_hidden_constructors_need_a_reader_of_the_published_owner(self):
+        names = ["private-table", "stored", "binary-slots", "creator-rows", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["creator-rows"][VERSIONS[-1]].remove(3)
+        methods = ["hiddenCreator", "publish", "blockedQueries", "publish", "memberMask"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "IncrementalFacts.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table], [
+            ["creator-rows", "suite", "binary-slots"], ["creator-rows", "suite", "binary-slots"],
+            ["creator-rows", "suite", "stored"], ["binary-slots", "suite", "private-table"],
+            ["stored", "suite", "private-table"],
+        ])
+
     def test_indexed_hidden_members_still_check_unindexed_queries(self):
         names = ["hidden", "private-table", "stored", "binary-slots"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

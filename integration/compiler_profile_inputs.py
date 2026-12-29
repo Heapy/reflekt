@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "creator-rows": ("CreatorRows", None, "boundary.CreatorQueriesKt", "catalog.builders|"
+                     "[default, local, 5, public, ready]|[2, 2, 2]|[PUBLIC, PRIVATE]|[Body, Header]|"
+                     "[null, Builder, Builder]|rejected"),
     "static-receiver": ("StaticReceiver", None, "boundary.StaticReceiverKt",
                         "sink.emissions|INPUT|DEFAULT|[input, evaluate, default]"),
     "unindexed-members": ("UnindexedMembers", None, "boundary.UnindexedMembersKt", "account.members|"
@@ -309,7 +312,8 @@ LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries"}
-FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
+FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+             "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
@@ -329,7 +333,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members"}
+           "marker-edges", "unindexed-members", "creator-rows"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"

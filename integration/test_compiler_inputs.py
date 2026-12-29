@@ -706,6 +706,20 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/BinaryConstructors-external")])
         self.assertEqual(profiles.PROFILES[name][-1], "binary.rejections|rejected|rejected|rejected|rejected|[]")
 
+    def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
+        profile = "creator-rows"
+        self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertNotIn(profile, profiles.INCLUDES)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 21,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "16:25 constructors", "17:23 constructors", "18:22 constructors", "21:45 visibility",
+                "22:23 primaryConstructor", "22:43 visibility", "24:34 nestedClasses",
+                "27:23 companionObject", "31:26 createInstance",
+            )],
+        })
+
     def test_multi_phase_inputs_count_every_compiler_launch(self):
         self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])
         self.assertEqual(profiles.units("parent-rows"), ["RowOrigins", "RowChildren", "RowQueries"])

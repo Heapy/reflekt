@@ -171,6 +171,22 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "creator-rows": source_contract(
+        [
+            (FULL_CLASS, "FUNCTION|createInstance|1||*", (9, 22), (10, 25), (11, 23), (12, 26), (13, 22)),
+            (FULL_CLASS, "GET|primaryConstructor|1||kotlin.reflect.KFunction", (21, 25)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (24, 57), (26, 42), (27, 40), (28, 43)),
+            (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (26, 25), (28, 26)),
+        ],
+        [
+            ("KClass", "GET|constructors|0||kotlin.collections.Collection", (16, 25), (17, 23), (18, 22)),
+            ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (21, 45), (22, 43)),
+            (FULL_CLASS, "GET|primaryConstructor|1||kotlin.reflect.KFunction", (22, 23)),
+            ("KClass", "GET|nestedClasses|0||kotlin.collections.Collection", (24, 34)),
+            (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (27, 23)),
+            (FULL_CLASS, "FUNCTION|createInstance|1||*", (31, 26)),
+        ],
+    ),
     "static-receiver": source_contract(
         [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (15, 31))],
         [

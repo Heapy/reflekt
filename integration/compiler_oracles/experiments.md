@@ -181,3 +181,18 @@ rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}
 pilot hint-migration migration "${first[@]}" "${owners[@]}"
 pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
 ```
+
+## 3,932 bodies
+
+Use the `7ffb8acf` compiler with this branch's fixtures and mode checker on Linux x64 and Temurin 17.0.21.1+2.
+
+```bash
+creators=( 1b9b13852f7e8bc6bce2d5fa 1e91458f6162cc19505a6edc 24e181114e1a2ecbeb7a1e50 27d3185e95219e920e3c50a0
+           2e5ceb6de28261652298c981 306982bb8b242c2425287329 458de0c1615a900915d96c45 52ebc7ba03124af30a8cf258
+           847797b7000e46462522db23 912e9f27f25a16742ee9effc 925bc7d092480c4e705e9a96 d9401de70d40af16d4cdb62e
+           e7acf950c4202ded0fbf2893 ead7be497c7e5bade70ecf1c ebb15c5399b4272240d254f7 fe7dd8a20a010f74ec494d74 )
+extra=( 5c5905ccfa1dc663a49fbf4d 7a31b6f437f08ad772d5b235 b6bca41c955981dda47d9944 )
+pilot creators-before private-table "${creators[@]}" "${extra[@]}"
+pilot creators-after creator-rows "${creators[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-creator-rows creator-rows
+```

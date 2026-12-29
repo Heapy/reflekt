@@ -9,7 +9,7 @@
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
-| 7ffb8acf | Local inventory | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
+| 7ffb8acf | Local targeted pilots | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
 | 2ac754f6 | Local inventory | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
@@ -119,6 +119,12 @@ Temurin 17.0.21.1+2 produced the same 3,823 bodies, compiler, sources and classp
 On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`. Two applications and one compiler failed (62 K2 launches, 182 s). `unindexed-members` added **nine REPORT witnesses on 17 sites** (62 launches, 169 s). Eight incorrectly warned on public properties and one on overloaded constructors. Two also dropped a necessary warning. Both modes agreed on the delegate and restricted setter. Five survived, two failed compilation and one application failed.
 
 Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let an invalid receiver trigger default evaluation and publish a value. `static-receiver` exposed both events (28 launches, 72 s), then also checked the returned value and public reports (28 launches, 78 s). Four REPORT and STRICT sites agreed per mode. Count these five once, for **14 distinct Linux additions on 22 sites**.
+
+### Binary creator metadata on 7ffb8acf
+
+Linux plan `394880068cc0c700c88aa2d087b4bf7ba06fe0ae4a7d26baaaaacba7ccf528f8`. The `private-table` input had 18 survivors and one application failure (94 K2 launches, 208 s). After compiling the owners separately, `creator-rows` added **ten witnesses on 16 matched sites** (120 launches, 287 s). Three lacked paired coverage. Five survived and one failed compilation. Nine changed only public warnings. One selected `first` for ambiguous public and private constructors and lost five warnings. Count it once.
+
+The two-phase mode checker compiled separate producer outputs for REPORT and STRICT. Both were identical before the reader compiled. With all passes enabled and disabled, both K2s matched Full on the application. REPORT and STRICT agreed on nine reader sites.
 
 ## Reproduce
 
