@@ -184,7 +184,7 @@ P1 · [Evidence and controls for §14](quality-and-reliability.md#14-architectur
 
 P1 · [Evidence and controls for §13](quality-and-reliability.md#13-performance-regressions)
 
-- [ ] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size.
+- [x] Extend the [performance budgets](architecture.md#performance-gates) with JIT inlining, allocation profiles, megamorphic sites, GC, retained metadata, Gradle daemon memory, compiler peak RSS and post-R8 DEX size. The [paired assessment](contributing.md#replaying-one-candidate) preserves each observation separately from the acceptance decision.
 - [x] Measure first access per class separately from JVM startup. Label filesystem cache state and reserve cold-cache comparisons for controlled hosts.
 - [x] Test scaling with catalog size, members per class and classes touched. Track lookup cost, providers opened, retained metadata, clean generation time and files invalidated by a one-file edit.
 - [ ] Compare baseline and candidate on the same host and JVM. Report uncertainty and rerun inconclusive regressions before blocking a change. The [repeat reader](contributing.md#replaying-one-candidate) verified 180 of 319 checks twice at `1777b518`. Repeat unresolved scopes on the integrated revision.
