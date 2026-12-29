@@ -92,7 +92,9 @@ Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heap
 
 The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
 
-Of the 2,408 uncredited sites, 97 had no coverage, 95 had coverage on only one K2 version and 317 exhausted their paired inputs. Four were blocked and 1,895 still had untried inputs. Even crediting every blocked and untried site would give 3,070. Exhausting 28 more sites without a public change would rule out this input set. Rebuild the inventory and controls for later revisions.
+Of the 2,408 uncredited sites, 97 had no coverage, 95 had coverage on only one K2 version and 317 exhausted their paired inputs. Four were blocked and 1,895 still had untried inputs. All twelve timeouts were in [initialization name selection](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/FileInitialization.kt). The [archive verifier](../integration/recheck_compiler_profiles.py) reproduced the score and found no changes in the 3,542 trials eligible for report review.
+
+An independent check selected all 75 sites with exactly four paired inputs and three scheduled inputs before reading the results. On macOS ARM64 all 25 required controls matched the Linux observations and reachability on both compilers. The fourth input supplied no new credit. Forty sites already had a witness, 29 exhausted all four inputs and six had earlier report errors. This cross-host diagnostic would lower the ceiling from 3,070 to 3,041. Reopening 29 ambiguous cases from the original 317 restores the ceiling to 3,070. The historical score stays fixed and the evidence cannot rule out 3,043.
 
 The [46-input campaign](https://github.com/Heapy/reflekt/actions/runs/52195831063) at [`688acc77`](https://github.com/Heapy/reflekt/tree/688acc77743edaf3d9741c999e1b4be009a5a620) failed the 85% gate. Of 2,633 mutation sites, 384 changed an application result and 171 changed a public report on both K2 versions. The score was 555/2,633. Crashes, timeouts, unstable runs and changes in a private trace earned no credit.
 
@@ -196,6 +198,8 @@ At `646b0741` the [Kotlin 2.5.0 job](https://github.com/Heapy/reflekt/actions/ru
 
 [Retention and its three controls](../integration/runtime_stress.py) now use `-Xbatch` to finish JIT work synchronously. In 12 alternating pairs the median number of flat or decreasing steps rose from three to six out of 14. Both groups passed. The separate race workload keeps background compilation. Local consumer runs at `b836952c` with this harness passed on 2.4.21 and 2.5.0 with median growth of 12,888 and 12,832 bytes. Inspect `summary.json` for the queue counts and all 20 heap samples.
 
+The [Linux rerun](https://github.com/Heapy/reflekt/actions/runs/52548700888) at `f71a1082` passed. Kotlin 2.4.21 recorded 12,888 bytes of growth with five flat or decreasing steps and 2.5.0 recorded 12,768 bytes with seven. Each run reclaimed one million receivers, 1,000 loaders and 1,000 owners, unloaded 22,000 classes and passed 32 races and 516 suspensions.
+
 ### 8. Failure injection
 
 [Checklist](roadmap.md#failure-injection)
@@ -287,7 +291,9 @@ For 500 classes the compressed index shrank from 2,277.36 to 1,070.46 KiB (53.0%
 
 The [repeat](https://github.com/Heapy/reflekt/actions/runs/52459415265) confirmed the default-call allocation increase. Across the two runs 75 decisions met the target twice, 11 missed twice, 19 disagreed and two remained uncertain.
 
-Locally, HotSpot declined to inline the 383-byte named invocation path at `1777b518`. Moving argument collection into [the binder](../core/src/main/kotlin/io/heapy/reflekt/invocation/ArgumentBinder.kt) left a 117-byte invocation path. With the application held fixed and only the core JAR replaced, `perf.AllocationProbe invokeDefault 1048576 12 8` measured 40 → 24 B/op in every pair for Reflekt, Reflekt Full and Reflekt Lite. Each engine ran 12 alternating pairs of fresh Liberica 17.0.21 JVMs on macOS ARM64 with G1 and a fixed 256 MiB heap. Both allocation controls passed. Recheck timing and GC allocation in the standard comparison.
+Locally, HotSpot declined to inline the 383-byte named invocation path at `1777b518`. Moving argument collection into [the binder](../core/src/main/kotlin/io/heapy/reflekt/invocation/ArgumentBinder.kt) left a 117-byte invocation path. With the application held fixed and only the core JAR replaced, `perf.AllocationProbe invokeDefault 1048576 12 8` measured 40 → 24 B/op in every pair for Reflekt, Reflekt Full and Reflekt Lite. Each engine ran 12 alternating pairs of fresh Liberica 17.0.21 JVMs on macOS ARM64 with G1 and a fixed 256 MiB heap. Both allocation controls passed.
+
+The [standard primary comparison](https://github.com/Heapy/reflekt/actions/runs/52521987796) at `057c99ae` met 84 of 107 budgets, missed nine and left 14 uncertain. API default calls met both allocation budgets. Caller bytes stayed at 24 for Reflekt and Reflekt Full and fell from 40 to 24 for Reflekt Lite. All nine misses involved Reflekt Lite. Dispatch `findAndInvoke` took 15.45 → 20.66 ns/op and missed the JMH GC budget despite unchanged caller allocation of 56 B/op. Repeat on the integrated revision.
 
 The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52492238211) paired `b3aed5fc` with `1777b518`. Replaying 1,800 raw JVM observations and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
 
