@@ -95,6 +95,7 @@ RULES = (
      "unindexed-members related-indexed hidden related"),
     (r"\.(defaultConstructor|constructorsFor|factory|indexCovers)", "related-indexed hidden creation"),
     (r"IncrementalFacts\.", "hidden binary-slots private-table"),
+    (r"FileInitialization\.initializationEntry$", "publish-order compound abstract"),
     (r"FileAnalyzer\.analyze$", "facades scope slots"),
     (r"IndexScope\.(markerOrClass|hasOnlyMarkerInterfaces)$", "marker-edges replacement scope inherited"),
     (r"IndexScope\.classModifiers$", "replacement scope inherited"),

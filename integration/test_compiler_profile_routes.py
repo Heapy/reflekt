@@ -790,6 +790,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_file_initialization_requires_a_paired_observation_of_the_default(self):
+        names = ["abstract", "compound", "publish-order", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["publish-order"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "FileInitialization.kt"
+            site["method"] = "initializationEntry"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["publish-order", "suite", "compound"], ["compound", "suite", "abstract"]])
+
     def test_static_object_default_probe_requires_both_compilers(self):
         names = ["reified", "static-receiver", "slots", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

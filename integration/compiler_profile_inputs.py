@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "publish-order": ("PublishOrder", None, "boundary.PublishOrderKt", "publish.order|[]|send-default|send-user|"
+                      "key-label|next-label|[file, default, send-default, send-user, class, key, done, key-label, "
+                      "body, next-label, body]"),
     "creator-rows": ("CreatorRows", None, "boundary.CreatorQueriesKt", "catalog.builders|"
                      "[default, local, 5, public, ready]|[2, 2, 2]|[PUBLIC, PRIVATE]|[Body, Header]|"
                      "[null, Builder, Builder]|rejected"),
@@ -308,6 +311,7 @@ PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
 ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
+ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}

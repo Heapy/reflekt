@@ -775,6 +775,19 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("19:56", "21:49")],
         })
 
+    def test_static_default_and_its_initializer_stay_outside_the_callers_file(self):
+        profile = "publish-order"
+        oracle, plugin = self.commands(profile)
+        self.assertEqual(oracle[-2:], plugin[-2:])
+        self.assertEqual([p.name for p in plugin[-2:]], ["Publication.kt", "PublishOrder.kt"])
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "22:26 callBy", "23:25 callBy", "23:43 parameters", "24:23 callBy", "25:24 callBy", "25:43 parameters",
+            )],
+        })
+
     def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):
         profile = "static-receiver"
         self.assertNotIn(profile, profiles.PARTIAL)

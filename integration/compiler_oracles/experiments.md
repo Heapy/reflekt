@@ -238,6 +238,20 @@ pilot hint-migration migration "${first[@]}" "${owners[@]}"
 pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
 ```
 
+### Linux file initialization
+
+Use the same compiler on Linux x64 and Temurin 17.0.21.1+2.
+
+```bash
+top=( 2c820af66be83e8f74609843 7bbe5f6c3bf9726c38537654 98da2f45a102b33d94dd405a )
+other=( 425af867710d85c6d4d7da51 67e05905d1d7dffccfe4864f a48b840dad24df70c7ecf454 b75c14fbc16c853445973269
+        c7061a81d8d16278871e8994 e763295805f346d8e9f05cae a489c436a7f18f29cb9b1f6b )
+pilot init-compound compound "${top[@]}"
+pilot init-abstract abstract "${other[@]}"
+pilot publish-final publish-order "${top[@]}" "${other[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-publish publish-order
+```
+
 ## 3,932 bodies
 
 Use the `7ffb8acf` compiler with this branch's fixtures and mode checker on Linux x64 and Temurin 17.0.21.1+2.

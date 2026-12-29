@@ -171,6 +171,10 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "publish-order": source_contract([], [
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (22, 26), (23, 25), (24, 23), (25, 24)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (23, 43), (25, 43)),
+    ]),
     "nested-defaults": source_contract(
         [("KClass", "GET|annotations|0||kotlin.collections.List", (15, 36), (16, 33), (18, 34))],
         [("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33), (17, 30))],

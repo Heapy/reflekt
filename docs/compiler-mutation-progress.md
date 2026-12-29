@@ -126,6 +126,10 @@ Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let 
 
 All 19 selected `AnnotationAccess.canRead` sites failed compilation with `foreign-defaults` (50 launches, 122 s). Moving the token inside a private container let `nested-defaults` expose **16 warning changes** (82 launches, 239 s). Three still failed to compile. All 16 lost a required warning and three also warned on a safe lookup. Both optimization modes agreed on two warnings. Indexing the original library instead caught four overlapping sites with 12 survivors and three compiler errors (58 launches, 170 s). That variant adds no distinct witness.
 
+### File initialization on 0b8cc162
+
+Linux plan `d1ff38c400072f18e9569670449682c2a1d27b35c723db957eb6fce70af02d9e`. Nine `FileInitialization.initializationEntry` sites survived `compound` or `abstract` and one failed compilation (36 K2 launches, 114 s). With a top-level default in another file, `publish-order` caught **five changes on ten sites** (38 launches, 112 s). In all five the default ran before file initialization. Five survived. Both modes agreed on six REPORT and STRICT sites. A preliminary version also caught these five (38 launches, 112 s). Validating a supplied argument alone caught none (28 launches, 82 s).
+
 ### Binary creator metadata on 7ffb8acf
 
 Linux plan `394880068cc0c700c88aa2d087b4bf7ba06fe0ae4a7d26baaaaacba7ccf528f8`. The `private-table` input had 18 survivors and one application failure (94 K2 launches, 208 s). After compiling the owners separately, `creator-rows` added **ten witnesses on 16 matched sites** (120 launches, 287 s). Three lacked paired coverage. Five survived and one failed compilation. Nine changed only public warnings. One selected `first` for ambiguous public and private constructors and lost five warnings. Count it once.
