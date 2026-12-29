@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Only generated calls name the two helpers whose signatures change.
+# Only generated calls name the helpers whose signatures change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source integration/consumer-evidence.sh
@@ -26,9 +26,18 @@ plugins {
     application
 }
 configurations.configureEach { exclude(group = "io.heapy.reflekt", module = "reflekt-runtime") }
+// Supply the numeric conversion from the editable dependency. Keep the published runtime intact.
+val core = "io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT"
+val original = configurations.detachedConfiguration(dependencies.create(core)).apply { isTransitive = false }
+val partialCore = tasks.register<Jar>("partialCore") {
+    archiveClassifier.set("partial-core")
+    from(original.elements.map { zipTree(it.single().asFile) })
+    exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class")
+}
 dependencies {
     implementation(project(":library"))
-    implementation("io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT")
+    compileOnly(files(partialCore))
+    runtimeOnly(core)
 }
 application { mainClass = "query.MainKt" }
 GRADLE
@@ -39,6 +48,7 @@ import kotlin.reflect.KCallable
 import kotlin.reflect.full.contextParameters
 @OptIn(ExperimentalContextParameters::class)
 fun read$name(callable: KCallable<*>) = callable.contextParameters
+class $name { fun advance(value: Int) = value + 1 }
 KOTLIN
 done
 cat > "$app/Flag.kt" <<'KOTLIN'
@@ -87,14 +97,24 @@ import kotlin.reflect.KClass
 fun indexedClassFlag(type: KClass<*>$1): Boolean = type == String::class
 KOTLIN
 }
+numbers() {
+    cat > "$lib/Numbers.kt" <<KOTLIN
+package io.heapy.reflekt.invocation
+fun isOmitted(value: Any?): Boolean = false
+fun intArgument(value: Any?): $1 = $2
+KOTLIN
+}
 valid() {
     local tag=$1
     shift
     adapter 'receiver: KCallable<*>' KParameter
     flags ', flag: Int'
+    numbers Int 'value as Int'
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
-    javap -p -c "$folder/app/build/classes/kotlin/main/query/"{First,Second,Flag,Main}Kt.class > "$folder/$tag.bytecode"
+    local classes=$folder/app/build/classes/kotlin/main/query
+    javap -p -c "$classes/"{First,Second,Flag,Main}Kt.class "$classes/"ReflektIndex_*.class > "$folder/$tag.bytecode"
+    [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
     grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
     grep -q 'FlagsKt.indexedClassFlag:' "$folder/$tag.bytecode"
@@ -116,3 +136,7 @@ flags ''
 verify_broken_link "$folder" "$version" flag "Incompatible helper indexedClassFlag" library/Flags app/Flag
 valid flag-restored
 diff -u "$folder/baseline.bytecode" "$folder/flag-restored.bytecode"
+numbers Boolean false
+verify_broken_link "$folder" "$version" number "Incompatible helper intArgument" library/Numbers app/First app/Second
+valid number-restored
+diff -u "$folder/baseline.bytecode" "$folder/number-restored.bytecode"

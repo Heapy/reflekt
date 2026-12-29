@@ -191,7 +191,7 @@ def compare(a, b):
     return median_margin(a, b, 1, paired=True), median(a), median(b)
 
 
-def report(data, *, heap_only=False):
+def report(data, *, heap_only=False, observations=None):
     lines = ["# First access and retained metadata", "",
              f"{data['profile']} · {data['revisions']['before']['revision']} → {data['revisions']['after']['revision']}", "",
              "Only standard runs on clean checkouts support comparisons. Filesystem caches are uncontrolled.",
@@ -222,21 +222,25 @@ def report(data, *, heap_only=False):
         for touched, samples in shape["trials"].items():
             for engine, sides in samples.items():
                 opened, = {sample["opened"] for side in sides.values() for trials in side.values() for sample in trials}
-                fields = [("First class ms", "latency", lambda x: x["first"][0] / 1e6),
-                          ("Repeat µs", "latency", lambda x: median(x["repeat"]) / 1e3),
-                          ("Live heap KiB", "memory", lambda x: x["liveBytes"] / 1024),
-                          ("Engine KiB", "memory", lambda x: sum(x["after"][k] - x["before"][k]
-                                                                 for k in ("reflekt", "full", "lite")) / 1024)]
+                fields = [("First class", "ms", "latency", lambda x: x["first"][0] / 1e6),
+                          ("Repeat", "µs", "latency", lambda x: median(x["repeat"]) / 1e3),
+                          ("Live heap", "KiB", "memory", lambda x: x["liveBytes"] / 1024),
+                          ("Engine", "KiB", "memory", lambda x: sum(x["after"][k] - x["before"][k]
+                                                                   for k in ("reflekt", "full", "lite")) / 1024)]
                 if not heap_only:
                     for key, label in (("metaspace", "Metaspace"), ("classSpace", "Compressed Class Space")):
-                        fields.append((label + " KiB", "memory",
+                        fields.append((label, "KiB", "memory",
                                        lambda x, k=key: (x["after"][k] - x["before"][k]) / 1024))
                 if int(touched) > 1:
-                    fields.insert(1, ("Next classes µs", "latency", lambda x: median(x["first"][1:]) / 1e3))
-                for label, kind, value in fields:
+                    fields.insert(1, ("Next classes", "µs", "latency", lambda x: median(x["first"][1:]) / 1e3))
+                for label, unit, kind, value in fields:
                     ci, left, right = compare(*([value(x) for x in sides[rev][kind]] for rev in ("before", "after")))
+                    if observations is not None:
+                        observations.append(dict(classes=shape["classes"], width=shape["width"], engine=engine,
+                                                 touched=int(touched), opened=opened, metric=label, unit=unit,
+                                                 before=left, after=right, change95=ci))
                     delta = "–" if ci is None else f"{ci[0]:+.2f} … {ci[1]:+.2f}"
-                    lines.append(f"| {engine} | {touched} | {opened} | {label} | {left:.2f} | {right:.2f} | {delta} |")
+                    lines.append(f"| {engine} | {touched} | {opened} | {label} {unit} | {left:.2f} | {right:.2f} | {delta} |")
         lines.append("")
     return "\n".join(lines)
 
@@ -305,7 +309,7 @@ def check_setup_inputs(data, after):
         check_setup(case, revisions, classpaths)
 
 
-def replay(folder, *, heap_only=False, after=None):
+def replay(folder, *, heap_only=False, after=None, observations=None):
     data = raw_json(folder / "measurements.json")
     latency, memory, shapes = PROFILES[data["profile"]]
     if [(x["classes"], x["width"]) for x in data["cases"]] != shapes:
@@ -334,8 +338,11 @@ def replay(folder, *, heap_only=False, after=None):
                             expected.update((path.with_suffix(".txt.gz"), path.with_suffix(".gc")))
     if expected != set(folder.glob("*/*.txt.gz")) | set(folder.glob("*/*.gc")):
         raise ValueError("Unexpected raw JVM files")
-    if report(data, heap_only=heap_only) != (folder / "summary.md").read_text():
+    verified = []
+    if report(data, heap_only=heap_only, observations=verified) != (folder / "summary.md").read_text():
         raise ValueError("Stored metadata summary differs from replay")
+    if observations is not None:
+        observations.extend(verified)
     return len(expected) // 2
 
 

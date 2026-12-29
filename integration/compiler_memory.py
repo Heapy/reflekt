@@ -245,25 +245,25 @@ def comparison(a, b):
     return median(a), median(b), median_margin(a, b, 1, paired=True)
 
 
-def report(rounds):
+def report(rounds, *, observations=None):
     info = rounds[0]["after"]
     daemon = "compilerJvm" in info
     title = "Separate Gradle and Kotlin daemon memory" if daemon else "Gradle and in-process compiler memory"
     mib = 1024 ** 2
-    metrics = [("Gradle peak RSS" if daemon else "Peak RSS", lambda x: x["peakRssBytes"] / mib),
-               ("Live heap", lambda x: x["retained"]["heapUsedBytes"] / mib),
-               ("Non-heap", lambda x: x["retained"]["nonHeapUsedBytes"] / mib),
-               ("Gradle collections", lambda x: x["after"]["gcCount"] - x["before"]["gcCount"]),
-               ("Gradle GC time, ms", lambda x: x["after"]["gcTimeMs"] - x["before"]["gcTimeMs"])]
+    metrics = [("Gradle peak RSS" if daemon else "Peak RSS", "MiB", lambda x: x["peakRssBytes"] / mib),
+               ("Live heap", "MiB", lambda x: x["retained"]["heapUsedBytes"] / mib),
+               ("Non-heap", "MiB", lambda x: x["retained"]["nonHeapUsedBytes"] / mib),
+               ("Gradle collections", "count", lambda x: x["after"]["gcCount"] - x["before"]["gcCount"]),
+               ("Gradle GC time", "ms", lambda x: x["after"]["gcTimeMs"] - x["before"]["gcTimeMs"])]
     if daemon:
-        metrics.append(("Kotlin daemon peak RSS", lambda x: x["compiler"]["peakRssBytes"] / mib))
+        metrics.append(("Kotlin daemon peak RSS", "MiB", lambda x: x["compiler"]["peakRssBytes"] / mib))
     timing = []
     if "rssProtocol" in info:
-        metrics += [("Gradle peak age, ms", lambda x: x["peakAgeNs"] / 1e6),
-                    ("Gradle maximum sample gap, ms", lambda x: x["maxGapNs"] / 1e6)]
+        metrics += [("Gradle peak age", "ms", lambda x: x["peakAgeNs"] / 1e6),
+                    ("Gradle maximum sample gap", "ms", lambda x: x["maxGapNs"] / 1e6)]
         if daemon:
-            metrics += [("Kotlin daemon peak age, ms", lambda x: x["compiler"]["peakAgeNs"] / 1e6),
-                        ("Kotlin daemon maximum sample gap, ms", lambda x: x["compiler"]["maxGapNs"] / 1e6)]
+            metrics += [("Kotlin daemon peak age", "ms", lambda x: x["compiler"]["peakAgeNs"] / 1e6),
+                        ("Kotlin daemon maximum sample gap", "ms", lambda x: x["compiler"]["maxGapNs"] / 1e6)]
         timing = ["Peak age measures time from the last observed maximum to the final sample of each JVM. "
                   f"Polls pause for {SAMPLE_PAUSE_MS} ms. Intervals above {compiler_rss.MAX_GAP_MS[info['system']]} ms "
                   "invalidate the measurement. Shorter spikes can still go unobserved."]
@@ -279,10 +279,15 @@ def report(rounds):
              "| --- | --- | --- | ---: | ---: | --- |"]
     for label in ENGINES:
         for phase in ("clean", "incremental"):
-            for name, value in metrics:
+            for name, unit, value in metrics:
                 a, b, ci = comparison(*([value(r[side]["results"][label][phase]) for r in rounds]
                                         for side in ("before", "after")))
+                if observations is not None:
+                    observations.append(dict(model=label, task=phase, metric=name, unit=unit,
+                                             before=a, after=b, change95=ci))
                 delta = "–" if ci is None else f"{ci[0]:+.2f} … {ci[1]:+.2f}"
+                if unit == "ms":
+                    name += ", ms"
                 lines.append(f"| {label} | {phase} | {name} | {a:.2f} | {b:.2f} | {delta} |")
     return "\n".join(lines) + "\n"
 

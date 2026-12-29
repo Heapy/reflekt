@@ -30,7 +30,6 @@ internal class LiteralCallGenerator(
 ) {
     private val members = MemberGenerator(context, symbols, index)
     private val accessors = AnnotationAccessors(context, symbols, index, members, annotationAccessors)
-    private val failure by lazy { symbols.helper("invocationFailure") }
 
     fun generate(
         call: IrCall, decision: ResolvedCall, target: LiteralTarget, plan: Specialization,
@@ -60,7 +59,7 @@ internal class LiteralCallGenerator(
                     } else irBlock {
                         val ctor = requireNotNull(target.constructor)
                         +prepareConstruction(ctor, symbols)
-                        +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), failure)
+                        +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), symbols.links(file).invocationFailure)
                     }
                     if (plan == CONSTRUCT) direct else dependencyChoice(file, type, direct, call.type) { token ->
                         indexedClassValue(symbols.links(file), irGet(token), ClassOperation.CREATE_INSTANCE, call.type)

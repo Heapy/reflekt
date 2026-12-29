@@ -57,7 +57,10 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
         +irIfThenElse(type, irEqualsNull(irGet(slot)), irReinterpretCast(zero, type), irImplicitCast(irGet(slot), type))
     }
     val conversion = type.widening()
-    if (conversion != null) return irCall(symbols.helper(conversion)).apply { arguments[0] = value }
+    if (conversion != null) {
+        val links = symbols.links(scope.getLocalDeclarationParent())
+        return irCall(links.conversion(conversion, type)).apply { arguments[0] = value }
+    }
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
 }
 
@@ -104,7 +107,7 @@ internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols
         typeArguments[0] = type.starProjectedType
         arguments[0] = token
     }
-    return irCall(symbols.helper("prepareConstruction")).apply { arguments[0] = owner }
+    return irCall(symbols.links(scope.getLocalDeclarationParent()).prepareConstruction).apply { arguments[0] = owner }
 }
 
 private fun IrBlockBodyBuilder.wrapperArgument(
@@ -235,7 +238,7 @@ internal fun IrProperty.referenceTarget(plugin: IrPluginContext): IrProperty {
 
 internal fun reflectedWrapper(
     plugin: IrPluginContext, parent: IrDeclarationParent, visible: IrFunction, target: IrFunction, symbols: CompilerSymbols,
-) = wrapper(plugin, parent, visible, symbols, symbols.helper("invocationFailure"), target = target).apply {
+) = wrapper(plugin, parent, visible, symbols, symbols.links(parent).invocationFailure, target = target).apply {
     // The target symbol retains the Kotlin signature. Match FunctionN.invoke to avoid a bridge.
     returnType = plugin.irBuiltIns.anyNType
 }

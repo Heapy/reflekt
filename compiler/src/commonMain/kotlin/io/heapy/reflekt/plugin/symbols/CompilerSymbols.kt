@@ -27,7 +27,10 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrFail
 import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.defaultType
 import org.jetbrains.kotlin.ir.types.makeNotNull
+import org.jetbrains.kotlin.ir.types.makeNullable
+import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.ir.util.constructors
 import org.jetbrains.kotlin.ir.util.fileOrNull
 import org.jetbrains.kotlin.ir.util.functions
@@ -67,7 +70,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val binaryDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrExpression>>()
     val annotationFactories = mutableMapOf<IrClass, AnnotationFactory>()
     val annotationDefaults = mutableMapOf<IrClass, Map<IrValueParameter, IrSimpleFunction>>()
-    private val helpers = mutableMapOf<String, IrSimpleFunctionSymbol>()
     private val bySource = mutableMapOf<IrFile?, RuntimeFunctions>()
     private val methods = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
     private val getters = mutableMapOf<Pair<IrClass, String>, IrSimpleFunction>()
@@ -102,11 +104,19 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
             ?: throw RuntimeMismatch("COROUTINE_SUSPENDED")
     }
 
+    val completion by lazy {
+        val continuation = find("Continuation", FqName("kotlin.coroutines")) ?: throw RuntimeMismatch("Continuation")
+        continuation.symbol.typeWith(plugin.irBuiltIns.anyNType).makeNullable()
+    }
+
     val pairInvoker by lazy {
         find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
     }
 
     fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
+
+    fun standardType(name: String) = plugin.finderForBuiltins().findClass(ClassId.topLevel(FqName(name)))?.defaultType
+        ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
     val callableReference by lazy { jvmReference("CallableReference") }
@@ -206,7 +216,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     private val listOfNotNull by lazy { listFactory("listOfNotNull", variadic = true) }
     private val singleton by lazy { listFactory("listOf", variadic = false) }
     private val singletonNotNull by lazy { listFactory("listOfNotNull", variadic = false) }
-    val unavailable by lazy { helper("unavailableDeclaration") }
 
     fun listFactory(size: Int, optional: Boolean) = when (size) {
         0 -> emptyList
@@ -224,17 +233,14 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val metadataBuilder by lazy {
         find("MetadataBuilder", FqName("io.heapy.reflekt.metadata")) ?: throw RuntimeMismatch("MetadataBuilder")
     }
-    fun metadataMethod(name: String) = method(metadataBuilder, name)
+    val index by lazy { IndexMethods(this, plugin.irBuiltIns) }
+    fun metadataMethod(name: String) = index.metadata(name)
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
     val liteAvailable by lazy {
         val id = CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))
         plugin.finderForBuiltins().findFunctions(id).singleOrNull() != null
-    }
-
-    fun helper(name: String): IrSimpleFunctionSymbol = helpers.getOrPut(name) {
-        plugin.finderForBuiltins().requiredHelper(name)
     }
 
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {

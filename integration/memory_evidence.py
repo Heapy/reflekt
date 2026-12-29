@@ -151,7 +151,7 @@ def check_measurements(folder, pair, trial, inventory, pids, last, *, legacy=Fal
     return started, previous_sample
 
 
-def replay(folder, after, kotlin, profile, daemon, *, legacy=False):
+def replay(folder, after, kotlin, profile, daemon, *, legacy=False, observations=None):
     count, rounds = PROFILES[profile]
     rows = raw_json(folder / "measurements.json")
     if (type(rows) is not list or len(rows) != rounds or
@@ -181,7 +181,10 @@ def replay(folder, after, kotlin, profile, daemon, *, legacy=False):
         same_settings(pair)
         same(pair["before"]["node"], pair["after"]["node"], "host")
         last = check_measurements(folder, pair, trial, inventory, pids, last, legacy=legacy)
-    same((folder / "summary.md").read_text(), report(rows), "paired memory summary")
+    verified = []
+    same((folder / "summary.md").read_text(), report(rows, observations=verified), "paired memory summary")
+    if observations is not None:
+        observations.extend(verified)
     return rows
 
 

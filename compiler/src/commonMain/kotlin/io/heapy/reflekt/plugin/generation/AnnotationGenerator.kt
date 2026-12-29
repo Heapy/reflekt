@@ -117,7 +117,7 @@ internal class AnnotationGenerator(
             return finish(builder, copyArgument(builder, value, parameter.type))
         }
         // A live default can become unreadable after a library replacement. Only removal returns null.
-        val adapter = irCall(symbols.helper("fallback")).apply { arguments[0] = ownerToken(owner) }
+        val adapter = irCall(symbols.links(parent).fallback).apply { arguments[0] = ownerToken(owner) }
         val value = irCall(symbols.method(adapter.type.classOrFail.owner, "annotationDefault")).apply {
             arguments[0] = adapter
             arguments[1] = ownerToken(owner)
@@ -184,7 +184,7 @@ internal class AnnotationGenerator(
         }
         return irBlock(resultType = type.defaultType) {
             val reader = if (local || !omitted && hidden.isEmpty()) null else irTemporary(
-                irCall(symbols.helper("annotationDefaults")).apply { arguments[0] = ownerToken(type) }
+                irCall(symbols.links(parent).annotationDefaults).apply { arguments[0] = ownerToken(type) }
             )
             for (parameter in hidden) +initialize(reader, parameter)
             val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
