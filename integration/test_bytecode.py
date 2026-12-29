@@ -4,7 +4,7 @@ import warnings
 
 from bytecode_partitions import long_names, validate
 from classfiles import Report
-from verify_bytecode import allocations, pair_body, strict_calls
+from verify_bytecode import allocations, pair_body, strict_calls, triple_bodies
 
 
 class BytecodeTest(unittest.TestCase):
@@ -30,6 +30,32 @@ class BytecodeTest(unittest.TestCase):
             with self.subTest(rows=broken), self.assertRaises(ValueError):
                 pair_body(Report(broken))
 
+
+    def test_checked_triples_keep_both_targets_and_allocate_only_on_rejection(self):
+        owner = "golden/ReflektIndex_12"
+        site = owner + ".register()V"
+        shape = "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+
+        def body(name, target, token):
+            method = owner + "." + name + shape
+            return (
+                ("INDY", site, "invokeTriple", "()Lio/heapy/reflekt/invocation/TripleInvoker;"),
+                ("HANDLE", site, "6", "java/lang/invoke/LambdaMetafactory", "metafactory", "(...)"),
+                ("HANDLE", site, "6", owner, name, shape),
+                ("ALLOC", method, "NEW", "java/lang/IllegalArgumentException"),
+                ("CALL", method, "INVOKESTATIC", "golden/DynamicKt", target, f"(L{token};Lgolden/Target;I)I"),
+            )
+
+        full = body("a", "findAndInvoke", "kotlin/reflect/KClass")
+        lite = body("b", "liteInvoke", "kotlinx/reflect/lite/KClass")
+        triple_bodies(Report(lite + full))
+        for invalid in (
+            full, full + full, full + lite[:-1], full + lite + (lite[-1],),
+            full + body("b", "liteInvoke", "kotlin/reflect/KClass"),
+            full + lite + (("ALLOC", lite[-1][1], "ANEWARRAY", "java/lang/Object"),),
+        ):
+            with self.subTest(rows=invalid), self.assertRaises(ValueError):
+                triple_bodies(Report(invalid))
 
     def test_strict_checks_calls_and_hidden_handles_by_exact_descriptor(self):
         for kind in ("CALL", "HANDLE"):

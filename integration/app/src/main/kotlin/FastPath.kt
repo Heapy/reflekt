@@ -8,6 +8,7 @@ fun staticReflection(): Boolean {
     verifyPublication()
     verifyFactoryBoundary()
     verifyPairs(PairBoundary::class)
+    verifyTriples(TripleBoundary::class)
     val factory = Reflekt.constructor<User, (String, Int) -> User>()
     return Empty::class.createInstance().message == "ok" && Reflekt.createInstance<Empty>().message == "ok" &&
         User::class.isData && !User::class.isSealed && Local::class.objectInstance === Local &&

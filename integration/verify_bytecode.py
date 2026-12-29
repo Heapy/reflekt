@@ -37,24 +37,46 @@ def strict_calls(report: Report):
         raise ValueError(f"Stale STRICT exceptions: {sorted(allowed - seen)}")
 
 
-def pair_body(report: Report):
+def scalar_bodies(report: Report, suffix: str, arity: int, count: int):
     # The scanner emits the bootstrap and its implementation handle immediately after the INDY row.
-    positions = [i for i, row in enumerate(report.rows) if row[0] == "INDY" and row[2] == "invokePair"]
-    if len(positions) != 1 or positions[0] + 2 >= len(report.rows):
-        raise ValueError(f"Expected one pair factory with two handles, got {positions}")
-    i = positions[0]
-    (_, site, _, factory), bootstrap, target = report.rows[i:i + 3]
-    owner = site.split(".", 1)[0]
-    descriptor = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
-    if (factory != "()Lio/heapy/reflekt/invocation/PairInvoker;"
-            or bootstrap[:5] != ("HANDLE", site, "6", "java/lang/invoke/LambdaMetafactory", "metafactory")
-            or target[:4] != ("HANDLE", site, "6", owner) or target[-1] != descriptor):
-        raise ValueError(f"Invalid pair factory at {site}")
-    body = f"{owner}.{target[4]}{descriptor}"
+    positions = [i for i, row in enumerate(report.rows) if row[0] == "INDY" and row[2] == "invoke" + suffix]
+    if len(positions) != count or any(i + 2 >= len(report.rows) for i in positions):
+        raise ValueError(f"Expected {count} {suffix} factories with two handles each, got {positions}")
+    descriptor = "(" + "Ljava/lang/Object;" * arity + ")Ljava/lang/Object;"
+    bodies = []
+    for i in positions:
+        (_, site, _, factory), bootstrap, target = report.rows[i:i + 3]
+        owner = site.split(".", 1)[0]
+        if (factory != f"()Lio/heapy/reflekt/invocation/{suffix}Invoker;"
+                or bootstrap[:5] != ("HANDLE", site, "6", "java/lang/invoke/LambdaMetafactory", "metafactory")
+                or target[:4] != ("HANDLE", site, "6", owner) or target[-1] != descriptor):
+            raise ValueError(f"Invalid {suffix} factory at {site}")
+        bodies.append(f"{owner}.{target[4]}{descriptor}")
+    return bodies
+
+
+def pair_body(report: Report):
+    body, = scalar_bodies(report, "Pair", 2, 1)
     calls = [(opcode, desc) for origin, opcode, receiver, name, desc in report.entries("CALL")
              if origin == body and receiver == "golden/Target" and name == "plus"]
     if calls != [("INVOKEVIRTUAL", "(I)I")] or any(origin == body for origin, *_ in report.entries("ALLOC")):
         raise ValueError(f"Expected a single scalar call to Target.plus in {body}")
+
+
+def triple_bodies(report: Report):
+    expected = {
+        ("INVOKESTATIC", "findAndInvoke", "(Lkotlin/reflect/KClass;Lgolden/Target;I)I"),
+        ("INVOKESTATIC", "liteInvoke", "(Lkotlinx/reflect/lite/KClass;Lgolden/Target;I)I"),
+    }
+    for body in scalar_bodies(report, "Triple", 3, 2):
+        calls = [(opcode, name, desc) for origin, opcode, receiver, name, desc in report.entries("CALL")
+                 if origin == body and receiver == "golden/DynamicKt"]
+        if len(calls) != 1 or calls[0] not in expected:
+            raise ValueError(f"Unexpected three-slot target in {body}: {calls}")
+        expected.remove(calls[0])
+        for origin, opcode, owner in report.entries("ALLOC"):
+            if origin == body and (opcode, owner) != ("NEW", "java/lang/IllegalArgumentException"):
+                raise ValueError(f"Unexpected allocation in {body}: {opcode} {owner}")
 
 
 def synthetic_inventory(report: Report, mode: str):
@@ -131,6 +153,7 @@ def structure(report: Report, mode: str):
         raise ValueError("Expected one bootstrap and one generated target per lambda")
     pair_body(report)
     if mode == "report":
+        triple_bodies(report)
         static_guards(report)
     return {**summary, **report.limits(), "syntheticBySource": synthetic_inventory(report, mode)}
 

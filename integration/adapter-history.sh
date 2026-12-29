@@ -34,6 +34,7 @@ val partialCore = tasks.register<Jar>("partialCore") {
     from(original.elements.map { zipTree(it.single().asFile) })
     exclude("io/heapy/reflekt/index/IndexSink.class", "io/heapy/reflekt/metadata/MetadataBuilder.class")
     exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class", "io/heapy/reflekt/invocation/PairInvoker.class")
+    exclude("io/heapy/reflekt/invocation/TripleInvoker.class")
 }
 dependencies {
     runtimeOnly(files(original))
@@ -56,6 +57,7 @@ cat > "$app/Flag.kt" <<'KOTLIN'
 package query
 import kotlin.reflect.KClass
 fun finalFlag(type: KClass<*>) = type.isFinal
+fun join(first: String, second: String, third: String) = first + second + third
 KOTLIN
 cat > "$app/Explicit.kt" <<'KOTLIN'
 package io.heapy.reflekt.runtime
@@ -114,6 +116,15 @@ fun interface PairInvoker : (Array<out Any?>) -> Any? {
 }
 KOTLIN
 }
+triple() {
+    cat > "$lib/Triple.kt" <<KOTLIN
+package io.heapy.reflekt.invocation
+fun interface TripleInvoker : (Array<out Any?>) -> Any? {
+    fun invokeTriple(first: Any?, second: Any?, third: $1): Any?
+    override fun invoke(args: Array<out Any?>) = invokeTriple(args[0], args[1], args[2] as $1)
+}
+KOTLIN
+}
 sink() {
     sed -e '/^class Probe/d' -e "s/constructors: ((String)/constructors: (($1)/" \
         integration/incompatible-runtime/index/Sink.kt > "$lib/Sink.kt"
@@ -129,6 +140,7 @@ valid() {
     adapter 'receiver: KCallable<*>' KParameter
     flags ', flag: Int'
     pair invokePair
+    triple 'Any?'
     sink MetadataBuilder
     builder ', flags: Int'
     numbers Int 'value as Int'
@@ -140,6 +152,7 @@ valid() {
         "$helpers/ExplicitKt.class" "$helpers/"ReflektIndex_*.class > "$folder/$tag.bytecode"
     [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokePair:' "$folder/$tag.bytecode") -eq 2 ]]
+    [[ $(grep -c 'InvokeDynamic .*:invokeTriple:' "$folder/$tag.bytecode") -eq 1 ]]
     [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 3 ]]
     [[ $(grep -c 'MetadataBuilder.plainParameter:' "$folder/$tag.bytecode") -eq 6 ]]
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
@@ -171,6 +184,10 @@ pair changed
 verify_broken_link "$folder" "$version" pair "Incompatible interface PairInvoker" library/Pair app/First app/Second
 valid pair-restored
 diff -u "$folder/baseline.bytecode" "$folder/pair-restored.bytecode"
+triple String
+verify_broken_link "$folder" "$version" triple "Incompatible interface TripleInvoker" library/Triple app/Flag
+valid triple-restored
+diff -u "$folder/baseline.bytecode" "$folder/triple-restored.bytecode"
 sink String
 verify_broken_link "$folder" "$version" sink "Incompatible method IndexSink[.]addType" library/Sink app/First app/Second app/Main
 valid sink-restored
