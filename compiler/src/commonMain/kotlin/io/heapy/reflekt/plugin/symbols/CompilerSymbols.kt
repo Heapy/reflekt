@@ -27,6 +27,7 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrFail
 import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.types.defaultType
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.types.makeNullable
 import org.jetbrains.kotlin.ir.types.typeWith
@@ -113,6 +114,9 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     }
 
     fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
+
+    fun standardType(name: String) = plugin.finderForBuiltins().findClass(ClassId.topLevel(FqName(name)))?.defaultType
+        ?: throw RuntimeMismatch("class $name")
 
     private fun jvmReference(name: String) = requireNotNull(find(name, FqName("kotlin.jvm.internal")))
     val callableReference by lazy { jvmReference("CallableReference") }
@@ -229,7 +233,8 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
     val metadataBuilder by lazy {
         find("MetadataBuilder", FqName("io.heapy.reflekt.metadata")) ?: throw RuntimeMismatch("MetadataBuilder")
     }
-    fun metadataMethod(name: String) = method(metadataBuilder, name)
+    val index by lazy { IndexMethods(this, plugin.irBuiltIns) }
+    fun metadataMethod(name: String) = index.metadata(name)
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 

@@ -33,14 +33,8 @@ internal class IndexGenerator(
     private val builtins = context.irBuiltIns
     private val details = MetadataGenerator(context, symbols, scope, disabled,
         references?.let { SharedReferenceGenerator(context, symbols, it) })
-    private val provider = symbols.runtime("ReflektIndex")
-    private val names = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.')).constructors.single()
-    private val sink = symbols.runtime("IndexSink")
-    private val register = symbols.method(provider, "register")
-    private val addType = symbols.method(sink, "addType")
+    private val methods = symbols.index
     private val typeOf = symbols.typeOf
-    private val addProperty = symbols.method(sink, "addProperty")
-    private val addFunction = symbols.method(sink, "addFunction")
 
     fun generate(plan: FileIndex, moduleName: String) {
         // Use the owning JVM declaration. Equal source basenames and overloaded functions may share a package.
@@ -60,11 +54,11 @@ internal class IndexGenerator(
         val (file, classes, functions, properties, completeFacade) = plan
         val index = context.irFactory.buildClass { name = Name.identifier("ReflektIndex_$suffix") }.apply {
             parent = file
-            superTypes = listOf(provider.defaultType)
+            superTypes = listOf(methods.provider.defaultType)
             createThisReceiverParameter()
         }
         with(DeclarationIrBuilder(context, index.symbol)) {
-            index.annotations += irAnnotation(names.symbol).apply {
+            index.annotations += irAnnotation(methods.names.symbol).apply {
                 arguments[0] = irInt(IndexFormat.VERSION)
                 arguments[1] = irString(classNames)
             }
@@ -76,12 +70,12 @@ internal class IndexGenerator(
             }
         }
         index.addFunction(IndexFormat.METHOD, builtins.intType).apply {
-            overriddenSymbols = listOf(symbols.method(provider, IndexFormat.METHOD).symbol)
+            overriddenSymbols = listOf(methods.format.symbol)
             body = DeclarationIrBuilder(context, symbol).irBlockBody { +irReturn(irInt(IndexFormat.VERSION)) }
         }
         val method = index.addFunction("register", builtins.unitType)
-        method.overriddenSymbols = listOf(register.symbol)
-        val target = method.addValueParameter("sink", sink.defaultType)
+        method.overriddenSymbols = listOf(methods.register.symbol)
+        val target = method.addValueParameter("sink", methods.sink.defaultType)
         method.body = DeclarationIrBuilder(context, method.symbol).irBlockBody {
             fun signature(function: IrFunction) = irCall(typeOf).apply {
                 typeArguments[0] = builtins.functionN(function.parameters.size)
@@ -90,6 +84,7 @@ internal class IndexGenerator(
             for (type in classes) {
                 val reference = IrClassReferenceImpl(startOffset, endOffset, builtins.kClassClass.starProjectedType,
                     type.symbol, type.symbol.starProjectedType)
+                val addType = methods.addType
                 +isolate(symbols, method, type, irCall(addType).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
@@ -107,7 +102,7 @@ internal class IndexGenerator(
             }
             for (property in properties) {
                 val reference = details.property(this, method, property) ?: continue
-                +isolate(symbols, method, property, irCall(addProperty).apply {
+                +isolate(symbols, method, property, irCall(methods.addProperty).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = details.topLevelProperty(this@irBlockBody, method, property)
@@ -115,7 +110,7 @@ internal class IndexGenerator(
             }
             for (function in functions) {
                 val reference = callable(this@IndexGenerator.context, method, function, symbols)
-                +isolate(symbols, method, function, irCall(addFunction).apply {
+                +isolate(symbols, method, function, irCall(methods.addFunction).apply {
                     arguments[0] = irGet(target)
                     arguments[1] = reference
                     arguments[2] = irString(function.annotationNames())
