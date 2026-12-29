@@ -35,6 +35,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
+| live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |
 | array-roles | Replacing an enum-array default with an empty value must still initialize its enum. Compare the JVM return type of a class-array annotation method with its implementation. Check the names, kinds and visibility of the enum’s declared members independently of static lookup. |
 | generic-key | Read and invoke a generic member extension getter without Full. Its expected type parameter comes from the declaration because Full 2.4.21 omits getter parameters. |
 | reified | Preserve both reified declarations through fallback, a JVM field and the receiver slot of object and companion static methods. |
@@ -90,6 +91,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | access-grants | Compare visibility and access through a property, getter and setter. Observe all three handles after each grant and revocation for stored, computed, private and private-set properties. |
 | collection-views | Compare read-only and mutable type pairs for eight collection interfaces. Check equal JVM classifiers, distinct Kotlin types, nested nullability, type parameter identity and repeated return types. |
 | callbacks | Dispatch a multi-arity function, a read-only list and JVM continuation through typed methods and a setter. Observe a side-effecting arity getter, reject a forged unary callback and require the logical owner of a static method. |
+| ticket-sales | Call a typed constructor with invalid arguments before a valid purchase. Observe class initialization independently, reject invalid moves and check JVM numeric widening in accepted calls. |
 | job-binding | A listener implements both a fixed unary callback and FunctionN. Compare its public effects through a typed function handle and call. Both must dispatch once without consulting the variable arity. |
 | foreign-defaults | Read private class literals from a plain library with no generated accessors. Use explicit overrides and a public default as controls, including nested array arguments. |
 | nested-defaults | Repeat the same reads for a public nested JVM class inside a private Kotlin class. Both hidden defaults still need warnings even when the JVM can load the class directly. |
@@ -101,6 +103,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | derivations | Resolve inherited and declared slots on a transitive plain dependency, a binary marker, a local class and a platform interface. A transitive parent must need a warning with and without a direct marker interface. |
 | origin-queries | Read property names and values from the same file, a neighboring source, a local subclass and a plain binary. Expect warnings only for the two queries that include dependency members. |
 | compatibility | Resolve singletons, an internal named companion, all four Kotlin visibilities and ordered generic parents with a plain dependency and Full fallback. Verify warnings at each call and compare type tokens. |
+| message-formats | Compare public array class literals on freshly compiled and binary owners. Verify each component name and dimension through nested annotations, including a primitive array beside a reference array. |
 | columns | Read nested defaults and explicit arrays of private class literals from a second compilation in another package. Check dimensions, classifiers and each fallback warning. |
 | facades | Read two Kotlin file facades through Lite. A top-level property and non-public functions must remain visible when a partial index would omit them. |
 | suspend-results | Compare direct Kotlin calls with `callSuspend` and `callSuspendBy` for immediate and delayed completions, nulls, primitive and reference value classes, a generic bridge, inherited defaults and Unit. The direct oracle avoids [F16 and F17](../../docs/library-bugs.md). |

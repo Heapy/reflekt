@@ -783,6 +783,33 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("14:33", "17:30")],
         })
 
+    def test_literal_array_shapes_are_compared_across_source_and_binary_owners(self):
+        profile = "message-formats"
+        self.assertEqual(profiles.units(profile), ["Formats", "MessageQueries"])
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[profile], "boundary.Sentinel")
+        self.assertEqual(passes(profile), 2)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 3, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
+                                   "[(java.lang.String, [int[], java.lang.String[]])]|true")
+        for changed in (expected.replace("Packet[][]", "Packet"), expected.replace("String[]", "String"),
+                        expected.replace("true", "false")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
+    def test_explicit_arrays_are_read_after_the_dependency_changes_its_defaults(self):
+        name = "live-policy"
+        self.assertEqual(profiles.units(name), ["PolicyReader", "CurrentPolicy"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialPolicy-external")])
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 1, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]")
+        for changed in (expected.replace("replacement", "original"), expected.replace("EAST, ", ""),
+                        expected.replace("(0, [0])", "(1, [1])")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])
@@ -868,6 +895,18 @@ class CompilerInputTest(unittest.TestCase):
                 "29:17 constructor (indexed operation may require JVM fallback)",
             ],
         })
+
+    def test_typed_constructor_publishes_initialization_separately_from_successful_calls(self):
+        profile = "ticket-sales"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": ["42:25 call (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]")
+        changed = expected.replace("[open]", "[]")
+        self.assertEqual(audit.sample(changed, expected), changed)
 
     def test_job_binding_observes_arity_checks_even_when_both_calls_return_the_right_value(self):
         profile = "job-binding"
@@ -984,7 +1023,7 @@ class CompilerInputTest(unittest.TestCase):
 
     def test_literal_diagnostic_anchors_still_point_at_the_expected_calls(self):
         for profile, (signatures, _) in reports.SOURCE_CONTRACTS.items():
-            filename = profiles.units(profile)[-1] + ".kt"
+            filename = reports.report_unit(profile) + ".kt"
             source = (profiles.FIXTURES / filename).read_text().splitlines()
             for (row, col), (_, signature) in signatures.items():
                 name = signature.split("|")[1]

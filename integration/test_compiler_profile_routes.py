@@ -207,6 +207,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["dsl-owners"], ["binary-layout"], ["related-indexed"]])
 
+    def test_edited_defaults_prefer_a_replacement_with_paired_coverage(self):
+        names = ["array-roles", "live-policy", "defaults"]
+        hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}
+        hits["live-policy"][VERSIONS[-1]].remove(2)
+        for site, owner, method in zip(self.plan["sites"], [
+            "MetadataGenerator", "AnnotationGenerator", "AnnotationGenerator", "MetadataGenerator", "AnnotationAccess",
+        ], ["emitDefaults", "initialize", "instance", "defaultReader", "canRead"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["live-policy"], ["live-policy"], ["array-roles"], ["live-policy"], ["array-roles"]])
+
     def test_enum_initialization_checks_nested_and_direct_arguments(self):
         names = ["array-roles", "enum-layers"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
@@ -472,6 +486,17 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
+        names.append("message-formats")
+        for profile in names:
+            hits[profile] = {v: [0, 1, 2, 3] for v in VERSIONS}
+        hits["message-formats"][VERSIONS[-1]].remove(2)
+        helper = self.plan["sites"][3]
+        for target in helper["targets"].values():
+            target["path"] = "ClassAnalyzer.kt"
+        helper["method"] = "needsAnnotationAccessor$lambda$0"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["message-formats"], ["columns"], ["columns"], ["message-formats"]])
 
     def test_related_lookups_use_retention_edits_only_when_both_compilers_record_them(self):
         names = ["literals", "java-history", "retention-history", "suite"]
@@ -773,6 +798,20 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["suspend-results"], ["suspend-results"], ["handles"], ["handles"]])
+
+    def test_typed_constructors_check_argument_rejection_before_a_valid_call(self):
+        names = ["handles", "ticket-sales", "suite", "bridges"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["ticket-sales"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["prepareConstructorEntry", "prepareConstructorEntry", "wrapper"]):
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["ticket-sales", "suite", "handles"], ["handles", "suite", "bridges"],
+            ["handles", "suite", "ticket-sales"],
+        ])
 
     def test_typed_invocation_checks_use_actual_jvm_callbacks(self):
         names = ["handles", "callbacks", "bridges"]

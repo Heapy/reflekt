@@ -14,6 +14,7 @@
 | 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
 | 1455d328 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
 | b7e63873 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
+| a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -183,6 +184,24 @@ The same reader added nothing on 11 other metadata sites. `member-contract` had 
 On the Linux plan, `keys` and `abstract` left 32 survivors and two compiler failures (84 launches, 271 s). `catalog-keys` **added seven** and left 27 survivors (92 launches, 283 s). Counts stayed correct, but keys disagreed with binary references for an internal function, a suspend method, a value class or a bounded generic owner. Both K2s passed REPORT and STRICT with optimizations on and off.
 
 On nine more Linux sites, all `callbacks` applications failed (26 launches, 89 s). `job-binding` **added one**. Both calls still returned 11, but each read the listener’s side-effecting arity getter. Six survived and two applications failed (28 launches, 94 s). REPORT and STRICT agreed on one warning per K2 with optimizations on and off. Combining ordinary and suspend callbacks lost this witness (26 launches, 83 s). Together with the catalog checks, Linux replay added **eight distinct witnesses on 43 sites**.
+
+On 17 visibility checks across Java and Kotlin parents, `internal-paths` and a Full-backed member catalog both gained zero (44 / 46 K2 launches, 155 / 145 s). A narrower query without Full reached six, with four survivors and two failed applications (22 launches, 86 s). Neither prototype was retained.
+
+### Annotation replacement on b7e63873
+
+`array-roles` and `indexed-layout` left 22 survivors and four compiler errors (70 launches, 458 s). `live-policy` **added seven on 26 sites** (150 launches, 635 s). The empty arguments remained empty, but neither enum initialized after replacement. Fifteen survived, three compilations and one application failed. The unmodified caller matched Full with both optimization settings, one reported call and clean STRICT output. Together with generic registry checks, macOS replay added 18 unique witnesses on 55 sites.
+
+Linux reproduced all seven (74 launches, 192 s). Keeping the original library reached only three of them and all three survived (16 launches, 53 s). The Linux repeats add no extra credit.
+
+### Typed constructor initialization on a4d743e3
+
+On Linux, `handles` had 25 survivors, four compiler failures and one application failure (70 launches, 209 s). `ticket-sales` **added three on 28 matched sites**. All three delayed class initialization until a valid call, even though the final events and both successful results matched. Fourteen survived, three compilations and eight applications failed (70 launches, 235 s). Two other baseline survivors lacked paired coverage. Both K2s agreed with Full and produced one matching REPORT and STRICT diagnostic with optimizations on and off.
+
+### Public array literals on a4d743e3
+
+`columns` and `module` left nine survivors and 11 compiler errors (96 launches, 290 s). `message-formats` **added ten on 20 sites** (132 launches, 385 s). Five lost the dimensions of a packet field, five lost only the string array inside a nested annotation. Seven survived and three compilations failed. Both K2s agreed with Full, REPORT and STRICT under both optimization settings.
+
+The binary-only prototype had four phase marker mismatches (116 launches, 280 s). It earns no credit. Comparing the same annotation on a source class in the second compilation exercised the operation independently in both phases. All ten witnesses passed fresh marker checks and uninstrumented reruns. Combined Linux replay with the constructor cases found **13 distinct additions on 48 matched sites**.
 
 ## Reproduce
 

@@ -378,6 +378,12 @@ metadata=( 61 259 1320 1328 1379 1497 1646 2990 3076 3104 3646 )
 at_slots metadata-previous member-contract "${metadata[@]}"
 at_slots metadata-discovery generic-registry "${metadata[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder generic-registry
+direct=( 8 126 458 472 542 770 824 1267 1315 1352 1659 1879 1994 2052 2659 3015 3161 3554 3717 3738 3823 )
+indexed=( 917 1041 1793 2608 2856 )
+at_slots policy-previous array-roles "${direct[@]}"
+at_slots policy-indexed indexed-layout "${indexed[@]}"
+at_slots policy-live live-policy "${direct[@]}" "${indexed[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-live live-policy
 ```
 
 For `b7e63873` on Linux x64 and Temurin 17.0.21.1+2, compare the two prior inputs jointly.
@@ -394,4 +400,21 @@ jobs=( 0 94 283 325 825 1139 1724 2724 3400 )
 at_slots callbacks-control callbacks "${jobs[@]}"
 at_slots callbacks-only job-binding "${jobs[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binding job-binding
+at_slots policy-changing live-policy 8 472 824 1267 1315 2856 3161
+```
+
+For `a4d743e3` on Linux x64 and Temurin 17.0.21.1+2, use the same Bash helpers.
+
+```bash
+select_plan d1d46da1a141064aaff7a20443d410e2103d5081086acb9314556d409a5ebcb2
+sales=( 195 278 342 393 507 717 1062 1117 1650 1652 1736 1926 2206 2299
+        2313 2428 2474 2475 2685 2848 2986 2997 3332 3336 3387 3573 3640 3644 )
+at_slots ticket-previous handles "${sales[@]}" 1241 3024
+at_slots ticket-fresh ticket-sales "${sales[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket ticket-sales
+formats=( 368 503 715 800 829 886 988 1127 1827 2436 2530 2689 2780 2896 3113 3196 3209 3425 3679 )
+at_slots formats-original columns "${formats[@]}"
+at_slots formats-module module 1404
+at_slots formats-reloaded message-formats "${formats[@]}" 1404
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-formats message-formats
 ```

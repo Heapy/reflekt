@@ -50,6 +50,13 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "message-formats": ("Formats", None, "reader.MessageQueriesKt",
+                        "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
+                        "[(java.lang.String, [int[], java.lang.String[]])]|true"),
+    "ticket-sales": ("TicketSales", None, "boundary.TicketSalesKt",
+                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]"),
+    "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
+                    "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]"),
     "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),
     "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
                      "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),
@@ -332,9 +339,9 @@ PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary",
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
-             "columns": "ColumnQueries"}
+             "columns": "ColumnQueries", "message-formats": "MessageQueries"}
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
-             "replacement": "Replacement", "portable-binary": "PortableReader"}
+             "replacement": "Replacement", "live-policy": "CurrentPolicy", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["factory-keys"] = "boundary.Sentinel"
@@ -377,6 +384,7 @@ LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]
 LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
+LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"

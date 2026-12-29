@@ -171,6 +171,14 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "message-formats": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (18, 33), (19, 31), (20, 32)),
+    ], []),
+    "ticket-sales": source_contract([
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (30, 33)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (37, 32)),
+    ], [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (42, 25))]),
+    "live-policy": source_contract([("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33))], []),
     "job-binding": source_contract(
         [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 38))],
         [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 30))],
@@ -582,8 +590,13 @@ def repeated_handle_lookup(rows):
     return actual == expected and all(count == 2 and not row.risk for row, count in copies.items())
 
 
+def report_unit(profile):
+    # A library upgrade follows the already compiled caller.
+    return units(profile)[0 if profile == "live-policy" else -1]
+
+
 def source_decisions(log, profile):
-    filename = units(profile)[-1] + ".kt"
+    filename = report_unit(profile) + ".kt"
     source = (FIXTURES / filename).read_text().splitlines()
     origins = {filename, f"integration/compiler_oracles/{filename}", (FIXTURES / filename).as_posix()}
     rows = read_trace(log)
@@ -947,10 +960,13 @@ def emitted(name, logs, version):
         return {}
     if name in {"java-history", "retention-history"}:
         return history_report(logs, name)
-    for unit in units(name):
-        output = normalize(logs[unit])
-        check_report(output)
-    return observations(name, output)
+    caller = report_unit(name)
+    reports = {unit: normalize(logs[unit]) for unit in units(name)}
+    for unit, output in reports.items():
+        rows, _ = check_report(output)
+        if name == "live-policy" and unit != caller and rows:
+            raise ValueError("Unexpected reflection in the replacement library")
+    return observations(name, reports[caller])
 
 
 def portable_with_hidden(messages, *, raw=False):
