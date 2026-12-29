@@ -23,11 +23,11 @@ python3 integration/signature_testing.py --suite substitutions --seed 24 --count
     --nullability --binary --passes --out build/pass-matrix
 python3 integration/signature_testing.py --suite defaults --seed 32 --count 3 \
     --binary --nullability --out build/signature-defaults
-python3 integration/signature_testing.py --suite declarations --seed 44 --count 4 \
+python3 integration/signature_testing.py --suite declarations --seed 2026363 --count 12 \
     --nullability --out build/signature-declarations
 ```
 
-Pull requests run the isolated regression, six array cases, six substitution cases and the four declaration controls on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per family, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
+Pull requests run the isolated regression, six array cases, six substitution cases and twelve declaration cases on both targets. The declaration seed pins scalar, generic vararg and nested vararg controls in one batch. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per family, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
 
 ## What is compared
 
@@ -158,6 +158,8 @@ Reduction of `224458fec36accc23fe3ced5` isolated a Java `<E extends Comparable<?
 At `c052c0e3`, all 290 mixed cases at seed 42 matched Full across eleven shards, with 2,400 observations per compiler and layout. Recompiling the consumers at `b836952c` against the same sources and archived parents preserved the observations, provider lists and decision sites. The twelve `declarations` cases at seed 2026363 matched Full across both layouts and all eight pass configurations.
 
 The four-site command above took 408.8 compiler seconds. Mutation `9386d106374bbdd1bcec158d` reproduced the scalar defect and lost nullability in a nested vararg array. Mutation `ae49c46c465a27866b6a21f4` also added a spurious question mark to a non-null generic vararg element. Both changes repeated on both targets. The other `reflectedType` site survived and the `erasedKotlinType` site was unreached.
+
+The `p10.input` witness needs `vararg x: Array<T?>`. Removing `vararg` still exposed the missing question mark but changed the outer projection from `OUT` to `INVARIANT`. The reducer rejected that change to preserve the original observation.
 
 On the same 3,804-site inventory, the [multi-probe suite](../integration/compiler_profile_suite.py) and the generated batch reached 1,713 common sites on both targets. The suite reached 943 additional sites. The batch reached 37 additional sites, including the detected `bindings` mutation `ae49c46c465a27866b6a21f4`.
 
