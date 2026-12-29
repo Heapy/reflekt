@@ -12,7 +12,7 @@ The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/524
 
 At that checkpoint [K2 verification](https://github.com/Heapy/reflekt/actions/runs/52492165039), [portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52496723567), [JVM and Apple release rehearsals](https://github.com/Heapy/reflekt/actions/runs/52495326377) and the [seed replay](quality-and-reliability.md#1-differential-fuzzing) passed. The [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Two hosted [consumer checks](quality-and-reliability.md#12-compatibility-matrix) remain open after runner cancellations.
 
-The [incremental and frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now cover boxed overloads, property and getter selection through three parents, private class literals and repeated annotations. Next, verify suspend invocation across the full pass matrix and check the integrated consumer results.
+The [incremental and frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now cover boxed overloads, property and getter selection through three parents, private class literals, repeated annotations and Java array projections. Next, check redundant projections inherited from Java and Kotlin, verify suspend invocation across the full pass matrix and replay the [consumer checks](quality-and-reliability.md#12-compatibility-matrix) on an available Apple Silicon image.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

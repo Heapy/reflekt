@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.descriptors.DescriptorVisibilities.PUBLIC
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.name.StandardClassIds
 
 internal fun IrType.extensionMarker(): IrClass? = annotations.firstOrNull {
     it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.ExtensionFunctionType"
@@ -17,6 +18,14 @@ internal fun IrType.extensionMarker(): IrClass? = annotations.firstOrNull {
 
 internal fun IrType.hasExtensionType(): Boolean =
     extensionMarker() != null || (this as? IrSimpleType)?.arguments?.any { it.typeOrNull?.hasExtensionType() == true } == true
+
+// K2 presents a Java array as Array<out E> for type checking. Reflection reads
+// the invariant component. A Kotlin Array<out E> used as E has no such marker.
+internal fun IrType.hasFlexibleArrayElements(): Boolean =
+    annotations.any { it.classSymbol.owner.classId == StandardClassIds.Annotations.FlexibleArrayElementVariance }
+
+internal fun IrType.containsFlexibleArray(): Boolean = hasFlexibleArrayElements() ||
+    (this as? IrSimpleType)?.arguments?.any { it.typeOrNull?.containsFlexibleArray() == true } == true
 
 // Read-only and mutable declarations share one JVM class. Its KClass exposes the read-only hierarchy.
 internal fun IrBuiltIns.readOnlyClass(type: IrClassSymbol?): IrClassSymbol? = when (type) {

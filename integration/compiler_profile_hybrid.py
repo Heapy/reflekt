@@ -28,7 +28,9 @@ RULES = (
     (r"\.(hasPrivateDefault|publish|hiddenCreator|blockedQueries)", "binary-slots private-table hidden"),
     (r"TypeAnalyzer\.(extensionMarker|hasExtensionType)$|ParentGenerator\.(markedEdge|typeToken)$",
      "receiver-types hierarchy generic"),
-    (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types slots generic"),
+    (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$|GenericTokens\.classToken$",
+     "java-arrays generic receiver-types"),
+    (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations|registrationFlags)$"

@@ -44,6 +44,37 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.LIBRARIES[name], command)
             self.assertNotIn(profiles.JAVA_LIBRARIES[name], command)
 
+    def test_java_array_projections_are_checked_without_fallback_on_both_sides_of_the_signature(self):
+        name = "java-arrays"
+        self.assertIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
+        hashes = profiles.source_hashes()
+        for source in ("KotlinArrays.kt", "ArrayParent.java"):
+            self.assertIn("integration/binary-members/" + source, hashes)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|")[1:3], ["true:true:=,=,=,==,==,+=,+,-"] * 2)
+        self.assertEqual(expected.split("|")[-1], "true:true:=,=,=,==+,==,+=+,++,-+")
+        for changed in (expected.replace("==+", "+++"), expected.replace("++,-+", "==,-="),
+                        expected.replace("=,=,=", "=/+,=,="), expected.replace("true:true", "true:false")):
+            self.assertNotEqual(audit.sample(changed, expected), expected)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 11)
+        self.assertEqual(len(contract["REPORT.fallback"]), 5)
+
+    def test_array_generation_selects_a_java_parent_when_both_compilers_reach_it(self):
+        from compiler_profile_hybrid import plan_inputs
+
+        candidates = ["generic", "java-arrays", "hierarchy"]
+        rows = [dict(source=[file + ".kt:1"], paired=candidates, slot=i, method=method, planned=[])
+                for i, (file, method) in enumerate((
+                    ("GenericTokens", "classToken"), ("TypeAnalyzer", "containsFlexibleArray"),
+                    ("TypeAnalyzer", "hasFlexibleArrayElements"), ("CallableMetadataGenerator", "signatureTokens"),
+                ))]
+        plan_inputs(rows, candidates, 1)
+        self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))
+
     def test_overload_count_and_both_dispatch_results_are_independent(self):
         expected = profiles.PROFILES["internal-paths"][-1]
         fields = expected.split("|")

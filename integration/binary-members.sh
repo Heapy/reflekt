@@ -54,6 +54,9 @@ EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
 cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,Bridges,Context,Coverage,Excluded,Internal,Order}.kt "$folder/frozen/"
+cp "$folder/compiler_oracles/ArrayViews.kt" "$folder/frozen/"
+cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
+cp "$folder/binary-members/ArrayParent.java" "$folder/lib/src/main/java/external/"
 cp "$folder/binary-members/LocalShadow.java" "$folder/frozen/"
 # Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
 # six bits must fail when an unchanged client is run with the replacement library.
@@ -92,6 +95,7 @@ run() {
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
     java -cp "$dir/lib/*" frozen.BridgesKt > "$folder/$tag-$module-bridges.txt"
+    grep -q '^array.views|' "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
     test "$(grep -c '^hidden-bridge ' "$folder/$tag-$module-bridges.txt")" -eq 5
     test "$(grep -c '^default-method ' "$folder/$tag-$module-bridges.txt")" -eq 2

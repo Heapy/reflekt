@@ -126,6 +126,8 @@ At `72c69aec`, adding a second interface made a merged abstract property hide th
 
 The [incremental fixture](../integration/binary-arguments/Query.kt) calls two `poll(Int)` JVM overloads that differ only by return descriptor. Four inherited properties vary the annotation flags on their declaration and getter independently. All 24 clean and edited comparisons matched Full across the three JVM default modes, source and unindexed library inputs, and both K2 versions.
 
+At `8a64e433`, inherited Java arrays exposed `out` where Full reported invariant elements. K2 marks each flexible array dimension. [Rebuilding those projections](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/GenericTokens.kt) preserves explicit Kotlin `in` and `out`, including a projected array supplied as a Java type argument. The [binary probe](../integration/compiler_oracles/ArrayViews.kt) matched all 24 signatures and invoked the Java vararg on both K2 versions with passes on and off. Mutating either the marker test or the emitted variance changed the application output on both compilers.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

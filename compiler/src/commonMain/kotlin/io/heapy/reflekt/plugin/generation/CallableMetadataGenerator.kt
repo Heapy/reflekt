@@ -171,7 +171,9 @@ internal class CallableMetadataGenerator(
         sink: IrValueParameter, target: IrFunction, flags: Int, generic: GenericTokens?,
     ): GenericTokens? {
         if (generic != null || target is IrSimpleFunction && target.typeParameters.isNotEmpty()) return generic
-        if (flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasExtensionType() }) return null
+        val flexible = target is IrSimpleFunction && target.isFakeOverride &&
+            (target.returnType.containsFlexibleArray() || target.parameters.any { it.type.containsFlexibleArray() })
+        if (!flexible && flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasExtensionType() }) return null
         return GenericTokens(symbols, this, sink, target.parentClassOrNull)
     }
 

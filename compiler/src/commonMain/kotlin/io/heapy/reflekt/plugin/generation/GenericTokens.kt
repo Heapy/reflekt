@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.extensionMarker
+import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
@@ -72,9 +73,12 @@ internal class GenericTokens(
     }
 
     private fun classToken(simple: IrSimpleType, classifier: IrClass): IrExpression? = with(body) {
+        val javaArray = simple.hasFlexibleArrayElements()
         val projections = simple.arguments.map { arg ->
-            if (arg is IrTypeProjection) invoke("projection", variance(arg.variance), token(arg.type) ?: return null)
-            else invoke("projection", irNull(), irNull())
+            if (arg is IrTypeProjection) {
+                val kind = if (javaArray) Variance.INVARIANT else arg.variance
+                invoke("projection", variance(kind), token(arg.type) ?: return null)
+            } else invoke("projection", irNull(), irNull())
         }
         val owner = if (classifier.symbol == builtins.arrayClass) {
             // A JVM array class keeps the erased component, including nested array dimensions.

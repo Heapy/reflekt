@@ -256,6 +256,22 @@ SOURCE_CONTRACTS = {
     ),
     "migration": (MIGRATION, MIGRATION_WARNINGS),
     "owned": (OWNED, []),
+    "java-arrays": source_contract(
+        [
+            ("KType", "GET|arguments|0||kotlin.collections.List", (11, 25)),
+            ("KTypeProjection", "GET|variance|0||kotlin.reflect.KVariance", (12, 33)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (18, 31)),
+            ("KCallable", "GET|name|0||kotlin.String", (22, 59)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (28, 42)),
+            ("KParameter", "GET|isVararg|0||kotlin.Boolean", (32, 40)),
+        ],
+        [
+            ("KClass", "GET|members|0||kotlin.collections.Collection", (22, 34)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (25, 25)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 24), (32, 22)),
+            ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (29, 25)),
+        ],
+    ),
     "method-owners": method_contract(
         [
             ("KType", "classifier", "kotlin.reflect.KClassifier", (15, 34)),

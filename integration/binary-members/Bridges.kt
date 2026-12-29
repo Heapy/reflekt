@@ -26,6 +26,7 @@ abstract class ReverseChild : EvolvingPort, EvolvingBase()
 abstract class EvolvingLeaf : EvolvingChild()
 
 fun main() {
+    println("array.views|" + arrayViews())
     for (instance in listOf(HiddenFirst(), HiddenRelay(), HiddenReverse(), HiddenJoined(), HiddenJoinedRelay())) {
         val members = instance::class.members
         val method = members.single { it.name == "exchange" }
