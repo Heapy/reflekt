@@ -5,7 +5,7 @@
 | Revision | Inputs × budget | Bodies | Paired | Required | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
-| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
+| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | CI reported 872 application + 429 REPORT = 1,301 (34.3%), local replay pending |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
@@ -15,13 +15,15 @@
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
+The four-input replay job reported 10,259 trials and a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening failures or adding new inputs changes that bound. The job logged two harness errors and 16 timeouts. Neither earns credit.
+
 ## What survived at 1777b518
 
 Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites had 73,700 unused pairs. The original ceiling of 3,070 required 1,872 of 1,899 open sites (98.6%). Reopening every failure leaves 110 clean exhaustions and a ceiling of 3,277.
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 19 pilots against the full campaign](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **180 additional witnesses on 182 sites**. Of these, 40 changed application values, 14 public call counts and 126 public warnings (1,094 K2 launches, 3,353 s summed across workers). All 182 had prior trials. Eleven had exhausted all historical inputs. One exact lookup survived and one failed compilation. New fixtures leave the historical score unchanged.
+The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 29 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **250 additional witnesses on 291 previously uncredited sites**. Of these, 59 changed application values, 15 public call counts and 176 public warnings. Nineteen had exhausted every historical input. The other 41 included 27 survivors, ten report errors, two compiler failures and two application failures. The 1,684 K2 launches took 5,107 s summed across workers. New fixtures leave the historical score unchanged.
 
 ### Frozen input limit
 
