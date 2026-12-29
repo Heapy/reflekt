@@ -25,6 +25,8 @@ Outcomes overlap across inputs. 1,341 sites had a surviving trial, 882 compiler 
 
 Another eight sites changed generated output on one target per pair. The other 1,067 had no surviving trial. Hashes compare marked classes to controls for triage only. They neither prove equivalence nor earn credit. **Zero confirmed equivalent sites.**
 
+The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
+
 - Prioritize missing public observations in `CallableMetadataGenerator` (65 paired output changes), `MetadataGenerator` (59), `MemberLookupFusion` (47) and `SharedReferences` (46). Exercise callable equality, overloaded lookups and side effects alongside public fallback warnings. A different lowering alone can be intentional.
 - Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
 - For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry. Keep component and code-size tests for binding failures and alternative metadata partitioning. Neither is a public behavioral witness.

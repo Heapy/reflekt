@@ -1,11 +1,44 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from compiler_mutation.plan import VERSIONS
-from compiler_survivors import classify, summarize
+from compiler_survivors import classify, report_changes, report_fields, report_hint, summarize
 from test_compiler_profile_grade import run
 
 
 class SurvivorTest(unittest.TestCase):
+    def test_public_deltas_ignore_private_routes_and_moving_build_roots(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "Program.log"
+            summary = ("info: reflekt compilation report: calls=3 constants=0 direct=1 standard=0 "
+                       "indexed=2 fallback=0 unsupported=0 supportedCoverage=100.0%\n")
+            warning = "/work/Program.kt:2:5: info: reflekt REPORT: members (indexed operation may require JVM fallback)\n"
+            path.write_text(summary + warning * 2)
+            old = report_fields(root)
+            path.write_text(summary + warning.replace("/work/", "C:\\tmp\\") * 2 + "info: unrelated trace\n")
+            self.assertFalse(report_changes(old, report_fields(root)))
+            path.write_text(summary.replace("direct=1", "direct=0").replace("indexed=2", "indexed=3") + warning * 2)
+            change = report_changes(old, report_fields(root))
+            self.assertEqual(report_hint(dict.fromkeys(VERSIONS, change)), "breakdown_only")
+            path.write_text(summary + warning)
+            change = report_changes(old, report_fields(root))
+            self.assertEqual(len(change["warnings"]["removed"]), 1)
+            self.assertEqual(report_hint(dict.fromkeys(VERSIONS, change)), "calls_or_warnings")
+            self.assertEqual(report_hint(dict(zip(VERSIONS, [change, {}]))), "target_difference")
+            self.assertIsNone(report_hint(dict.fromkeys(VERSIONS, {})))
+
+    def test_deduplicate_report_hints_without_reclassifying_survivors(self):
+        plan, rows, results, _ = run(1, 0)
+        plan["sites"][0].update(area="generation", descriptor="()I")
+        rows[0].update(credit=None, availability="exhausted", observations=results["0000"])
+        change = {"calls": {"removed": [("Program", "2")], "added": [("Program", "1")]}}
+        result = summarize(plan, rows, lambda r, p: [], lambda r, p: dict.fromkeys(VERSIONS, change))
+        self.assertEqual(result["report_hints"], {"calls_or_warnings": 1})
+        self.assertEqual(len(result["sites"][0]["report_deltas"]), 2)
+        self.assertEqual((result["uncredited"], result["frozen_ceiling"]), (1, 0))
+
     def test_grouping_deduplicates_sites_and_reopens_inconclusive_exhaustion(self):
         plan, rows, results, _ = run(6, 1, ["selectors", "enums"])
         for site, row in zip(plan["sites"], rows, strict=True):
