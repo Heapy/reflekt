@@ -95,13 +95,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install a second JVM for annotation proxies and core contracts
-        if: matrix.suite == 'consumer'
+        if: matrix.suite == 'incremental' || (matrix.suite == 'consumer' && matrix.kotlin == '2.5.0')
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
       - name: Keep the annotation runner when switching the build back to JDK 17
-        if: matrix.suite == 'consumer'
+        if: matrix.suite == 'incremental'
         run: echo "REFLEKT_ANNOTATION_JAVA=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -115,9 +115,9 @@ jobs:
       - name: Run core contracts against the JDK 25 class library
         if: matrix.suite == 'consumer' && matrix.kotlin == '2.5.0'
         run: ./gradlew :reflekt-core:jdk25Test
-      - name: Verify application behavior and compilation histories
+      - name: Verify application behavior, dependency updates and binary consumers
         if: matrix.suite == 'consumer'
-        run: integration/check.sh "$COMPILER" consumer
+        run: integration/check.sh "$COMPILER" application
       - name: Verify all disabled optimizations with and without kotlin-reflect
         if: matrix.suite == 'optimizations'
         run: integration/check.sh "$COMPILER" optimizations
@@ -180,6 +180,9 @@ jobs:
             build/stateful-*/replay/**
           if-no-files-found: error
           retention-days: 7
+      - name: Check source histories, helper linkage and annotation proxies on both JVMs
+        if: matrix.suite == 'incremental' && !cancelled()
+        run: integration/check.sh "$COMPILER" histories
       - name: Exercise large JVM classes and incremental provider removal
         if: matrix.suite == 'stress'
         run: python3 integration/stress.py "$COMPILER"
@@ -225,7 +228,7 @@ jobs:
           path: |
             build/*-${{ matrix.kotlin }}/*.log
             build/*-${{ matrix.kotlin }}/*.txt
-            build/consumer-${{ matrix.kotlin }}/*.bytecode
+            build/*-${{ matrix.kotlin }}/*.bytecode
             build/*-failures/
             build/failures-${{ matrix.kotlin }}/*/*.jar
             build/spi-${{ matrix.kotlin }}-*/*.log
