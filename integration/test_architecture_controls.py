@@ -57,11 +57,22 @@ exit 92
                 script = source / f"{name}-history.sh"
                 script.write_text(f'#!/bin/bash\necho "{name} $*" >> calls\n')
                 script.chmod(0o755)
-            command = ["bash", "integration/check.sh", "2.4.21", "histories"]
-            subprocess.run(command, cwd=root, check=True, capture_output=True)
-            self.assertCountEqual([f"{name} 2.4.21" for name in names], (root / "calls").read_text().splitlines())
-            (source / "query-history.sh").write_text("#!/bin/bash\nexit 93\n")
-            self.assertEqual(93, subprocess.run(command, cwd=root, capture_output=True).returncode)
+            command = ["bash", "integration/check.sh", "2.4.21"]
+            calls = root / "calls"
+            for suites in (["histories"], ["query-histories", "provider-histories"]):
+                calls.write_text("")
+                for suite in suites:
+                    subprocess.run([*command, suite], cwd=root, check=True, capture_output=True)
+                    if suite == "query-histories":
+                        self.assertEqual(["adapter 2.4.21", "query 2.4.21"], calls.read_text().splitlines())
+                self.assertEqual([f"{name} 2.4.21" for name in names], calls.read_text().splitlines())
+            for name, code in (("query", 93), ("provider", 94)):
+                script = source / f"{name}-history.sh"
+                original = script.read_text()
+                script.write_text(f"#!/bin/bash\nexit {code}\n")
+                for suite in ("histories", f"{name}-histories"):
+                    self.assertEqual(code, subprocess.run([*command, suite], cwd=root, capture_output=True).returncode)
+                script.write_text(original)
 
     def test_requires_an_executable_control_for_each_option(self):
         verify(set(self.controls), self.controls, self.command)

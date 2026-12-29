@@ -5,7 +5,7 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 suite=${2:-all}
 case "$suite" in
-    all|consumer|application|histories|optimizations) ;;
+    all|consumer|application|histories|query-histories|provider-histories|optimizations) ;;
     *) exit 2 ;;
 esac
 folder=build/consumer-$version
@@ -22,17 +22,24 @@ payload=null
 expected=local,remote
 consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
-verify_histories() {
+query_histories() {
     integration/adapter-history.sh "$version"
     integration/query-history.sh "$version"
+}
+provider_histories() {
     integration/visibility-history.sh "$version"
     integration/constructor-history.sh "$version"
     integration/provider-history.sh "$version"
 }
-if [[ "$suite" == histories ]]; then
-    verify_histories
-    exit 0
-fi
+verify_histories() {
+    query_histories
+    provider_histories
+}
+case "$suite" in
+    histories) verify_histories; exit 0 ;;
+    query-histories) query_histories; exit 0 ;;
+    provider-histories) provider_histories; exit 0 ;;
+esac
 verify_disabled_optimizations() {
     # A previous checkout must not supply the current oracles or a removed source.
     echo 'stale Full results' > "$folder/oracle.txt"

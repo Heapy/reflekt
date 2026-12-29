@@ -150,6 +150,9 @@ jobs:
           name: bytecode-${{ matrix.kotlin }}
           path: build/bytecode-${{ matrix.kotlin }}/
           if-no-files-found: error
+      - name: Check provider visibility, constructor dispatch and directory updates
+        if: matrix.suite == 'archives' && !cancelled()
+        run: integration/check.sh "$COMPILER" provider-histories
       - name: Compare typed programs and equivalent calls with each optimization disabled
         if: matrix.suite == 'differential'
         run: |
@@ -180,9 +183,9 @@ jobs:
             build/stateful-*/replay/**
           if-no-files-found: error
           retention-days: 7
-      - name: Check source histories, helper linkage and annotation proxies on both JVMs
+      - name: Check query histories, helper linkage and annotation proxies on both JVMs
         if: matrix.suite == 'incremental' && !cancelled()
-        run: integration/check.sh "$COMPILER" histories
+        run: integration/check.sh "$COMPILER" query-histories
       - name: Exercise large JVM classes and incremental provider removal
         if: matrix.suite == 'stress'
         run: python3 integration/stress.py "$COMPILER"
@@ -229,6 +232,8 @@ jobs:
             build/*-${{ matrix.kotlin }}/*.log
             build/*-${{ matrix.kotlin }}/*.txt
             build/*-${{ matrix.kotlin }}/*.bytecode
+            build/visibility*-${{ matrix.kotlin }}-*/*.log
+            build/visibility*-${{ matrix.kotlin }}-*/*.bytecode
             build/*-failures/
             build/failures-${{ matrix.kotlin }}/*/*.jar
             build/spi-${{ matrix.kotlin }}-*/*.log
