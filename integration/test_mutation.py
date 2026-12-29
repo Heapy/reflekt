@@ -249,18 +249,22 @@ class PitEvidenceTest(TestCase):
                 self.assertEqual(expected, report(self.root, rows, []))
             return (self.root / "summary.md").read_text()
 
-        verify(0, [1, 1, 2, 6])
+        exact = verify(0, [1, 1, 2, 6])
+        self.assertIn("90% (90/100) | Pass", exact)
+        self.assertIn("95% (19/20) | Pass", exact)
         verify(1, [1, 1, 2, 7])
         verify(1, [2, 0, 0, 0], status="uncovered")
         verify(1, [0, 2, 0, 0], status="timed_out")
         verify(1, [0, 0, 3, 0])
         verify(1, [0, 0, 0, 1], status="error")
-        verify(0, [3, 3, 3, 4], status="equivalent")
+        reviewed = verify(0, [3, 3, 3, 4], status="equivalent")
+        self.assertIn("90% (79/87) | Pass", reviewed)
         verify(1, [0, 0, 20, 0], status="equivalent")
         # 1,800 of 2,001 rounds to 90.0% and falls short.
         rounded = verify(1, [0, 0, 0, 201], others=1941)
         self.assertIn("90.0%", rounded)
         self.assertIn("Below target", rounded)
+        self.assertIn("90% (1801/2001) | Below target", rounded)
 
     def test_seed_gate_does_not_inflate_pit_or_count_one_defect_per_compiler(self):
         seeds = [dict(id=s.code, path=s.path, line=1, test=s.test, status="killed", detail={})
