@@ -4,50 +4,52 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use the `1777b518` checkout, its original compiler bundle and Linux x64 Temurin 17.0.21.1+2. Keep the unmodified checkout at `$frozen` for replay. Set `$work` to a new absolute directory and reuse `archive`, `compiler`, `branch` and `pins` from the progress document. Restore classpaths from the independently pinned compiler bundle. Include `lite` in each targeted pack to retain the original adapter classpath. Check which program actually ran in the resulting ledger.
+Use the original Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The [pilot list](1777b518.tsv) records the fixture revision, unique run name, profile, K2 launches, elapsed seconds, observed credits and zero-based slots. Slots select trials only on the pinned inventory. The final comparison rechecks every raw archive and deduplicates results by site. Include `lite` to preserve the original adapter classpath.
 
 ```bash
-set -e
-mkdir "$work"
-git -C "$branch" archive 1777b518 | tar -xf - -C "$work"
+set -eo pipefail
+work=$(mktemp -d)
 cd "$work"
-git -C "$branch" archive ce59f156 integration/compiler_oracles integration/binary-members \
-  'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
-PYTHONPATH=integration python3 - "$compiler" <<'PY'
+PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" <<'PY'
 import json, pathlib, sys
+from compiler_mutation.plan import digest
 from compiler_shards import restore
 root = pathlib.Path(sys.argv[1])
 plan, _, _, paths = restore(root, "80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039")
+assert digest(plan) == sys.argv[2]
+pathlib.Path("sites").write_text("\n".join(plan["selected"]) + "\n")
 for group in ("inputs", "adapters"):
     config = {v: {name: cp for name, cp in row.items()
                   if (name in {"compiler", "dsl", "full", "runtime"}) == (group == "inputs")}
               for v, row in paths.items()}
     pathlib.Path(group + ".json").write_text(json.dumps(config))
 PY
+mapfile -t sites < sites
 after=()
-original_pilot() {
-  local profile=$1 out=$work/$1 id results summary
-  shift
-  local cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
-  id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs inputs.json --adapters adapters.json \
-       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "$@")
+while read -r rev label profile launches seconds credits slots; do
+  [[ $rev == revision ]] && continue
+  src=$work/src-$rev
+  if [[ ! -d $src ]]; then
+    mkdir "$src"
+    git -C "$branch" archive 1777b518 | tar -xf - -C "$src"
+    git -C "$branch" archive "$rev" integration/compiler_oracles integration/binary-members \
+      'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf - -C "$src"
+  fi
+  cd "$src"
+  out=$work/$label
+  ids=()
+  for i in ${slots//,/ }; do ids+=("${sites[i]}"); done
+  cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  id=$("${cmd[@]}" pack --fresh --jar "$compiler/compiler.jar" --inputs "$work/inputs.json" --adapters "$work/adapters.json" \
+       --profiles "$profile" lite --shards 1 --hybrid 1 --pilot-sites "${ids[@]}")
   "${cmd[@]}" run --id "$id" --out "$out" --shard 0
   "${cmd[@]}" merge --id "$id" --out "$out"
   results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
   summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
-  after+=( --after "$work" "$out" "$id" "$results" "$summary" )
-}
-dsl=( 1693cf40fb6a4cdf39fb59a4 1ab3db53f7cd8cd722636c31 33c7082c93b556c6d46cf81d 51c8604571fc1157a4bc67b1
-      6fe421ec668abcf5d4c5cd55 ac3b5b331c16bdebafe2008c ca0a92da7b821f8b29a028fd cda7c5199fc07af46c6ec921
-      f1bd26a752e62dd674b5c168 )
-fallback=( 04b846a01481c3658a5c03bc 0f641f749103aebcd7415ac3 2bb7da576313c90f1ad69717 2e7c6b5b8dfccfd5385e54f0
-           304747bf5fb6ed99954ac612 3794f1ddbda47832cc2c959d 3bad475f891e6ac2f6a86c34 3f3f2bd9803b552709051f67
-           4480a731002db3cd4c291048 5dbd7bd99f6496d7d6acca1e a775de208808e9af50415503 ab99688ad4fb70948ba2613c
-           c026c5017f4de231f433442c df30277c3321bc63522430da e535addc843d8e9de5c5ee3f ecf35705b9c61bb20e55c8e6 )
-original_pilot command-factory "${dsl[@]}"
-original_pilot compatibility "${fallback[@]}"
+  after+=( --after "$src" "$out" "$id" "$results" "$summary" )
+done < "$branch/integration/compiler_oracles/1777b518.tsv"
 python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
-  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out deltas.json
+  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out "$work/deltas.json"
 ```
 
 ## 3,822 bodies
@@ -166,6 +168,52 @@ pilot keys-after annotation-keys "${arrays[@]}" "${labels[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys annotation-keys
 ```
 
+### Additional selections on macOS ARM64
+
+Use the `pilot` function above. In each checkout, rebuild `build/inventory` with `compiler_campaign.py plan --population full` as above. Before resolving any slot, verify its complete plan digest. Use Bash 4 or later.
+
+```bash
+select_plan() {
+  local plan=build/inventory/plan.json
+  PYTHONPATH=integration python3 - "$plan" "$1" <<'PY'
+import json, sys
+from compiler_mutation.plan import digest
+assert digest(json.load(open(sys.argv[1]))) == sys.argv[2]
+PY
+  mapfile -t selection < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["selected"],sep="\n")' "$plan")
+}
+at_slots() {
+  local label=$1 profile=$2 i
+  local -a ids=()
+  shift 2
+  for i in "$@"; do ids+=("${selection[i]}"); done
+  pilot "$label" "$profile" "${ids[@]}"
+}
+set -e
+select_plan f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa
+basics=( 598 947 1112 1225 1628 1728 1849 2292 2377 2451 2482 2847 2888 2994 3355 3790 3813 )
+parents=( 156 207 220 835 1263 1686 1755 1788 1868 2376 2944 3131 3522 3563 )
+at_slots detached-basics accessors "${basics[@]}"
+at_slots detached-parents parent-shapes "${parents[@]}"
+at_slots detached-actions actions 931
+at_slots detached-again detached-rows "${basics[@]}" "${parents[@]}" 931
+checks=( 589 1492 2359 2450 3196 )
+at_slots anno-base array-roles "${checks[@]}"
+at_slots anno-public class-queries "${checks[@]}"
+legacy=( 155 337 997 1349 1576 1600 2052 2335 2742 3001 3439 )
+at_slots legacy17-base array-roles "${legacy[@]}"
+at_slots legacy17-keys annotation-keys "${legacy[@]}"
+```
+
+For the same compiler and dependencies on BellSoft 21.0.13.1+5, rebuild the inventory using that host and keep a separate result directory.
+
+```bash
+select_plan 35c9cd0dc8ab6e4e0f71dddc22ff621644351d7d6d604187f96b3ddd022fc2bc
+at_slots legacy21-base array-roles 58 "${legacy[@]}"
+at_slots legacy21-keys annotation-keys 58 "${legacy[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys21 annotation-keys
+```
+
 ### Linux controls
 
 Use the same `dd535102` setup on Linux x64 and Temurin 17.0.21.1+2. Compare these pilots separately.
@@ -236,6 +284,10 @@ first=( 0528a3c19f0c9206fdbcff6a 325decf7dac014f96f1e97e5 4993feaba59d62b560e71f
 rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}")) )
 pilot hint-migration migration "${first[@]}" "${owners[@]}"
 pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
+select_plan 9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615
+parents=( 79 491 731 1675 2898 3529 )
+at_slots gap-links links "${parents[@]}"
+at_slots gap-compat compatibility "${parents[@]}"
 ```
 
 ### Linux file initialization
@@ -265,4 +317,29 @@ extra=( 5c5905ccfa1dc663a49fbf4d 7a31b6f437f08ad772d5b235 b6bca41c955981dda47d99
 pilot creators-before private-table "${creators[@]}" "${extra[@]}"
 pilot creators-after creator-rows "${creators[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-creator-rows creator-rows
+```
+
+## 3,939 and 4,000 bodies
+
+Reuse `select_plan` and `at_slots` with the macOS ARM64 JDK 17 setup above. Rebuild `build/inventory` for each compiler.
+
+On `2ac754f6` run
+
+```bash
+select_plan 9fe5cd767e43f264c45998fb955a6ccd1ca174c92b81ee0ce108f6bee7bf0568
+visibility=( 1483 1530 1803 2186 2478 2556 2763 3377 3411 )
+at_slots vis-defaults defaults "${visibility[@]}"
+at_slots vis-compat compatibility "${visibility[@]}"
+```
+
+On `187eae02` run
+
+```bash
+select_plan 8b2b09f6c6b36979b687b8f73415f146912ca822d46274f2975b8a92a5812a42
+dependency=( 1 709 1405 1463 1543 2002 2774 3058 3130 3201 3421 3782 3800 3935 )
+at_slots reject-previous creation-full "${dependency[@]}"
+at_slots reject-only rejections "${dependency[@]}"
+for profile in rejections compatibility class-queries; do
+  python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
+done
 ```

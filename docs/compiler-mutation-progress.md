@@ -5,14 +5,17 @@
 | Revision | Inputs × budget | Bodies | Paired | Required | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
-| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
+| [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | CI reported 872 application + 429 REPORT = 1,301 (34.3%), local replay pending |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
 | 7ffb8acf | Local targeted pilots | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
-| 2ac754f6 | Local inventory | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
+| 2ac754f6 | Local targeted pilots | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
+| 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
+
+The four-input replay job reported 10,259 trials and a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening failures or adding new inputs changes that bound. The job logged two harness errors and 16 timeouts. Neither earns credit.
 
 ## What survived at 1777b518
 
@@ -20,7 +23,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the full `1777b518` plan digest, including the JVM, adapters and all 3,579 bodies. Comparing new pilots with every historical input confirmed **25 additional witnesses on 25 previously uncredited sites**. All had untried pairs. DSL discovery exposed nine changed call totals and Full fallback exposed 16 changed warnings (136 K2 launches, 418 s). The prior 75 trials included 14 survivors, 48 application failures, eight report errors and five compiler errors. [Reproduce the comparison](../integration/compiler_oracles/experiments.md#historical-controls). These follow-ups use new fixtures and leave the historical score unchanged.
+The Linux VM reproduced the entire `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 29 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **250 additional witnesses on 291 previously uncredited sites**. Of these, 59 changed application values, 15 public call counts and 176 public warnings. Nineteen had exhausted every historical input. The other 41 included 27 survivors, ten report errors, two compiler failures and two application failures. The 1,684 K2 launches took 5,107 s summed across workers. New fixtures leave the historical score unchanged.
 
 ### Frozen input limit
 
@@ -89,8 +92,10 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Kotlin rename behind Java | java-history, 1 survivor | java-history with phase warnings | 1 | 42 / 50 | 178 / 232 |
 | Child without parent provider | accessors, 15 survivors | detached-rows, no survivors | 15 | 38 / 70 | 299 / 490 |
 | Annotation equality, hash and spelling | array-roles and class-queries, 10 survivors | annotation-keys, 1 survivor | 9 | 38 / 46 | 254 / 316 |
+| Annotation tables and constructors | array-roles, 5 application errors | class-queries, 5 new warnings on annotations | 5 | 18 / 30 | 71 / 130 |
+| Parent and local access checks | accessors, parent-shapes and actions, 31 survivors + 1 compiler error | detached-rows, 15 survivors + 2 compiler errors | 15 | 90 / 104 | 471 / 608 |
 
-**50 distinct additions across 62 sites** including 27 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**70 distinct additions across 110 sites** including 27 application changes and 43 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
@@ -102,11 +107,11 @@ The incremental application and invalidation checks passed with and without the 
 
 One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
 
-The first annotation probe caught seven and failed twice (42 launches, 244 s). Using class arrays for every member exposed both failures as successful runs with wrong spelling. The nine changes include five spelling, three hash and one equality defects. Both modes agreed on one warning. Full and Reflekt controls passed on JDK 17 and when replayed on JDK 21. At `0521eacd3d2522b04aedbb02` only the second JVM exposed a nested-name change in the marked classes. Keep it uncredited here.
+The first annotation probe caught seven and failed twice (42 launches, 244 s). Using class arrays for every member exposed both failures as successful runs with wrong spelling. The nine changes include five spelling, three hash and one equality defects. Both modes agreed on one warning. Full and Reflekt controls passed on JDK 17 and when replayed on JDK 21. On JDK 17, 11 additional spelling candidates survived both inputs (30 / 30 launches, 134 / 160 s). On [JDK 21](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64), all 12 survived `array-roles` (32 launches, 220 s). `annotation-keys` confirmed the nested-name change at `0521eacd3d2522b04aedbb02` and 11 survived (34 launches, 243 s). Keep that gain on its separate JVM plan.
 
 ### Interface boundaries and DSL recognition
 
-On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, **40 distinct additions on 53 matched sites**. All 40 changed public diagnostics. Seven more were already detectable, six remain uncredited and two dispatch sites had no matching trial.
+On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, **44 distinct additions on 59 matched sites**. All 44 changed public diagnostics. Seven more were already detectable, eight remain uncredited and two dispatch sites had no matching trial.
 
 Twenty sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `replacement` already caught seven of the 20 (126 launches, 584 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s), adding 11. Three zero tests at `IndexScope.kt:95,99` still survived.
 
@@ -115,6 +120,8 @@ The superclass supplies private metadata. Empty interfaces and private helpers m
 All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL program caught seven signature checks and two owner checks through reduced public call counts, with one compiler error (54 launches, 319 s). Both optimization modes agreed on the two warnings for named and resolver-based creation.
 
 All 13 `links` and nine `scope` applications failed at lowering and specialization sites (62 launches, 365 s). Full fallback let `migration` catch four lost call totals and `compatibility` expose 16 changed warnings (110 launches, 619 s). Two `resolve` trials still failed compilation or report validation. The two DSL owner changes also produced invalid reports in `migration`. Only the independent successful DSL applications count.
+
+At six supertype traversal sites, `links` failed four applications and left two survivors (22 launches, 84 s). `compatibility` exposed four warning changes and left two survivors (32 launches, 117 s). Prefer it for typed supertypes, branches and rows. The historical replay independently caught five changes on 13 row sites, including two incorrect supertype lists.
 
 ### Linux replay on dd535102
 
@@ -126,6 +133,8 @@ Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let 
 
 All 19 selected `AnnotationAccess.canRead` sites failed compilation with `foreign-defaults` (50 launches, 122 s). Moving the token inside a private container let `nested-defaults` expose **16 warning changes** (82 launches, 239 s). Three still failed to compile. All 16 lost a required warning and three also warned on a safe lookup. Both optimization modes agreed on two warnings. Indexing the original library instead caught four overlapping sites with 12 survivors and three compiler errors (58 launches, 170 s). That variant adds no distinct witness.
 
+The extended Linux comparison added three receiver witnesses on four sites (22 launches, 43 s) after three `reified` survivors (16 launches, 23 s) and one `slots` survivor. Seven more `slots` trials survived. Testing equality and dispatch on inherited Any methods also left those seven unchanged (24 / 22 launches, 80 / 72 s). The Linux total is **33 additions on 52 sites** including the 16 above.
+
 ### File initialization on 0b8cc162
 
 Linux plan `d1ff38c400072f18e9569670449682c2a1d27b35c723db957eb6fce70af02d9e`. Nine `FileInitialization.initializationEntry` sites survived `compound` or `abstract` and one failed compilation (36 K2 launches, 114 s). With a top-level default in another file, `publish-order` caught **five changes on ten sites** (38 launches, 112 s). In all five the default ran before file initialization. Five survived. Both modes agreed on six REPORT and STRICT sites. A preliminary version also caught these five (38 launches, 112 s). Validating a supplied argument alone caught none (28 launches, 82 s).
@@ -135,6 +144,18 @@ Linux plan `d1ff38c400072f18e9569670449682c2a1d27b35c723db957eb6fce70af02d9e`. N
 Linux plan `394880068cc0c700c88aa2d087b4bf7ba06fe0ae4a7d26baaaaacba7ccf528f8`. The `private-table` input had 18 survivors and one application failure (94 K2 launches, 208 s). After compiling the owners separately, `creator-rows` added **ten witnesses on 16 matched sites** (120 launches, 287 s). Three lacked paired coverage. Five survived and one failed compilation. Nine changed only public warnings. One selected `first` for ambiguous public and private constructors and lost five warnings. Count it once.
 
 The two-phase mode checker compiled separate producer outputs for REPORT and STRICT. Both were identical before the reader compiled. With all passes enabled and disabled, both K2s matched Full on the application. REPORT and STRICT agreed on nine reader sites.
+
+### Visibility on 2ac754f6 and rejected constructors on 187eae02
+
+At nine `emitConstant` sites `defaults` failed in the application (26 launches, 136 s). `compatibility` exposed **nine warning changes** for the public, internal, protected and private queries (48 launches, 265 s).
+
+Exclude a prototype that nested argument rejection in a list. Seven of the 20 survivors of `slots` then appeared to change value, but all seven newly threw on a valid argument. Two applications failed and 11 survived (48 / 62 launches, 312 / 396 s). With valid arguments only, one of the other 13 showed the same exception issue (36 launches, 221 s). Keep rejection in its own field and let unexpected failures escape.
+
+On the 4,000-body plan, `creation-full` left three survivors and nine uncredited exception changes alongside two changed warnings (62 launches, 284 s). `rejections` retained those two and **added seven on 14 sites** (58 launches, 281 s). Three accepted an ambiguous creator and four changed warnings. Five survived.
+
+Mode verification now accepts another 14 profiles with pinned source signatures. On `187eae02` both K2 versions reproduced the clean `rejections` and `compatibility` outputs and the three `class-queries` warnings in REPORT and STRICT with all optional optimizations enabled and disabled.
+
+An indexed `NestedDefaults` producer and `ForeignReaders` consumer added no witnesses for private defaults and nested class literals. Of 27 `columns` attempts, nine survived and 18 failed compilation (122 launches, 543 s). The alternative reached 23, with 21 survivors and two compiler errors (106 launches, 505 s). It did not cover the four `needsAnnotationAccessor` checks. Retain the plain dependency case for `canRead`.
 
 ## Reproduce
 

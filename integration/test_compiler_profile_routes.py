@@ -615,6 +615,26 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["hierarchy"], ["hierarchy"], ["inherited"], ["generic"]])
 
+    def test_queries_keep_reporting_after_an_annotation_or_supertype_path_falls_back(self):
+        names = ["array-roles", "links", "hierarchy", "compatibility", "class-queries", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        for site, (source, method) in zip(self.plan["sites"], [
+            ("ClassAnalyzer", "hasClassAnnotationTable"), ("AnnotationAccess", "constructor"),
+            ("ParentGenerator", "typed"), ("ParentGenerator", "branches"), ("ParentGenerator", "rows"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = source + ".kt"
+            site["method"] = method
+        expected = ["class-queries"] * 2 + ["compatibility"] * 3
+        alternate = ["array-roles", "array-roles", "hierarchy", "links", "hierarchy"]
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [[first, "suite", other] for first, other in zip(expected, alternate, strict=True)])
+        hits["class-queries"][VERSIONS[-1]] = [2]
+        hits["compatibility"][VERSIONS[0]] = [0]
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table], [[name] for name in alternate])
+
     def test_visibility_lowering_observes_warnings_with_full_installed(self):
         names = ["defaults", "suite", "compatibility"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
