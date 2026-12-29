@@ -50,6 +50,11 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "access-grants": ("AccessGrants", None, "boundary.AccessGrantsKt", "settings.access|"
+                      "computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---|"
+                      "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---|"
+                      "limited:[PUBLIC, PUBLIC, PRIVATE]:---/PGS/PGS/---/---/--S/PGS/---/---|"
+                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---"),
     "intersections": ("Intersections", None, "boundary.IntersectionsKt",
                       "method.intersections|[minus:PUBLIC:-I:4, plus:PUBLIC:--:6, scale:PUBLIC:--:10]"
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
@@ -89,6 +94,10 @@ PROFILES = {
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
                     "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
+    "collection-views": ("CollectionViews", None, "boundary.CollectionViewsKt",
+                         "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
+                         "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
+                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
@@ -249,6 +258,8 @@ PROFILES = {
     "jvm-factories": ("JavaFactories", None, "boundary.JavaFactoriesKt",
                       "jvm.factories|start|finish|true|1|17|23|[visible]"),
     "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
+    "origin-queries": ("OriginQueries", None, "boundary.OriginQueriesKt",
+                       "source.members|[code=7]|[token=ok, value=13]|[label=test, remote=remote]|[label=self]|[remote=remote]"),
     "derivations": ("Derivations", None, "boundary.DerivationsKt",
                     "derivations.links|[group, item, remote]|[item]|[item]|[item]|[equals, hashCode, run, toString]|[group, remote]"),
     "compatibility": ("Compatibility", None, "boundary.CompatibilityKt",
@@ -273,6 +284,7 @@ PROFILES["indexed-layout"] = PROFILES["binary-layout"]
 PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
+ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
@@ -291,7 +303,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "creation-full", "rejections", "restricted", "reified", "exact-lookup"}
+           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
@@ -310,6 +322,7 @@ LIBRARIES["rejections"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
 LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]
+LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"

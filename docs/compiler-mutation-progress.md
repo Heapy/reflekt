@@ -7,6 +7,7 @@
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | Controls verified, workers still running on December 29 |
 | 801323c5 through bfa9f160 | Local targeted pilots | 3,822 | Profile-specific | 3,249 | Identical compiler plan, no full score |
+| dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -25,7 +26,10 @@ Outcomes overlap across inputs. 1,341 sites had a surviving trial, 882 compiler 
 
 Another eight sites changed generated output on one target per pair. The other 1,067 had no surviving trial. Hashes compare marked classes to controls for triage only. They neither prove equivalence nor earn credit. **Zero confirmed equivalent sites.**
 
-- Prioritize missing public observations in `CallableMetadataGenerator` (65 paired output changes), `MetadataGenerator` (59), `MemberLookupFusion` (47) and `SharedReferences` (46). Exercise callable equality, overloaded lookups and side effects alongside public fallback warnings. A different lowering alone can be intentional.
+The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
+
+- Of 856 paired changes, 427 changed only generated index classes, 162 only file facades and 42 only generated annotations across surviving trials. These are filename groups over verified entry hashes. Try frozen provider consumers for `CallableMetadataGenerator` (63 index-only) and `SharedReferences` (45). Check annotation equality, hashes and spelling for `AnnotationObject` (26). All 47 `MemberLookupFusion` sites changed only facades.
+- Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Of 36 version disagreements, 21 paired a surviving run with a compiler error and seven had different successful observations. Keep both versions' details even when they disagree only in enum getter visibility or inherited annotations.
 - Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
 - For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry. Keep component and code-size tests for binding failures and alternative metadata partitioning. Neither is a public behavioral witness.
 
@@ -38,14 +42,29 @@ JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored con
 | Inherited operator and infix flags | slots, 6 survivors + 1 application error | intersections, 1 application error | 6 | 22 / 34 | 154 / 248 |
 | Declared function flags | slots, 5 survivors + 1 application error | actions, no survivors | 6 | 20 / 32 | 153 / 235 |
 | Standard single lookup | selectors, 8 survivors | exact-lookup, 1 survivor | 7 | 24 / 40 | 161 / 266 |
+| Remaining selector survivors | selectors, 27 survivors | exact-lookup, no survivors | 27 | 62 / 118 | 431 / 879 |
 
 A separate read-only `member-contract` pilot recovered the one remaining inherited site in 12 K2 launches (97 s). Both invocation probes failed at `243aec1fa5c9429c1e38344b`. Reading signatures independently revealed protected visibility on public methods, including `equals` and `hashCode`. Only the successful signature comparison counts.
 
-**20 distinct witnesses across 21 selected sites** relative to the named comparators on plan `602504d668161b1b1b69c865b9e2f71b190fc914c212d0559330bde78613f493`. Of 13 application changes, five lose inherited flags, one adds both flags to the unrelated scale method, five change declared flags and two shift visibility. No historical credit changes. Other profiles might overlap.
+**47 distinct witnesses across 48 selected sites** relative to the named comparators on plan `602504d668161b1b1b69c865b9e2f71b190fc914c212d0559330bde78613f493`. Of 13 application changes, five lose inherited flags, one adds both flags to the unrelated scale method, five change declared flags and two shift visibility. No historical credit changes. Other profiles might overlap.
 
-The primary agent's `exact-lookup` fixture exposed seven further `isSingle` mutations outside its original 11-site pilot. Each added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
+The primary agent's `exact-lookup` fixture exposed 34 mutations outside its original 11-site pilot. Eleven affected `isSingle`, seven `analyze` and 16 `named`. All added fallback warnings at lines 16–18 with unchanged application values. The remaining `38e559b58e6bc453adbe922e` inverts the arity check at `MemberLookupFusion.kt:25`. Both predicates left class hashes unchanged. A third input, `related`, uses `constructors.single()` without a predicate. Class hashes changed on both targets but results and public diagnostics survived (10 launches, 62 s). Equivalence remains unresolved.
 
 On both compilers, `intersections` and `exact-lookup` matched Full with all six passes enabled and disabled. STRICT rejected exactly the five REPORT sites per profile and configuration. These control checks earn no credit.
+
+### Refreshed inventory
+
+On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, count a site once relative to its comparison input. Keep results separate from the 3,822-body plan.
+
+| Family | Previous input | New input | New witnesses | K2 launches before / after | Seconds before / after |
+| --- | --- | --- | ---: | ---: | ---: |
+| Collection mutability | hierarchy, 8 survivors | collection-views, no survivors | 8 | 24 / 40 | 276 / 683 |
+| Property, getter and setter | accessors, 5 survivors + 2 application errors + 1 compiler error | access-grants, no survivors | 8 | 24 / 40 | 175 / 664 |
+| Same file, adjacent source and binary | derivations, 6 survivors + 4 REPORT changes | origin-queries, no survivors | 6 | 40 / 52 | 451 / 474 |
+
+**22 distinct additions across 26 sites** including 16 application changes and six REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+
+The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
 ## Reproduce
 
@@ -62,7 +81,7 @@ git archive 1777b518 | tar -xf - -C "$frozen"
   --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df)
 ```
 
-After [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher), run with fresh directory names. IDs select experiments only. For a different compiler rebuild the inventory.
+Rebuild `bfa9f160` with the [JAR and classpath setup](../integration/compiler_oracles/alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
 
 ```bash
 inherited=( 0ebe8985d4d4488c33e8dd21 c16bf7a55f444786116736da a6a37b62f28e0b20d9b75ab2
@@ -88,11 +107,60 @@ pilot declared-before slots "${declared[@]}"
 pilot declared-after actions "${declared[@]}"
 pilot lookup-before selectors "${lookup[@]}"
 pilot lookup-after exact-lookup "${lookup[@]}"
+# Exclude the first eight and the six MemberLookupFusion IDs in the original 11-site pilot.
+more=( $(python3 - "$frozen/gaps.json" "${lookup[@]}" <<'PY'
+import json, sys
+excluded = set(sys.argv[2:]) | {
+    "1a2fd4186964d16492d91b65", "3a691cfd4c57b9fe08d35561", "73c540176b3cba85267547d2",
+    "dca3156b87df79c76b166abe", "e51b4e4502cd29f25b9bd87b", "f54805126d913168fafc2992",
+}
+for row in json.load(open(sys.argv[1]))["sites"]:
+    if ("MemberLookupFusion.kt:" in row["source"][0] and row["id"] not in excluded
+            and row["outcomes"] == ["survived"] and "selectors" in row["trials"]):
+        print(row["id"])
+PY
+) )
+pilot fusion-before selectors "${more[@]}"
+pilot fusion-after exact-lookup "${more[@]}"
 pilot no-predicate related 38e559b58e6bc453adbe922e
 for profile in intersections exact-lookup
 do
   python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
 done
+```
+
+For the refreshed pilots, rebuild the compiler and inputs on this branch, reuse the `pilot` function above and choose the entire named body from the fresh plan.
+
+```bash
+python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
+family() {
+  python3 - "$1" "$2" <<'PY'
+import json, pathlib, sys
+for s in json.load(open("build/inventory/plan.json"))["sites"]:
+    paths = {pathlib.Path(t["path"]).stem for t in s["targets"].values()}
+    if s["scope"] == "body" and paths == {sys.argv[1]} and s["method"] == sys.argv[2]:
+        print(s["id"])
+PY
+}
+views=( $(family TypeAnalyzer readOnlyClass) )
+pilot views-before hierarchy "${views[@]}"
+pilot views-after collection-views "${views[@]}"
+access=( $(family CallableModifiers accessBits) )
+pilot grants-before accessors "${access[@]}"
+pilot grants-after access-grants "${access[@]}"
+origins=( $(python3 - "$frozen/gaps.json" <<'PY'
+import json, pathlib, sys
+for r in json.load(open(sys.argv[1]))["sites"]:
+    if (pathlib.Path(r["source"][0].split(":")[0]).stem in {"IndexScope", "LiteralAnalyzer", "CallableOperations"}
+            and any(d["hint"] == "calls_or_warnings" for d in r["report_deltas"].values())):
+        print(r["id"])
+PY
+) )
+pilot origins-before derivations "${origins[@]}"
+pilot origins-after origin-queries "${origins[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries
 ```
 
 For the primary workstream, finish the four-input replay before scheduling another full run. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls on one integrated revision, then merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.

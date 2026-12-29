@@ -703,6 +703,20 @@ class CompilerInputTest(unittest.TestCase):
         self.assertIn("plugin:io.heapy.reflekt:mode=REPORT", plugin)
         self.assertEqual(oracle[-1], plugin[-1])
 
+    def test_member_origins_keep_a_neighboring_source_and_an_unindexed_library(self):
+        profile = "origin-queries"
+        oracle, plugin = self.commands(profile)
+        self.assertEqual(oracle[-2:], plugin[-2:])
+        self.assertEqual([p.name for p in plugin[-2:]], ["Model.kt", "OriginQueries.kt"])
+        self.assertEqual(profiles.LIBRARIES[profile], profiles.LIBRARIES["inherited"])
+        self.assertNotIn(profile, profiles.INDEXED_LIBRARIES)
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 7,
+            "REPORT.fallback": [f"{site} memberProperties (indexed operation may require JVM fallback)"
+                                for site in ("19:56", "21:49")],
+        })
+
     def test_nonreflection_lookalikes_have_no_expected_warnings(self):
         self.assertIn("owned", profiles.PARTIAL)
         self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})

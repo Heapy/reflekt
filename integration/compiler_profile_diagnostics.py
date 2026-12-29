@@ -169,6 +169,26 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "origin-queries": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (14, 25)),
+            ("KProperty1", "FUNCTION|get|0|*|*", (14, 41)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (17, 45), (18, 51)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (20, 55)),
+        ],
+        [(FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (19, 56), (21, 49))],
+    ),
+    "access-grants": source_contract(
+        [("KCallable", "GET|name|0||kotlin.String", (37, 21))],
+        [
+            ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (21, 45)),
+            ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (21, 62)),
+            (JVM_CALLABLE, "GET|isAccessible|0||kotlin.Boolean", (22, 64)),
+            (JVM_CALLABLE, "SET|isAccessible|0|kotlin.Boolean|kotlin.Unit", (27, 18), (29, 18), (31, 18), (33, 18)),
+            ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (36, 39)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (40, 45)),
+        ],
+    ),
     "intersections": source_contract(
         [("KCallable", "GET|name|0||kotlin.String", (22, 18), (25, 15))],
         [
@@ -279,6 +299,24 @@ SOURCE_CONTRACTS = {
     ),
     "migration": (MIGRATION, MIGRATION_WARNINGS),
     "owned": (OWNED, []),
+    "collection-views": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (21, 66)),
+            ("KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind", (24, 37)),
+            ("KParameter", "GET|type|0||kotlin.reflect.KType", (24, 78)),
+            ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (31, 15), (31, 31), (38, 26), (41, 32)),
+            ("KClass", "GET|simpleName|0||kotlin.String", (38, 53)),
+            ("KType", "GET|arguments|0||kotlin.collections.List", (32, 15), (32, 30), (39, 30)),
+            ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (40, 25)),
+            ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (41, 70), (43, 38)),
+        ],
+        [
+            (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (21, 25)),
+            ("KClass", "GET|typeParameters|0||kotlin.collections.List", (22, 25)),
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (24, 14)),
+            ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (24, 92)),
+        ],
+    ),
     "java-arrays": source_contract(
         [
             ("KType", "GET|arguments|0||kotlin.collections.List", (11, 25)),

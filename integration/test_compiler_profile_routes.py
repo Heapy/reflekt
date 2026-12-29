@@ -353,6 +353,26 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["derivations"], ["scope"], ["scope"]])
 
+    def test_member_origins_complement_constructor_and_parameter_observers(self):
+        names = ["suite", "scope", "inherited", "hidden", "origin-queries", "jvm-factories", "related-indexed",
+                 "method-parameters", "method-owners"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["origin-queries"][VERSIONS[-1]].remove(1)
+        sites = [("IndexScope", "origin"), ("IndexScope", "indexed"), ("IndexScope", "inCurrentModule"),
+                 ("LiteralAnalyzer", "analyze"), ("CallableOperations", "callables")]
+        for site, (file, method) in zip(self.plan["sites"], sites):
+            for target in site["targets"].values():
+                target["path"] = file + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table], [
+            ["origin-queries", "suite", "scope", "inherited"],
+            ["scope", "suite", "inherited", "hidden"],
+            ["inherited", "suite", "hidden", "origin-queries"],
+            ["jvm-factories", "suite", "related-indexed", "origin-queries"],
+            ["method-parameters", "suite", "method-owners", "origin-queries"],
+        ])
+
     def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):
         names = ["inherited", "links", "compatibility", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
@@ -433,6 +453,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table], [["receiver-types"]] * 4 + [["slots"]])
 
+    def test_mutability_checks_type_equality_before_hierarchy_and_invocation(self):
+        names = ["generic", "hierarchy", "suite", "collection-views"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["collection-views"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "TypeAnalyzer.kt"
+            site["method"] = "readOnlyClass"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"], ["collection-views", "suite", "hierarchy"])
+        self.assertEqual(table[1]["planned"], ["hierarchy", "suite", "generic"])
+
     def test_inherited_flags_need_both_parent_orders_and_a_plain_control(self):
         names = ["slots", "suite", "member-contract", "intersections"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
@@ -445,6 +477,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(table[0]["planned"], ["intersections", "suite", "member-contract"])
         self.assertEqual(table[1]["planned"], ["member-contract", "suite", "intersections"])
         self.assertEqual(table[2]["planned"], ["member-contract", "suite", "slots"])
+
+    def test_property_access_observes_grants_before_invoking_restricted_handles(self):
+        names = ["slots", "suite", "accessors", "access-grants"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "accessBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[0]["planned"], ["access-grants", "suite", "accessors"])
+        self.assertEqual(table[1]["planned"], ["accessors", "suite", "slots"])
 
     def test_function_flags_prefer_declared_modifiers_to_parameter_shapes(self):
         names = ["slots", "suite", "bridges", "actions", "intersections"]

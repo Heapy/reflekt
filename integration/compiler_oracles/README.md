@@ -72,6 +72,8 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | aliases | Preserve a custom single lookup and its side effect, a renamed member property, a non-local return and the difference between inherited and declared methods. Reject mismatched constructor predicates and captured names. |
 | actions | Build a command registry from declared members, extension receivers, constructor parameters, visibility, function and property modifiers, defaults and varargs. Inherited methods must stay out. |
 | intersections | Compare inherited operator and infix flags in both parent orders and through a subclass. Check visibility, invocation and five public warnings against a plain calculator and an unrelated method. |
+| access-grants | Compare visibility and access through a property, getter and setter. Observe all three handles after each grant and revocation for stored, computed, private and private-set properties. |
+| collection-views | Compare read-only and mutable type pairs for eight collection interfaces. Check equal JVM classifiers, distinct Kotlin types, nested nullability, type parameter identity and repeated return types. |
 | callbacks | Dispatch a multi-arity function, a read-only list and JVM continuation through typed methods and a setter. Observe a side-effecting arity getter, reject a forged unary callback and require the logical owner of a static method. |
 | foreign-defaults | Read private class literals from a plain library with no generated accessors. Use explicit overrides and a public default as controls, including nested array arguments. |
 | jvm-factories | Construct separate Java builders, an atomic counter and a class with Kotlin defaults. A public nested class must run its own default without initializing its private owner. Check each fallback decision with Full installed. |
@@ -80,6 +82,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | portable-views | Compare literal and saved queries against Full for transitive collection interfaces, JVM aliases, repeated roots and annotations. |
 | replacement | Compile the consumer against an unindexed library. Replace its parent with the same JVM getter exposed as a Kotlin function. Compare inherited properties and functions with and without a plain marker interface. Run the generated path without Full or Lite. |
 | derivations | Resolve inherited and declared slots on a transitive plain dependency, a binary marker, a local class and a platform interface. A transitive parent must need a warning with and without a direct marker interface. |
+| origin-queries | Read property names and values from the same file, a neighboring source, a local subclass and a plain binary. Expect warnings only for the two queries that include dependency members. |
 | compatibility | Resolve singletons, an internal named companion, all four Kotlin visibilities and ordered generic parents with a plain dependency and Full fallback. Verify warnings at each call and compare type tokens. |
 | columns | Read nested defaults and explicit arrays of private class literals from a second compilation in another package. Check dimensions, classifiers and each fallback warning. |
 | facades | Read two Kotlin file facades through Lite. A top-level property and non-public functions must remain visible when a partial index would omit them. |
