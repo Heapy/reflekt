@@ -14,6 +14,7 @@ public class ArrayParent<T> extends KotlinArrays<T> {
     public int[][] primitives(int[][] items) { return items; }
     public String[] spread(String... items) { return items; }
     public T[][] matrix(T[][] items) { return items; }
+    public String describe(T[] items) { return java.util.Arrays.deepToString(items); }
     public <E> List<E[]> nested(List<E[]> items) { return items; }
     public List<? extends T[]> projected(List<? extends T[]> items) { return items; }
     public Comparable<? super T> consume(Comparable<? super T> item) { return item; }

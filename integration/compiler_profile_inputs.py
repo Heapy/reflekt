@@ -67,7 +67,7 @@ PROFILES = {
     "platform-types": ("PlatformTypes", None, "frozen.PlatformTypesKt",
                        "platform.types|..:.../..,.../...,./.,../..,./.,.../...|..:.../..,.../...,./.,../..,./.,.../..."
                        "|..:..?/.?,..?/..?,?/?,.?/.?,./.,..?/..?|..:..??/.??,..??/..??,??/??,.??/.??,./.,..??/..??"
-                       "|null/7,null/7|8"),
+                       "|INVARIANT|null/7,null/7|8"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
                     "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),

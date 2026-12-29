@@ -58,7 +58,7 @@ The [isolated probe](../integration/compiler_oracles/platform/Full0.kt) reads fo
 
 ## Compare mutation feedback
 
-Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. These seven body IDs come from `signatureTokens`, `resolve` and `bindings` at `4a33708e`. Select replacements from `inventory.tsv` when the compiler changes. An audit with survivors or a disagreement exits nonzero. Inspect both sets of receipts before proceeding. The experiment excludes disagreements and rejects stale evidence.
+Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. To reproduce the seven-site experiment, use the generator at `d76df025` and its bundled compiler sources from `4a33708e`. These body IDs come from `signatureTokens`, `resolve` and `bindings`. Select replacements from `inventory.tsv` when the compiler changes. An audit with survivors or a disagreement exits nonzero. Inspect both sets of receipts before proceeding. The experiment excludes disagreements and rejects stale evidence.
 
 ```sh
 jar=compiler/build/libs/reflekt-compiler-k250-2.0.0-SNAPSHOT.jar
@@ -104,6 +104,8 @@ The fixed array audit detected two sites and left five survivors. Training on se
 | Guided substitutions | 2/2 | 1/1 | 191.4 | 193.9 |
 
 Both composition strategies identified lost extension markers and incorrect Java nullability. Only the guided batch retained the array variance control. Training exceeded the 300-second ceiling, so the overall comparison failed its budget check. Elapsed and CPU rankings differ. This run establishes no efficiency advantage or change to the full campaign score.
+
+The existing `receiver-types` and `platform-types` profiles already detected the marker and nullability changes. Both the array and platform probes missed `070fe32ea747cd92b3c3990f`. Reduction and independent replay isolated a Java method with a `T[]` input and a `String` return. The [permanent check](../integration/compiler_oracles/PlatformTypes.kt) now detects that mutation on both targets. Only the input variance changes, from `INVARIANT` to `OUT`.
 
 ## Design decisions
 
