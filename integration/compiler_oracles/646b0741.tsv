@@ -36,3 +36,14 @@ da90c5cc	catalog-keys	catalog-keys	72	217	7	238,367,417,510,601,694,819,875,1644
 68fdc649	message-formats	message-formats	106	291	10	468,673,940,1085,1355,2327,2417,2574,2648,3038
 bae9d1d8	schema-update	schema-update	58	187	4	2,260,1385,1812
 86e5d3eb	feature-flags	feature-flags	36	120	3	662,685,1458,2053,2465
+86e5d3eb	retarget-creator-rows	creator-rows	50	156	3	700,734,2424
+86e5d3eb	retarget-rejections	rejections	32	81	3	1356,2904,3254
+86e5d3eb	retarget-static-one	static-receiver	20	54	1	2061
+86e5d3eb	retarget-unindexed-members	unindexed-members	26	75	2	1838,2317
+86e5d3eb	retarget-exact-lookup	exact-lookup	22	64	1	695
+86e5d3eb	retarget-member-contract	member-contract	20	62	1	2185
+86e5d3eb	retarget-route-registry	route-registry	22	63	1	3582
+86e5d3eb	supertype-first	compatibility	46	123	6	208,273,531,1622,3208,3451,3773
+d72747ef	settings	settings	78	191	15	336,683,1076,1104,1328,1451,1560,2521,2575,2819,2902,3448,3511,3629,3679
+d72747ef	classes-only	classes	26	65	2	900,1377
+86e5d3eb	supertype-next	parent-shapes	28	84	0	128,2105,3088,3261,3751

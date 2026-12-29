@@ -17,6 +17,7 @@
 | a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
 | ca8c9627 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as a4d743e3, new runtime classpath |
 | 860f6e3c | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as ca8c9627, new runtime classpath |
+| a0735fb1 | Local inventory | 4,054 | Profile-specific | 3,446 | 3,828 IDs shared with 860f6e3c after the PairInvoker checks |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -28,7 +29,7 @@ The four-input run left 75,817 unused pairs. Outcomes overlap across sites. Ther
 
 All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
 
-[Replaying 37 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **284 distinct additions on 333 previously uncredited sites**, including seven exhaustions and one blocked site. There were 106 application changes, 16 call-count changes and 162 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,274 K2 launches in 7,029 s summed across workers. The original 34.3% is unchanged.
+[Replaying 48 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **319 distinct additions on 374 previously uncredited sites**, including nine exhaustions and one blocked site. There were 127 application changes, 16 call-count changes and 176 warning changes. Another 26 sites repeated existing credit. Of 55 uncredited sites, 35 survived, 11 failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,644 K2 launches in 8,047 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -36,7 +37,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 52 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **350 additional witnesses on 555 previously uncredited sites**. Of these, 123 changed application values, 16 public call counts and 211 public warnings. Twenty-two had exhausted every historical input. The other 205 include 150 with only surviving trials, 19 compiler failures, 24 application failures and 12 report errors. The 3,140 K2 launches took 9,430 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 55 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **373 additional witnesses on 579 previously uncredited sites**. Of these, 142 changed application values, 16 public call counts and 215 public warnings. Twenty-four had exhausted every historical input. The other 206 include 150 with only surviving trials, 20 compiler failures, 24 application failures and 12 report errors. The 3,290 K2 launches took 9,802 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 ### Frozen input limit
 
