@@ -53,7 +53,7 @@ class SelectionTest(TestCase):
         with TemporaryDirectory() as work:
             folder = Path(work)
             path = folder / "sites.tsv"
-            lines = [f"{v}\t{owner}\tgetLookupJvmMethodAnnotations\t()Z\tbody\tDefaultMemberVisitor.kt"
+            lines = [f"{v}\t{owner}\tgetInternalEnumEntriesGetter\t()Z\tbody\tDefaultMemberVisitor.kt"
                      f"\tboolean-return\t{line}\t172\t3\n" for v, line in zip(VERSIONS, (6, 7))]
             path.write_text("".join(lines))
             site, = inventory(folder)
