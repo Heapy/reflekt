@@ -283,11 +283,13 @@ For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -
 
 [Checklist](roadmap.md#performance-regressions)
 
-At `646b0741` the [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52541463811) missed the gate. Fetch and offline replay of all nine suites produced identical assessments. Of 319 checks, 251 passed, 27 missed and 41 were uncertain. The 500-class compressed index shrank 53.0% (2,277.36 → 1,070.23 KiB) and clean Kotlin overhead fell 43.4% (2,811.00 → 1,589.83 ms). The minimal runtime measured 225.59 KiB.
+At `39282863` the [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52567319027) missed the gate. Fetch and offline replay of all nine suites agreed before and after the [primary](https://github.com/Heapy/reflekt/actions/runs/52583898043), [focus](https://github.com/Heapy/reflekt/actions/runs/52583906840), [handles](https://github.com/Heapy/reflekt/actions/runs/52583915200) and [cache](https://github.com/Heapy/reflekt/actions/runs/52583924372) repeats. Of 287 repeated checks, 217 passed twice, 18 missed twice, 16 remained uncertain and 36 disagreed. All 32 others passed once. The 500-class compressed index shrank 53.0% (2,277.36 → 1,071.19 KiB). Clean Kotlin overhead fell 47.2% and 40.9%. The minimal runtime measured 226.98 KiB.
+
+The [two-slot change](architecture.md#invocation-boundaries) cut caller allocation from 56 to 32 B/op in Lite dispatch. Lookup and invocation took 45.56 → 55.80 ns/op on the first host and 13.99 → 12.73 on the second. Keep both results. Repeated time misses affected Lite metadata, Lite and Full private property reads and Lite three-slot calls at 32 receivers (1, 4 and 16 workers) and 256 receivers (4 and 16 workers). The remaining ten misses were JMH GC allocation checks. Keep the independent caller counts visible.
 
 The [extended assessment](contributing.md#replaying-one-candidate) reproduced all 319 decisions at both `646b0741` and `1777b518`. Each includes 330 catalog measurements, 204 build measurements and 16 JIT profiles. At `646b0741` opening all 1,024 one-method classes reduced [live heap](https://github.com/Heapy/reflekt/actions/runs/52541472478) from 14,801 to 8,825 KiB. Clean [in-process RSS](https://github.com/Heapy/reflekt/actions/runs/52541481326) was inconclusive on both compilers. [Post-R8 DEX](https://github.com/Heapy/reflekt/actions/runs/52541498404) grew by 16,988 bytes on each. These observations inform the review without changing the gates.
 
-The primary job reproduced the lower default-call allocations at `057c99ae`. Lite dispatch lookup and invocation still took 44.04 → 56.84 ns/op. With 32 receivers on one worker, Lite `invokePair` rose from 19.42 to 28.71 ns/op at 64 caller B/op. This workload takes a receiver and two arguments. The [two-slot change](architecture.md#invocation-boundaries) below applies to a receiver and one argument.
+At `646b0741` the [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52541463811) recorded 251 passes, 27 misses and 41 uncertain results. With 32 receivers on one worker, Lite `invokePair` rose from 19.42 to 28.71 ns/op at 64 caller B/op. This workload takes a receiver and two arguments.
 
 The [strict comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` failed. [Replaying all nine suites](contributing.md#replaying-one-candidate) reproduced 319 decisions across the ten budget jobs. Of these, 242 met the target, 29 missed and 48 were uncertain. The 500-class compressed index fell from 2,277.36 to 1,070.46 KiB (53.0%) and clean Kotlin overhead from 2,445.42 to 1,414.75 ms (42.1%). The minimal runtime was 214.31 KiB, 14,649 bytes over the advisory target.
 
@@ -428,11 +430,13 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
+On Linux at `ed44b426`, both K2 versions reproduced all 43 JVM publication files across independent checkouts, verified 11,044 links per checkout and passed 18 samples and the format 41 → 42 migration. Track the [Apple release checks](https://github.com/Heapy/reflekt/actions/runs/52610375092) separately.
+
 ## CI targets
 
 These are duration targets. Compare each job separately from queue time. Keep long campaigns off the pull request path and promote minimized regressions into the fast suite.
 
-After separating the histories from differential tests, [both incremental jobs](https://github.com/Heapy/reflekt/actions/runs/52590809583) exceeded the target at `2ac754f6` (15m10s and 17m54s). The build took 5m42s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. Require all three job groups to pass and remeasure on the integrated revision.
+After separating the histories from differential tests, [both incremental jobs](https://github.com/Heapy/reflekt/actions/runs/52590809583) exceeded the target at `2ac754f6` (15m10s and 17m54s). The build took 5m42s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. At [`ed44b426`](https://github.com/Heapy/reflekt/actions/runs/52610360852) the build took 3m38s and the paired checks took 4m04s. All three job groups must pass.
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
