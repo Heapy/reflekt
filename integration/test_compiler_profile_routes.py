@@ -442,7 +442,7 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = "CallableMetadataGenerator.kt"
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
-        self.assertEqual(table[0]["planned"][:2], ["intersections", "suite"])
+        self.assertEqual(table[0]["planned"], ["intersections", "suite", "member-contract"])
         self.assertEqual(table[1]["planned"], ["member-contract", "suite", "intersections"])
         self.assertEqual(table[2]["planned"], ["member-contract", "suite", "slots"])
 

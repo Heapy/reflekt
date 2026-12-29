@@ -44,7 +44,8 @@ RULES = (
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types platform-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),
-    (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections actions bridges"),
+    # Inspect visibility without invoking a method if the intersection changed its access.
+    (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections member-contract actions bridges"),
     (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors|emitMembers)(\$|$)", "member-contract slots defaults"),
