@@ -88,6 +88,8 @@ At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` kill
 
 Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) both killed 2,216/2,459 core mutations (90.1%). Each reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
 
+At `801323c5` local JDK 17 PIT killed 2,222/2,466 core mutations (90.1%) with 199 survivors, 29 uncovered sites and 16 timeouts. Types reached 319/328, binding 148/149 and resolution 281/295. All 16 seeded defects failed their named checks.
+
 #### Compiler calibration
 
 The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
@@ -160,11 +162,15 @@ In an 801-row local comparison against Full, differences per layout fell from 31
 
 A [Kotlin declaration inherited through Java](../integration/compiler_oracles/KotlinRelays.kt) needs two separate decisions. Strip platform nullability before substituting into `T?`. Through a raw intermediary, erase method variables while retaining written Kotlin question marks. In 588 cases with source and binary parents and passes on and off, differences per layout fell from 166 to one on 2.4.21 and from 183 to 52 on 2.5.0. The remaining differences concern [array components](../integration/binary-members/RelayArrays.kt) (F23 and F24). Three raw-parent mutations and four Kotlin relay mutations each changed a public result on both compilers in targeted runs.
 
+Across 801 Java and 588 Kotlin cases the remaining discrepancies involve [Full method bounds and array components](library-bugs.md#kotlin-reflect) (F22–F24). With the `b836952c` compiler, all 330 [generated signatures](generative-testing.md#declaration-controls) matched Full on both K2 versions with source and binary parents.
+
 The [writer probe](../integration/binary-members/WriterViews.kt) swaps a field with a protected setter that transforms its argument. Both directions check the declaration, child and grandchild, including positional writes, named writes and revocation. A private setter stays restricted even though its inherited visibility is `null` on 2.4.21 and `PRIVATE` on 2.5.0. With no JVM method, [accessor annotations](../integration/binary-members/FieldSlots.kt) are empty. Full 2.5.0 can throw when reading the setter argument ([F25](library-bugs.md#kotlin-reflect)).
 
 In 70 local property cases, source, binary and reread queries matched Full on 2.4.21. All 15 differences per layout on 2.5.0 were F25. A separate 240-row access comparison with a replaced parent retained only the 16 known default-call differences per layout ([F6](library-bugs.md#kotlin-reflect)). Five targeted mutations in parameter naming and annotation selection each changed [application values](../integration/compiler_oracles/MethodParameters.kt) on both compilers.
 
 With all optional passes off, the [source history](../integration/visibility-history.sh) changes a private field to a private setter with an annotated input, then a protected default setter and back to the field. On both K2 versions only the base and child recompiled after each edit. The original query retained its six REPORT sites. Incremental values, bytecode and provider hashes matched separate clean builds and the restored provider bytes matched the original.
+
+The [K2 matrix](https://github.com/Heapy/reflekt/actions/runs/52559488172) at `801323c5` passed the [query histories](../integration/query-history.sh) and [binary swaps](../integration/binary-members.sh) on [2.4.21](https://github.com/Heapy/reflekt/actions/runs/52559488172/job/162626928288) and [2.5.0](https://github.com/Heapy/reflekt/actions/runs/52559488172/job/162626928202). Both [2.4.21](https://github.com/Heapy/reflekt/actions/runs/52559488172/job/162626928214) and [2.5.0](https://github.com/Heapy/reflekt/actions/runs/52559488172/job/162626928266) also matched the controls with each of the six optional passes disabled separately and all six disabled together.
 
 ### 5. Gradle TestKit
 
@@ -305,6 +311,10 @@ Locally, HotSpot declined to inline the 383-byte named invocation path at `1777b
 
 The [standard primary comparison](https://github.com/Heapy/reflekt/actions/runs/52521987796) at `057c99ae` met 84 of 107 budgets, missed nine and left 14 uncertain. API default calls met both allocation budgets. Caller bytes stayed at 24 for Reflekt and Reflekt Full and fell from 40 to 24 for Reflekt Lite. All nine misses involved Reflekt Lite. Dispatch `findAndInvoke` took 15.45 → 20.66 ns/op and missed the JMH GC budget despite unchanged caller allocation of 56 B/op. Repeat on the integrated revision.
 
+For 32 rotating receivers at `801323c5`, HotSpot 17 left three virtual calls on the path from the binder to the [pair body](architecture.md#invocation-boundaries). Dispatching the captured slots at `885be069` removed the two array adapters. On macOS ARM64, eight alternating pairs of fresh JMH forks per workload showed median time reductions of 28–36% for cached and lookup-plus-call dispatch across Reflekt and Reflekt Lite. The local host also ran builds. Use these timings for diagnosis only.
+
+The [caller probe](../integration/api-benchmarks/src/dispatch/java/perf/DispatchAllocationProbe.java) independently measured 56 → 32 B/op in all 20 positional pairs. The 30 control pairs were unchanged at 40 B/op for rotating defaults and 16/24 B/op for single-receiver positional/default calls. Each process used G1, a 256 MiB heap and 12 warmup plus eight measured windows of 1,048,576 calls. [Packaged IR](../integration/golden.py) checks the dispatch hint on the exact shared reference. Old and new format 42 providers and runtimes passed all 24 [boundary](../integration/app/src/main/kotlin/PairBoundary.kt) combinations across both K2 versions with and without Full, including current providers with all optional passes off.
+
 The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52492238211) paired `b3aed5fc` with `1777b518`. Replaying 1,800 raw JVM observations and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
 
 With 1,024 classes and one lookup, Reflekt opened one provider. Median first access was 67.57 → 66.63 ms (95% interval for the change −3.74 to +1.87 ms), versus 184.03 ms for Lite and 221.60 ms for Full. The immediate second lookup slowed from 14.69 to 31.27 µs (95% interval +14.73 to +23.60 µs).
@@ -370,7 +380,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-At `1777b518` and [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531436844) both Linux `matrix.json` files matched local macOS replay byte for byte. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+The Linux `matrix.json` files at `1777b518`, [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531436844) and [`801323c5`](https://github.com/Heapy/reflekt/actions/runs/52559488172) matched the original local macOS replay byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
