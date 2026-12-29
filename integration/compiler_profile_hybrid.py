@@ -61,7 +61,9 @@ RULES = (
     (r"IncrementalFacts\.", "hidden binary-slots private-table"),
     (r"FileAnalyzer\.analyze$", "facades scope slots"),
     (r"IndexScope\.(markerOrClass|classModifiers)$", "replacement scope inherited"),
-    (r"IndexScope\.linksMembers$|QuerySpecialization\.stable$", "derivations scope inherited"),
+    (r"IndexScope\.linksMembers$", "derivations scope inherited"),
+    # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
+    (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation"),
     (r"IndexScope\.", "scope inherited hidden"),
     (r"IndexPartitions\.|IndexGenerator\.", "partitions scope"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),

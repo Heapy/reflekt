@@ -283,6 +283,21 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["jvm-factories"], ["related-indexed"], ["jvm-factories"]])
 
+    def test_dependency_stability_pairs_creation_with_its_public_fallback_report(self):
+        names = ["creation", "creation-full", "internal-paths", "suite", "derivations"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["derivations"] = {v: [2] for v in VERSIONS}
+        hits["creation-full"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt"
+            site["method"] = "stable"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["creation-full", "suite", "creation"], ["creation", "suite", "internal-paths"],
+            ["derivations", "suite", "creation-full"],
+        ])
+
     def test_only_a_second_compilation_can_observe_a_replaced_parent(self):
         names = ["scope", "replacement", "derivations", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
