@@ -172,6 +172,14 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "commands": source_contract([
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (14, 29)),
+        ("KCallable", "GET|name|0||kotlin.String", (14, 62)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (19, 32)),
+    ], []),
+    "published-defaults": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33), (15, 36), (16, 33), (17, 30), (18, 34)),
+    ], []),
     "feature-flags": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (27, 33), (29, 35)),
         (FULL_CLASS, "FUNCTION|createInstance|1||*", (30, 35), (32, 25)),

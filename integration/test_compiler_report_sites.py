@@ -40,6 +40,32 @@ def facades(fallback=False):
 
 
 class SourceBoundWarnings(TestCase):
+    def test_command_help_warning_needs_the_public_message_on_the_enum_query(self):
+        summary = ("calls=3 constants=1 direct=0 standard=1 indexed=1 fallback=0 unsupported=0 "
+                   "supportedCoverage=100.0%")
+        query = ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|GET|declaredMemberFunctions|0||"
+                 "kotlin.collections.Collection|false")
+
+        def commands(reason):
+            return report("Commands", summary, [
+                ("14:29", query, "Indexed", reason),
+                ("14:62", "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false",
+                 "Standard", None),
+                ("19:32", "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|simpleName|0||kotlin.String|false",
+                 "Constant", None),
+            ])
+
+        self.assertEqual(observations("commands", commands(None)), observations("commands"))
+        changed = commands(INDEXED)
+        self.assertEqual(observations("commands", changed), {
+            "REPORT.calls": 3, "REPORT.fallback": [f"14:29 declaredMemberFunctions ({INDEXED})"],
+        })
+        for bad in (changed.replace("14:29 Reflekt REPORT", "14:62 Reflekt REPORT"),
+                    changed.replace("declaredMemberFunctions", "memberFunctions"),
+                    "\n".join(line for line in changed.splitlines() if "REPORT:" not in line)):
+            with self.assertRaises(ValueError):
+                observations("commands", bad)
+
     def test_java_and_lite_fallback_requires_the_same_public_change_on_both_compilers(self):
         normal = observations("facades", facades())
         self.assertEqual(normal, observations("facades"))

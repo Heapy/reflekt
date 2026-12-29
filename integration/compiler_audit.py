@@ -19,7 +19,7 @@ from compiler_profile_diagnostics import emitted, observations as diagnostic_val
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, JAVA_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
-    dependencies, member_contract, owner_dispatch, projection_views, source_hashes, units,
+    dependencies, member_contract, module_paths, owner_dispatch, projection_views, source_hashes, units,
 )
 
 
@@ -157,24 +157,26 @@ def observe(cp, path, name, plugin, extra, launch, controls):
     target = path / "classes"
     logs = {}
     sources = units(name)
+    producer, consumer = module_paths(name, target)
     for i, unit in enumerate(sources):
         log = path / (unit + ".log")
         src = FIXTURES / (unit + ".kt")
         if unit in GENERATORS:
             src = path / src.name
             src.write_text(GENERATORS[unit]())
-        status = compile_source(cp, src, target, log, plugin, [target] if i else extra, name, launch)
+        status = compile_source(cp, src, consumer if i else producer, log, plugin, [producer] if i else extra, name, launch)
         logs[unit] = log.read_text()
         if status:
             return dict(status="compiler_error", exit=status, unit=unit)
     # Keep the compile-only marker and the obsolete annotation provider off the runtime classpath.
-    paths = [target, cp["runtime"], cp["dsl"]]
+    outputs = list(dict.fromkeys((producer, consumer)))
+    paths = [*outputs, cp["runtime"], cp["dsl"]]
     if name not in {"portable-binary", "schema-update"}:
         paths.extend(extra)
     if caller:
         frozen = controls / name / "caller"
         if not plugin and compile_source(cp, FIXTURES / (caller + ".kt"), frozen, path / "caller.log",
-                                         extra=[target], launch=launch):
+                                         extra=outputs, launch=launch):
             raise ValueError("Unmodified binary caller failed to compile")
         paths.insert(0, frozen)
     if plugin and name in PARTIAL:
@@ -188,7 +190,8 @@ def observe(cp, path, name, plugin, extra, launch, controls):
     if name == "serialization":
         paths.append(cp["serde"])
     if plugin:
-        register_providers(target)
+        for output in outputs:
+            register_providers(output)
     runtime = path / "application.log"
     status = launch([*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(map(str, paths)),
                       entrypoint, "plugin" if plugin else "oracle"], runtime, 30)

@@ -17,6 +17,7 @@
 | a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
 | ca8c9627 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as a4d743e3, new runtime classpath |
 | 860f6e3c | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as ca8c9627, new runtime classpath |
+| a0735fb1 | Local inventory | 4,054 | Profile-specific | 3,446 | 3,828 IDs shared with 860f6e3c after the PairInvoker checks |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -28,7 +29,7 @@ The four-input run left 75,817 unused pairs. Outcomes overlap across sites. Ther
 
 All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
 
-[Replaying 37 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **284 distinct additions on 333 previously uncredited sites**, including seven exhaustions and one blocked site. There were 106 application changes, 16 call-count changes and 162 warning changes. Another 26 sites repeated existing credit. Of 49 uncredited sites, 32 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,274 K2 launches in 7,029 s summed across workers. The original 34.3% is unchanged.
+[Replaying 48 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **319 distinct additions on 374 previously uncredited sites**, including nine exhaustions and one blocked site. There were 127 application changes, 16 call-count changes and 176 warning changes. Another 26 sites repeated existing credit. Of 55 uncredited sites, 35 survived, 11 failed in the application, seven failed compilation and two had invalid reports. The pilots used 2,644 K2 launches in 8,047 s summed across workers. The original 34.3% is unchanged.
 
 ## What survived at 1777b518
 
@@ -36,7 +37,7 @@ Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted pai
 
 ### Follow-ups on the original compiler
 
-The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 52 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **350 additional witnesses on 555 previously uncredited sites**. Of these, 123 changed application values, 16 public call counts and 211 public warnings. Twenty-two had exhausted every historical input. The other 205 include 150 with only surviving trials, 19 compiler failures, 24 application failures and 12 report errors. The 3,140 K2 launches took 9,430 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
+The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 55 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **373 additional witnesses on 579 previously uncredited sites**. Of these, 142 changed application values, 16 public call counts and 215 public warnings. Twenty-four had exhausted every historical input. The other 206 include 150 with only surviving trials, 20 compiler failures, 24 application failures and 12 report errors. The 3,290 K2 launches took 9,802 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
 
 ### Frozen input limit
 
@@ -236,6 +237,18 @@ On Linux the controls `class-queries` and `array-roles` earned zero across 32 tr
 A frozen `IndexSink` reads a property-only file. Compare the exact multiset against direct references, write a clamped value through a renamed setter, then read the extension and invoke the published callback. Mixing in a top-level function hid two empty-file defects. Of 15 value changes, nine omitted all properties, three exposed only the excluded property, two lost the writable property and one kept only that property. A class-only input separately exposed two missing descendants.
 
 On Linux, `compound` and `binary-slots` yielded 25 survivors and five compiler errors (88 launches, 260 s). `settings` and `classes` **added 17 on 29 matched sites** (132 launches, 319 s), leaving ten survivors and two compiler errors. One site unique to each arm was outside the comparison. Joint replay with `feature-flags` gives 20 additions on 46. On macOS, the prior inputs gave 15 survivors and one compiler error (60 launches, 267 s). `settings` reproduced all 15 property changes and left one survivor (72 launches, 314 s).
+
+### Published annotation defaults on 860f6e3c
+
+`IndexScope.inCurrentModule` matches the binary location against the output path. Compile a producer and its client to sibling directories, then load both service catalogs. For an omitted nested class literal or an omitted array containing it, a missing published accessor now has a public consequence. Full still returns the right values, but REPORT flags both uses. The explicit arguments and public literal stay warning-free. With the unmodified compiler both REPORT and STRICT are clean with optimization enabled and disabled.
+
+On Linux, `binary-slots` gave 12 compiler errors and three survivors (78 launches, 208 s). `published-defaults` **added 12 on 15 paired sites**, leaving three survivors (126 launches, 301 s). On macOS, the prior 30 trials had 24 compiler errors, two application errors and four survivors (132 launches, 537 s). The new input gave the same 12 diagnostic changes on matched sites plus ten survivors, six compiler errors and two application errors. An unmatched site survived (184 launches, 796 s overall). A fresh macOS replay on the same 15 Linux candidates reproduced all 12 (126 launches, 500 s).
+
+### Enum method diagnostics on 860f6e3c
+
+The `commands` CLI compiles reflection-based help and runs normal command selection. All six changes added the public `declaredMemberFunctions` warning in help. Three repeated `bindings` credit and **three were new** where that application failed while registering inherited methods. Every new CLI run succeeded. Separately, unmodified `--help` returned `[apply]` under Full and both optimization settings on both K2s. REPORT and STRICT were clean.
+
+On macOS, 28 / 32 launches took 129 / 126 s. On Linux they took 92 / 89 s. Joint replay with `published-defaults` on each host gave 15 distinct additions on 21 matched sites, three repeats and three survivors.
 
 ## Reproduce
 

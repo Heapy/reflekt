@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "commands": ("Commands", None, "boundary.CommandsKt", "commands|Command|[START]"),
     "settings": ("Preferences", "SettingsReader", "boundary.SettingsReaderKt",
                  "settings|[label, priority, publish, title]|1:5|desk|desk/new|desk:5"),
     "feature-flags": ("Features", None, "boundary.FeaturesKt",
@@ -333,6 +334,7 @@ PROFILES = {
 PROFILES["related-indexed"] = PROFILES["related"]
 PROFILES["creation-full"] = PROFILES["creation"]
 PROFILES["indexed-layout"] = PROFILES["binary-layout"]
+PROFILES["published-defaults"] = ("NestedDefaults", *PROFILES["nested-defaults"][1:])
 PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
@@ -347,10 +349,12 @@ ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries"}
 REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader"}
-FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
+FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
              "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["published-defaults"] = "boundary.*"
 INCLUDES["settings"] = "|".join("boundary." + name for name in (
     "title", "priority", "label", "publish",
 ))
@@ -369,7 +373,8 @@ INCLUDES["scope"] = "|".join("boundary." + name for name in (
 INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
-PARTIAL = {*UNINDEXED, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
+PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
+           "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
@@ -420,6 +425,12 @@ def units(name):
     if name == "parent-rows":
         return [source, "RowChildren", "RowQueries"]
     return [source, FOLLOW_UP[name]] if name in FOLLOW_UP else [source]
+
+
+def module_paths(name, root):
+    # K2 treats an earlier output under the destination as part of this module.
+    # Separate sibling directories force the consumer to rely on published metadata.
+    return (root / "lib", root / "client") if name in DEPENDENCY_READERS else (root, root)
 
 
 def dependencies(root, name):
