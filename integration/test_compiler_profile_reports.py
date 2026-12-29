@@ -379,7 +379,19 @@ class ForeignDefaultReports(unittest.TestCase):
             self.assertEqual(observe(bad)["status"], "report_error")
 
 
-class JavaFactoryReports(unittest.TestCase):
+class FactoryReports(unittest.TestCase):
+    def test_rejected_constructors_keep_warnings_at_the_original_binary_calls(self):
+        def observe(text):
+            return observations("rejections", PROFILES["rejections"][-1], {"RejectedConstructors": text}, True)
+
+        sites = ["13:48", "14:46", "15:50", "16:42"]
+        log = repeated_class_queries("RejectedConstructors", "createInstance", sites, {"13:48", "14:46"})
+        self.assertEqual(observe(log)["values"]["REPORT.fallback"], ["13:48 createInstance", "14:46 createInstance"])
+        for bad in (log.replace("14:46: info: reflekt REPORT", "15:50: info: reflekt REPORT"),
+                    log.replace("14:46", "13:48"), log.replace("createInstance|1", "createInstance|0"),
+                    repeated_class_queries("RejectedConstructors", "createInstance", sites[:-1])):
+            self.assertEqual(observe(bad)["status"], "report_error")
+
     def test_java_factories_are_independent_even_on_the_same_owner(self):
         def observe(text):
             return observations("jvm-factories", PROFILES["jvm-factories"][-1], {"JavaFactories": text}, True)

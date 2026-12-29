@@ -38,7 +38,7 @@ WARNINGS = {
     "private-table": ["13:31 members", "6:59 visibility", "7:52 visibility", "companionObject", "constructors",
                       "createInstance", "declaredMemberExtensionFunctions", "declaredMemberExtensionProperties",
                       "declaredMemberProperties", "nestedClasses", "primaryConstructor"],
-    "creation-full": [], "lite-shadow": [],
+    "creation-full": [], "rejections": [], "lite-shadow": [],
     "hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"],
     "related": ["call"], "related-indexed": ["call"],
 }
@@ -77,6 +77,7 @@ SAFE_SITES = {
     "binary-slots": ["7:29 annotations", "9:30 members"],
     "private-table": ["14:32 members"],
     "creation-full": ["16:44 createInstance", "17:46 createInstance", "18:40 createInstance", "19:43 createInstance"],
+    "rejections": ["13:48 createInstance", "14:46 createInstance", "15:50 createInstance", "16:42 createInstance"],
 }
 # The inner class is indexed locally. Invoking a selected KCallable remains dynamic.
 INNER_SITES = {
@@ -420,7 +421,7 @@ def risks(log, profile):
             raise ValueError("Unexpected inner-class operation or signature")
     expected = Counter([*WARNINGS[profile], *SAFE_SITES.get(profile, ())])
     checked = {"bindings", "parent-rows", "local-rows", "class-queries", "dsl-owners", "stored", "parent-shapes",
-               "columns", "compatibility", "derivations", "jvm-factories", "foreign-defaults"}
+               "columns", "compatibility", "derivations", "jvm-factories", "foreign-defaults", "creation-full", "rejections"}
     if profile in checked and (len(rows) != expected.total() or any(
             row.operation != checked_signature(profile, row) for row in rows)):
         raise ValueError("Unexpected source call or signature")

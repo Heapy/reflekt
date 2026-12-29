@@ -49,6 +49,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | payload | An array of 1,025 elements and two halves of the same sequence cross the metadata budget. Literal and indexed reads preserve every element plus the methods before and after the oversized record. |
 | creation | A plain external library includes public, required and competing private constructors. Literal creation must distinguish required private arguments from omitted defaults. |
 | creation-full | The same dependency and calls with the production fallback installed. A regression that requires missing metadata in the minimal runtime can separately expose an incorrect constructor decision and warning here. |
+| rejections | A mandatory argument at either end of a parameter list or two defaultable constructors must prevent creation. Check public warnings separately from successful factories, including when a private overload causes the ambiguity. |
 | defaults | A private array component, overridden nested enum defaults, defensive copies, visibility and enum statics are checked independently of JVM fallback. |
 | generic | F-bounded class and method type parameters, declaration and use-site variance, a nullable generic matrix, star projections, and distinct Nothing and Void tokens. |
 | slots | Inherited, anonymous and quoted contexts keep their names and parameter order. Full inspects the slots and calls the getter. Ordinary Kotlin evaluates omissions because of [F2](../../docs/library-bugs.md). |

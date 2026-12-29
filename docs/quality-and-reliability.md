@@ -98,6 +98,8 @@ The [four-compilation pilot](https://github.com/Heapy/reflekt/actions/runs/52464
 
 Nine [visibility mutations](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/ConstantGenerator.kt) crashed the pilot's minimal application. Replaying those IDs at `f1c39c3c` with [Full installed](../integration/compiler_oracles/Compatibility.kt) preserved all four visibility values but added four public fallback warnings per mutation on both compilers. Marked and uninstrumented trials agreed. This new input requires fresh controls and a full rescore.
 
+The [binary construction probe](../integration/compiler_oracles/Creation.kt) can lose a valid factory and change an unrelated warning in the same trial. That trial earns no credit. The [rejection probe](../integration/compiler_oracles/RejectedConstructors.kt) isolates missing arguments and ambiguous constructors. Of ten previously uncredited mutations in `rejectDependencyCreation` replayed at `95c67fc6`, four added a public fallback warning and two returned a value from an ambiguous class. Both K2 versions reproduced each change without instrumentation. Four survived.
+
 ## P0 · Build correctness
 
 ### 4. Stateful incremental testing

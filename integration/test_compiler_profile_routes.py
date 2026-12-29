@@ -253,17 +253,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["facts"], ["facts"], ["slots"]])
 
-    def test_dependency_rejection_uses_a_working_fallback_before_plain_construction(self):
-        names = ["creation", "creation-full", "suite"]
+    def test_dependency_rejection_prefers_an_isolated_failure_contract_on_both_versions(self):
+        names = ["creation", "creation-full", "rejections", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
         hits["creation-full"][VERSIONS[-1]].remove(1)
+        hits["rejections"][VERSIONS[0]] = [0]
         for site in self.plan["sites"][:3]:
             for target in site["targets"].values():
                 target["path"] = "LiteralAnalyzer.kt"
             site["method"] = "rejectDependencyCreation"
-        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
-        self.assertEqual([row["planned"] for row in table[:3]],
-                         [["creation-full", "suite"], ["creation", "suite"], ["creation-full", "suite"]])
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["rejections", "suite", "creation-full"], ["creation", "suite"], ["creation-full", "suite", "creation"],
+        ])
 
     def test_jvm_aliases_and_the_local_class_filter_have_separate_consumers(self):
         names = ["catalog", "portable-views", "portable", "suite"]

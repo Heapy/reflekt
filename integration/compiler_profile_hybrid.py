@@ -86,7 +86,7 @@ RULES = (
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
     (r"AccessibilityAnalyzer\.|AccessorEmission\.", "restricted accessors private-table"),
-    (r"LiteralAnalyzer\.rejectDependencyCreation$", "creation-full creation"),
+    (r"LiteralAnalyzer\.rejectDependencyCreation$", "rejections creation-full creation"),
     (r"LiteralAnalyzer\.analyze$", "jvm-factories related-indexed creation-full"),
     (r"ClassAnalyzer\.literalClass$", "dsl-owners binary-layout related-indexed"),
     (r"ClassAnalyzer\.|LiteralAnalyzer\.|ReflectionResolver\.", "related-indexed private-table abstract"),

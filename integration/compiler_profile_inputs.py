@@ -175,6 +175,8 @@ PROFILES = {
     "payload": ("Payload", None, "boundary.PayloadKt", "payload.tables|true:true|true:true|"
                 "[first=1, middle=2, tail=3]|[false:false, true:true, false:false]"),
     "creation": ("Creation", None, "boundary.CreationKt", "binary.creation|default|rejected|mixed|rejected"),
+    "rejections": ("RejectedConstructors", None, "boundary.RejectedConstructorsKt",
+                   "binary.rejections|rejected|rejected|rejected|rejected"),
     "defaults": ("Defaults", None, "boundary.DefaultsKt",
                  "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]"),
     "generic": ("Generic", None, "boundary.GenericKt",
@@ -256,13 +258,15 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
-           "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited", "creation-full", "restricted", "reified"}
+           "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
+           "creation-full", "rejections", "restricted", "reified"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java"}
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
+LIBRARIES["rejections"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
 LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]

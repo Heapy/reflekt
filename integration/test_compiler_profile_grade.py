@@ -187,6 +187,15 @@ class CurrentScoreTest(unittest.TestCase):
             self.assertEqual(witness("definite", value("definite", changed)), expected)
         self.assertIsNone(witness("definite", dict(status="application_error")))
 
+    def test_an_extra_constructor_warning_needs_an_independent_nonexceptional_run(self):
+        broken = value("creation-full", "binary.creation|rejected|rejected|mixed|rejected")
+        broken["witnesses"]["REPORT.fallback"] = [[], ["17:46 createInstance"]]
+        self.assertIsNone(witness("creation-full", broken))
+        warning = dict(status="diagnostic_change", witnesses={"REPORT.fallback": [[], ["13:48 createInstance"]]})
+        self.assertEqual(witness("rejections", warning), "REPORT.fallback")
+        accepted = value("rejections", "binary.rejections|rejected|rejected|rejected|wrong")
+        self.assertEqual(witness("rejections", accepted), "application")
+
     def test_traces_exceptions_disagreements_and_failures_are_not_evidence(self):
         from compiler_profile_diagnostics import WIRE
         trace = dict(status="diagnostic_change", witnesses={"REPORT.encodedNames": [WIRE, []]})
