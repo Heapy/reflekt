@@ -121,6 +121,8 @@ final class Boundaries {
         }
         requireCall(files, "access/CheckedProperty", "call", view, "dispatch");
         requireCall(files, "access/CheckedProperty", "callBy", view, "dispatchPropertyBy");
+        requireCall(files, "access/Accessor", "call", "kotlin/reflect/KFunction", "call");
+        requireCall(files, "access/Accessor", "callBy", invoker, "dispatchBy");
         requireCall(files, "invocation/InvocationView", "dispatchPropertyBy", binder, "named");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspending", invoker, "dispatch");
         requireCall(files, "invocation/IndexedInvoker", "invokeSuspendingBy", invoker, "dispatchBy");

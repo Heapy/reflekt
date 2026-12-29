@@ -386,6 +386,8 @@ final class ArchitectureFixtures {
                 new Edge("invocation/InvocationView", "dispatchPropertyBy", "named"),
                 new Edge("access/CheckedProperty", "call", "dispatch"),
                 new Edge("access/CheckedProperty", "callBy", "dispatchPropertyBy"),
+                new Edge("access/Accessor", "call", "call"),
+                new Edge("access/Accessor", "callBy", "dispatchBy"),
                 new Edge("invocation/IndexedInvoker", "invokeSuspending", "dispatch"),
                 new Edge("runtime/CallableAdaptersKt", "indexedCallSuspendBy", "invokeSuspendingBy"),
                 new Edge("runtime/CallableAdaptersKt", "indexedCallSuspend", "unitResult"),
