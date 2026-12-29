@@ -1,4 +1,5 @@
 from argparse import Namespace
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -8,10 +9,11 @@ from unittest.mock import patch
 import replay
 from compiler_mutation.evidence import save
 from fuzz.observations import compare
-from signature_testing import differences, matching_differences, transcripts
+from optimization_matrix import PASSES, variants
+from signature_testing import differences, main, matching_differences, transcripts
 from signatures.experiment import evaluate, paired, split, summary, witness
 from signatures.fixtures import recipes
-from signatures.runner import extraction_skip, reference, transcript, verify_routes, TrialError
+from signatures.runner import compile_kotlin, extraction_skip, reference, transcript, verify_routes, TrialError
 from compiler_mutation.plan import VERSIONS
 
 
@@ -168,6 +170,31 @@ class SignatureTesting(unittest.TestCase):
         different[VERSIONS[1], "enabled"] = ref, changed.replace("true", "null")
         self.assertNotEqual(matching_differences(pair, target), matching_differences(different, target))
 
+    def test_compiler_receipt_records_each_pass_exclusion_and_an_unmodified_reference(self):
+        cp = dict(compiler="k2.jar", full="kotlin-reflect.jar", runtime="reflekt-runtime.jar")
+        prefix = "plugin:io.heapy.reflekt:disabledOptimizations="
+        disabled = {"enabled": [], "disabled": sorted(PASSES), **{f"without_{p}": [p] for p in PASSES}}
+        self.assertEqual(set(variants()), set(disabled))
+
+        def execute(command, log, timeout):
+            log.write_text("")
+            return 0
+
+        with patch("signatures.runner.execute", side_effect=execute):
+            for mode in ["full", *disabled]:
+                folder = self.root / mode
+                folder.mkdir()
+                plugin = None if mode == "full" else "plugin.jar"
+                compile_kotlin(folder, cp, ["Full0.kt"], plugin, [], mode, folder / "classes")
+                args = json.loads((folder / "compiler.json").read_text())["command"]
+                flags = [arg for arg in args if arg.startswith(prefix)]
+                if mode == "full":
+                    self.assertFalse(any(arg.startswith(("-Xplugin=", "plugin:io.heapy.reflekt:")) for arg in args))
+                    self.assertEqual(args[args.index("-classpath") + 1], cp["full"])
+                else:
+                    self.assertIn("-Xplugin=plugin.jar", args)
+                    self.assertEqual(flags, [prefix + "|".join(disabled[mode])] if disabled[mode] else [])
+
     def test_unsupported_or_empty_recipes_are_rejected(self):
         file = self.root / "recipes.csv"
         for text in ("# signatures,7,0\nheader\n0,true\n", "# signatures,6,0\nheader\n"):
@@ -229,6 +256,38 @@ class SignatureTesting(unittest.TestCase):
         rows[VERSIONS[0]]["a"] = dict(status="value_change")
         self.assertEqual(paired({v: rows[v]["a"] for v in VERSIONS}), "inconclusive")
 
+    def test_one_sided_control_difference_is_replayable_before_any_mutant(self):
+        output = self.root / "experiment"
+        fixture = output / "current/fixture"
+        jar = self.root / "compiler.jar"
+        jar.touch()
+        ref = "observe\tp0\tinput\tfalse\t\t\t\n"
+        changed = ref.replace("false", "true")
+        pair = {(v, "enabled"): (ref, changed if v == VERSIONS[0] else ref) for v in VERSIONS}
+
+        def campaign(args, cp, compiler, jar, root):
+            fixture.mkdir(parents=True)
+            (fixture / "Full0.kt").write_text('observe("p0", "input")')
+            return evaluate(fixture, fixture.parent, cp, jar, None, {}, 60, args.seed + 1)
+
+        def observe(src, folder, version, cp, libraries, plugin, reference):
+            self.assertEqual(folder.name, "control")
+            return dict(values={"application": pair[version, "enabled"][1]}, hits={"consumer": []})
+
+        argv = ["driver", "--audit", "fixed", "--seed", "8", "--jar", str(jar), "--out", str(output)]
+        with (patch("sys.argv", argv), patch("signature_testing.inputs", return_value=(dict.fromkeys(VERSIONS, {}), None)),
+              patch("signatures.experiment.campaign", side_effect=campaign),
+              patch("signatures.experiment.reference", return_value=([], ref)),
+              patch("signatures.experiment.observe", side_effect=observe),
+              patch("signature_testing.check", return_value=pair),
+              patch("signature_testing.candidates", side_effect=AssertionError("Unexpected Kotlin reducer"))):
+            self.assertEqual(main(), 1)
+        failure = fixture.parent / "failures/source/1/reduced/manifest.json"
+        data = replay.read_failure(failure, "integration/signature_testing.py")
+        self.assertEqual(data["seed"], 9)
+        self.assertEqual(data["layout"]["transcripts"], transcripts(pair, "enabled"))
+        self.assertFalse((fixture.parent / "results.json").exists())
+
     def test_coverage_retains_unsampled_sites_and_requires_a_working_control(self):
         coverage = {VERSIONS[0]: [0, 1], VERSIONS[1]: [1, 2]}
 
@@ -237,7 +296,7 @@ class SignatureTesting(unittest.TestCase):
             return dict(values={"application": reference}, hits={"consumer": hits})
 
         payload = Namespace(write=lambda version, target: target.touch())
-        args = (self.root, self.root, dict.fromkeys(VERSIONS), "control", payload, {"a": (0, "Owner")}, 60)
+        args = (self.root, self.root, dict.fromkeys(VERSIONS), "control", payload, {"a": (0, "Owner")}, 60, 42)
         with patch("signatures.experiment.reference", return_value=([], "ok")), \
                 patch("signatures.experiment.observe", side_effect=observe):
             rows, hits = evaluate(*args)

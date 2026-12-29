@@ -77,7 +77,7 @@ def reduce_failure(root, cases, seed, cp, jar, binary, target, original, limit):
     wanted = matching_differences(results, target)
     store("raw", src, results)
     seen = {tuple(cases)}
-    while len(history) < limit:
+    while cases and len(history) < limit:
         for proposal in candidates(cases, diff.key, diff.operation):
             if tuple(proposal) in seen:
                 continue
@@ -141,7 +141,6 @@ def explore(args, cp, jar, root):
     modes = list(variants()) if args.passes else ["enabled"]
     save(root / "inputs.json", dict(classpath=replay.artifacts(artifacts(cp, jar)), toolchain=replay.toolchain(),
                                     revision=replay.revision(), modes={m: variants()[m] for m in modes}))
-    failed = []
     source = check(src, root / "source", cp, jar, modes)
     layouts = [("source", source)]
     skipped = extraction_skip(src) if args.binary else None
@@ -152,10 +151,16 @@ def explore(args, cp, jar, root):
         layouts.append(("binary", binary))
     elif args.binary:
         save(root / "skipped.json", dict(binary=skipped))
+    return report_results(args, cp, jar, root, src, args.seed, cases, layouts)
+
+
+def report_results(args, cp, jar, root, src, seed, cases, layouts):
+    failed = []
+    count = len(cases) or len(list(src.glob("Full[0-9]*.kt")))
     for name, result in layouts:
         for v, mode, diff in differences(result):
             failed.append(dict(layout=name, kotlin=v, mode=mode, **asdict(diff)))
-    save(root / "summary.json", dict(differences=failed, costs=costs(root), programs=len(cases)))
+    save(root / "summary.json", dict(differences=failed, costs=costs(root), programs=count))
     if failed:
         # Bound reduction separately from the discovery budget. Keep all differences above.
         for name, result in layouts:
@@ -166,9 +171,9 @@ def explore(args, cp, jar, root):
                 if identity in seen or len(seen) >= args.witnesses:
                     continue
                 seen.add(identity)
-                reduce_failure(root / "failures" / name / str(len(seen)), cases, args.seed, cp, jar,
+                reduce_failure(root / "failures" / name / str(len(seen)), cases, seed, cp, jar,
                                name == "binary", target, (src, result), args.steps)
-    print(f"{len(cases)} cases, {len(failed)} differences. See {root / 'summary.json'}")
+    print(f"{count} cases, {len(failed)} differences. See {root / 'summary.json'}")
     return int(bool(failed))
 
 
@@ -216,19 +221,22 @@ def main():
         shutil.copy(ROOT / "integration/fuzz/Trace.kt", src)
         (src / "Full.kt").write_text("package harness\nfun main() = generated.p0.full()\n")
         results = check(src, out, cp, jar, ["enabled"])
-        for v, _, diff in differences(results):
-            print(v, diff)
-        return int(bool(differences(results)))
-    if args.reduce_site or args.replay_site:
-        from signatures.experiment import minimize_site
+        return report_results(args, cp, jar, out, src, args.seed, (), [("source", results)])
+    if args.reduce_site or args.replay_site or args.audit:
+        from signatures.experiment import campaign, ControlDifference, minimize_site
         if args.corpus and args.corpus.name not in ("training", "guided", "unguided"):
             parser.error("Supply --reduce-site ID and --corpus pointing to training, guided or unguided")
-        return minimize_site(args, cp, compiler, jar, out)
-    if args.audit:
-        from signatures.experiment import campaign
-        if args.shards != 1 or args.shard or args.binary or args.passes or args.budget <= 0 or args.count < 2:
+        if args.audit and (args.shards != 1 or args.shard or args.binary or args.passes
+                           or args.budget <= 0 or args.count < 2):
             parser.error("Audit comparisons need two or more unsharded cases, default passes and a positive budget")
-        return campaign(args, cp, compiler, jar, out)
+        try:
+            action = campaign if args.audit else minimize_site
+            return action(args, cp, compiler, jar, out)
+        except ControlDifference as error:
+            print(error)
+            # The existing generator has no Kotlin recipes. Site replay must also remain generator-free.
+            cases = recipes(error.src) if not args.replay_site and (error.src / "recipes.csv").exists() else ()
+            return report_results(args, cp, jar, error.root, error.src, error.seed, cases, [("source", error.results)])
     return explore(args, cp, jar, out)
 
 

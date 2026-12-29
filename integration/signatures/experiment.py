@@ -93,20 +93,32 @@ def observe(src, folder, version, cp, libraries, plugin, reference):
     return dict(row, values={"application": text})
 
 
-def evaluate(src, root, cp, jar, payload, sites, limit):
-    before, references, libraries = {}, {}, {}
+class ControlDifference(TrialError):
+    """Keep both unmodified compilers' observations for ordinary product replay."""
+
+    def __init__(self, src, root, seed, results):
+        super().__init__(f"Unmutated product difference in {root}")
+        self.src, self.root, self.seed, self.results = src, root, seed, results
+
+
+def evaluate(src, root, cp, jar, payload, sites, limit, seed):
+    before, references, libraries, controls = {}, {}, {}, {}
     variant = root / "variant.jar"
     for v in VERSIONS:
         folder = root / v
         libraries[v], ref = reference(src, folder, v, cp[v])
         references[v] = ref
-        control = observe(src, folder / "control", v, cp[v], libraries[v], jar, ref)
-        if control["values"]["application"] != ref:
-            raise TrialError(f"Unmutated product difference in {folder}. Replay the saved fixture separately")
+        controls[v] = observe(src, folder / "control", v, cp[v], libraries[v], jar, ref)
+        if controls[v]["hits"]["consumer"]:
+            raise TrialError(f"Unexpected mutation markers in {folder}/control")
+    baseline = {(v, "enabled"): (references[v], controls[v]["values"]["application"]) for v in VERSIONS}
+    if any(ref != actual for ref, actual in baseline.values()):
+        raise ControlDifference(src, root, seed, baseline)
+    for v in VERSIONS:
+        folder, control = root / v, controls[v]
         payload.write(v, variant)
-        coverage = observe(src, folder / "coverage", v, cp[v], libraries[v], variant, ref)
-        if (control["hits"]["consumer"] or not coverage["hits"]["consumer"]
-                or audit.strip(control) != audit.strip(coverage)):
+        coverage = observe(src, folder / "coverage", v, cp[v], libraries[v], variant, references[v])
+        if not coverage["hits"]["consumer"] or audit.strip(control) != audit.strip(coverage):
             raise TrialError(f"Instrumented control drift in {folder}")
         before[v] = control, coverage["hits"]
 
@@ -182,7 +194,7 @@ def campaign(args, cp, compiler, jar, root):
         src = make_fixture(root / "training", args.seed, "generate", *settings)
         training_digest = replay.digest(src)
         feedback, coverage["training"] = evaluate(src, src.parent, cp, jar, payload,
-                                                  {k: sites[k] for k in train}, args.budget)
+                                                  {k: sites[k] for k in train}, args.budget, args.seed)
         training = {"p" + row.split(",")[0]: row for row in recipes(src)}
         witnesses = [training[key] for r in feedback.values()
                      for key in sorted({d["key"] for d in r.get("changes", [])})]
@@ -198,7 +210,8 @@ def campaign(args, cp, compiler, jar, root):
         for arm, src in corpora.items():
             if frozen[arm] != replay.digest(src):
                 raise ValueError("Frozen corpus changed")
-            rows, coverage[arm] = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in test}, args.budget)
+            rows, coverage[arm] = evaluate(src, src.parent, cp, jar, payload,
+                                           {k: sites[k] for k in test}, args.budget, seed)
             report[arm] = summary(groups, rows, costs(src.parent), args.budget)
             save(root / "comparison.json", report)
         write_map(root, plan, coverage)
@@ -249,7 +262,7 @@ def minimize_site(args, cp, compiler, jar, root):
         payload = Payload(jar, work)
 
         def reproduces(fixture, dest):
-            rows, _ = evaluate(fixture, dest, cp, jar, payload, sites, float("inf"))
+            rows, _ = evaluate(fixture, dest, cp, jar, payload, sites, float("inf"), seed)
             return target in rows[key].get("changes", [])
 
         history = []
