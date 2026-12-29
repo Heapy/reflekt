@@ -46,6 +46,15 @@ grep -Fxq 'case nullable-array wrong-bound [null, IllegalArgumentException, null
 grep -Fxq 'case nullable-array default [8, null, null, 2, 1, 1]' "$folder/oracle.txt"
 grep -Fxq 'case nullable-array wrong-rank [null, IllegalArgumentException, null, 2, 1, 1]' "$folder/oracle.txt"
 grep -Fxq 'case nullable-array absent-array [7, null, null, 3, 2, 1]' "$folder/oracle.txt"
+grep -Fxq 'case supplied-vararg 2/java.lang.Object[]/1 saved 3' "$folder/oracle.txt"
+grep -Fxq 'case method-vararg java.lang.String[]' "$folder/oracle.txt"
+projected='projected-vararg 1/java.lang.String[]/0 3/java.lang.String[]/0 java.lang.Integer[]'
+grep -Fxq "$projected" "$folder/probe.log"
+if [[ "$version" = "2.5.0" ]]; then
+    grep -Fxq 'projected-vararg 1/java.lang.Object[]/0 3/java.lang.Object[]/0 IllegalArgumentException' "$folder/oracle.log"
+else
+    grep -Fxq "$projected" "$folder/oracle.log"
+fi
 grep -Fxq 'case borrowed-constructors wide 10 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors pair 3 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors short 6 null' "$folder/oracle.txt"
