@@ -5,6 +5,7 @@ import io.heapy.reflekt.index.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.annotationMatches
 import io.heapy.reflekt.resolution.indexedFunction
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -33,6 +34,16 @@ class AnnotationSelectionTest {
         assertEquals(listOf(Deprecated("old")), annotationMatches(Marked::class, Deprecated::class))
         assertEquals(emptyList(), annotationMatches(Marked::class, Retention::class))
         assertFailsWith<UnsupportedOperationException> { annotationMatches(Any::class, Mark::class) }
+    }
+
+    @Test fun aCustomClassCanReplaceTheIndexedOwnersAnnotations() {
+        var reads = 0
+        val mirror = object : KClass<Marked> by Marked::class, ClassBasedDeclarationContainer {
+            override val jClass get() = Marked::class.java
+            override val annotations get() = listOf(Mark("wrapper"), Deprecated("local")).also { reads++ }
+        }
+        assertEquals(listOf(Mark("wrapper")), annotationMatches(mirror, Mark::class))
+        assertEquals(1, reads)
     }
 
     @Test fun rawCallableItsCanonicalHandleAndItsBoundViewUseTheSameAnnotationTable() {

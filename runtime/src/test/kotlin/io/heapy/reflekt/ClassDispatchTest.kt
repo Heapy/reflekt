@@ -1,0 +1,65 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.model.CLASS_FINAL
+import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.runtime.*
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
+import kotlin.reflect.*
+import kotlin.test.*
+
+class ClassDispatchTest {
+    class Item(val label: String) {
+        fun read() = label
+    }
+
+    private annotation class Mark(val id: Int)
+
+    private open class Mirror : KClass<Item> by Item::class {
+        override fun hashCode(): Int = error("Unexpected hash")
+        override fun equals(other: Any?): Boolean = error("Unexpected equality")
+        override val qualifiedName: String get() = error("Unexpected name")
+        override val isFinal = false
+        override val annotations = listOf(Mark(2), Mark(1))
+        val failure = IllegalArgumentException("getter")
+        override val visibility: KVisibility get() = throw failure
+        var reads = 0
+        val method = object : KCallable<String> by Item::read {
+            override fun call(vararg args: Any?) = "member"
+        }
+        val factory = object : KFunction<Item> by ::Item {
+            override fun call(vararg args: Any?) = Item("constructor")
+        }
+        val methods = listOf(method)
+        val factories = listOf(factory)
+        override val members get() = methods.also { reads++ }
+        override val constructors get() = factories.also { reads++ }
+    }
+
+    private class WithJavaToken : Mirror(), ClassBasedDeclarationContainer {
+        override val jClass: Class<*> get() = error("Unexpected Java token")
+    }
+
+    @Test fun customClassesOwnTheirPropertiesEvenWithAJavaToken() {
+        for (type in listOf(Mirror(), WithJavaToken())) {
+            assertFalse(indexedClassFlag(type, CLASS_FINAL))
+            assertSame(type.annotations, indexedAnnotations(type))
+            assertEquals(2, indexedFindAnnotation<Mark>(type)?.id)
+            assertEquals(type.annotations, indexedFindAnnotations<Mark>(type))
+            assertSame(type.failure, assertFailsWith<IllegalArgumentException> {
+                indexedClassValue(type, ClassOperation.VISIBILITY)
+            })
+        }
+    }
+
+    @Test fun fusedLookupsReadEachCollectionOnceAndInvokeTheSelectedHandle() {
+        for (type in listOf(Mirror(), WithJavaToken())) {
+            assertSame(type.methods, indexedClassValue(type, ClassOperation.MEMBERS))
+            assertSame(type.factories, indexedConstructors(type))
+            assertSame(type.method, indexedSingleMember(type, "read"))
+            assertSame(type.factory, indexedSingleConstructor(type))
+            assertEquals("member", indexedMemberTarget(type, "read").call())
+            assertEquals("constructor", (indexedConstructorTarget(type).call() as Item).label)
+            assertEquals(6, type.reads)
+        }
+    }
+}

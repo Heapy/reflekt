@@ -34,9 +34,18 @@ internal fun <T> List<T>.immutableCopy(): List<T> = when (size) {
     else -> Collections.unmodifiableList(ArrayList(this))
 }
 
+private object ClassFactory {
+    val implementation = (Any::class as Any).javaClass
+}
+
+/** A user implementation can expose the same Java class and override every KClass property. */
+@JvmSynthetic
+public fun KClass<*>.isPlatformClass(): Boolean =
+    this is ClassReference || (this as Any).javaClass === ClassFactory.implementation
+
 /** Avoid initializing Full metadata for ordinary top-level names. Custom mirrors own their names. */
 internal fun KClass<*>.qualifiedIndexName(): String? {
-    if (this is ClassReference || (this as Any).javaClass !== (Any::class as Any).javaClass) return qualifiedName
+    if (this is ClassReference || !isPlatformClass()) return qualifiedName
     val type = java
     // A JVM binary name is already usable only if the stdlib agrees with it.
     // Keep primitives, mapped, nested and anonymous classes on their mirror's own path.
