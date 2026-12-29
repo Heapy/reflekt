@@ -367,6 +367,22 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.CATALOG, plugin)
             self.assertNotIn(name, profiles.PARTIAL)
 
+    def test_multifile_keys_use_one_producer_and_a_separate_binary_reader(self):
+        profile = "facade-keys"
+        self.assertEqual(profiles.units(profile), ["Messages"])
+        self.assertEqual(profiles.PROFILES[profile][1], "MessageReader")
+        for path in ("Messages", "Delivery", "MessageReader"):
+            source = profiles.FIXTURES / f"{path}.kt"
+            self.assertIn(source.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(profile):
+            self.assertEqual([p.name for p in command[-2:]], ["Delivery.kt", "Messages.kt"])
+            self.assertNotIn(profiles.FIXTURES / "MessageReader.kt", command)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected.split("|")[1:4], ["3", "3", "[deliver=42, deliver=mail:ready, sendTo=user:ok]"])
+        missing = expected.replace("deliver=42", "null=null")
+        self.assertEqual(audit.sample(missing, expected), missing)
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])

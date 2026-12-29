@@ -461,6 +461,19 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
 
+    def test_multifile_binary_keys_require_paired_reach_and_leave_lite_completeness_separate(self):
+        names = ["facades", "handles", "bindings", "facade-keys", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["facade-keys"][VERSIONS[-1]].remove(2)
+        methods = ["getMultifileFacade", "referenceTarget", "referenceTarget", "analyze"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt" if method == "referenceTarget" else "FileAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([r["planned"] for r in table[:4]],
+                         [["facade-keys"], ["facade-keys"], ["bindings"], ["facades"]])
+
     def test_facade_completeness_requires_both_lite_consumers_to_reach_the_decision(self):
         names = ["scope", "facades", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

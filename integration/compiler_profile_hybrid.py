@@ -99,6 +99,8 @@ RULES = (
     (r"\.(defaultConstructor|constructorsFor|factory|indexCovers)", "related-indexed hidden creation"),
     (r"IncrementalFacts\.", "hidden binary-slots private-table"),
     (r"FileInitialization\.initializationEntry$", "publish-order compound abstract"),
+    (r"FileAnalyzer\.getMultifileFacade$|ReferenceGenerator\.referenceTarget$",
+     "facade-keys bindings handles bridges"),
     (r"FileAnalyzer\.analyze$", "facades scope slots"),
     (r"IndexScope\.(markerOrClass|hasOnlyMarkerInterfaces)$", "marker-edges replacement scope inherited"),
     (r"IndexScope\.classModifiers$", "replacement scope inherited"),
