@@ -167,9 +167,9 @@ def observe(cp, path, name, plugin, extra, launch, controls):
         logs[unit] = log.read_text()
         if status:
             return dict(status="compiler_error", exit=status, unit=unit)
-    # The marker is available only in the first compiler invocation, never to the binary reader.
+    # Keep the compile-only marker and the obsolete annotation provider off the runtime classpath.
     paths = [target, cp["runtime"], cp["dsl"]]
-    if name != "portable-binary":
+    if name not in {"portable-binary", "schema-update"}:
         paths.extend(extra)
     if caller:
         frozen = controls / name / "caller"

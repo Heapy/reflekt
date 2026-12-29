@@ -403,6 +403,18 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-bind
 at_slots policy-changing live-policy 8 472 824 1267 1315 2856 3161
 ```
 
+On `a4d743e3` run
+
+```bash
+select_plan 7e431bd44118b0c117058e089ba950a0720b5fbc0f5562d42ed1f5b0a3417db3
+schema=( 2 80 126 271 355 458 529 542 568 793 937 1219 1441 1659 1782 1793 1836 1879 2035 2318
+         2600 2659 2898 3738 3757 3947 3965 )
+at_slots schema-fixed indexed-layout "${schema[@]}"
+at_slots schema-cold array-roles 1978 1994
+at_slots schema-live schema-update "${schema[@]}" 1978 1994
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema schema-update
+```
+
 For `a4d743e3` on Linux x64 and Temurin 17.0.21.1+2, use the same Bash helpers.
 
 ```bash
@@ -417,4 +429,5 @@ at_slots formats-original columns "${formats[@]}"
 at_slots formats-module module 1404
 at_slots formats-reloaded message-formats "${formats[@]}" 1404
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-formats message-formats
+at_slots schema-replaced schema-update 2 271 355 1441 1879 1994 2318
 ```

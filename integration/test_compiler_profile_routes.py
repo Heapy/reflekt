@@ -221,6 +221,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:5]],
                          [["live-policy"], ["live-policy"], ["array-roles"], ["live-policy"], ["array-roles"]])
 
+    def test_annotation_factory_prefers_new_schema_only_with_both_targets(self):
+        names = ["indexed-layout", "schema-update", "live-policy"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["schema-update"][VERSIONS[-1]].remove(2)
+        for site, owner, method in zip(self.plan["sites"], [
+            "AnnotationFactory", "AnnotationGenerator", "AnnotationGenerator", "AnnotationGenerator",
+        ], ["annotationFactory", "construct", "construct", "instance"]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["schema-update"], ["schema-update"], ["indexed-layout"], ["live-policy"]])
+
     def test_enum_initialization_checks_nested_and_direct_arguments(self):
         names = ["array-roles", "enum-layers"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
