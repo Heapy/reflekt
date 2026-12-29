@@ -55,6 +55,8 @@ The [type matrix](../integration/type_relations.py) compares all 866,761 ordered
 
 The [inherited suspend probe](../integration/compiler_oracles/Masks.kt) caught two dispatch errors at `27227bef` on both compilers. One context plus 31 value parameters requested an extra mask, causing `NoSuchMethodError`. With 32 value parameters the same context needlessly required a [dependency index](../integration/compiler_oracles/MaskLibrary.kt). Count contexts and values, excluding both receivers. After the fix, 30 cases around 32 and 64 bits matched direct calls in source, indexed dependencies and incremental rereads with passes enabled and disabled on both K2 versions (360 comparisons).
 
+The [pass matrix](../integration/scenarios/InvocationErrors.kt) now checks both `callBy` and `callSuspendBy` on declared and inherited functions. The ordinary and context cases returned 7 and 38 respectively, with all optimizations, none and each pass disabled separately on both compilers. Full threw `KotlinReflectionInternalError` on all eight calls per compiler.
+
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing

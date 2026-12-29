@@ -115,12 +115,12 @@ for owner in MarkedTypes MarkedGeneric MarkedChild; do
     grep -Fxq "case receiver-owner $owner [true, false, true, false, true]" "$folder/oracle.txt"
 done
 grep -Fxq 'enum entries [LIGHT, DARK]' "$folder/probe.log"
-grep -Fxq 'suspend masks [7, 7, 7, 7]' "$folder/probe.log"
+grep -Fxq 'suspend masks [7, 7, 38, 38, 7, 7, 38, 38]' "$folder/probe.log"
 grep -Fxq 'revoked defaults [IllegalAccessException, IllegalAccessException, []]' "$folder/probe.log"
 grep -Fxq 'revoked defaults [IllegalArgumentException, 9, [default, method]]' "$folder/oracle.log"
 grep -Fxq 'case entriesAccessors [(PUBLIC, INTERNAL), (PUBLIC, INTERNAL), (PUBLIC, INTERNAL)]' "$folder/oracle.txt"
 error=KotlinReflectionInternalError
-grep -Fxq "suspend masks [$error, $error, $error, $error]" "$folder/oracle.log"
+grep -Fxq "suspend masks [$error, $error, $error, $error, $error, $error, $error, $error]" "$folder/oracle.log"
 if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'enum entries ArrayIndexOutOfBoundsException' "$folder/oracle.log"
     grep -Fxq 'case enumGetters [(PUBLIC, PUBLIC), (PUBLIC, PUBLIC), (PUBLIC, PUBLIC)]' "$folder/oracle.txt"

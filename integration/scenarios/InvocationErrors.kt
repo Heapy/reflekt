@@ -59,6 +59,14 @@ open class SuspendMask {
         p16: Int, p17: Int, p18: Int, p19: Int, p20: Int, p21: Int, p22: Int, p23: Int,
         p24: Int, p25: Int, p26: Int, p27: Int, p28: Int, p29: Int, p30: Int, p31: Int = 7,
     ): Int = p31
+
+    context(seed: Int)
+    suspend fun String.withContext(
+        p1: Int, p2: Int, p3: Int, p4: Int, p5: Int, p6: Int, p7: Int, p8: Int,
+        p9: Int, p10: Int, p11: Int, p12: Int, p13: Int, p14: Int, p15: Int, p16: Int,
+        p17: Int, p18: Int, p19: Int, p20: Int, p21: Int, p22: Int, p23: Int, p24: Int,
+        p25: Int, p26: Int, p27: Int, p28: Int, p29: Int, p30: Int, p31: Int = seed + p30,
+    ): Int = length + p31
 }
 
 class InheritedMask : SuspendMask()
@@ -67,10 +75,20 @@ class InheritedMask : SuspendMask()
 private suspend fun compareSuspendMasks() {
     val outcomes = mutableListOf<String>()
     for (receiver in listOf(SuspendMask(), InheritedMask())) {
-        val word = receiver::class.members.single { it.name == "word" }
-        val supplied = word.parameters.filterNot { it.isOptional }.associateWith { if (it.index == 0) receiver else 0 }
-        for (result in listOf(runCatching { word.callBy(supplied) }, runCatching { word.callSuspendBy(supplied) })) {
-            outcomes += result.fold({ it.toString() }, { it.javaClass.simpleName })
+        for (name in listOf("word", "withContext")) {
+            val method = receiver::class.members.single { it.name == name }
+            val required = if (name == "word") method.parameters.filterNot { it.isOptional } else method.parameters.dropLast(1)
+            val supplied = required.associateWith {
+                when {
+                    it.index == 0 -> receiver
+                    name == "word" -> 0
+                    it.index == 1 -> 5
+                    it.index == 2 -> "row"
+                    else -> it.index - 2
+                }
+            }
+            val results = listOf(runCatching { method.callBy(supplied) }, runCatching { method.callSuspendBy(supplied) })
+            outcomes += results.map { result -> result.fold({ it.toString() }, { it.javaClass.simpleName }) }
         }
     }
     println("suspend masks $outcomes")
