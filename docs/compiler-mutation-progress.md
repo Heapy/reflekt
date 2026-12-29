@@ -17,7 +17,8 @@
 | a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
 | ca8c9627 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as a4d743e3, new runtime classpath |
 | 860f6e3c | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as ca8c9627, new runtime classpath |
-| a0735fb1 | Local inventory | 4,054 | Profile-specific | 3,446 | 3,828 IDs shared with 860f6e3c after the PairInvoker checks |
+| a0735fb1 | Local targeted pilots | 4,054 | Profile-specific | 3,446 | 3,828 IDs shared with 860f6e3c after the PairInvoker checks |
+| 6b0614a5 | Local targeted pilots | 4,062 | Profile-specific | 3,453 | 3,411 IDs shared with a0735fb1, 226 branches with a throwing successor |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -257,6 +258,14 @@ On macOS, 28 / 32 launches took 129 / 126 s. On Linux they took 92 / 89 s. Joint
 `packet-edges` compares direct, erased and transitive parents, including a nullable argument after substitution. A sealed reply has public and private cases. Restricting the index to a sentinel leaves three public warnings. Full and both optimization settings agree on both K2s, including REPORT and STRICT checks for the plugin runs.
 
 On Linux, `hierarchy` produced 12 survivors, 11 application and five compiler failures on 28 sites (64 K2 launches, 188 s). The new input reached 25 and **added 19** (seven results and 12 warnings), leaving four survivors and two compiler errors (98 launches, 283 s). Eight witnesses replaced survivors, nine replaced application errors and two replaced compiler errors. macOS reproduced the original 28 and all 19 additions (64 / 96 launches, 364 / 444 s). Count the hosts once.
+
+### Numeric arguments and runtime compatibility on a0735fb1
+
+`numeric-slots` passes a Byte to boxed Integer slots by position and name. Each rejection has a separate field. Exclude an earlier prototype that also caught failures on valid arguments. Of 12 confirmed changes, seven accepted a Java `@NotNull Integer` argument and five accepted Kotlin `T & Any` with `T : Int?`. Both call forms returned 7. Both K2s agreed with Full on the unmodified program. Enabled and disabled optimizations produced four matching REPORT and STRICT sites on Linux.
+
+Against `platform-types`, **10 additions on 25 shared sites** replaced nine survivors and one application failure. Three sites had new coverage, including two more accepted values. `definite` reached none of the three. On both hosts the 28 new trials left nine survivors, four application and three compiler failures. The new ledgers matched byte for byte (88 K2 launches per host, 303 s macOS, 245 s Linux). Prior arms used 62 / 94 launches in 324 / 286 s including the wider Linux selection.
+
+Of 55 `InvokerContract` sites, `handles` reached 52. Three survived and 49 failed compilation, including 48 public runtime mismatch errors (114 launches, 459 s). Zero credit. For production review, centralize repeated callable signature checks and test rejection of incompatible runtime binaries separately. The positive compiler gate cannot count rejected compilations.
 
 ## Reproduce
 

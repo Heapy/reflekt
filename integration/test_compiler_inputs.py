@@ -145,6 +145,23 @@ class CompilerInputTest(unittest.TestCase):
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [[name]] * len(rows))
 
+    def test_numeric_slots_separate_each_invalid_positional_and_named_call(self):
+        from compiler_profile_grade import witness
+
+        name = "numeric-slots"
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/PlatformNumbers-external")])
+        self.assertIn("integration/binary-members/PlatformNumbers.java", profiles.source_hashes())
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 5)
+        self.assertEqual([v.partition(" (")[0] for v in contract["REPORT.fallback"]],
+                         ["19:31 parameters", "20:14 callBy", "21:17 call", "28:32 members"])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|")[1:], ["rejected"] * 16)
+        for value, result in [("7", "application"), ("ClassCastException", None)]:
+            trial = dict(status="value_change", witnesses={"application": [expected, expected.replace("rejected", value, 1)]})
+            self.assertEqual(witness(name, trial), result)
+
     def test_projection_views_pin_each_full_transcript_and_the_indexed_parent(self):
         from compiler_profile_grade import witness
 

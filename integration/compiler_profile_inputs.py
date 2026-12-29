@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "numeric-slots": ("NumericSlots", None, "frozen.NumericSlotsKt", "slots.numbers" + "|rejected" * 16),
     "packet-edges": ("PacketEdges", None, "boundary.PacketEdgesKt",
                      "packet.edges|[Any, Retry, Transport<List<T?>>]|[Any, Retry, Transport]|[Packet]|"
                      "[Any, Packet<Int>, Retry, Transport<List<Int?>>]|"
@@ -421,6 +422,7 @@ LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
+LIBRARIES["numeric-slots"] = BINARY_MEMBERS / "PlatformNumbers.java"
 
 
 def units(name):
