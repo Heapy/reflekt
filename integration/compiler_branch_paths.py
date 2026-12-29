@@ -63,14 +63,25 @@ def classify(plan, paths, gaps=None):
     return dict(purpose="branch-triage-no-score", plan=pin, denominator=len(bodies), counts=counts, sites=sites)
 
 
-def inspect(plan, pin, compiler, asm):
+def scan_payloads(plan, pin, compiler, asm, source, request=None):
     if digest(plan) != pin or file_hash(compiler) != plan["compiler"]:
         raise ValueError("Wrong compiler plan or JAR")
     if file_hash(asm) not in plan["classpath"][VERSIONS[-1]]["compiler"]:
         raise ValueError("Expected the pinned K2 compiler for ASM")
-    tool = Path(__file__).with_name("compiler_oracles") / "BranchPaths.java"
-    result = subprocess.run(["java", "-cp", asm, tool, compiler], check=True, text=True, stdout=subprocess.PIPE)
-    return branches(result.stdout.splitlines())
+    tool = Path(__file__).with_name("compiler_oracles") / source
+    result = subprocess.run(["java", "-cp", asm, tool, compiler], check=True, text=True,
+                            input=request, stdout=subprocess.PIPE)
+    return result.stdout.splitlines()
+
+
+def inspect(plan, pin, compiler, asm):
+    return branches(scan_payloads(plan, pin, compiler, asm, "BranchPaths.java"))
+
+
+def default_asm():
+    cp = json.loads((TOOLS / "build/inputs.json").read_bytes())[VERSIONS[-1]]["compiler"]
+    asm, = (Path(f) for f in cp.split(os.pathsep) if Path(f).name.startswith("kotlin-compiler-embeddable-"))
+    return asm
 
 
 def main():
@@ -83,11 +94,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     plan = json.loads(args.plan.read_bytes())
-    asm = args.asm
-    if not asm:
-        cp = json.loads((TOOLS / "build/inputs.json").read_bytes())[VERSIONS[-1]]["compiler"]
-        asm, = (Path(f) for f in cp.split(os.pathsep) if Path(f).name.startswith("kotlin-compiler-embeddable-"))
-    paths = inspect(plan, args.plan_id, args.compiler, asm)
+    paths = inspect(plan, args.plan_id, args.compiler, args.asm or default_asm())
     result = classify(plan, paths, json.loads(args.gaps.read_bytes()) if args.gaps else None)
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)

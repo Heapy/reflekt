@@ -63,6 +63,12 @@ Group the 856 by `paired_output` to choose a first probe. This groups identical 
 
 The [branch scan](../integration/compiler_branch_paths.py) found 119 throwing fallthroughs and 33 throwing jump targets on both K2s. Nine had no hits. All 392 trials at the other 143 sites failed compilation. A caller could handle the exception, so keep every site open to new witnesses. Iterator tests were more productive (101 of 291 credited). Try inputs with nonempty collections before testing empty cases. The two groups contain 152 and 309 sites at `646b0741`, 161 and 316 at `0b8cc162`.
 
+### Version-specific paths
+
+The [version scan](../integration/compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. At `646b0741`, 20 sites on 2.4.21 and nine on 2.5.0 lie behind closed branches. Another 24 on 2.4.21 have only guarded direct callers. Together they account for 53 of the 113 single-version sites. Fifteen of 101 unseen sites are in the inline `MetadataBatches` templates with no direct call in either payload. The respective totals were 37 and 15 at `1777b518`. Both control bundles had zero contradictory hits. At `ca8c9627` the scan found 53 and 16, including `Discovery.reportRuntimeMismatch`.
+
+These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
+
 ## Targeted evidence
 
 JDK 17, K2 2.4.21 and 2.5.0. Each arm ran Full, clean, coverage and restored controls. Every credited result matched without instrumentation and survived raw merge. Use the [paired pilot comparison](../integration/compiler_oracles/alternatives.md#compare-targeted-pilots) to deduplicate. Times include control setup and concurrent builds.
@@ -222,6 +228,12 @@ pins=( --archive "$archive"
 python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
   --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d \
   --gaps "$frozen/gaps.json" --out "$frozen/branches.json"
+python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
+  --plan-id "${pins[5]}" --controls "$(dirname "$compiler")" "${pins[3]}" --out "$frozen/versions.json"
+# Run the synthetic control-flow tests with the same compiler-embeddable JAR.
+asm=$(PYTHONPATH=integration python3 -c 'from compiler_branch_paths import default_asm; print(default_asm())')
+javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPaths{,Test}.java
+java -cp "$frozen:$asm" VersionPathsTest
 ```
 
 Use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
