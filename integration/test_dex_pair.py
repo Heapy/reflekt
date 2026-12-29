@@ -10,7 +10,8 @@ import zlib
 from benchmark_inputs import fingerprint
 from closed_r8 import VERSION, r8_jar
 from test_closed_sizes import dex
-from dex_pair import BASELINE, checked_dex, check_index, check_inputs, compare, device_sample, run_sample, verify_release
+from dex_pair import (BASELINE, checked_dex, check_index, check_inputs, check_plain_dispatch, compare,
+                      device_sample, run_sample, verify_release)
 
 
 class DexPairTest(unittest.TestCase):
@@ -35,6 +36,25 @@ class DexPairTest(unittest.TestCase):
                 out.writestr("classes.dex", data)
             with self.assertRaisesRegex(ValueError, "Full or Lite"):
                 checked_dex(archive)
+
+    def test_plain_dispatch_does_not_retain_the_linker_or_type_graph(self):
+        mapping = self.root / "mapping.txt"
+        main = "ReflektBootstrap -> ReflektBootstrap:\n    1:6:void main(java.lang.String[]):0 -> main\n"
+        parents = "io.heapy.reflekt.metadata.linking.MemberLinkerKt"
+        graph = "io.heapy.reflekt.types.graph.TypeGraphKt"
+        # Empty class records can survive method removal in R8.
+        mapping.write_text(main + f"{parents} -> p:\n{graph} -> g:\n")
+        check_plain_dispatch(mapping)
+        for method in (f"{parents} -> p:\n    void bindParents(int) -> a\n",
+                       f"    1:3:void {parents}.bindParents-LvwGXkM(int):4:4 -> main\n",
+                       f"{graph} -> z:\n    2:2:boolean subtype():7 -> a\n",
+                       f"    7:9:boolean {graph}.subtype():7:7 -> main\n"):
+            mapping.write_text(main + method)
+            with self.subTest(method=method), self.assertRaisesRegex(ValueError, "Plain dispatch retained"):
+                check_plain_dispatch(mapping)
+        mapping.write_text(f"{parents} -> p:\n")
+        with self.assertRaisesRegex(ValueError, "Missing bootstrap"):
+            check_plain_dispatch(mapping)
 
     def test_release_marker_binds_the_mapping_and_api_to_the_measured_dex(self):
         archive = self.root / "app.zip"

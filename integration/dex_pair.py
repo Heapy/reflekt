@@ -63,6 +63,25 @@ def verify_release(archive, mapping):
     return identity
 
 
+def check_plain_dispatch(mapping):
+    """Calculator extends only Any. Inspect both merged and inlined R8 frames."""
+    bootstrap = False
+    owner = ""
+    for line in mapping.read_text().splitlines():
+        if line.endswith(":") and not line.startswith((" ", "#")):
+            owner = line.partition(" -> ")[0]
+        frame = re.match(r"\s+(?:\d+:\d+:)?\S+ ([^\s(]+)\(", line)
+        if frame:
+            origin, _, method = frame[1].rpartition(".")
+            source = origin or owner
+            if source.startswith(("io.heapy.reflekt.metadata.linking.", "io.heapy.reflekt.types.graph.")):
+                raise ValueError(f"Plain dispatch retained {source}.{method}")
+            if source == "ReflektBootstrap" and method == "main":
+                bootstrap = True
+    if not bootstrap:
+        raise ValueError("Missing bootstrap frame in R8 mapping")
+
+
 def check_index(application, entry):
     with ZipFile(application) as app, ZipFile(entry) as bootstrap:
         services = [name for name in app.namelist()
@@ -184,6 +203,8 @@ def measure(root, revision, kotlin, output, legacy, pair):
         if input_files(program) != jars or artifact(r8) != shared["r8"] or artifact(android) != shared["android"]:
             raise ValueError("Program or toolchain changed between JVM verification and R8")
     verify_release(archive, mapping)
+    if not legacy:
+        check_plain_dispatch(mapping)
     return dict(**revision, shared=shared, jars=jars, jvm=jvm, dex=checked_dex(archive),
                 archive=artifact(archive), mapping=artifact(mapping), log=artifact(log))
 
