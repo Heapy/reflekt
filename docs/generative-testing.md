@@ -66,6 +66,23 @@ The four `declarations` controls exposed a second product defect at `c052c0e3`. 
 
 ## Compare mutation feedback
 
+To test one batch against specific decisions, pass comma-separated IDs from the current compiler inventory. This uses the campaign's paired controls and a separate output directory. The following selection targets Kotlin nullability through Java at `b836952c`.
+
+```sh
+sites=9386d106374bbdd1bcec158d,ae49c46c465a27866b6a21f4
+sites=$sites,64b13c35c15e44b1283abaf4,245c345f31c7b8cae40ae9b2
+python3 integration/signature_testing.py --sites "$sites" --suite declarations \
+    --seed 2026363 --count 12 --budget 720 --out build/declaration-sites
+```
+
+Inspect `batch/results.json` for each site's reach, status and changes. `summary.json` reports confirmed detections. Surviving and unreached sites are valid outcomes. An unresolved trial or an exceeded budget fails the run.
+
+```sh
+python3 integration/signature_testing.py --corpus build/declaration-sites/batch \
+    --reduce-site 9386d106374bbdd1bcec158d --observation p10.input \
+    --out build/nested-site
+```
+
 Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. The four `signatureTokens` sites below provide a short comparison. Select replacements from `inventory.tsv` when the compiler changes. An audit with survivors or a disagreement exits nonzero. Inspect both sets of receipts before proceeding. The experiment excludes disagreements and rejects stale evidence.
 
 ```sh
@@ -136,8 +153,16 @@ Both mixed strategies detected the same held-out mutations. Guidance showed no a
 
 Reduction of `224458fec36accc23fe3ced5` isolated a Java `<E extends Comparable<? super E>> T probe(E tag, T x)` inherited by a Kotlin child of `Parent<String>`. Only the bound observation was needed. Independent replay confirmed that both mutant compilers marked `Comparable` and `E` nullable.
 
+### Declaration controls
+
+At `c052c0e3`, all 290 mixed cases at seed 42 matched Full across eleven shards, with 2,400 observations per compiler and layout. Recompiling the consumers at `b836952c` against the same sources and archived parents preserved the observations, provider lists and decision sites. The twelve `declarations` cases at seed 2026363 matched Full across both layouts and all eight pass configurations.
+
+The four-site command above took 408.8 compiler seconds. Mutation `9386d106374bbdd1bcec158d` reproduced the scalar defect and lost nullability in a nested vararg array. Mutation `ae49c46c465a27866b6a21f4` also added a spurious question mark to a non-null generic vararg element. Both changes repeated on both targets. The other `reflectedType` site survived and the `erasedKotlinType` site was unreached.
+
+On the same 3,804-site inventory, the [multi-probe suite](../integration/compiler_profile_suite.py) and the generated batch reached 1,713 common sites on both targets. The suite reached 943 additional sites. The batch reached 37 additional sites, including the detected `bindings` mutation `ae49c46c465a27866b6a21f4`.
+
 ## Design decisions
 
-The standalone Kotlin script keeps the bounded grammar and reduction rules out of published artifacts. A directory lets the existing JVM runner, paired mutation machinery and failure replay operate on identical files without adding a consumer dependency.
+The standalone Kotlin script keeps the bounded grammar and reduction rules out of published artifacts. It runs once per batch. With a warm script cache the three twelve-case Kotlin batches took 1.7–1.9 seconds each to generate and 253–527 seconds each to compile. The directory protocol lets the existing JVM runner, paired mutation machinery and failure replay operate on identical files without a new Gradle publication or consumer dependency.
 
 The bounded hierarchy keeps declaration identity stable during reduction. The [incremental runner](../integration/stateful.py) still owns edit histories. A transformation needs a negative control and a recorded reason when inapplicable. For example, an internal Kotlin parent cannot move to another module while preserving visibility.

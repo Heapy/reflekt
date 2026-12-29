@@ -20,6 +20,7 @@ from signatures.runner import costs, reference, run, TrialError
 
 
 PROFILE = "java-arrays"
+CORPORA = {"training": "train", "unguided": "test", "guided": "test", "batch": "batch"}
 
 
 def read(path):
@@ -164,14 +165,18 @@ def evaluate(src, root, cp, jar, payload, sites, limit, seed):
 
 def summary(groups, rows, cost, limit):
     found = {k for k, r in rows.items() if r["status"] == "value_change"}
+    unresolved = {k for k, r in rows.items() if r["status"] not in ("survived", "uncovered", "value_change")}
+    metrics = dict(unresolved=sorted(unresolved), costs=cost, within_budget=cost["compilation_seconds"] <= limit)
+    if groups is None:
+        # A standalone batch has no fixed baseline against which to claim new detections.
+        return dict(detected=sorted(found), **metrics)
     known = {k for k in rows if groups[k] == "value_change"}
     new = found - known
-    unresolved = {k for k, r in rows.items() if r["status"] not in ("survived", "uncovered", "value_change")}
     cpu = sum(v for k, v in cost.items() if k.endswith("_cpu"))
     return dict(new=sorted(new), lost=sorted(known - found - unresolved), retained=sorted(known & found),
-                unresolved=sorted(unresolved), newly_reached=sorted(k for k, r in rows.items()
-                if groups[k] == "uncovered" and all(r["reached"].values())), costs=cost,
-                cpu_per_new=cpu / len(new) if new else None, within_budget=cost["compilation_seconds"] <= limit)
+                newly_reached=sorted(k for k, r in rows.items()
+                if groups[k] == "uncovered" and all(r["reached"].values())),
+                cpu_per_new=cpu / len(new) if new else None, **metrics)
 
 
 def campaign(args, cp, compiler, jar, root):
@@ -179,22 +184,34 @@ def campaign(args, cp, compiler, jar, root):
         work = Path(tmp)
         plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
         coverage = {}
-        sites, fixed, coverage[PROFILE] = fixed_results(args.audit, plan)
-        groups, train, test = split(fixed, sites)
+        if args.audit:
+            sites, fixed, coverage[PROFILE] = fixed_results(args.audit, plan)
+            groups, train, test = split(fixed, sites)
+            details = dict(fixed=fixed, groups=groups, train=train, test=test, evaluation_seed=args.seed + 1)
+            role, first = "training", {k: sites[k] for k in train}
+        else:
+            sites = audit.requests(plan, [PROFILE + "=" + args.sites])[PROFILE]
+            details = dict(batch=list(sites))
+            role, first = "batch", sites
         selected = {s["id"]: s for s in plan["sites"] if s["id"] in sites}
         save(root / "inventory.json", dict(plan=digest(plan), compiler=plan["compiler"], classpath=plan["classpath"],
-             execution=execution(90), fixed=fixed, groups=groups, sites=selected, train=train, test=test,
-             seed=args.seed, evaluation_seed=args.seed + 1, suite=args.suite, nullability=args.nullability, budget=args.budget))
+             execution=execution(90), sites=selected, seed=args.seed, suite=args.suite,
+             nullability=args.nullability, budget=args.budget, **details))
         selection = work / "selection.tsv"
         write_selection(plan, selection, {slot for slot, owner in sites.values()})
         java_tools(jar, compiler, work, selection)
         payload = Payload(jar, work)
         nullability = str(args.nullability).lower()
         settings = (args.count, 0, 1, nullability, args.suite)
-        src = make_fixture(root / "training", args.seed, "generate", *settings)
-        training_digest = replay.digest(src)
-        feedback, coverage["training"] = evaluate(src, src.parent, cp, jar, payload,
-                                                  {k: sites[k] for k in train}, args.budget, args.seed)
+        src = make_fixture(root / role, args.seed, "generate", *settings)
+        frozen = {role: replay.digest(src)}
+        save(root / "frozen.json", frozen)
+        feedback, coverage[role] = evaluate(src, src.parent, cp, jar, payload, first, args.budget, args.seed)
+        if not args.audit:
+            report = summary(None, feedback, costs(src.parent), args.budget)
+            save(root / "summary.json", report)
+            write_map(root, plan, coverage)
+            return int(not report["within_budget"] or bool(report["unresolved"]))
         training = {"p" + row.split(",")[0]: row for row in recipes(src)}
         witnesses = [training[key] for r in feedback.values()
                      for key in sorted({d["key"] for d in r.get("changes", [])})]
@@ -204,7 +221,7 @@ def campaign(args, cp, compiler, jar, root):
             "unguided": make_fixture(root / "unguided", seed, "generate", *settings),
             "guided": make_fixture(root / "guided", seed, "guided", args.count, args.suite, nullability, *witnesses),
         }
-        frozen = {"training": training_digest, **{arm: replay.digest(src) for arm, src in corpora.items()}}
+        frozen.update({arm: replay.digest(src) for arm, src in corpora.items()})
         save(root / "frozen.json", frozen)
         report = {"training": summary(groups, feedback, costs(root / "training"), args.budget)}
         for arm, src in corpora.items():
@@ -230,10 +247,10 @@ def witness(args):
     inventory = read(corpus.parent / "inventory.json")
     src = corpus / "fixture"
     key = args.reduce_site
-    training = corpus.name == "training"
-    seed = inventory["seed" if training else "evaluation_seed"]
-    if key not in inventory["train" if training else "test"]:
+    selection = CORPORA[corpus.name]
+    if key not in inventory.get(selection, []):
         raise ValueError("Site not evaluated on this split")
+    seed = inventory["evaluation_seed" if selection == "test" else "seed"]
     if replay.digest(src) != read(corpus.parent / "frozen.json")[corpus.name]:
         raise ValueError("Frozen sources changed")
     result = read(corpus / "results.json")[key]

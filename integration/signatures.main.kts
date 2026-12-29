@@ -68,7 +68,8 @@ data class Recipe(
     fun simpler(observation: String) = buildList {
         if (focus == "all") {
             val focused = copy(focus = observation)
-            // Try the smallest legal signature first. Fall back to independent edits for interacting features.
+            // Every parameter shape is part of an exact input witness. Preserve them on the first attempt.
+            if (observation == "input") add(focused.copy(overload = false))
             val minimal = focused.copy(overload = false, relay = Relay.NONE, spread = false, argument = Argument.PLAIN,
                 generic = generic && observation == "bounds", rank = if (operation == Operation.CONSUME) 1 else 0,
                 arity = if (observation in maskChecks) 31 else 2)
@@ -438,6 +439,7 @@ fun selfTest(suite: String, size: Int) {
             check(Recipe.decode(small.encode()) == small)
         }
         val focused = case.copy(focus = "input")
+        check(case.simpler("input").first() == focused.copy(overload = false))
         check(focused.child().lines().count { "observe(" in it } == 1 && "trace" !in focused.parent())
         val named = case.copy(focus = "named").child()
         check(".callBy(" in named && ".probe(" in named && ".call(" !in named)

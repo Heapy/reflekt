@@ -238,6 +238,25 @@ class SignatureTesting(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed mutation"):
             witness(args)
 
+    def test_targeted_batch_needs_no_training_split_or_claim_of_novelty(self):
+        batch = self.root / "batch"
+        fixture = batch / "fixture"
+        fixture.mkdir(parents=True)
+        change = dict(key="p2", operation="input")
+        save(self.root / "inventory.json", dict(seed=44, batch=["hit", "miss"]))
+        save(self.root / "frozen.json", dict(batch=replay.digest(fixture)))
+        rows = dict(hit=dict(status="value_change", changes=[change]), miss=dict(status="survived"))
+        save(batch / "results.json", rows)
+        args = Namespace(corpus=batch, replay_site=None, reduce_site="hit", observation=None)
+        self.assertEqual(witness(args)[3:], (change, 44))
+        args.reduce_site = "miss"
+        with self.assertRaisesRegex(ValueError, "confirmed value change"):
+            witness(args)
+        report = summary(None, rows, dict(compilation_seconds=3), 2)
+        self.assertEqual(report["detected"], ["hit"])
+        self.assertNotIn("new", report)
+        self.assertFalse(report["within_budget"])
+
     def test_malformed_exception_and_counts_are_never_observations(self):
         ref = "observe\tp1\tinvoke\t1\t\ttag=1\ttag\n"
         for row in (ref.replace("\t1\t", "\t-\t"), ref.replace("tag=1", "tag=2"),

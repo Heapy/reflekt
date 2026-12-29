@@ -189,6 +189,7 @@ def main():
     parser.add_argument("--observation", help="Select a particular key.operation for --reduce-site")
     parser.add_argument("--corpus", type=Path)
     action.add_argument("--audit", type=Path, help="Compare generators using a frozen java-arrays audit")
+    action.add_argument("--sites", help="Test one generated batch against comma-separated compiler site IDs")
     parser.add_argument("--budget", type=int, default=180, help="Compiler seconds per arm")
     parser.add_argument("--seed", type=int, default=21)
     parser.add_argument("--count", type=int, default=6)
@@ -222,15 +223,17 @@ def main():
         (src / "Full.kt").write_text("package harness\nfun main() = generated.p0.full()\n")
         results = check(src, out, cp, jar, ["enabled"])
         return report_results(args, cp, jar, out, src, args.seed, (), [("source", results)])
-    if args.reduce_site or args.replay_site or args.audit:
-        from signatures.experiment import campaign, ControlDifference, minimize_site
-        if args.corpus and args.corpus.name not in ("training", "guided", "unguided"):
-            parser.error("Supply --reduce-site ID and --corpus pointing to training, guided or unguided")
-        if args.audit and (args.shards != 1 or args.shard or args.binary or args.passes
-                           or args.budget <= 0 or args.count < 2):
-            parser.error("Audit comparisons need two or more unsharded cases, default passes and a positive budget")
+    experiment = args.audit is not None or args.sites is not None
+    if args.reduce_site or args.replay_site or experiment:
+        from signatures.experiment import campaign, ControlDifference, CORPORA, minimize_site
+        if args.corpus and args.corpus.name not in CORPORA:
+            parser.error("Supply --corpus pointing to one of " + ", ".join(CORPORA))
+        if experiment and (args.shards != 1 or args.shard or args.binary or args.passes or args.budget <= 0):
+            parser.error("Mutation trials need an unsharded source batch, default passes and a positive budget")
+        if args.audit and args.count < 2:
+            parser.error("Audit comparisons need at least two cases")
         try:
-            action = campaign if args.audit else minimize_site
+            action = campaign if experiment else minimize_site
             return action(args, cp, compiler, jar, out)
         except ControlDifference as error:
             print(error)
