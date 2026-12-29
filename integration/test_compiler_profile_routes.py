@@ -872,6 +872,22 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["static-receiver", "suite", "slots"], ["slots", "suite", "reified"],
                           ["slots", "suite", "reified"]])
 
+    def test_member_emission_needs_a_full_backed_query_even_when_indexed_calls_succeed(self):
+        names = ["bindings", "accessors", "unindexed-members", "exact-lookup", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["unindexed-members"][VERSIONS[-1]].remove(2)
+        paths = ["MemberGenerator", "MemberGenerator", "MemberGenerator", "LiteralCallGenerator", "ClassEmission"]
+        methods = ["collection", "callables", "property", "lowerMembers", "getEmittedByMembers"]
+        for site, path, method in zip(self.plan["sites"], paths, methods, strict=True):
+            site["method"] = method
+            for target in site["targets"].values():
+                target["path"] = path + ".kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in table],
+                         [["unindexed-members", "suite", "exact-lookup"]] * 2 +
+                         [["exact-lookup", "suite", "accessors"]] +
+                         [["unindexed-members", "suite", "exact-lookup"]] * 2)
+
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

@@ -8,8 +8,8 @@ from compiler_profile_inputs import PROFILES, units
 # Order by what a program can observe, never by mutation ID or a previous score. More specific
 # rules come first. A preferred input is usable only if the instrumented controls on both K2s hit.
 RULES = (
-    (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$"
-     r"|CallableAnalyzer\.requiresParent$", "internal-paths related-indexed inherited"),
+    (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$", "internal-paths related-indexed inherited"),
+    (r"CallableAnalyzer\.requiresParent$", "internal-paths unindexed-members related-indexed inherited"),
     (r"IncrementalLookups\.ancestry$", "java-history"),
     (r"ReflectionResolver\.resolve$|OperationRegistry\.classes$", "migration related-indexed dispatch"),
     (r"ReflectionRecognizer\.(surface|recognize)$", "owned dispatch migration"),
@@ -18,7 +18,7 @@ RULES = (
     (r"ReflectionRecognizer\.(signature|classifierName)$", "command-factory dispatch enums lite-shadow"),
     (r"ReflectionRecognizer\.|ReflectionOperation\.|OperationRegistry\.", "dispatch enums lite-shadow compound"),
     (r"ReflectionLowering\.needsKey$", "source-keys handles links"),
-    (r"ReflectionLowering\.(literalPlan|fuse)$", "exact-lookup links related"),
+    (r"ReflectionLowering\.(literalPlan|fuse)$", "exact-lookup unindexed-members links related"),
     (r"QuerySpecialization\.specialize$", "compatibility exact-lookup links related"),
     (r"ReflectionLowering\.(visitCall|analyzeLiteral)$", "compatibility migration compound links"),
     (r"CoverageReport\.|ReflectionLowering\.", "compound links dispatch enums"),
@@ -95,6 +95,8 @@ RULES = (
     (r"CallableModifiers\.methodBits$", "actions slots bridges"),
     (r"\.(abstractCreation|modifierBits|companionDeclaration)", "abstract related-indexed enums"),
     (r"LiteralAnalyzer\.indexCovers$", "class-queries stored related-indexed bindings"),
+    (r"MemberGenerator\.(collection|callables|property)$|LiteralCallGenerator\.lowerMembers$"
+     r"|ClassEmission\.getEmittedByMembers$", "unindexed-members exact-lookup accessors bindings"),
     (r"CallableAnalyzer\.(constructorsFor|analyzeCallables|addProperties)$",
      "unindexed-members related-indexed hidden related"),
     (r"LiteralAnalyzer\.getUniqueFactory$|QuerySpecialization\.factory$",
