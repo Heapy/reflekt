@@ -51,6 +51,8 @@ internal class RuntimeFunctions(
     private fun requiredClass(name: String) = finder.findClass(ClassId.topLevel(FqName(name)))
         ?: throw RuntimeMismatch("class $name")
 
+    val pairInvoker by lazy { finder.pairInvoker(builtins) }
+
     private val conversions = mutableMapOf<String, IrSimpleFunctionSymbol>()
     fun conversion(name: String, result: IrType) = conversions.getOrPut(name) {
         helper(name, result.classOrFail.defaultType, builtins.anyNType)

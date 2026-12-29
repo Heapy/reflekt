@@ -82,7 +82,7 @@ internal class InvokerGenerator(
 
     // Both typed calls and bound argument slots enter this body, including omitted-value markers.
     private fun IrBuilderWithScope.pairInvoker(parent: IrSimpleFunction, target: IrFunction): IrExpression {
-        val type = symbols.pairInvoker.defaultType
+        val type = symbols.links(parent).pairInvoker.defaultType
         val slot = builtins.anyNType
         val fn = plugin.irFactory.buildFun {
             name = Name.special("<anonymous>")

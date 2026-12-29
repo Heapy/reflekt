@@ -109,10 +109,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
         continuation.symbol.typeWith(plugin.irBuiltIns.anyNType).makeNullable()
     }
 
-    val pairInvoker by lazy {
-        find("PairInvoker", FqName("io.heapy.reflekt.invocation")) ?: throw RuntimeMismatch("class PairInvoker")
-    }
-
     fun runtime(name: String): IrClass = find(name) ?: throw RuntimeMismatch("class $name")
 
     fun standardType(name: String) = plugin.finderForBuiltins().findClass(ClassId.topLevel(FqName(name)))?.defaultType

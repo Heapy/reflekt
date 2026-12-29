@@ -26,13 +26,13 @@ plugins {
     application
 }
 configurations.configureEach { exclude(group = "io.heapy.reflekt", module = "reflekt-runtime") }
-// Supply the numeric conversion from the editable dependency. Keep the published runtime intact.
+// Supply the conversion and the generated SAM from the editable dependency.
 val core = "io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT"
 val original = configurations.detachedConfiguration(dependencies.create(core)).apply { isTransitive = false }
 val partialCore = tasks.register<Jar>("partialCore") {
     archiveClassifier.set("partial-core")
     from(original.elements.map { zipTree(it.single().asFile) })
-    exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class")
+    exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class", "io/heapy/reflekt/invocation/PairInvoker.class")
 }
 dependencies {
     implementation(project(":library"))
@@ -104,17 +104,28 @@ fun isOmitted(value: Any?): Boolean = false
 fun intArgument(value: Any?): $1 = $2
 KOTLIN
 }
+pair() {
+    cat > "$lib/Pair.kt" <<KOTLIN
+package io.heapy.reflekt.invocation
+fun interface PairInvoker : (Array<out Any?>) -> Any? {
+    fun $1(first: Any?, second: Any?): Any?
+    override fun invoke(args: Array<out Any?>) = $1(args[0], args[1])
+}
+KOTLIN
+}
 valid() {
     local tag=$1
     shift
     adapter 'receiver: KCallable<*>' KParameter
     flags ', flag: Int'
+    pair invokePair
     numbers Int 'value as Int'
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
     local classes=$folder/app/build/classes/kotlin/main/query
     javap -p -c "$classes/"{First,Second,Flag,Main}Kt.class "$classes/"ReflektIndex_*.class > "$folder/$tag.bytecode"
     [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
+    [[ $(grep -c 'InvokeDynamic .*:invokePair:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
     grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
     grep -q 'FlagsKt.indexedClassFlag:' "$folder/$tag.bytecode"
@@ -140,3 +151,7 @@ numbers Boolean false
 verify_broken_link "$folder" "$version" number "Incompatible helper intArgument" library/Numbers app/First app/Second
 valid number-restored
 diff -u "$folder/baseline.bytecode" "$folder/number-restored.bytecode"
+pair changed
+verify_broken_link "$folder" "$version" pair "Incompatible interface PairInvoker" library/Pair app/First app/Second
+valid pair-restored
+diff -u "$folder/baseline.bytecode" "$folder/pair-restored.bytecode"
