@@ -15,7 +15,7 @@ from compiler_profile_inputs import source_hashes
 from fuzz.observations import compare
 import replay
 from signatures.fixtures import candidates, make_fixture, recipes
-from signatures.runner import costs, parents, run, TrialError
+from signatures.runner import costs, reference, run, TrialError
 
 
 PROFILE = "java-arrays"
@@ -96,8 +96,7 @@ def evaluate(src, root, cp, jar, payload, sites, limit):
     variant = root / "variant.jar"
     for v in VERSIONS:
         folder = root / v
-        libraries[v] = parents(src, folder / "parents", cp[v])
-        ref, _ = run(src, folder / "full", v, cp[v], libraries[v])
+        libraries[v], ref = reference(src, folder, v, cp[v])
         references[v] = ref
         control = observe(src, folder / "control", v, cp[v], libraries[v], jar, ref)
         if control["values"]["application"] != ref:
@@ -169,12 +168,15 @@ def campaign(args, cp, compiler, jar, root):
         selected = {s["id"]: s for s in plan["sites"] if s["id"] in sites}
         save(root / "inventory.json", dict(plan=digest(plan), compiler=plan["compiler"], classpath=plan["classpath"],
              execution=execution(90), fixed=fixed, groups=groups, sites=selected, train=train, test=test,
-             seed=args.seed, evaluation_seed=args.seed + 1, budget=args.budget))
+             seed=args.seed, evaluation_seed=args.seed + 1, suite=args.suite, nullability=args.nullability, budget=args.budget))
         selection = work / "selection.tsv"
         write_selection(plan, selection, {slot for slot, owner in sites.values()})
         java_tools(jar, compiler, work, selection)
         payload = Payload(jar, work)
-        src = make_fixture(root / "training", args.seed, "generate", args.count)
+        nullability = str(args.nullability).lower()
+        settings = (args.count, 0, 1, nullability, args.suite)
+        src = make_fixture(root / "training", args.seed, "generate", *settings)
+        training_digest = replay.digest(src)
         feedback = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in train}, args.budget)
         training = {"p" + row.split(",")[0]: row for row in recipes(src)}
         witnesses = [training[key] for r in feedback.values()
@@ -182,10 +184,10 @@ def campaign(args, cp, compiler, jar, root):
         seed = args.seed + 1
         corpora = {
             "current": make_fixture(root / "current", seed, "current", args.count),
-            "unguided": make_fixture(root / "unguided", seed, "generate", args.count),
-            "guided": make_fixture(root / "guided", seed, "guided", args.count, *witnesses),
+            "unguided": make_fixture(root / "unguided", seed, "generate", *settings),
+            "guided": make_fixture(root / "guided", seed, "guided", args.count, args.suite, nullability, *witnesses),
         }
-        frozen = {arm: replay.digest(src) for arm, src in corpora.items()}
+        frozen = {"training": training_digest, **{arm: replay.digest(src) for arm, src in corpora.items()}}
         save(root / "frozen.json", frozen)
         report = {"training": summary(groups, feedback, costs(root / "training"), args.budget)}
         for arm, src in corpora.items():
@@ -197,19 +199,38 @@ def campaign(args, cp, compiler, jar, root):
         return int(any(not row["within_budget"] or row["unresolved"] for row in report.values()))
 
 
-def minimize_site(args, cp, compiler, jar, root):
-    """Retest a named difference with both clean controls and the exact marked and plain mutant."""
+def witness(args):
+    if args.replay_site:
+        saved = read(args.replay_site / "reduction.json")
+        src = args.replay_site.resolve() / "confirmation/fixture"
+        if not saved["stable"] or saved["sha256"] != replay.digest(src):
+            raise ValueError("Unstable or changed mutation witness")
+        return saved, src, saved["site"], saved["target"], saved["seed"]
+
     corpus = args.corpus.resolve()
     inventory = read(corpus.parent / "inventory.json")
     src = corpus / "fixture"
     key = args.reduce_site
+    training = corpus.name == "training"
+    seed = inventory["seed" if training else "evaluation_seed"]
+    if key not in inventory["train" if training else "test"]:
+        raise ValueError("Site not evaluated on this split")
     if replay.digest(src) != read(corpus.parent / "frozen.json")[corpus.name]:
         raise ValueError("Frozen sources changed")
-    cases = recipes(src)
     result = read(corpus / "results.json")[key]
     if result["status"] != "value_change":
         raise ValueError("Reduction requires a paired, confirmed value change")
-    target = result["changes"][0]
+    changed = {d["key"] + "." + d["operation"]: d for d in result["changes"]}
+    if args.observation and args.observation not in changed:
+        raise ValueError(f"Unknown observation for {key}. Choose from {sorted(changed)}")
+    target = changed[args.observation] if args.observation else result["changes"][0]
+    return inventory, src, key, target, seed
+
+
+def minimize_site(args, cp, compiler, jar, root):
+    """Retest a named difference with both clean controls and the exact marked and plain mutant."""
+    inventory, src, key, target, seed = witness(args)
+    cases = () if args.replay_site else recipes(src)
     with TemporaryDirectory(dir=root) as tmp:
         work = Path(tmp)
         plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
@@ -227,13 +248,14 @@ def minimize_site(args, cp, compiler, jar, root):
 
         history = []
         seen = {tuple(cases)}
-        while len(history) < args.steps:
-            proposal = next((p for p in candidates(cases, target["key"]) if tuple(p) not in seen), None)
+        while cases and len(history) < args.steps:
+            choices = candidates(cases, target["key"], target["operation"])
+            proposal = next((p for p in choices if p not in seen), None)
             if proposal is None:
                 break
             seen.add(tuple(proposal))
             trial = root / f"step-{len(history)}"
-            fixture = make_fixture(trial, inventory["evaluation_seed"], "render", *proposal)
+            fixture = make_fixture(trial, seed, "render", *proposal)
             accepted = reproduces(fixture, trial)
             history.append(dict(cases=proposal, accepted=accepted))
             save(root / "history.json", history)
@@ -244,6 +266,7 @@ def minimize_site(args, cp, compiler, jar, root):
         shutil.copytree(src, confirmation / "fixture")
         src = confirmation / "fixture"
         stable = reproduces(src, confirmation)
-        save(root / "reduction.json", dict(site=key, plan=inventory["plan"], target=target,
-             fixture=str(src), sha256=replay.digest(src), costs=costs(root), stable=stable))
+        save(root / "reduction.json", dict(site=key, seed=seed, plan=inventory["plan"], execution=inventory["execution"],
+             target=target, fixture=str(src.relative_to(root)), sha256=replay.digest(src), steps=len(history),
+             costs=costs(root), stable=stable))
         return int(not stable)

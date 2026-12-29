@@ -24,13 +24,13 @@ def script(*args):
 
 def recipes(src):
     header, _, *rows = (src / "recipes.csv").read_text().splitlines()
-    if not header.startswith("# signatures,2,") or not rows:
+    if not header.startswith(tuple(f"# signatures,{v}," for v in range(2, 6))) or not rows:
         raise ValueError(f"Unknown or empty Kotlin batch in {src}")
     return tuple(rows)
 
 
-def candidates(cases, key):
-    for line in script("shrink", key, *cases).splitlines():
+def candidates(cases, key, observation):
+    for line in script("shrink", key, observation, *cases).splitlines():
         yield tuple(line.split("|"))
 
 
@@ -42,8 +42,11 @@ def make_fixture(root, seed, command, *args):
         offsets = [FAMILIES.index(name) for name in ("hierarchy", "types")]
         cases = tuple(seeded(seed, (i // 2) * len(FAMILIES) + offsets[i % 2]) for i in range(args[0]))
         programs.render(programs.Fixture(cases, focus=("full",)), src)
+        sources = [ROOT / "integration/generate.py", Path(programs.__file__)]
     else:
         script(command, src, seed, *args)
+        sources = [SCRIPT]
     save(root / "generation.json", dict(seconds=monotonic() - start, cpu=process_time() + cpu() - before,
-         command=command, args=args, seed=seed, generator=file_hash(SCRIPT), sha256=replay.digest(src)))
+         command=command, args=args, seed=seed, sources={str(p.relative_to(ROOT)): file_hash(p) for p in sources},
+         sha256=replay.digest(src)))
     return src

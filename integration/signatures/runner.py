@@ -7,6 +7,7 @@ import resource
 import subprocess
 from time import monotonic
 
+import replay
 from compiler_audit import register_providers
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import file_hash
@@ -92,6 +93,11 @@ def parents(src, folder, cp, binary=False):
     return libraries
 
 
+CALLS = {"output": "returnType", "bounds": "typeParameters", "marker": "hasAnnotation", "invoke": "call",
+         "named": "callBy", "omitted": "callBy", "missingRequired": "callBy"}
+PARAMETER_READS = {"input", "declaration", "vararg", "marker", "optional", "named", "omitted", "missingRequired"}
+
+
 def verify_routes(src, log, providers):
     report(log)
     decisions = read_trace(normalize(log))
@@ -100,14 +106,17 @@ def verify_routes(src, log, providers):
         if not any(p.startswith(f"generated.{key}.") for p in providers):
             raise ValueError(f"Missing provider for {key}")
         routes = [d for d in decisions if d.file == file.name]
-        reached = {d.operation.split("|")[4] for d in routes if d.route in ("Direct", "Indexed", "Constant")}
+        reached = Counter(d.operation.split("|")[4] for d in routes if d.route in ("Direct", "Indexed", "Constant"))
         if not reached:
             raise ValueError(f"No transformed calls in {file}")
-        checks = operations(file)
-        if (key, "invoke") in checks or (key, "platform") in checks:
-            required = {"members", "parameters", "returnType", "typeParameters"}
-            if (key, "invoke") in checks:
-                required.add("call")
+        checks = {op for name, op in operations(file) if name == key}
+        if (src / "recipes.csv").exists() or checks & {"invoke", "named", "omitted", "platform"}:
+            required = Counter(["members", "parameters"])
+            # The overload selector's own lookup cannot stand in for the observation.
+            required["parameters"] += len(checks & PARAMETER_READS)
+            required.update(CALLS[op] for op in checks if op in CALLS)
+            if "platform" in checks:
+                required.update({"returnType", "typeParameters"})
             if required - reached or any(d.route in ("Fallback", "Unsupported", "Invalid") for d in routes):
                 raise ValueError(f"Wrong inherited signature path in {file}: {reached}")
 
@@ -122,8 +131,10 @@ def transcript(src, version, output, reference=None):
             _, key, op, *fields = row.split("\t")
             if op == "direct":
                 direct[key] = fields
-            if op == "invoke" and direct.get(key) != fields:
-                raise ValueError(f"Full invocation disagrees with Kotlin dispatch for {key}")
+            if op in ("invoke", "named", "omitted") and direct.get(key) != fields:
+                raise ValueError(f"Full {op} disagrees with Kotlin dispatch for {key}")
+            if op == "missingRequired" and fields[0] != "[s0:,s8:rejected]":
+                raise ValueError(f"Full accepted a missing required argument or dispatched the body for {key}")
     else:
         def identity(line):
             fields = line.split("\t")
@@ -143,7 +154,12 @@ def run(src, folder, version, cp, libraries, plugin=None, mode="enabled", refere
     sources = sorted(src.glob("*.kt"))
     if not any(p.suffix == ".jar" for p in libraries):
         sources.extend(sorted(src.glob("*/Parent.kt")))
-    log = compile_kotlin(folder, cp, sources, plugin, libraries, mode, classes)
+    # K2 resolves the Java source between a Kotlin parent and child. javac emits the relay after its parent exists.
+    relays = sorted(src.glob("*/Relay.java"))
+    log = compile_kotlin(folder, cp, sources + relays, plugin, libraries, mode, classes)
+    if relays:
+        path = os.pathsep.join(map(str, [classes, cp["full"], *libraries]))
+        launch(folder, "javac", ["javac", "--release", "17", "-proc:none", "-cp", path, "-d", classes, *relays])
     providers = register_providers(classes)
     if plugin:
         verify_routes(src, log, providers)
@@ -160,6 +176,20 @@ def run(src, folder, version, cp, libraries, plugin=None, mode="enabled", refere
                artifact=artifact(classes), providers=providers, trace=normalize(log))
     save(folder / "result.json", row)
     return text, row
+
+
+def reference(src, folder, version, cp, parent_plugin=None):
+    try:
+        libraries = parents(src, folder / "parents", cp, parent_plugin)
+        text, _ = run(src, folder / "full", version, cp, libraries)
+        return libraries, text
+    except (TrialError, ValueError) as error:
+        # A failed indexed-parent build, timeout or Full invocation is not a rejected source program.
+        compiles = [folder / "parents/javac.json", folder / "full/compiler.json", folder / "full/javac.json"]
+        rejected = any(p.exists() and json.loads(p.read_text())["status"] == 1 for p in compiles)
+        name = "generator-failure.json" if rejected else "reference-failure.json"
+        save(folder / name, dict(fixture=replay.digest(src), error=str(error)))
+        raise
 
 
 def costs(root):
