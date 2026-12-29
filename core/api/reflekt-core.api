@@ -113,6 +113,12 @@ public final class io/heapy/reflekt/invocation/SharedReferencesKt {
 	public static final fun sharedReader (Lkotlin/reflect/KCallable;)Lkotlin/jvm/functions/Function1;
 }
 
+public abstract interface class io/heapy/reflekt/invocation/TripleInvoker : kotlin/jvm/functions/Function1 {
+	public synthetic fun invoke (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun invoke ([Ljava/lang/Object;)Ljava/lang/Object;
+	public abstract fun invokeTriple (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class io/heapy/reflekt/metadata/ClassMetadata {
 	public final fun getAnnotations ()Ljava/util/List;
 	public final fun getCompanionObject ()Lkotlin/reflect/KClass;

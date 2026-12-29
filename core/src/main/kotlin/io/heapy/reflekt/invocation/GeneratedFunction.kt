@@ -95,15 +95,18 @@ internal class GeneratedFunction(
     val delegatesDefaults get() = has(FUNCTION_DELEGATED_DEFAULTS)
     val isSetter get() = has(FUNCTION_SETTER)
     val isExtension get() = has(FUNCTION_EXTENSION)
-    override val isSuspend = has(FUNCTION_SUSPEND)
+    override val isSuspend get() = has(FUNCTION_SUSPEND)
     val isLateinit get() = has(FUNCTION_LATEINIT)
     val isConst get() = has(FUNCTION_CONST)
     // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
     @JvmField val parameterCount = parameters.size
+    // Resolve the scalar entry once. Repeating an interface cast at a call site with many
+    // receiver classes costs more than reading the cached target.
+    private val triple = if (checkedBody && parameterCount == 3 && !isSuspend) body as? TripleInvoker else null
 
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
         if (checkedBody) return try {
-            body(args)
+            if (triple != null) triple.invokeTriple(args[0], args[1], args[2]) else body(args)
         } catch (bad: IllegalArgumentException) {
             initializeOwner()
             throw bad

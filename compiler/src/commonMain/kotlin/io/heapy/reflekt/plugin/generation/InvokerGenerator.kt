@@ -46,7 +46,8 @@ internal class InvokerGenerator(
         builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrFunction, defaults: DefaultArguments,
         kind: InvokerKind,
     ): IrExpression {
-        if (kind == InvokerKind.PAIR) return builder.pairInvoker(parent, target)
+        if (kind == InvokerKind.PAIR || kind == InvokerKind.CHECKED && target.parameters.size == 3)
+            return builder.scalarInvoker(parent, target, kind)
         if (kind == InvokerKind.CHECKED) return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
             checkedCall(target, wrapper, args)
         }
@@ -80,9 +81,12 @@ internal class InvokerGenerator(
         }
     }
 
-    // Both typed calls and bound argument slots enter this body, including omitted-value markers.
-    private fun IrBuilderWithScope.pairInvoker(parent: IrSimpleFunction, target: IrFunction): IrExpression {
-        val type = symbols.links(parent).pairInvoker.defaultType
+    // Use the same body for the scalar entry and the binder's array bridge.
+    private fun IrBuilderWithScope.scalarInvoker(
+        parent: IrSimpleFunction, target: IrFunction, kind: InvokerKind,
+    ): IrExpression {
+        val links = symbols.links(parent)
+        val type = (if (kind == InvokerKind.PAIR) links.pairInvoker else links.tripleInvoker).defaultType
         val slot = builtins.anyNType
         val fn = plugin.irFactory.buildFun {
             name = Name.special("<anonymous>")
@@ -93,13 +97,18 @@ internal class InvokerGenerator(
             this.parent = parent
             addValueParameter("first", slot)
             addValueParameter("second", slot)
+            if (kind == InvokerKind.CHECKED) addValueParameter("third", slot)
             body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-                val actual = target.invocationTarget()
-                localCall(actual, this@apply, null, symbols.dispatchBridge(plugin, target, actual))
+                if (kind == InvokerKind.CHECKED) checkedCall(target, this@apply, null)
+                else {
+                    val actual = target.invocationTarget()
+                    localCall(actual, this@apply, null, symbols.dispatchBridge(plugin, target, actual))
+                }
             }
         }
-        val lambda = IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(2).typeWith(slot, slot, slot),
-            fn, IrStatementOrigin.LAMBDA)
+        val arity = fn.parameters.size
+        val signature = builtins.functionN(arity).typeWith(List(arity + 1) { slot })
+        val lambda = IrFunctionExpressionImpl(startOffset, endOffset, signature, fn, IrStatementOrigin.LAMBDA)
         return typeOperator(type, lambda, IrTypeOperator.SAM_CONVERSION, type)
     }
 
@@ -145,10 +154,11 @@ internal class InvokerGenerator(
 
     // Each caller-owned slot is read once before entering user code. No receiver or argument
     // is re-read from the array to decide whether to wrap an exception from the target.
-    private fun IrBlockBodyBuilder.checkedCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter) {
+    private fun IrBlockBodyBuilder.checkedCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?) {
+        val read = argumentReader(target, wrapper, args)
         val call = adapterCall(target)
         for ((i, parameter) in target.parameters.withIndex()) {
-            val input = irTemporary(slot(args, i))
+            val input = irTemporary(read(i))
             val element = parameter.varargElementType
             val actual = if (element == null) input else irTemporary(irIfThenElse(
                 builtins.anyNType, missing(irGet(input)),
