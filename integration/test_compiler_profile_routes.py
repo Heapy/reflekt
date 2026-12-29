@@ -269,6 +269,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["facts"], ["facts"], ["slots"]])
 
+    def test_factory_overload_proof_needs_the_local_and_binary_constructor_contract(self):
+        names = ["module", "links", "factory-keys", "related-indexed", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["factory-keys"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            site["method"] = "getUniqueFactory" if i == 0 else "factory"
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt" if i in (1, 2) else "LiteralAnalyzer.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([r["planned"] for r in table[:4]],
+                         [["factory-keys"], ["factory-keys"], ["module"], ["related-indexed"]])
+
     def test_dependency_rejection_prefers_an_isolated_failure_contract_on_both_versions(self):
         names = ["creation", "creation-full", "rejections", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
@@ -461,6 +473,17 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
 
+    def test_related_lookups_use_retention_edits_only_when_both_compilers_record_them(self):
+        names = ["literals", "java-history", "retention-history", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["retention-history"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            site["method"] = "record" if i < 2 else "ancestry"
+            for target in site["targets"].values():
+                target["path"] = "IncrementalLookups.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([r["planned"] for r in table[:3]], [["retention-history"], ["java-history"], ["java-history"]])
+
     def test_multifile_binary_keys_require_paired_reach_and_leave_lite_completeness_separate(self):
         names = ["facades", "handles", "bindings", "facade-keys", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
@@ -473,6 +496,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([r["planned"] for r in table[:4]],
                          [["facade-keys"], ["facade-keys"], ["bindings"], ["facades"]])
+
+    def test_source_and_provider_references_use_complementary_binary_observations(self):
+        names = ["handles", "bindings", "source-keys", "facade-keys", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["source-keys"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            site["method"] = "needsKey" if i < 2 else "referenceTarget"
+            for target in site["targets"].values():
+                target["path"] = "ReflectionLowering.kt" if i < 2 else "ReferenceGenerator.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"][:2] for r in table[:2]], [["source-keys", "suite"], ["handles", "suite"]])
+        self.assertEqual(table[2]["planned"], ["facade-keys", "suite", "source-keys"])
 
     def test_facade_completeness_requires_both_lite_consumers_to_reach_the_decision(self):
         names = ["scope", "facades", "suite"]
@@ -847,6 +882,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["static-receiver", "suite", "slots"], ["slots", "suite", "reified"],
                           ["slots", "suite", "reified"]])
+
+    def test_member_emission_needs_a_full_backed_query_even_when_indexed_calls_succeed(self):
+        names = ["bindings", "accessors", "unindexed-members", "exact-lookup", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["unindexed-members"][VERSIONS[-1]].remove(2)
+        paths = ["MemberGenerator", "MemberGenerator", "MemberGenerator", "LiteralCallGenerator", "ClassEmission"]
+        methods = ["collection", "callables", "property", "lowerMembers", "getEmittedByMembers"]
+        for site, path, method in zip(self.plan["sites"], paths, methods, strict=True):
+            site["method"] = method
+            for target in site["targets"].values():
+                target["path"] = path + ".kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in table],
+                         [["unindexed-members", "suite", "exact-lookup"]] * 2 +
+                         [["exact-lookup", "suite", "accessors"]] +
+                         [["unindexed-members", "suite", "exact-lookup"]] * 2)
 
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]

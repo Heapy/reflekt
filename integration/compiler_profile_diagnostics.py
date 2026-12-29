@@ -171,6 +171,13 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "factory-keys": source_contract(
+        [(DSL, "FUNCTION|constructor|2||*", (19, 71), (20, 76), (21, 76))],
+        [(DSL, "FUNCTION|constructor|2||*", (22, 74), (29, 17))],
+        [(("JAVA", "java.lang.reflect.Constructor", "java.lang.reflect.Constructor"),
+          "FUNCTION|getParameterTypes|0||kotlin.Array", (25, 16))],
+    ),
+    "source-keys": source_contract([], []),
     "facade-keys": source_contract([], []),
     "publish-order": source_contract([], [
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (22, 26), (23, 25), (24, 23), (25, 24)),
@@ -882,14 +889,22 @@ HISTORY_SITES = {
 }
 
 
-def history_report(logs):
+RETENTION_SITES = {
+    ("Canary.kt", 8, 47): ("KClass", "GET|annotations|0||kotlin.collections.List"),
+    ("Query.kt", 5, 51): ("KClass", "GET|annotations|0||kotlin.collections.List"),
+}
+
+
+def history_report(logs, profile):
     """Keep warnings separate across initial compilation, edit, query refresh and clean rebuild."""
+    retention = profile == "retention-history"
+    sites = RETENTION_SITES if retention else HISTORY_SITES
     rounds = ("History", "HistoryEdit", "HistoryRefresh", "HistoryClean")
     if logs is None:
         return {"REPORT.fallback": sorted(
             f"{phase}/{file}:{line}:{column} {sig[1].split('|')[1]} ({INDEXED_REASON})"
             for phase in rounds if phase != "HistoryEdit"
-            for (file, line, column), sig in HISTORY_SITES.items() if sig != _NAME
+            for (file, line, column), sig in sites.items() if not retention and sig != _NAME
         )}
     if set(logs) != set(rounds):
         raise ValueError("Incomplete history reports")
@@ -904,7 +919,7 @@ def history_report(logs):
                 root = directory
             site = file, row.line, row.column
             if (directory != root or not directory.endswith("/src") or phase == "HistoryEdit" or site in seen
-                    or site not in HISTORY_SITES or row.operation != source_signature(*HISTORY_SITES[site])
+                    or site not in sites or row.operation != source_signature(*sites[site])
                     or row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk)):
                 raise ValueError("Unexpected history source decision")
             seen.add(site)
@@ -924,8 +939,8 @@ def emitted(name, logs, version):
         return observations(name, logs["PortableReader"], version=version)
     if name in PORTABLE_PROFILES or name == "js":
         return {}
-    if name == "java-history":
-        return history_report(logs)
+    if name in {"java-history", "retention-history"}:
+        return history_report(logs, name)
     for unit in units(name):
         output = normalize(logs[unit])
         check_report(output)
@@ -975,8 +990,8 @@ def portable_report(log, version):
 def observations(name, log=None, *, version=None):
     """With no log, return the fixture contract. Every supplied log must pass independent checks."""
     values = {}
-    if name == "java-history":
-        return history_report(log)
+    if name in {"java-history", "retention-history"}:
+        return history_report(log, name)
     if name == "portable-binary":
         return {"REPORT.portable": portable_report(log, version)}
     if name in SOURCE_CONTRACTS:

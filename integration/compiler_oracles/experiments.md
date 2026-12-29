@@ -344,7 +344,25 @@ at_slots message-after facade-keys 726
 at_slots message-plain arguments 385 596 1050 2060 2414 3046 3900
 at_slots message-bind bindings 268 505 535 1157 1627 1631 1998 2183 2487 2842 3021 3110 3149 3747
 at_slots binary-facades facade-keys 268 385 505 535 596 1050 1157 1627 1631 1998 2060 2183 2414 2487 2842 3021 3046 3110 3149 3747 3779 3900
-for profile in rejections compatibility class-queries facade-keys; do
+at_slots facade-handles handles 492 857
+at_slots facade-abstract abstract 420 1881
+at_slots source-returns source-keys 492 505 535 857 1157 1627 1881 2487 3021 3779 3900
+for profile in rejections compatibility class-queries facade-keys source-keys; do
   python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
 done
 ```
+
+On `1455d328` run
+
+```bash
+select_plan 4d9450ffa5286981f761bde58744f27368d8504aa640b56a362d42742fdc86cc
+factories=( 53 92 1188 1958 2340 3608 3993 )
+at_slots factory-links links "${factories[@]}"
+at_slots factory-overloads factory-keys "${factories[@]}"
+lookups=( 762 815 2239 2345 2722 )
+at_slots retention-literal literals "${lookups[@]}"
+at_slots retention-edited retention-history "${lookups[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory-keys factory-keys
+```
+
+For the Java history regression, run `at_slots java-regression-base java-history 1293` with the observer at `7545f768` and `at_slots java-regression-retention java-history 1293` with retention support.

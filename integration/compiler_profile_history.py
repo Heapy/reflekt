@@ -1,4 +1,4 @@
-"""An edit behind an unchanged Java source. Keep all K2 rounds and application snapshots for replay."""
+"""One source edit per scenario. Keep all K2 rounds and application snapshots for replay."""
 import os
 from pathlib import Path
 import re
@@ -10,6 +10,9 @@ from compiler_mutation.runner import JVM, SampleError
 
 
 NAME = "java-history"
+RETENTION = "retention-history"
+NAMES = {NAME, RETENTION}
+RETAINED = "retention|current:1|1"
 PHASES = ("History", "HistoryEdit", "HistoryClean")
 RUNTIME = dict(initial="History", clean="HistoryClean", application="HistoryEdit")
 OLD = "history|previous:4|[equals, hashCode, previous, toString]/[equals, hashCode, previous, toString]/null"
@@ -22,21 +25,33 @@ SOURCES = {
     "Query.kt": FIXTURES / "HistoryQuery.kt",
     "Canary.kt": FIXTURES / "Canary.kt",
 }
+RETENTION_SOURCES = {
+    "Ancestor.kt": SOURCES["Ancestor.kt"],
+    "sample/Bridge.java": SOURCES["sample/Bridge.java"],
+    "Model.kt": FIXTURES / "TaggedModel.kt",
+    "Canary.kt": FIXTURES / "RetentionCanary.kt",
+    "Query.kt": FIXTURES / "RetentionQuery.kt",
+}
 
 
-def run(cp, path, plugin, launch, controls, register):
+def run(cp, path, plugin, launch, controls, register, profile):
     with TemporaryDirectory(dir=path) as tmp:
         work = Path(tmp).resolve()
         src = work / "src"
         (src / "sample").mkdir(parents=True)
-        for dest, source in SOURCES.items():
+        sources = RETENTION_SOURCES if profile == RETENTION else SOURCES
+        for dest, source in sources.items():
             shutil.copyfile(source, src / dest)
         ancestor = src / "Ancestor.kt"
-        ancestor.write_text(ancestor.read_text() + '\nconst val HISTORY = "previous"\n')
+        marker = "@Retention(AnnotationRetention.BINARY) annotation class Tag\n" if profile == RETENTION else ""
+        ancestor.write_text(ancestor.read_text() + "\n" + marker + 'const val HISTORY = "previous"\n')
         driver = os.pathsep.join([cp["compiler"], str(controls / "history-driver")])
         for phase in PHASES:
             if phase == "HistoryEdit":
-                ancestor.write_text(ancestor.read_text().replace("previous", "current"))
+                edited = ancestor.read_text().replace("previous", "current")
+                if profile == RETENTION:
+                    edited = edited.replace("AnnotationRetention.BINARY", "AnnotationRetention.RUNTIME")
+                ancestor.write_text(edited)
             target = work / ("clean" if phase == "HistoryClean" else "build") / "classes"
             args = [*JVM, "-Xmx1536m", "-cp", driver, "HistoryKt", work, phase,
                     "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xverify-ir=error",
@@ -73,22 +88,37 @@ def split(logs):
                 HistoryClean=logs["HistoryClean"])
 
 
-def validate(logs, value, sample, plugin):
-    if (sample(logs["initial"], OLD) != OLD or sample(logs["clean"], NEW) != NEW
-            or not value.startswith("history|current:4|")):
+def validate(logs, value, sample, plugin, name=NAME):
+    retention = name == RETENTION
+    old, new = ("retention|previous:1|0", RETAINED) if retention else (OLD, NEW)
+    if (sample(logs["initial"], old) != old or sample(logs["clean"], new) != new
+            or not value.startswith(new.rpartition("|")[0] + "|")):
         raise SampleError("Invalid history controls or stale canary")
     phases = split(logs)
-    fresh = "false [Ancestor.kt, Canary.kt, IndexedLeaf.kt, LiteralLeaf.kt, Query.kt] OK"
+    if retention:
+        fresh = "false [Ancestor.kt, Canary.kt, Model.kt, Query.kt] OK"
+        refreshed = r"true \[Ancestor\.kt, Canary\.kt, Model\.kt(?:, Query\.kt)?\] OK"
+    else:
+        fresh = "false [Ancestor.kt, Canary.kt, IndexedLeaf.kt, LiteralLeaf.kt, Query.kt] OK"
+        refreshed = r"true \[Ancestor\.kt, Canary\.kt(?:, IndexedLeaf\.kt)?(?:, Query\.kt)?\] OK"
     steps = {key: re.findall(r"^IC-STEP: (.+)$", text, re.M) for key, text in phases.items()}
     if (steps["History"] != [fresh] or steps["HistoryClean"] != [fresh]
             or steps["HistoryEdit"] != ["true [Ancestor.kt] OK"]
             or len(steps["HistoryRefresh"]) != 1
-            or not re.fullmatch(r"true \[Ancestor\.kt, Canary\.kt(?:, IndexedLeaf\.kt)?(?:, Query\.kt)?\] OK",
-                                steps["HistoryRefresh"][0])
+            or not re.fullmatch(refreshed, steps["HistoryRefresh"][0])
             or "IC-MSG: Incremental compilation completed" not in phases["HistoryRefresh"]
             or "/Canary.kt is marked dirty: dirty member sample#HISTORY\n" not in phases["HistoryRefresh"]):
         raise SampleError(f"Unexpected incremental compilation history: {steps}")
-    if plugin:
+    if retention:
+        refresh = phases["HistoryRefresh"]
+        rebuilt = "Query.kt" in steps["HistoryRefresh"][0]
+        if ("IC-MSG: Process SignatureChanged(fqName = sample.Tag)\n" not in refresh
+                or "/Model.kt is marked dirty: dirty member sample#Tag\n" not in refresh
+                or rebuilt != ("/Query.kt is marked dirty: dirty member sample#Tag\n" in refresh)
+                or (rebuilt and not plugin) or (plugin and value == new and not rebuilt)
+                or not re.fullmatch(r"retention\|current:1\|[0-9]+", value)):
+            raise SampleError("Inconsistent retention invalidation")
+    elif plugin:
         for source in ("IndexedLeaf.kt", "Query.kt"):
             lookup = f"/{source} is marked dirty: dirty member sample.Ancestor#<SAM-CONSTRUCTOR>\n"
             rebuilt = source in steps["HistoryRefresh"][0]

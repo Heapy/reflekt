@@ -86,7 +86,7 @@ def register_providers(target):
 
 
 def support(root, name, cp, jar):
-    if name == history.NAME and not (root / "history-driver").exists():
+    if name in history.NAMES and not (root / "history-driver").exists():
         if compile_source(cp, FIXTURES / "History.kt", root / "history-driver", root / "driver.log",
                           extra=[cp["compiler"]]):
             raise ValueError("Could not compile the K2 incremental driver")
@@ -145,8 +145,8 @@ def observe(cp, path, name, plugin, extra, launch, controls):
     path.mkdir()
     if name == "js":
         return observe_js(cp, path, plugin, launch)
-    if name == history.NAME:
-        error = history.run(cp, path, plugin, launch, controls, register_providers)
+    if name in history.NAMES:
+        error = history.run(cp, path, plugin, launch, controls, register_providers, name)
         if error:
             return error
         logs = {p.stem: p.read_text() for p in path.glob("*.log")}
@@ -202,8 +202,8 @@ def observe(cp, path, name, plugin, extra, launch, controls):
 
 def observations(name, runtime, logs, plugin, *, version=None):
     observed = sample(runtime, PROFILES[name][-1])
-    if name == history.NAME:
-        logs = history.validate(logs, observed, sample, plugin)
+    if name in history.NAMES:
+        logs = history.validate(logs, observed, sample, plugin, name)
     if name == "member-contract":
         observed = member_contract(observed, version)
     elif name == "binary-arguments":

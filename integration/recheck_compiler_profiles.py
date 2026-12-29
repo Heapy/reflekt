@@ -89,15 +89,16 @@ def updated(folder, profile, version=None):
     target = {"version": version} if "version" in signature(original_observations).parameters else {}
     runtime = (folder / "application.log").read_text()
     raw = {unit: (folder / (unit + ".log")).read_text() for unit in units(profile)}
-    if profile == "java-history":
+    if profile in {"java-history", "retention-history"}:
         from compiler_profile_history import split
         raw.update({u: (folder / (u + ".log")).read_text() for u in ("initial", "clean")})
-    response = original_observations(profile, runtime, raw, False, **target)["values"]["application"]
+    # The retention history validates different dirty source sets for plugin and Full.
+    response = original_observations(profile, runtime, raw, profile == "retention-history", **target)["values"]["application"]
     equal(response, row["values"]["application"], "application response")
     try:
         if profile == "portable-binary" and "REPORT.portable" not in row["values"]:
             raise ValueError("Archived launcher did not verify portable REPORT options")
-        if profile == "java-history":
+        if profile in {"java-history", "retention-history"}:
             raw = split(raw)
         values = dict(application=response, **reviewed.emitted(profile, raw, version))
     except ValueError as failure:

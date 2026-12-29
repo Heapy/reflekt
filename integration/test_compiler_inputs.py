@@ -383,6 +383,19 @@ class CompilerInputTest(unittest.TestCase):
         missing = expected.replace("deliver=42", "null=null")
         self.assertEqual(audit.sample(missing, expected), missing)
 
+    def test_source_reference_producer_and_frozen_reader_are_distinct(self):
+        profile = "source-keys"
+        self.assertEqual(profiles.units(profile), ["Returns"])
+        self.assertEqual(profiles.PROFILES[profile][1], "KeyReader")
+        for command in self.commands(profile):
+            self.assertEqual([p.name for p in command[-2:]], ["Messages.kt", "Returns.kt"])
+            self.assertNotIn(profiles.FIXTURES / "KeyReader.kt", command)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "binary.references|[true, true, true]|mail|7|next:ok")
+        for missing in (expected.replace("true", "false", 1), expected.replace("|7|", "|1|")):
+            self.assertEqual(audit.sample(missing, expected), missing)
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])
@@ -766,7 +779,8 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.INCLUDES["private-table"], "boundary.Sentinel")
         self.assertFalse(any("indexIncludes" in str(arg) for arg in self.commands("stored")[1]))
         for name in profiles.PROFILES:
-            self.assertEqual(passes(name), len(profiles.units(name)) + (name in {"js", "java-history"}), name)
+            self.assertEqual(passes(name), len(profiles.units(name)) +
+                             (name in {"js", "java-history", "retention-history"}), name)
 
     def test_migration_exercises_the_production_full_fallback(self):
         name = "migration"
@@ -802,6 +816,21 @@ class CompilerInputTest(unittest.TestCase):
             "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
                 "22:26 callBy", "23:25 callBy", "23:43 parameters", "24:23 callBy", "25:24 callBy", "25:43 parameters",
             )],
+        })
+
+    def test_factory_overloads_keep_the_fallback_and_exact_public_ambiguity_sites(self):
+        profile = "factory-keys"
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(profile)[1])
+        self.assertEqual(profiles.LIBRARIES[profile], profiles.LIBRARIES["creation"])
+        self.assertNotIn(profile, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": [
+                "22:74 constructor (indexed operation may require JVM fallback)",
+                "25:16 getParameterTypes (unsupported operation requires JVM reflection)",
+                "29:17 constructor (indexed operation may require JVM fallback)",
+            ],
         })
 
     def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):

@@ -63,7 +63,7 @@ def verify_commands(folder, name, role):
         phases.append("link")
     if role == "oracle" and PROFILES[name][1]:
         phases.append("caller")
-    phases.extend(history.RUNTIME if name == history.NAME else ["application"])
+    phases.extend(history.RUNTIME if name in history.NAMES else ["application"])
     actual = json.loads((folder / "processes.json").read_text())
     if not actual or len(actual) > len(phases):
         raise ValueError(f"Unexpected or missing commands in {folder}")
@@ -88,7 +88,7 @@ def verify_commands(folder, name, role):
     if code is None:
         return dict(status="timed_out")
     if code != 0:
-        if phase == "application" or (name == history.NAME and phase in history.RUNTIME):
+        if phase == "application" or (name in history.NAMES and phase in history.RUNTIME):
             return dict(status="application_error", exit=code)
         return dict(status="compiler_error", exit=code, unit=phase)
     if phase != "application":
@@ -100,7 +100,7 @@ def checked_failure(folder, name, role, result, slot, coverage):
     """Distinguish a failed launch from an observed compiler, application or diagnostic failure."""
     logs = {phase: (folder / f"{phase}.log").read_text() for phase in units(name)
             if (folder / f"{phase}.log").is_file()}
-    if name == history.NAME and "HistoryEdit" in logs:
+    if name in history.NAMES and "HistoryEdit" in logs:
         try:
             logs = history.split(logs)
         except (KeyError, SampleError):
@@ -139,7 +139,7 @@ def replay(folder, name, role, controls=None, *, checked=None):
     expected = verify_commands(folder, name, role)
     if expected is None:
         raw = {u: (folder / (u + ".log")).read_text() for u in units(name)}
-        if name == history.NAME:
+        if name in history.NAMES:
             raw.update({u: (folder / (u + ".log")).read_text() for u in ("initial", "clean")})
         try:
             expected = audit.observations(name, (folder / "application.log").read_text(), raw, role != "oracle",

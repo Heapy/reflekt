@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "factory-keys": ("FactoryKeys", None, "boundary.FactoryKeysKt", "factory.overloads|sent|a-b|lib|wide:item|ambiguous"),
+    "source-keys": ("Returns", "KeyReader", "boundary.KeyReaderKt", "binary.references|[true, true, true]|mail|7|next:ok"),
     "facade-keys": ("Messages", "MessageReader", "boundary.MessageReaderKt",
                     "messages.routes|3|3|[deliver=42, deliver=mail:ready, sendTo=user:ok]"),
     "publish-order": ("PublishOrder", None, "boundary.PublishOrderKt", "publish.order|[]|send-default|send-user|"
@@ -182,6 +184,7 @@ PROFILES = {
     "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",
                "module.queries|[[Ljava.lang.String;|[Branch, Factory, Leaf]|[Branch, Leaf]|ambiguous|wide:code"),
     history.NAME: (history.PHASES[0], None, "query.QueryKt", history.NEW),
+    history.RETENTION: (history.PHASES[0], None, "query.QueryKt", history.RETAINED),
     "java-owners": ("JavaOwners", None, "boundary.JavaOwnersKt",
                     "java.owners|[Any, Callable, Runnable]|[0, 0, 1]|[call, run]|2:2|0"),
     "restricted": ("Restricted", None, "boundary.RestrictedKt",
@@ -315,6 +318,7 @@ ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
 ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
 ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["facade-keys"] = FIXTURES / "Delivery.kt"
+ADDITIONAL_SOURCES["source-keys"] = FIXTURES / "Messages.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
@@ -325,6 +329,7 @@ FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQue
              "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["factory-keys"] = "boundary.Sentinel"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
 INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
     "Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered",
@@ -339,7 +344,7 @@ INCLUDES["scope"] = "|".join("boundary." + name for name in (
 INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
-PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
+PARTIAL = {*UNINDEXED, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults"}
@@ -358,6 +363,7 @@ LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["masks"] = FIXTURES / "MaskLibrary.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
 LIBRARIES["rejections"] = LIBRARIES["creation"]
+LIBRARIES["factory-keys"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
 LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]
@@ -380,7 +386,7 @@ LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
 
 
 def units(name):
-    if name == history.NAME:
+    if name in history.NAMES:
         return list(history.PHASES)
     source = PROFILES[name][0]
     if name == "parent-rows":
