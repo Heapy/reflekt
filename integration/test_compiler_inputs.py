@@ -817,6 +817,21 @@ class CompilerInputTest(unittest.TestCase):
             )],
         })
 
+    def test_factory_overloads_keep_the_fallback_and_exact_public_ambiguity_sites(self):
+        profile = "factory-keys"
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(profile)[1])
+        self.assertEqual(profiles.LIBRARIES[profile], profiles.LIBRARIES["creation"])
+        self.assertNotIn(profile, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": [
+                "22:74 constructor (indexed operation may require JVM fallback)",
+                "25:16 getParameterTypes (unsupported operation requires JVM reflection)",
+                "29:17 constructor (indexed operation may require JVM fallback)",
+            ],
+        })
+
     def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):
         profile = "static-receiver"
         self.assertNotIn(profile, profiles.PARTIAL)

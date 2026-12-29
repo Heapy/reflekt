@@ -59,6 +59,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | binary-arrays | A plain dependency supplies grouped annotation defaults. Read primitive, boxed and nested class-literal dimensions after a defensive copy, then check an explicit override. |
 | scope | Exact and prefix filters select nested classes, a partial companion, top-level declarations, marker interfaces and collection-typed methods. |
 | marker-edges | Compare member sets across empty, private-only, mixed, public and inherited interfaces. Private metadata on the superclass makes unsafe table reuse visible in REPORT. |
+| factory-keys | Bind local and dependency factories with Full available. Check private and different-arity alternatives, public overloads with a shared domain, and the precise diagnostics for each call. |
 | command-factory | Cross-check DSL discovery by annotation, supertype and name. Bind a typed constructor, defaults, a map and a resolver. Compare all results and the public call total when ordinary DSL bodies can complete without lowering. |
 | stored | Recompile queries against indexed class files. Distinguish private extension properties, a reified method and a private constructor. Verify six fallback warnings, four safe lookups and one callable name across member categories. |
 | private-table | A second invocation sees a class with private constructors, nested declarations, functions and extension properties. Hidden names, member filters, immediate function names and public diagnostics must agree. |

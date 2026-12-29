@@ -97,6 +97,8 @@ RULES = (
     (r"LiteralAnalyzer\.indexCovers$", "class-queries stored related-indexed bindings"),
     (r"CallableAnalyzer\.(constructorsFor|analyzeCallables|addProperties)$",
      "unindexed-members related-indexed hidden related"),
+    (r"LiteralAnalyzer\.getUniqueFactory$|QuerySpecialization\.factory$",
+     "factory-keys module links related-indexed"),
     (r"\.(defaultConstructor|constructorsFor|factory|indexCovers)", "related-indexed hidden creation"),
     (r"IncrementalFacts\.", "hidden binary-slots private-table"),
     (r"FileInitialization\.initializationEntry$", "publish-order compound abstract"),

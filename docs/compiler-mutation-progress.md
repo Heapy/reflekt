@@ -12,7 +12,7 @@
 | 7ffb8acf | Local targeted pilots | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
 | 2ac754f6 | Local targeted pilots | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 | 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
-| 1455d328 | Local inventory | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
+| 1455d328 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -163,6 +163,10 @@ An indexed `NestedDefaults` producer and `ForeignReaders` consumer added no witn
 `arguments` and `bindings` left 17 survivors, three version disagreements and one compiler failure (62 launches, 372 s). On those 21 sites `facade-keys` **added nine** by matching the provider's functions to a caller's binary references. Seven survived and five failed compilation. One newly reached property projection also failed compilation (72 launches, 386 s total). Both compilers matched Full with zero warnings in both modes and optimization settings. An extra `indexFunction` control survived both inputs (12 launches each, 53 / 58 s). Raw replay found 16 distinct additions across this plan including `rejections`.
 
 A combined source and provider prototype gained four but lost one to a compiler error on 26 sites (86 launches, 443 s). Keep the provider caller and run `source-keys` separately. It found **four more** on 11 sites, with six survivors and one compilation failure (40 launches, 196 s). Two returned properties compared unequal to binary references even when reading and writing worked. Four extra controls in `handles` and `abstract` survived (26 launches, 136 s). Both modes and both optimization settings passed on each K2. Across 62 matched sites the split inputs and constructor checks added **20 distinct witnesses** and retained two.
+
+### Typed constructor overloads on 1455d328
+
+Of seven factory sites, `links` failed in six applications and one survived (24 launches, 158 s). With Full available, `factory-keys` **added six** (38 launches, 198 s). Five changed public warnings and one accepted an ambiguous overload. The dependency branch survived. Both K2s agreed with the original application, REPORT and STRICT on all three flagged calls with optimizations enabled and disabled.
 
 ## Reproduce
 

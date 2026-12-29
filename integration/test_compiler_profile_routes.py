@@ -269,6 +269,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["facts"], ["facts"], ["slots"]])
 
+    def test_factory_overload_proof_needs_the_local_and_binary_constructor_contract(self):
+        names = ["module", "links", "factory-keys", "related-indexed", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["factory-keys"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            site["method"] = "getUniqueFactory" if i == 0 else "factory"
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt" if i in (1, 2) else "LiteralAnalyzer.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([r["planned"] for r in table[:4]],
+                         [["factory-keys"], ["factory-keys"], ["module"], ["related-indexed"]])
+
     def test_dependency_rejection_prefers_an_isolated_failure_contract_on_both_versions(self):
         names = ["creation", "creation-full", "rejections", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

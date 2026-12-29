@@ -171,6 +171,12 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "factory-keys": source_contract(
+        [(DSL, "FUNCTION|constructor|2||*", (19, 71), (20, 76), (21, 76))],
+        [(DSL, "FUNCTION|constructor|2||*", (22, 74), (29, 17))],
+        [(("JAVA", "java.lang.reflect.Constructor", "java.lang.reflect.Constructor"),
+          "FUNCTION|getParameterTypes|0||kotlin.Array", (25, 16))],
+    ),
     "source-keys": source_contract([], []),
     "facade-keys": source_contract([], []),
     "publish-order": source_contract([], [

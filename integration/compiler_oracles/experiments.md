@@ -351,3 +351,13 @@ for profile in rejections compatibility class-queries facade-keys source-keys; d
   python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
 done
 ```
+
+On `1455d328` run
+
+```bash
+select_plan 4d9450ffa5286981f761bde58744f27368d8504aa640b56a362d42742fdc86cc
+factories=( 53 92 1188 1958 2340 3608 3993 )
+at_slots factory-links links "${factories[@]}"
+at_slots factory-overloads factory-keys "${factories[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory-keys factory-keys
+```
