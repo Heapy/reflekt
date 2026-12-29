@@ -171,6 +171,7 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "facade-keys": source_contract([], []),
     "publish-order": source_contract([], [
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (22, 26), (23, 25), (24, 23), (25, 24)),
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (23, 43), (25, 43)),

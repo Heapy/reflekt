@@ -12,6 +12,7 @@
 | 7ffb8acf | Local targeted pilots | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
 | 2ac754f6 | Local targeted pilots | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 | 187eae02 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | 3,535 IDs shared with 2ac754f6 |
+| 1455d328 | Local inventory | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -156,6 +157,10 @@ On the 4,000-body plan, `creation-full` left three survivors and nine uncredited
 Mode verification now accepts another 14 profiles with pinned source signatures. On `187eae02` both K2 versions reproduced the clean `rejections` and `compatibility` outputs and the three `class-queries` warnings in REPORT and STRICT with all optional optimizations enabled and disabled.
 
 An indexed `NestedDefaults` producer and `ForeignReaders` consumer added no witnesses for private defaults and nested class literals. Of 27 `columns` attempts, nine survived and 18 failed compilation (122 launches, 543 s). The alternative reached 23, with 21 survivors and two compiler errors (106 launches, 505 s). It did not cover the four `needsAnnotationAccessor` checks. Retain the plain dependency case for `canRead`.
+
+### Binary callers on 187eae02
+
+`arguments` and `bindings` left 17 survivors, three version disagreements and one compiler failure (62 launches, 372 s). On those 21 sites `facade-keys` **added nine** by matching the provider's functions to a caller's binary references. Seven survived and five failed compilation. One newly reached property projection also failed compilation (72 launches, 386 s total). Both compilers matched Full with zero warnings in both modes and optimization settings. An extra `indexFunction` control survived both inputs (12 launches each, 53 / 58 s). Raw replay found 16 distinct additions across this plan including `rejections`.
 
 ## Reproduce
 
