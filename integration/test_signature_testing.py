@@ -9,7 +9,7 @@ import replay
 from compiler_mutation.evidence import save
 from fuzz.observations import compare
 from signature_testing import differences, matching_differences, transcripts
-from signatures.experiment import paired, split, summary, witness
+from signatures.experiment import evaluate, paired, split, summary, witness
 from signatures.fixtures import recipes
 from signatures.runner import extraction_skip, reference, transcript, verify_routes, TrialError
 from compiler_mutation.plan import VERSIONS
@@ -226,6 +226,24 @@ class SignatureTesting(unittest.TestCase):
         self.assertEqual(set(test), {"b", "d"})
         rows[VERSIONS[0]]["a"] = dict(status="value_change")
         self.assertEqual(paired({v: rows[v]["a"] for v in VERSIONS}), "inconclusive")
+
+    def test_coverage_retains_unsampled_sites_and_requires_a_working_control(self):
+        coverage = {VERSIONS[0]: [0, 1], VERSIONS[1]: [1, 2]}
+
+        def observe(src, folder, version, cp, libraries, plugin, reference):
+            hits = coverage[version] if folder.name == "coverage" else []
+            return dict(values={"application": reference}, hits={"consumer": hits})
+
+        payload = Namespace(write=lambda version, target: target.touch())
+        args = (self.root, self.root, dict.fromkeys(VERSIONS), "control", payload, {"a": (0, "Owner")}, 60)
+        with patch("signatures.experiment.reference", return_value=([], "ok")), \
+                patch("signatures.experiment.observe", side_effect=observe):
+            rows, hits = evaluate(*args)
+            self.assertEqual(rows["a"]["status"], "uncovered")
+            self.assertEqual(hits, coverage)
+            coverage[VERSIONS[1]] = []
+            with self.assertRaisesRegex(TrialError, "Instrumented control"):
+                evaluate(*args)
 
     def test_timeouts_and_lost_sites_are_distinct(self):
         baseline = dict(a="survived", b="value_change", c="value_change", d="uncovered")

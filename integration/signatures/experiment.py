@@ -10,6 +10,7 @@ from compiler_campaign import build_plan, execution
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, digest, file_hash, java_tools, write_selection
 from compiler_mutation.runner import Payload, artifact
+from compiler_observability import write_map
 from compiler_profile_evidence import decide
 from compiler_profile_inputs import source_hashes
 from fuzz.observations import compare
@@ -34,7 +35,7 @@ def fixed_results(folder, plan):
     sites = audit.requests(plan, [PROFILE + "=" + ",".join(keys)])[PROFILE]
     if digest(sites) != digest(manifest["groups"][PROFILE]):
         raise ValueError("Array audit selected different sites")
-    results = {}
+    results, coverage = {}, {}
     for v in VERSIONS:
         def receipt(role):
             path = folder / v / PROFILE / role
@@ -50,6 +51,7 @@ def fixed_results(folder, plan):
 
         before = receipt("control")
         hits = audit.baseline(PROFILE, receipt("oracle"), before, receipt("coverage"), len(plan["selected"]))
+        coverage[v] = hits["ArrayViews"]
         if before != receipt("restored"):
             raise ValueError("Array control did not reproduce")
         results[v] = {}
@@ -63,7 +65,7 @@ def fixed_results(folder, plan):
             results[v][key] = state
     if results != {v: read(folder / "outcomes.json")[v][PROFILE] for v in VERSIONS}:
         raise ValueError("Array results disagree with raw evidence")
-    return sites, results
+    return sites, results, coverage
 
 
 def paired(rows):
@@ -103,7 +105,8 @@ def evaluate(src, root, cp, jar, payload, sites, limit):
             raise TrialError(f"Unmutated product difference in {folder}. Replay the saved fixture separately")
         payload.write(v, variant)
         coverage = observe(src, folder / "coverage", v, cp[v], libraries[v], variant, ref)
-        if control["hits"]["consumer"] or audit.strip(control) != audit.strip(coverage):
+        if (control["hits"]["consumer"] or not coverage["hits"]["consumer"]
+                or audit.strip(control) != audit.strip(coverage)):
             raise TrialError(f"Instrumented control drift in {folder}")
         before[v] = control, coverage["hits"]
 
@@ -144,7 +147,7 @@ def evaluate(src, root, cp, jar, payload, sites, limit):
         if before[v][0] != observe(src, root / v / "restored", v, cp[v], libraries[v], jar, references[v]):
             raise TrialError(f"Restored compiler drift on {v}")
     variant.unlink()
-    return results
+    return results, {v: before[v][1]["consumer"] for v in VERSIONS}
 
 
 def summary(groups, rows, cost, limit):
@@ -163,7 +166,8 @@ def campaign(args, cp, compiler, jar, root):
     with TemporaryDirectory(dir=root) as tmp:
         work = Path(tmp)
         plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
-        sites, fixed = fixed_results(args.audit, plan)
+        coverage = {}
+        sites, fixed, coverage[PROFILE] = fixed_results(args.audit, plan)
         groups, train, test = split(fixed, sites)
         selected = {s["id"]: s for s in plan["sites"] if s["id"] in sites}
         save(root / "inventory.json", dict(plan=digest(plan), compiler=plan["compiler"], classpath=plan["classpath"],
@@ -177,7 +181,8 @@ def campaign(args, cp, compiler, jar, root):
         settings = (args.count, 0, 1, nullability, args.suite)
         src = make_fixture(root / "training", args.seed, "generate", *settings)
         training_digest = replay.digest(src)
-        feedback = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in train}, args.budget)
+        feedback, coverage["training"] = evaluate(src, src.parent, cp, jar, payload,
+                                                  {k: sites[k] for k in train}, args.budget)
         training = {"p" + row.split(",")[0]: row for row in recipes(src)}
         witnesses = [training[key] for r in feedback.values()
                      for key in sorted({d["key"] for d in r.get("changes", [])})]
@@ -193,9 +198,10 @@ def campaign(args, cp, compiler, jar, root):
         for arm, src in corpora.items():
             if frozen[arm] != replay.digest(src):
                 raise ValueError("Frozen corpus changed")
-            rows = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in test}, args.budget)
+            rows, coverage[arm] = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in test}, args.budget)
             report[arm] = summary(groups, rows, costs(src.parent), args.budget)
             save(root / "comparison.json", report)
+        write_map(root, plan, coverage)
         return int(any(not row["within_budget"] or row["unresolved"] for row in report.values()))
 
 
@@ -243,8 +249,8 @@ def minimize_site(args, cp, compiler, jar, root):
         payload = Payload(jar, work)
 
         def reproduces(fixture, dest):
-            row = evaluate(fixture, dest, cp, jar, payload, sites, float("inf"))[key]
-            return target in row.get("changes", [])
+            rows, _ = evaluate(fixture, dest, cp, jar, payload, sites, float("inf"))
+            return target in rows[key].get("changes", [])
 
         history = []
         seen = {tuple(cases)}
