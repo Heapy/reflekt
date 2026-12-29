@@ -305,6 +305,11 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["foreign-defaults"], ["columns"], ["foreign-defaults"]])
+        hits["nested-defaults"] = {VERSIONS[0]: [0, 1], VERSIONS[-1]: [0, 1, 2]}
+        table = route(self.plan, hits, self.previous, [*names, "nested-defaults"], shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["nested-defaults", "suite", "foreign-defaults"], ["nested-defaults", "suite", "columns"],
+                          ["foreign-defaults", "suite", "columns"]])
 
     def test_java_constructor_observers_must_support_both_target_compilers(self):
         names = ["jvm-factories", "related-indexed", "creation-full", "suite"]

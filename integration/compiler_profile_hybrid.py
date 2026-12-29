@@ -60,7 +60,7 @@ RULES = (
     (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),
     (r"TypeAnalyzer\.|ParentGenerator\.(lower|typed|erased|rows)$", "hierarchy generic inherited links"),
     (r"\.(mayMissInterface|local)$|ParentGenerator\.", "inherited links java-owners"),
-    (r"AnnotationAccess\.canRead$", "foreign-defaults columns array-roles"),
+    (r"AnnotationAccess\.canRead$", "nested-defaults foreign-defaults columns array-roles"),
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),

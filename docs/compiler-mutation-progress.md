@@ -124,6 +124,8 @@ On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`
 
 Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let an invalid receiver trigger default evaluation and publish a value. `static-receiver` exposed both events (28 launches, 72 s), then also checked the returned value and public reports (28 launches, 78 s). Four REPORT and STRICT sites agreed per mode. Count these five once, for **14 distinct Linux additions on 22 sites**.
 
+All 19 selected `AnnotationAccess.canRead` sites failed compilation with `foreign-defaults` (50 launches, 122 s). Moving the token inside a private container let `nested-defaults` expose **16 warning changes** (82 launches, 239 s). Three still failed to compile. All 16 lost a required warning and three also warned on a safe lookup. Both optimization modes agreed on two warnings. Indexing the original library instead caught four overlapping sites with 12 survivors and three compiler errors (58 launches, 170 s). That variant adds no distinct witness.
+
 ### Binary creator metadata on 7ffb8acf
 
 Linux plan `394880068cc0c700c88aa2d087b4bf7ba06fe0ae4a7d26baaaaacba7ccf528f8`. The `private-table` input had 18 survivors and one application failure (94 K2 launches, 208 s). After compiling the owners separately, `creator-rows` added **ten witnesses on 16 matched sites** (120 launches, 287 s). Three lacked paired coverage. Five survived and one failed compilation. Nine changed only public warnings. One selected `first` for ambiguous public and private constructors and lost five warnings. Count it once.

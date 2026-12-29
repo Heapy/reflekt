@@ -706,6 +706,18 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/BinaryConstructors-external")])
         self.assertEqual(profiles.PROFILES[name][-1], "binary.rejections|rejected|rejected|rejected|rejected|[]")
 
+    def test_nested_class_default_changes_the_library_but_keeps_the_same_reader(self):
+        profile = "nested-defaults"
+        self.assertEqual(profiles.units(profile), profiles.units("foreign-defaults"))
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertNotIn(profile, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.LIBRARIES[profile].name, "NestedDefaults.kt")
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("14:33", "17:30")],
+        })
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])

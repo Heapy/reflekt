@@ -171,6 +171,10 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "nested-defaults": source_contract(
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (15, 36), (16, 33), (18, 34))],
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33), (17, 30))],
+    ),
     "creator-rows": source_contract(
         [
             (FULL_CLASS, "FUNCTION|createInstance|1||*", (9, 22), (10, 25), (11, 23), (12, 26), (13, 22)),

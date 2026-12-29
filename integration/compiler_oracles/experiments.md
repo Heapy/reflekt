@@ -186,6 +186,14 @@ receivers=( 1974629455b3b8c05e065b45 8ba1bbf5d7fb1c1cd73bf21d 91f6eb276396678852
 pilot statics-before reified "${receivers[@]}"
 pilot sink-final static-receiver "${receivers[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-sink static-receiver
+defaults=( 0688b41c29341c41b74514ec 0e733f06453f0fd780dc2d3d 1894d005955104b0eb324737 22d7a0085932973d4e20629f
+           307e02dc10c0a1d5f17ef117 311f2c9724601d7e625574b2 3e309162fdda2a167b64cf06 76057840e1e999928a00e4d7
+           765795523cde282eb9a97d38 76ac6e1b0c72051d0d6e1ce7 7a16b994c641d1425504498e a01ac504ec126e5935f40911
+           a64957a6d917dc59d6349066 a8b96721cfaf7c298730d09e ceee8fe9a7cfe4da5431d554 dc827e8544ac6ed2f142ec75
+           f354e88b529a55ac6626b2c0 f876b578088e39f8daa9b280 f97871bc0a4fda0dcfeb473a )
+pilot nested-foreign foreign-defaults "${defaults[@]}"
+pilot nested-first nested-defaults "${defaults[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-defaults nested-defaults
 ```
 
 ## 3,930 bodies
