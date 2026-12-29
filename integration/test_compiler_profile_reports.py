@@ -89,6 +89,14 @@ class PublicReportTest(unittest.TestCase):
         values = observe(false_positive)["values"]
         self.assertEqual(values["REPORT.calls"], 1)
         self.assertEqual(values["REPORT.fallback"], ["11:26 members (unsupported operation requires JVM reflection)"])
+        cause = (false_positive.replace("11:26", "18:20").replace("members", "cause")
+                 .replace("boundary.Registry", "java.lang.reflect.InvocationTargetException")
+                 .replace("kotlin.String", "kotlin.Throwable").replace("KOTLIN|", "JAVA|"))
+        self.assertEqual(observe(cause)["values"]["REPORT.fallback"],
+                         ["18:20 cause (unsupported operation requires JVM reflection)"])
+        for bad in (cause.replace("18:20", "18:21"), cause.replace("TargetException", "Error"),
+                    cause.replace("Throwable", "String"), cause.replace("|GET|", "|FUNCTION|")):
+            self.assertEqual(observe(bad)["status"], "report_error")
         for bad in (false_positive.replace("Registry", "Other"), false_positive.replace("11:26", "11:24"),
                     false_positive.replace("kotlin.String", "kotlin.Any"),
                     false_positive.replace("KOTLIN|", "UNKNOWN|"),

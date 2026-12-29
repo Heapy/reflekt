@@ -103,13 +103,14 @@ MIGRATION_WARNINGS = [
     f"{site} (indexed operation may require JVM fallback)"
     for site in ("11:24 members", "12:26 constructors", "12:52 parameters")
 ]
-# These three application calls must stay outside the reflection report. Only a public warning
+# These application calls must stay outside the reflection report. Only a public warning
 # at one of their actual sites, with the original owner and signature, proves a false positive.
 OWNED = {(10, 37): ("KClass", "GET|isFinal|0||kotlin.Boolean")}
 BUSINESS_CALLS = {
     (11, 26): "boundary.Registry|boundary.Registry|GET|members|0||kotlin.String|false",
     (12, 27): "boundary.Registry|boundary.Registry|FUNCTION|call|0|kotlin.String|kotlin.String|false",
     (13, 15): "kotlin.io||FUNCTION|println|0|kotlin.Any|kotlin.Unit|false",
+    (18, 20): "java.lang.reflect.InvocationTargetException|java.lang.reflect.InvocationTargetException|GET|cause|0||kotlin.Throwable|false",
 }
 UNSUPPORTED = {
     "enums": ("REPORT.enums", []),

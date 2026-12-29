@@ -150,7 +150,7 @@ PROFILES = {
     "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
     "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
                 "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),
-    "owned": ("Owned", None, "boundary.OwnedKt", "owned.registry|true|orders|ready"),
+    "owned": ("Owned", None, "boundary.OwnedKt", "owned.registry|true|orders|ready|offline"),
     "migration": ("Migration", None, "boundary.MigrationKt", "migration.handlers|true|"
                   "[dispatch, equals, hashCode, key, toString]|[key]|true"),
     "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",

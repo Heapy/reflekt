@@ -1,6 +1,8 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_oracle_modes import compare, options
+from compiler_oracle_modes import check_strict, compare, options
 from optimization_matrix import PASSES
 
 
@@ -12,6 +14,30 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 
 class OracleModesTest(unittest.TestCase):
+    def test_warning_free_sources_must_compile_and_match_the_executed_report_binaries(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            log = base / "strict.log"
+            log.write_text("")
+            with self.assertRaises(ValueError):
+                check_strict(base, "", 0, 0)
+            for name in ("strict-classes", "classes"):
+                (base / name).mkdir()
+                (base / name / "Probe.class").write_bytes(b"same")
+            self.assertEqual(check_strict(base, "", 0, 0), 0)
+            for status, output in [(1, ""), (0, STRICT), (0, "unexpected warning")]:
+                log.write_text(output)
+                with self.assertRaises(ValueError):
+                    check_strict(base, "", status, 0)
+            log.write_text("")
+            (base / "strict-classes/Probe.class").write_bytes(b"different")
+            with self.assertRaises(ValueError):
+                check_strict(base, "", 0, 0)
+            log.write_text(STRICT)
+            with self.assertRaises(ValueError):
+                check_strict(base, REPORT, 0, 1)
+            self.assertEqual(check_strict(base, REPORT, 1, 1), 1)
+
     def test_strict_requires_exact_source_severity_reason_and_no_other_failure(self):
         self.assertEqual(compare(REPORT, STRICT), 1)
         for log in ("", STRICT * 2, STRICT.replace("members", "constructors"), STRICT.replace("2:8", "2:9"),

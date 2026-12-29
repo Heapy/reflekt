@@ -33,7 +33,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | array-roles | Replacing an enum-array default with an empty value must still initialize its enum. Compare the JVM return type of a class-array annotation method with its implementation. Check the names, kinds and visibility of the enum’s declared members independently of static lookup. |
 | generic-key | Read and invoke a generic member extension getter without Full. Its expected type parameter comes from the declaration because Full 2.4.21 omits getter parameters. |
 | reified | Preserve both reified declarations through fallback, a JVM field and the receiver slot of object and companion static methods. |
-| owned | An application's registry provides its own `members` and `call`. The report must recognize only `KClass.isFinal`. An unsupported warning on a registry operation or `println` points to a false positive. |
+| owned | Only `KClass.isFinal` is a reflection query. Read a registry's own `members` and `call`, then print a wrapped failure's `cause`. Even a receiver in `java.lang.reflect` can expose ordinary properties. |
 | migration | A service discovers handlers while Full is still installed. Match seven explicit operations against the public call count and source warnings. A change in the internal lowering strategy alone earns no credit. |
 | module | A query in another file reads nested and sealed classes plus an internal array annotation. Two same-arity constructors test signature ambiguity against Full parameter subtyping. |
 | java-owners | A Callable and a Runnable share mutable state. Verify their JVM supertypes, invocation order and a platform no-argument constructor with no fallback installed. |
