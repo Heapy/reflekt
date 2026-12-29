@@ -769,6 +769,74 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_static_object_default_probe_requires_both_compilers(self):
+        names = ["reified", "static-receiver", "slots", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["static-receiver"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["isObjectReceiver", "isObjectReceiver", "modifierBits"]):
+            for target in site["targets"].values():
+                target["path"] = "ParameterLayout.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["static-receiver", "suite", "slots"], ["slots", "suite", "reified"],
+                          ["slots", "suite", "reified"]])
+
+    def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
+        names = ["related", "suite", "related-indexed", "unindexed-members"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["unindexed-members"][VERSIONS[-1]].remove(3)
+        methods = ["constructorsFor", "analyzeCallables", "addProperties", "addProperties", "coversMembers"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "CallableAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["unindexed-members", "suite", "related-indexed"]] * 3 +
+                         [["related-indexed", "suite", "related"]] * 2)
+
+    def test_lowering_reports_need_a_working_fallback_on_both_versions(self):
+        names = ["links", "suite", "compound", "exact-lookup", "migration", "compatibility"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["compatibility"][VERSIONS[-1]].remove(3)
+        hits["compatibility"][VERSIONS[0]].remove(4)
+        for site, method in zip(self.plan["sites"], ["visitCall", "analyzeLiteral", "specialize",
+                                                    "visitCall", "specialize"]):
+            for target in site["targets"].values():
+                target["path"] = "QuerySpecialization.kt" if method == "specialize" else "ReflectionLowering.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["compatibility", "suite", "migration"]] * 2 +
+                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "compound"],
+                          ["exact-lookup", "suite", "links"]])
+
+    def test_dsl_owner_matching_preserves_the_lite_and_dispatch_alternatives(self):
+        names = ["dispatch", "command-factory", "lite-shadow", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["command-factory"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "ReflectionRecognizer.kt"
+            site["method"] = "belongsTo"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["command-factory", "suite", "lite-shadow", "dispatch"],
+                          ["lite-shadow", "suite", "dispatch"]])
+
+    def test_generated_annotation_contracts_precede_array_defaults_only_on_paired_hits(self):
+        names = ["spelling", "suite", "annotation-keys", "array-roles"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["annotation-keys"][VERSIONS[-1]].remove(4)
+        for site, method in zip(self.plan["sites"], ["hash", "elementHash", "equality", "render", "text"]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationObject.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["annotation-keys", "suite", "array-roles"]] * 4 + [["array-roles", "suite", "spelling"]])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

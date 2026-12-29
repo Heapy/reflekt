@@ -171,6 +171,28 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "static-receiver": source_contract(
+        [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (15, 31))],
+        [
+            ("KCallable", "GET|parameters|0||kotlin.collections.List", (16, 28)),
+            ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (17, 26)),
+            ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (18, 28), (22, 36)),
+        ],
+    ),
+    "unindexed-members": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (30, 69), (37, 55)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (33, 39)),
+            (FULL_CLASS, "GET|declaredMemberExtensionProperties|1||kotlin.collections.Collection", (34, 43)),
+            (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 40)),
+            ("KClass", "GET|constructors|0||kotlin.collections.Collection", (36, 46), (37, 33)),
+        ],
+        [(FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (38, 40), (39, 43))],
+    ),
+    "annotation-keys": source_contract(
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (43, 31))],
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (23, 45))],
+    ),
     "command-factory": source_contract([
         (DSL, "FUNCTION|annotatedWith|0|kotlin.reflect.KClass|kotlin.collections.List", (13, 67)),
         (DSL, "FUNCTION|subtypesOf|1|kotlin.reflect.KClass|kotlin.collections.List", (14, 77)),

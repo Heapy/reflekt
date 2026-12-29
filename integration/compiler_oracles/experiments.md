@@ -109,6 +109,35 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-view
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-owned owned
+arrays=( 73f71d41f11ed8d755d7e066 a6582cd0af6a0feb91ee5766 6968d79abcf340f8ec83b883 0b8775fb40399331c564f536
+         0521eacd3d2522b04aedbb02 4fb1bf500d7683f6f2b7d19f 38588f19e852dbcaa932de7a a2ac70e2712f3a094e69a93f )
+labels=( 3a95bc8beab0335df5c7cf75 603f28d0111c494bcecafa9c )
+pilot ann-before array-roles "${arrays[@]}"
+pilot ann-labels-before class-queries "${labels[@]}"
+pilot keys-after annotation-keys "${arrays[@]}" "${labels[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys annotation-keys
+```
+
+### Linux controls
+
+Use the same `dd535102` setup on Linux x64 and Temurin 17.0.21.1+2. Compare these pilots separately.
+
+```bash
+members=( ac59d32404d1ac38d15a940e 80fa6a5b73bac9df6c10663f ce95de78c00ab4ad4420481b 2175f5e83b1028673d1f2511
+           f3e54cc7a1e24d5234a1f1db f43432fd9288a6c79266cdbb 0f2fc8d3e66643d87a154893 fc8b8edcecc2fbe1013ff185
+           bd5b09d2579d1fc8d4ead2bd c44cf75f73a4cf4175437e6f c8af52f3f25e04f368aeca4d d7a095460b0aabafccf1821e )
+ctors=( 00aa0efe4023e06f02651ce1 04858f7dabd920bb404d4067 37b514781d68aa91c615501a a6997d3720d5e8f3a3ea9407 )
+binding=f242fc0da51557d759b7cf26
+pilot unindex-related related "${members[@]}"
+pilot unindex-ctor class-queries "${ctors[@]}"
+pilot unindex-bindings bindings "$binding"
+pilot unindex-after unindexed-members "${members[@]}" "${ctors[@]}" "$binding"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-unindexed unindexed-members
+receivers=( 1974629455b3b8c05e065b45 8ba1bbf5d7fb1c1cd73bf21d 91f6eb276396678852c9cf58
+            a5db4fc292257e01a78f3666 c9b18334b2625dada35e59d8 )
+pilot statics-before reified "${receivers[@]}"
+pilot sink-final static-receiver "${receivers[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-sink static-receiver
 ```
 
 ## 3,930 bodies
@@ -131,6 +160,7 @@ PY
 markers=( $(select_sites IndexScope 'markerOrClass|hasOnlyMarkerInterfaces') )
 other=a4588ec0195d6fa54008cf63
 pilot marker-base scope ${markers[@]/$other/}
+pilot marker-replaced replacement ${markers[@]/$other/}
 pilot marker-java java-owners "$other"
 pilot marker-edges marker-edges "${markers[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-marker marker-edges
@@ -138,5 +168,16 @@ dispatch=( $(select_sites ReflectionRecognizer 'signature|classifierName|belongs
 pilot dispatch-base dispatch "${dispatch[@]}"
 factory=( $(printf '%s\n' "${dispatch[@]}" | grep -Ev '^(1693cf40|cda7c519|2e548237|8ad5f49d)') )
 pilot dsl-after command-factory "${factory[@]}"
+owners=( $(select_sites ReflectionRecognizer belongsTo dispatch) )
+pilot dsl-owner command-factory "${owners[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-factory command-factory
+links=( $(select_sites ReflectionLowering 'analyzeLiteral|visitCall|resolve' links)
+        $(select_sites QuerySpecialization specialize links) )
+scope=( $(select_sites QuerySpecialization specialize scope) )
+pilot hint-links links "${links[@]}"
+pilot hint-scope scope "${scope[@]}"
+first=( 0528a3c19f0c9206fdbcff6a 325decf7dac014f96f1e97e5 4993feaba59d62b560e71f90 51dfcc7caa36d63a742185ae )
+rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}")) )
+pilot hint-migration migration "${first[@]}" "${owners[@]}"
+pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
 ```

@@ -665,6 +665,18 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(audit.sample(record, expected), record)
             self.assertNotEqual(record, expected)
 
+    def test_annotation_keys_compare_ordinary_construction_and_generated_metadata(self):
+        profile = "annotation-keys"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES[profile][-1].split("|")[1:], [
+            "[first, first, other]", "[true, true, true, true, false]", "[true, true, true]",
+            "true", "true", "first", "true",
+        ])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": ["23:45 annotations (indexed operation may require JVM fallback)"],
+        })
+
     def test_inlined_annotation_values_use_the_literal_unindexed_branch(self):
         oracle, plugin = self.commands("spelling")
         self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
@@ -735,6 +747,25 @@ class CompilerInputTest(unittest.TestCase):
             "REPORT.calls": 7,
             "REPORT.fallback": [f"{site} memberProperties (indexed operation may require JVM fallback)"
                                 for site in ("19:56", "21:49")],
+        })
+
+    def test_static_calls_validate_the_instance_before_default_evaluation_without_full(self):
+        profile = "static-receiver"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in
+                                ("16:28 parameters", "17:26 call", "18:28 callBy", "22:36 callBy")],
+        })
+
+    def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
+        profile = "unindexed-members"
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} memberProperties (indexed operation may require JVM fallback)"
+                                for site in ("38:40", "39:43")],
         })
 
     def test_detached_children_need_their_parents_only_for_private_metadata(self):

@@ -10,6 +10,7 @@
 | dd535102 | Local targeted pilots | 3,823 | Profile-specific | 3,250 | 3,643 IDs shared with the preceding local plan |
 | 0b8cc162 | Local targeted pilots | 3,930 | Profile-specific | 3,341 | 3,406 IDs shared with dd535102 |
 | 7ffb8acf | Local inventory | 3,932 | Profile-specific | 3,343 | 3,705 IDs shared with 0b8cc162 |
+| 2ac754f6 | Local inventory | 3,939 | Profile-specific | 3,349 | 3,802 IDs shared with 7ffb8acf |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -40,7 +41,7 @@ Another eight sites changed generated output on one target per pair. The other 1
 
 The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
 
-Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, valid compiler reports changed calls or warnings on both versions. Five other pairs had unverifiable reports. These still earn zero. Try Full-backed controls for `ReflectionLowering.visitCall` (8 sites) and `QuerySpecialization.specialize` (10) so a program can complete after losing direct calls.
+Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, valid compiler reports changed calls or warnings on both versions. Five other pairs had unverifiable reports. These still earn zero. The [Full-backed pilots](#interface-boundaries-and-dsl-recognition) test the same behavior in applications that can complete.
 
 Group the 856 by `paired_output` to choose a first probe. This groups identical changed artifacts and report deltas on the same both-target surviving inputs. There are 557 groups, including 117 shared by 416 sites. Other inputs and failures can differ. Always verify each site independently.
 
@@ -83,8 +84,9 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Generated registry | member-contract, 2 survivors + 7 application errors | route-registry, 7 survivors | 2 | 26 / 32 | 208 / 257 |
 | Kotlin rename behind Java | java-history, 1 survivor | java-history with phase warnings | 1 | 42 / 50 | 178 / 232 |
 | Child without parent provider | accessors, 15 survivors | detached-rows, no survivors | 15 | 38 / 70 | 299 / 490 |
+| Annotation equality, hash and spelling | array-roles and class-queries, 10 survivors | annotation-keys, 1 survivor | 9 | 38 / 46 | 254 / 316 |
 
-**41 distinct additions across 52 sites** including 18 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**50 distinct additions across 62 sites** including 27 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
@@ -96,13 +98,27 @@ The incremental application and invalidation checks passed with and without the 
 
 One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
 
+The first annotation probe caught seven and failed twice (42 launches, 244 s). Using class arrays for every member exposed both failures as successful runs with wrong spelling. The nine changes include five spelling, three hash and one equality defects. Both modes agreed on one warning. Full and Reflekt controls passed on JDK 17 and when replayed on JDK 21. At `0521eacd3d2522b04aedbb02` only the second JVM exposed a nested-name change in the marked classes. Keep it uncredited here.
+
 ### Interface boundaries and DSL recognition
 
-On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, 20 sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s). This comparison does not account for overlap with `replacement`. Three zero tests at `IndexScope.kt:95,99` still survived.
+On plan `9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615`, **40 distinct additions on 53 matched sites**. All 40 changed public diagnostics. Seven more were already detectable, six remain uncredited and two dispatch sites had no matching trial.
+
+Twenty sites survived `scope` and the remaining site survived `java-owners` (58 K2 launches, 368 s). `replacement` already caught seven of the 20 (126 launches, 584 s). `marker-edges` caught 18 of 21 through REPORT (88 launches, 506 s), adding 11. Three zero tests at `IndexScope.kt:95,99` still survived.
 
 The superclass supplies private metadata. Empty interfaces and private helpers must preserve the safe member lists. Public members and an inherited marker require three warnings. REPORT and STRICT agreed with optimizations on and off on both K2s.
 
-All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL discovery and binding program reached eight, caught seven and had one compiler error (38 launches, 259 s). All seven reduced the public call total from eight to zero while returning correct results. Both optimization modes agreed on the two warnings for named and resolver-based creation. Together these pilots add **25 distinct witnesses on 29 matched sites**. Four dispatch sites had no matching DSL trial.
+All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL program caught seven signature checks and two owner checks through reduced public call counts, with one compiler error (54 launches, 319 s). Both optimization modes agreed on the two warnings for named and resolver-based creation.
+
+All 13 `links` and nine `scope` applications failed at lowering and specialization sites (62 launches, 365 s). Full fallback let `migration` catch four lost call totals and `compatibility` expose 16 changed warnings (110 launches, 619 s). Two `resolve` trials still failed compilation or report validation. The two DSL owner changes also produced invalid reports in `migration`. Only the independent successful DSL applications count.
+
+### Linux replay on dd535102
+
+Temurin 17.0.21.1+2 produced the same 3,823 bodies, compiler, sources and classpaths as the Mac. Only the recorded Java host changed. Keep Linux plan `a3ace819209c37e0ff7a92cf6260747734ca64bb41b74201ee9ab8534b0c870e` separate.
+
+On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`. Two applications and one compiler failed (62 K2 launches, 182 s). `unindexed-members` added **nine REPORT witnesses on 17 sites** (62 launches, 169 s). Eight incorrectly warned on public properties and one on overloaded constructors. Two also dropped a necessary warning. Both modes agreed on the delegate and restricted setter. Five survived, two failed compilation and one application failed.
+
+Five object-receiver mutations survived `reified` (20 launches, 56 s). Each let an invalid receiver trigger default evaluation and publish a value. `static-receiver` exposed both events (28 launches, 72 s), then also checked the returned value and public reports (28 launches, 78 s). Four REPORT and STRICT sites agreed per mode. Count these five once, for **14 distinct Linux additions on 22 sites**.
 
 ## Reproduce
 
