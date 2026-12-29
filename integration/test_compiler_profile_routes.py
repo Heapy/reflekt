@@ -474,6 +474,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([r["planned"] for r in table[:4]],
                          [["facade-keys"], ["facade-keys"], ["bindings"], ["facades"]])
 
+    def test_source_and_provider_references_use_complementary_binary_observations(self):
+        names = ["handles", "bindings", "source-keys", "facade-keys", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["source-keys"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            site["method"] = "needsKey" if i < 2 else "referenceTarget"
+            for target in site["targets"].values():
+                target["path"] = "ReflectionLowering.kt" if i < 2 else "ReferenceGenerator.kt"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"][:2] for r in table[:2]], [["source-keys", "suite"], ["handles", "suite"]])
+        self.assertEqual(table[2]["planned"], ["facade-keys", "suite", "source-keys"])
+
     def test_facade_completeness_requires_both_lite_consumers_to_reach_the_decision(self):
         names = ["scope", "facades", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

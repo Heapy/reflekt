@@ -383,6 +383,19 @@ class CompilerInputTest(unittest.TestCase):
         missing = expected.replace("deliver=42", "null=null")
         self.assertEqual(audit.sample(missing, expected), missing)
 
+    def test_source_reference_producer_and_frozen_reader_are_distinct(self):
+        profile = "source-keys"
+        self.assertEqual(profiles.units(profile), ["Returns"])
+        self.assertEqual(profiles.PROFILES[profile][1], "KeyReader")
+        for command in self.commands(profile):
+            self.assertEqual([p.name for p in command[-2:]], ["Messages.kt", "Returns.kt"])
+            self.assertNotIn(profiles.FIXTURES / "KeyReader.kt", command)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "binary.references|[true, true, true]|mail|7|next:ok")
+        for missing in (expected.replace("true", "false", 1), expected.replace("|7|", "|1|")):
+            self.assertEqual(audit.sample(missing, expected), missing)
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])

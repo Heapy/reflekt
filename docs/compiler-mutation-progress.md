@@ -162,6 +162,8 @@ An indexed `NestedDefaults` producer and `ForeignReaders` consumer added no witn
 
 `arguments` and `bindings` left 17 survivors, three version disagreements and one compiler failure (62 launches, 372 s). On those 21 sites `facade-keys` **added nine** by matching the provider's functions to a caller's binary references. Seven survived and five failed compilation. One newly reached property projection also failed compilation (72 launches, 386 s total). Both compilers matched Full with zero warnings in both modes and optimization settings. An extra `indexFunction` control survived both inputs (12 launches each, 53 / 58 s). Raw replay found 16 distinct additions across this plan including `rejections`.
 
+A combined source and provider prototype gained four but lost one to a compiler error on 26 sites (86 launches, 443 s). Keep the provider caller and run `source-keys` separately. It found **four more** on 11 sites, with six survivors and one compilation failure (40 launches, 196 s). Two returned properties compared unequal to binary references even when reading and writing worked. Four extra controls in `handles` and `abstract` survived (26 launches, 136 s). Both modes and both optimization settings passed on each K2. Across 62 matched sites the split inputs and constructor checks added **20 distinct witnesses** and retained two.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

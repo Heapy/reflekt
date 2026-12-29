@@ -344,7 +344,10 @@ at_slots message-after facade-keys 726
 at_slots message-plain arguments 385 596 1050 2060 2414 3046 3900
 at_slots message-bind bindings 268 505 535 1157 1627 1631 1998 2183 2487 2842 3021 3110 3149 3747
 at_slots binary-facades facade-keys 268 385 505 535 596 1050 1157 1627 1631 1998 2060 2183 2414 2487 2842 3021 3046 3110 3149 3747 3779 3900
-for profile in rejections compatibility class-queries facade-keys; do
+at_slots facade-handles handles 492 857
+at_slots facade-abstract abstract 420 1881
+at_slots source-returns source-keys 492 505 535 857 1157 1627 1881 2487 3021 3779 3900
+for profile in rejections compatibility class-queries facade-keys source-keys; do
   python3 integration/compiler_oracle_modes.py --jar "$jar" --out "build/modes-$profile" "$profile"
 done
 ```
