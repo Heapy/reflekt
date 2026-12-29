@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection) ;;
+    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection|class-of) ;;
     private-this|companion-hybrid|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
@@ -29,6 +29,7 @@ plugins {
 }
 application { mainClass = "query.QueryKt" }
 reflekt {
+    dsl.set(providers.gradleProperty("useDsl").map(String::toBooleanStrict).orElse(false))
     lite.set(providers.gradleProperty("useLite").map(String::toBooleanStrict).orElse(false))
     fallback.set(providers.gradleProperty("full").map(String::toBooleanStrict).orElse(false))
     mode.set(providers.gradleProperty("mode").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
@@ -393,6 +394,77 @@ KOTLIN
         if ./gradlew -p "$folder" -Pcompiler="$version" -Pmode=STRICT -PdisabledOptimizations=all \
             --console=plain --no-build-cache :history:compileKotlin >"$log" 2>&1; then exit 1; fi
         python3 integration/mode_diagnostics.py "$log" --query STRICT --expect members:17:32 members:18:29
+        ;;&
+    class-of|all)
+        # Exact DSL literals must have the same provider-free selection as Kotlin class literals.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import io.heapy.reflekt.Reflekt
+
+class Ready {
+    fun ok() = 42
+    fun match() = 1
+    fun match(value: Int) = value
+}
+class Plain {
+    inline fun <reified T> hidden(): T? = null
+    fun ok() = 24
+}
+class Excluded {
+    inline fun <reified T> hidden(): T? = null
+    val value = 5
+}
+private fun actions() = listOf(
+    Reflekt.classOf<Ready>().constructors.single().name,
+    Reflekt.classOf<Ready>().members.single { it.name == "ok" }.name,
+    Reflekt.classOf<Plain>().members.single { it.name == "ok" }.name,
+    Reflekt.classOf<Excluded>().members.single { "value" == it.name }.name,
+    try { Reflekt.classOf<Ready>().members.single { it.name == "absent" }.name }
+    catch (_: NoSuchElementException) { "absent" },
+    try { Reflekt.classOf<Ready>().members.single { it.name == "match" }.name }
+    catch (_: IllegalArgumentException) { "duplicate" },
+)
+fun main() {
+    check(Thread.currentThread().contextClassLoader.getResource("kotlin/reflect/full/KClasses.class") == null)
+    println("state " + actions())
+}
+KOTLIN
+        for pass in default MEMBER_LOOKUP_FUSION QUERY_SPECIALIZATION all; do
+            flags=(-PuseDsl=true)
+            if [[ "$pass" != default ]]; then flags+=("-PdisabledOptimizations=$pass"); fi
+            compile "class-of-$pass" -Pmode=STRICT "${flags[@]}"
+            grep -Fxq 'state [<init>, ok, ok, value, absent, duplicate]' "$folder/class-of-$pass.txt"
+        done
+        compile class-of-hybrid -PuseDsl=true
+        diff -u "$folder/class-of-default.txt" "$folder/class-of-hybrid.txt"
+        compile class-of-report -Pmode=REPORT -PuseDsl=true --info
+        diff -u "$folder/class-of-default.txt" "$folder/class-of-report.txt"
+        grep -Fq 'Reflekt compilation report: calls=23 constants=0 direct=8 standard=15 indexed=0 fallback=0 unsupported=0 '             "$folder/class-of-report.log"
+        if grep -Fq 'Reflekt REPORT:' "$folder/class-of-report.log"; then exit 1; fi
+        # A computed receiver must still run once, including when it throws.
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import io.heapy.reflekt.Reflekt
+
+class Outer { fun ok() = 42 }
+private val events = mutableListOf<String>()
+private fun owner(label: String): Reflekt {
+    events += label
+    if (label == "throw") error(label)
+    return Reflekt
+}
+fun main() {
+    val first = owner("first").classOf<Outer>().members.single { it.name == "ok" }.name
+    val second = owner("second").classOf<Outer>().constructors.single().name
+    val failed = try { owner("throw").classOf<Outer>().members.single { it.name == "ok" }.name }
+        catch (e: IllegalStateException) { e.message }
+    println("state $first $second $failed $events")
+}
+KOTLIN
+        compile class-of-effects -PuseDsl=true
+        grep -Fxq 'state ok <init> throw [first, second, throw]' "$folder/class-of-effects.txt"
+        compile class-of-disabled -PuseDsl=true -PdisabledOptimizations=all
+        diff -u "$folder/class-of-effects.txt" "$folder/class-of-disabled.txt"
         ;;&
     companion|all)
         # Outer and Model are included without their companions. Catalog includes its nested classes.

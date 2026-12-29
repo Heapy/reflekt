@@ -136,7 +136,8 @@ internal class ReflectionLowering(
     }
 
     private fun MemberLookup.literalPlan(target: LiteralTarget, route: Resolution.Indexed): Specialization? {
-        if (receiver !is IrClassReference || lite) return null
+        // Literal analysis already rejected computed receivers and accepted exact Reflekt.classOf<T>().
+        if (lite) return null
         // A reified sibling can prevent enumeration while the exact named member is still provable.
         val required = name != null && route.mayFallback
         if (!required && !fuseMembers) return null
@@ -154,6 +155,7 @@ internal class ReflectionLowering(
                 // A suspend or generic member may need the index even when its name is known.
                 literalCalls.generate(lookup.access, decision, target, plan, currentFile, scope, parent,
                     singleName = lookup.name ?: "<init>", single = expression)?.let {
+                    recordConsumed(lookup.receiver as? IrCall)
                     recordConsumed(lookup.read)
                     return emit(lookup.access, it)
                 }
