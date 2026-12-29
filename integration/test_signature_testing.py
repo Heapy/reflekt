@@ -43,6 +43,8 @@ class SignatureTesting(unittest.TestCase):
         self.assertIn("public Java relay", extraction_skip(self.root))
         relay.write_text("public class Relay<U> extends Parent<U> {}")
         self.assertIsNone(extraction_skip(self.root))
+        relay.write_text("public class Relay extends Parent<String> {}")
+        self.assertIsNone(extraction_skip(self.root))
         parent.write_text("internal open class Parent<T> {\n}")
         self.assertIn("public", extraction_skip(self.root))
 
@@ -168,7 +170,7 @@ class SignatureTesting(unittest.TestCase):
 
     def test_unsupported_or_empty_recipes_are_rejected(self):
         file = self.root / "recipes.csv"
-        for text in ("# signatures,6,0\nheader\n0,true\n", "# signatures,5,0\nheader\n"):
+        for text in ("# signatures,7,0\nheader\n0,true\n", "# signatures,6,0\nheader\n"):
             file.write_text(text)
             with self.assertRaisesRegex(ValueError, "Unknown or empty"):
                 recipes(self.root)

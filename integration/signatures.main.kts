@@ -20,8 +20,8 @@ enum class Argument(private val template: String, val expression: String) {
     val type get() = specialize("String")
 }
 
-enum class Operation { ECHO, CONSUME, EXTENSION, FUNCTION }
-enum class Relay { NONE, KOTLIN, JAVA }
+enum class Operation { ECHO, CONSUME, EXTENSION, FUNCTION, DECLARED_NULLABLE }
+enum class Relay { NONE, KOTLIN, JAVA, JAVA_STRING }
 
 data class Recipe(
     val ordinal: Int,
@@ -38,12 +38,15 @@ data class Recipe(
     val arity: Int = 2,
 ) {
     val callback get() = operation == Operation.EXTENSION || operation == Operation.FUNCTION
+    val javaRelay get() = relay == Relay.JAVA || relay == Relay.JAVA_STRING
+    val declaredNullable get() = operation == Operation.DECLARED_NULLABLE
     val invokes get() = focus in listOf("all", "direct", "invoke", "named", "omitted", "missingRequired")
     val defaultSlots get() = listOf(2, 30, 31, 32).filter { it < arity }
 
     init {
         require(ordinal >= 0 && rank in 0..2 && (!spread || rank > 0))
-        if (relay == Relay.JAVA) require(!java && operation == Operation.ECHO && arity == 2)
+        if (javaRelay) require(!java && (operation == Operation.ECHO || declaredNullable) && arity == 2)
+        if (declaredNullable || relay == Relay.JAVA_STRING) require(!java && argument == Argument.PLAIN)
         if (operation == Operation.CONSUME) require(java && rank > 0 && !generic)
         if (callback) require(!java && !generic && rank == 0 &&
             argument in listOf(Argument.PLAIN, Argument.NULLABLE))
@@ -66,13 +69,16 @@ data class Recipe(
         if (focus == "all") {
             val focused = copy(focus = observation)
             // Try the smallest legal signature first. Fall back to independent edits for interacting features.
-            add(focused.copy(overload = false, relay = Relay.NONE, spread = false, argument = Argument.PLAIN,
+            val minimal = focused.copy(overload = false, relay = Relay.NONE, spread = false, argument = Argument.PLAIN,
                 generic = generic && observation == "bounds", rank = if (operation == Operation.CONSUME) 1 else 0,
-                arity = if (observation in maskChecks) 31 else 2))
+                arity = if (observation in maskChecks) 31 else 2)
+            add(minimal)
+            if (relay != Relay.NONE) add(minimal.copy(relay = relay))
             add(focused)
         }
         if (overload) add(copy(overload = false))
         if (relay != Relay.NONE) add(copy(relay = Relay.NONE))
+        if (declaredNullable) add(copy(operation = Operation.ECHO))
         if (generic) add(copy(generic = false))
         if (spread) add(copy(spread = false))
         if (arity > 2) {
@@ -104,7 +110,7 @@ data class Recipe(
     }
 }
 
-val version = 5
+val version = 6
 val flags = listOf(false, true)
 val kotlinPaths = listOf(Relay.NONE, Relay.KOTLIN)
 val originalArguments = listOf(Argument.PLAIN, Argument.ARRAY, Argument.PROJECTED)
@@ -139,6 +145,17 @@ val relays = buildList {
             add(Recipe(0, false, Relay.JAVA, rank, argument, generic, spread))
 }
 
+// Hold the argument and signature fixed while varying where the question mark and substitution originate.
+fun declarations(seed: Long): List<Recipe> {
+    val forms = arrays.filter { !it.java && it.relay == Relay.NONE && it.argument == Argument.PLAIN }
+    val ordered = forms.take(1) + forms.drop(1).shuffled(Random(seed xor (6L shl 32)))
+    return ordered.flatMap { plain ->
+        val nullable = plain.copy(operation = Operation.DECLARED_NULLABLE)
+        listOf(nullable, nullable.copy(relay = Relay.JAVA), nullable.copy(relay = Relay.JAVA_STRING),
+            plain.copy(relay = Relay.JAVA_STRING))
+    }
+}
+
 fun interleave(groups: Collection<List<Recipe>>) =
     (0 until groups.maxOf { it.size }).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
 
@@ -152,11 +169,12 @@ fun pool(seed: Long, suite: String): List<Recipe> = when (suite) {
     "substitutions" -> balanced(substitutions.groupBy { it.operation }.values, Random(seed xor (3L shl 32)))
     "defaults" -> balanced(defaults.groupBy { it.arity }.values, Random(seed xor (4L shl 32)))
     "relays" -> balanced(relays.groupBy { it.argument }.values, Random(seed xor (5L shl 32)))
+    "declarations" -> declarations(seed)
     "mixed" -> interleave(families.keys.map { pool(seed, it) })
     else -> error("Unknown suite $suite")
 }
 
-fun generate(pool: List<Recipe>, count: Int, shard: Int = 0, shards: Int = 1, nullability: Boolean = false): List<Recipe> {
+fun generate(pool: List<Recipe>, count: Int, shard: Int = 0, shards: Int = 1, nullability: Boolean = true): List<Recipe> {
     require(count in 1..pool.size && shards in 1..count && shard in 0 until shards)
     return (shard until count step shards).map { pool[it].copy(ordinal = it, nullability = nullability) }
 }
@@ -230,8 +248,9 @@ fun Recipe.parent() = buildString {
             appendLine("    fun probe(tag: $tag, x: $input): String { ${effect}return $body }")
         } else {
             val bound = if (bounded) "<E : Comparable<E>> " else ""
-            val input = (if (spread) "vararg " else "") + "x: " + array("T", depth)
-            val output = if (spread) "Array<out ${array("T", depth)}>" else array("T", rank)
+            val item = if (declaredNullable) "T?" else "T"
+            val input = (if (spread) "vararg " else "") + "x: " + array(item, depth)
+            val output = if (spread) "Array<out ${array(item, depth)}>" else array(item, rank)
             val extras = extraArguments { i ->
                 "a$i: Int" + if (!decoy && i in defaultSlots) " = ${100 + i}" else ""
             }
@@ -259,25 +278,31 @@ fun Recipe.shapeHelper(): String {
     """.trimIndent() + "\n"
 }
 
-fun Recipe.javaRelay() = """
-    package generated.$id;
-    public class Relay<U> extends Parent<U> {}
-""".trimIndent() + "\n"
+fun Recipe.relaySource(): String {
+    val signature = when (relay) {
+        Relay.JAVA -> "Relay<U> extends Parent<U>"
+        Relay.JAVA_STRING -> "Relay extends Parent<String>"
+        else -> error("Expected a Java intermediate class")
+    }
+    return "package generated.$id;\npublic class $signature {}\n"
+}
 
 fun Recipe.child(): String {
     val base = when (relay) {
         Relay.NONE -> "Parent<${argument.type}>"
         Relay.KOTLIN -> "Relay<String>"
         Relay.JAVA -> "Relay<${argument.type}>"
+        Relay.JAVA_STRING -> "Relay"
     }
     val value = when (operation) {
         Operation.EXTENSION -> """${argument.type}.() -> String = { step("body", this + "!") }"""
         Operation.FUNCTION -> """(${argument.type}) -> String = { step("body", it + "!") }"""
         else -> {
-            val expr = (0 until rank).fold(argument.expression) { acc, i ->
-                "arrayOf<${array(argument.type, i)}>($acc)"
+            val valueArgument = if (declaredNullable) Argument.NULLABLE else argument
+            val expr = (0 until rank).fold(valueArgument.expression) { acc, i ->
+                "arrayOf<${array(valueArgument.type, i)}>($acc)"
             }
-            "${array(argument.type, rank)} = $expr"
+            "${array(valueArgument.type, rank)} = $expr"
         }
     }
     val receiver = """step("receiver", receiver)"""
@@ -357,7 +382,7 @@ fun render(root: File, seed: Long, cases: List<Recipe>, suite: String = "reduced
     for (case in cases) {
         val dir = root.resolve(case.id).apply { mkdir() }
         dir.resolve(if (case.java) "Parent.java" else "Parent.kt").writeText(case.parent())
-        if (case.relay == Relay.JAVA) dir.resolve("Relay.java").writeText(case.javaRelay())
+        if (case.javaRelay) dir.resolve("Relay.java").writeText(case.relaySource())
         val file = root.resolve("Full${case.ordinal}.kt")
         val source = case.child()
         file.writeText(source)
@@ -379,9 +404,11 @@ fun selfTest(suite: String, size: Int) {
     check(all.size == size)
     val batch = generate(all, size)
     check(batch.size == size && batch.map { it.copy(ordinal = 0) }.distinct().size == batch.size)
+    check(batch.all { it.nullability })
+    check(generate(all, 1, nullability = false).single() == batch.first().copy(nullability = false))
     val sharded = (0..6).flatMap { generate(pool(942, suite), size, it, 7) }.sortedBy { it.ordinal }
     fun sources(recipe: Recipe) = listOfNotNull(recipe.child(), recipe.parent(),
-        if (recipe.relay == Relay.JAVA) recipe.javaRelay() else null)
+        if (recipe.javaRelay) recipe.relaySource() else null)
     check(batch.map(::sources) == sharded.map(::sources))
     check(batch.take(5) == generate(pool(942, suite), 5))
     check(runCatching { batch.first().copy(rank = 0, spread = true) }.isFailure)
@@ -389,10 +416,15 @@ fun selfTest(suite: String, size: Int) {
     for (case in batch) {
         check(Recipe.decode(case.encode()) == case)
         val source = case.child()
-        if (case.relay == Relay.JAVA) {
-            check("class Child : Relay<${case.argument.type}>" in source && "class Relay" !in source)
+        if (case.javaRelay) {
+            val specialization = if (case.relay == Relay.JAVA) "<${case.argument.type}>" else ""
+            check("class Child : Relay$specialization()" in source && "class Relay" !in source)
             check(runCatching { case.copy(java = true) }.isFailure)
             check(case.simpler("input").any { it.relay == Relay.NONE })
+        }
+        if (case.declaredNullable) {
+            check("T?" in case.parent() && "null" in source)
+            check(runCatching { case.copy(argument = Argument.NULLABLE) }.isFailure)
         }
         val count = when {
             case.callback -> 9
@@ -427,6 +459,14 @@ fun selfTest(suite: String, size: Int) {
     val chosen = select(batch, 8, batch.takeLast(1))
     check(chosen.take(2) == batch.take(2) && chosen.toSet().size == 8)
     if (suite == "defaults") check(batch.take(3).map { it.arity } == listOf(31, 32, 33))
+    if (suite == "declarations") {
+        check(batch.first().rank == 0 && !batch.first().generic)
+        for ((direct, generic, fixed, plain) in all.chunked(4)) {
+            check(direct.copy(relay = Relay.JAVA) == generic)
+            check(direct.copy(relay = Relay.JAVA_STRING) == fixed)
+            check(fixed.copy(operation = Operation.ECHO) == plain)
+        }
+    }
     val diverse = select(batch, 8, emptyList())
     check(batch.any { select(batch, 8, listOf(it)) != diverse })
     println("Verified ${batch.size} signatures in $suite, seven shards, guided selection and reduction")
@@ -437,6 +477,7 @@ when (args.firstOrNull()) {
         check(Recipe.decode("0,true,true,1,PLAIN,false,false,false,true").relay == Relay.KOTLIN)
         check(Recipe.decode("0,true,false,1,PLAIN,false,false,false,true,ECHO,input,2").relay == Relay.NONE)
         families.forEach { (name, size) -> selfTest(name, size) }
+        selfTest("declarations", 40)
         val mixed = pool(942, "mixed")
         check(mixed.take(families.size) == families.keys.map { pool(942, it).first() })
         selfTest("mixed", families.values.sum())
@@ -445,7 +486,7 @@ when (args.firstOrNull()) {
         val seed = args[2].toLong()
         val suite = args.getOrElse(7) { "arrays" }
         val cases = generate(pool(seed, suite), args[3].toInt(), args.getOrNull(4)?.toInt() ?: 0,
-            args.getOrNull(5)?.toInt() ?: 1, args.getOrNull(6)?.toBooleanStrict() ?: false)
+            args.getOrNull(5)?.toInt() ?: 1, args.getOrNull(6)?.toBooleanStrict() ?: true)
         render(File(args[1]), seed, cases, suite)
     }
     "guided" -> {

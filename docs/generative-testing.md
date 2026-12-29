@@ -23,9 +23,11 @@ python3 integration/signature_testing.py --suite substitutions --seed 24 --count
     --nullability --binary --passes --out build/pass-matrix
 python3 integration/signature_testing.py --suite defaults --seed 32 --count 3 \
     --binary --nullability --out build/signature-defaults
+python3 integration/signature_testing.py --suite declarations --seed 44 --count 4 \
+    --nullability --out build/signature-declarations
 ```
 
-Pull requests run the isolated regression and six array and six substitution cases on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per family, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
+Pull requests run the isolated regression, six array cases, six substitution cases and the four declaration controls on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases per family, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. For a full traversal set `--count` to the suite size and run `--shards 4 --shard N` for N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
 
 ## What is compared
 
@@ -37,15 +39,16 @@ Each suite specializes a Java or Kotlin parent directly or through an intermedia
 | `substitutions` | 96 | Nullable values, nullable arrays and components, nested projections, `in`, `out` and stars. Include Java methods whose only array is an input and Kotlin extension callbacks paired with ordinary functions of the same JVM shape. |
 | `defaults` | 24 | Inherit a Kotlin method with 31, 32 or 33 value parameters. Omit pure defaults at zero-based slots 2, 30, 31 and 32 where present. The dispatch receiver has a reflection index but takes no mask bit. |
 | `relays` | 50 | Inherit a Kotlin declaration through Java `Relay<U> extends Parent<U>`. Keep Kotlin nullability and nested projections across the Java type parameter. Vary rank, vararg and method bounds. |
+| `declarations` | 40 | Compare a Kotlin method with explicit `T?` directly, through a Java type parameter and through Java `extends Parent<String>`. Pair the last case with the same method using `T`. |
 
-Use `--suite mixed` to interleave the four seeded lists. The first twelve cases include three from each family. Exhausted lists drop out until all 290 shapes have appeared once.
+Use `--suite mixed` to interleave the first four families. The first twelve cases include three from each. Exhausted lists drop out until all 290 shapes have appeared once. The separate `declarations` suite groups its controls in fours, starting with a scalar and varying rank, vararg and recursive bounds in later groups.
 
 One physical batch supplies both builds. Java parents compile first. For a Java intermediate class, K2 reads its source and `javac` compiles it against the resulting Kotlin classes. `--binary` moves public Kotlin parents and their Java intermediate classes into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
 
 * The child reports recursive classifiers and projections, callable name and receiver, method bounds, vararg status and the extension marker on callback inputs. Compare `call` and `callBy` with direct Kotlin dispatch. Bind the named arguments in reverse map order after evaluating them in source order. [Trace.kt](../integration/fuzz/Trace.kt) captures values, cause chains, counts and ordered events.
 * For defaults, compare the optional parameter indices and the entire invocation trace with every value supplied explicitly. Removing a required argument must raise `IllegalArgumentException` before the body runs.
 * A transformed JVM has neither Full nor a fallback adapter. A missing provider, untransformed lookup, missing observation, reference rejection, timeout or failed process cannot count as agreement. The reference build uses Full on the same Kotlin version. These checks require the Full API. Lite retains its [own applicability checks](../integration/fuzz/programs.py).
-* CI passes `--nullability` to include recursive `isMarkedNullable` observations. Omit it for comparisons with the original projection experiment. No generated result is normalized against the [upstream discrepancy ledger](library-bugs.md).
+* Type shapes include recursive `isMarkedNullable` observations by default. Use `--no-nullability` to repeat the original projection experiment. No generated result is normalized against the [upstream discrepancy ledger](library-bugs.md).
 
 ## Replay and reduce
 
@@ -59,18 +62,23 @@ python3 integration/replay.py build/signatures/failures/source/1/reduced/manifes
 
 The [isolated probe](../integration/compiler_oracles/platform/Full0.kt) reads four flags from [one Java method](../integration/compiler_oracles/platform/p0/Parent.java). At `ec10793a` both versions of Full returned four false values. Reflekt returned four true values for the tag, array return, array component and method bound. The [platform fix](quality-and-reliability.md) at `4a33708e` made the saved failure replay as `CLEAN`. This was a product defect and receives no mutation credit.
 
+The four `declarations` controls exposed a second product defect at `c052c0e3`. Both targets lost the question mark on the input and result of Kotlin `fun probe(tag: String, x: T?): T?` inherited through Java `class Relay extends Parent<String>`. The minimized input observation reproduced independently. Dropping the relay or the explicit `?` removed the difference. Direct calls, `call` and `callBy` still accepted null.
+
 ## Compare mutation feedback
 
-Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. To reproduce the seven-site experiment, use the generator at `d76df025` and its bundled compiler sources from `4a33708e`. These body IDs come from `signatureTokens`, `resolve` and `bindings`. Select replacements from `inventory.tsv` when the compiler changes. An audit with survivors or a disagreement exits nonzero. Inspect both sets of receipts before proceeding. The experiment excludes disagreements and rejects stale evidence.
+Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. The four `signatureTokens` sites below provide a short comparison. Select replacements from `inventory.tsv` when the compiler changes. An audit with survivors or a disagreement exits nonzero. Inspect both sets of receipts before proceeding. The experiment excludes disagreements and rejects stale evidence.
 
 ```sh
 jar=compiler/build/libs/reflekt-compiler-k250-2.0.0-SNAPSHOT.jar
 sites=070fe32ea747cd92b3c3990f,0835bb8e7243ae7f3378e4cf,84a96075d50f8ba4f042bc6e
-sites=$sites,97b5cb85de89b19017379737,291006a3833822deb1c1207f,a87b96cd29db43949e503c3b
-sites=$sites,f338e645a32338e7e48498b3
+sites=$sites,97b5cb85de89b19017379737
+# For the twelve-site run, use revision 22da005d and uncomment all three lines.
+# sites=$sites,224458fec36accc23fe3ced5,37543b552103eabbaf89b05a,414524d428a6e0ebb5f81a51
+# sites=$sites,57fb50ea27ba66695a437066,841c7433994ef7c2206c3a06,462139704274b24f0c980ba4
+# sites=$sites,449de40f171221e6121a0555,f338e645a32338e7e48498b3
 python3 integration/compiler_audit.py --jar "$jar" --out build/fixed java-arrays="$sites"
-python3 integration/signature_testing.py --audit build/fixed --suite substitutions \
-    --nullability --seed 61 --count 8 --budget 300 --out build/comparison
+python3 integration/signature_testing.py --audit build/fixed --suite mixed \
+    --nullability --seed 20261229 --count 12 --budget 720 --out build/comparison
 ```
 
 1. The [experiment](../integration/signatures/experiment.py) rebuilds the exact campaign inventory, checks the compiler, sources and classpaths, and reconciles array receipts with logs and compiled artifacts. `inventory.json` records each source decision and both outcomes. The driver alternates sorted sites within each outcome between training and evaluation.
@@ -95,7 +103,7 @@ In the first six-site audit on `35995e1b`, seed 22 retained both held-out positi
 
 At `ec10793a` two of six sites disagreed between K2 versions. On the remaining held-out sites, both composition strategies retained the one positive control and missed the survivor. The current generator missed both. All arms fit the 180-second budget. The reduced control required two Java array dimensions around an `Array<out String>` replacement. Both mutations of the parameter scans survived because the generated methods returned the input type and had no callback marker to preserve.
 
-The follow-up at `4a33708e` separates those inputs from the return type. All 96 substitution cases across four shards with seed 35 matched Full, including 776 observations per compiler. The comparison above is a targeted follow-up to known gaps. Its sites cannot establish performance on unseen compiler decisions.
+The generator at `d76df025` separates those inputs from the return type using the `4a33708e` compiler. All 96 substitution cases across four shards with seed 35 matched Full, including 776 observations per compiler. The targeted experiments below revisit known gaps. Their sites cannot establish performance on unseen compiler decisions.
 
 The fixed array audit detected two sites and left five survivors. Training on seed 61 detected two survivors and retained its positive control. A fourth site had no paired reach. The three seed 62 batches were frozen before evaluation.
 
@@ -111,6 +119,21 @@ Both composition strategies identified lost extension markers and incorrect Java
 The existing `receiver-types` and `platform-types` profiles already detected the marker and nullability changes. Both the array and platform probes missed `070fe32ea747cd92b3c3990f`. Reduction and independent replay isolated a Java method with a `T[]` input and a `String` return. The [permanent check](../integration/compiler_oracles/PlatformTypes.kt) now detects that mutation on both targets. Only the input variance changes, from `INVARIANT` to `OUT`.
 
 A separate follow-up reached the missed `bindings` site `f338e645a32338e7e48498b3`. With a Kotlin `Parent<T>` and a `String?` argument, the mutant preserved the input for direct inheritance and a Kotlin intermediate class. Through Java `Relay<U> extends Parent<U>`, both targets lost the question mark. This observation motivated the `relays` suite and is excluded from the frozen comparison.
+
+### Mixed families
+
+The twelve-site audit at `22da005d` had seven paired survivors, two paired positive controls and three inconclusive mutant compiler errors. Seed 20261229 supplied training. Seed 20261230 supplied all three evaluation batches. Each batch used twelve cases and a 720-second compiler budget.
+
+| Batch | Detected survivors | Retained controls | Sites reached on both targets | Compiler seconds | Compiler CPU seconds |
+|---|---:|---:|---:|---:|---:|
+| Training | 4/4 | 1/1 | 1,812 | 252.9 | 341.5 |
+| Existing hierarchy and types | 0/3 | 0/1 | 1,778 | 142.8 | 148.2 |
+| Unguided mixed | 3/3 | 1/1 | 1,812 | 526.8 | 338.2 |
+| Guided mixed | 3/3 | 1/1 | 1,805 | 410.3 | 315.7 |
+
+Both mixed strategies detected the same held-out mutations. Guidance showed no additional detection in this sample. Elapsed times include contention with other builds. Reach counts cover all 3,726 inventoried sites. The fixed probe reached 1,367, including 40 that neither mixed evaluation batch reached. Keep the fixed probe.
+
+Reduction of `224458fec36accc23fe3ced5` isolated a Java `<E extends Comparable<? super E>> T probe(E tag, T x)` inherited by a Kotlin child of `Parent<String>`. Only the bound observation was needed. Independent replay confirmed that both mutant compilers marked `Comparable` and `E` nullable.
 
 ## Design decisions
 

@@ -68,7 +68,7 @@ def extraction_skip(src):
         if not re.search(r"^open class Parent<T> \{$", path.read_text(), re.M):
             return f"{path.parent.name} requires a public open parent"
     for path in src.glob("*/Relay.java"):
-        if not re.search(r"^public class Relay<U> extends Parent<U> ", path.read_text(), re.M):
+        if not re.search(r"^public class Relay(?:<U> extends Parent<U>| extends Parent<String>) ", path.read_text(), re.M):
             return f"{path.parent.name} requires a public Java relay"
     return None
 

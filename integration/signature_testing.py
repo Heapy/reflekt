@@ -1,5 +1,5 @@
 """Generate and independently replay inherited Full API signatures on both K2 versions."""
-from argparse import ArgumentParser
+from argparse import ArgumentParser, BooleanOptionalAction
 from dataclasses import asdict
 import os
 import shutil
@@ -187,12 +187,14 @@ def main():
     parser.add_argument("--budget", type=int, default=180, help="Compiler seconds per arm")
     parser.add_argument("--seed", type=int, default=21)
     parser.add_argument("--count", type=int, default=6)
-    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults", "relays", "mixed"), default="arrays")
+    parser.add_argument("--suite", choices=("arrays", "substitutions", "defaults", "relays", "declarations", "mixed"),
+                        default="arrays")
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--passes", action="store_true")
     parser.add_argument("--binary", action="store_true")
-    parser.add_argument("--nullability", action="store_true", help="Include platform nullability in type shapes")
+    parser.add_argument("--nullability", action=BooleanOptionalAction, default=True,
+                        help="Include recursive isMarkedNullable in type shapes (default: enabled)")
     parser.add_argument("--steps", type=int, default=12)
     parser.add_argument("--witnesses", type=int, default=1)
     args = parser.parse_args()
