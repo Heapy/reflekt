@@ -206,19 +206,22 @@ def consumer(folder, gradle, compiler):
                     "shared access kotlin=128 lite=128", "suspensions positional=258 named=258"):
         require(outcome in races.splitlines(), f"Missing {outcome}")
     memory = ["-cp", cp, "stress.RetentionKt", payload]
-    for kind in ("loader", "receiver", "lite"):
-        output = run(folder, "retain-" + kind, ["java", *HOST_VM, *memory, kind], expected=1)
-        check_control(kind, output)
     return {"compiler": compiler, "retention": retention(folder, memory), "races": 32, "suspensions": 516}
 
 
 def retention(folder, memory):
+    # Finish JIT work synchronously so background compilation doesn't drift
+    # across post-GC samples. Leave the separate race workload asynchronous.
+    host = ["java", *HOST_VM, "-Xbatch"]
+    for kind in ("loader", "receiver", "lite"):
+        output = run(folder, "retain-" + kind, [*host, *memory, kind], expected=1)
+        check_control(kind, output)
     try:
-        return check_heap(run(folder, "retention", ["java", *HOST_VM, *memory]))
+        return check_heap(run(folder, "retention", [*host, *memory]))
     except (RuntimeError, ValueError):
         # Keep raw recordings and heap dumps local. CI collects GC and JFR summaries with the logs.
         for name, command in (
-            ("diagnostics", ["java", *HOST_VM, *DIAGNOSTICS, *memory]),
+            ("diagnostics", [*host, *DIAGNOSTICS, *memory]),
             ("jfr-summary", ["jfr", "summary", "retention.jfr"]),
         ):
             try:

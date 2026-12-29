@@ -14,7 +14,7 @@ At `1777b518` the [compiler campaign](quality-and-reliability.md#compiler-calibr
 
 The [incremental and frozen-child checks](quality-and-reliability.md#4-stateful-incremental-testing) now cover Kotlin declarations inherited through raw and parameterized Java parents. Across 801 Java and 588 Kotlin cases the remaining discrepancies involve [Full method bounds and array components](library-bugs.md#kotlin-reflect) (F22–F24). Check the expanded 290-shape [generated suite](generative-testing.md) on both versions.
 
-At `646b0741` review the [four-input compiler run](https://github.com/Heapy/reflekt/actions/runs/52541487089), investigate [post-GC growth](https://github.com/Heapy/reflekt/actions/runs/52541462888) and replay the [paired budgets](https://github.com/Heapy/reflekt/actions/runs/52541463811). Compare with the [primary run](https://github.com/Heapy/reflekt/actions/runs/52521987796) at `057c99ae` for the [repeated default call and Lite dispatch misses](quality-and-reliability.md#13-performance-regressions).
+At `646b0741` review the [four-input compiler run](https://github.com/Heapy/reflekt/actions/runs/52541487089) and replay the [paired budgets](https://github.com/Heapy/reflekt/actions/runs/52541463811). Compare with the [primary run](https://github.com/Heapy/reflekt/actions/runs/52521987796) at `057c99ae` for the [repeated default call and Lite dispatch misses](quality-and-reliability.md#13-performance-regressions). Recheck [retention](quality-and-reliability.md#7-memory-retention) with synchronous JIT compilation on Linux after the 2.5.0 heap trend.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

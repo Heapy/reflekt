@@ -186,11 +186,13 @@ The [core stress job](https://github.com/Heapy/reflekt/actions/runs/52241884539)
 
 [Checklist](roadmap.md#memory-retention)
 
-The [Kotlin 2.5.0 consumer run](https://github.com/Heapy/reflekt/actions/runs/52241884539) reported 9,368 bytes of median heap growth over 20 batches and completed both deliberate retention checks. Local runs on both K2 versions also exercise retained Lite references. The artifact includes counts and heap samples in `summary.json`.
-
 Current probes count queue deliveries for receivers, loaders and their `payload.Owner` classes. Each negative control must fail on the selected reference alone and reclaim it after releasing its handle. A JVM-wide class-unload counter corroborates the queue evidence. It cannot identify individual payloads.
 
 The heap check compares medians of windows 6–10 and 16–20. Its 512 KiB limit spans 500 loaders and 500,000 receivers. Growth at every post-warmup observation also requires investigation. A pass cannot exclude smaller, irregular leaks or attribute growth to a particular class.
+
+At `646b0741` the [Kotlin 2.5.0 job](https://github.com/Heapy/reflekt/actions/runs/52541462888/job/162560104583) reclaimed every tracked object and unloaded 22,000 classes. Heap use grew at every observation after warmup, with a median increase of 11,584 bytes. The diagnostic rerun reached a plateau. One of ten local JDK 17 runs reproduced the trend. In two separate histogram runs, strings and byte arrays accounted for 8,616 of 9,416 and 14,296 of 15,008 additional bytes between windows 6 and 20.
+
+[Retention and its three controls](../integration/runtime_stress.py) now use `-Xbatch` to finish JIT work synchronously. In 12 alternating pairs the median number of flat or decreasing steps rose from three to six out of 14. Both groups passed. The separate race workload keeps background compilation. Local consumer runs at `b836952c` with this harness passed on 2.4.21 and 2.5.0 with median growth of 12,888 and 12,832 bytes. Inspect `summary.json` for the queue counts and all 20 heap samples.
 
 ### 8. Failure injection
 

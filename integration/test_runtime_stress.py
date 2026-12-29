@@ -2,9 +2,19 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import runtime_stress as stress
+
+
+def control_log(kind):
+    count = 4096 if kind == "receiver" else 8
+    return (f"control {kind} retainedIndex=0 reclaimed={count}\n"
+            f'Exception in thread "main" java.lang.IllegalStateException: retention {kind} live=1 '
+            f'enqueued={count - 1} expected={count}\n\tat stress.Pending.await(Pressure.kt:20)\n'
+            '\tat stress.RetentionKt.control(Retention.kt:50)\n'
+            '\tat stress.RetentionKt.main(Retention.kt:60)')
 
 
 class StressResultsTest(unittest.TestCase):
@@ -66,8 +76,9 @@ class StressResultsTest(unittest.TestCase):
         self.assertEqual(1_200, summary["unloaded_classes"][-1])
         self.assertEqual(0, stress.check_heap(result())["median_growth_bytes"])
         self.assertLess(stress.check_heap(result(step=-200))["median_growth_bytes"], 0)
-        with self.assertRaisesRegex(ValueError, "every"):
-            stress.check_heap(result(step=50_000))
+        for step in (8, 50_000):
+            with self.subTest(step=step), self.assertRaisesRegex(ValueError, "every"):
+                stress.check_heap(result(step=step))
         for bad in (result(512 * 1024 + 1), data.replace("loaders=1000", "loaders=900"),
                     data.replace("owners=1000", "owners=999"), data.replace("unloaded=600 ", "unloaded=1 "),
                     data.replace("window 1 ", ""), data.replace("retention passed", ""),
@@ -78,16 +89,29 @@ class StressResultsTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 stress.check_heap(bad)
 
+    def test_retention_replays_with_the_same_vm_and_preserves_a_failed_check(self):
+        memory = ["-cp", "host", "stress.RetentionKt", "child.jar"]
+        kinds = ("loader", "receiver", "lite")
+        controls = [control_log(kind) for kind in kinds]
+        with patch.object(stress, "run", side_effect=[*controls, "incomplete", "", ""]) as run:
+            with self.assertRaisesRegex(ValueError, "Incomplete retention workload"):
+                stress.retention(Path("logs"), memory)
+        calls = [(call.args[1], call.args[2], call.kwargs.get("expected", 0)) for call in run.call_args_list]
+        self.assertNotIn("-Xbatch", stress.HOST_VM)
+        host = ["java", *stress.HOST_VM, "-Xbatch"]
+        self.assertEqual(calls, [
+            *(("retain-" + kind, [*host, *memory, kind], 1) for kind in kinds),
+            ("retention", [*host, *memory], 0),
+            ("diagnostics", [*host, *stress.DIAGNOSTICS, *memory], 0),
+            ("jfr-summary", ["jfr", "summary", "retention.jfr"], 0),
+        ])
+
     def test_only_the_deliberately_retained_reference_can_fail_a_control(self):
         released = "control receiver retainedIndex=0 reclaimed=4096\n"
-        log = released + ('Exception in thread "main" java.lang.IllegalStateException: retention receiver live=1 '
-                          'enqueued=4095 expected=4096\n\tat stress.Pending.await(Pressure.kt:20)\n'
-                          '\tat stress.RetentionKt.control(Retention.kt:50)\n'
-                          '\tat stress.RetentionKt.main(Retention.kt:60)')
+        log = control_log("receiver")
         stress.check_control("receiver", log)
         for kind in ("loader", "lite"):
-            small = log.replace("receiver", kind).replace("4095", "7").replace("4096", "8")
-            stress.check_control(kind, small)
+            stress.check_control(kind, control_log(kind))
             with self.assertRaises(ValueError):
                 stress.check_control(kind, log)
         for bad in (log.replace("4095", "4094"), log.replace("live=1", "live=2"), "OutOfMemoryError",
