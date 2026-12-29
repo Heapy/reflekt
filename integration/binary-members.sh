@@ -85,9 +85,9 @@ run() {
             esac
         done
     fi
-    java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.CoverageKt "${tag##*-}" full
+    java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.CoverageKt "${tag##*-}" full "$version"
     if [[ $module == probe ]]; then
-        java -cp "$dir/lib/*" frozen.CoverageKt "${tag##*-}" bare
+        java -cp "$dir/lib/*" frozen.CoverageKt "${tag##*-}" bare "$version"
     fi
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
     java -cp "$dir/lib/*" frozen.ArrayBoundsKt "$version-$module"
@@ -247,9 +247,12 @@ EOF
 cat > "$folder/strict/Shadow.kt" <<'EOF'
 package frozen
 import kotlin.reflect.full.*
-class Shadow : external.InternalPaths.Shadow()
+open class Shadow : external.InternalPaths.Shadow()
 fun inheritedKey() = Shadow::class.memberFunctions.single { it.name == "key" }
 fun declaredKeys() = Shadow::class.declaredMembers
+class Relayed : Shadow() { override fun key() = 87 }
+fun relayedKeys() = Relayed::class.memberFunctions
+fun declaredKey() = Relayed::class.declaredMemberFunctions
 EOF
 cat > "$folder/strict/Stable.kt" <<'EOF'
 package excluded
@@ -275,6 +278,7 @@ for op in members memberFunctions memberProperties; do
     grep -E "Excluded.kt.*Reflekt STRICT: $op .*indexed operation may require JVM fallback" "$log"
 done
 grep -E 'Shadow.kt:4:[0-9]+ Reflekt STRICT: memberFunctions .*indexed operation may require JVM fallback' "$log"
+grep -E 'Shadow.kt:7:[0-9]+ Reflekt STRICT: memberFunctions .*indexed operation may require JVM fallback' "$log"
 # The collection and its fused single are separate source sites.
 test "$(grep -cE 'Excluded.kt.*Reflekt STRICT: members .*indexed operation may require JVM fallback' "$log")" -eq 2
-if grep -E '(Stable.kt.*Reflekt STRICT|Reflekt STRICT: declaredMembers)' "$log"; then exit 1; fi
+if grep -E '(Stable.kt.*Reflekt STRICT|Reflekt STRICT: declared(Members|MemberFunctions))' "$log"; then exit 1; fi

@@ -9,6 +9,26 @@ class FunctionLeaf : FunctionChild()
 class PropertyCoverage : PropertyBase()
 class PrivateChild : PrivateBase()
 
+open class JavaKeyRelay : external.InternalPaths.Shadow()
+class RelayedKey : JavaKeyRelay() { override fun key() = 87 }
+class DirectKey : external.InternalPaths.Shadow() { override fun key() = 87 }
+
+private fun checkJavaKeys(incomplete: Boolean) {
+    fun verify(receiver: Any, rows: Collection<KFunction<*>>) {
+        val key = rows.single { it.name == "key" }
+        check(key.visibility == KVisibility.PUBLIC && key.call(receiver) == 87)
+    }
+    verify(DirectKey(), DirectKey::class.memberFunctions)
+    val receiver = RelayedKey()
+    verify(receiver, RelayedKey::class.declaredMemberFunctions)
+    // Full 2.5 exposes both keys on the relay. The unindexed Java edge cannot supply that group.
+    val rows = runCatching { RelayedKey::class.memberFunctions }
+    if (incomplete) {
+        val missing = rows.exceptionOrNull()
+        check(missing is UnsupportedOperationException && "Index the declaration" in missing.message.orEmpty())
+    } else verify(receiver, rows.getOrThrow())
+}
+
 private inline fun expect(missing: Boolean, names: List<String>, query: () -> Collection<KCallable<*>>) {
     if (missing) {
         try {
@@ -23,6 +43,7 @@ private inline fun expect(missing: Boolean, names: List<String>, query: () -> Co
 }
 
 fun main(args: Array<String>) {
+    checkJavaKeys(incomplete = args[1] == "bare" && args[2].startsWith("2.5."))
     val changed = args[0] == "v2"
     val missing = changed && args[1] == "bare"
     val inherited = listOf("equals", "hashCode", "toString")
