@@ -367,6 +367,26 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.CATALOG, plugin)
             self.assertNotIn(name, profiles.PARTIAL)
 
+    def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
+        name = "route-registry"
+        self.assertEqual(profiles.units(name), ["RouteDefinitions"])
+        self.assertEqual(profiles.PROFILES[name][1], "RouteReader")
+        self.assertNotIn(name, profiles.PARTIAL)
+        reader = profiles.FIXTURES / "RouteReader.kt"
+        self.assertIn(reader.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(name):
+            self.assertNotIn(reader, command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "RouteDefinitions.kt")
+        expected = profiles.PROFILES[name][-1]
+        fields = expected.split("|")
+        self.assertEqual(fields[1].count("render"), 2)
+        self.assertEqual(fields[3], "[render, reset, update]")
+        self.assertEqual(fields[4], "[display, secret, title]")
+        self.assertEqual(fields[6], "[]")
+        self.assertEqual(fields[7:], ["[count, label]", "[update]", "[render]", "[label]"])
+        missing = "|".join([fields[0], "[]", *fields[2:]])
+        self.assertEqual(audit.sample(missing, expected), missing)
+
     def test_member_contract_preserves_every_named_field_and_only_matches_the_selected_getter(self):
         name = "member-contract"
         expected = profiles.PROFILES[name][-1]

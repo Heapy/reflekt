@@ -60,6 +60,10 @@ PROFILES = {
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
     "suspend-results": ("SuspendResults", None, "boundary.SuspendResultsKt", "suspend.results|" + "|".join(_SUSPEND_ROWS)),
     "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
+    "route-registry": ("RouteDefinitions", "RouteReader", "boundary.RouteReaderKt",
+                       "routes.registry|[render, render, replace, reset, route, update]|"
+                       "[count, display, label, secret, size, title]|[render, reset, update]|[display, secret, title]|"
+                       "[display, render, reset, secret, title, update]|[]|[count, label]|[update]|[render]|[label]"),
     "method-parameters": ("MethodParameters", None, "boundary.MethodParametersKt",
                           "method.parameters|[binary=value:1:VALUE:Int:[]:false:[], "
                           "explicit=number:1:VALUE:Int:[written]:false:[], plain=null:1:VALUE:Int:[]:false:[], "
@@ -150,7 +154,7 @@ PROFILES = {
     "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
     "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
                 "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),
-    "owned": ("Owned", None, "boundary.OwnedKt", "owned.registry|true|orders|ready"),
+    "owned": ("Owned", None, "boundary.OwnedKt", "owned.registry|true|orders|ready|offline"),
     "migration": ("Migration", None, "boundary.MigrationKt", "migration.handlers|true|"
                   "[dispatch, equals, hashCode, key, toString]|[key]|true"),
     "module": ("ModuleQueries", None, "boundary.ModuleQueriesKt",

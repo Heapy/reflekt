@@ -1,6 +1,7 @@
 import unittest
 
 import compiler_audit as audit
+from compiler_profile_diagnostics import emitted, observations
 from compiler_mutation.runner import SampleError
 from compiler_profile_inputs import PROFILES, source_hashes, units
 from compiler_profile_history import validate
@@ -25,6 +26,35 @@ def logs():
 
 
 class JavaHistoryTests(unittest.TestCase):
+    def test_public_warnings_are_compared_per_source_and_iteration(self):
+        empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
+                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a\n")
+        query = ("info: reflekt compilation report: calls=1 constants=0 direct=0 standard=0 "
+                 "indexed=1 fallback=0 unsupported=0 supportedCoverage=100.0%\n"
+                 "/tmp/run/src/Query.kt:9:38: info: reflekt decision 1 KOTLIN|kotlin.reflect.full|"
+                 "kotlin.reflect.KClass|GET|memberFunctions|0||kotlin.collections.Collection|false Indexed risk=true\n")
+        warning = ("/tmp/run/src/Query.kt:9:38: info: reflekt REPORT: memberFunctions "
+                   "(indexed operation may require JVM fallback)\n")
+        raw = dict(History=query + warning, HistoryEdit=empty, HistoryRefresh=query + warning, HistoryClean=empty)
+        expected = observations(NAME)["REPORT.fallback"]
+        self.assertEqual(len(expected), 12)
+        before = emitted(NAME, raw, None)["REPORT.fallback"]
+        self.assertEqual(before, [s for s in expected if "Query.kt:9:" in s and "Clean" not in s])
+        after = emitted(NAME, raw | dict(HistoryRefresh=query.replace("risk=true", "risk=false")), None)
+        self.assertEqual(after, {"REPORT.fallback": [before[0]]})
+        moved = {k: v.replace("/tmp/run/", "/work/other/") for k, v in raw.items()}
+        self.assertEqual(emitted(NAME, moved, None)["REPORT.fallback"], before)
+        for bad in (query, (query + warning).replace("9:38", "9:39"), query.replace("KClass", "KType") + warning,
+                    (query + warning).replace("/tmp/run", "/another"), (query + warning).replace("/src/", "/out/"),
+                    (query + warning).replace("Query.kt", "Other.kt"), query + warning.replace("may", "will"),
+                    query + warning + warning, empty + warning):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                emitted(NAME, raw | dict(HistoryRefresh=bad), None)
+        with self.assertRaises(ValueError):
+            emitted(NAME, raw | dict(HistoryEdit=query + warning), None)
+        with self.assertRaises(ValueError):
+            emitted(NAME, dict(History=empty), None)
+
     def test_driver_inputs_and_compiler_cost(self):
         self.assertIn(NAME, PROFILES)
         self.assertEqual(PROFILES[NAME][-1], NEW)
