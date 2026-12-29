@@ -37,6 +37,11 @@ if (providers.gradleProperty("missingAdapter").isPresent) {
     dependencies { implementation("io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT") }
 }
 
+if (providers.gradleProperty("ambiguousParent").isPresent) {
+    kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../incompatible-runtime/parents")) }
+    reflekt { indexIncludes.set(setOf("elsewhere.*")) }
+}
+
 reflekt {
     mode.set(providers.gradleProperty("policy").map { io.heapy.reflekt.ReflectionMode.valueOf(it) }
         .orElse(io.heapy.reflekt.ReflectionMode.HYBRID))

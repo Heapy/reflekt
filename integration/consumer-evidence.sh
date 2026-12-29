@@ -39,5 +39,11 @@ verify_runtime_compatibility() {
         echo "The compiler accepted a missing runtime adapter" >&2
         return 1
     fi
-    verify_compiler_diagnostic "$folder/adapter.log" '^e: Reflekt runtime mismatch[.].*indexedContextParameters[.]'
+    verify_compiler_diagnostic "$folder/adapter.log" '^e: Reflekt runtime mismatch[.].*indexedContextParameters[.]' || return 1
+    if ./gradlew -p "$folder" -Pcompiler="$version" -PambiguousParent :probe:compileKotlin >"$folder/parents.log" 2>&1; then
+        echo "The compiler accepted an ambiguous runtime helper" >&2
+        return 1
+    fi
+    verify_compiler_diagnostic "$folder/parents.log" \
+        '^e: Reflekt runtime mismatch[.] Missing or ambiguous function io[.]heapy[.]reflekt[.]types[.]linkedSuperclasses[.]'
 }
