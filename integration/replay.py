@@ -15,6 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 DRIVERS = {
     "integration/fuzz.py": "replay",
+    "integration/signature_testing.py": "replay_signatures",
     "integration/stateful.py": "replay_history",
     "integration/operation_coverage.py": "replay_coverage",
 }

@@ -1,94 +1,75 @@
 # Generative compiler testing for Reflekt
 
-**Preliminary design.** The implementing agent may revise this design during implementation without prior approval to improve defect detection, reproducibility or testing cost. This includes changing the module boundary, language, API, algorithms and rollout order. Record the evidence and update this document when a decision changes. The [roadmap](roadmap.md#candidate-acceptance) owns the acceptance criteria. This proposal grants no permission to relax them.
+The [Kotlin script](../integration/signatures.main.kts) generates inherited JVM signatures, selects cases from mutation feedback and proposes smaller witnesses. The [driver](../integration/signature_testing.py) runs Full and Reflekt on both K2 versions. This is a test-only experiment. The [roadmap](roadmap.md#candidate-acceptance) owns the release criteria.
 
-## What should improve
+## Run locally
 
-Find reflection discrepancies that existing fixtures miss. Turn each reproducible discrepancy into a small regression test. Use surviving compiler mutations to identify combinations of language features and observations worth generating next.
+Use JDK 17 and Kotlin scripting 2.5.0. The script has no Maven dependencies. The first invocation compiles it. Subsequent invocations reuse the compiled script cache.
 
-Reflekt already has [seeded programs](../integration/generate.py), [source rendering](../integration/fuzz/programs.py), a [typed reducer](../integration/fuzz/reducer.py), [metamorphic checks](../integration/metamorphic.py) and [offline verification](../integration/generated_matrix.py). Keep these as controls. The first experiment should establish whether composing features and selecting inputs by mutation results improves detection at equal compute cost.
-
-## First experiment
-
-Start with inherited signatures across a Kotlin or Java parent and a Kotlin child. Use the existing [array probe](../integration/compiler_oracles/ArrayViews.kt) as a fixed regression and a positive control.
-
-1. Freeze a compiler JAR, both K2 toolchains, a mutation inventory and the current fixture results. Select a group of surviving sites in signature generation and type substitution. Reserve some sites and fresh seeds for evaluation.
-2. Generate legal variations of one hierarchy. Vary the parent language, a direct or intermediate parent, an array dimension, a projected or invariant type argument and a method type parameter. Include plain signatures as controls.
-3. Observe the input and return type recursively, the selected declaration where exposed, method bounds, vararg status and an invocation with a distinguishable result. Check that the generated call actually used the intended Reflekt path.
-4. Compare the current generator, unguided composition and mutation-guided selection under the same compiler time budget. Use the same held-out sites for evaluation. Keep costs for generation, compilation, execution and reduction separately.
-5. Replay the smallest new witnesses independently on both compilers. Promote stable cases through the [compiler oracle workflow](../integration/compiler_oracles/README.md). Preserve version-specific product bugs even when they earn no paired mutation credit.
-
-Expand after demonstrating a new reproducible defect or a previously surviving mutation caught on both targets. If the experiment finds neither, inspect missed paths and weak observations before adding more generators.
-
-## Proposed test-only module
-
-Prototype a Kotlin/JVM module named `:reflekt-testing` under `testing/`. Keep its dependencies out of published artifacts and consumer classpaths. Start with one module and internal packages. Let the existing Python infrastructure own compilation, execution and CI evidence during the pilot. Exchange versioned recipes, source files and manifests through a directory so the generator can run once per batch.
-
-| Responsibility | Contract |
-|---|---|
-| Model | Represent modules, declarations, type parameters, references, calls and edits with stable IDs. Resolve references by ID so renaming and reduction preserve identity. |
-| Generator | Build a valid declaration graph, then choose applicable calls and observations. Track remaining depth, declarations, arguments and modules. Record each choice needed for replay. |
-| Renderer | Produce deterministic Kotlin and Java files, a module dependency order and a map from observation IDs to source locations. Keep compiler internals out of the model. |
-| Runner | Compile identical inputs for each reference and transformed pair. Isolate engine classpaths, record pass settings and retain raw logs. |
-| Oracle | Compare typed observations by operation, target, API surface and execution path. Return a structured difference with a stable failure identity. |
-| Reducer | Propose smaller valid recipes and retain only changes that reproduce the same difference under the same controls. |
-| Corpus | Deduplicate recipes, retain small witnesses and track which semantic cases and mutation sites each one exercises. |
-
-Use the smallest interface needed for a working experiment. The following Kotlin sketch illustrates the intended separation. The names are provisional.
-
-```kotlin
-val family = inheritedSignature(
-    parent = choice(kotlinParent(), javaParent()),
-    argument = choice(stringType(), projectedArray(stringType())),
-    relayDepth = 0..2
-)
-
-property("inherited signature and invocation") {
-    generate(family)
-    observe(parameterTypes(), returnType(), bounds(), varargFlag(), invocationTrace())
-    compare(full(), reflekt())
-    transform(extractParentToJar(), whenApplicable = preservesVisibility)
-    shrink(preserve = sameObservationAndDifference)
-}
+```sh
+kotlinr integration/signatures.main.kts test
+kotlinr integration/signatures.main.kts generate build/example 21 6
 ```
 
-## Generation and comparison rules
+The first command verifies the grammar, reduction, guided selection and shard independence. The second writes a standalone source batch. Open `recipes.csv` for the seed, generator version and complete choices. `observations.tsv` maps each observation to a source file and line.
 
-Build types from in-scope parameters and satisfied bounds. Choose overrides from the visible parent members. Check nullability, variance, JVM signature clashes and argument applicability before rendering. Keep intentionally invalid programs in a separate diagnostic suite. Count unexpected reference compilation failures as generator failures and save their recipes.
+For differential execution, prepare the JAR and `mutationInputs` using the [campaign setup](../integration/compiler_mutation/README.md#run). The driver runs the generator once per batch. Every output directory must be new.
 
-Compare each transformed API with its own unmodified reference on the same Kotlin version. Use Lite only for operations that it supports. Use direct Kotlin calls for independent checks of dispatch and side effects. Keep [known upstream discrepancies](library-bugs.md) scoped to the exact fixture, version and observed outcome.
+```sh
+python3 -m unittest discover -s integration -p 'test_signature_testing.py'
+python3 integration/signature_testing.py --seed 21 --count 6 --out build/signatures
+python3 integration/signature_testing.py --seed 21 --count 6 --binary --passes --out build/pass-matrix
+```
 
-Capture values, exception types and causes, invocation counts, side effects and evaluation order. Preserve specified collection order. Record public diagnostics, selected providers and relevant bytecode separately so an unexpected fallback cannot silently pass. A missing observation, failed build or timeout must remain visible.
+Pull requests run the first six cases on both targets. [Scheduled runs](../.github/workflows/quality.yml) use the daily seed, twelve cases, both parent layouts and every pass configuration. Existing fuzz, Lite, incremental, default-mask and metamorphic checks continue independently. Use `--count 120 --shards 4 --shard N` for a full traversal in four batches, with N from 0 to 3. Increasing the count or changing the partition preserves the program at a given ordinal.
 
-| Property | Preconditions | Expected relation |
-|---|---|---|
-| Pass isolation | The call is supported in both builds. Verify the pass configuration in compiler evidence. | Public behavior agrees with the reference with all passes enabled, all disabled and each disabled individually. |
-| Source versus binary parent | Extraction preserves visibility, ABI and relevant annotation retention. | The callable signature, dispatch and invocation trace agree. Check each build's expected provider independently. |
-| Incremental recovery | Apply the same valid final edit to an incremental workspace and a clean copy. | Values, diagnostics, provider inventory and normalized bytecode agree. |
-| Default invocation | Omitted parameters have pure defaults and the explicit call supplies the same values. | Results and receiver evaluation counts agree. Exercise both sides of mask boundaries. |
+## What is compared
 
-Add a negative control for each relation. For example, changing a parent from public to internal across a module boundary must make the extraction property inapplicable. Record why a transformation was skipped.
+The grammar has 120 legal shapes. A Java or Kotlin parent takes a type variable, the child specializes it directly or through a generic relay, and the argument is a string, invariant array or projected array. A method can have a recursive bound and zero to two extra array dimensions. Only an array can become a vararg. An integer overload records a different body. The argument type and invocation expression come from the same recipe.
 
-## Mutation-guided search
+One physical batch supplies both builds. Java parents compile first. `--binary` additionally moves public Kotlin parents into a JAR with its own index. Java-only batches record a skipped extraction. The consumer must match its own Full build and extraction must preserve the Full transcript. `--passes` compares the enabled, disabled and six single-pass exclusions against the same reference. Compiler arguments, REPORT diagnostics, decisions, provider inventory, class hashes, raw logs and process costs stay in the output directory.
 
-Read the [paired campaign](../integration/compiler_mutation/README.md) inventory for the exact compiler artifact. Group survivors by source decision and observed outcome. Separate sites with no paired reach, exercised sites with unchanged output and inconclusive trials.
+* The child reports recursive classifiers and projections, callable name and receiver, method bounds, vararg status and invocation. A direct Kotlin call independently checks dispatch, returned contents and evaluation order. [Trace.kt](../integration/fuzz/Trace.kt) captures values, cause chains, counts and ordered events.
+* A transformed JVM has neither Full nor a fallback adapter. A missing provider, untransformed lookup, missing observation, reference rejection, timeout or failed process cannot count as agreement. The reference build uses Full on the same Kotlin version. These checks require the Full API. Lite retains its [own applicability checks](../integration/fuzz/programs.py).
+* The projection experiment keeps platform nullability separate. `--nullability` adds recursive `isMarkedNullable` observations. No generated result is normalized against the [upstream discrepancy ledger](library-bugs.md).
 
-- For unreached sites, vary the program structure or dependency layout until clean controls reach the decision on both targets.
-- For reached survivors, vary discriminating inputs and observations. For example, two overloads returning the same constant conceal incorrect selection. Give them distinct return values and record which body executed.
-- For failures and timeouts, retain the evidence and investigate independently. Keep mutation grading in the existing campaign.
+## Replay and reduce
 
-Run cheap control coverage first. Try relevant mutants only for promising recipes. Prefer recipes that expose a new public difference or cover a new combination of operations and language features. Reserve part of each batch for fresh unguided cases. Freeze the selected corpus before evaluation to prevent feedback from held-out results.
+`summary.json` retains every named difference. By default the first witness per layout is reduced for up to twelve attempts. Adjust `--witnesses` and `--steps` to investigate more. The reducer first isolates a program, then removes chunks in original order if the failure depends on the batch. It can remove an overload, relay, method parameter or vararg and simplify rank and type arguments. Acceptance requires the original target, pass configuration, operation and exact before/after observation. Both versions run again in fresh directories. Unstable results go to `quarantine`.
 
-Track unique newly detected sites, previously detected sites lost, previously unreachable sites reached, distinct confirmed product defects and CPU time per new witness. Report paired results separately from single-version results. Only a fresh complete campaign can establish the [compiler mutation score](quality-and-reliability.md#3-mutation-testing).
+Use the [shared replay protocol](contributing.md#replaying-a-failure) on `failures/<layout>/<number>/{raw,reduced}/manifest.json`. Replay uses the saved sources even if generation has changed.
 
-## Reduction, replay and CI
+```sh
+python3 integration/signature_testing.py --seed 21 --count 2 --nullability --out build/platform
+python3 integration/replay.py build/platform/failures/source/1/reduced/manifest.json
+python3 integration/signature_testing.py --platform-regression --out build/isolated
+```
 
-Derive each case from a generator version, seed and ordinal independent of shard count. Save the recipe and rendered sources so an old failure survives generator changes. Reuse the [failure replay protocol](contributing.md#replaying-a-failure) and extend its manifest only where necessary.
+**Open product defect.** The [isolated probe](../integration/compiler_oracles/platform/Full0.kt) reads four flags from [one Java method](../integration/compiler_oracles/platform/p0/Parent.java). At `35995e1b` both versions of Full returned four false values. Reflekt returned four true values for the tag, array return, array component and method bound. The probe fails until they agree. Neither the projection controls nor mutation totals treat this difference as a detection.
 
-1. Give each program a unique package and observation IDs. Compile compatible programs together. Separate incompatible classpaths, compiler flags and edit histories. Measure throughput and peak memory before setting batch sizes.
-2. Reproduce a failing program in isolation. If it only fails in a batch, reduce the batch first and preserve any required order or shared state.
-3. Remove unrelated edits, modules, declarations and arguments, then simplify types and expressions. Recheck validity and the original failing operation after every accepted change. For a mutation witness, require the original site and both clean controls to remain valid.
-4. Replay the reduced case from a clean directory. Keep raw and reduced inputs, toolchain and artifact hashes, observations, reduction history and the exact replay command. Quarantine unstable cases with their evidence.
-5. Commit reviewed minimal regressions. Store exploratory batches in CI artifacts. Retain independent witnesses for distinct bugs even when they kill the same mutant.
+## Compare mutation feedback
 
-Use a focused local run during development, a deterministic regression subset on pull requests and seeded exploration in scheduled batches. Preserve the [current CI coverage](quality-and-reliability.md#1-differential-fuzzing) while comparing implementations. Test the framework itself by injecting a wrong projection, dropping an observation and replaying the same seed with different shard counts. The first two checks must fail for the intended reason and the last must produce identical per-case sources.
+Use a fresh [targeted array audit](../integration/compiler_oracles/README.md) with at least two paired survivors and a paired value change. The following six body IDs are from the `35995e1b` compiler. When they change, select current `signatureTokens` and `withJavaVariance` sites from `inventory.tsv`. An audit with survivors exits nonzero. Inspect the outcomes before proceeding.
+
+```sh
+jar=compiler/build/libs/reflekt-compiler-k250-2.0.0-SNAPSHOT.jar
+sites=c52ca9d6c94ec619a5c08724,530551f11815c1293ac877aa,84a96075d50f8ba4f042bc6e
+sites=$sites,97b5cb85de89b19017379737,070fe32ea747cd92b3c3990f,0835bb8e7243ae7f3378e4cf
+python3 integration/compiler_audit.py --jar "$jar" --out build/fixed java-arrays="$sites"
+python3 integration/signature_testing.py --audit build/fixed --seed 21 --count 6 \
+    --budget 180 --out build/comparison
+python3 integration/signature_testing.py --corpus build/comparison/unguided \
+    --reduce-site c52ca9d6c94ec619a5c08724 --out build/site
+```
+
+1. The [experiment](../integration/signatures/experiment.py) rebuilds the exact campaign inventory, checks the compiler, sources and classpaths, and reconciles array receipts with logs and compiled artifacts. `inventory.json` records each source decision and both outcomes. Alternate sorted sites within each outcome between training and evaluation. Exclude inconclusive results from selection.
+2. Run clean and instrumented controls first. Only paired reach schedules a mutant. A shared public difference must repeat without instrumentation, with matching bytecode, and the original control must be restored. Application exceptions, disagreement, budget exhaustion and execution errors stay separate.
+3. On the next seed, compare the [current hierarchy and type families](../integration/generate.py), unguided composition and guided selection. The selector weights features from paired training witnesses, maximizes new feature combinations and reserves at least one unguided case. `frozen.json` pins all three corpora before evaluating any of them.
+4. Read `comparison.json` alongside each arm's `results.json`. New, retained and lost sites are relative to the fixed probe on the same split. Generation, compilation and execution have separate elapsed and CPU times. Training and reduction are separate costs. The equal compiler-time ceiling includes controls. A running trial and control restoration can finish past the ceiling. Over-budget or unresolved comparisons exit nonzero.
+5. For a paired witness, `--reduce-site` repeats the original site, clean controls and exact observation on both targets for every candidate. Preserve the comparison and reduction directories together. Only a fresh complete [campaign](quality-and-reliability.md#3-mutation-testing) establishes the compiler score.
+
+## Design decisions
+
+Use a standalone Kotlin script for the bounded grammar instead of publishing a testing module. The only required inputs are the seed, recipes and optional training witnesses. A directory lets the existing JVM runner, paired mutation machinery and failure replay operate on identical files without adding a consumer dependency. The reduced Java discrepancy established that recursive observation adds coverage beyond the fixed array projection probe.
+
+Keep the general graph model, additional declaration families and new incremental and default-invocation properties out of this pilot. Before expanding, inspect missed paths and weak observations. Future transformations need a negative control and a recorded reason when inapplicable. For example, an internal Kotlin parent cannot move to another module while preserving visibility.

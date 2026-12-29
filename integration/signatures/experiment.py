@@ -1,0 +1,249 @@
+"""Exploratory paired trials. Only compiler_campaign owns the mutation gate."""
+from dataclasses import asdict
+import json
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import compiler_audit as audit
+from compiler_campaign import build_plan, execution
+from compiler_mutation.evidence import save
+from compiler_mutation.plan import VERSIONS, digest, file_hash, java_tools, write_selection
+from compiler_mutation.runner import Payload, artifact
+from compiler_profile_evidence import decide
+from compiler_profile_inputs import source_hashes
+from fuzz.observations import compare
+import replay
+from signatures.fixtures import candidates, make_fixture, recipes
+from signatures.runner import costs, parents, run, TrialError
+
+
+PROFILE = "java-arrays"
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def fixed_results(folder, plan):
+    """Reconcile the existing fixed profile directly against its paired inventory and raw logs."""
+    manifest = read(folder / "audit.json")
+    if manifest["plan"] != digest(plan) or manifest["sources"] != source_hashes():
+        raise ValueError("Stale array audit: repeat with the current compiler, classpaths and fixtures")
+    keys = list(manifest["groups"][PROFILE])
+    sites = audit.requests(plan, [PROFILE + "=" + ",".join(keys)])[PROFILE]
+    if digest(sites) != digest(manifest["groups"][PROFILE]):
+        raise ValueError("Array audit selected different sites")
+    results = {}
+    for v in VERSIONS:
+        def receipt(role):
+            path = folder / v / PROFILE / role
+            data = read(path / "receipt.json")
+            if data.pop("logs") != {p.name: file_hash(p) for p in path.glob("*.log")}:
+                raise ValueError(f"Stale array logs in {path}")
+            if data["status"] == "ok":
+                row = audit.observations(PROFILE, (path / "application.log").read_text(),
+                                         {"ArrayViews": (path / "ArrayViews.log").read_text()}, role != "oracle", version=v)
+                if data != dict(row, artifact=artifact(path / "classes"), caller=None):
+                    raise ValueError(f"Stale array receipt in {path}")
+            return data
+
+        before = receipt("control")
+        hits = audit.baseline(PROFILE, receipt("oracle"), before, receipt("coverage"), len(plan["selected"]))
+        if before != receipt("restored"):
+            raise ValueError("Array control did not reproduce")
+        results[v] = {}
+        for key, (slot, _) in sites.items():
+            state = dict(status="uncovered")
+            if slot in hits["ArrayViews"]:
+                marked = receipt(key + "-marked")
+                state = audit.classify(before, hits, slot, marked)
+                if state["status"] == "repeat":
+                    state = audit.classify(before, hits, slot, marked, receipt(key + "-plain"))
+            results[v][key] = state
+    if results != {v: read(folder / "outcomes.json")[v][PROFILE] for v in VERSIONS}:
+        raise ValueError("Array results disagree with raw evidence")
+    return sites, results
+
+
+def paired(rows):
+    a, b = (rows[v] for v in VERSIONS)
+    if a != b:
+        return "inconclusive"
+    return a["status"] if a["status"] in ("value_change", "uncovered", "survived") else "inconclusive"
+
+
+def split(fixed, sites):
+    groups = {k: paired({v: fixed[v][k] for v in VERSIONS}) for k in sites}
+    # Stratify before seeing any generated input. Keep inconclusive trials out of guidance.
+    train, test = [], []
+    for status in ("survived", "uncovered", "value_change"):
+        keys = sorted(k for k in sites if groups[k] == status)
+        train.extend(keys[::2])
+        test.extend(keys[1::2])
+    if not any(groups[k] == "survived" for k in test) or not any(groups[k] == "value_change" for k in train):
+        raise ValueError("Audit needs two paired survivors and a paired positive control")
+    return groups, train, test
+
+
+def observe(src, folder, version, cp, libraries, plugin, reference):
+    text, row = run(src, folder, version, cp, libraries, plugin, reference=reference)
+    return dict(row, values={"application": text})
+
+
+def evaluate(src, root, cp, jar, payload, sites, limit):
+    before, references, libraries = {}, {}, {}
+    variant = root / "variant.jar"
+    for v in VERSIONS:
+        folder = root / v
+        libraries[v] = parents(src, folder / "parents", cp[v])
+        ref, _ = run(src, folder / "full", v, cp[v], libraries[v])
+        references[v] = ref
+        control = observe(src, folder / "control", v, cp[v], libraries[v], jar, ref)
+        if control["values"]["application"] != ref:
+            raise TrialError(f"Unmutated product difference in {folder}. Replay the saved fixture separately")
+        payload.write(v, variant)
+        coverage = observe(src, folder / "coverage", v, cp[v], libraries[v], variant, ref)
+        if control["hits"]["consumer"] or audit.strip(control) != audit.strip(coverage):
+            raise TrialError(f"Instrumented control drift in {folder}")
+        before[v] = control, coverage["hits"]
+
+    def trial(key, arm):
+        slot, owner = sites[key]
+        rows = {}
+        for v in VERSIONS:
+            payload.write(v, variant, slot, owner, arm)
+            try:
+                rows[v] = observe(src, root / v / f"{key}-{arm}", v, cp[v], libraries[v], variant, references[v])
+            except (TrialError, ValueError) as e:
+                rows[v] = dict(status="trial_error", reason=str(e))
+        return rows
+
+    results = {}
+    for key, (slot, _) in sites.items():
+        reached = {v: slot in before[v][1]["consumer"] for v in VERSIONS}
+        if not all(reached.values()):
+            row = dict(status="uncovered")
+        elif costs(root)["compilation_seconds"] >= limit:
+            row = dict(status="budget")
+        else:
+            marked = trial(key, "marked")
+            row = decide(before, slot, marked)
+            if row["status"] == "repeat":
+                row = decide(before, slot, marked, trial(key, "plain"))
+            if row["status"] == "value_change":
+                expected, actual = row.pop("witnesses")["application"]
+                changes = compare(expected.splitlines(), actual)
+                if any(d.actual.split("\t")[4] for d in changes):
+                    row = dict(status="exception")
+                else:
+                    row["changes"] = [asdict(d) for d in changes]
+        results[key] = dict(row, reached=reached)
+        save(root / "results.json", results)
+        print(root.name, key, row["status"], flush=True)
+    for v in VERSIONS:
+        if before[v][0] != observe(src, root / v / "restored", v, cp[v], libraries[v], jar, references[v]):
+            raise TrialError(f"Restored compiler drift on {v}")
+    variant.unlink()
+    return results
+
+
+def summary(groups, rows, cost, limit):
+    found = {k for k, r in rows.items() if r["status"] == "value_change"}
+    known = {k for k in rows if groups[k] == "value_change"}
+    new = found - known
+    unresolved = {k for k, r in rows.items() if r["status"] not in ("survived", "uncovered", "value_change")}
+    cpu = sum(v for k, v in cost.items() if k.endswith("_cpu"))
+    return dict(new=sorted(new), lost=sorted(known - found - unresolved), retained=sorted(known & found),
+                unresolved=sorted(unresolved), newly_reached=sorted(k for k, r in rows.items()
+                if groups[k] == "uncovered" and all(r["reached"].values())), costs=cost,
+                cpu_per_new=cpu / len(new) if new else None, within_budget=cost["compilation_seconds"] <= limit)
+
+
+def campaign(args, cp, compiler, jar, root):
+    with TemporaryDirectory(dir=root) as tmp:
+        work = Path(tmp)
+        plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
+        sites, fixed = fixed_results(args.audit, plan)
+        groups, train, test = split(fixed, sites)
+        selected = {s["id"]: s for s in plan["sites"] if s["id"] in sites}
+        save(root / "inventory.json", dict(plan=digest(plan), compiler=plan["compiler"], classpath=plan["classpath"],
+             execution=execution(90), fixed=fixed, groups=groups, sites=selected, train=train, test=test,
+             seed=args.seed, evaluation_seed=args.seed + 1, budget=args.budget))
+        selection = work / "selection.tsv"
+        write_selection(plan, selection, {slot for slot, owner in sites.values()})
+        java_tools(jar, compiler, work, selection)
+        payload = Payload(jar, work)
+        src = make_fixture(root / "training", args.seed, "generate", args.count)
+        feedback = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in train}, args.budget)
+        training = {"p" + row.split(",")[0]: row for row in recipes(src)}
+        witnesses = [training[key] for r in feedback.values()
+                     for key in sorted({d["key"] for d in r.get("changes", [])})]
+        seed = args.seed + 1
+        corpora = {
+            "current": make_fixture(root / "current", seed, "current", args.count),
+            "unguided": make_fixture(root / "unguided", seed, "generate", args.count),
+            "guided": make_fixture(root / "guided", seed, "guided", args.count, *witnesses),
+        }
+        frozen = {arm: replay.digest(src) for arm, src in corpora.items()}
+        save(root / "frozen.json", frozen)
+        report = {"training": summary(groups, feedback, costs(root / "training"), args.budget)}
+        for arm, src in corpora.items():
+            if frozen[arm] != replay.digest(src):
+                raise ValueError("Frozen corpus changed")
+            rows = evaluate(src, src.parent, cp, jar, payload, {k: sites[k] for k in test}, args.budget)
+            report[arm] = summary(groups, rows, costs(src.parent), args.budget)
+            save(root / "comparison.json", report)
+        return int(any(not row["within_budget"] or row["unresolved"] for row in report.values()))
+
+
+def minimize_site(args, cp, compiler, jar, root):
+    """Retest a named difference with both clean controls and the exact marked and plain mutant."""
+    corpus = args.corpus.resolve()
+    inventory = read(corpus.parent / "inventory.json")
+    src = corpus / "fixture"
+    key = args.reduce_site
+    if replay.digest(src) != read(corpus.parent / "frozen.json")[corpus.name]:
+        raise ValueError("Frozen sources changed")
+    cases = recipes(src)
+    result = read(corpus / "results.json")[key]
+    if result["status"] != "value_change":
+        raise ValueError("Reduction requires a paired, confirmed value change")
+    target = result["changes"][0]
+    with TemporaryDirectory(dir=root) as tmp:
+        work = Path(tmp)
+        plan = build_plan(jar, cp, compiler, work, "full", timeout=None)
+        if inventory["plan"] != digest(plan) or inventory["execution"] != execution(90):
+            raise ValueError("Mutation inventory, artifact or JVM changed")
+        sites = audit.requests(plan, [PROFILE + "=" + key])[PROFILE]
+        selection = work / "selection.tsv"
+        write_selection(plan, selection, {sites[key][0]})
+        java_tools(jar, compiler, work, selection)
+        payload = Payload(jar, work)
+
+        def reproduces(fixture, dest):
+            row = evaluate(fixture, dest, cp, jar, payload, sites, float("inf"))[key]
+            return target in row.get("changes", [])
+
+        history = []
+        seen = {tuple(cases)}
+        while len(history) < args.steps:
+            proposal = next((p for p in candidates(cases, target["key"]) if tuple(p) not in seen), None)
+            if proposal is None:
+                break
+            seen.add(tuple(proposal))
+            trial = root / f"step-{len(history)}"
+            fixture = make_fixture(trial, inventory["evaluation_seed"], "render", *proposal)
+            accepted = reproduces(fixture, trial)
+            history.append(dict(cases=proposal, accepted=accepted))
+            save(root / "history.json", history)
+            if accepted:
+                cases, src = proposal, fixture
+
+        confirmation = root / "confirmation"
+        shutil.copytree(src, confirmation / "fixture")
+        src = confirmation / "fixture"
+        stable = reproduces(src, confirmation)
+        save(root / "reduction.json", dict(site=key, plan=inventory["plan"], target=target,
+             fixture=str(src), sha256=replay.digest(src), costs=costs(root), stable=stable))
+        return int(not stable)

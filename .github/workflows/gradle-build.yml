@@ -30,6 +30,13 @@ jobs:
           ./gradlew -p integration/compiler_mutation mutationInputs
           python3 integration/compiler_campaign.py plan --population full \
             --jar "compiler/build/libs/reflekt-compiler-k250-$version.jar" --out build/compiler-inventory
+      - uses: Heapy/setup-main-kts@b0858237748f325b825e752bbac2ec2eb1fb9419 # v1.0.1
+        with:
+          kotlin-version: '2.5.0'
+          setup-java: 'false'
+      - run: kotlinr integration/signatures.main.kts test
+      - name: Compare inherited signatures and dispatch on both compilers
+        run: python3 -u integration/signature_testing.py --seed 21 --count 6 --out build/signatures
       - name: Compare all named mutation probes with Full on both compilers
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)
@@ -66,6 +73,7 @@ jobs:
             build/reports/detekt/
             build/reports/architecture/
             build/architecture-cache.log
+            build/signatures/
 
   consumers:
     needs: build
