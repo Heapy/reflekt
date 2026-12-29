@@ -74,7 +74,10 @@ class ScaleProtocolTest(unittest.TestCase):
         if self.failure == "restart" and len(self.events) == 1:
             pid += 1
         if log and self.failure != "selection":
-            Path(log[1].replace("%p", str(pid))).touch()
+            selection = Path(log[1].replace("%p", str(pid)))
+            selection.touch()
+            if self.failure == "cache":
+                selection.write_text("[warning][codecache] CodeCache is full. Compiler has been disabled.\n")
         (project / "gradle.pid").write_text(str(pid))
         self.events.append((pid, engine, clean))
         start = 10 * len(self.events)
@@ -111,7 +114,7 @@ class ScaleProtocolTest(unittest.TestCase):
             self.assertIn("5 excluded", (self.root / "summary.md").read_text())
 
     def test_collection_rejects_reuse_restart_and_missing_selection_evidence(self):
-        for failure in ("reuse", "restart", "selection"):
+        for failure in ("reuse", "restart", "selection", "cache"):
             self.events.clear()
             self.failure = failure
             with self.subTest(failure=failure), self.assertRaises(ValueError):
@@ -235,6 +238,10 @@ class ScaleProtocolTest(unittest.TestCase):
                 del row["cold"]
             with self.subTest(failure=failure), self.assertRaises(ValueError):
                 export(raw)
-        next(self.root.rglob("codecache-*.txt")).unlink()
+        log = next(self.root.rglob("codecache-*.txt"))
+        log.write_text("[warning][codecache] CodeCache is full. Compiler has been disabled.\n")
+        with self.assertRaisesRegex(ValueError, "CodeCache"):
+            export(data)
+        log.unlink()
         with self.assertRaises(ValueError):
             export(data)

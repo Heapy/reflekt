@@ -82,6 +82,14 @@ def check_daemons(pids, key, pid):
         raise ValueError("Gradle daemon shared between independent measurements")
 
 
+def check_selection(output, pid):
+    log = output / f"codecache-{pid}.txt"
+    if not log.is_file():
+        raise ValueError(f"Missing Gradle daemon selection log for PID {pid}")
+    if log.stat().st_size:
+        raise ValueError(f"Gradle daemon CodeCache warning in {log}")
+
+
 def configure_daemon(project, output, heap_mib=None):
     install(project)
     heap = "2g" if heap_mib is None else f"{heap_mib}m"

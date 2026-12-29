@@ -182,6 +182,10 @@ def read_run(folder, revision, profile, builds_only=False, *, selection=None):
         result["workloads"][suite] = work
         if suite == "scale":
             result.update(read_builds(data, work, profile))
+            if data.get("buildProtocol") == BUILD_PROTOCOL:
+                logs = folder / suite / data["buildPair"]
+                for row in data["series"]:
+                    gradle_timing.check_selection(logs / str(row["id"]), row["daemon"])
             continue
         pair = data.get("runtimePair")
         protocol = data.get("startupProtocol", 1)

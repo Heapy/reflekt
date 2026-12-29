@@ -126,11 +126,6 @@ def rounds(engines, warmups, repeats):
         yield trial, tuple(order)
 
 
-def check_selection(output, pid):
-    if not (output / f"codecache-{pid}.txt").is_file():
-        raise ValueError(f"Missing Gradle daemon selection log for PID {pid}")
-
-
 def measure(project, count, repeats, fresh, engines, heap_mib, published, *, output, pids, warmups):
     output.mkdir(parents=True)
     gradle_timing.configure_daemon(project, output, heap_mib)
@@ -161,7 +156,7 @@ def measure(project, count, repeats, fresh, engines, heap_mib, published, *, out
             print(f"{count:>4} classes {engine:>13} PID {pids[count]} trial {trial}: Kotlin "
                   f"{target['clean'][-1]['kotlinMs']:.0f} ms clean, "
                   f"{target['incremental'][-1]['kotlinMs']:.0f} ms incremental, {size['jarBytes']} bytes")
-    check_selection(output, pids[count])
+    gradle_timing.check_selection(output, pids[count])
     for engine, samples in cold(cases, fresh).items():
         results[engine]["cold"] = samples
     return results
@@ -246,7 +241,7 @@ def validate_standard(data, folder, *, large=False):
                     sample = row["warmup"][phase][trial + WARMUPS] if trial < 0 else row[phase][trial]
                     previous = gradle_timing.validate(sample, engine, phase == "clean", previous)
                     gradle_timing.check_daemons(pids, count, sample["daemon"])
-        check_selection(folder / run / str(count), pids[count])
+        gradle_timing.check_selection(folder / run / str(count), pids[count])
     if (folder / "summary.md").read_text() != summary(data):
         raise ValueError("Scale summary differs from recorded measurements")
 

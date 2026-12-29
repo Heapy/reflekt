@@ -91,8 +91,7 @@ def collect(roots, folders, profile, info, *, adapters=False):
             if pid in seen:
                 raise ValueError(f"Gradle daemon {pid} reused between build series")
             seen.add(pid)
-            if not (destinations[key] / f"codecache-{pid}.txt").is_file():
-                raise ValueError(f"Gradle ignored daemon selection for {key} series {i}")
+            gradle_timing.check_selection(destinations[key], pid)
             report = reports[key]
             if adapters:
                 report["adapterBuilds"] = True

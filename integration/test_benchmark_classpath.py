@@ -115,10 +115,31 @@ class ClasspathTest(unittest.TestCase):
         return dict(revision="sample", java="jdk", platform="host", workload={"sha256": "abc", "kotlin": "2.5.0"},
                     published=manifest, daemon=13, warmups=5, results={"500": scale}, classpathProtocol=1)
 
+    @staticmethod
+    def selections(folder, data):
+        if data.get("buildProtocol") == 3:
+            for index, row in enumerate(data.get("series", [])):
+                log = folder / data["buildPair"] / str(index) / f"codecache-{row['daemon']}.txt"
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.touch()
+
+    def test_paired_replay_rejects_missing_or_saturated_gradle_code_cache(self):
+        data = self.timed_builds()
+        self.replay(data)
+        folder = self.project / "scale" / data["buildPair"]
+        log = next((folder / "11").glob("codecache-*.txt"))
+        log.write_text("[warning][codecache] CodeCache is full.")
+        with self.assertRaisesRegex(ValueError, "CodeCache"):
+            read_run(self.project, "sample", "standard", builds_only=True)
+        log.unlink()
+        with self.assertRaisesRegex(ValueError, "selection"):
+            read_run(self.project, "sample", "standard", builds_only=True)
+
     def replay(self, data):
         path = self.project / "scale/measurements.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(data))
+        self.selections(path.parent, data)
         return read_run(self.project, "sample", "standard", builds_only=True)
 
     def series(self, *, candidate=False, controls=(1000, 1000, 1000), overheads=(2000, 2000, 2000), core_bytes=b"core"):
@@ -333,6 +354,7 @@ class ClasspathTest(unittest.TestCase):
                 folder = self.project / key / "scale"
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "measurements.json").write_text(json.dumps(data))
+                self.selections(folder, data)
             with patch("sys.argv", argv):
                 compare_budgets()
 
@@ -572,6 +594,7 @@ class ClasspathTest(unittest.TestCase):
                 folder = self.project / side / "scale"
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "measurements.json").write_text(json.dumps(data))
+                self.selections(folder, data)
             with patch("sys.argv", ["compare_budgets.py", str(self.project), option, "--require-met",
                                     "--before", "sample", "--after", "sample", "--profile", "standard"]):
                 compare_budgets()

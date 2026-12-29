@@ -121,10 +121,11 @@ class PairTest(unittest.TestCase):
             for i, folder in enumerate(folders.values()):
                 folder.mkdir(parents=True)
                 if log:
-                    (folder / f"codecache-{i + 1}.txt").touch()
+                    (folder / f"codecache-{i + 1}.txt").write_text(
+                        "[warning][codecache] CodeCache is full." if log == "full" else "")
             return {key: {} for key in roots}, {"before": 1, "after": 2}, {"sha256": "same"}
 
-        for log, reason in ((True, "reused"), (False, "selection")):
+        for log, reason in ((True, "reused"), (False, "selection"), ("full", "CodeCache")):
             with self.subTest(log=log), patch("benchmark_pair.measure", side_effect=measured):
                 with self.assertRaisesRegex(ValueError, reason):
                     benchmark_pair.collect(roots, roots, "standard", {})
