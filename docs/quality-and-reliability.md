@@ -40,7 +40,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-Offline replay of seed 2026363 at [`1777b518`](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) and [`057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162505655504) matched 156,048 observations per Kotlin version across all 2,048 programs. Each run also replayed 100 edits with eight expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of seed 2026363 at [`1777b518`](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1), [`057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162505655504) and [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) matched 156,048 observations per Kotlin version across all 2,048 programs. Each run also replayed 100 edits with eight expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -86,7 +86,7 @@ The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069)
 
 At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` killed 2,174/2,406 core mutations (90.4%) with 188 survivors, 28 uncovered and 16 timed out. [Linux at `057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162493450168) killed one more with 15 timeouts. The three narrower PIT counts stayed unchanged. All four core and twelve compiler seeds failed their named checks. These seeds are separate from the compiler campaign.
 
-At `4a1a0f98`, local JDK 17 PIT killed 2,216/2,459 core mutations (90.1%). It reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
+Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) both killed 2,216/2,459 core mutations (90.1%). Each reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
 
 #### Compiler calibration
 
@@ -230,7 +230,7 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 
 At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1). GitHub could not assign the two macOS 26 ARM64 jobs in [four attempts](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/4). Local macOS 27.3.1 replay used the pinned JDK archives for OpenJ9 21 with Gradle 9.9.4 and Kotlin 2.4.21, and GraalVM 17 with Gradle 8.14 and Kotlin 2.5.0. In each row the edited JAR differed from the initial JAR and matched both cache restoration and a clean rebuild.
 
-For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan.
+For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
 
 ## P1 · Performance and architecture
 
@@ -342,7 +342,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-At `1777b518` both Linux `matrix.json` files matched local macOS replay byte for byte. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+At `1777b518` and [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531436844) both Linux `matrix.json` files matched local macOS replay byte for byte. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -362,6 +362,10 @@ The [published consumer tests](contributing.md#checking-publication-contents) ca
 On macOS ARM64 at `1777b518` both K2 versions reproduced all 79 publication files by SHA-256 across independent checkouts. Each checkout verified 10,966 local links. Each compiler ran 18 JVM samples, compiled seven portable targets and verified a failed mixed installation followed by a successful format 40 → 41 rebuild. Both passed the published consumer tests on macOS and the iOS simulator and linked the iOS device test binary.
 
 Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. After [macOS 26 runner cancellations](https://github.com/Heapy/reflekt/actions/runs/52492190699), all four [hosted release checks](https://github.com/Heapy/reflekt/actions/runs/52495326377) passed on the same revision using Linux and Xcode 27. These rehearsals publish only to a local repository.
+
+Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/52531467048) at `9cf0ff11` checked format 41 → 42. A local macOS ARM64 rehearsal exposed two harness defects. Run the 2.4.21 deprecation probe in a fresh Gradle process so an earlier invocation cannot suppress the warning. Collect the [sample report](../integration/release/examples.py) across repeated task headers and require one exact total.
+
+At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
 ## CI targets
 
