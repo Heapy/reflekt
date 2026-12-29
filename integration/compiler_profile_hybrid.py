@@ -57,7 +57,8 @@ RULES = (
     (r"AnnotationAccess\.canRead$", "foreign-defaults columns array-roles"),
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
-    (r"CallableOperations\.(callables|types)$", "method-parameters method-owners"),
+    (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),
+    (r"CallableOperations\.types$", "method-parameters method-owners"),
     (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"
      r"reflectiveDeclaration|reflectiveSetter)$",
      "method-owners binary-arguments"),
@@ -85,6 +86,8 @@ RULES = (
     (r"FileAnalyzer\.analyze$", "facades scope slots"),
     (r"IndexScope\.(markerOrClass|classModifiers)$", "replacement scope inherited"),
     (r"IndexScope\.linksMembers$", "derivations scope inherited"),
+    (r"IndexScope\.(indexed|origin)$", "origin-queries scope inherited hidden"),
+    (r"IndexScope\.inCurrentModule$", "inherited hidden origin-queries scope"),
     # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
     (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation"),
     (r"IndexScope\.", "scope inherited hidden"),
@@ -111,7 +114,7 @@ RULES = (
      "rejections jvm-factories creation-full restricted"),
     (r"AccessibilityAnalyzer\.|AccessorEmission\.", "restricted accessors private-table"),
     (r"LiteralAnalyzer\.rejectDependencyCreation$", "rejections creation-full creation"),
-    (r"LiteralAnalyzer\.analyze$", "jvm-factories related-indexed creation-full"),
+    (r"LiteralAnalyzer\.analyze$", "jvm-factories related-indexed origin-queries creation-full"),
     (r"ClassAnalyzer\.literalClass$", "dsl-owners binary-layout related-indexed"),
     (r"ClassAnalyzer\.|LiteralAnalyzer\.|ReflectionResolver\.", "related-indexed private-table abstract"),
     (r"CallableAnalyzer\.(analyzeCallables|coversMembers)", "related-indexed hidden related"),

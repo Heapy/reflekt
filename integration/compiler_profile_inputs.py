@@ -258,6 +258,8 @@ PROFILES = {
     "jvm-factories": ("JavaFactories", None, "boundary.JavaFactoriesKt",
                       "jvm.factories|start|finish|true|1|17|23|[visible]"),
     "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
+    "origin-queries": ("OriginQueries", None, "boundary.OriginQueriesKt",
+                       "source.members|[code=7]|[token=ok, value=13]|[label=test, remote=remote]|[label=self]|[remote=remote]"),
     "derivations": ("Derivations", None, "boundary.DerivationsKt",
                     "derivations.links|[group, item, remote]|[item]|[item]|[item]|[equals, hashCode, run, toString]|[group, remote]"),
     "compatibility": ("Compatibility", None, "boundary.CompatibilityKt",
@@ -282,6 +284,7 @@ PROFILES["indexed-layout"] = PROFILES["binary-layout"]
 PROFILE_NAMES = PROFILES.keys() | {"suite"}
 ADDITIONAL_SOURCES = {"outer": OUTER, "module": FIXTURES / "ModuleTypes.kt", "facades": FIXTURES / "Exports.kt"}
 ADDITIONAL_SOURCES["binary-arguments"] = BINARY_ARGUMENTS / "Query.kt"
+ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
@@ -300,7 +303,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "creation-full", "rejections", "restricted", "reified", "exact-lookup"}
+           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
@@ -319,6 +322,7 @@ LIBRARIES["rejections"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
 LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]
+LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"

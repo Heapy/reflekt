@@ -169,6 +169,15 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "origin-queries": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (14, 25)),
+            ("KProperty1", "FUNCTION|get|0|*|*", (14, 41)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (17, 45), (18, 51)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (20, 55)),
+        ],
+        [(FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (19, 56), (21, 49))],
+    ),
     "access-grants": source_contract(
         [("KCallable", "GET|name|0||kotlin.String", (37, 21))],
         [

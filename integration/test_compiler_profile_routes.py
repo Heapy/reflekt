@@ -353,6 +353,26 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["derivations"], ["scope"], ["scope"]])
 
+    def test_member_origins_complement_constructor_and_parameter_observers(self):
+        names = ["suite", "scope", "inherited", "hidden", "origin-queries", "jvm-factories", "related-indexed",
+                 "method-parameters", "method-owners"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["origin-queries"][VERSIONS[-1]].remove(1)
+        sites = [("IndexScope", "origin"), ("IndexScope", "indexed"), ("IndexScope", "inCurrentModule"),
+                 ("LiteralAnalyzer", "analyze"), ("CallableOperations", "callables")]
+        for site, (file, method) in zip(self.plan["sites"], sites):
+            for target in site["targets"].values():
+                target["path"] = file + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table], [
+            ["origin-queries", "suite", "scope", "inherited"],
+            ["scope", "suite", "inherited", "hidden"],
+            ["inherited", "suite", "hidden", "origin-queries"],
+            ["jvm-factories", "suite", "related-indexed", "origin-queries"],
+            ["method-parameters", "suite", "method-owners", "origin-queries"],
+        ])
+
     def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):
         names = ["inherited", "links", "compatibility", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
