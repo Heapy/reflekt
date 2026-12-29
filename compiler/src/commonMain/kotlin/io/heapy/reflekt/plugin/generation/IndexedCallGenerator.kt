@@ -2,7 +2,9 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
+import io.heapy.reflekt.plugin.optimization.constructorLookupOrigin
 import io.heapy.reflekt.plugin.optimization.invocationTarget
+import io.heapy.reflekt.plugin.optimization.memberLookupOrigin
 
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.recognition.*
@@ -39,6 +41,7 @@ internal class IndexedCallGenerator(
             else -> "indexedSingleMember"
         }
         return builder.irCall(helper(function), call.type).apply {
+            if (!lite) origin = if (name == null) constructorLookupOrigin else memberLookupOrigin
             arguments[0] = type
             if (name != null) arguments[1] = builder.irString(name)
         }
