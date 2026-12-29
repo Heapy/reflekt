@@ -902,6 +902,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["definite"], ["bridges"]] * 2)
 
+    def test_boxed_slots_prefer_rejection_then_use_the_platform_nullability_transcript(self):
+        names = ["platform-types", "java-arrays", "numeric-slots"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["numeric-slots"][VERSIONS[-1]] = [0, 1]
+        for site, method in zip(self.plan["sites"], ["slotType", "differentErasure"] * 2):
+            for target in site["targets"].values():
+                target["path"] = "ParameterLayout.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["numeric-slots"], ["numeric-slots"], ["platform-types"], ["platform-types"]])
+
     def test_binary_annotation_profiles_prioritize_their_consumer_operations(self):
         names = ["binary-layout", "binary-labels", "indexed-layout", "binary-arguments"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

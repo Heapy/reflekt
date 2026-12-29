@@ -105,7 +105,11 @@ def support(root, name, cp, jar):
         if library != java and compile_source(cp, library, target, log, plugin=jar if indexed else None):
             raise ValueError(f"Could not compile the dependency for {name}")
         if java:
-            args = ["javac", "--release", "17", "-proc:none", "-classpath", os.pathsep.join((str(target), cp["runtime"])),
+            classpath = [str(target), cp["runtime"]]
+            # PlatformNumbers uses the JetBrains nullability annotations pinned with K2.
+            if name == "numeric-slots":
+                classpath.append(cp["compiler"])
+            args = ["javac", "--release", "17", "-proc:none", "-classpath", os.pathsep.join(classpath),
                     "-d", target, java]
             if execute(args, root / (java.stem + ".log"), 90):
                 raise ValueError(f"Could not compile the Java dependency for {name}")

@@ -172,6 +172,14 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "numeric-slots": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (28, 57)),
+    ], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (19, 31)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (20, 14)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (21, 17)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (28, 32)),
+    ]),
     "packet-edges": source_contract([
         ("KClass", "GET|simpleName|0||kotlin.String", (22, 27)),
         ("KTypeParameter", "GET|name|0||kotlin.String", (23, 32)),
