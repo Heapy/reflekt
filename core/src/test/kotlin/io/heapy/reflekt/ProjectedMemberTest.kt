@@ -16,6 +16,15 @@ private class JoinedReader : ReaderPort, ReaderService()
 
 private annotation class ReaderMark(val source: String)
 
+private interface TextPort<T> {
+    @get:ReaderMark("old-get")
+    @set:ReaderMark("old-set")
+    @setparam:ReaderMark("old-value")
+    var text: T
+}
+private open class TextService { open var text = "" }
+private class FrozenText : TextPort<String>, TextService()
+
 class ProjectedMemberTest {
     private val members = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
     private val declared = COMPLETE_DECLARED_FUNCTIONS or COMPLETE_DECLARED_PROPERTIES
@@ -44,7 +53,7 @@ class ProjectedMemberTest {
 
     private fun link(
         tables: Map<KClass<*>, ClassMetadata>, jvm: Boolean, replaceable: Boolean = true,
-        child: MetadataBuilder.() -> Unit = {},
+        target: KClass<*> = JoinedReader::class, child: MetadataBuilder.() -> Unit = {},
     ): ClassMetadata {
         val builder = MetadataBuilder()
         builder.supertypes(tables.keys.map { builder.classType(it, false, false) })
@@ -52,7 +61,7 @@ class ProjectedMemberTest {
         builder.child()
         val links = if (replaceable) CLASS_LINK_MEMBERS else 0
         val flags = links or if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0
-        return builder.buildFor(JoinedReader::class, linkingClass(flags), tables::get)
+        return builder.buildFor(target, linkingClass(flags), tables::get)
     }
 
     @Test fun anIncompleteParentMayReplaceTheExactSlotWithoutCertifyingOtherRows() {
@@ -85,6 +94,30 @@ class ProjectedMemberTest {
             assertEquals(typeOf<String>(), fn.returnType)
             assertEquals("service", fn.parameters[1].name)
             assertEquals("service", fn.call(JoinedReader(), "key"))
+        }
+    }
+
+    @Test fun aMatchingParentCannotReplaceADeclarationOrAnUnverifiedIntersection() {
+        val service = ReaderService::class to table(ReaderService::class) {
+            reader(it, "parent", String::class, FUNCTION_DECLARED or FUNCTION_OPEN)
+            reader(it, "overload", String::class, FUNCTION_DECLARED or FUNCTION_OPEN, input = CharSequence::class)
+        }
+        val missing = ReaderPort::class to table(ReaderPort::class, complete = false) {}
+        for (jvm in listOf(false, true)) for (local in listOf(true, false)) {
+            val parents: Map<KClass<*>, ClassMetadata> = if (local) mapOf(service) else mapOf(service, missing)
+            val model = link(parents, jvm) {
+                val flags = if (local) FUNCTION_DECLARED else 0
+                reader(JoinedReader::class, "child", String::class, FUNCTION_OPEN or flags)
+                if (!local) inheritedFrom(0, 1)
+            }
+            assertEquals(local, model.knowsFunctions)
+            val methods = model.functions.values
+            assertEquals(2, methods.size)
+            val own = methods.single { it.parameters[1].type == typeOf<String>() }
+            assertEquals(local, own.isDeclared)
+            checkReader(own, "child", "child")
+            val overload = methods.single { it.parameters[1].type == typeOf<CharSequence>() }
+            assertEquals("overload", overload.call(JoinedReader(), "key"))
         }
     }
 
@@ -220,8 +253,11 @@ class ProjectedMemberTest {
         }
     }
 
-    private fun MetadataBuilder.property(owner: KClass<*>, origin: String, result: KClass<*>, flags: Int) {
-        val key = MutablePropertyReference1Impl(owner.java, "text", "getText()" + result.java.descriptorString(), 0)
+    private fun MetadataBuilder.property(
+        owner: KClass<*>, origin: String, result: KClass<*>, flags: Int, erased: KClass<*> = result,
+        writerFlags: Int = flags,
+    ) {
+        val key = MutablePropertyReference1Impl(owner.java, "text", "getText()" + erased.java.descriptorString(), 0)
         val type = classType(owner, false, false)
         val input = classType(result, false, false)
         val getter = classType(Function1::class, false, false,
@@ -233,9 +269,57 @@ class ProjectedMemberTest {
         getterAnnotations(listOf(ReaderMark("get-" + origin)))
         annotationType(ReaderMark::class, "metadata." + origin)
         plainParameter(null, PARAMETER_INSTANCE)
-        add(key, setter, bits or FUNCTION_SETTER, listOf(ReaderMark("set-" + origin))) { Unit }
+        add(key, setter, writerFlags or FUNCTION_METHOD_ANNOTATIONS or FUNCTION_SETTER,
+            listOf(ReaderMark("set-" + origin))) { Unit }
         plainParameter(null, PARAMETER_INSTANCE)
         parameter("slot", PARAMETER_VALUE, listOf(ReaderMark("value-" + origin)))
+    }
+
+    private fun textParents(reverse: Boolean = false): Map<KClass<*>, ClassMetadata> {
+        val port = TextPort::class to table(TextPort::class) {
+            property(it, "new", String::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT, erased = Any::class)
+        }
+        val service = TextService::class to table(TextService::class) {
+            property(it, "implementation", String::class, FUNCTION_DECLARED or FUNCTION_OPEN)
+        }
+        return if (reverse) mapOf(service, port) else mapOf(port, service)
+    }
+
+    @Test fun anUnindexedWriterBridgeUsesTheOriginalSetterAndValueButKeepsTheInstalledProperty() {
+        for (reverse in listOf(false, true)) for (replaceable in listOf(false, true)) {
+            val model = link(textParents(reverse), jvm = true, replaceable = replaceable, target = FrozenText::class)
+            val property = model.functions.values.single()
+            val writer = model.setters.values.single()
+            val logical = if (reverse) "implementation" else "new"
+            val frozen = replaceable && !reverse
+            assertSame(property.reference, writer.reference)
+            assertEquals(listOf(ReaderMark(logical)), property.annotations)
+            assertEquals(listOf("metadata.$logical"), model.annotationTypes!!.values.single()[ReaderMark::class])
+            assertEquals(listOf(ReaderMark(if (frozen) "old-get" else "get-$logical")), property.getterAnnotations)
+            assertEquals(listOf(ReaderMark(if (frozen) "old-set" else "set-$logical")), writer.annotations)
+            val argument = writer.parameters.last()
+            assertEquals(listOf(ReaderMark(if (frozen) "old-value" else "value-$logical")), argument.annotations)
+            assertEquals(typeOf<String>(), argument.type)
+            assertEquals("slot", argument.name)
+            assertEquals(!reverse, property.isAbstract)
+            assertEquals(!reverse, writer.isAbstract)
+        }
+    }
+
+    @Test fun aWriterAloneCanMarkAnIndexedPropertyBridge() {
+        for (indexed in listOf(false, true)) {
+            val model = link(textParents(), jvm = true, target = FrozenText::class) {
+                val flags = if (indexed) FUNCTION_INHERITED_BRIDGE else 0
+                property(FrozenText::class, "frozen", String::class, FUNCTION_OPEN, Any::class, FUNCTION_OPEN or flags)
+                inheritedFrom(0, 1)
+            }
+            val property = model.functions.values.single()
+            val setter = model.setters.values.single()
+            assertEquals(listOf(ReaderMark("new")), property.annotations)
+            assertEquals(listOf(ReaderMark(if (indexed) "get-frozen" else "old-get")), property.getterAnnotations)
+            assertEquals(listOf(ReaderMark(if (indexed) "set-frozen" else "old-set")), setter.annotations)
+            assertEquals(listOf(ReaderMark(if (indexed) "value-frozen" else "old-value")), setter.parameters[1].annotations)
+        }
     }
 
     @Test fun accessorAvailabilityFollowsTheWinningViewEvenWhenAFrozenWriterExists() {
