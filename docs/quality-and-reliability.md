@@ -432,6 +432,8 @@ At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 l
 
 These are duration targets. Compare each job separately from queue time. Keep long campaigns off the pull request path and promote minimized regressions into the fast suite.
 
+After separating the histories from differential tests, [both incremental jobs](https://github.com/Heapy/reflekt/actions/runs/52590809583) exceeded the target at `2ac754f6` (15m10s and 17m54s). The build took 5m42s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. Require all three job groups to pass and remeasure on the integrated revision.
+
 | Lane | Trigger | Target duration |
 |---|---|---:|
 | Fast verification | PR | ≤ 5 min |
