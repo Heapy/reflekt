@@ -88,7 +88,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | related | Annotations, parents, nested types, a companion, properties and both constructor lookups resolve statically. Only dynamic invocation reports fallback. |
 | related-indexed | The same class and calls with only `QUERY_SPECIALIZATION` disabled exercise the indexed fallback analysis. |
 | omissions | Exercise all eight subsets of inherited defaults through an override. Compare dependent field values and their evaluation order. Supplied nulls, strings and opaque payloads are valid, distinct inputs. |
-| masks | An inherited suspend method handles defaults at both ends of a 32-argument mask and a dependent default after an explicit override. |
+| masks | Omit both ends of a 32-bit suspend mask. Include a context but exclude both receivers when counting bits. With 33 bits a method from an unindexed library still supports omission. |
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |
 | literals | A class excluded from the index exposes its annotations, companion, nested classes and mutable property shape. |
@@ -103,12 +103,12 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 
 The [Java history](../compiler_profile_history.py) uses the same classes as the [Gradle seed](../mutation/README.md). Each K2 arm runs four compiler iterations in three processes. The initial compilation populates the lookup cache. Editing only `Ancestor.kt` recompiles it and invalidates a separate constant reader in `Canary.kt`. This guarantees a refresh even if the mutant loses both ancestor lookups. The clean compilation uses a fresh cache. Replay verifies the dirty sources, markers and REPORT for each iteration. Only the edited application's returned value can earn credit, with the original and clean results fixed.
 
-The masks profile compares both omissions to ordinary Kotlin calls and checks an explicit 32-argument call against Full. With omitted arguments, kotlin-reflect 2.4.21 and 2.5.0 throw `KotlinReflectionInternalError`. To observe this separately, reuse the unmodified classes from a masks run. Set `out` to the audit directory and `inputs` to its classpath configuration.
+At the 32-bit boundary the masks profile compares omissions with ordinary Kotlin calls and checks fully supplied calls against Full. With omitted arguments, kotlin-reflect 2.4.21 and 2.5.0 throw `KotlinReflectionInternalError`. To observe this separately, reuse the unmodified classes from a masks run. Set `out` to the audit directory and `inputs` to its classpath configuration.
 
 ```sh
 version=2.5.0
 full=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["full"])' "$inputs" "$version")
-java -Xverify:all -cp "$out/$version/masks/oracle/classes:$full" boundary.MasksKt full-defaults
+java -Xverify:all -cp "$out/$version/masks/oracle/classes:$out/$version/MaskLibrary-external:$full" boundary.MasksKt full-defaults
 ```
 
 The lite and serialization profiles also require these optional fixture inputs.

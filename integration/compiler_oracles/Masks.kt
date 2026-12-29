@@ -1,5 +1,6 @@
 package boundary
 
+import external.Remote
 import kotlin.reflect.full.callSuspendBy
 
 open class Arguments {
@@ -9,9 +10,46 @@ open class Arguments {
         a16: Int, a17: Int, a18: Int, a19: Int, a20: Int, a21: Int, a22: Int, a23: Int,
         a24: Int, a25: Int, a26: Int, a27: Int, a28: Int, a29: Int, a30: Int, a31: Int = a0 + a30,
     ) = a0 + a15 + a31
+
+    context(seed: Int)
+    suspend fun String.adjust(
+        a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int,
+        a9: Int, a10: Int, a11: Int, a12: Int, a13: Int, a14: Int, a15: Int, a16: Int,
+        a17: Int, a18: Int, a19: Int, a20: Int, a21: Int, a22: Int, a23: Int, a24: Int,
+        a25: Int, a26: Int, a27: Int, a28: Int, a29: Int, a30: Int, a31: Int = seed + a30,
+    ) = length + a31
 }
 
 class Derived : Arguments()
+class Client : Remote()
+
+private suspend fun atBoundary(receiver: Derived, oracle: Boolean): String {
+    val method = Derived::class.members.single { it.name == "adjust" }
+    val input = method.parameters.dropLast(1).associateWith {
+        when (it.index) {
+            0 -> receiver
+            1 -> 5
+            2 -> "row"
+            else -> it.index - 2
+        }
+    }
+    if (!oracle) return "${method.callBy(input)}/${method.callSuspendBy(input)}"
+    check(method.callSuspendBy(input + (method.parameters.last() to 10)) == 13)
+    val direct = with(receiver) {
+        with(5) {
+            "row".adjust(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                         21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+        }
+    }
+    return "$direct/$direct"
+}
+
+private suspend fun beyondBoundary(): Any? {
+    val receiver = Client()
+    val method = Client::class.members.single { it.name == "combine" }
+    val input = method.parameters.dropLast(1).associateWith { if (it.index == 0) receiver else it.index }
+    return method.callSuspendBy(input)
+}
 
 suspend fun main(args: Array<String>) {
     val receiver = Derived()
@@ -35,5 +73,6 @@ suspend fun main(args: Array<String>) {
     } else {
         method.callSuspendBy(arguments) to method.callSuspendBy(arguments + (method.parameters[1] to 5))
     }
-    println("mask.inherited|${arguments.size}|${results.first}|${results.second}")
+    val boundary = atBoundary(receiver, args.single() == "oracle")
+    println("mask.inherited|${arguments.size}|${results.first}|${results.second}|$boundary|${beyondBoundary()}")
 }

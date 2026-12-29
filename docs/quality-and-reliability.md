@@ -53,6 +53,8 @@ Offline replay of [seed 2026363](https://github.com/Heapy/reflekt/actions/runs/5
 
 The [type matrix](../integration/type_relations.py) compares all 866,761 ordered pairs of 931 JVM types. It runs Full, direct core and both lowered directions without a fallback provider. The test checks the exact signatures, source locations and bytecode. A foreign class with no index exercises the unknown result separately. Reversing the arguments to `indexedIsSupertypeOf` breaks the lowered program on `String` and `String?` while the other two programs still agree.
 
+The [inherited suspend probe](../integration/compiler_oracles/Masks.kt) caught two dispatch errors at `27227bef` on both compilers. One context plus 31 value parameters requested an extra mask, causing `NoSuchMethodError`. With 32 value parameters the same context needlessly required a [dependency index](../integration/compiler_oracles/MaskLibrary.kt). Count contexts and values, excluding both receivers. After the fix, 30 cases around 32 and 64 bits matched direct calls in source, indexed dependencies and incremental rereads with passes enabled and disabled on both K2 versions (360 comparisons).
+
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing

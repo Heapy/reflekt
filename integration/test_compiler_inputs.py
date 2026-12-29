@@ -70,6 +70,16 @@ class CompilerInputTest(unittest.TestCase):
         for row in rows:
             self.assertEqual(row["planned"], ["internal-paths"])
 
+    def test_suspend_masks_check_context_slots_on_both_sides_of_the_word_boundary(self):
+        name = "masks"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/MaskLibrary-external")])
+        expected = "mask.inherited|31|47|55|38/38|33"
+        self.assertEqual(profiles.PROFILES[name][-1], expected)
+        for result in ("38/0|33", "0/38|33", "38/38|0"):
+            observed = expected.replace("38/38|33", result)
+            self.assertEqual(audit.observations(name, observed, {}, False)["values"]["application"], observed)
+
     def test_suspend_results_pin_resumed_and_immediate_returns_without_full_fallback(self):
         name = "suspend-results"
         self.assertNotIn(name, profiles.PARTIAL)

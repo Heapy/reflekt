@@ -198,7 +198,7 @@ PROFILES = {
                    "index.parts|[First, Last]|97|4656|true"),
     "related": ("Related", None, "boundary.RelatedKt",
                 "index.related|[written]|true|[Named, Nested]|Named|[code]|8|4"),
-    "masks": ("Masks", None, "boundary.MasksKt", "mask.inherited|31|47|55"),
+    "masks": ("Masks", None, "boundary.MasksKt", "mask.inherited|31|47|55|38/38|33"),
     "classes": ("Library", "Consumer", "boundary.ConsumerKt", "binary.descendants|1|[boundary.Draft, boundary.Ready]"),
     "arguments": ("Functions", "FunctionCaller", "boundary.FunctionCallerKt", "binary.arguments|[join[parts], keep[value]]"),
     "diagnostics": ("Diagnostics", None, "kotlinx.reflect.lite.foreign.DiagnosticsKt", "diagnostic.values|15"),
@@ -265,6 +265,7 @@ LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java"}
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
+LIBRARIES["masks"] = FIXTURES / "MaskLibrary.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
 LIBRARIES["rejections"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]

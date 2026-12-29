@@ -15,9 +15,11 @@ internal fun IrFunction.analyzeDefaults(): DefaultArguments {
     if (slots.isEmpty()) return DefaultArguments.Local
     val inherited = (this as? IrSimpleFunction)?.defaultOwner()?.takeUnless { it == this } ?: return DefaultArguments.Local
     // Each omitted argument requires a statically different IR call. Bound code size to eight leaves.
-    // The projected JVM continuation is an extra regular slot. At a full mask word Kotlin would
-    // request an additional mask absent from the real suspend default stub. Use its owner instead.
-    val extraMask = isSuspend && parameters.count { it.kind == IrParameterKind.Regular } % Int.SIZE_BITS == 0
+    // Context and value parameters occupy mask bits. Neither receiver does. At a word
+    // boundary the projected continuation would add a mask absent from the suspend stub.
+    val extraMask = isSuspend && parameters.count {
+        it.kind == IrParameterKind.Context || it.kind == IrParameterKind.Regular
+    } % Int.SIZE_BITS == 0
     if (slots.size <= 3 && !extraMask) return DefaultArguments.KotlinDispatch(inherited, slots)
     return DefaultArguments.Inherited(inherited, slots)
 }
