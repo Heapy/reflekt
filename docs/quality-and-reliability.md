@@ -89,11 +89,18 @@ At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` kill
 
 Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) both killed 2,216/2,459 core mutations (90.1%). Each reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
 
-At `8ecfe1e1` Linux Temurin 17 PIT killed 2,233/2,479 core mutations (90.1%) with 201 survivors, 29 uncovered sites and 16 timeouts. Types reached 319/328, binding 151/154 and resolution 281/295. All 16 seeded defects failed their named checks.
+At `66a345de` Linux JDK 17 PIT killed 2,280/2,534 core mutations. The displayed 90.0% fell one short of the exact 2,281 minimum. All 16 seeds failed their named checks. After adding [custom facade](../core/src/test/kotlin/io/heapy/reflekt/CatalogRegistrationTest.kt) and [incomplete hierarchy](../core/src/test/kotlin/io/heapy/reflekt/IsolatedTypeGraphTest.kt) cases, JDK 17 on macOS at `0412d1a2` killed 2,284/2,534 (90.1%) with 205 survivors, 29 uncovered sites and 16 timeouts. Types reached 371/385, binding 151/154 and resolution 282/296. The [report](../integration/mutation.py) now includes the exact minimum.
 
 #### Compiler calibration
 
-The [93-input campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) at `646b0741` completed all 48 shards. CI replay credited 872 application changes and 429 REPORT changes, or 1,301/3,793 (34.3%) against 3,225 required. With up to four input pairs per site, workers ran 10,259 trials and skipped 2,698 after confirmation. Sixteen timeouts and two harness errors earned no credit. The [workstream record](compiler-mutation-progress.md#verified-baselines) tracks independent verification and the remaining coverage limit.
+The [93-input campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) at `646b0741` credited 872 application changes and 429 REPORT changes, or 1,301/3,793 (34.3%) against 3,225 required. Workers ran 10,259 trials and skipped 2,698 after confirmation. Sixteen timeouts and two harness errors earned no credit. See the [remaining coverage limit](compiler-mutation-progress.md#verified-baselines).
+
+On Linux x64 with Temurin 17.0.21.1+2, the matching checkout restored the frozen compiler plan and replayed all 48 shards from the verified GitHub archive. The gate failed again. Both files matched CI byte for byte.
+
+| Replay output | SHA-256 |
+|---|---|
+| `profile-results.json` | `dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965` |
+| `summary.json` | `c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c` |
 
 The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
 
@@ -267,6 +274,8 @@ After publishing the local fixtures, run `python3 integration/ktor.py --kotlin 2
 
 Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../integration/closed_bytecode.py). Changes to the closed application or its toolchain run the [application assertions](../integration/app/src/main/kotlin/Rpc.kt) on Android API 26 for both Kotlin versions in pull requests and on pushes to `master`. Dispatch `Closed JVM application` to cover API 26, API 36 and Native Image. Each artifact includes the toolchain, input digests and output sizes. A missing indexed handler must fail before the application prints its success marker.
 
+After a [stalled ADB shell](https://github.com/Heapy/reflekt/actions/runs/52613885667/attempts/1), the [ART runner](../integration/android-art.sh) bounds each boot probe and reconnects only the selected emulator after consecutive transport failures. The 180-second boot deadline, API check and single application execution remain in force. [Both API 26 runs](https://github.com/Heapy/reflekt/actions/runs/52618384370) passed at `74a1aef3`.
+
 ### 12. Compatibility matrix
 
 [Checklist](roadmap.md#compatibility-matrix)
@@ -276,6 +285,8 @@ The [consumer matrix](https://github.com/Heapy/reflekt/actions/runs/52082474479)
 At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1). GitHub could not assign the two macOS 26 ARM64 jobs in [four attempts](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/4). Local macOS 27.3.1 replay used the pinned JDK archives for OpenJ9 21 with Gradle 9.9.4 and Kotlin 2.4.21, and GraalVM 17 with Gradle 8.14 and Kotlin 2.5.0. In each row the edited JAR differed from the initial JAR and matched both cache restoration and a clean rebuild.
 
 For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
+
+Both pinned rows also passed locally against the `ed44b426` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. In the [hosted quality run](https://github.com/Heapy/reflekt/actions/runs/52610389204) 37 jobs passed and both Apple jobs were cancelled before runner assignment on three attempts.
 
 ## P1 · Performance and architecture
 
@@ -430,18 +441,21 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
-On Linux at `ed44b426`, both K2 versions reproduced all 43 JVM publication files across independent checkouts, verified 11,044 links per checkout and passed 18 samples and the format 41 → 42 migration. Track the [Apple release checks](https://github.com/Heapy/reflekt/actions/runs/52610375092) separately.
+At `ed44b426`, both K2 versions reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64 across independent checkouts. Each checkout verified 11,044 links. Both passed 18 JVM samples and the format 41 → 42 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. All four [hosted catalog jobs](https://github.com/Heapy/reflekt/actions/runs/52610382549) passed. Three [release checks](https://github.com/Heapy/reflekt/actions/runs/52610375092) passed. GitHub could not assign a runner for Kotlin 2.5.0 portable publication.
+
+The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
 ## CI targets
 
 These are duration targets. Compare each job separately from queue time. Keep long campaigns off the pull request path and promote minimized regressions into the fast suite.
 
-At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the build took 5m42s and incremental checks took 15m10s and 17m54s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. All 21 jobs passed on both revisions below. Times in each pair follow Kotlin 2.4.21 then 2.5.0.
+At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the build took 5m42s and incremental checks took 15m10s and 17m54s. The [PR workflow](../.github/workflows/gradle-build.yml) now runs provider histories alongside archive checks and pairs compiler payloads in parallel with consumers. All 21 jobs passed on each revision below. Times in each pair follow Kotlin 2.4.21 then 2.5.0.
 
 | Revision | Build | Paired payloads | Incremental | Archives and providers |
 |---|---:|---:|---:|---:|
 | [`ed44b426`](https://github.com/Heapy/reflekt/actions/runs/52610360852) | 3m38s | 4m04s | 10m15s / 6m22s | 8m44s / 6m49s |
 | [`0abc54f8`](https://github.com/Heapy/reflekt/actions/runs/52613885792) | 3m55s | 3m34s | 7m29s / 9m46s | 8m11s / 7m31s |
+| [`74a1aef3`](https://github.com/Heapy/reflekt/actions/runs/52618384449) | 2m40s | 2m55s | 7m12s / 8m20s | 9m24s / 8m13s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
