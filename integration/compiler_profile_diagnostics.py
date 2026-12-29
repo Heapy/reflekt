@@ -160,6 +160,7 @@ def method_contract(standard, indexed):
 
 
 FULL_CLASS = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClass")
+FULL_ELEMENT = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KAnnotatedElement")
 DSL = ("DSL", "io.heapy.reflekt.Reflekt", "io.heapy.reflekt.Reflekt")
 FULL_CALLABLE = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KCallable")
 JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
@@ -171,6 +172,13 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "feature-flags": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (27, 33), (29, 35)),
+        (FULL_CLASS, "FUNCTION|createInstance|1||*", (30, 35), (32, 25)),
+    ], [
+        (FULL_ELEMENT, "FUNCTION|findAnnotations|1||kotlin.collections.List", (24, 46)),
+        (FULL_ELEMENT, "FUNCTION|findAnnotation|1||*", (28, 32)),
+    ]),
     "schema-update": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (18, 36), (19, 31), (20, 33)),
     ], []),

@@ -431,3 +431,22 @@ at_slots formats-reloaded message-formats "${formats[@]}" 1404
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-formats message-formats
 at_slots schema-replaced schema-update 2 271 355 1441 1879 1994 2318
 ```
+
+On `ca8c9627` run
+
+```bash
+select_plan 90d781a1b129f668bbfc2ca77381b098a42362a53304305aed8f903e010a5cb2
+features=( 704 731 1523 2136 2573 )
+at_slots feature-prior array-roles "${features[@]}"
+at_slots feature-repeated feature-flags "${features[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-feature feature-flags
+```
+
+For `ca8c9627` on Linux x64 and Temurin 17.0.21.1+2, compare the two prior inputs jointly.
+
+```bash
+select_plan 89d0f20a513fc20db61fa014f2a5c27a96b405d7e2e3e7871414ecc5d76f074a
+at_slots flags-old class-queries 704 731 1532 1667 1828 1871 2136 2573 2915 3091 3293 3368 3637 3877
+at_slots flags-binary array-roles 90 704 731 975 1523 1828 1871 2052 2136 2573 2915 3091 3212 3293 3368 3554 3717 3877
+at_slots flags-joined feature-flags 90 704 731 975 1523 1828 1871 2136 2573 2915 3091 3212 3293 3368 3554 3717 3877
+```

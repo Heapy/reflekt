@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "feature-flags": ("Features", None, "boundary.FeaturesKt",
+                      "features|[[edit, view], []]|[]:[WEST]:true|remote:required"),
     "schema-update": ("HeaderReader", None, "boundary.HeaderReaderKt",
                       "headers.schema|queue:3:true|jobs:3:true|batch:9:true"),
     "message-formats": ("Formats", None, "reader.MessageQueriesKt",
@@ -365,7 +367,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults"}
+           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
@@ -386,6 +388,7 @@ LIBRARIES["links"] = LIBRARIES["inherited"]
 LIBRARIES["compatibility"] = LIBRARIES["inherited"]
 LIBRARIES["derivations"] = LIBRARIES["inherited"]
 LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
+LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"

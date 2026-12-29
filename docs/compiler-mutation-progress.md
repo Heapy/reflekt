@@ -15,6 +15,7 @@
 | 1455d328 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 187eae02, new runtime classpath |
 | b7e63873 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as 1455d328, new runtime classpath |
 | a4d743e3 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as b7e63873, new runtime classpath |
+| ca8c9627 | Local targeted pilots | 4,000 | Profile-specific | 3,400 | Same sites as a4d743e3, new runtime classpath |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -214,6 +215,12 @@ The binary-only prototype had four phase marker mismatches (116 launches, 280 s)
 Compile the caller against an indexed annotation library. Replace it with one that reorders members, changes defaults and adds a defaulted array. Compare the public hash with a fresh annotation built from the same fields. Reading the new getter directly produced five application failures and a harness error (114 launches, 495 s), with zero credit.
 
 On macOS, `indexed-layout` and `array-roles` left 15 survivors, 12 compiler failures and two application failures (76 launches, 391 s). `schema-update` **added four on 29 matched sites**, with 12 survivors, 11 compiler and two application failures (130 launches, 480 s). Both K2s agreed with Full, REPORT and STRICT under both settings. All four changed only hash agreement, including the fully explicit original arguments. Linux reproduced all four (seven sites, 62 launches, 164 s). Keeping the first library instead yielded six matched survivors (22 launches, 72 s). The combined Linux replay now has **17 distinct additions on 54 matched sites**.
+
+### Repeatable annotations and binary constructors on ca8c9627
+
+The last five untested leads from failed applications at `1777b518` still occur in this inventory. With Full fallback, `feature-flags` **added three on 17 matched sites**. One lost four calls including both repeatable and single annotation queries. Two added warnings, one for an explicit empty enum array, the other for both binary constructors. Eight survived, four failed compilation and two changed signatures invalidated the reports. Both K2s agreed with Full, two REPORT and two STRICT diagnostics with optimizations on and off.
+
+On Linux the controls `class-queries` and `array-roles` earned zero across 32 trials (82 launches, 247 s). The new input used 52 launches and 146 s. On macOS, `array-roles` left two survivors and three application errors (18 launches, 83 s). All three witnesses and both report errors reproduced (28 launches, 101 s).
 
 ## Reproduce
 
