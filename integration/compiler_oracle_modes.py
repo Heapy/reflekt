@@ -1,5 +1,6 @@
 """Cross-check focused JVM controls with optional passes on and off. Never score a STRICT rejection."""
 from argparse import ArgumentParser
+import os
 from pathlib import Path
 import re
 
@@ -8,7 +9,7 @@ from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import artifact, execute, normalize
-from compiler_profile_diagnostics import SOURCE_CONTRACTS, observations
+from compiler_profile_diagnostics import SOURCE_CONTRACTS, check_report, observations
 from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
@@ -41,8 +42,26 @@ def compare(report, strict):
     return compare_modes(normalize(report), "\n".join(errors))
 
 
-def check_strict(path, report, status, expected):
-    log = (path / "strict.log").read_text()
+def strict_command(command, path, disabled, reader):
+    """Keep the two compilations separate, including the producer on the reader's classpath."""
+    strict = options(command, disabled, "STRICT")
+    output = strict.index("-d") + 1
+    classes = path / "classes"
+    if Path(strict[output]) != classes:
+        raise ValueError(f"Unexpected REPORT destination in {path}")
+    strict[output] = path / "strict-classes"
+    index = strict.index("-classpath") + 1
+    cp = strict[index].split(os.pathsep)
+    if cp.count(str(classes)) != int(reader):
+        raise ValueError(f"Unexpected producer classpath in {path}")
+    if reader:
+        cp[cp.index(str(classes))] = str(strict[output])
+        strict[index] = os.pathsep.join(cp)
+    return strict
+
+
+def check_strict(path, report, status, expected, *, logfile="strict.log"):
+    log = (path / logfile).read_text()
     if expected:
         if status != 1:
             raise ValueError(f"Expected a source rejection in {path}")
@@ -58,7 +77,7 @@ def check_strict(path, report, status, expected):
 
 
 def check(cp, root, profile, jar):
-    unit, = units(profile)
+    sources = units(profile)
     base = root / profile
     base.mkdir(parents=True)
     extra = support(root, profile, cp, jar)
@@ -71,26 +90,32 @@ def check(cp, root, profile, jar):
 
     def run(mode):
         path = base / mode
-        warnings = None
+        checked = []
 
         def launch(command, log, timeout):
-            nonlocal warnings
-            if log.stem != unit:
+            if log.stem not in sources:
                 return execute(command, log, timeout)
+            if log.stem != sources[len(checked)]:
+                raise ValueError(f"Unexpected compilation order in {path}")
             disabled = mode == "disabled"
             status = execute(options(command, disabled, "REPORT"), log, timeout)
             if status:
                 return status
-            strict = options(command, disabled, "STRICT")
-            strict[strict.index("-d") + 1] = path / "strict-classes"
-            warnings = check_strict(path, log.read_text(), execute(strict, path / "strict.log", timeout), count)
+            strict = strict_command(command, path, disabled, reader=bool(checked))
+            final = log.stem == sources[-1]
+            report = log.read_text()
+            if not final and any(check_report(normalize(report))):
+                raise ValueError(f"Producer contains calls outside the reader contract in {log}")
+            logfile = "strict.log" if final else f"{log.stem}.strict.log"
+            strict_status = execute(strict, path / logfile, timeout)
+            checked.append(check_strict(path, report, strict_status, count if final else 0, logfile=logfile))
             return status
 
         row = attempt(cp, path, profile, jar, extra, launch=launch, controls=root)
         if (row["status"] != "ok" or row["values"] != expected or row["caller"] != oracle["caller"]
-                or any(row["hits"].values()) or warnings != count):
+                or any(row["hits"].values()) or checked != [0] * (len(sources) - 1) + [count]):
             raise ValueError(f"Invalid unmodified control in {path}")
-        return warnings
+        return checked[-1]
 
     return {mode: run(mode) for mode in ("enabled", "disabled")}
 
@@ -100,7 +125,7 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
     parser.add_argument("--out", required=True, type=Path)
-    choices = sorted(n for n in SOURCE_CONTRACTS if len(units(n)) == 1 and n not in ADAPTER_PROFILES)
+    choices = sorted(SOURCE_CONTRACTS.keys() - ADAPTER_PROFILES)
     parser.add_argument("profile", choices=choices)
     args = parser.parse_args()
     paths, _ = inputs(args.inputs)
