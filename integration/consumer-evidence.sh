@@ -26,26 +26,27 @@ verify_compiler_diagnostic() {
     grep -E "$message" "$log"
 }
 
+reject_runtime() {
+    local folder=$1 version=$2 change=$3 name=$4 reason=$5
+    if ./gradlew -p "$folder" -Pcompiler="$version" -P"$change" :probe:compileKotlin >"$folder/$name.log" 2>&1; then
+        echo "The compiler accepted $change" >&2
+        return 1
+    fi
+    verify_compiler_diagnostic "$folder/$name.log" "^e: Reflekt ${reason}[.]"
+}
+
 verify_runtime_compatibility() {
     local folder=$1 version=$2
-    if ./gradlew -p "$folder" -Pcompiler="$version" -PbadFormat :probe:compileKotlin >"$folder/format.log" 2>&1; then
-        echo "The compiler accepted an incompatible index format" >&2
-        return 1
-    fi
-    verify_compiler_diagnostic "$folder/format.log" \
-        '^e: Reflekt index format mismatch in compile classpath[.] Expected [0-9]+, found -1[.]' || return 1
-    # Core has the correct format, but the selected standard adapter lacks a required bridge.
-    if ./gradlew -p "$folder" -Pcompiler="$version" -PmissingAdapter :probe:compileKotlin >"$folder/adapter.log" 2>&1; then
-        echo "The compiler accepted a missing runtime adapter" >&2
-        return 1
-    fi
-    verify_compiler_diagnostic "$folder/adapter.log" '^e: Reflekt runtime mismatch[.].*indexedContextParameters[.]' || return 1
-    if ./gradlew -p "$folder" -Pcompiler="$version" -PambiguousParent :probe:compileKotlin >"$folder/parents.log" 2>&1; then
-        echo "The compiler accepted an ambiguous runtime helper" >&2
-        return 1
-    fi
-    verify_compiler_diagnostic "$folder/parents.log" \
-        '^e: Reflekt runtime mismatch[.] Missing or ambiguous function io[.]heapy[.]reflekt[.]types[.]linkedSuperclasses[.]'
+    reject_runtime "$folder" "$version" badFormat format \
+        'index format mismatch in compile classpath[.] Expected [0-9]+, found -1' || return 1
+    reject_runtime "$folder" "$version" missingAdapter adapter \
+        'runtime mismatch[.].*indexedContextParameters' || return 1
+    reject_runtime "$folder" "$version" ambiguousParent parents \
+        'runtime mismatch[.] Missing or ambiguous function io[.]heapy[.]reflekt[.]types[.]linkedSuperclasses' || return 1
+    reject_runtime "$folder" "$version" incompatibleIndex=index sink \
+        'runtime mismatch[.] Incompatible method IndexSink[.]addType' || return 1
+    reject_runtime "$folder" "$version" incompatibleIndex=metadata builder \
+        'runtime mismatch[.] Incompatible method MetadataBuilder[.]plainParameter'
 }
 
 verify_recompiled() {
@@ -78,7 +79,7 @@ verify_broken_link() {
             echo "Accepted incompatible $change in $lane build" >&2
             return 1
         fi
-        verify_compiler_diagnostic "$log" "^e: Reflekt runtime mismatch[.] $reason[.]" || return 1
+        verify_compiler_diagnostic "$log" "^e: Reflekt runtime mismatch[.] ${reason}[.]" || return 1
         if [[ "$lane" = incremental ]]; then verify_recompiled "$folder" "$@" || return 1; fi
     done
 }
