@@ -132,7 +132,7 @@ RULES = (
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
     (r"ReferenceGenerator\.prepareConstructorEntry$", "ticket-sales handles bridges"),
     (r"ReferenceGenerator\.wrapper$", "handles ticket-sales bridges accessors"),
-    (r"ReferenceGenerator\.checkedArgument$", "callbacks job-binding handles bridges"),
+    (r"ReferenceGenerator\.checkedArgument$", "callbacks ledger-totals job-binding handles bridges"),
     (r"CompilerSymbols\.jvmFunction$", "callbacks handles bridges"),
     (r"(ReferenceGenerator|ParameterLayout)\.slotType$", "numeric-slots platform-types definite bridges"),
     (r"GenericTokens\.", "generic definite generic-key wide-signature reified"),

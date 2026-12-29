@@ -65,6 +65,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_ledger_observes_rejections_before_valid_widened_and_omitted_arguments(self):
+        from compiler_profile_grade import witness
+
+        name = "ledger-totals"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = "ledger|[]|41|42|50|saved:7.0|[3:2, 4:1, 5:0, saved]"
+        self.assertEqual(profiles.PROFILES[name][-1], expected)
+        accepted = "ledger|[missing, accepted]|41|42|50|saved:7.0|[missing, accepted, 3:2, 4:1, 5:0, saved]"
+        for change in (accepted, expected.replace("|50|", "|51|"), expected.replace("4:1, 5:0", "5:0, 4:1")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 5)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["44:25 call", "45:23 parameters", "46:25 callBy"])
+
     def test_java_method_bounds_are_compared_independently_of_relayed_array_types(self):
         from compiler_profile_grade import witness
 

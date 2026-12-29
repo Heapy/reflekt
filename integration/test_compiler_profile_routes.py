@@ -936,6 +936,14 @@ class ProfileRoutesTest(unittest.TestCase):
             ["callbacks", "suite", "job-binding"], ["callbacks", "suite", "handles"],
             ["handles", "suite", "bridges"],
         ])
+        names.append("ledger-totals")
+        hits["ledger-totals"] = {v: [0, 1, 2] for v in VERSIONS}
+        hits["ledger-totals"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["callbacks", "suite", "ledger-totals", "job-binding"],
+            ["callbacks", "suite", "handles", "bridges"], ["handles", "suite", "bridges"],
+        ])
 
     def test_generic_jvm_slots_use_the_bound_sensitive_input_on_both_compilers(self):
         names = ["handles", "bridges", "definite", "slots"]

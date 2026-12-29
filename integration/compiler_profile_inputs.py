@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "ledger-totals": ("LedgerTotals", None, "boundary.LedgerTotalsKt",
+                      "ledger|[]|41|42|50|saved:7.0|[3:2, 4:1, 5:0, saved]"),
     "java-bounds": ("MethodBounds", None, "frozen.MethodBoundsKt",
                     "java.bounds|[true:INVARIANT:true:true, true:INVARIANT:true:true]|true|book"),
     "portable-tags": ("PublishedTags", None, "boundary.TagReaderKt",
