@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.model.CLASS_COMPANION
 import io.heapy.reflekt.model.CLASS_FINAL
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.runtime.*
@@ -74,6 +75,23 @@ class ClassDispatchTest {
         assertSame(type.factory, functions[0])
         assertEquals("read", (functions[1] as KFunction<*>).name)
         assertSame(type.factory, functions[2])
+    }
+
+    @Test fun jvmTypesNeedNoMetadataToExcludeACompanion() {
+        val types = listOf(
+            Boolean::class, Int::class.javaObjectType.kotlin, IntArray::class, Array<Item>::class,
+            String::class, java.util.Map.Entry::class, java.time.Period::class,
+        )
+        for (type in types) {
+            assertFalse(indexedClassFlag(type, CLASS_COMPANION))
+            assertEquals(false, indexedClassValue(type, ClassOperation.IS_COMPANION))
+        }
+        val custom = object : KClass<String> by String::class, ClassBasedDeclarationContainer {
+            override val jClass get() = String::class.java
+            override val isCompanion get() = true
+        }
+        assertTrue(indexedClassFlag(custom, CLASS_COMPANION))
+        assertEquals(true, indexedClassValue(custom, ClassOperation.IS_COMPANION))
     }
 
     @Test fun companionLookupStopsAtTheFirstMatchAndDefersTheInstance() {

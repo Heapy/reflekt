@@ -16,10 +16,19 @@ import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
 import io.heapy.reflekt.metadata.annotationSource
 import io.heapy.reflekt.metadata.isPlatformClass
+import kotlin.jvm.internal.ClassReference
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
 
 private fun KClass<*>.platformEntry() = if (isPlatformClass()) indexedEntry(this) else null
+
+// JVM primitives, arrays and java.* classes cannot be Kotlin companion declarations.
+// Only the stdlib mirror needs this fact. A custom KClass controls its own flag.
+private fun KClass<*>.excludesCompanion(): Boolean {
+    if (this !is ClassReference) return false
+    val type = java
+    return type.isPrimitive || type.isArray || type.name.startsWith("java.")
+}
 
 @Suppress("UNCHECKED_CAST")
 private fun selectMember(type: KClass<*>, name: String) =
@@ -45,7 +54,7 @@ public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = type.platform
     CLASS_ABSTRACT -> type.isAbstract
     CLASS_SEALED -> type.isSealed
     CLASS_INNER -> type.isInner
-    CLASS_COMPANION -> type.isCompanion
+    CLASS_COMPANION -> !type.excludesCompanion() && type.isCompanion
     CLASS_DATA -> type.isData
     CLASS_FUN -> type.isFun
     CLASS_VALUE -> type.isValue
@@ -55,7 +64,11 @@ public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = type.platform
 /** The compiler supplies a constant operation and preserves the result type of the original call. */
 public fun indexedClassValue(type: KClass<*>, operation: ClassOperation): Any? {
     if (!type.isPlatformClass()) return type.customValue(operation)
-    val entry = indexedEntry(type) ?: return fallback(type).classValue(type, operation)
+    val entry = indexedEntry(type)
+    if (entry == null) {
+        if (operation == ClassOperation.IS_COMPANION && type.excludesCompanion()) return false
+        return fallback(type).classValue(type, operation)
+    }
     val result = entry.resolve(operation)
     return if (result === Unavailable) fallback(type).classValue(type, operation) else result
 }
