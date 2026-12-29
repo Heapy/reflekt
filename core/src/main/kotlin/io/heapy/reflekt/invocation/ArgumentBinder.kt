@@ -60,6 +60,15 @@ internal fun <P> InvocationView.named(
         slots[target.parameterCount] = continuation
         slots
     } else arrayOfNulls(target.parameterCount)
+    val defaults = bindNamed(values, args, keys, useOverrideDefaults)
+    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
+    return if (defaults && target.delegatesDefaults) target.body(values) else target.invoke(values, caller = null)
+}
+
+private fun <P> InvocationView.bindNamed(
+    values: Array<Any?>, args: Map<out P, Any?>, keys: List<P>, useOverrideDefaults: Boolean,
+): Boolean {
+    val target = declaration
     val bound = this as? BoundFunction
     bound?.fill(values, positional = null)
     var firstDefault = target.parameterCount
@@ -74,14 +83,7 @@ internal fun <P> InvocationView.named(
             omittedArgument
         }
     }
-    val defaults = bindNamed(values, firstDefault)
-    // Wide inherited defaults enter the parent invoker, which owns binding errors and target exceptions.
-    return if (defaults && target.delegatesDefaults) target.body(values) else target.invoke(values, caller = null)
-}
-
-/** Access is checked against the completed snapshot. Map lookups can revoke a grant. */
-private fun InvocationView.bindNamed(values: Arguments, firstDefault: Int): Boolean {
-    val target = declaration
+    // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)

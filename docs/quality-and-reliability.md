@@ -221,6 +221,10 @@ The [primary run](https://github.com/Heapy/reflekt/actions/runs/52390094763) com
 
 For 500 classes the compressed index shrank from 2,277.36 to 1,070.46 KiB (53.0%). Clean Kotlin overhead fell from 2,757.83 to 1,520.33 ms (44.9%). The minimum runtime grew from 193.99 to 213.23 KiB, exceeding the advisory target by 13,546 bytes.
 
+The [repeat](https://github.com/Heapy/reflekt/actions/runs/52459415265) confirmed the default-call allocation increase. Across the two runs 75 decisions met the target twice, 11 missed twice, 19 disagreed and two remained uncertain.
+
+Locally, HotSpot declined to inline the 383-byte named invocation path at `1777b518`. Moving argument collection into [the binder](../core/src/main/kotlin/io/heapy/reflekt/invocation/ArgumentBinder.kt) left a 117-byte invocation path. With the application held fixed and only the core JAR replaced, `perf.AllocationProbe invokeDefault 1048576 12 8` measured 40 → 24 B/op in every pair for Reflekt, Reflekt Full and Reflekt Lite. Each engine ran 12 alternating pairs of fresh Liberica 17.0.21 JVMs on macOS ARM64 with G1 and a fixed 256 MiB heap. Both allocation controls passed. Recheck timing and GC allocation in the standard comparison.
+
 The [catalog experiment](https://github.com/Heapy/reflekt/actions/runs/52390144139) paired `b3aed5fc` with `ab4d4603`. Replaying 1,800 raw JVM observations and GC logs reproduced the summary. Four workloads cover 32 classes with 1 or 64 methods, 256 with 8 and 1,024 with 1. Each edit recompiled one source. The [probe](../integration/profile/HeapProbe.java) loads the class before measuring its first construction, lookup and invocation. The filesystem cache was uncontrolled.
 
 With 1,024 classes and one lookup, Reflekt opened one provider. Median first access was 105.63 → 110.66 ms (95% interval for the change −7.65 to +7.86 ms), versus 301.67 ms for Lite and 381.97 ms for Full. The immediate second lookup slowed from 21.72 to 49.39 µs (95% interval +23.25 to +32.26 µs).
