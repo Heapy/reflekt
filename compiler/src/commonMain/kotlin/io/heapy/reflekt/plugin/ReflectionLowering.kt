@@ -167,7 +167,7 @@ internal class ReflectionLowering(
         recordConsumed(lookup.read)
         val receiver = lookup.receiver.transform(this, null)
         coverage.record(currentFile, lookup.access, decision)
-        return generator.singleMember(expression, receiver, lookup.name, lookup.lite, scope)
+        return generator.singleMember(expression, receiver, lookup.name, lookup.lite, scope, currentFile)
     }
 
     private fun emit(call: IrCall, replacement: Replacement): IrExpression {
