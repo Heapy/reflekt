@@ -351,6 +351,23 @@ class CompilerInputTest(unittest.TestCase):
                          ["20:22 members", "25:31 members", "29:37 call", "29:59 call", "29:82 call"])
         self.assertIn("|duplicate|read|[code, equals, hashCode, lookup, lookup, read, toString]", profiles.PROFILES[name][-1])
 
+    def test_packet_edges_checks_direct_and_substituted_parents_outside_the_index(self):
+        name = "packet-edges"
+        oracle, plugin = self.commands(name)
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        flag = "plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel"
+        self.assertNotIn(flag, oracle)
+        self.assertIn(flag, plugin)
+        self.assertIn("Transport<List<T?>>", profiles.PROFILES[name][-1])
+        self.assertIn("Transport<List<Int?>>", profiles.PROFILES[name][-1])
+        expected = reports.observations(name)
+        self.assertEqual(expected["REPORT.calls"], 13)
+        self.assertEqual(expected["REPORT.fallback"], [
+            f"{location} ({reports.INDEXED_REASON})" for location in
+            ("35:38 supertypes", "40:38 nestedClasses", "41:37 sealedSubclasses")
+        ])
+
     def test_transitive_java_parents_need_normal_specialization_and_the_full_fallback(self):
         name = "parent-shapes"
         self.assertIn(name, profiles.PARTIAL)

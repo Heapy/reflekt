@@ -482,6 +482,9 @@ methods=( 2758 3248 3565 3627 3767 3892 )
 at_slots inherited-enums-old bindings "${methods[@]}"
 at_slots inherited-enums-help commands "${methods[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-commands commands
+at_slots ancestry-old hierarchy 81 406 859 953 1205 1561 1683 1694 1846 1912 1929 1980 2310 2343 2526 2578 2614 2718 2784 2821 2958 3099 3292 3473 3671 3681 3847 3955
+at_slots ancestry-detailed packet-edges 81 859 953 1561 1683 1846 1912 1929 2526 2578 2614 2718 2821 3292 3473 3681 3847
+at_slots ancestry-extra packet-edges 2343 3099
 ```
 
 Separately check the unmodified help command using the six control outputs.
@@ -514,4 +517,7 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-m
 methods=( 2758 3248 3565 3627 3767 3892 )
 at_slots help-bindings bindings "${methods[@]}"
 at_slots help-commands commands "${methods[@]}"
+at_slots ancestry-first hierarchy 81 406 859 953 1205 1561 1683 1694 1846 1912 1929 1980 2310 2343 2526 2578 2614 2718 2784 2821 2958 3099 3292 3473 3671 3681 3847 3955
+at_slots ancestry-rich packet-edges 81 406 859 953 1205 1561 1683 1694 1846 1912 1929 2310 2343 2526 2578 2614 2718 2784 2821 3099 3292 3473 3671 3681 3847
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-mm-packet-rich packet-edges
 ```

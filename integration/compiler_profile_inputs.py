@@ -50,6 +50,10 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "packet-edges": ("PacketEdges", None, "boundary.PacketEdgesKt",
+                     "packet.edges|[Any, Retry, Transport<List<T?>>]|[Any, Retry, Transport]|[Packet]|"
+                     "[Any, Packet<Int>, Retry, Transport<List<Int?>>]|"
+                     "[Any, Packet, Retry, Transport]|[Accepted, Deferred]|[Accepted, Deferred]"),
     "commands": ("Commands", None, "boundary.CommandsKt", "commands|Command|[START]"),
     "settings": ("Preferences", "SettingsReader", "boundary.SettingsReaderKt",
                  "settings|[label, priority, publish, title]|1:5|desk|desk/new|desk:5"),
@@ -354,6 +358,7 @@ FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "Store
              "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["packet-edges"] = "boundary.Sentinel"
 INCLUDES["published-defaults"] = "boundary.*"
 INCLUDES["settings"] = "|".join("boundary." + name for name in (
     "title", "priority", "label", "publish",
@@ -374,7 +379,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
-           "jvm-factories", "derivations",
+           "jvm-factories", "derivations", "packet-edges",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
