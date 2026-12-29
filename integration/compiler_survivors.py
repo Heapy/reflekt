@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+from zipfile import ZipFile
 
 # Use the trusted dispatch revision's verifier and grading rules, including its fixture contracts.
 if __name__ == "__main__":
@@ -13,22 +14,82 @@ if __name__ == "__main__":
 
 from compiler_campaign import part_folder
 from compiler_mutation.evidence import minimum_kills, save
-from compiler_mutation.plan import ROOT, VERSIONS
+from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
 from compiler_mutation.runner import normalize
 from compiler_profile_grade import NO_PAIR
+from compiler_profile_inputs import units
 from decision_trace import TOTAL
 from mode_diagnostics import diagnostics
 from recheck_compiler_profiles import verify
 
 
-def artifact_changes(archive, shards, row, profile):
-    def fingerprint(folder):
-        receipt = json.loads((folder / "receipt.json").read_bytes())
-        return receipt["classes" if profile == "suite" else "artifact"]
+def fingerprint(folder, profile):
+    receipt = json.loads((folder / "receipt.json").read_bytes())
+    return receipt["classes" if profile == "suite" else "artifact"]
 
+
+def artifact_changes(archive, shards, row, profile):
     base = part_folder(archive, row["shard"], shards) / "attempts" / row["id"] / profile
-    return [v for v in VERSIONS if fingerprint(base / v / "marked") !=
-            fingerprint(archive / "controls" / v / profile / "control")]
+    return [v for v in VERSIONS if fingerprint(base / v / "marked", profile) !=
+            fingerprint(archive / "controls" / v / profile / "control", profile)]
+
+
+def entries(folder, expected):
+    """Reconstruct the previously verified file map, including resources, without extracting ZIPs."""
+    bundle = folder / "classes.zip"
+    if bundle.is_file():
+        with ZipFile(bundle) as archive:
+            files = {f.filename: sha256(archive.read(f)).hexdigest() for f in archive.infolist()}
+            if len(files) != len(archive.infolist()):
+                raise ValueError(f"Duplicate entries in {bundle}")
+    else:
+        root = folder / "classes"
+        files = {p.relative_to(root).as_posix(): file_hash(p) for p in root.rglob("*") if p.is_file()}
+    if not files or digest(files) != expected:
+        raise ValueError(f"Unexpected output in {folder}")
+    return files
+
+
+def output_kind(path, profile):
+    filename = path.rsplit("/", 1)[-1]
+    if not filename.endswith(".class"):
+        return "resource"
+    if filename.startswith("ReflektIndex_"):
+        return "index"
+    if filename.startswith("ReflektAnnotation"):
+        return "annotation"
+    if profile == "suite":
+        sources = ("Program", "Observe", "Model", "Catalog")
+    elif profile == "java-history":
+        sources = ("Query", "Canary")
+    else:
+        sources = units(profile)
+    owner = filename.removesuffix(".class").partition("$")[0]
+    return "facade" if owner in {name + "Kt" for name in sources} else "other_class"
+
+
+def output_reader(archive, shards):
+    # Distinct mutations often emit byte-identical classes. Raw replay already checked every receipt.
+    cache = {}
+
+    def files(path, profile):
+        key = fingerprint(path, profile)
+        if key not in cache:
+            cache[key] = entries(path, key)
+        return cache[key]
+
+    def read(row, targets):
+        if not any(targets.values()):
+            return []
+        kinds = set()
+        base = part_folder(archive, row["shard"], shards) / "attempts" / row["id"]
+        for name, versions in targets.items():
+            for v in versions:
+                before = files(archive / "controls" / v / name / "control", name)
+                after = files(base / name / v / "marked", name)
+                kinds.update(output_kind(p, name) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        return sorted(kinds)
+    return read
 
 
 def report_fields(folder):
@@ -105,7 +166,7 @@ def classify(row, changes, reports=None):
                 report_deltas=deltas)
 
 
-def summarize(plan, ledger, changes, reports=None):
+def summarize(plan, ledger, changes, reports=None, outputs=None):
     sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
     if sorted(sites) != plan["selected"] or plan["selected"] != [row["id"] for row in ledger]:
         raise ValueError("Expected the complete replayed body inventory")
@@ -115,6 +176,7 @@ def summarize(plan, ledger, changes, reports=None):
         if row["credit"]:
             continue
         entry = classify(row, changes, reports)
+        entry["outputs"] = outputs(row, entry["changed_targets"]) if outputs else []
         site = sites[row["id"]]
         entry.update(area=site["area"], owner=site["owner"], descriptor=site["descriptor"])
         rows.append(entry)
@@ -134,6 +196,7 @@ def summarize(plan, ledger, changes, reports=None):
                 remaining_pairs=sum(len(r["remaining"]) for r in rows),
                 outcomes=Counter(s for r in rows for s in r["outcomes"]),
                 trials=Counter(s for r in rows for s in r["trials"].values()),
+                output_kinds=Counter("+".join(r["outputs"]) for r in rows if r["outputs"]),
                 report_hints=Counter(hint for r in rows
                                      for hint in sorted({d["hint"] for d in r["report_deltas"].values()})),
                 artifacts=Counter(r["artifacts"] for r in rows), groups=groups, sites=rows)
@@ -157,7 +220,7 @@ def main():
         raise ValueError("Ledger changed after replay")
     shards = manifest["options"]["shards"]
     result = summarize(plan, json.loads(data), lambda row, profile: artifact_changes(archive, shards, row, profile),
-                       report_reader(archive, shards))
+                       report_reader(archive, shards), output_reader(archive, shards))
     result.update(bundle=args.id, plan=args.plan_id, results=args.results_sha, summary=args.summary_sha)
     out.parent.mkdir(parents=True, exist_ok=True)
     save(out, result)

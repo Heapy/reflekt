@@ -1,13 +1,47 @@
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
-from compiler_mutation.plan import VERSIONS
-from compiler_survivors import classify, report_changes, report_fields, report_hint, summarize
+from compiler_campaign import part_folder
+from compiler_mutation.evidence import save
+from compiler_mutation.plan import VERSIONS, digest
+from compiler_survivors import (classify, entries, output_kind, output_reader, report_changes, report_fields,
+                                report_hint, summarize)
 from test_compiler_profile_grade import run
 
 
 class SurvivorTest(unittest.TestCase):
+    def test_artifact_groups_keep_resources_added_removed_and_replaced_classes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            version = VERSIONS[0]
+            old = root / "controls" / version / "suite" / "control"
+            new = part_folder(root, 0, 1) / "attempts" / "first" / "suite" / version / "marked"
+            (old / "classes").mkdir(parents=True)
+            new.mkdir(parents=True)
+            before = {"ReflektIndex_01.class": b"old", "Request.class": b"fixed", "ProgramKt$1.class": b"gone"}
+            after = {"ReflektIndex_01.class": b"new", "Request.class": b"fixed", "META-INF/services/X": b"added"}
+            for name, value in before.items():
+                (old / "classes" / name).write_bytes(value)
+            with ZipFile(new / "classes.zip", "w") as archive:
+                for name, value in after.items():
+                    archive.writestr(name, value)
+            for folder, files in ((old, before), (new, after)):
+                expected = digest({n: sha256(value).hexdigest() for n, value in files.items()})
+                save(folder / "receipt.json", {"classes": expected})
+                with self.assertRaises(ValueError):
+                    entries(folder, "wrong")
+            changes = output_reader(root, 1)
+            row = dict(id="first", shard=0)
+            self.assertEqual(changes(row, {"suite": [version]}), ["facade", "index", "resource"])
+            self.assertFalse(changes(row, {"suite": []}))
+            self.assertFalse(changes(dict(id="unpaired", shard=None), {}))
+        self.assertEqual(output_kind("History/query/QueryKt.class", "java-history"), "facade")
+        self.assertEqual(output_kind("boundary/ReflektAnnotationFactory_abc.class", "selectors"), "annotation")
+        self.assertEqual(output_kind("boundary/Request.class", "selectors"), "other_class")
+
     def test_public_deltas_ignore_private_routes_and_moving_build_roots(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
