@@ -196,3 +196,23 @@ class PairingTest(unittest.TestCase):
         self.assertIsNone(comparison([1], [2])[2])
         with self.assertRaises(ValueError):
             comparison([10, 12], [12])
+
+    def test_assessment_keeps_distinct_process_peaks_and_unrounded_paired_changes(self):
+        from compiler_memory import ENGINES, report
+
+        def revision(n):
+            task = dict(peakRssBytes=n << 20, compiler=dict(peakRssBytes=(40 - n) << 20),
+                        retained=dict(heapUsedBytes=12345, nonHeapUsedBytes=7654),
+                        before=dict(gcCount=1, gcTimeMs=4), after=dict(gcCount=3, gcTimeMs=12))
+            return dict(revision=str(n), classes=1000, kotlin="2.5.0", compilerJvm={},
+                        results={key: dict(clean=task, incremental=task) for key in ENGINES})
+
+        rounds = [dict(before=revision(n), after=revision(n + 2)) for n in (10, 12, 14)]
+        rows = []
+        self.assertEqual(report(rounds), report(rounds, observations=rows))
+        clean = {r["metric"]: r for r in rows if r["model"] == "indexed" and r["task"] == "clean"}
+        self.assertEqual((2, 2), clean["Gradle peak RSS"]["change95"])
+        self.assertEqual((-2, -2), clean["Kotlin daemon peak RSS"]["change95"])
+        self.assertEqual(12345 / 2**20, clean["Live heap"]["after"])
+        self.assertEqual(8, clean["Gradle GC time"]["before"])
+        self.assertEqual("ms", clean["Gradle GC time"]["unit"])

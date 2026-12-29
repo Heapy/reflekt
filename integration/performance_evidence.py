@@ -15,6 +15,7 @@ import jit_pair
 import matrix_evidence
 import memory_evidence
 import metadata_profile
+import performance_review
 import performance_runs as runs
 from benchmark_inputs import ORIGINAL, check_input, raw_json, same
 
@@ -151,14 +152,22 @@ def verify(suite, stamp, root, after, legacy):
         if {p.name for p in folder.iterdir() if p.is_dir()} != set(runs.KOTLIN):
             raise ValueError("Expected both compiler versions")
         isolated = suite == "memory-daemon"
-        return {k: dict(rounds=len(memory_evidence.replay(folder / k, after, k, "standard", isolated, legacy=legacy)))
-                for k in runs.KOTLIN}
+        results = {}
+        for kotlin in runs.KOTLIN:
+            observations = []
+            pairs = memory_evidence.replay(folder / kotlin, after, kotlin, "standard", isolated, legacy=legacy,
+                                           observations=observations)
+            results[kotlin] = dict(rounds=len(pairs), classes=pairs[0]["after"]["classes"], observations=observations)
+        return results
     if suite == "jit":
         report = jit_pair.verify(folder, after)
-        return dict(cases=len(report["rows"]), receivers=sorted({row["classes"] for row in report["rows"]}))
+        rows = [{k: v for k, v in row.items() if k != "process"} for row in report["rows"]]
+        return dict(cases=len(rows), receivers=sorted({row["classes"] for row in rows}), observations=rows)
     if suite == "metadata":
         same(raw_json(folder / "measurements.json")["profile"], "standard", "metadata profile")
-        return dict(jvms=metadata_profile.replay(folder, after=after))
+        observations = []
+        jvms = metadata_profile.replay(folder, after=after, observations=observations)
+        return dict(jvms=jvms, observations=observations)
     if suite == "matrix":
         report = matrix_evidence.replay(folder, after, legacy=legacy)
         return dict(rows=len(report["results"]), threads=sorted({row["threads"] for row in report["results"]}))
@@ -202,6 +211,8 @@ def markdown(data):
                 if row["state"] != "met":
                     lines.append(f"| {row['scope']} | {row['metric']} | {row['source'] or '—'} | {row['budget']} {row['unit']} | {row['state']} |")
             lines.append("")
+    lines += performance_review.receiver_table(data["reports"], data["checks"])
+    lines += performance_review.size_table(data["reports"], runs.KOTLIN)
     lines += ["## Verified reports", "",
               "Each original-to-candidate pair shares one runner. The JVM matrix, large projects and comparison measure the "
               "candidate only. Heap, GC, inlining, RSS and DEX observations inform the review without adding timing limits.", ""]

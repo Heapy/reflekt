@@ -244,7 +244,12 @@ class ProfileReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(folder)
             data = self.archive(folder, False)
-            self.assertEqual(40, replay(folder))
+            rows = []
+            self.assertEqual(40, replay(folder, observations=rows))
+            heap, = [r for r in rows if r["engine"] == "reflekt" and r["metric"] == "Engine" and r["touched"] == 3]
+            self.assertEqual(dict(classes=3, width=2, engine="reflekt", touched=3, opened=3, metric="Engine",
+                                  unit="KiB", before=48/1024, after=48/1024, change95=None), heap)
+            self.assertFalse(any(r["metric"] == "Next classes" and r["touched"] == 1 for r in rows))
             with self.assertRaises(ValueError):
                 replay(folder, heap_only=True)
             samples = data["cases"][0]["trials"]["3"]["reflekt"]["after"]["memory"]
@@ -265,8 +270,10 @@ class ProfileReplayTest(unittest.TestCase):
                 replay(folder)
             (folder / "3x2/unplanned.gc").unlink()
             (folder / "summary.md").write_text("stale")
+            unverified = []
             with self.assertRaisesRegex(ValueError, "summary"):
-                replay(folder)
+                replay(folder, observations=unverified)
+            self.assertEqual([], unverified)
             self.archive(folder, False)
             (folder / "3x2/reflekt-1-before-memory-0.gc").write_text("[gc] Using G1\n")
             with self.assertRaisesRegex(ValueError, "inspection"):
