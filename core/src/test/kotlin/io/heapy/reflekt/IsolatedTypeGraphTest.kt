@@ -92,6 +92,24 @@ class IsolatedTypeGraphTest {
         assertEquals(emptyList(), customSupertypes(Mirror()))
     }
 
+    @Test fun aMissingGenericParentInvalidatesTheEntireCustomHierarchy() {
+        val indexed = graph(KVariance.OUT)
+        val parameters = requireNotNull(indexed(Forward::class)?.typeParameters)
+        val unresolved = Edge(parameters.single())
+        val parent = object : Mirror(typeOf<Child>(), unresolved) {
+            override val typeParameters = parameters
+        }
+        with(indexed) {
+            val concrete = Edge(parent, listOf(KTypeProjection.invariant(typeOf<Any>())))
+            assertEquals(
+                listOf(concrete, typeOf<Child>(), typeOf<Forward<String>>(), typeOf<Producer<List<String>>>(), typeOf<Any>()),
+                expandCustomParents(Mirror(concrete)),
+            )
+            val star = Edge(parent, listOf(KTypeProjection.STAR))
+            assertNull(expandCustomParents(Mirror(typeOf<Any>(), star)))
+        }
+    }
+
     @Test fun malformedParentsCannotPublishAPartialHierarchy() {
         val argument = listOf(KTypeProjection.invariant(typeOf<Int>()))
         assertNull(customSupertypes(Mirror(typeOf<Any>(), Edge(null))))

@@ -12,6 +12,8 @@ import kotlin.jvm.internal.FunctionReference
 import kotlin.jvm.internal.PropertyReference0
 import kotlin.reflect.KCallable
 import kotlin.reflect.KDeclarationContainer
+import kotlin.reflect.KFunction
+import kotlin.reflect.KProperty0
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -36,6 +38,27 @@ class CatalogRegistrationTest {
         override fun getOwner() = source
         override val name get() = label
         override fun getSignature() = "$label()Ljava/lang/String;"
+    }
+
+    @Test fun customCallablesCanParticipateInDiscoveryWithoutOwningAFileFacade() {
+        val function = object : KFunction<Any?> by Top(Facade(), "wrapped") {
+            override fun call(vararg args: Any?) = "called"
+        }
+        val label = "opaque"
+        val property = object : KProperty0<Int> by label::length {}
+        val signature = typeOf<() -> String>()
+        val catalog = Catalog {
+            addProperty(property) { error("Unexpected property metadata") }
+            addFunction(function, "sample.Route", signature, { error("Unexpected function metadata") }, true, true)
+        }
+        assertTrue(catalog.topLevel.isEmpty())
+        val entry = catalog.functions.single()
+        assertSame(function, entry.function)
+        assertEquals("called", entry.function.call())
+        assertEquals(listOf("sample.Route"), entry.annotations)
+        assertEquals(signature, entry.signature)
+        assertFalse(entry.completeFacade)
+        assertNull(entry.facade)
     }
 
     private fun verify(expected: List<Top>, registrations: ((Top) -> Unit) -> Unit) {
