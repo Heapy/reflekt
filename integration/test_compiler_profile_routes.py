@@ -144,6 +144,11 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["parent-rows"]] * 3 + [["hidden"]])
+        hits["local-rows"] = {VERSIONS[0]: [0, 1, 2, 3], VERSIONS[-1]: [0, 1, 3]}
+        table = route(self.plan, hits, self.previous, [*names, "local-rows"], shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:2]], [["parent-rows", "local-rows"]] * 2)
+        self.assertEqual([row["planned"][0] for row in table[2:4]], ["parent-rows", "local-rows"])
+        self.assertNotIn("local-rows", table[2]["planned"])
 
     def test_indexed_hidden_members_still_check_unindexed_queries(self):
         names = ["hidden", "private-table", "stored", "binary-slots"]

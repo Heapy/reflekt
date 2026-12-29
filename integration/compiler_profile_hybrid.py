@@ -23,7 +23,7 @@ RULES = (
     (r"QuerySpecialization\.invocation$|ClassAnalyzer\.hasAccessibleCompanionField$", "compatibility links related"),
     (r"ParentGenerator\.live$", "compatibility inherited links"),
     (r"ClassAnalyzer\.(referencesClass|hasPrivateDefault|needsAnnotationAccessor)$", "columns binary-slots spelling"),
-    (r"IncrementalFacts\.(missing|supplies(\$covered)?)$", "parent-rows"),
+    (r"IncrementalFacts\.(missing|supplies(\$covered)?)$", "parent-rows local-rows"),
     (r"IncrementalFacts\.(memberMask|blocks|blockedQueries)$", "stored private-table hidden"),
     (r"\.(hasPrivateDefault|publish|hiddenCreator|blockedQueries)", "binary-slots private-table hidden"),
     (r"TypeAnalyzer\.(extensionMarker|hasExtensionType)$|ParentGenerator\.(markedEdge|typeToken)$",

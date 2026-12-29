@@ -471,6 +471,8 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.units("private-table"), ["PrivateOwner", "PrivateQueries"])
         self.assertEqual(profiles.units("parent-rows"), ["RowOrigins", "RowChildren", "RowQueries"])
         self.assertIn("parent-rows", profiles.PARTIAL)
+        self.assertEqual(profiles.units("local-rows"), ["LocalRows"])
+        self.assertIn("local-rows", profiles.PARTIAL)
         self.assertEqual(set(profiles.INCLUDES["parent-rows"].split("|")), {
             "boundary." + name for name in ("Methods", "Properties", "Included", "Complete", "MethodRelay",
                                              "PropertyRelay", "MethodLeaf", "PropertyLeaf")

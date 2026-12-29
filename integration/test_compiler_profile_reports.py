@@ -139,38 +139,61 @@ class StoredWarningsTest(unittest.TestCase):
 
 
 class ParentRowsTest(unittest.TestCase):
-    def observe(self, text):
+    def verify_rows(self, profile, consumer, producers, calls, required, substitutions):
         empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a")
-        return observations("parent-rows", PROFILES["parent-rows"][-1],
-                            {"RowOrigins": empty, "RowChildren": empty, "RowQueries": text}, True)
 
-    def test_only_the_requested_incomplete_category_needs_a_public_warning(self):
-        required = ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"]
-        sites = sorted(SAFE_SITES["parent-rows"] + required, key=lambda x: int(x.split(":")[0]))
-        lines = ["info: reflekt compilation report: calls=12 constants=0 direct=0 standard=0 "
-                 "indexed=12 fallback=0 unsupported=0 supportedCoverage=100.0%"]
+        def observe(text):
+            logs = {name: empty for name in producers}
+            logs[consumer] = text
+            return observations(profile, PROFILES[profile][-1], logs, True)
+
+        sites = sorted(SAFE_SITES[profile] + required, key=lambda x: int(x.split(":")[0]))
+        self.assertEqual(len(sites), calls)
+        direct = 0 if producers else calls - len(required)
+        lines = [f"info: reflekt compilation report: calls={calls} constants=0 direct={direct} standard=0 "
+                 f"indexed={calls - direct} fallback=0 unsupported=0 supportedCoverage=100.0%"]
         for index, label in enumerate(sites, 1):
             site, name = label.split()
-            loc = f"RowQueries.kt:{site}: info: reflekt"
+            loc = f"{consumer}.kt:{site}: info: reflekt"
             risk = str(label in required).lower()
-            lines.append(f"{loc} decision {index} {binding_signature(name)} Indexed risk={risk}")
+            route = "Indexed" if producers or label in required else "Direct"
+            lines.append(f"{loc} decision {index} {binding_signature(name)} {route} risk={risk}")
             if label in required:
                 lines.append(f"{loc} REPORT: {name} (indexed operation may require JVM fallback)")
         text = "\n".join(lines) + "\n"
-        self.assertEqual(self.observe(text)["values"]["REPORT.fallback"], required)
-        self.assertEqual(WARNINGS["parent-rows"], required)
-        for before, after in (
+        self.assertEqual(observe(text)["values"]["REPORT.fallback"], required)
+        self.assertEqual(WARNINGS[profile], required)
+        # A lost warning counts only if the corresponding operation was still analyzed.
+        quiet = "\n".join(line.replace("risk=true", "risk=false") for line in lines if "REPORT:" not in line)
+        self.assertEqual(observe(quiet + "\n")["values"]["REPORT.fallback"], [])
+        self.assertEqual(observe(quiet.rsplit("\n", 1)[0] + "\n")["status"], "report_error")
+        for before, after in substitutions:
+            with self.subTest(before=before):
+                self.assertIn(before, text)
+                self.assertEqual(observe(text.replace(before, after))["status"], "report_error")
+
+    def test_source_rows_distinguish_direct_and_relayed_groups(self):
+        required = ["35:31 memberFunctions", "40:34 memberProperties"]
+        self.verify_rows("local-rows", "LocalRows", (), 6, required, (
+            ("LocalRows.kt", "RowQueries.kt"),
+            ("35:31: info: reflekt REPORT", "34:30: info: reflekt REPORT"),
+            ("declaredMemberFunctions|0", "memberFunctions|0"),
+            ("memberProperties|1", "memberProperties|0"),
+            ("38:34", "40:34"),
+            ("risk=true", "risk=false"),
+        ))
+
+    def test_only_the_requested_incomplete_category_needs_a_public_warning(self):
+        required = ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"]
+        self.verify_rows("parent-rows", "RowQueries", ("RowOrigins", "RowChildren"), 12, required, (
             ("RowQueries.kt", "RowChildren.kt"),
             ("19:27: info: reflekt REPORT", "20:27: info: reflekt REPORT"),
             ("memberProperties|1", "memberProperties|0"),
             ("declaredMemberFunctions|0", "memberFunctions|0"),
             ("21:29: info: reflekt decision", "17:25: info: reflekt decision"),
             ("risk=true", "risk=false"),
-        ):
-            with self.subTest(before=before):
-                self.assertIn(before, text)
-                self.assertEqual(self.observe(text.replace(before, after))["status"], "report_error")
+        ))
 
 
 class DslWarningsTest(unittest.TestCase):
