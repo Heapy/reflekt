@@ -41,13 +41,14 @@ internal tailrec fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? 
     return winner.owner.inheritedDeclaration()
 }
 
-// A var can implement a val. Full 2.5 reports only the winning declaration's accessors.
-internal fun IrProperty.reflectiveSetter(): IrSimpleFunction? {
-    val writer = setter ?: return null
-    if (!lookupJvmMethodAnnotations || !isFakeOverride) return writer
-    val selected = getter?.inheritedDeclaration()?.correspondingPropertySymbol?.owner
-    return if (selected?.isVar == false) null else writer
-}
+// A var can implement a val. K2 copies the var's annotations, but Full 2.5 uses
+// the winning declaration for both property annotations and setter availability.
+private fun IrProperty.reflectiveDeclaration(): IrProperty =
+    if (lookupJvmMethodAnnotations && isFakeOverride)
+        getter?.inheritedDeclaration()?.correspondingPropertySymbol?.owner ?: this
+    else this
+
+internal fun IrProperty.reflectiveSetter(): IrSimpleFunction? = setter?.takeIf { reflectiveDeclaration().isVar }
 
 internal fun IrSimpleFunction.classImplementation(): IrSimpleFunction? =
     resolveFakeOverride()?.takeUnless { it.parentAsClass.isInterface }
@@ -58,9 +59,11 @@ internal fun IrSimpleFunction.usesBridge(implementation: IrSimpleFunction): Bool
 // Full 2.5 first checks the winning declaration's annotation flag, then reads the
 // physical method. Parameters have no such flag. The child owns generated bridges.
 internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
+    if (this is IrProperty) return reflectiveDeclaration()
     if (!lookupJvmMethodAnnotations) return this
     val method = annotationMethod()?.takeIf { it.isFakeOverride } ?: return this
     val logical = method.inheritedDeclaration() ?: return this
+    if (this is IrSimpleFunction && !logical.hasBinaryAnnotations()) return logical
     val concrete = method.classImplementation()
     val actual = if (concrete != null) {
         if (logical.matchesDescriptor(concrete)) concrete else logical
@@ -80,7 +83,7 @@ private fun IrSimpleFunction.matchesDescriptor(other: IrSimpleFunction): Boolean
 }
 
 private fun IrAnnotationContainer.annotationMethod(): IrSimpleFunction? = when (this) {
-    is IrSimpleFunction -> takeIf { hasBinaryAnnotations() }
+    is IrSimpleFunction -> this
     is IrValueParameter -> (parent as? IrSimpleFunction)?.takeUnless {
         // Full synthesizes an empty parameter when Kotlin did not serialize the setter slot.
         kind == IrParameterKind.Regular && it.correspondingPropertySymbol?.owner?.setter == it && indexName == null

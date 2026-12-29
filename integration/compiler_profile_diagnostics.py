@@ -259,7 +259,7 @@ SOURCE_CONTRACTS = {
         [
             ("KType", "classifier", "kotlin.reflect.KClassifier", (15, 34)),
             ("KClass", "simpleName", "kotlin.String", (15, 59), (40, 8)),
-            ("KCallable", "name", "kotlin.String", (18, 72), (18, 95), (19, 24), (20, 80), (25, 51)),
+            ("KCallable", "name", "kotlin.String", (18, 72), (18, 95), (19, 24), (20, 80), (25, 51), (60, 44)),
             ("KParameter", "type", "kotlin.reflect.KType", (19, 52), (26, 86)),
             ("KParameter", "name", "kotlin.String", (26, 54)),
             ("KParameter", "kind", "kotlin.reflect.KParameter.Kind", (26, 70)),
@@ -268,13 +268,14 @@ SOURCE_CONTRACTS = {
         [
             ("KCallable", "parameters", "kotlin.collections.List", (19, 34), (21, 38), (22, 42)),
             ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (22, 35), (23, 64), (34, 39)),
-            ("KProperty", "getter", "kotlin.reflect.KProperty.Getter", (23, 37), (33, 39)),
+            ("KProperty", "getter", "kotlin.reflect.KProperty.Getter", (23, 37), (33, 39), (62, 60)),
             ("KCallable", "returnType", "kotlin.reflect.KType", (25, 67)),
             ("KCallable", "isAbstract", "kotlin.Boolean", (28, 21)),
             ("KCallable", "isOpen", "kotlin.Boolean", (28, 56)),
             ("KCallable", "isFinal", "kotlin.Boolean", (28, 87)),
-            ("KCallable", "annotations", "kotlin.collections.List", (30, 40), (32, 39), (33, 46), (34, 46)),
-            ("KClass", "members", "kotlin.collections.Collection", (40, 34)),
+            ("KCallable", "annotations", "kotlin.collections.List",
+             (30, 40), (32, 39), (33, 46), (34, 46), (62, 27), (62, 67)),
+            ("KClass", "members", "kotlin.collections.Collection", (40, 34), (58, 24)),
         ],
     ),
     "method-parameters": method_contract(

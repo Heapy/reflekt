@@ -269,7 +269,7 @@ class CompilerInputTest(unittest.TestCase):
                 reports.observations(profile, bad)
         # A smaller, internally consistent public report is evidence of missing calls.
         self.assertEqual(reports.observations(profile, observed), {"REPORT.calls": 3, "REPORT.fallback": []})
-        for name, calls, risks in (("method-owners", 31, 17), ("method-parameters", 15, 5)):
+        for name, calls, risks in (("method-owners", 36, 21), ("method-parameters", 15, 5)):
             valid = reports.observations(name)
             self.assertEqual(valid["REPORT.calls"], calls)
             self.assertEqual(len(valid["REPORT.fallback"]), risks)
@@ -297,9 +297,11 @@ class CompilerInputTest(unittest.TestCase):
 
     def test_inherited_dispatch_keeps_the_wrong_release_and_independent_changes_visible(self):
         old = ("F,F,O,F,O,F,O,F,O/interface-only,-,interface/-,-,interface-value/"
-               "-,interface-property/-,interface-read/-,interface-write/-,interface-value")
+               "-,interface-property/-,interface-read/-,interface-write/-,interface-value/"
+               "var:store/read,var:store/read;var:store/read,var:store/read;var:store/read,var:store/read")
         new = ("F,F,O,A,A,A,A,A,A/-,-,class/-,class-value,class-value/"
-               "-,interface-property/-,class-read/-,class-write/-,class-value")
+               "-,interface-property/-,class-read/-,class-write/-,class-value/"
+               "val:view/read,val:-/-;val:view/read,val:-/-;var:store/read,var:store/read")
         expected = profiles.PROFILES["method-owners"][-1]
         prefix = expected.rsplit("|", 1)[0] + "|"
         for version, valid, other in (("2.4.21", old, new), ("2.5.0", new, old)):
@@ -307,7 +309,8 @@ class CompilerInputTest(unittest.TestCase):
                 return audit.observations("method-owners", raw, {}, False, version=version)["values"]["application"]
             self.assertEqual(expected, read(prefix + valid))
             self.assertEqual(expected.replace("[]", "[missing]"), read(prefix.replace("[]", "[missing]") + valid))
-            for invalid in (other, valid + "-extra", valid.replace("read", "write"), "matches target dispatch"):
+            for invalid in (other, valid + "-extra", valid.replace("read", "write"), "matches target dispatch",
+                            valid.replace("store/read", "view/read", 1), valid.replace("var:", "val:", 1)):
                 self.assertEqual(prefix + "unexpected " + invalid, read(prefix + invalid))
         with self.assertRaises(ValueError):
             audit.observations("method-owners", prefix + old, {}, False)

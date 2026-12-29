@@ -39,3 +39,26 @@ private fun snapshot(members: Collection<KCallable<*>>): List<String> {
 fun published() = listOf(InterfaceFirst::class, ClassFirst::class, AbstractReceiver::class, Explicit::class).map {
     it.simpleName to snapshot(it.members)
 }
+
+interface View {
+    @Label("view") @get:Label("view") val title: String
+    val plain: String
+}
+
+open class Store {
+    @Label("store") @get:Label("read") open var title = "title"
+    @Label("store") @get:Label("read") open var plain = "plain"
+}
+
+open class ViewFirst : View, Store()
+class Relay : ViewFirst()
+class StoreFirst : Store(), View
+
+fun propertyOrigins() = listOf(ViewFirst::class, Relay::class, StoreFirst::class).joinToString(";") { type ->
+    val members = type.members
+    listOf("title", "plain").joinToString(",") { name ->
+        val property = members.single { it.name == name } as KProperty<*>
+        val kind = if (property is KMutableProperty<*>) "var" else "val"
+        "$kind:${property.annotations.labels()}/${property.getter.annotations.labels()}"
+    }
+}

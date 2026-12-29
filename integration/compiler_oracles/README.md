@@ -15,7 +15,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 
 | Profile | Observable contract |
 | --- | --- |
-| method-owners | A frozen caller checks overloads, property accessors, parameter metadata and genuine overrides with either parent listed first. Only the exact Full result of the selected Kotlin line is normalized. |
+| method-owners | A frozen caller checks overloads, accessors, parameters and explicit overrides with either parent first. Compare a `val` implemented by a `var` through two generations. Only the exact Full result of the selected Kotlin line is normalized. |
 | archived-annotations | Read an unindexed interface from a separate JAR. Check array dimensions on properties in `DefaultImpls`, interface getters and three abstract overloads with annotated parameters. Distinguish `Unit` from `Unit?` returns and a nullable `Unit` array component. |
 | extension-annotations | Read an unindexed binary interface through inherited overloads, getters and a setter. Check array ranks, parameter names and separate context, receiver and value annotations, including unannotated receivers. |
 | method-parameters | Read implicit and named setter parameters across source, binary and runtime retention. Distinguish annotations on the setter from those on its argument and check openness across inheritance and overrides. The transformed consumer compiles and runs without Full. |

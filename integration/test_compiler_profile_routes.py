@@ -600,10 +600,12 @@ class ProfileRoutesTest(unittest.TestCase):
             for target in site["targets"].values():
                 target["path"] = source + ".kt"
             site["method"] = method
-        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
-        self.assertEqual([row["planned"] for row in table[:5]],
-                         [["method-owners"], ["method-parameters"], ["method-parameters"], ["binary-arguments"],
-                          ["method-owners"]])
+        for method in ("annotationDeclaration", "reflectiveDeclaration", "reflectiveSetter"):
+            self.plan["sites"][0]["method"] = method
+            table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+            self.assertEqual([row["planned"] for row in table[:5]],
+                             [["method-owners"], ["method-parameters"], ["method-parameters"], ["binary-arguments"],
+                              ["method-owners"]], method)
 
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]

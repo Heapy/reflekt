@@ -110,6 +110,8 @@ The [100-edit histories](https://github.com/Heapy/reflekt/actions/runs/522418845
 
 On both K2 versions, rereading [overloads from a JAR](../integration/compiler_oracles/ArchivedContract.kt) at `1777b518` lost annotation array dimensions on a `Unit?` return and an `Array<Unit?>` parameter. The JVM uses `Lkotlin/Unit;` for both boxed positions. Only a non-null function return maps to `V`. After matching the class ID, [the reader](../integration/compiler_oracles/ArchivedRoutes.kt) agreed with Full with all optimizations enabled and all disabled. Inverting the class ID check reproduced `String` instead of `String[][]` on both compilers. This focused result leaves the campaign score unchanged.
 
+When an interface `val` and a superclass `var` have the same type, Full 2.4 selects the mutable property. Full 2.5 can select the interface property and still read annotations from the superclass getter if the interface getter has a binary annotation. At `1777b518` the [frozen reader](../integration/compiler_oracles/OwnerReader.kt) saw superclass annotations on the property and on an unmarked getter in both the [interface-first class and its child](../integration/compiler_oracles/MethodOwners.kt). Resolving the property and getter separately matched both versions of Full with all passes enabled and all disabled.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)

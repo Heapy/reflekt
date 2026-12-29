@@ -87,7 +87,7 @@ internal class CallableMetadataGenerator(
         val any = actual?.classOrNull == builtins.anyClass && omitted == actual
         val erased = !any && (actual != null || omitted != null)
         val method = parameterMethod(erased, plain)
-        val annotations = if (erased || !plain) members.annotations(this, parent, p) else null
+        val annotations = if (erased || !plain) members.annotations(this, parent, p.annotationDeclaration()) else null
         +irCall(method).apply {
             arguments[0] = irGet(sink)
             arguments[1] = parameterName(p)
@@ -242,8 +242,10 @@ internal class CallableMetadataGenerator(
     private fun IrBlockBodyBuilder.emitGetterAnnotations(
         parent: IrSimpleFunction, sink: IrValueParameter, target: IrFunction, property: IrProperty?,
     ) {
-        if (property?.getter != target || !target.hasBinaryAnnotations()) return
-        val annotations = members.annotations(this, parent, target)
+        if (property?.getter != target) return
+        val source = target.annotationDeclaration()
+        if (!source.hasBinaryAnnotations()) return
+        val annotations = members.annotations(this, parent, source)
         +irCall(symbols.metadataMethod("getterAnnotations")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = annotations ?: irNull()
@@ -262,7 +264,8 @@ internal class CallableMetadataGenerator(
                 arguments[3] = irInt(flags)
             }
         } else {
-            val annotations = members.annotations(this, parent, if (property?.getter == target) property else target)
+            val source = (if (property?.getter == target) property else target).annotationDeclaration()
+            val annotations = members.annotations(this, parent, source)
             val invoke = invokers.generate(this, parent, target, defaults, kind)
             +irCall(add).apply {
                 arguments[0] = irGet(sink)
@@ -273,7 +276,7 @@ internal class CallableMetadataGenerator(
                 arguments[5] = invoke
             }
             if (target is IrSimpleFunction && target.dispatchReceiverParameter != null && target != property?.setter) {
-                emitAnnotationTypes(parent, sink, property ?: target)
+                emitAnnotationTypes(parent, sink, source)
             }
         }
     }

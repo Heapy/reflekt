@@ -81,11 +81,10 @@ internal class MemberGenerator(
     }
 
     fun annotations(
-        builder: IrBuilderWithScope, parent: IrDeclarationParent, source: IrAnnotationContainer, callSite: IrCall? = null,
+        builder: IrBuilderWithScope, parent: IrDeclarationParent, declaration: IrAnnotationContainer, callSite: IrCall? = null,
     ): IrExpression? = with(builder) {
         var optional = false
         val element = plugin.irBuiltIns.annotationType
-        val declaration = source.annotationDeclaration()
         val instances = symbols.annotationValues(declaration).mapNotNull { annotation ->
             val type = annotation.classSymbol.owner
             if (!type.isRuntimeAnnotation()) return@mapNotNull null
