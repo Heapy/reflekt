@@ -567,10 +567,11 @@ GRADLE
         }
         ;;&
     argument-slots|all)
-        # The child's visible types stay Array<String>? and Int while both JVM descriptors change.
+        # Two JVM descriptors change under fixed Kotlin types. The row component changes
+        # under a fixed Object[] descriptor, including through the method's second bound.
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
-class Plain : api.Model<String, Int>()
+class Plain : api.Model<String, Int, api.Row>()
 fun main() {
     val child = Plain()
     val members = Plain::class.members
@@ -582,30 +583,35 @@ fun main() {
             "rejected"
         }
     }
+    val rows = members.single { it.name == "rows" }
+    val component = (rows.returnType.classifier as kotlin.reflect.KClass<*>).java.typeName
+    val empty = rows.callBy(mapOf(rows.parameters.first() to child))!!.javaClass.typeName
     val values = listOf(invoke("array", arrayOf<Any>("x")), invoke("array", arrayOf<CharSequence>("y")),
-        invoke("number", null), invoke("number", 3.toShort()), child.defaults)
+        invoke("number", null), invoke("number", 3.toShort()), child.defaults, component, empty)
     println("state " + System.getProperty("lane", "ic") + " " + values)
 }
 KOTLIN
         slot_parent() {
             cat > "$src/Model.kt" <<KOTLIN
 package api
-open class Model<E : $1, N : $2> {
+typealias Row = Array<$3>
+open class Model<E : $1, N : $2, B> {
     var defaults = 0
     fun array(prefix: Int = ++defaults, entries: Array<E>?) = prefix.toString() + "/" + entries?.size
     fun number(prefix: Int = ++defaults, input: N) = prefix.toString() + "/" + input
+    fun <T : B, U : T> rows(vararg values: U) = values
 }
 KOTLIN
         }
-        boxed='[1/1, 2/1, 3/null, rejected, 3]'
-        primitive='[rejected, 1/1, rejected, 2/3, 2]'
-        slot_parent Any 'Int?'
+        boxed='[1/1, 2/1, 3/null, rejected, 3, java.lang.String[][], java.lang.String[][]]'
+        primitive='[rejected, 1/1, rejected, 2/3, 2, java.lang.CharSequence[][][], java.lang.CharSequence[][][]]'
+        slot_parent Any 'Int?' String
         cross_check slots-base "$boxed" clean -PdisabledOptimizations=all
         echo '// Only the child recompiles.' >> "$src/Query.kt"
         cross_check slots-reread "$boxed" Query -PdisabledOptimizations=all
-        slot_parent CharSequence Int
+        slot_parent CharSequence Int 'Array<CharSequence>'
         cross_check slots-changed "$primitive" 'Model Query' -PdisabledOptimizations=all
-        slot_parent Any 'Int?'
+        slot_parent Any 'Int?' String
         cross_check slots-restored "$boxed" 'Model Query' -PdisabledOptimizations=all
         ;;&
     multifile)
