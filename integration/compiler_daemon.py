@@ -1,6 +1,8 @@
 """Cross-check a separate Kotlin daemon against the Gradle report, run file and GC log."""
 import re
 
+import compiler_rss
+
 
 def log_option(folder):
     return f"-Xlog:gc+init=info,gc=info:file={folder}/compiler-%p.log"
@@ -16,11 +18,11 @@ def daemon_pid(folder, gradle_pid):
     return int(match[1])
 
 
-def daemon_peak(folder, gradle_pid, pid, samples):
-    if (not pid or pid != daemon_pid(folder, gradle_pid) or len(samples) < 2
-            or any(type(n) is not int or n <= 0 for n in samples)):
+def daemon_peak(folder, gradle_pid, pid, samples, *, system=None, gradle=None, clean=False, legacy=False):
+    if (not compiler_rss.positive(pid) or pid != daemon_pid(folder, gradle_pid)
+            or not legacy and gradle is None):
         raise ValueError("Missing or inconsistent Kotlin daemon RSS samples")
-    return dict(pid=pid, peakRssBytes=max(samples), sampleCount=len(samples))
+    return dict(pid=pid, **compiler_rss.peak(samples, pid, system, legacy=legacy, gradle=gradle, clean=clean))
 
 
 def daemon_identity(report, folder, pid, heap_mib, clean, *, original=None, markers=None):

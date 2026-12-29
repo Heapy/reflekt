@@ -4,7 +4,7 @@ import unittest
 
 from compiler_memory import report, same_settings
 from scale_compilation import compilation, SAMPLE
-from test_compiler_memory import API, CLEAN, EDIT
+from test_compiler_memory import API, CLEAN, EDIT, timeline
 
 
 def daemon_report(clean):
@@ -69,17 +69,52 @@ class DaemonIdentityTest(unittest.TestCase):
         self.log.write_text(self.gc)
         self.assertEqual(123, daemon_pid(self.folder, 42))
         self.assertEqual({"pid": 123, "peakRssBytes": 29, "sampleCount": 3},
-                         daemon_peak(self.folder, 42, 123, [11, 29, 22]))
+                         daemon_peak(self.folder, 42, 123, [11, 29, 22], legacy=True))
         with self.assertRaises(ValueError):
             daemon_pid(self.folder, 123)
         for readings in ([], [3], [2, 0], [1, -3]):
             with self.assertRaises(ValueError):
-                daemon_peak(self.folder, 42, 123, readings)
+                daemon_peak(self.folder, 42, 123, readings, legacy=True)
         with self.assertRaises(ValueError):
-            daemon_peak(self.folder, 42, 999, [2, 8])
+            daemon_peak(self.folder, 42, 999, [2, 8], legacy=True)
         (self.folder / "compiler-987.log").touch()
         with self.assertRaises(ValueError):
             daemon_pid(self.folder, 42)
+
+    def test_compiler_boundary_samples_alone_cannot_certify_a_peak(self):
+        from compiler_daemon import daemon_peak
+        self.log.write_text(self.gc)
+        with self.assertRaisesRegex(ValueError, "RSS"):
+            daemon_peak(self.folder, 42, 123, [11, 22])
+
+    def test_compiler_readings_follow_gradle_until_exit_starting_at_first_visibility(self):
+        from compiler_daemon import daemon_peak
+        self.log.write_text(self.gc)
+        parent = timeline(42, [20, 40, 35, 18], step=50_000_000)
+
+        def check(trace, clean=True):
+            return daemon_peak(self.folder, 42, 123, trace, system="Linux", gradle=parent, clean=clean)
+
+        clean = timeline(123, [None, 31, 31, 24], shift=100, step=50_000_000)
+        edit = timeline(123, [32, 31, 31, 24], shift=100, step=50_000_000)
+        self.assertEqual(50_000_000, check(clean)["peakAgeNs"])
+        self.assertEqual(3, check(clean)["sampleCount"])
+        self.assertEqual(150_000_000, check(edit, clean=False)["peakAgeNs"])
+        for bad, first in ((clean, False), (edit, True), (dict(clean, pid=42), True),
+                           (dict(clean, completedNs=149_000_000), True),
+                           (dict(clean, firstPoll=True), True), (dict(clean, firstPoll=2), True),
+                           (dict(clean, samples=clean["samples"][1:]), True),
+                           (dict(clean, samples=clean["samples"][:-1]), True)):
+            with self.subTest(trace=bad), self.assertRaises(ValueError):
+                check(bad, first)
+        for readings in ([None, 11, None, 22], [None, None, 11, 22], [None, 11, 22, None]):
+            with self.subTest(readings=readings), self.assertRaises(ValueError):
+                check(timeline(123, readings, shift=100, step=50_000_000))
+        with self.assertRaisesRegex(ValueError, "out of step"):
+            check(timeline(123, [None, 11, 22, 19], shift=-100, step=50_000_000))
+        clean["samples"][-1]["atNs"] += 1
+        with self.assertRaisesRegex(ValueError, "sampling interval"):
+            check(clean)
 
     def test_match_the_compiler_connection_to_the_fork_log_and_port(self):
         from compiler_daemon import daemon_identity

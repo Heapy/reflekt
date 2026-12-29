@@ -11,6 +11,7 @@ from statistics import median
 import subprocess
 import time
 
+import compiler_rss
 from benchmark_inputs import (CLASSPATH_PROTOCOL, ROOT, consumer, inputs, published_inputs, resolved_jars,
                               verified_sizes, verify_inputs)
 from benchmark_pair import check_daemons
@@ -18,11 +19,11 @@ from benchmark_scale import JAVA, footprint, write_model
 from benchmark_workload import compiler, dependencies, require_same, workload
 from compare_budgets import median_margin
 from compiler_daemon import daemon_identity, daemon_peak, daemon_pid, log_option
+from compiler_rss import SAMPLE_PAUSE_MS
 from scale_compilation import compilation, source_inventory
 
 ENGINES = {"full": "full", "indexed": "reflekt", "narrow": "reflektNarrow"}
 PROFILES = {"standard": (1000, 6), "quick": (32, 2), "smoke": (3, 1)}
-SAMPLE_PAUSE_MS = 10
 
 
 def rss_kib(text, system):
@@ -42,7 +43,7 @@ def rss_bytes(pid, system):
     return 1024 * rss_kib(raw, system)
 
 
-def memory(before, after, retained, samples, gc_log):
+def memory(before, after, retained, samples, gc_log, *, system=None, legacy=False):
     readings = (before, after, retained)
     counters = ("pid", "started", "heapUsedBytes", "nonHeapUsedBytes", "gcCount", "gcTimeMs")
     if any(type(event.get(key)) is not int for event in readings for key in counters):
@@ -56,10 +57,8 @@ def memory(before, after, retained, samples, gc_log):
             or not re.search(r"\bGC\(\d+\) Pause Full \(System\.gc\(\)\)", gc_log)
             or not 0 <= before["gcTimeMs"] <= after["gcTimeMs"] <= retained["gcTimeMs"]):
         raise ValueError("Missing GC evidence for this task")
-    if not isinstance(samples, list) or len(samples) < 2 or any(type(n) is not int or n <= 0 for n in samples):
-        raise ValueError("Missing or invalid RSS samples")
-    return {"before": before, "after": after, "retained": retained,
-            "peakRssBytes": max(samples), "sampleCount": len(samples)}
+    rss = compiler_rss.peak(samples, before["pid"], system, legacy=legacy)
+    return dict(before=before, after=after, retained=retained, **rss)
 
 
 def task_digest(folder, gc):
@@ -98,23 +97,32 @@ def collect(command, project, folder, system, *, daemon=False):
             gc_file = folder.parent / f"gc-{pid}.log"
             offset = gc_file.stat().st_size
             samples, compiler_samples = [], []
+            first_poll = None
             compiler_pid = daemon_pid(folder.parent, pid) if daemon else None
             if daemon and (folder.name == "clean") != (compiler_pid is None):
                 raise ValueError("Expected a fresh compiler for clean and the same daemon for the edit")
 
+            def reading(process_id):
+                size = rss_bytes(process_id, system)
+                return dict(atNs=time.monotonic_ns(), bytes=size)
+
             def sample():
-                nonlocal compiler_pid
-                samples.append(rss_bytes(pid, system))
+                nonlocal compiler_pid, first_poll
+                samples.append(reading(pid))
                 if daemon:
                     compiler_pid = compiler_pid or daemon_pid(folder.parent, pid)
                     if compiler_pid:
-                        compiler_samples.append(rss_bytes(compiler_pid, system))
+                        if first_poll is None:
+                            first_poll = len(samples) - 1
+                        compiler_samples.append(reading(compiler_pid))
 
             sample()
+            released = time.monotonic_ns()
             (probe / "before.ack").touch()
             while pending("after"):
                 time.sleep(SAMPLE_PAUSE_MS / 1000)
                 sample()
+            completed = time.monotonic_ns()
             sample()
             (probe / "after.ack").touch()
             if process.wait(timeout=300):
@@ -128,14 +136,18 @@ def collect(command, project, folder, system, *, daemon=False):
     with gc_file.open("rb") as stream:
         stream.seek(offset)
         gc = stream.read()
-    (folder / "rss-bytes.json").write_text(json.dumps(samples) + "\n")
+    trace = dict(pid=pid, releasedNs=released, completedNs=completed, samples=samples)
+    (folder / "rss-bytes.json").write_text(json.dumps(trace) + "\n")
+    if daemon:
+        compiler_trace = dict(trace, pid=compiler_pid, firstPoll=first_poll, samples=compiler_samples)
+        (folder / "compiler-rss-bytes.json").write_text(json.dumps(compiler_trace) + "\n")
     after, retained = (json.loads((probe / (event + ".json")).read_text()) for event in ("after", "retained"))
     shutil.move(probe, folder / "probe")
-    result = memory(before, after, retained, samples, gc.decode())
+    result = memory(before, after, retained, trace, gc.decode(), system=system)
     result["gcRange"] = [offset, offset + len(gc)]
     if daemon:
-        (folder / "compiler-rss-bytes.json").write_text(json.dumps(compiler_samples) + "\n")
-        result["compiler"] = daemon_peak(folder.parent, pid, compiler_pid, compiler_samples)
+        result["compiler"] = daemon_peak(folder.parent, pid, compiler_pid, compiler_trace, system=system,
+                                         gradle=trace, clean=folder.name == "clean")
     return result, gc
 
 
@@ -218,6 +230,10 @@ def schedule(trial):
 
 def same_settings(pair):
     fields = ("system", "architecture", "kotlin", "classes", "heapMiB", "jvm", "sources", "samplePauseMs")
+    if any("rssProtocol" in info for info in pair.values()):
+        if not all("rssProtocol" in info for info in pair.values()):
+            raise ValueError("Cannot compare timed and legacy RSS samples")
+        fields += ("rssProtocol",)
     if any("compilerJvm" in info for info in pair.values()):
         if not all("compilerJvm" in info for info in pair.values()):
             raise ValueError("Cannot compare in-process compilation with a separate Kotlin daemon")
@@ -241,6 +257,16 @@ def report(rounds):
                ("Gradle GC time, ms", lambda x: x["after"]["gcTimeMs"] - x["before"]["gcTimeMs"])]
     if daemon:
         metrics.append(("Kotlin daemon peak RSS", lambda x: x["compiler"]["peakRssBytes"] / mib))
+    timing = []
+    if "rssProtocol" in info:
+        metrics += [("Gradle peak age, ms", lambda x: x["peakAgeNs"] / 1e6),
+                    ("Gradle maximum sample gap, ms", lambda x: x["maxGapNs"] / 1e6)]
+        if daemon:
+            metrics += [("Kotlin daemon peak age, ms", lambda x: x["compiler"]["peakAgeNs"] / 1e6),
+                        ("Kotlin daemon maximum sample gap, ms", lambda x: x["compiler"]["maxGapNs"] / 1e6)]
+        timing = ["Peak age measures time from the last observed maximum to the final sample of each JVM. "
+                  f"Polls pause for {SAMPLE_PAUSE_MS} ms. Intervals above {compiler_rss.MAX_GAP_MS[info['system']]} ms "
+                  "invalidate the measurement. Shorter spikes can still go unobserved."]
     lines = [f"# {title}", "",
              f"Kotlin {info['kotlin']} · {info['classes']} classes · paired rounds with fresh daemons {len(rounds)}",
              f"`{rounds[0]['before']['revision']}` → `{info['revision']}`",
@@ -249,7 +275,7 @@ def report(rounds):
              "the same processes within a round. Memory is in MiB. Gradle GC counters exclude the forced collection. "
              "Intervals resample complete pairs. Use separate builds to measure time.",
              "Kotlin sampling starts when its GC log appears. Peaks can occur at different times." if daemon else "",
-             "", "| Model | Task | Metric | Before | After | Δ 95% |",
+             *timing, "", "| Model | Task | Metric | Before | After | Δ 95% |",
              "| --- | --- | --- | ---: | ---: | --- |"]
     for label in ENGINES:
         for phase in ("clean", "incremental"):
@@ -267,7 +293,7 @@ def description(info, args):
     return dict(info, classes=args.classes, kotlin=args.kotlin, heapMiB=args.heap_mib, system=platform.system(),
                 node=hashlib.sha256(platform.node().encode()).hexdigest(),
                 architecture=platform.machine(), sources={}, results={}, samplePauseMs=SAMPLE_PAUSE_MS,
-                rssSource="/proc/<pid>/status VmRSS" if platform.system() == "Linux" else "ps -o rss=",
+                rssProtocol=compiler_rss.PROTOCOL, rssSource=compiler_rss.SOURCE[platform.system()],
                 scope=("Separate Gradle and K2 daemon RSS, retained Gradle bytes" if args.daemon else
                        "Gradle and in-process K2, sampled task RSS before explicit GC, whole-JVM retained bytes"))
 

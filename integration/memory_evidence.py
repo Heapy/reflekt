@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import re
 
+import compiler_rss
 from benchmark import check_dependencies
 from benchmark_inputs import ROOT, check_input, raw_json, same, verified_sizes
 from benchmark_scale import model_source, provider_count
@@ -34,7 +35,7 @@ def compile_identity(folder, text, engine, info):
     return Path(current), Path(dest)
 
 
-def read_task(folder, row, info, engine, inventory):
+def read_task(folder, row, info, engine, inventory, *, legacy=False):
     probe = folder / "probe"
     events = [raw_json(probe / f"{step}.json") for step in ("before", "after", "retained")]
     if any((probe / f"{step}.ack").read_bytes() for step in ("before", "after")):
@@ -47,7 +48,14 @@ def read_task(folder, row, info, engine, inventory):
         raise ValueError(f"Unattributed GC log for {folder}")
     gc = log.read_bytes()[start:end]
     same(task_digest(folder, gc), row["rawSha256"], folder)
-    measured = memory(*events, raw_json(folder / "rss-bytes.json"), gc.decode())
+    historical = legacy and "rssProtocol" not in info
+    if not historical:
+        same(info.get("rssProtocol"), compiler_rss.PROTOCOL, "RSS sampling protocol")
+        same(info.get("rssSource"), compiler_rss.SOURCE[info["system"]], "RSS source")
+    elif {"maxGapNs", "peakAgeNs", "firstSampleNs", "lastSampleNs"} & row.keys():
+        raise ValueError("Unexpected RSS timestamps on a legacy run")
+    samples = raw_json(folder / "rss-bytes.json")
+    measured = memory(*events, samples, gc.decode(), system=info["system"], legacy=historical)
     same(events[0]["jvm"], info["jvm"], "Gradle JVM")
     gradle = (folder / "gradle.log").read_text()
     if (len(re.findall("^BUILD SUCCESSFUL in ", gradle, re.M)) != 1
@@ -61,7 +69,8 @@ def read_task(folder, row, info, engine, inventory):
                                 daemon_project=project if daemon else None))
     compiler = daemon_pid(folder.parent, pid)
     if daemon:
-        peak = daemon_peak(folder.parent, pid, compiler, raw_json(folder / "compiler-rss-bytes.json"))
+        peak = daemon_peak(folder.parent, pid, compiler, raw_json(folder / "compiler-rss-bytes.json"),
+                           system=info["system"], gradle=samples, clean=clean, legacy=historical)
         marker, settings = daemon_identity(text, folder.parent, compiler, info["heapMiB"], clean,
                                            original=destination, markers=probe)
         same(settings, info["compilerJvm"], "compiler JVM")
@@ -70,7 +79,7 @@ def read_task(folder, row, info, engine, inventory):
         measured["compiler"] = dict(peak, runFile=marker)
     elif compiler or "compiler" in row or (folder / "compiler-rss-bytes.json").exists():
         raise ValueError(f"Unexpected separate compiler in {folder}")
-    same(measured, {k: row[k] for k in measured}, folder)
+    same(measured, {k: row.get(k) for k in measured}, folder)
     return project, destination
 
 
@@ -109,7 +118,8 @@ def check_application(row, engine, info):
     return dependencies(info["sources"]["clean"], dict(row["clean"], runtimeJars=jars), info)
 
 
-def check_measurements(folder, pair, trial, inventory, pids, last):
+def check_measurements(folder, pair, trial, inventory, pids, last, *, legacy=False):
+    started, previous_sample = last
     classpaths = {label: {} for label in ENGINES}
     for label, side in schedule(trial):
         info = pair[side]
@@ -120,31 +130,35 @@ def check_measurements(folder, pair, trial, inventory, pids, last):
         sites = set()
         for phase in PHASES:
             data = row[phase]
-            sites.add(read_task(case / phase, data, info, engine, inventory))
+            sites.add(read_task(case / phase, data, info, engine, inventory, legacy=legacy))
+            if "rssProtocol" in info:
+                if data["firstSampleNs"] <= previous_sample:
+                    raise ValueError(f"Overlapping RSS sampling windows in {case}")
+                previous_sample = data.get("compiler", data)["lastSampleNs"]
             event = data["before"]
             check_daemons(pids, case, (event["pid"], event["started"]))
         first, second = row["clean"], row["incremental"]
-        if (len(sites) != 1 or first["before"]["started"] <= last
+        if (len(sites) != 1 or first["before"]["started"] <= started
                 or first["gcRange"][1] > second["gcRange"][0]
                 or any(first["retained"][k] > second["before"][k] for k in ("gcCount", "gcTimeMs"))):
             raise ValueError(f"Mixed projects, schedule or overlapping GC ranges in {case}")
         if "compilerJvm" in info:
             for field in ("runFile", "pid"):
                 same(first["compiler"][field], second["compiler"][field], "Kotlin daemon")
-        last = first["before"]["started"]
+        started = first["before"]["started"]
     for paths in classpaths.values():
         require_same(paths)
-    return last
+    return started, previous_sample
 
 
-def replay(folder, after, kotlin, profile, daemon):
+def replay(folder, after, kotlin, profile, daemon, *, legacy=False):
     count, rounds = PROFILES[profile]
     rows = raw_json(folder / "measurements.json")
     if (type(rows) is not list or len(rows) != rounds or
             {d.name for d in folder.iterdir() if d.is_dir()} != set(map(str, range(rounds)))):
         raise ValueError(f"Missing or extra {profile} rounds")
     sources, inventory = expected_sources(kotlin, count)
-    pids, last = {}, 0
+    pids, last = {}, (0, 0)
     inputs = {}
     for trial, pair in enumerate(rows):
         if set(pair) != {"before", "after"}:
@@ -166,7 +180,7 @@ def replay(folder, after, kotlin, profile, daemon):
                 same(cp, inputs.setdefault((side, label), cp), "trial classpath")
         same_settings(pair)
         same(pair["before"]["node"], pair["after"]["node"], "host")
-        last = check_measurements(folder, pair, trial, inventory, pids, last)
+        last = check_measurements(folder, pair, trial, inventory, pids, last, legacy=legacy)
     same((folder / "summary.md").read_text(), report(rows), "paired memory summary")
     return rows
 
@@ -178,6 +192,10 @@ if __name__ == "__main__":
     parser.add_argument("--kotlin", required=True)
     parser.add_argument("--profile", choices=PROFILES, required=True)
     parser.add_argument("--isolate-compiler", action="store_true")
+    parser.add_argument("--legacy", action="store_true", help="Allow historical RSS readings without timestamps")
     args = parser.parse_args()
-    pairs = replay(args.replay, args.after, args.kotlin, args.profile, args.isolate_compiler)
-    print(f"Verified {len(pairs) * len(ENGINES) * 4} compilation tasks with paired JVM memory observations")
+    pairs = replay(args.replay, args.after, args.kotlin, args.profile, args.isolate_compiler, legacy=args.legacy)
+    if "rssProtocol" not in pairs[0]["after"]:
+        print("Historical replay only. RSS intervals and peak age cannot be verified.")
+    else:
+        print(f"Verified {len(pairs) * len(ENGINES) * 4} compilation tasks with paired JVM memory observations")

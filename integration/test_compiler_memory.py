@@ -28,6 +28,16 @@ EDIT = CLEAN.replace(f"""Unknown
   Incremental compilation completed""")
 
 
+def timeline(pid, values, shift=0, step=10_000_000):
+    rows = [None if value is None else dict(atNs=1_000_000 + i * step + shift, bytes=value)
+            for i, value in enumerate(values)]
+    result = dict(pid=pid, releasedNs=2_000_000, completedNs=(len(values) - 1) * step, samples=rows)
+    if shift:  # The compiler follows each Gradle reading once visible.
+        first = next(i for i, row in enumerate(rows) if row is not None)
+        result.update(firstPoll=first, samples=rows[first:])
+    return result
+
+
 class BuildTimingEvidenceTest(unittest.TestCase):
     def compile(self, *reports, clean=True, engine="full", stale=False):
         with TemporaryDirectory() as work:
@@ -142,8 +152,8 @@ class CompilerMemoryTest(unittest.TestCase):
         before = dict(pid=31, started=11, heapUsedBytes=100, nonHeapUsedBytes=30, gcCount=2, gcTimeMs=4)
         after = dict(before, heapUsedBytes=200, gcCount=3)
         retained = dict(after, heapUsedBytes=120, gcCount=4)
-        samples = [1536, 4096, 2048]
-        result = memory(before, after, retained, samples, "GC(4) Pause Full (System.gc())")
+        samples = timeline(31, [1536, 4096, 2048])
+        result = memory(before, after, retained, samples, "GC(4) Pause Full (System.gc())", system="Linux")
         self.assertEqual(4096, result["peakRssBytes"])
         self.assertEqual(120, result["retained"]["heapUsedBytes"])
         for bad in [dict(retained, **mutation) for mutation in (
@@ -151,13 +161,13 @@ class CompilerMemoryTest(unittest.TestCase):
                 {"nonHeapUsedBytes": -1}, {"heapUsedBytes": True}, {"gcCount": 4.0},
                 {"gcTimeMs": 4.0}, {"pid": 31.0})]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                memory(before, after, bad, samples, "GC(4) Pause Full (System.gc())")
-        for bad in ([], [0], [1], [1, -1], [True, 4096], [1024.0, 2048], [1234, float("nan")]):
+                memory(before, after, bad, samples, "GC(4) Pause Full (System.gc())", system="Linux")
+        for bad in ([], [0], [1], [1, -1], [2, 0, 3], [True, 4096, 2], [1024.0, 2048, 2], [1234, float("nan"), 2]):
             with self.assertRaises(ValueError):
-                memory(before, after, retained, bad, "GC(4) Pause Full (System.gc())")
+                memory(before, after, retained, timeline(31, bad), "GC(4) Pause Full (System.gc())", system="Linux")
         for invalid in ("GC(4) Pause Young", "System.gc() disabled", "GC(3) Pause Young (System.gc())"):
             with self.subTest(gc=invalid), self.assertRaises(ValueError):
-                memory(before, after, retained, samples, invalid)
+                memory(before, after, retained, samples, invalid, system="Linux")
 
 
 class PairingTest(unittest.TestCase):

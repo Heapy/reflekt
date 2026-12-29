@@ -144,7 +144,8 @@ def verify(suite, stamp, root, after, legacy):
     if suite in ("memory", "memory-daemon"):
         if {p.name for p in folder.iterdir() if p.is_dir()} != set(runs.KOTLIN):
             raise ValueError("Expected both compiler versions")
-        return {k: dict(rounds=len(memory_evidence.replay(folder / k, after, k, "standard", suite == "memory-daemon")))
+        isolated = suite == "memory-daemon"
+        return {k: dict(rounds=len(memory_evidence.replay(folder / k, after, k, "standard", isolated, legacy=legacy)))
                 for k in runs.KOTLIN}
     if suite == "jit":
         report = jit_pair.verify(folder, after)
