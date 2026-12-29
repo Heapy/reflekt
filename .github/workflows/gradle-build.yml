@@ -24,6 +24,62 @@ jobs:
       - run: python3 -u integration/gradle_preflight.py . --devkit
       - name: Check architecture, ABI, complexity and both DevKit targets
         run: ./gradlew build :reflekt-core:collisionTest publishAllPublicationsToFixtureRepository
+      - name: Compile the concurrency probes against this core
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          ./gradlew -p integration/concurrency -PcoreJar="$GITHUB_WORKSPACE/core/build/libs/reflekt-core-$version.jar" classes
+      - name: Verify architecture checks reuse the configuration cache
+        run: integration/architecture-cache.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture-repository
+          path: build/repo/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: operation-inventory
+          path: |
+            compiler/build/capabilities/
+            build/reports/architecture/generated-index-abi.txt
+            build/reports/architecture/optimizations.txt
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-compiler
+          path: compiler/build/libs/reflekt-compiler-k250-*-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: build-reports
+          path: |
+            */build/reports/tests/
+            build/reports/detekt/
+            build/reports/architecture/
+            build/architecture-cache.log
+
+  paired:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/setup-gradle
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fixture-repository
+          path: build/repo/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paired-compiler
+          path: compiler/build/libs/
       - name: Pair mutation sites in both packaged DevKit payloads
         run: |
           version=$(sed -n 's/^version=//p' gradle.properties)
@@ -49,37 +105,13 @@ jobs:
           python3 -u integration/compiler_profile_shards.py --bundle "$RUNNER_TEMP/fixture-control" \
             pack --fresh --jar "compiler/build/libs/reflekt-compiler-k250-$version.jar" \
             --shards 12 --pilot 3 --profiles suite
-      - name: Compile the concurrency probes against this core
-        run: |
-          version=$(sed -n 's/^version=//p' gradle.properties)
-          ./gradlew -p integration/concurrency -PcoreJar="$GITHUB_WORKSPACE/core/build/libs/reflekt-core-$version.jar" classes
-      - name: Verify architecture checks reuse the configuration cache
-        run: integration/architecture-cache.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fixture-repository
-          path: build/repo/
-          if-no-files-found: error
-          retention-days: 2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: operation-inventory
-          path: |
-            compiler/build/capabilities/
-            build/reports/architecture/generated-index-abi.txt
-            build/reports/architecture/optimizations.txt
-          if-no-files-found: error
-          retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: build-reports
+          name: paired-reports
           path: |
-            */build/reports/tests/
-            build/reports/detekt/
-            build/reports/architecture/
-            build/architecture-cache.log
             build/signatures/
+            build/compiler-inventory/
 
   consumers:
     needs: build
@@ -246,7 +278,7 @@ jobs:
             testkit/build/consumers/*-${{ matrix.kotlin }}-*/*.log
 
   verify:
-    needs: [build, consumers]
+    needs: [build, paired, consumers]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -254,5 +286,6 @@ jobs:
       - name: Require every compiler and consumer job
         env:
           BUILD: ${{ needs.build.result }}
+          PAIRED: ${{ needs.paired.result }}
           CONSUMERS: ${{ needs.consumers.result }}
-        run: test "$BUILD" = success && test "$CONSUMERS" = success
+        run: test "$BUILD" = success && test "$PAIRED" = success && test "$CONSUMERS" = success
