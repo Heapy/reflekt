@@ -4,7 +4,6 @@ import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
 import io.heapy.reflekt.plugin.analysis.javaDeclaration
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
-import io.heapy.reflekt.plugin.analysis.withJavaVariance
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
 import kotlin.reflect.KVariance

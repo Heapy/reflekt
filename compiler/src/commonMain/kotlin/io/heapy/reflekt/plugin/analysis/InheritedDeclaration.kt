@@ -22,6 +22,9 @@ import org.jetbrains.kotlin.types.Variance
 // The DevKit target selects the matching Full semantics even when Gradle supplies a newer stdlib.
 internal expect val lookupJvmMethodAnnotations: Boolean
 
+internal fun IrFunction.javaDeclaration(): IrSimpleFunction? =
+    if (this is IrSimpleFunction && isFakeOverride) inheritedDeclaration()?.takeIf { it.isFromJava() } else null
+
 // A fake override already carries the winning return type. Match it after substituting
 // the parent edge to distinguish equal JVM descriptors such as List<Any> and List<String>.
 internal tailrec fun IrSimpleFunction.inheritedDeclaration(): IrSimpleFunction? {

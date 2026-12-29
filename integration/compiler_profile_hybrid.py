@@ -30,7 +30,7 @@ RULES = (
      "receiver-types hierarchy generic"),
     (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$|GenericTokens\.classToken$",
      "java-arrays generic receiver-types"),
-    (r"InheritedTypes\.(javaDeclaration|withJavaVariance)$", "java-arrays generic receiver-types"),
+    (r"InheritedDeclaration\.javaDeclaration$|InheritedTypes\.withJavaVariance$", "java-arrays generic receiver-types"),
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types java-arrays slots generic"),
     (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),

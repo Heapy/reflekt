@@ -73,7 +73,7 @@ class CompilerInputTest(unittest.TestCase):
                 for i, (file, method) in enumerate((
                     ("GenericTokens", "classToken"), ("TypeAnalyzer", "containsFlexibleArray"),
                     ("TypeAnalyzer", "hasFlexibleArrayElements"), ("CallableMetadataGenerator", "signatureTokens"),
-                    ("InheritedTypes", "javaDeclaration"), ("InheritedTypes", "withJavaVariance"),
+                    ("InheritedDeclaration", "javaDeclaration"), ("InheritedTypes", "withJavaVariance"),
                 ))]
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))

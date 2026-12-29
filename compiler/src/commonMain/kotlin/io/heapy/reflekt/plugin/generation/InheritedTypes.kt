@@ -1,14 +1,10 @@
-package io.heapy.reflekt.plugin.analysis
+package io.heapy.reflekt.plugin.generation
 
-import org.jetbrains.kotlin.ir.declarations.*
+import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.buildSimpleType
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
-import org.jetbrains.kotlin.ir.util.isFromJava
 import org.jetbrains.kotlin.types.Variance
-
-internal fun IrFunction.javaDeclaration(): IrSimpleFunction? =
-    if (this is IrSimpleFunction && isFakeOverride) inheritedDeclaration()?.takeIf { it.isFromJava() } else null
 
 // Comparable<? super T> already has a contravariant parameter in Kotlin. Follow the
 // Java declaration only as far as T, preserving projections in its Kotlin replacement.
