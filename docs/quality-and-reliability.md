@@ -251,20 +251,20 @@ In the [two-daemon run](https://github.com/Heapy/reflekt/actions/runs/5239012834
 
 Clean-build Gradle peak RSS and the [in-process compiler](https://github.com/Heapy/reflekt/actions/runs/52390111865) had intervals crossing zero. See the [measurement workflow](../.github/workflows/performance-audit.yml) for the `metadata`, `memory-daemon` and `memory` inputs. Use the standard profile and a clean checkout.
 
-The [large-project run](https://github.com/Heapy/reflekt/actions/runs/52390202652) at `ab4d4603` used five build pairs after warm-up and 11 fresh JVMs per case. The narrow configuration indexes one class. The table shows medians. Application JAR size excludes dependencies.
+The [large-project run](https://github.com/Heapy/reflekt/actions/runs/52492269633) at `1777b518` used five measured build pairs after five warm-ups and 11 fresh JVMs per case. The narrow configuration indexes one class. The table shows medians. Application JAR size excludes dependencies.
 
 | Classes | Index | Clean Kotlin, ms | One-file edit, ms | App JAR, KiB | First use, ms |
 |---:|---|---:|---:|---:|---:|
-| 1,000 | Full | 1,373 | 187 | 702.0 | 275.1 |
-| 1,000 | All | 3,993 | 295 | 3,013.4 | 85.6 |
-| 1,000 | One | 1,409 | 280 | 705.9 | 82.7 |
-| 10,000 | Full | 12,013 | 505 | 7,033.2 | 270.6 |
-| 10,000 | All | 36,023 | 626 | 30,177.3 | 125.6 |
-| 10,000 | One | 12,571 | 530 | 7,037.1 | 83.7 |
+| 1,000 | Full | 1,277 | 181 | 702.0 | 253.9 |
+| 1,000 | All | 3,323 | 273 | 3,013.4 | 82.7 |
+| 1,000 | One | 1,398 | 251 | 705.9 | 80.1 |
+| 10,000 | Full | 11,136 | 566 | 7,033.2 | 259.6 |
+| 10,000 | All | 31,323 | 719 | 30,177.3 | 115.4 |
+| 10,000 | One | 12,429 | 618 | 7,037.1 | 78.8 |
 
-The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52390159939) at `ab4d4603` reproduced the expected API 26 and 36 outcomes. Uncompressed DEX grew from 46,456 to 83,016 bytes on Kotlin 2.4.21 (+78.7%) and from 46,572 to 83,436 on 2.5.0 (+79.2%). DEX method IDs grew from 384 to 654 and 385 to 658, respectively. This measurement has no size threshold.
+The [Android DEX comparison](../.github/workflows/dex-pair.yml) builds the same [dispatch sample](../integration/dex-pair/src/main/kotlin/App.kt) from the current checkout against `b3aed5fc` and the candidate. Both use REPORT, the same stdlib, R8 release settings, mapping output and minimum API 26. The original monolith exported Full, so the sample excludes it from both classpaths. Neither Full nor Lite is passed to R8. On API 26 the candidate must pass and the original must reproduce its [missing `Class.getPackageName` error](https://github.com/Heapy/reflekt/actions/runs/52261390768). Both unmodified DEX files must pass all four inputs on the same API 36 emulator. The [paired run](https://github.com/Heapy/reflekt/actions/runs/52492253884) at `1777b518` reproduced both API outcomes. R8 9.5.35 produced 46,456 → 63,680 bytes on Kotlin 2.4.21 (+37.1%) and 46,572 → 63,796 on 2.5.0 (+37.0%). Both added 163 DEX method IDs. This measurement has no size threshold.
 
-[Eight pairs of C2 profiles](https://github.com/Heapy/reflekt/actions/runs/52390174369) at `ab4d4603` reproduced the receiver counts, call sites, GC events and allocation counters from the raw archive. For 32 receivers HotSpot declined to inline the Reflekt route at bytecode offset 31. The compiled callee retained a virtual invocation at offset 19. The caller has no inline receiver sample there. These data describe the compiler decision, without attributing timing differences to it.
+[Eight pairs of C2 profiles](https://github.com/Heapy/reflekt/actions/runs/52492259318) at `1777b518` reproduced the receiver counts, call sites, GC events and allocation counters from the raw archive. For 32 receivers HotSpot declined to inline the Reflekt route at bytecode offset 31. The compiled callee retained a virtual invocation at offset 19. The caller has no inline receiver sample there. These data describe the compiler decision, without attributing timing differences to it.
 
 The [manual HotSpot 17 workflow](../.github/workflows/jit-evidence.yml) runs the original `b3aed5fc` and the selected commit sequentially on one runner. It backports the same receiver sources to the original fixture. For both Reflekt adapters, one worker rotates across 1, 32, 256 and 1,024 classes. The archive includes the actual runtime classpaths, order probes, allocation counters, class loads, G1 logs and compilation XML. Replay verifies the last live C2 compilation of both the matrix caller and standalone `PairRoute.invoke`. It reports their dispatch sites separately. When C2 records `already compiled into a big method` followed by a direct call to that compiled method at the same bytecode position, the report shows the refusal and marks the caller body unavailable. An unconfirmed refusal, invalidated compilation or missing standalone profile fails the audit.
 
@@ -292,9 +292,9 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Checklist](roadmap.md#operation-coverage)
 
-[Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52088172847)
+[Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-Local replay at `1777b518` checked the executed IDs and exact bytecode selectors in all nine columns. The earlier [Linux comparison](https://github.com/Heapy/reflekt/actions/runs/52088172847) at `e26d8542` matched macOS byte for byte for the then-current 246 and 248 signatures. Replacing `isOpen` with `isSealed` must fail even when both return false.
+At `1777b518` both Linux `matrix.json` files matched local macOS replay byte for byte. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -309,9 +309,11 @@ As a sensitivity check, substituting `Kind.VALUE` for `Kind.CONTEXT` in `indexed
 
 [Checklist](roadmap.md#published-artifacts)
 
-The [published consumer tests](contributing.md#checking-publication-contents) caught a [stale format pin](https://github.com/Heapy/reflekt/actions/runs/52241888345) and [two broken Dokka links](https://github.com/Heapy/reflekt/actions/runs/52382121795). The migration now finds the previous format in first-parent history. The Pages workflow checks the generated site before deployment. With the fixes at `63822c42`, local macOS runs on both K2 versions reproduced all 79 publication files by SHA-256 across independent checkouts. Each checkout verified 10,966 local links. Each compiler ran 18 JVM samples, compiled seven portable targets and verified a failed mixed installation followed by a successful format 40 → 41 rebuild.
+The [published consumer tests](contributing.md#checking-publication-contents) caught a [stale format pin](https://github.com/Heapy/reflekt/actions/runs/52241888345) and [two broken Dokka links](https://github.com/Heapy/reflekt/actions/runs/52382121795). The migration now finds the previous format in first-parent history. After the [Pages deployment](https://github.com/Heapy/reflekt/actions/runs/52492165012) at `1777b518`, the live guide, operation registry and format 41 migration page all returned HTTP 200.
 
-Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. Both JVM jobs passed in [hosted verification](https://github.com/Heapy/reflekt/actions/runs/52385710141). The portable jobs require a macOS runner. These rehearsals publish only to a local repository.
+On macOS ARM64 at `1777b518` both K2 versions reproduced all 79 publication files by SHA-256 across independent checkouts. Each checkout verified 10,966 local links. Each compiler ran 18 JVM samples, compiled seven portable targets and verified a failed mixed installation followed by a successful format 40 → 41 rebuild. Both passed the published consumer tests on macOS and the iOS simulator and linked the iOS device test binary.
+
+Swapping iOS and Linux metadata or selecting a sources JAR for compilation failed the variant checks. Both JVM jobs passed in [hosted verification](https://github.com/Heapy/reflekt/actions/runs/52492190699). GitHub cancelled both Apple jobs before assigning a runner. These rehearsals publish only to a local repository.
 
 ## CI targets
 

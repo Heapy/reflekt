@@ -10,6 +10,8 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 The [paired compiler campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) and [cost comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) at `1777b518` precede the [nullable Unit descriptor fix](quality-and-reliability.md#4-stateful-incremental-testing) and [named invocation change](quality-and-reliability.md#13-performance-regressions). Recheck incomplete parent indexes, annotation edits and disabled passes on both K2 versions before closing phase 3. Repeat acceptance on the [same revision](contributing.md#replaying-one-candidate) with both fixes.
 
+At that checkpoint the [operation matrices](quality-and-reliability.md#15-operation-coverage) matched across Linux and macOS. Both local [publication rehearsals](quality-and-reliability.md#16-published-artifacts) passed, including Apple consumer tests. Hosted Apple verification remains open after runner cancellations.
+
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
 | 1 | [Architecture 2.0](#architecture-20) | A new operation stays local. Both K2 builds preserve behavior with every optional pass disabled. |
