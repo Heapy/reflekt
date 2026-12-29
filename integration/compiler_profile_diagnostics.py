@@ -640,6 +640,16 @@ def emitted(name, logs, version):
     return observations(name, output)
 
 
+def portable_with_hidden(messages, *, raw=False):
+    # A missing producer reader falls back to a name lookup in both the stored and fused catalogs.
+    def lookup(site):
+        if raw:
+            site = f"integration/compiler_oracles/PortableReader.kt:{site}: info: reflekt REPORT:"
+        return f"{site} catalogOf (domain.Published requires loading inaccessible JVM type domain.HiddenSignal by name)"
+
+    return [lookup("37:18"), *messages, lookup("44:10")]
+
+
 def portable_report(log, version):
     # Both live queries need an unavailable SOURCE marker and a concealed JDK annotation.
     # An absent lookup is evidence only with both independent warnings and a live INFO channel.
@@ -663,6 +673,8 @@ def portable_report(log, version):
         raise ValueError("Missing portable reader K2/JDK 17 INFO")
     if lines[1:] == warnings:
         return []
+    if lines[1:] == portable_with_hidden(complete, raw=True):
+        return portable_with_hidden(lookups)
     if lines[1:] != complete:
         raise ValueError("Missing, unexpected or misplaced portable REPORT messages")
     return lookups

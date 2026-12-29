@@ -103,6 +103,36 @@ class PortableBinaries(unittest.TestCase):
         plain[VERSIONS[-1]] = before[VERSIONS[-1]][0]
         self.assertEqual(evidence.decide(before, 7, marked, plain)["status"], "unstable")
 
+    def test_missing_private_token_reader_is_reported_by_both_catalog_queries(self):
+        before, marked, plain = {}, {}, {}
+        source = (fixtures.FIXTURES / "PortableReader.kt").read_text().splitlines()
+        self.assertTrue(source[36][17:].startswith("catalogOf(Published::class"))
+        self.assertTrue(source[42].strip().startswith("val literal = catalogOf(Published::class"))
+        self.assertTrue(source[43][9:].startswith("annotatedWith(SourceSignal::class)"))
+        for v in VERSIONS:
+            lines = messages(v)
+            prefix = "integration/compiler_oracles/PortableReader.kt"
+            lookup = "catalogOf (domain.Published requires loading inaccessible JVM type domain.HiddenSignal by name)"
+            first, last = (f"{prefix}:{site}: info: reflekt REPORT: {lookup}" for site in ("37:18", "44:10"))
+            complete = [lines[0], first, *lines[1:], last]
+            before[v] = observation(v, lines), {"PortablePublisher": [], "PortableReader": [7]}
+            marked[v] = observation(v, complete, True)
+            plain[v] = observation(v, complete)
+            for i in range(len(complete)):
+                with self.subTest(version=v, omitted=i):
+                    self.assertEqual(observation(v, complete[:i] + complete[i + 1:])["status"], "report_error")
+            for invalid in ([*complete, last], [lines[0], last, *lines[1:], first],
+                            [*complete[:-1], last.replace("44:10", "43:19")],
+                            [*complete[:-1], last.replace("HiddenSignal", "PublicSignal")],
+                            [*complete[:-1], last.replace("Published", "Alternate")]):
+                self.assertEqual(observation(v, invalid)["status"], "report_error")
+        self.assertEqual(evidence.decide(before, 7, marked)["status"], "repeat")
+        outcome = evidence.decide(before, 7, marked, plain)
+        self.assertEqual(witness(NAME, outcome), "REPORT.portable")
+        outcome["witnesses"]["REPORT.portable"][1].pop()
+        with self.assertRaises(ValueError):
+            witness(NAME, outcome)
+
     def test_truncation_configuration_and_misplaced_messages_cannot_earn_credit(self):
         v = VERSIONS[0]
         banner, first, left, right, second = messages(v)
