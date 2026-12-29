@@ -46,15 +46,15 @@ internal class GenericTokens(
     private fun reference(type: IrClass) = IrClassReferenceImpl(body.startOffset, body.endOffset,
         builtins.kClassClass.starProjectedType, type.symbol, type.symbol.starProjectedType)
 
-    private fun invoke(name: String, vararg args: IrExpression) = body.irCall(symbols.metadataMethod(name)).apply {
+    private fun invoke(name: String, vararg args: IrExpression) = body.irCall(symbols.metadataMethod(sink, name)).apply {
         arguments[0] = body.irGet(sink)
         args.forEachIndexed { index, arg -> arguments[index + 1] = arg }
     }
 
     private fun array(name: String, elements: List<IrExpression>) =
-        body.irVararg(requireNotNull(symbols.metadataMethod(name).parameters.last().varargElementType), elements)
+        body.irVararg(requireNotNull(symbols.metadataMethod(sink, name).parameters.last().varargElementType), elements)
 
-    private fun variance(value: Variance) = body.enumValue(symbols.metadataMethod("declare").parameters.last().type,
+    private fun variance(value: Variance) = body.enumValue(symbols.metadataMethod(sink, "declare").parameters.last().type,
         when (value) {
             Variance.IN_VARIANCE -> KVariance.IN
             Variance.OUT_VARIANCE -> KVariance.OUT

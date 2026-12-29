@@ -80,7 +80,7 @@ internal class ParentGenerator(
     ): IrExpression? {
         val target = symbols.links(parent).declaredParent
         var emitted = false
-        val factory = lambda(plugin, parent, symbols.metadataBuilder.defaultType, target.owner.returnType) { _, sink ->
+        val factory = lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, target.owner.returnType) { _, sink ->
             val edge = GenericTokens(symbols, this, sink, owner).token(type) ?: return@lambda
             +irReturn(edge)
             emitted = true

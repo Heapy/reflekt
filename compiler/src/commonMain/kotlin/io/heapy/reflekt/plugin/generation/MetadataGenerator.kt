@@ -52,7 +52,6 @@ internal class MetadataGenerator(
     private val compact = Optimization.COMPACT_METADATA !in disabled
     private val builtins = plugin.irBuiltIns
     private val members = MemberGenerator(plugin, symbols, index)
-    private val complete = symbols.metadataMethod("complete")
     private val registrations = CallableMetadataGenerator(plugin, symbols, members, disabled, shared)
 
     private fun IrBlockBodyBuilder.emit(
@@ -66,7 +65,7 @@ internal class MetadataGenerator(
             val edges = target.parentAsClass.superTypes.mapIndexedNotNull { ordinal, type ->
                 if (type.classOrNull in owners) irInt(ordinal) else null
             }
-            val inheritedFrom = symbols.metadataMethod("inheritedFrom")
+            val inheritedFrom = symbols.metadataMethod(sink, "inheritedFrom")
             +irCall(inheritedFrom).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = IrVarargImpl(startOffset, endOffset, inheritedFrom.parameters.last().type, builtins.intType, edges)
@@ -79,31 +78,31 @@ internal class MetadataGenerator(
         members.property(builder, parent, target)
 
     fun topLevelProperty(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrProperty) =
-        builder.lambda(plugin, parent, symbols.metadataBuilder.defaultType, builtins.unitType) { initializer, sink ->
+        builder.lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, builtins.unitType) { initializer, sink ->
             emit(initializer, sink, requireNotNull(target.getter), target)
             target.setter?.let { emit(initializer, sink, it, target) }
         }
 
     fun topLevel(builder: IrBuilderWithScope, parent: IrSimpleFunction, target: IrSimpleFunction) =
-        builder.lambda(plugin, parent, symbols.metadataBuilder.defaultType, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
+        builder.lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, builtins.unitType) { initializer, sink -> emit(initializer, sink, target) }
 
     fun constructors(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass): IrExpression? {
         if (owner.kind != ClassKind.CLASS || owner.modality !in setOf(Modality.OPEN, Modality.FINAL) ||
             owner.isInner || owner.typeParameters.isNotEmpty()) return null
-        return builder.lambda(plugin, parent, symbols.metadataBuilder.defaultType, builtins.unitType) { initializer, sink ->
+        return builder.lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, builtins.unitType) { initializer, sink ->
             emitConstructors(initializer, sink, owner, null, true)
         }
     }
 
     private fun IrBlockBodyBuilder.store(sink: IrValueParameter, operation: ClassOperation, value: IrExpression) {
-        +irCall(symbols.metadataMethod(operation.kotlinName)).apply {
+        +irCall(symbols.metadataMethod(sink, operation.kotlinName)).apply {
             arguments[0] = irGet(sink)
             arguments[1] = value
         }
     }
 
     private fun IrBlockBodyBuilder.markComplete(sink: IrValueParameter, mask: Int) {
-        if (mask != 0) +irCall(complete).apply {
+        if (mask != 0) +irCall(symbols.metadataMethod(sink, "complete")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = irInt(mask)
         }
@@ -120,7 +119,7 @@ internal class MetadataGenerator(
     }
 
     fun generate(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass, separateConstructors: Boolean) =
-        builder.lambda(plugin, parent, symbols.metadataBuilder.defaultType, builtins.unitType) { initializer, sink ->
+        builder.lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, builtins.unitType) { initializer, sink ->
             val tokens = if (owner.typeParameters.isEmpty() || owner.isInner) null else GenericTokens(symbols, this, sink, owner)
             val generic = tokens?.takeIf { it.declare() }
             emitClassFacts(initializer, sink, owner, generic)
@@ -151,7 +150,7 @@ internal class MetadataGenerator(
             if (method == null) defaultReader(parent, name, defaults)
             else +irReturn(irCall(method).apply { arguments[0] = irGet(name) })
         }
-        +irCall(symbols.metadataMethod("annotationDefaults")).apply {
+        +irCall(symbols.metadataMethod(sink, "annotationDefaults")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = read
         }
@@ -173,7 +172,7 @@ internal class MetadataGenerator(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
     ) {
         if (compact && owner.hasPlainClassFacts(plugin)) {
-            +irCall(symbols.metadataMethod("plainClass")).apply {
+            +irCall(symbols.metadataMethod(sink, "plainClass")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = ownerToken(owner)
             }

@@ -30,7 +30,9 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.defaultType
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.types.makeNullable
+import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
 import org.jetbrains.kotlin.ir.types.typeWith
+import org.jetbrains.kotlin.ir.types.typeWithArguments
 import org.jetbrains.kotlin.ir.util.constructors
 import org.jetbrains.kotlin.ir.util.fileOrNull
 import org.jetbrains.kotlin.ir.util.functions
@@ -40,6 +42,7 @@ import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.types.Variance
 
 internal class RuntimeMismatch(symbol: String, problem: String = "Missing or ambiguous") :
     IllegalStateException("Reflekt runtime mismatch. $problem $symbol. Align Reflekt compiler and runtime artifacts.")
@@ -226,11 +229,12 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
                 (argument.varargElementType != null) == variadic
             }
 
-    val metadataBuilder by lazy {
-        find("MetadataBuilder", FqName("io.heapy.reflekt.metadata")) ?: throw RuntimeMismatch("MetadataBuilder")
+    val argumentSlots by lazy {
+        val types = plugin.irBuiltIns
+        types.arrayClass.typeWithArguments(listOf(makeTypeProjection(types.anyNType, Variance.OUT_VARIANCE)))
     }
-    val index by lazy { IndexMethods(this, plugin.irBuiltIns) }
-    fun metadataMethod(name: String) = index.metadata(name)
+
+    fun metadataMethod(sink: IrValueParameter, name: String) = links(sink.parent).index.metadata(name)
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
