@@ -3,15 +3,16 @@ package frozen
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.full.declaredMemberProperties
 
-@Target(AnnotationTarget.VALUE_PARAMETER)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY,
+    AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
 annotation class FieldLabel
 
 class FieldSlots {
-    @JvmField var exposed = 1
-    var limited = 2
+    @JvmField @FieldLabel @get:FieldLabel @set:FieldLabel var exposed = 1
+    @FieldLabel @get:FieldLabel @set:FieldLabel var limited = 2
         private set
-    private var secret = 3
-    var ordinary = 4
+    @FieldLabel @get:FieldLabel @set:FieldLabel private var secret = 3
+    @FieldLabel @get:FieldLabel @set:FieldLabel var ordinary = 4
     @setparam:FieldLabel var marked = 5
     @setparam:FieldLabel var custom = 6
         private set(input) { field = input }
@@ -22,7 +23,13 @@ fun main(args: Array<String>) {
     val expected = mapOf("exposed" to null, "limited" to "value", "secret" to null,
         "ordinary" to null, "marked" to "value", "custom" to "input")
     for ((name, parameter) in expected) {
-        val setter = (slots.getValue(name) as KMutableProperty<*>).setter
+        val property = slots.getValue(name) as KMutableProperty<*>
+        val setter = property.setter
+        if (name != "marked" && name != "custom") {
+            check(property.annotations.single() is FieldLabel)
+            check(property.getter.annotations.any { it is FieldLabel } == (name == "limited" || name == "ordinary"))
+            check(setter.annotations.any { it is FieldLabel } == (name == "ordinary"))
+        }
         val input = setter.parameters.last()
         check(input.name == parameter) { "$name: ${input.name}" }
         val labels = runCatching { input.annotations.filterIsInstance<FieldLabel>().size }

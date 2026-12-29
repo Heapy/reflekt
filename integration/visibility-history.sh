@@ -9,7 +9,7 @@ dir=build/visibility-$version
 clean=build/visibility-clean-$version
 src=src/main/kotlin
 for project in "$dir" "$clean" "$dir-members" "$clean-members" "$dir-rows" "$clean-rows" \
-    "$dir-tokens" "$clean-tokens" "$dir-marker-rows" "$clean-marker-rows"; do
+    "$dir-tokens" "$clean-tokens" "$dir-marker-rows" "$clean-marker-rows" "$dir-writers" "$clean-writers"; do
     mkdir -p "$project/$src"
     cp integration/gradle.properties "$project/"
     sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$project/settings.gradle.kts"
@@ -25,7 +25,9 @@ kotlin.compilerOptions.freeCompilerArgs.add("-Xverify-ir=error")
 reflekt {
     val policy = providers.gradleProperty("policy").get()
     mode.set(io.heapy.reflekt.ReflectionMode.valueOf(policy))
-    if (projectDir.name.endsWith("-rows")) {
+    if (projectDir.name.endsWith("-writers")) {
+        disabledOptimizations.set(io.heapy.reflekt.Optimization.values().toSet())
+    } else if (projectDir.name.endsWith("-rows")) {
         indexIncludes.set(setOf("api.Methods", "api.Properties", "api.Complete", "api.Included", "api.Root",
             "api.Outer.Child", "query.Local"))
     } else if (policy == "HYBRID") indexIncludes.set(
@@ -572,4 +574,57 @@ KOTLIN
         done
     fi
 done
+
+# Keep the query and child unchanged while a private field gains a writer method,
+# becomes protected and returns to a field. No optional pass can supply the answer.
+dir="${dir%-marker-rows}-writers"
+clean="${clean%-marker-rows}-writers"
+policy=REPORT
+echo 'package api; class WriterChild : WriterBase()' > "$dir/$src/WriterChild.kt"
+echo 'package query; fun main() = println("state " + writerQuery())' > "$dir/$src/Main.kt"
+cat > "$dir/$src/WriterQuery.kt" <<'KOTLIN'
+package query
+import api.*
+import kotlin.reflect.*
+
+fun writerQuery() = listOf(WriterBase::class, WriterChild::class).map { type ->
+    val property = type.members.single { it.name == "count" } as KMutableProperty<*>
+    val writer = property.setter
+    val input = writer.parameters.last()
+    listOf(property.visibility, writer.visibility, writer.annotations.size, input.name, input.annotations.size)
+}
+KOTLIN
+for phase in field method protected restored; do
+    setter='private set'
+    owner=PRIVATE
+    child=PRIVATE
+    slot='0, value, 0'
+    if [[ $version == 2.4.21 ]]; then child=null; fi
+    case $phase in
+        method) setter='private set(@Tag input) { field = input }'; slot='1, input, 1' ;;
+        protected) setter='protected set'; owner=PROTECTED; child=PROTECTED; slot='1, value, 0' ;;
+    esac
+    cat > "$dir/$src/WriterBase.kt" <<KOTLIN
+package api
+annotation class Tag
+open class WriterBase {
+    @set:Tag var count = 0
+        $setter
+}
+KOTLIN
+    expected="state [[PUBLIC, $owner, $slot], [PUBLIC, $child, $slot]]"
+    if [[ $phase == field ]]; then
+        trial "$phase" "$expected" clean --info
+        sed -n 's|^.*WriterQuery.kt:\(.*Reflekt REPORT:.*\)|\1|p' "$dir/$phase.log" > "$dir/writer.report"
+        test "$(wc -l < "$dir/writer.report")" -eq 6
+    else
+        trial "$phase" "$expected" --info
+        check_sources "$phase" WriterBase WriterChild
+        if grep -F 'Reflekt REPORT:' "$dir/$phase.log"; then failed=1; fi
+    fi
+    sed -n 's|^.*WriterQuery.kt:\(.*Reflekt REPORT:.*\)|\1|p' "$clean/$phase.log" \
+        | diff -u "$dir/writer.report" - || failed=1
+    compare_providers "$phase" api
+done
+diff -u "$dir/field.sha" "$dir/restored.sha" || failed=1
 exit "$failed"

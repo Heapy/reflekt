@@ -164,6 +164,8 @@ The [writer probe](../integration/binary-members/WriterViews.kt) swaps a field w
 
 In 70 local property cases, source, binary and reread queries matched Full on 2.4.21. All 15 differences per layout on 2.5.0 were F25. A separate 240-row access comparison with a replaced parent retained only the 16 known default-call differences per layout ([F6](library-bugs.md#kotlin-reflect)). Five targeted mutations in parameter naming and annotation selection each changed [application values](../integration/compiler_oracles/MethodParameters.kt) on both compilers.
 
+With all optional passes off, the [source history](../integration/visibility-history.sh) changes a private field to a private setter with an annotated input, then a protected default setter and back to the field. On both K2 versions only the base and child recompiled after each edit. The original query retained its six REPORT sites. Incremental values, bytecode and provider hashes matched separate clean builds and the restored provider bytes matched the original.
+
 ### 5. Gradle TestKit
 
 [Checklist](roadmap.md#gradle-testkit)
