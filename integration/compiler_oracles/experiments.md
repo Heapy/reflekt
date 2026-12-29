@@ -4,18 +4,23 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use the original Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The [pilot list](1777b518.tsv) records the fixture revision, unique run name, profile, K2 launches, elapsed seconds, observed credits and zero-based slots. Slots select trials only on the pinned inventory. The final comparison rechecks every raw archive and deduplicates results by site. Include `lite` to preserve the original adapter classpath.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv) and [646b0741](646b0741.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits and zero-based slots. Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
 work=$(mktemp -d)
 cd "$work"
-PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" <<'PY'
+case "$campaign" in
+  1777b518) compiler_id=80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039 ;;
+  646b0741) compiler_id=c09e26794adfe46b3ae343faf02bf5af193827ab8ef86153ed427cca4e046cee ;;
+  *) exit 2 ;;
+esac
+PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" "$compiler_id" <<'PY'
 import json, pathlib, sys
 from compiler_mutation.plan import digest
 from compiler_shards import restore
 root = pathlib.Path(sys.argv[1])
-plan, _, _, paths = restore(root, "80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039")
+plan, _, _, paths = restore(root, sys.argv[3])
 assert digest(plan) == sys.argv[2]
 pathlib.Path("sites").write_text("\n".join(plan["selected"]) + "\n")
 for group in ("inputs", "adapters"):
@@ -31,7 +36,7 @@ while read -r rev label profile launches seconds credits slots; do
   src=$work/src-$rev
   if [[ ! -d $src ]]; then
     mkdir "$src"
-    git -C "$branch" archive 1777b518 | tar -xf - -C "$src"
+    git -C "$branch" archive "$campaign" | tar -xf - -C "$src"
     git -C "$branch" archive "$rev" integration/compiler_oracles integration/binary-members \
       'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf - -C "$src"
   fi
@@ -47,7 +52,7 @@ while read -r rev label profile launches seconds credits slots; do
   results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
   summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
   after+=( --after "$src" "$out" "$id" "$results" "$summary" )
-done < "$branch/integration/compiler_oracles/1777b518.tsv"
+done < "$branch/integration/compiler_oracles/$campaign.tsv"
 python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
   --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out "$work/deltas.json"
 ```
