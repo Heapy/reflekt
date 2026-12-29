@@ -559,6 +559,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["facades"], ["scope"], ["suite"]])
 
+    def test_file_selection_uses_frozen_property_and_type_consumers_on_paired_hits(self):
+        names = ["settings", "classes", "facades", "compound"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["settings"][VERSIONS[-1]] = [0, 1, 2]
+        for site, method in zip(self.plan["sites"], ["indexProperty", "analyze", "collect", "analyze", "indexProperty"]):
+            for target in site["targets"].values():
+                target["path"] = "FileAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table],
+                         [["settings"], ["settings"], ["classes"], ["classes"], ["compound"]])
+
     def test_inventory_rejects_stale_and_shadowed_routing_rules(self):
         sites = population("ab")["sites"]
         for site, method in zip(sites, ["collect$visit", "branches"]):

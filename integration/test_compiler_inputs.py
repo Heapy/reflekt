@@ -259,6 +259,21 @@ class CompilerInputTest(unittest.TestCase):
                 self.assertEqual(paths(plugin), [*paths(oracle), "bridge"])
                 self.assertIn(name, profiles.ADAPTER_PROFILES)
 
+    def test_property_only_providers_feed_a_frozen_settings_consumer(self):
+        name = "settings"
+        self.assertEqual(profiles.units(name), ["Preferences"])
+        self.assertEqual(profiles.PROFILES[name][1:3], ("SettingsReader", "boundary.SettingsReaderKt"))
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[name], "boundary.title|boundary.priority|boundary.label|boundary.publish")
+        for command in self.commands(name):
+            self.assertEqual(command[-1], profiles.FIXTURES / "Preferences.kt")
+            self.assertNotIn(profiles.FIXTURES / "SettingsReader.kt", command)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "settings|[label, priority, publish, title]|1:5|desk|desk/new|desk:5")
+        for changed in ("settings|[]|null:1|null|null|null", "settings|[excluded]|null:1|null|null|null",
+                        expected.replace("1:5", "1:8"), expected.replace("desk/new", "null")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_two_partial_facades_are_compiled_together_for_lite(self):
         for command in self.commands("facades"):
             self.assertEqual(command[-2:], [profiles.FIXTURES / file for file in ("Exports.kt", "Facades.kt")])

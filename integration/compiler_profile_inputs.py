@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "settings": ("Preferences", "SettingsReader", "boundary.SettingsReaderKt",
+                 "settings|[label, priority, publish, title]|1:5|desk|desk/new|desk:5"),
     "feature-flags": ("Features", None, "boundary.FeaturesKt",
                       "features|[[edit, view], []]|[]:[WEST]:true|remote:required"),
     "schema-update": ("HeaderReader", None, "boundary.HeaderReaderKt",
@@ -349,6 +351,9 @@ FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, "stored": "StoredQueries", "creator-ro
              "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["settings"] = "|".join("boundary." + name for name in (
+    "title", "priority", "label", "publish",
+))
 INCLUDES["factory-keys"] = "boundary.Sentinel"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
 INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
