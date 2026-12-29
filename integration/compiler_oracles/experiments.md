@@ -412,4 +412,9 @@ sales=( 195 278 342 393 507 717 1062 1117 1650 1652 1736 1926 2206 2299
 at_slots ticket-previous handles "${sales[@]}" 1241 3024
 at_slots ticket-fresh ticket-sales "${sales[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket ticket-sales
+formats=( 368 503 715 800 829 886 988 1127 1827 2436 2530 2689 2780 2896 3113 3196 3209 3425 3679 )
+at_slots formats-original columns "${formats[@]}"
+at_slots formats-module module 1404
+at_slots formats-reloaded message-formats "${formats[@]}" 1404
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-formats message-formats
 ```

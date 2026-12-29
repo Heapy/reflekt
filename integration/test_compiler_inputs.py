@@ -783,6 +783,20 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("14:33", "17:30")],
         })
 
+    def test_literal_array_shapes_are_compared_across_source_and_binary_owners(self):
+        profile = "message-formats"
+        self.assertEqual(profiles.units(profile), ["Formats", "MessageQueries"])
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[profile], "boundary.Sentinel")
+        self.assertEqual(passes(profile), 2)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 3, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
+                                   "[(java.lang.String, [int[], java.lang.String[]])]|true")
+        for changed in (expected.replace("Packet[][]", "Packet"), expected.replace("String[]", "String"),
+                        expected.replace("true", "false")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_explicit_arrays_are_read_after_the_dependency_changes_its_defaults(self):
         name = "live-policy"
         self.assertEqual(profiles.units(name), ["PolicyReader", "CurrentPolicy"])

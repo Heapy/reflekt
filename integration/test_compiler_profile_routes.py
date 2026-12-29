@@ -486,6 +486,17 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["columns"], ["binary-slots"], ["columns"]])
+        names.append("message-formats")
+        for profile in names:
+            hits[profile] = {v: [0, 1, 2, 3] for v in VERSIONS}
+        hits["message-formats"][VERSIONS[-1]].remove(2)
+        helper = self.plan["sites"][3]
+        for target in helper["targets"].values():
+            target["path"] = "ClassAnalyzer.kt"
+        helper["method"] = "needsAnnotationAccessor$lambda$0"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["message-formats"], ["columns"], ["columns"], ["message-formats"]])
 
     def test_related_lookups_use_retention_edits_only_when_both_compilers_record_them(self):
         names = ["literals", "java-history", "retention-history", "suite"]

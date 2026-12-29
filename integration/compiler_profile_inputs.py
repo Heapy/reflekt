@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "message-formats": ("Formats", None, "reader.MessageQueriesKt",
+                        "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
+                        "[(java.lang.String, [int[], java.lang.String[]])]|true"),
     "ticket-sales": ("TicketSales", None, "boundary.TicketSalesKt",
                      "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
@@ -336,7 +339,7 @@ PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary",
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
-             "columns": "ColumnQueries"}
+             "columns": "ColumnQueries", "message-formats": "MessageQueries"}
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
              "replacement": "Replacement", "live-policy": "CurrentPolicy", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}

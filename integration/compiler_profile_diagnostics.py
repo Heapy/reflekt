@@ -171,6 +171,9 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "message-formats": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (18, 33), (19, 31), (20, 32)),
+    ], []),
     "ticket-sales": source_contract([
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (30, 33)),
         (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (37, 32)),

@@ -197,6 +197,12 @@ Linux reproduced all seven (74 launches, 192 s). Keeping the original library re
 
 On Linux, `handles` had 25 survivors, four compiler failures and one application failure (70 launches, 209 s). `ticket-sales` **added three on 28 matched sites**. All three delayed class initialization until a valid call, even though the final events and both successful results matched. Fourteen survived, three compilations and eight applications failed (70 launches, 235 s). Two other baseline survivors lacked paired coverage. Both K2s agreed with Full and produced one matching REPORT and STRICT diagnostic with optimizations on and off.
 
+### Public array literals on a4d743e3
+
+`columns` and `module` left nine survivors and 11 compiler errors (96 launches, 290 s). `message-formats` **added ten on 20 sites** (132 launches, 385 s). Five lost the dimensions of a packet field, five lost only the string array inside a nested annotation. Seven survived and three compilations failed. Both K2s agreed with Full, REPORT and STRICT under both optimization settings.
+
+The binary-only prototype had four phase marker mismatches (116 launches, 280 s). It earns no credit. Comparing the same annotation on a source class in the second compilation exercised the operation independently in both phases. All ten witnesses passed fresh marker checks and uninstrumented reruns. Combined Linux replay with the constructor cases found **13 distinct additions on 48 matched sites**.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
