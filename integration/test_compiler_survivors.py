@@ -8,7 +8,7 @@ from compiler_campaign import part_folder
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_survivors import (classify, entries, output_kind, output_reader, report_changes, report_fields,
-                                report_hint, summarize)
+                                report_hint, report_reader, summarize)
 from test_compiler_profile_grade import run
 
 
@@ -99,6 +99,36 @@ class SurvivorTest(unittest.TestCase):
         self.assertEqual(result["report_hints"], {"calls_or_warnings": 1})
         self.assertEqual(len(result["sites"][0]["report_deltas"]), 2)
         self.assertEqual((result["uncredited"], result["frozen_ceiling"]), (1, 0))
+
+    def test_failed_programs_supply_only_separate_leads_and_reject_malformed_reports(self):
+        plan, rows, results, _ = run(1, 0)
+        plan["sites"][0].update(area="generation", descriptor="()I")
+        for trial in results["0000"].values():
+            trial["status"] = "application_error"
+        rows[0].update(credit=None, availability="exhausted", observations=results["0000"])
+
+        def reports(row, name):
+            if name == "selectors":
+                raise ValueError("Malformed summary")
+            return dict.fromkeys(VERSIONS, {"calls": {"removed": [("Program", "1")], "added": [("Program", "0")]}})
+
+        result = summarize(plan, rows, lambda r, p: self.fail("No surviving output"), reports)
+        self.assertEqual(result["failed_application_hints"], {"calls_or_warnings": 1, "unverified_report": 1})
+        self.assertFalse(result["report_hints"])
+        self.assertEqual(result["artifacts"], {"no_survival": 1})
+        self.assertEqual((result["uncredited"], result["frozen_ceiling"]), (1, 0))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Query.log").write_text("info: reflekt compilation report: calls=1 constants=0 direct=0 standard=0 "
+                                           "indexed=1 fallback=0 unsupported=0 supportedCoverage=100.0%\n")
+            with self.assertRaises(ValueError):
+                report_fields(root, check=True)
+            baseline = root / "controls" / VERSIONS[0] / "selectors/control"
+            baseline.mkdir(parents=True)
+            (root / "Query.log").rename(baseline / "Query.log")
+            row = dict(id="first", shard=0, observations=results["0000"])
+            with self.assertRaisesRegex(ValueError, "missing summary"):
+                report_reader(root, 1)(row, "selectors")
 
     def test_grouping_deduplicates_sites_and_reopens_inconclusive_exhaustion(self):
         plan, rows, results, _ = run(6, 1, ["selectors", "enums"])

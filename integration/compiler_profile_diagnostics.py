@@ -160,6 +160,7 @@ def method_contract(standard, indexed):
 
 
 FULL_CLASS = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClass")
+DSL = ("DSL", "io.heapy.reflekt.Reflekt", "io.heapy.reflekt.Reflekt")
 FULL_CALLABLE = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KCallable")
 JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
 LITE_JVM = ("LITE", LITE + ".jvm", "java.lang.Class")
@@ -170,6 +171,39 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "command-factory": source_contract([
+        (DSL, "FUNCTION|annotatedWith|0|kotlin.reflect.KClass|kotlin.collections.List", (13, 67)),
+        (DSL, "FUNCTION|subtypesOf|1|kotlin.reflect.KClass|kotlin.collections.List", (14, 77)),
+        (DSL, "FUNCTION|findClass|0|kotlin.String|kotlin.reflect.KClass", (15, 60)),
+        (DSL, "FUNCTION|classOf|1||kotlin.reflect.KClass", (16, 58)),
+        (DSL, "FUNCTION|constructor|2||*", (19, 79)),
+        (DSL, "FUNCTION|createInstance|1||*", (21, 54)),
+    ], [
+        (DSL, "FUNCTION|createInstance|1|kotlin.collections.Map|*", (22, 68)),
+        (DSL, "FUNCTION|createInstance|1|kotlin.Function1|*", (28, 20)),
+    ]),
+    "marker-edges": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (34, 69)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (37, 36), (39, 42)),
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (38, 40)),
+        ],
+        [
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (40, 42), (42, 40)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (41, 46)),
+        ],
+    ),
+    "detached-rows": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (44, 69)),
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (47, 40)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (48, 40)),
+        ],
+        [
+            (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (49, 40), (50, 43)),
+            (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (51, 36), (52, 40), (53, 39)),
+        ],
+    ),
     "origin-queries": source_contract(
         [
             ("KCallable", "GET|name|0||kotlin.String", (14, 25)),
@@ -264,7 +298,7 @@ SOURCE_CONTRACTS = {
             ("KClass", "GET|constructors|0||kotlin.collections.Collection", (12, 42)),
             (*TYPE_OF, (13, 13)),
             ("KParameter", "GET|type|0||kotlin.reflect.KType", (13, 65)),
-            (("DSL", "io.heapy.reflekt.Reflekt", "io.heapy.reflekt.Reflekt"), "FUNCTION|constructor|2||*", (17, 17), (23, 48)),
+            (DSL, "FUNCTION|constructor|2||*", (17, 17), (23, 48)),
             ("KClass", "GET|annotations|0||kotlin.collections.List", (24, 31)),
             ("KClass", "GET|nestedClasses|0||kotlin.collections.Collection", (25, 30)),
             ("KClass", "GET|simpleName|0||kotlin.String", (25, 60), (26, 63)),

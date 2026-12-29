@@ -316,6 +316,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["rejections", "suite", "jvm-factories"]] * 2 + [["rejections", "suite", "creation-full"]])
 
+    def test_detached_metadata_precedes_the_same_file_relay_only_on_paired_hits(self):
+        names = ["restricted", "suite", "parent-rows", "local-rows", "detached-rows", "rejections"]
+        hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}
+        hits["detached-rows"][VERSIONS[-1]].remove(3)
+        methods = ["needsParentRow", "hasLocalType", "requiresOwner", "hasLocalAnnotation", "requiresJvmAccess"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "AccessibilityAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["detached-rows", "suite", "local-rows"]] * 3 +
+                         [["local-rows", "suite", "parent-rows"], ["rejections", "suite", "detached-rows"]])
+
     def test_dependency_stability_pairs_creation_with_its_public_fallback_report(self):
         names = ["creation", "creation-full", "internal-paths", "suite", "derivations"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
@@ -357,6 +371,19 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
+
+    def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):
+        names = ["scope", "replacement", "suite", "marker-edges"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["marker-edges"][VERSIONS[-1]].remove(2)
+        methods = ["markerOrClass", "hasOnlyMarkerInterfaces", "markerOrClass", "classModifiers"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["marker-edges", "suite", "replacement"]] * 2 + [["replacement", "suite", "scope"]] * 2)
 
     def test_missing_external_parent_coverage_never_beats_a_paired_input(self):
         names = ["scope", "derivations", "inherited", "suite"]
@@ -729,6 +756,18 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["method-parameters"]] * 3)
+
+    def test_signature_recognition_can_fall_back_to_ordinary_dsl_implementations(self):
+        names = ["dispatch", "enums", "suite", "command-factory"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["command-factory"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["signature", "classifierName", "signature"]):
+            for target in site["targets"].values():
+                target["path"] = "ReflectionRecognizer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]

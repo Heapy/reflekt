@@ -50,6 +50,14 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "command-factory": ("CommandFactory", None, "boundary.CommandFactoryKt",
+                        "commands.register|[true, true, true]|[urgent:7, untitled:1, bulk:1, untitled:3]|2"),
+    "marker-edges": ("MarkerEdges", None, "boundary.MarkerEdgesKt", "service.members|[revision]|"
+                     "[equals, hashCode, serve, toString]|[revision]|[audit, equals, hashCode, serve, toString]|"
+                     "[name, revision]|[equals, hashCode, serve, toString]"),
+    "detached-rows": ("DetachedRows", None, "boundary.DetachedRowsKt", "catalog.inherited|"
+                      "[equals, hashCode, select, toString, version]|[index, items]|[equals, hashCode, open, toString]|"
+                      "[close, equals, hashCode, toString]|[id]|[label]|[title]"),
     "access-grants": ("AccessGrants", None, "boundary.AccessGrantsKt", "settings.access|"
                       "computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---|"
                       "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---|"
@@ -298,6 +306,12 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
+    "Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered",
+))
+INCLUDES["detached-rows"] = "|".join("boundary." + name for name in (
+    "Catalog", "Service", "Shutdown", "Form", "Display", "Editor",
+))
 INCLUDES["internal-paths"] = "boundary.Published|boundary.Own|boundary.Mutable|boundary.Shadow|boundary.Leaf"
 INCLUDES["scope"] = "|".join("boundary." + name for name in (
     "Parent", "Tag", "Uses", "Holder", "Branch", "Nodes.*", "Selected", "Lists", "included", "limited", "delegated", "indexed",
@@ -307,7 +321,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries"}
+           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows", "marker-edges"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"

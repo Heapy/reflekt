@@ -737,6 +737,49 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("19:56", "21:49")],
         })
 
+    def test_detached_children_need_their_parents_only_for_private_metadata(self):
+        profile = "detached-rows"
+        self.assertIn(profile, profiles.PARTIAL)
+        included = profiles.INCLUDES[profile]
+        self.assertEqual(included.split("|"), ["boundary." + name for name in
+                                              ("Catalog", "Service", "Shutdown", "Form", "Display", "Editor")])
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=" + included, self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "49:40 memberFunctions", "50:43 memberFunctions", "51:36 memberProperties",
+                "52:40 memberProperties", "53:39 memberProperties",
+            )],
+        })
+
+    def test_private_helpers_are_markers_but_public_or_inherited_interfaces_warn(self):
+        profile = "marker-edges"
+        self.assertIn(profile, profiles.PARTIAL)
+        owners = ["Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered"]
+        included = "|".join(f"boundary.{name}" for name in owners)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=" + included, self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 7,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (
+                "40:42 memberFunctions", "41:46 memberProperties", "42:40 memberFunctions",
+            )],
+        })
+
+    def test_command_factory_observes_dsl_bindings_without_full(self):
+        profile = "command-factory"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} createInstance (indexed operation may require JVM fallback)"
+                                for site in ("22:68", "28:20")],
+        })
+        calls, _ = reports.SOURCE_CONTRACTS[profile]
+        self.assertEqual({owner for owner, _ in calls.values()}, {reports.DSL})
+        self.assertEqual({signature for _, signature in calls.values() if "|createInstance|" in signature}, {
+            "FUNCTION|createInstance|1||*", "FUNCTION|createInstance|1|kotlin.collections.Map|*",
+            "FUNCTION|createInstance|1|kotlin.Function1|*",
+        })
+
     def test_nonreflection_lookalikes_have_no_expected_warnings(self):
         self.assertIn("owned", profiles.PARTIAL)
         self.assertEqual(reports.observations("owned"), {"REPORT.calls": 1, "REPORT.fallback": []})

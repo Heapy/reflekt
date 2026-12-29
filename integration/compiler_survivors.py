@@ -16,6 +16,7 @@ from compiler_campaign import part_folder
 from compiler_mutation.evidence import minimum_kills, save
 from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
 from compiler_mutation.runner import normalize
+from compiler_profile_diagnostics import check_report
 from compiler_profile_grade import NO_PAIR
 from compiler_profile_inputs import units
 from decision_trace import TOTAL
@@ -99,7 +100,7 @@ def output_reader(archive, shards):
     return read
 
 
-def report_fields(folder):
+def report_fields(folder, *, check=False):
     """Compare public summaries and messages only, after the original launcher's raw checks."""
     fields = defaultdict(Counter)
     for path in folder.glob("*.log"):
@@ -109,6 +110,8 @@ def report_fields(folder):
         summaries = [m.groups() for line in log.splitlines() if (m := TOTAL.search(line.rstrip()))]
         if not summaries:
             continue
+        if check:
+            check_report(log)
         for calls, *breakdown in summaries:
             fields["calls"][path.stem, calls] += 1
             fields["breakdown"][(path.stem, *breakdown)] += 1
@@ -134,8 +137,19 @@ def report_reader(archive, shards):
 
     def changes(row, profile):
         trial = part_folder(archive, row["shard"], shards) / "attempts" / row["id"] / profile
-        return {v: report_changes(cached(archive / "controls" / v / profile / "control"),
-                                  report_fields(trial / v / "marked")) for v in VERSIONS}
+        failed = row["observations"][profile]["status"] == "application_error"
+        result = {}
+        for version in VERSIONS:
+            before = cached(archive / "controls" / version / profile / "control")
+            after = report_fields(trial / version / "marked", check=failed)
+            if failed and summaries(before) != summaries(after):
+                raise ValueError("Unexpected or missing summary on a failed application")
+            result[version] = report_changes(before, after)
+        return result
+
+    def summaries(fields):
+        return Counter(unit for unit, _ in fields.get("calls", Counter()).elements())
+
     return changes
 
 
@@ -152,13 +166,26 @@ def classify(row, changes, reports=None):
     """Keep mixed outcomes visible. A clean run can accompany errors on other inputs."""
     statuses = {name: result["status"] for name, result in row["observations"].items()}
     modified = {name: changes(row, name) for name, state in statuses.items() if state == "survived"}
-    deltas = {}
+    deltas, incomplete = {}, {}
     if reports:
         for name in modified:
             difference = reports(row, name)
             hint = report_hint(difference)
             if hint:
                 deltas[name] = dict(hint=hint, changes=difference)
+        # A failed application cannot witness even a valid public difference. Find narrower inputs
+        # where the same source operation can finish successfully, e.g. with the fallback installed.
+        for name, state in statuses.items():
+            if state != "application_error":
+                continue
+            try:
+                difference = reports(row, name)
+            except ValueError:
+                incomplete[name] = dict(hint="unverified_report")
+                continue
+            hint = report_hint(difference)
+            if hint:
+                incomplete[name] = dict(hint=hint, changes=difference)
     if not modified:
         artifacts = "no_survival"
     elif any(len(versions) == len(VERSIONS) for versions in modified.values()):
@@ -170,7 +197,7 @@ def classify(row, changes, reports=None):
     return dict(id=row["id"], source=row["source"], method=row["method"], operation=row["operation"],
                 availability=row["availability"], outcomes=sorted(set(statuses.values())), trials=statuses,
                 remaining=sorted(set(row["paired"]) - statuses.keys()), artifacts=artifacts, changed_targets=modified,
-                report_deltas=deltas)
+                report_deltas=deltas, failed_application_reports=incomplete)
 
 
 def summarize(plan, ledger, changes, reports=None, outputs=None):
@@ -210,6 +237,8 @@ def summarize(plan, ledger, changes, reports=None, outputs=None):
                 output_kinds=Counter("+".join(r["outputs"]) for r in rows if r["outputs"]),
                 report_hints=Counter(hint for r in rows
                                      for hint in sorted({d["hint"] for d in r["report_deltas"].values()})),
+                failed_application_hints=Counter(hint for r in rows
+                                                 for hint in {d["hint"] for d in r["failed_application_reports"].values()}),
                 artifacts=Counter(r["artifacts"] for r in rows), groups=groups, sites=rows)
 
 
