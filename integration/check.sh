@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 suite=${2:-all}
-[[ "$suite" == all || "$suite" == consumer || "$suite" == optimizations ]] || exit 2
+case "$suite" in
+    all|consumer|application|histories|optimizations) ;;
+    *) exit 2 ;;
+esac
 folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
 file=$folder/app/src/main/kotlin/Added.kt
@@ -19,6 +22,17 @@ payload=null
 expected=local,remote
 consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
+verify_histories() {
+    integration/adapter-history.sh "$version"
+    integration/query-history.sh "$version"
+    integration/visibility-history.sh "$version"
+    integration/constructor-history.sh "$version"
+    integration/provider-history.sh "$version"
+}
+if [[ "$suite" == histories ]]; then
+    verify_histories
+    exit 0
+fi
 verify_disabled_optimizations() {
     # A previous checkout must not supply the current oracles or a removed source.
     echo 'stale Full results' > "$folder/oracle.txt"
@@ -169,15 +183,11 @@ javap -c -p "$folder/app/build/classes/kotlin/main/demo/FastPathKt.class" > "$fo
 grep -q 'kotlin/reflect/full/' "$folder/dynamic.txt"
 integration/mixed.sh "$version"
 integration/portable-history.sh "$version"
-integration/adapter-history.sh "$version"
 integration/index-compatibility.sh "$version"
 integration/dependency-update.sh "$version"
 integration/binary-members.sh "$version"
-integration/query-history.sh "$version"
 integration/annotation-replacement.sh "$version"
-integration/visibility-history.sh "$version"
-integration/constructor-history.sh "$version"
-integration/provider-history.sh "$version"
+if [[ "$suite" != application ]]; then verify_histories; fi
 integration/modes.sh "$version"
 verify_runtime_compatibility "$folder" "$version"
 if [[ "$suite" == all ]]; then verify_disabled_optimizations; fi

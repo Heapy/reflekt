@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The application calls the standard API. Only the compiler-generated calls name the adapter.
+# Only generated calls name the two helpers whose signatures change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source integration/consumer-evidence.sh
@@ -41,10 +41,32 @@ import kotlin.reflect.full.contextParameters
 fun read$name(callable: KCallable<*>) = callable.contextParameters
 KOTLIN
 done
+cat > "$app/Flag.kt" <<'KOTLIN'
+package query
+import kotlin.reflect.KClass
+fun finalFlag(type: KClass<*>) = type.isFinal
+KOTLIN
+cat > "$app/Explicit.kt" <<'KOTLIN'
+package io.heapy.reflekt.runtime
+import kotlin.reflect.*
+import query.Box
+fun indexedSingleConstructor(type: KClass<*>): KFunction<*> {
+    check(type == Box::class)
+    return ::Box
+}
+KOTLIN
 cat > "$app/Main.kt" <<'KOTLIN'
 package query
+import io.heapy.reflekt.runtime.*
+import kotlin.reflect.KCallable
+class Box
+private fun ordinary(): KCallable<*> = ::Box
 fun main() {
     check(readFirst(::main).isEmpty() && readSecond(::main).isEmpty())
+    // Neither receiver came from lookup fusion. The library provides no invocation targets.
+    check(ordinary().call() is Box)
+    check(indexedSingleConstructor(Box::class).call() is Box)
+    check(finalFlag(String::class) && !finalFlag(Any::class))
     println("Both adapters linked")
 }
 KOTLIN
@@ -58,14 +80,24 @@ import kotlin.reflect.*
 fun indexedContextParameters($1): List<$2> = emptyList()
 KOTLIN
 }
+flags() {
+    cat > "$lib/Flags.kt" <<KOTLIN
+package io.heapy.reflekt.runtime
+import kotlin.reflect.KClass
+fun indexedClassFlag(type: KClass<*>$1): Boolean = type == String::class
+KOTLIN
+}
 valid() {
     local tag=$1
     shift
     adapter 'receiver: KCallable<*>' KParameter
+    flags ', flag: Int'
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
-    javap -p -c "$folder/app/build/classes/kotlin/main/query/"{First,Second}Kt.class > "$folder/$tag.bytecode"
+    javap -p -c "$folder/app/build/classes/kotlin/main/query/"{First,Second,Flag,Main}Kt.class > "$folder/$tag.bytecode"
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
+    grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
+    grep -q 'FlagsKt.indexedClassFlag:' "$folder/$tag.bytecode"
 }
 valid baseline :app:clean :library:clean
 for change in result arity; do
@@ -80,3 +112,7 @@ for change in result arity; do
     valid "$change-restored"
     diff -u "$folder/baseline.bytecode" "$folder/$change-restored.bytecode"
 done
+flags ''
+verify_broken_link "$folder" "$version" flag "Incompatible helper indexedClassFlag" library/Flags app/Flag
+valid flag-restored
+diff -u "$folder/baseline.bytecode" "$folder/flag-restored.bytecode"

@@ -62,14 +62,14 @@ internal class LiteralCallGenerator(
                         +prepareConstruction(ctor, symbols)
                         +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), failure)
                     }
-                    if (plan == CONSTRUCT) direct else dependencyChoice(type, direct, call.type) { token ->
-                        indexedClassValue(symbols, irGet(token), ClassOperation.CREATE_INSTANCE, call.type)
+                    if (plan == CONSTRUCT) direct else dependencyChoice(file, type, direct, call.type) { token ->
+                        indexedClassValue(symbols.links(file), irGet(token), ClassOperation.CREATE_INSTANCE, call.type)
                     }
                 }
                 FACTORY, DEPENDENCY_FACTORY -> {
                     val constructor = requireNotNull(target.constructor)
                     val direct = callable(this@LiteralCallGenerator.context, parent, constructor, symbols, constructor)
-                    if (plan == FACTORY) direct else dependencyChoice(type, direct, call.type) { call }
+                    if (plan == FACTORY) direct else dependencyChoice(file, type, direct, call.type) { call }
                 }
                 CLASS_OF -> IrClassReferenceImpl(startOffset, endOffset, call.type, symbol, symbol.starProjectedType)
                 IS_INSTANCE -> irIs(call.arguments[1]!!, symbol.starProjectedType)
@@ -97,15 +97,15 @@ internal class LiteralCallGenerator(
             accessors.reader(type, target.hidden.annotationAccessor)?.let { return irCall(it) }
         }
         val direct = members.lower(this, parent, type, call, query, singleName = singleName) ?: return null
-        return if (plan == MEMBERS) direct else unindexedMembers(type, query, direct, call, single)
+        return if (plan == MEMBERS) direct else unindexedMembers(parent, type, query, direct, call, single)
     }
 
     // Keep the compiled literal only when there is no provider. Reuse the user's exact single predicate
     // on the live collection without evaluating the direct branch or reconstructing the selection.
     private fun IrBuilderWithScope.unindexedMembers(
-        type: IrClass, query: ClassOperation, direct: IrExpression, call: IrCall, single: IrCall?,
+        parent: IrDeclarationParent, type: IrClass, query: ClassOperation, direct: IrExpression, call: IrCall, single: IrCall?,
     ): IrExpression = irBlock(resultType = single?.type ?: call.type) {
-        val members = irTemporary(irCall(symbols.helper("unindexedMembers")).apply {
+        val members = irTemporary(irCall(symbols.links(parent).unindexedMembers).apply {
             arguments[0] = ownerToken(type)
             arguments[1] = enumValue(symbol.owner.parameters.last().type, query)
         })
@@ -117,11 +117,11 @@ internal class LiteralCallGenerator(
     // A linked provider sees added overloads and changed defaults even in a frozen consumer.
     // Plain Kotlin dependencies need the direct path because they may have no provider.
     private fun IrBuilderWithScope.dependencyChoice(
-        owner: IrClass, direct: IrExpression, result: IrType = direct.type, indexed: (IrVariable) -> IrExpression,
+        file: IrFile, owner: IrClass, direct: IrExpression, result: IrType = direct.type, indexed: (IrVariable) -> IrExpression,
     ): IrExpression = irBlock(resultType = result) {
         val token = irTemporary(IrClassReferenceImpl(startOffset, endOffset,
             context.irBuiltIns.kClassClass.starProjectedType, owner.symbol, owner.symbol.starProjectedType))
-        val entry = irCall(symbols.helper("linkedConstructorOwner")).apply { arguments[0] = irGet(token) }
+        val entry = irCall(symbols.links(file).constructorOwner).apply { arguments[0] = irGet(token) }
         +irIfNull(result, entry, direct, indexed(token))
     }
 }

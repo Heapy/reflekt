@@ -14,6 +14,7 @@ Use JDK 17. Run `./gradlew publishAllPublicationsToFixtureRepository` once after
 | JVM type relations | `./gradlew -p integration/compiler_mutation typeRelationInputs && python3 integration/type_relations.py --kotlin 2.5.0` |
 | Metamorphic invariants | `python3 integration/metamorphic.py --kotlin 2.5.0` |
 | Incremental history | `python3 integration/stateful.py --kotlin 2.5.0 --seed 2501 --edits 22` |
+| Targeted source histories | `integration/check.sh 2.5.0 histories` with `REFLEKT_ANNOTATION_JAVA` pointing to JDK 25's `java` |
 | Missing provider control | `python3 integration/stateful.py --kotlin 2.5.0 --prove` |
 | Registry | [Operation coverage and replay](contributing.md#checking-coverage-by-operation) |
 | Mutation controls | [PIT and seeded faults](../integration/mutation/README.md) · [Compiler campaign](../integration/compiler_mutation/README.md) · [Independent observations](../integration/component_oracles/README.md) |
@@ -126,7 +127,9 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) changes the arity of `indexedContextParameters` or its result from `List<KParameter>` to `List<String>` with the same JVM descriptor. Both K2 versions rejected all four edits in incremental and clean builds at `2af7e548`. Only the edited library file and its two callers recompiled incrementally. Restoring each helper recovered the original bytecode and behavior.
+The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) changes the arity of `indexedContextParameters` or its result from `List<KParameter>` to `List<String>` with the same JVM descriptor. A separate edit removes the flag argument of `indexedClassFlag`. Both K2 versions rejected all five edits in incremental and clean builds through `ccacbbdb`. Only the edited library file and the callers of that helper recompiled. Restoring each helper recovered the original bytecode and behavior.
+
+At `9586b069`, direct invocation replaced an application-written lookup and required unrelated member helpers for `ref().call()`. Both calls now run without the standard adapter. Of nine malformed query helpers on K2 2.5.0, four crashed the compiler and five compiled silently. At `2d64ed11` both compilers diagnosed all nine and preserved all 910 valid operation samples across the two versions.
 
 The [runner](../integration/stateful.py) checks 22 edits per pull request and 100 per nightly history. Keep the failure evidence under `build/stateful-*/`. A successful recovery must match a fresh build including the provider inventory and bytecode. The [invalidation oracle](../integration/stateful/oracle.py) checks the source set independently.
 

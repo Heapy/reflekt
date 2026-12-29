@@ -6,6 +6,7 @@ import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
@@ -47,10 +48,41 @@ internal class RuntimeFunctions(
         link("io.heapy.reflekt.metadata", "declaredParent", type, token, create)
     }
 
-    private fun portable(name: String) = finder.findClass(ClassId.topLevel(FqName("$PORTABLE_PACKAGE.$name")))?.defaultType
-        ?: throw RuntimeMismatch("class $PORTABLE_PACKAGE.$name")
-    private val entryType by lazy { portable("Entry") }
-    val catalog by lazy { link(PORTABLE_PACKAGE, "generatedCatalog", portable("Catalog"), array(entryType)) }
+    private fun requiredClass(name: String) = finder.findClass(ClassId.topLevel(FqName(name)))
+        ?: throw RuntimeMismatch("class $name")
+
+    private val operation by lazy { requiredClass("io.heapy.reflekt.model.ClassOperation").defaultType }
+    private val callable by lazy { builtins.kCallableClass.starProjectedType }
+    val classValue by lazy { helper("indexedClassValue", builtins.anyNType, token, operation) }
+    val classFlag by lazy { helper("indexedClassFlag", builtins.booleanType, token, builtins.intType) }
+    val singleMember by lazy { helper("indexedSingleMember", callable, token, builtins.stringType) }
+    val singleConstructor by lazy { helper("indexedSingleConstructor", builtins.kFunctionClass.starProjectedType, token) }
+    val memberTarget by lazy { helper("indexedMemberTarget", callable, token, builtins.stringType) }
+    val constructorTarget by lazy { helper("indexedConstructorTarget", callable, token) }
+    val liteMember by lazy {
+        helper("liteSingleMember", requiredClass("kotlinx.reflect.lite.KCallable").starProjectedType,
+            requiredClass("kotlinx.reflect.lite.KClass").starProjectedType, builtins.stringType)
+    }
+    val unindexedMembers by lazy {
+        helper("unindexedMembers", builtins.collectionClass.starProjectedType.makeNullable(), token, operation)
+    }
+    val constructorOwner by lazy {
+        helper("linkedConstructorOwner", requiredClass("io.heapy.reflekt.index.TypeEntry").defaultType.makeNullable(), token)
+    }
+    val resolveCallable by lazy { resolver("indexedCallable", builtins.kCallableClass) }
+    val resolveFunction by lazy { resolver("indexedFunction", builtins.kFunctionClass) }
+
+    private fun resolver(name: String, kind: IrClassSymbol): IrSimpleFunctionSymbol {
+        val symbol = finder.requiredHelper(name)
+        val variable = symbol.owner.typeParameters.singleOrNull()
+        if (variable == null || variable.isReified || variable.superTypes.singleOrNull() != builtins.anyNType)
+            throw RuntimeMismatch("helper $name", "Incompatible")
+        val type = kind.typeWith(variable.symbol.defaultType)
+        return symbol.checked("helper $name", type, arrayOf(type))
+    }
+
+    private val entryType by lazy { requiredClass("$PORTABLE_PACKAGE.Entry").defaultType }
+    val catalog by lazy { link(PORTABLE_PACKAGE, "generatedCatalog", requiredClass("$PORTABLE_PACKAGE.Catalog").defaultType, array(entryType)) }
     val selection by lazy { link(PORTABLE_PACKAGE, "generatedSelection", list(entryType), array(entryType)) }
     val entry by lazy {
         val tokens = array(token)
@@ -68,11 +100,25 @@ internal class RuntimeFunctions(
         val function = symbol.owner
         val generics = if (reifiedOwner) function.isInline && function.typeParameters.singleOrNull()?.isReified == true
             else function.typeParameters.isEmpty()
+        if (!generics) throw RuntimeMismatch("function $pkg.$name", "Incompatible")
+        return symbol.checked("function $pkg.$name", result, inputs)
+    }
+
+    private fun helper(name: String, result: IrType, vararg inputs: IrType): IrSimpleFunctionSymbol {
+        val symbol = finder.requiredHelper(name)
+        if (symbol.owner.typeParameters.isNotEmpty()) throw RuntimeMismatch("helper $name", "Incompatible")
+        return symbol.checked("helper $name", result, inputs)
+    }
+
+    private fun IrSimpleFunctionSymbol.checked(
+        description: String, result: IrType, inputs: Array<out IrType>,
+    ): IrSimpleFunctionSymbol {
+        val function = owner
         val parameters = function.parameters
-        if (!function.isRuntimeVisible() || !generics || function.isSuspend || function.returnType != result ||
+        if (!function.isRuntimeVisible() || function.isSuspend || function.returnType != result ||
             parameters.size != inputs.size || parameters.indices.any {
                 parameters[it].kind != IrParameterKind.Regular || parameters[it].type != inputs[it]
-            }) throw RuntimeMismatch("function $pkg.$name", "Incompatible")
-        return symbol
+            }) throw RuntimeMismatch(description, "Incompatible")
+        return this
     }
 }

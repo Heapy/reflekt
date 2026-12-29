@@ -7,6 +7,17 @@ import unittest
 from architecture_controls import verify
 
 
+def consumer_fixture(root):
+    source = root / "integration"
+    (source / "scenarios").mkdir(parents=True)
+    for name in ("check.sh", "sync_consumer.py", "gradle_preflight.py"):
+        shutil.copy2(Path(__file__).with_name(name), source)
+    wrapper = root / "gradlew"
+    wrapper.write_text('#!/bin/bash\n[[ "$*" == *" help" ]] || { echo "$*"; exit 91; }\n')
+    wrapper.chmod(0o755)
+    return source
+
+
 class ArchitectureControlsTest(unittest.TestCase):
     command = 'integration/optimizations.sh "$version" all FIRST SECOND'
     controls = {"FIRST": ("one",), "SECOND": ("two",)}
@@ -15,13 +26,7 @@ class ArchitectureControlsTest(unittest.TestCase):
         from optimization_matrix import PASSES
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            source = root / "integration"
-            (source / "scenarios").mkdir(parents=True)
-            for name in ("check.sh", "sync_consumer.py", "gradle_preflight.py"):
-                shutil.copy2(Path(__file__).with_name(name), source)
-            wrapper = root / "gradlew"
-            wrapper.write_text('#!/bin/bash\n[[ "$*" == *" help" ]] || { echo "$*"; exit 91; }\n')
-            wrapper.chmod(0o755)
+            source = consumer_fixture(root)
             matrix = source / "optimizations.sh"
             matrix.write_text("""#!/bin/bash
 set -eu
@@ -33,7 +38,7 @@ echo "$@" > matrix
 exit 92
 """)
             matrix.chmod(0o755)
-            for args, code in (([], 1), (["consumer"], 1), (["invalid"], 2), (["optimizations"], 92)):
+            for args, code in (([], 1), (["consumer"], 1), (["application"], 1), (["invalid"], 2), (["optimizations"], 92)):
                 with self.subTest(args=args):
                     result = subprocess.run(["bash", "integration/check.sh", "2.5.0", *args], cwd=root,
                                             text=True, capture_output=True)
@@ -42,6 +47,21 @@ exit 92
                         self.assertIn(":minimal:run", result.stdout)
                     if code == 92:
                         self.assertEqual(["2.5.0", "all", *PASSES], (root / "matrix").read_text().split())
+
+    def test_histories_run_once_with_the_requested_compiler_and_propagate_failures(self):
+        names = ["adapter", "query", "visibility", "constructor", "provider"]
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source = consumer_fixture(root)
+            for name in names:
+                script = source / f"{name}-history.sh"
+                script.write_text(f'#!/bin/bash\necho "{name} $*" >> calls\n')
+                script.chmod(0o755)
+            command = ["bash", "integration/check.sh", "2.4.21", "histories"]
+            subprocess.run(command, cwd=root, check=True, capture_output=True)
+            self.assertCountEqual([f"{name} 2.4.21" for name in names], (root / "calls").read_text().splitlines())
+            (source / "query-history.sh").write_text("#!/bin/bash\nexit 93\n")
+            self.assertEqual(93, subprocess.run(command, cwd=root, capture_output=True).returncode)
 
     def test_requires_an_executable_control_for_each_option(self):
         verify(set(self.controls), self.controls, self.command)

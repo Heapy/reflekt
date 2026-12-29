@@ -254,7 +254,8 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 }
 
 internal fun IrBuilderWithScope.enumValue(type: IrType, entry: Enum<*>): IrGetEnumValueImpl {
-    val symbol = requireNotNull(type.classOrNull).owner.declarations.filterIsInstance<IrEnumEntry>()
-        .single { it.name.asString() == entry.name }.symbol
+    val symbol = type.classOrNull?.owner?.declarations?.filterIsInstance<IrEnumEntry>()
+        ?.singleOrNull { it.name.asString() == entry.name }?.symbol
+        ?: throw RuntimeMismatch("enum entry ${entry::class.simpleName}.${entry.name}")
     return IrGetEnumValueImpl(startOffset, endOffset, type.makeNotNull(), symbol)
 }
