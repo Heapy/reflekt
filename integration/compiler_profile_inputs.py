@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "annotation-keys": ("AnnotationKeys", None, "boundary.AnnotationKeysKt", "annotations.keys|"
+                        "[first, first, other]|[true, true, true, true, false]|[true, true, true]|true|true|first|true"),
     "command-factory": ("CommandFactory", None, "boundary.CommandFactoryKt",
                         "commands.register|[true, true, true]|[urgent:7, untitled:1, bulk:1, untitled:3]|2"),
     "marker-edges": ("MarkerEdges", None, "boundary.MarkerEdgesKt", "service.members|[revision]|"

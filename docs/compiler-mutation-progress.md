@@ -83,8 +83,9 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Generated registry | member-contract, 2 survivors + 7 application errors | route-registry, 7 survivors | 2 | 26 / 32 | 208 / 257 |
 | Kotlin rename behind Java | java-history, 1 survivor | java-history with phase warnings | 1 | 42 / 50 | 178 / 232 |
 | Child without parent provider | accessors, 15 survivors | detached-rows, no survivors | 15 | 38 / 70 | 299 / 490 |
+| Annotation equality, hash and spelling | array-roles and class-queries, 10 survivors | annotation-keys, 1 survivor | 9 | 38 / 46 | 254 / 316 |
 
-**41 distinct additions across 52 sites** including 18 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**50 distinct additions across 62 sites** including 27 application changes and 23 REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
@@ -95,6 +96,8 @@ Two `emitMembers` mutations removed all six declared methods while preserving si
 The incremental application and invalidation checks passed with and without the mutation. Comparing public reports by phase exposed the missing `memberFunctions` warning on the initial build, query refresh and clean rebuild. The ancestor edit remained warning-free. Count both K2 iterations in the edit process.
 
 One shared output group pointed to 15 access checks. Each mutant added warnings for ordinary generic functions and properties. Two also lost a required getter warning. Full and clean values agreed, with five expected REPORT and STRICT sites in both optimization modes.
+
+The first annotation probe caught seven and failed twice (42 launches, 244 s). Using class arrays for every member exposed both failures as successful runs with wrong spelling. The nine changes include five spelling, three hash and one equality defects. Both modes agreed on one warning. Full and Reflekt controls passed on JDK 17 and when replayed on JDK 21. At `0521eacd3d2522b04aedbb02` only the second JVM exposed a nested-name change in the marked classes. Keep it uncredited here.
 
 ### Interface boundaries and DSL recognition
 

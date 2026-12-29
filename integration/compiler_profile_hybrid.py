@@ -76,6 +76,8 @@ RULES = (
     (r"BinaryAnnotationArrays\.(restore|visitEnum)$", "binary-layout binary-arrays"),
     (r"BinaryAnnotationArrays\.", "binary-arrays binary-layout defaults"),
     (r"AnnotationLiterals\.render$", "integral-text spelling array-roles"),
+    (r"AnnotationObject\.(equality|hash|elementHash|text|render|legacyText|versionSensitive)$",
+     "annotation-keys array-roles spelling defaults"),
     (r"AccessibilityAnalyzer\.(needsParentRow|hasLocalType|requiresOwner|hasLocalAnnotation)$",
      "detached-rows local-rows parent-rows restricted"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),

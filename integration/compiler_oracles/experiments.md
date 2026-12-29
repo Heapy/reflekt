@@ -109,6 +109,13 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-view
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-owned owned
+arrays=( 73f71d41f11ed8d755d7e066 a6582cd0af6a0feb91ee5766 6968d79abcf340f8ec83b883 0b8775fb40399331c564f536
+         0521eacd3d2522b04aedbb02 4fb1bf500d7683f6f2b7d19f 38588f19e852dbcaa932de7a a2ac70e2712f3a094e69a93f )
+labels=( 3a95bc8beab0335df5c7cf75 603f28d0111c494bcecafa9c )
+pilot ann-before array-roles "${arrays[@]}"
+pilot ann-labels-before class-queries "${labels[@]}"
+pilot keys-after annotation-keys "${arrays[@]}" "${labels[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys annotation-keys
 ```
 
 ## 3,930 bodies

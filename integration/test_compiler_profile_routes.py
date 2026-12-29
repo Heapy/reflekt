@@ -769,6 +769,18 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_generated_annotation_contracts_precede_array_defaults_only_on_paired_hits(self):
+        names = ["spelling", "suite", "annotation-keys", "array-roles"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["annotation-keys"][VERSIONS[-1]].remove(4)
+        for site, method in zip(self.plan["sites"], ["hash", "elementHash", "equality", "render", "text"]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationObject.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["annotation-keys", "suite", "array-roles"]] * 4 + [["array-roles", "suite", "spelling"]])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

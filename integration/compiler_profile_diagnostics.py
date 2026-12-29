@@ -171,6 +171,10 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "annotation-keys": source_contract(
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (43, 31))],
+        [("KClass", "GET|annotations|0||kotlin.collections.List", (23, 45))],
+    ),
     "command-factory": source_contract([
         (DSL, "FUNCTION|annotatedWith|0|kotlin.reflect.KClass|kotlin.collections.List", (13, 67)),
         (DSL, "FUNCTION|subtypesOf|1|kotlin.reflect.KClass|kotlin.collections.List", (14, 77)),

@@ -665,6 +665,18 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(audit.sample(record, expected), record)
             self.assertNotEqual(record, expected)
 
+    def test_annotation_keys_compare_ordinary_construction_and_generated_metadata(self):
+        profile = "annotation-keys"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES[profile][-1].split("|")[1:], [
+            "[first, first, other]", "[true, true, true, true, false]", "[true, true, true]",
+            "true", "true", "first", "true",
+        ])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": ["23:45 annotations (indexed operation may require JVM fallback)"],
+        })
+
     def test_inlined_annotation_values_use_the_literal_unindexed_branch(self):
         oracle, plugin = self.commands("spelling")
         self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", plugin)
