@@ -142,7 +142,7 @@ Format 41 records the zero-based supertype positions behind a merged member. The
 
 A recursive return type may refer to a class being linked. Only the linking thread sees its frozen type parameters and supertypes. Member rows always come from a published table. The temporary lookup is restored on both failure and success. [Recursive types](../core/src/test/kotlin/io/heapy/reflekt/cycle/ReturnCycleTest.kt) and [concurrent publication](../core/src/test/kotlin/io/heapy/reflekt/ProviderPublicationTest.kt) exercise both paths.
 
-Projected array types describe the concrete component, including boxed primitives and nested arrays. The invocation binder uses the JVM declaration's erased slot. For example, an inherited vararg can expose an array of strings and still accept an object array when calling the generic declaration.
+Projected array types describe the concrete component, including boxed primitives and nested arrays. The binder validates supplied arguments against the JVM declaration. When `callBy` omits a vararg without a default, the empty array uses the projected component. An [inherited vararg](../integration/scenarios/ArrayArguments.kt) can therefore accept a supplied `Object[]` and receive a fresh `String[]` on omission.
 
 Format 37 carries `ExtensionFunctionType` through concrete parent arguments and `T & Any`. Format 36 kept the marker on declarations but lost it when binding `Child : Parent<String.(Int) -> String>` across modules. [The frozen-client test](../integration/binary-members/Covariant.kt) compares both library versions, with and without Full, against a fresh Full build. An excluded class literal uses the same token emitter without requiring a catalog entry.
 
