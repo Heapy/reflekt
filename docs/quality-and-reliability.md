@@ -40,7 +40,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-Offline replay of [seed 2026363](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) at `1777b518` matched 156,048 observations per Kotlin version across all 2,048 programs. The eight batch manifests cover every ordinal exactly once per version. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of seed 2026363 at [`1777b518`](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1) and [`057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162505655504) matched 156,048 observations per Kotlin version across all 2,048 programs. Each run also replayed 100 edits with eight expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -84,7 +84,7 @@ PIT enforces all four JVM thresholds on exact counts. A scope without applicable
 
 The [December 29 run](https://github.com/Heapy/reflekt/actions/runs/52481882069) at `8265c332` missed the core threshold by three kills (2,100/2,336). With [rebound member tests](../core/src/test/kotlin/io/heapy/reflekt/ReboundMemberTest.kt) and [incomplete parent rows](../core/src/test/kotlin/io/heapy/reflekt/ProjectedMemberTest.kt), [Linux PIT](https://github.com/Heapy/reflekt/actions/runs/52492185464/job/162392842249) at `1777b518` killed 2,107/2,336 (90.2%). It reported 185 survivors, 28 uncovered sites and 16 timeouts. Types reached 319/328, binding 148/149 and resolution 281/295. Local JDK 17 PIT reproduced these counts after the binder change at `f212bda8`.
 
-At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` killed 2,174/2,406 core mutations (90.4%) with 188 survivors, 28 uncovered and 16 timed out. The three narrower PIT counts stayed unchanged. All four core and twelve compiler seeds failed their named checks. These seeds are separate from the compiler campaign.
+At `3700f4a7`, local JDK 17 `integration/mutation.py --suite all --offline` killed 2,174/2,406 core mutations (90.4%) with 188 survivors, 28 uncovered and 16 timed out. [Linux at `057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162493450168) killed one more with 15 timeouts. The three narrower PIT counts stayed unchanged. All four core and twelve compiler seeds failed their named checks. These seeds are separate from the compiler campaign.
 
 At `4a1a0f98`, local JDK 17 PIT killed 2,216/2,459 core mutations (90.1%). It reported 198 survivors, 29 uncovered sites and 16 timeouts. All three narrower counts stayed unchanged.
 
@@ -262,6 +262,8 @@ The [standard JVM matrix](https://github.com/Heapy/reflekt/actions/runs/52492264
 The generic probe favors Full. The separate annotation search took 14.17 ± 0.29 ns/op with Full and 6.90 ± 0.07 with Reflekt. No Lite comparison was collected for that operation.
 
 The [handle comparison](https://github.com/Heapy/reflekt/actions/runs/52492233026) and [repeat](https://github.com/Heapy/reflekt/actions/runs/52501037784) paired `ab723b11` with `1777b518`. Of 36 checks, 27 met the budget twice, three were uncertain twice and five disagreed. Reflekt Lite invocation missed the GC allocation budget twice (16.00003985 → 16.00004185 and 16.00002152 → 16.00002193 B/op). Caller allocation stayed at 16 B/op. Both counters count toward acceptance.
+
+The [cache repeat](https://github.com/Heapy/reflekt/actions/runs/52512988433) at `1777b518` reproduced 69 passes, 16 uncertain results and three misses across 108 checks. The remaining 20 disagreed. With 32 receivers and four threads, Reflekt Lite pair invocation rose from 47.708 to 55.665 ns/op and from 31.402 to 39.268 ns/op. The same case and the 256-receiver, 16-thread case missed the GC budget twice while every paired caller measurement stayed at 64 B/op.
 
 [Paired comparisons](https://github.com/Heapy/reflekt/actions/runs/52268780864) at `df20b3f2` compare each workload on its own host with `b3aed5fc`, except the handle control at `ab723b11`. Replaying nine completed groups reproduced 213 decisions. Adapters, generic calls and misses met all of their targets. The other six groups had misses or inconclusive results. With 256 receivers and 16 threads, Reflekt Lite pair invocation rose from 77.304 to 106.204 ns/op. Caller allocation stayed at 64 B/op while the JMH GC counter rose from 64.00008108 to 64.00011105 B/op. Both measurements remain in the report. In the focused dispatch workload a default call rose from 20.598 to 24.577 ns/op with Reflekt and 16.573 to 23.712 with Reflekt Lite. The primary job failed during aggregation and supplies no overall verdict.
 
