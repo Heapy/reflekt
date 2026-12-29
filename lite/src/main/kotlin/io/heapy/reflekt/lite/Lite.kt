@@ -27,8 +27,12 @@ private object Adapters : ClassCache<IndexedClass<*>?>() {
     }
 }
 
-public fun <T : Any> liteClass(type: Class<T>): LiteClass<T> =
-    Adapters.get(type) as? LiteClass<T> ?: type.originalClass
+public fun <T : Any> liteClass(type: Class<T>): LiteClass<T> {
+    // Core owns the directory's miss policy. A dynamic provider can appear after
+    // this lookup, so only ask ClassCache to publish an adapter for a known entry.
+    if (indexedEntry(type.kotlin) == null) return type.originalClass
+    return Adapters.get(type) as? LiteClass<T> ?: type.originalClass
+}
 
 public fun <T : Any> litePackage(type: Class<T>): LitePackage<T> = indexedPackage(type) ?: type.originalPackage
 
