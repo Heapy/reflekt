@@ -157,6 +157,41 @@ class SurvivorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(plan, rows[:-1], None)
 
+    def test_target_details_keep_asymmetric_failures_separate_from_credit(self):
+        plan, rows, results, _ = run(3, 0)
+        first, second = VERSIONS
+        for site, row in zip(plan["sites"], rows, strict=True):
+            site.update(area="generation", descriptor="()I")
+            row.update(credit=None, availability="exhausted", observations=results[row["id"]])
+        failed = dict(status="compiler_error", exit=2, unit="Selectors")
+        observed = dict(status="unconfirmed", values={"application": "partial"})
+        for row, left, right in [(rows[0], failed, observed), (rows[1], observed, failed)]:
+            row["observations"]["selectors"] = dict(status="version_disagreement",
+                                                      versions={first: left, second: right})
+        rows[0]["observations"]["enums"] = dict(status="harness_error", versions={
+            first: dict(status="harness_error", reason="Missing marker"), second: dict(status="timed_out"),
+        })
+        rows[0]["availability"] = "blocked"
+        rows[2].update(credit={"profile": "enums"}, availability="credited")
+        rows[2]["observations"]["selectors"] = dict(status="timed_out")
+        result = summarize(plan, rows, lambda r, p: [])
+        self.assertEqual(result["uncredited"], 2)
+        self.assertEqual(result["sites"][0]["failed_targets"], {
+            "selectors": {first: failed, second: {"status": "unconfirmed"}},
+            "enums": rows[0]["observations"]["enums"]["versions"],
+        })
+        self.assertEqual(result["disagreements"], [
+            dict(targets={first: "compiler_error", second: "unconfirmed"}, trials=1),
+            dict(targets={first: "unconfirmed", second: "compiler_error"}, trials=1),
+        ])
+        self.assertEqual(result["blocking_trials"], [
+            dict(id="0000", profile="enums", status="harness_error", credited=False),
+            dict(id="0002", profile="selectors", status="timed_out", credited=True),
+        ])
+        del rows[1]["observations"]["selectors"]["versions"][second]
+        with self.assertRaisesRegex(ValueError, "Incomplete target"):
+            summarize(plan, rows, lambda r, p: [])
+
     def test_different_one_sided_changes_do_not_make_a_pair(self):
         _, rows, results, _ = run(1, 0)
         row = dict(rows[0], observations=results["0000"], availability="untried")
