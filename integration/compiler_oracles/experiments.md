@@ -168,6 +168,52 @@ pilot keys-after annotation-keys "${arrays[@]}" "${labels[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys annotation-keys
 ```
 
+### Additional selections on macOS ARM64
+
+Use the `pilot` function above. In each checkout, rebuild `build/inventory` with `compiler_campaign.py plan --population full` as above. Before resolving any slot, verify its complete plan digest. Use Bash 4 or later.
+
+```bash
+select_plan() {
+  local plan=build/inventory/plan.json
+  PYTHONPATH=integration python3 - "$plan" "$1" <<'PY'
+import json, sys
+from compiler_mutation.plan import digest
+assert digest(json.load(open(sys.argv[1]))) == sys.argv[2]
+PY
+  mapfile -t selection < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["selected"],sep="\n")' "$plan")
+}
+at_slots() {
+  local label=$1 profile=$2 i
+  local -a ids=()
+  shift 2
+  for i in "$@"; do ids+=("${selection[i]}"); done
+  pilot "$label" "$profile" "${ids[@]}"
+}
+set -e
+select_plan f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa
+basics=( 598 947 1112 1225 1628 1728 1849 2292 2377 2451 2482 2847 2888 2994 3355 3790 3813 )
+parents=( 156 207 220 835 1263 1686 1755 1788 1868 2376 2944 3131 3522 3563 )
+at_slots detached-basics accessors "${basics[@]}"
+at_slots detached-parents parent-shapes "${parents[@]}"
+at_slots detached-actions actions 931
+at_slots detached-again detached-rows "${basics[@]}" "${parents[@]}" 931
+checks=( 589 1492 2359 2450 3196 )
+at_slots anno-base array-roles "${checks[@]}"
+at_slots anno-public class-queries "${checks[@]}"
+legacy=( 155 337 997 1349 1576 1600 2052 2335 2742 3001 3439 )
+at_slots legacy17-base array-roles "${legacy[@]}"
+at_slots legacy17-keys annotation-keys "${legacy[@]}"
+```
+
+For the same compiler and dependencies on BellSoft 21.0.13.1+5, rebuild the inventory using that host and keep a separate result directory.
+
+```bash
+select_plan 35c9cd0dc8ab6e4e0f71dddc22ff621644351d7d6d604187f96b3ddd022fc2bc
+at_slots legacy21-base array-roles 58 "${legacy[@]}"
+at_slots legacy21-keys annotation-keys 58 "${legacy[@]}"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys21 annotation-keys
+```
+
 ### Linux controls
 
 Use the same `dd535102` setup on Linux x64 and Temurin 17.0.21.1+2. Compare these pilots separately.
@@ -238,6 +284,10 @@ first=( 0528a3c19f0c9206fdbcff6a 325decf7dac014f96f1e97e5 4993feaba59d62b560e71f
 rest=( $(printf '%s\n' "${links[@]}" | grep -Fxv -f <(printf '%s\n' "${first[@]}")) )
 pilot hint-migration migration "${first[@]}" "${owners[@]}"
 pilot hint-compat compatibility "${rest[@]}" "${scope[@]}"
+select_plan 9bab4541b95b80cb16f7eb65cd340d16e0780bac1e1cc86d3f82e7c198a15615
+parents=( 79 491 731 1675 2898 3529 )
+at_slots gap-links links "${parents[@]}"
+at_slots gap-compat compatibility "${parents[@]}"
 ```
 
 ### Linux file initialization
@@ -267,4 +317,26 @@ extra=( 5c5905ccfa1dc663a49fbf4d 7a31b6f437f08ad772d5b235 b6bca41c955981dda47d99
 pilot creators-before private-table "${creators[@]}" "${extra[@]}"
 pilot creators-after creator-rows "${creators[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-creator-rows creator-rows
+```
+
+## 3,939 and 4,000 bodies
+
+Reuse `select_plan` and `at_slots` with the macOS ARM64 JDK 17 setup above. Rebuild `build/inventory` for each compiler.
+
+On `2ac754f6` run
+
+```bash
+select_plan 9fe5cd767e43f264c45998fb955a6ccd1ca174c92b81ee0ce108f6bee7bf0568
+visibility=( 1483 1530 1803 2186 2478 2556 2763 3377 3411 )
+at_slots vis-defaults defaults "${visibility[@]}"
+at_slots vis-compat compatibility "${visibility[@]}"
+```
+
+On `187eae02` run
+
+```bash
+select_plan 8b2b09f6c6b36979b687b8f73415f146912ca822d46274f2975b8a92a5812a42
+dependency=( 1 709 1405 1463 1543 2002 2774 3058 3130 3201 3421 3782 3800 3935 )
+at_slots reject-previous creation-full "${dependency[@]}"
+at_slots reject-only rejections "${dependency[@]}"
 ```
