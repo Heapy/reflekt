@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.backend.jvm.ir.getJvmNameFromAnnotation
 import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.outputDirectory
-import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
@@ -17,6 +16,8 @@ import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isAny
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
+import org.jetbrains.kotlin.resolve.jvm.JvmClassName
 
 internal enum class IndexOrigin { FILE, MODULE, UNINDEXED, DEPENDENCY }
 
@@ -142,8 +143,11 @@ internal class IndexScope(
 
     fun inCurrentModule(type: IrClass): Boolean {
         if (type.fileOrNull != null) return true
-        val source = type.source as? KotlinJvmBinarySourceElement ?: return false
-        return output != null && source.binaryClass.location.startsWith(output)
+        val root = output ?: return false
+        val binary = (type.source as? KotlinJvmBinarySourceElement)?.binaryClass ?: return false
+        // A separate classpath directory or JAR can be nested under the output directory.
+        if (!binary.location.startsWith(root)) return false
+        return binary.location == "$root${JvmClassName.byClassId(binary.classId).internalName}.class"
     }
 
     fun visible(type: IrClass): Boolean = type.visibility == DescriptorVisibilities.PUBLIC && type.kind != ClassKind.ENUM_ENTRY
