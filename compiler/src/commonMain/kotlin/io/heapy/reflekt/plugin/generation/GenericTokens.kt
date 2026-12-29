@@ -2,7 +2,9 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.analysis.extensionMarker
 import io.heapy.reflekt.plugin.analysis.hasFlexibleArrayElements
+import io.heapy.reflekt.plugin.analysis.javaDeclaration
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
+import io.heapy.reflekt.plugin.analysis.withJavaVariance
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
 import kotlin.reflect.KVariance
@@ -45,7 +47,13 @@ internal class GenericTokens(
     fun declare(function: IrVariable? = null): Boolean = with(body) {
         val parameters = method?.typeParameters ?: requireNotNull(owner).typeParameters
         val offset = if (method == null) 0 else owner?.typeParameters?.size ?: 0
-        val bounds = parameters.map { p -> p.superTypes.map { token(it) ?: return false } }
+        val original = method?.javaDeclaration()
+        val bounds = parameters.map { p ->
+            val declared = original?.typeParameters?.getOrNull(p.index)?.superTypes
+            p.superTypes.mapIndexed { index, type ->
+                token(type.withJavaVariance(declared?.getOrNull(index))) ?: return false
+            }
+        }
         for (p in parameters) {
             val container = if (function == null) reference(requireNotNull(owner)) else irGet(function)
             +invoke("declare", container, irString(p.name.asString()), variance(p.variance))

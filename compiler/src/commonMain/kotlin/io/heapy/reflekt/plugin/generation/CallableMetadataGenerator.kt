@@ -218,11 +218,13 @@ internal class CallableMetadataGenerator(
         generic: GenericTokens?, reference: IrExpression?, flags: Int, defaults: DefaultArguments, kind: InvokerKind,
     ): Boolean {
         val parameters = target.reflectionParameters
+        val original = target.javaDeclaration()
+        val declared = original?.reflectionParameters
         val functionType = builtins.functionN(parameters.size)
-            .typeWith(parameters.map { parameter ->
+            .typeWith(parameters.mapIndexed { index, parameter ->
                 if (parameter.kind == IrParameterKind.DispatchReceiver && target.isFakeOverride)
-                    target.parentAsClass.defaultType else parameter.type
-            } + target.returnType)
+                    target.parentAsClass.defaultType else parameter.type.withJavaVariance(declared?.getOrNull(index)?.type)
+            } + target.returnType.withJavaVariance(original?.returnType))
         val function = if (target is IrSimpleFunction && target.typeParameters.isNotEmpty())
             irTemporary(requireNotNull(reference)) else null
         val tokens = if (function == null) generic else GenericTokens(symbols, this, sink, target.parentClassOrNull, target as IrSimpleFunction)

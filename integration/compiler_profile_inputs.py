@@ -63,7 +63,8 @@ PROFILES = {
     "method-owners": ("MethodOwners", "OwnerReader", "boundary.OwnerReaderKt",
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
-                    "array.views|true:true:=,=,=,==,==,+=,+,-|true:true:=,=,=,==,==,+=,+,-|true:true:=,=,=,==+,==,+=+,++,-+"),
+                    "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
+                    "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"

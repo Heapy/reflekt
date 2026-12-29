@@ -54,14 +54,16 @@ class CompilerInputTest(unittest.TestCase):
         for source in ("KotlinArrays.kt", "ArrayParent.java"):
             self.assertIn("integration/binary-members/" + source, hashes)
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected.split("|")[1:3], ["true:true:=,=,=,==,==,+=,+,-"] * 2)
-        self.assertEqual(expected.split("|")[-1], "true:true:=,=,=,==+,==,+=+,++,-+")
+        self.assertEqual(expected.split("|")[1:3], ["true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="] * 2)
+        self.assertEqual(expected.split("|")[3], "true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+")
+        self.assertEqual(expected.split("|")[4], "true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-")
         for changed in (expected.replace("==+", "+++"), expected.replace("++,-+", "==,-="),
+                        expected.replace(":=:", ":-:"), expected.replace("=-,=-,=-", "--,+-,+-"),
                         expected.replace("=,=,=", "=/+,=,="), expected.replace("true:true", "true:false")):
             self.assertNotEqual(audit.sample(changed, expected), expected)
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 11)
-        self.assertEqual(len(contract["REPORT.fallback"]), 5)
+        self.assertEqual(contract["REPORT.calls"], 13)
+        self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
     def test_array_generation_selects_a_java_parent_when_both_compilers_reach_it(self):
         from compiler_profile_hybrid import plan_inputs
@@ -71,6 +73,7 @@ class CompilerInputTest(unittest.TestCase):
                 for i, (file, method) in enumerate((
                     ("GenericTokens", "classToken"), ("TypeAnalyzer", "containsFlexibleArray"),
                     ("TypeAnalyzer", "hasFlexibleArrayElements"), ("CallableMetadataGenerator", "signatureTokens"),
+                    ("InheritedTypes", "javaDeclaration"), ("InheritedTypes", "withJavaVariance"),
                 ))]
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))
