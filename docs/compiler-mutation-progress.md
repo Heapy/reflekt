@@ -74,12 +74,15 @@ On plan `f7c9cfbccdf53e694df2c20f9a467ba656068618bc9ed2cc34811aca4c76e0fa`, coun
 | Property, getter and setter | accessors, 5 survivors + 2 application errors + 1 compiler error | access-grants, no survivors | 8 | 24 / 40 | 175 / 664 |
 | Same file, adjacent source and binary | derivations, 6 survivors + 4 REPORT changes | origin-queries, no survivors | 6 | 40 / 52 | 451 / 474 |
 | Ordinary Java property | migration, 1 survivor | owned, no survivors | 1 | 12 / 14 | 91 / 100 |
+| Generated registry | member-contract, 2 survivors + 7 application errors | route-registry, 7 survivors | 2 | 26 / 32 | 208 / 257 |
 
-**23 distinct additions across 27 sites** including 16 application changes and seven REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
+**25 distinct additions across 36 sites** including 18 application changes and seven REPORT changes. All eight collection mutations collapsed distinct Kotlin types despite unchanged JVM classifiers. One reduced 16 distinct types to nine. Grant and revoke transitions caught seven access mutations (38 launches, 299 s). Reading visibility exposed the eighth, which changed public properties and getters to protected.
 
 The public report scan led to ten source-origin candidates. Five added an unwarranted warning for a neighboring source and one for the property read itself. Four others were already detectable with `derivations`. Full and both unmodified compilers agreed with the six passes on and off. REPORT and STRICT matched at four collection, nine access and two origin sites per configuration.
 
 The original `owned` lacked coverage for the Java case. Reading `InvocationTargetException.cause` as ordinary data exposed a spurious unsupported warning and raised the public total from one to two. With optimizations on and off, clean STRICT emitted identical classes to REPORT with no warnings on both versions.
+
+Two `emitMembers` mutations removed all six declared methods while preserving six properties. A frozen DSL reader exposed the partial tables without requiring a complete callable index. Seven changes to method and property coverage still passed the registry's declaration filters.
 
 ## Reproduce
 
@@ -188,6 +191,11 @@ pilot origins-before derivations "${origins[@]}"
 pilot origins-after origin-queries "${origins[@]}"
 pilot business-base migration 76b2051271fe260638e5a746
 pilot owned-after owned 76b2051271fe260638e5a746
+registry=( 0fa0011ac0bfa4f3c64c63ff 061251d51756b37b017d3fc5 a480a98982c6f736905362ee
+           28e9a8b44e90d33580c53d45 a271e5f1033d6b1af20f7116 2609e1876004100adf1040f0
+           55137cb61883abb253be1dad 6810986d885e826874121345 fe465e11035ac16a5bae1fb6 )
+pilot registry-before member-contract "${registry[@]}"
+pilot registry-after route-registry "${registry[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views collection-views
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-access access-grants
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-origins origin-queries

@@ -47,8 +47,9 @@ RULES = (
     # Inspect visibility without invoking a method if the intersection changed its access.
     (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections member-contract actions bridges"),
     (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections slots defaults"),
+    (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
-     r"|^MetadataGenerator\.(emitProperty|emitConstructors|emitMembers)(\$|$)", "member-contract slots defaults"),
+     r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
     (r"TypeAnalyzer\.readOnlyClass$", "collection-views hierarchy generic"),
     (r"TypeAnalyzer\.parents$", "parent-shapes hierarchy generic"),
     (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),

@@ -529,6 +529,14 @@ class ProfileRoutesTest(unittest.TestCase):
             ["array-roles", "member-contract"], ["member-contract", "defaults"],
             ["member-contract", "slots"], ["member-contract", "slots"], ["array-roles", "defaults"],
         ])
+        hits["route-registry"] = {v: list(range(5)) for v in VERSIONS}
+        names.append("route-registry")
+        for covered, second in ((True, "route-registry"), (False, "slots")):
+            if not covered:
+                hits["route-registry"][VERSIONS[-1]].remove(3)
+            table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+            self.assertEqual(table[3]["planned"], ["member-contract", second])
+            self.assertEqual(table[2]["planned"], ["member-contract", "slots"])
 
     def test_hierarchy_traversal_and_live_replacement_need_different_inputs(self):
         names = ["generic", "inherited", "hierarchy"]
