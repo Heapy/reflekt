@@ -1,6 +1,7 @@
 package io.heapy.reflekt.types.graph
 
 import io.heapy.reflekt.metadata.*
+import java.util.IdentityHashMap
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.markers.KMappedMarker
 import kotlin.reflect.*
@@ -338,4 +339,45 @@ private fun MutableMap<KType, Boolean>.addCompiled(
         if (projected !in this) this[projected] = false
     }
     return true
+}
+
+// Full visits types before their children and only asks for a classifier on the first visit.
+// Keep the iterators live so a later sibling cannot run before an earlier parent's getters.
+context(lookup: TypeLookup)
+internal fun expandCustomParents(source: KClass<*>): List<KType>? {
+    val result = linkedMapOf<KType, Boolean>()
+    val stack = ArrayDeque<Pair<KClass<*>, Iterator<KType>>>()
+    val active = IdentityHashMap<KClass<*>, Boolean>()
+    stack.addLast(source to source.supertypes.iterator())
+    while (stack.isNotEmpty()) {
+        val (owner, edges) = stack.last()
+        if (!edges.hasNext()) {
+            stack.removeLast()
+            active.remove(owner)
+            continue
+        }
+        val edge = edges.next()
+        if (result.put(edge, true) == true) continue
+        val parent = edge.classifier as? KClass<*> ?: return null
+        if (!parent.isPlatformClass()) {
+            // A cycle can manufacture a fresh KType at every step. Never hash a custom class.
+            if (active.put(parent, true) != null) return null
+            val parents = parent.projectedParents(edge) ?: return null
+            stack.addLast(parent to parents.iterator())
+        } else if (parent == Any::class) {
+            if (edge.arguments.isNotEmpty()) return null
+        } else {
+            val metadata = lookup(parent) ?: return null
+            if (!metadata.appendParents(parent, edge, result, null)) return null
+        }
+    }
+    return result.keys.toList()
+}
+
+private fun KClass<*>.projectedParents(edge: KType): List<KType>? {
+    val parents = supertypes
+    val arguments = edge.arguments
+    if (arguments.isEmpty()) return parents
+    val bindings = typeParameters.bind(arguments) ?: return null
+    return parents.map { it.project(bindings) ?: return null }
 }

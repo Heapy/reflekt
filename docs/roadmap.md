@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. At `2f52954a` the [compiler matrix](https://github.com/Heapy/reflekt/actions/runs/52604929041) passed and both Linux operation matrices matched the [hosted results](https://github.com/Heapy/reflekt/actions/runs/52559488172). Verify [custom type factories](architecture.md#registry-lifetime), [CI durations](quality-and-reliability.md#ci-targets) and [Apple consumers](quality-and-reliability.md#16-published-artifacts) on the integrated revision.
+[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. Both [Linux release rehearsals](quality-and-reliability.md#16-published-artifacts) passed at `ed44b426` and the operation matrices matched the [hosted results](https://github.com/Heapy/reflekt/actions/runs/52559488172). Check the [split PR matrix](quality-and-reliability.md#ci-targets), Apple consumers and [custom class queries](architecture.md#registry-lifetime) on the integrated revision.
 
 The [compiler campaign](quality-and-reliability.md#compiler-calibration) at `646b0741` credited 1,301 of 3,793 sites against 3,225 required. Verify the archive and integrate the [compiler workstream’s new public observations](compiler-mutation-progress.md) before the next full run.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `646b0741` met the index and compilation targets but missed 27 budgets with 41 uncertain. [Replay](contributing.md#replaying-one-candidate) the [rotating-receiver change](https://github.com/Heapy/reflekt/actions/runs/52567319027) at `39282863` with independent repeats for primary, focus, handles and cache.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Prioritize Lite three-slot dispatch across 32 and 256 receivers. Recheck private property reads and metadata on the same candidate.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

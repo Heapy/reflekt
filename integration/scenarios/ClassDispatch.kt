@@ -41,6 +41,8 @@ fun compareClassDispatch() {
     println("case custom-parents ${relationships(parents)} ${parents.calls}")
     val view = FactoryView()
     println("case custom-extensions ${extensions(view)} ${view.calls}")
+    view.calls.clear()
+    println("case custom-hierarchy ${hierarchy(view)} ${view.calls}")
 }
 
 private class ParentView : KClass<MirrorOwner> by MirrorOwner::class, ClassBasedDeclarationContainer {
@@ -60,7 +62,9 @@ private fun relationships(type: KClass<*>): List<Any?> {
     )
 }
 
-class FactoryOwner(val label: String = "default") {
+open class FactoryRoot<T>
+open class FactoryStep<T> : FactoryRoot<List<T>>()
+class FactoryOwner(val label: String = "default") : FactoryStep<String>() {
     fun read() = label
     companion object Selected
 }
@@ -73,6 +77,8 @@ private class FactoryView : KClass<FactoryOwner> by FactoryOwner::class, ClassBa
     override val constructors get() = listOf(::FactoryOwner).also { calls += "constructors" }
     override val nestedClasses get() = listOf(String::class, FactoryOwner::class, FactoryOwner.Selected::class)
         .also { calls += "nested" }
+    override val supertypes get() = listOf(typeOf<FactoryOwner>(), typeOf<FactoryStep<String>>())
+        .also { calls += "parents" }
 }
 
 private fun extensions(type: KClass<FactoryOwner>) = listOf(
@@ -80,4 +86,10 @@ private fun extensions(type: KClass<FactoryOwner>) = listOf(
     type.createInstance().label,
     type.companionObject == FactoryOwner.Selected::class,
     type.companionObjectInstance === FactoryOwner.Selected,
+)
+
+private fun hierarchy(type: KClass<*>) = listOf(
+    type.allSuperclasses.map { it.simpleName },
+    type.allSupertypes.single { it.classifier == FactoryRoot::class }
+        .arguments.single().type == typeOf<List<String>>(),
 )

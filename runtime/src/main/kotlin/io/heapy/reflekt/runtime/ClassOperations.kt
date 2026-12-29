@@ -11,6 +11,7 @@ import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
 import io.heapy.reflekt.selection.Unavailable
+import io.heapy.reflekt.types.customSupertypes
 import io.heapy.reflekt.types.isKotlinSubclass
 import io.heapy.reflekt.types.projectType
 import io.heapy.reflekt.types.resolveSubtype
@@ -93,6 +94,7 @@ private fun KClass<*>.customValue(operation: ClassOperation): Any? = when (opera
     ClassOperation.TYPE_PARAMETERS -> typeParameters
     ClassOperation.SUPERTYPES -> supertypes
     ClassOperation.SUPERCLASSES -> supertypes.mapNotNull { it.classifier as? KClass<*> }
+    ClassOperation.ALL_SUPERTYPES, ClassOperation.ALL_SUPERCLASSES,
     ClassOperation.STAR_PROJECTED_TYPE, ClassOperation.CREATE_INSTANCE,
     ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE -> customExtension(operation)
     ClassOperation.NESTED_CLASSES -> nestedClasses
@@ -105,6 +107,10 @@ private fun KClass<*>.customExtension(operation: ClassOperation): Any? {
     if (full != null) return full.classValue(this, operation)
     return when (operation) {
         ClassOperation.STAR_PROJECTED_TYPE -> TypeReference(this, emptyList(), false)
+        ClassOperation.ALL_SUPERTYPES, ClassOperation.ALL_SUPERCLASSES -> {
+            val parents = customSupertypes(this) ?: return fallback.classValue(this, operation)
+            if (operation == ClassOperation.ALL_SUPERTYPES) parents else parents.map { it.classifier as KClass<*> }
+        }
         ClassOperation.CREATE_INSTANCE -> {
             val constructor = constructors.asSequence().map(::indexedFunction)
                 .singleOrNull { function -> function.parameters.all { it.isOptional } }

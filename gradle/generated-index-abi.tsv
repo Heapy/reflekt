@@ -43,3 +43,4 @@
 42	compatible	6b8f90c4663abf988292719aaf76bd5beb14d6609530e6ac4048ff1db6c96292	Allow generated pairs to consume bound slots directly. Older providers and runtimes retain the array entry.
 42	compatible	57476d54a1330181cecb0223b347377e706fa820fc069153b6785f56d79d5bdc	Share the platform class check between core and runtime adapters. Providers use the same lookup signatures and metadata.
 42	compatible	288243ce19c41146ca3cd5464b6810b412d88cf05c052e8bc2d738a255782999	Expose optional backend selection to runtime adapters. Generated calls and the fallback provider interface are unchanged.
+42	compatible	270bf251bc247ae870b5668be327fd78955235da43daa75078e91b55cb841ba7	Resolve custom supertypes through the installed type graph. Generated providers keep their existing parent records and entry points.
