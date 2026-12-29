@@ -33,7 +33,6 @@ internal class IndexGenerator(
     private val builtins = context.irBuiltIns
     private val details = MetadataGenerator(context, symbols, scope, disabled,
         references?.let { SharedReferenceGenerator(context, symbols, it) })
-    private val methods = symbols.index
     private val typeOf = symbols.typeOf
 
     fun generate(plan: FileIndex, moduleName: String) {
@@ -52,6 +51,7 @@ internal class IndexGenerator(
 
     private fun generatePart(plan: FileIndex, classNames: String, suffix: String) {
         val (file, classes, functions, properties, completeFacade) = plan
+        val methods = symbols.links(file).index
         val index = context.irFactory.buildClass { name = Name.identifier("ReflektIndex_$suffix") }.apply {
             parent = file
             superTypes = listOf(methods.provider.defaultType)

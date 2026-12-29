@@ -44,7 +44,7 @@ internal class RuntimeFunctions(
     val superclasses by lazy { link(TYPES_PACKAGE, "linkedSuperclasses", list(token), list(list(type))) }
     val supertypes by lazy { link(TYPES_PACKAGE, "linkedSupertypes", list(type), list(list(type))) }
     val declaredParent by lazy {
-        val create = builtins.functionN(1).typeWith(symbols.metadataBuilder.symbol.defaultType, type)
+        val create = builtins.functionN(1).typeWith(index.builder.symbol.defaultType, type)
         link("io.heapy.reflekt.metadata", "declaredParent", type, token, create)
     }
 
@@ -52,6 +52,7 @@ internal class RuntimeFunctions(
         ?: throw RuntimeMismatch("class $name")
 
     val pairInvoker by lazy { finder.pairInvoker(builtins) }
+    val index by lazy { IndexMethods(symbols, builtins, finder) }
 
     private val conversions = mutableMapOf<String, IrSimpleFunctionSymbol>()
     fun conversion(name: String, result: IrType) = conversions.getOrPut(name) {
@@ -78,7 +79,7 @@ internal class RuntimeFunctions(
             builtins.stringType, builtins.stringType, builtins.functionN(1).symbol.starProjectedType)
     }
     val registerInherited by lazy {
-        helper("registerInherited", builtins.unitType, symbols.metadataBuilder.symbol.defaultType,
+        helper("registerInherited", builtins.unitType, index.builder.symbol.defaultType,
             builtins.stringType, type, builtins.intType)
     }
     val unavailable by lazy {

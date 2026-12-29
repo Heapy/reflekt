@@ -26,18 +26,19 @@ plugins {
     application
 }
 configurations.configureEach { exclude(group = "io.heapy.reflekt", module = "reflekt-runtime") }
-// Supply the conversion and the generated SAM from the editable dependency.
+// Compile against editable provider contracts. Load the published core first at run time.
 val core = "io.heapy.reflekt:reflekt-core:2.0.0-SNAPSHOT"
 val original = configurations.detachedConfiguration(dependencies.create(core)).apply { isTransitive = false }
 val partialCore = tasks.register<Jar>("partialCore") {
     archiveClassifier.set("partial-core")
     from(original.elements.map { zipTree(it.single().asFile) })
+    exclude("io/heapy/reflekt/index/IndexSink.class", "io/heapy/reflekt/metadata/MetadataBuilder.class")
     exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class", "io/heapy/reflekt/invocation/PairInvoker.class")
 }
 dependencies {
+    runtimeOnly(files(original))
     implementation(project(":library"))
     compileOnly(files(partialCore))
-    runtimeOnly(core)
 }
 application { mainClass = "query.MainKt" }
 GRADLE
@@ -113,19 +114,34 @@ fun interface PairInvoker : (Array<out Any?>) -> Any? {
 }
 KOTLIN
 }
+sink() {
+    sed -e '/^class Probe/d' -e "s/constructors: ((String)/constructors: (($1)/" \
+        integration/incompatible-runtime/index/Sink.kt > "$lib/Sink.kt"
+}
+builder() {
+    sed -e '/^class Probe/d' -e '/^import io.heapy.reflekt.invocation.Arguments$/d' \
+        -e 's/(Arguments)/(Array<out Any?>)/g' -e "s/plainParameter(name: String?)/plainParameter(name: String?$1)/" \
+        integration/incompatible-runtime/metadata/Builder.kt > "$lib/Builder.kt"
+}
 valid() {
     local tag=$1
     shift
     adapter 'receiver: KCallable<*>' KParameter
     flags ', flag: Int'
     pair invokePair
+    sink MetadataBuilder
+    builder ', flags: Int'
     numbers Int 'value as Int'
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
     local classes=$folder/app/build/classes/kotlin/main/query
-    javap -p -c "$classes/"{First,Second,Flag,Main}Kt.class "$classes/"ReflektIndex_*.class > "$folder/$tag.bytecode"
+    local helpers=$classes/../io/heapy/reflekt/runtime
+    javap -p -c "$classes/"{First,Second,Flag,Main}Kt.class "$classes/"ReflektIndex_*.class \
+        "$helpers/ExplicitKt.class" "$helpers/"ReflektIndex_*.class > "$folder/$tag.bytecode"
     [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokePair:' "$folder/$tag.bytecode") -eq 2 ]]
+    [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 3 ]]
+    [[ $(grep -c 'MetadataBuilder.plainParameter:' "$folder/$tag.bytecode") -eq 6 ]]
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
     grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
     grep -q 'FlagsKt.indexedClassFlag:' "$folder/$tag.bytecode"
@@ -155,3 +171,12 @@ pair changed
 verify_broken_link "$folder" "$version" pair "Incompatible interface PairInvoker" library/Pair app/First app/Second
 valid pair-restored
 diff -u "$folder/baseline.bytecode" "$folder/pair-restored.bytecode"
+sink String
+verify_broken_link "$folder" "$version" sink "Incompatible method IndexSink[.]addType" library/Sink app/First app/Second app/Main
+valid sink-restored
+diff -u "$folder/baseline.bytecode" "$folder/sink-restored.bytecode"
+builder ''
+verify_broken_link "$folder" "$version" builder "Incompatible method MetadataBuilder[.]plainParameter" \
+    library/Builder app/First app/Second app/Flag app/Explicit
+valid builder-restored
+diff -u "$folder/baseline.bytecode" "$folder/builder-restored.bytecode"

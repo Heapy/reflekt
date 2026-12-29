@@ -8,9 +8,9 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. [Linux and Apple rehearsals](quality-and-reliability.md#16-published-artifacts) passed locally at `ed44b426`. At `74a1aef3` all 21 [PR jobs](quality-and-reliability.md#ci-targets) and both Android API 26 runs passed. Recheck [type factories](architecture.md#registry-lifetime), published artifacts and hosted Apple jobs on the integrated revision.
+[Format 42](architecture.md#changes-across-modules) requires a coordinated rebuild. At `33c60d07` all 21 [PR jobs](quality-and-reliability.md#ci-targets), both Android levels, Native Image and the [local Apple rehearsal](quality-and-reliability.md#16-published-artifacts) passed. Finish hosted Apple checks. Recheck [generated method dependencies and nested classpath roots](quality-and-reliability.md#4-stateful-incremental-testing) on the integrated revision.
 
-Independent Linux replay of the [compiler campaign](quality-and-reliability.md#compiler-calibration) at `646b0741` confirmed 1,301 of 3,793 sites against 3,225 required. Run the full gate again with the [integrated public observations](compiler-mutation-progress.md#next-campaign).
+Independent Linux replay of the [compiler campaign](quality-and-reliability.md#compiler-calibration) at `646b0741` confirmed 1,301 of 3,793 sites against 3,225 required. Verify the [48-shard run at `33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622413753) against its frozen controls. Later compiler edits require a fresh campaign.
 
 The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Prioritize Lite three-slot dispatch across 32 and 256 receivers. Recheck private property reads and metadata on the same candidate.
 

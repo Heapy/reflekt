@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.symbols
 
 import io.heapy.reflekt.contract.IndexFormat
+import org.jetbrains.kotlin.backend.common.extensions.DeclarationFinder
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.declarations.IrClass
@@ -8,11 +9,17 @@ import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
-import org.jetbrains.kotlin.ir.util.constructors
+import org.jetbrains.kotlin.ir.util.classId
+import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.types.Variance
 
 /** Match the producer's Kotlin contracts before writing positional arguments into an IR call. */
-internal class IndexMethods(private val symbols: CompilerSymbols, private val builtins: IrBuiltIns) {
+internal class IndexMethods(
+    private val symbols: CompilerSymbols, private val builtins: IrBuiltIns, private val finder: DeclarationFinder,
+) {
     private val checked = mutableMapOf<String, IrSimpleFunction>()
     private val token = builtins.kClassClass.starProjectedType
     private val type = builtins.kTypeClass.defaultType
@@ -23,17 +30,19 @@ internal class IndexMethods(private val symbols: CompilerSymbols, private val bu
     private val variance by lazy { symbols.standardType("kotlin.reflect.KVariance") }
     private val projection by lazy { symbols.standardType("kotlin.reflect.KTypeProjection") }
     private val annotations = builtins.listClass.typeWith(builtins.annotationType)
-    private val invoke = builtins.functionN(1).typeWith(array(builtins.anyNType), builtins.anyNType)
-    private val details by lazy { builtins.functionN(1).typeWith(symbols.metadataBuilder.symbol.defaultType, builtins.unitType) }
+    private val invoke = builtins.functionN(1).typeWith(symbols.argumentSlots, builtins.anyNType)
+    private val details by lazy { builtins.functionN(1).typeWith(builder.symbol.defaultType, builtins.unitType) }
 
     private fun array(element: IrType) =
         builtins.arrayClass.typeWithArguments(listOf(makeTypeProjection(element, Variance.OUT_VARIANCE)))
 
     private fun method(
-        name: String, vararg inputs: IrType, result: IrType = builtins.unitType, owner: IrClass = symbols.metadataBuilder,
+        name: String, vararg inputs: IrType, result: IrType = builtins.unitType, owner: IrClass = builder,
         varargElement: IrType? = null,
     ): IrSimpleFunction {
-        val function = symbols.method(owner, name)
+        val id = CallableId(requireNotNull(owner.classId), Name.identifier(name))
+        val function = finder.findFunctions(id).singleOrNull()?.owner
+            ?: throw RuntimeMismatch("method ${owner.name}.$name")
         val slots = function.parameters
         if (!function.isRuntimeVisible() || function.isSuspend || function.typeParameters.isNotEmpty() ||
             function.returnType != result || slots.size != inputs.size + 1 ||
@@ -45,15 +54,19 @@ internal class IndexMethods(private val symbols: CompilerSymbols, private val bu
         return function
     }
 
-    private fun providerInterface(name: String) = symbols.runtime(name).also {
+    private fun requiredClass(name: String) = finder.findClass(ClassId.topLevel(FqName(name)))?.owner
+        ?: throw RuntimeMismatch("class $name")
+
+    private fun providerInterface(name: String) = requiredClass("${IndexFormat.NAMESPACE}.$name").also {
         if (it.kind != ClassKind.INTERFACE || it.typeParameters.isNotEmpty()) throw RuntimeMismatch("interface $name", "Incompatible")
     }
 
+    val builder by lazy { requiredClass("io.heapy.reflekt.metadata.MetadataBuilder") }
     val provider by lazy { providerInterface("ReflektIndex") }
     val sink by lazy { providerInterface("IndexSink") }
     val names by lazy {
-        val metadata = symbols.runtime(IndexFormat.METADATA.substringAfterLast('.'))
-        metadata.constructors.singleOrNull()?.takeIf {
+        val metadata = requiredClass(IndexFormat.METADATA)
+        finder.findConstructors(ClassId.topLevel(FqName(IndexFormat.METADATA))).singleOrNull()?.owner?.takeIf {
             metadata.kind == ClassKind.ANNOTATION_CLASS && it.parameters.map { p -> p.type } == listOf(int, text)
         } ?: throw RuntimeMismatch("annotation ${metadata.name}", "Incompatible")
     }

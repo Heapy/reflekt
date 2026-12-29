@@ -195,6 +195,9 @@ jobs:
         run: |
           ./gradlew -p integration/compiler_mutation typeRelationInputs
           python3 -u integration/type_relations.py --kotlin "$COMPILER"
+      - name: Swap libraries compiled beneath the client output directory
+        if: matrix.suite == 'differential'
+        run: python3 -u integration/output_roots.py --kotlin "$COMPILER"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.suite == 'differential'
         with:

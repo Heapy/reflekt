@@ -25,9 +25,7 @@ internal class CallableMetadataGenerator(
     private val builtins = plugin.irBuiltIns
     private val directInvocation = Optimization.DIRECT_INVOCATION !in disabled
     private val compact = Optimization.COMPACT_METADATA !in disabled
-    private val add = symbols.metadataMethod("add")
-    private val parameter = symbols.metadataMethod("parameter")
-    private val inputs = (add.parameters.last().type as IrSimpleType).arguments.first().typeOrNull!!
+    private val inputs = symbols.argumentSlots
     private val value = symbols.arrayGet
     private val invokers = InvokerGenerator(plugin, symbols, inputs)
     private val typeOf = symbols.typeOf
@@ -39,7 +37,7 @@ internal class CallableMetadataGenerator(
         fun token(type: IrType?) = if (type == null) irNull() else irCall(typeOf).apply { typeArguments[0] = type }
         // FunctionN.invoke is a reflection boundary. The argument binder needs the raw target.
         val invoke = if (sharedReader) null else invokers.generate(this, parent, target, defaults, kind)
-        +irCall(symbols.metadataMethod(if (sharedReader) "addShared" else "addPlain")).apply {
+        +irCall(symbols.metadataMethod(sink, if (sharedReader) "addShared" else "addPlain")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = reference
             arguments[2] = irInt(flags)
@@ -62,7 +60,7 @@ internal class CallableMetadataGenerator(
             is DefaultArguments.Inherited -> defaults.declaration
         }
         if (target.implicitDispatchReceiver != null) {
-            +irCall(symbols.metadataMethod("plainParameter")).apply {
+            +irCall(symbols.metadataMethod(sink, "plainParameter")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = irNull()
                 arguments[2] = irInt(PARAMETER_INSTANCE or PARAMETER_OBJECT_RECEIVER)
@@ -86,7 +84,7 @@ internal class CallableMetadataGenerator(
     ) {
         val any = actual?.classOrNull == builtins.anyClass && omitted == actual
         val erased = !any && (actual != null || omitted != null)
-        val method = parameterMethod(erased, plain)
+        val method = symbols.metadataMethod(sink, parameterMethod(erased, plain))
         val annotations = if (erased || !plain) members.annotations(this, parent, p.annotationDeclaration()) else null
         +irCall(method).apply {
             arguments[0] = irGet(sink)
@@ -101,9 +99,9 @@ internal class CallableMetadataGenerator(
     }
 
     private fun parameterMethod(erased: Boolean, plain: Boolean) = when {
-        erased -> symbols.metadataMethod("erasedParameter")
-        plain -> symbols.metadataMethod("plainParameter")
-        else -> parameter
+        erased -> "erasedParameter"
+        plain -> "plainParameter"
+        else -> "parameter"
     }
 
     private fun IrBuilderWithScope.parameterName(p: IrValueParameter) =
@@ -188,7 +186,7 @@ internal class CallableMetadataGenerator(
         target: IrFunction, sink: IrValueParameter, generic: GenericTokens?, flags: Int,
     ): Boolean {
         if (!compact || generic != null || target.parentAsClass.isInner || !target.hasStandardAnyParameters()) return false
-        +irCall(symbols.metadataMethod("addAnyMethod")).apply {
+        +irCall(symbols.metadataMethod(sink, "addAnyMethod")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = ownerToken(target.parentAsClass)
             arguments[2] = irString(target.name.asString())
@@ -255,7 +253,7 @@ internal class CallableMetadataGenerator(
         val source = target.annotationDeclaration()
         if (!source.hasBinaryAnnotations()) return
         val annotations = members.annotations(this, parent, source)
-        +irCall(symbols.metadataMethod("getterAnnotations")).apply {
+        +irCall(symbols.metadataMethod(sink, "getterAnnotations")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = annotations ?: irNull()
         }
@@ -276,7 +274,7 @@ internal class CallableMetadataGenerator(
             val source = (if (property?.getter == target) property else target).annotationDeclaration()
             val annotations = members.annotations(this, parent, source)
             val invoke = invokers.generate(this, parent, target, defaults, kind)
-            +irCall(add).apply {
+            +irCall(symbols.metadataMethod(sink, "add")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference
                 arguments[2] = signature
@@ -299,7 +297,7 @@ internal class CallableMetadataGenerator(
             for (index in start until end) {
                 val type = annotations[index].classSymbol.owner
                 if (!type.isRuntimeAnnotation()) continue
-                +irCall(symbols.metadataMethod("annotationType")).apply {
+                +irCall(symbols.metadataMethod(input, "annotationType")).apply {
                     arguments[0] = irGet(input)
                     val token = ownerToken(type)
                     arguments[1] = if (type.mayBeMissing(part))
@@ -321,7 +319,7 @@ internal class CallableMetadataGenerator(
             +irReturn(irGetField(irAs(receiver, target.parentAsClass.symbol.starProjectedType), field,
                 field.type.eraseTypeParameters()))
         }
-        +irCall(symbols.metadataMethod("delegate")).apply {
+        +irCall(symbols.metadataMethod(sink, "delegate")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = read
         }
