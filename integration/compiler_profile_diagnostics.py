@@ -171,6 +171,16 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "unindexed-members": source_contract(
+        [
+            ("KCallable", "GET|name|0||kotlin.String", (30, 69), (37, 55)),
+            (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (33, 39)),
+            (FULL_CLASS, "GET|declaredMemberExtensionProperties|1||kotlin.collections.Collection", (34, 43)),
+            (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 40)),
+            ("KClass", "GET|constructors|0||kotlin.collections.Collection", (36, 46), (37, 33)),
+        ],
+        [(FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (38, 40), (39, 43))],
+    ),
     "annotation-keys": source_contract(
         [("KClass", "GET|annotations|0||kotlin.collections.List", (43, 31))],
         [("KClass", "GET|annotations|0||kotlin.collections.List", (23, 45))],

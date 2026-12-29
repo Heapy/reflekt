@@ -111,6 +111,12 @@ All 12 recognition candidates failed in `dispatch` (32 launches, 158 s). The DSL
 
 All 13 `links` and nine `scope` applications failed at lowering and specialization sites (62 launches, 365 s). Full fallback let `migration` catch four lost call totals and `compatibility` expose 16 changed warnings (110 launches, 619 s). Two `resolve` trials still failed compilation or report validation. The two DSL owner changes also produced invalid reports in `migration`. Only the independent successful DSL applications count.
 
+### Linux replay on dd535102
+
+Temurin 17.0.21.1+2 produced the same 3,823 bodies, compiler, sources and classpaths as the Mac. Only the recorded Java host changed. Keep Linux plan `a3ace819209c37e0ff7a92cf6260747734ca64bb41b74201ee9ab8534b0c870e` separate.
+
+On excluded classes, 14 trials survived `related`, `class-queries` or `bindings`. Two applications and one compiler failed (62 K2 launches, 182 s). `unindexed-members` added **nine REPORT witnesses on 17 sites** (62 launches, 169 s). Eight incorrectly warned on public properties and one on overloaded constructors. Two also dropped a necessary warning. Both modes agreed on the delegate and restricted setter. Five survived, two failed compilation and one application failed.
+
 ## Reproduce
 
 From this branch, point `archive` at the absolute path to the intact `compiler-1777` evidence. The report retains individual IDs, locations, operators, JVM descriptors, per-input results and unused profiles.

@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "unindexed-members": ("UnindexedMembers", None, "boundary.UnindexedMembersKt", "account.members|"
+                          "[balance, id]|[label]|[debit, debit]|[<init>, <init>]|<init>|[revision]|[published]"),
     "annotation-keys": ("AnnotationKeys", None, "boundary.AnnotationKeysKt", "annotations.keys|"
                         "[first, first, other]|[true, true, true, true, false]|[true, true, true]|true|true|first|true"),
     "command-factory": ("CommandFactory", None, "boundary.CommandFactoryKt",
@@ -308,6 +310,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
 FOLLOW_UP = {**UNINDEXED, "stored": "StoredQueries", "replacement": "Replacement", "portable-binary": "PortableReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
+INCLUDES["unindexed-members"] = "boundary.Sentinel"
 INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
     "Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered",
 ))
@@ -323,7 +326,8 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 ))
 PARTIAL = {*UNINDEXED, "stored", "parent-rows", "local-rows", "foreign-defaults", "jvm-factories", "derivations",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows", "marker-edges"}
+           "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
+           "marker-edges", "unindexed-members"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"

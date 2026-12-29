@@ -118,6 +118,23 @@ pilot keys-after annotation-keys "${arrays[@]}" "${labels[@]}"
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-keys annotation-keys
 ```
 
+### Linux controls
+
+Use the same `dd535102` setup on Linux x64 and Temurin 17.0.21.1+2. Compare these pilots separately.
+
+```bash
+members=( ac59d32404d1ac38d15a940e 80fa6a5b73bac9df6c10663f ce95de78c00ab4ad4420481b 2175f5e83b1028673d1f2511
+           f3e54cc7a1e24d5234a1f1db f43432fd9288a6c79266cdbb 0f2fc8d3e66643d87a154893 fc8b8edcecc2fbe1013ff185
+           bd5b09d2579d1fc8d4ead2bd c44cf75f73a4cf4175437e6f c8af52f3f25e04f368aeca4d d7a095460b0aabafccf1821e )
+ctors=( 00aa0efe4023e06f02651ce1 04858f7dabd920bb404d4067 37b514781d68aa91c615501a a6997d3720d5e8f3a3ea9407 )
+binding=f242fc0da51557d759b7cf26
+pilot unindex-related related "${members[@]}"
+pilot unindex-ctor class-queries "${ctors[@]}"
+pilot unindex-bindings bindings "$binding"
+pilot unindex-after unindexed-members "${members[@]}" "${ctors[@]}" "$binding"
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-unindexed unindexed-members
+```
+
 ## 3,930 bodies
 
 Use the `0b8cc162` compiler with this branch's fixtures as above. Reuse `pilot` and the pinned `$frozen/gaps.json`.

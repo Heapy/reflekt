@@ -749,6 +749,16 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("19:56", "21:49")],
         })
 
+    def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
+        profile = "unindexed-members"
+        self.assertIn(profile, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(profile)[1])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} memberProperties (indexed operation may require JVM fallback)"
+                                for site in ("38:40", "39:43")],
+        })
+
     def test_detached_children_need_their_parents_only_for_private_metadata(self):
         profile = "detached-rows"
         self.assertIn(profile, profiles.PARTIAL)

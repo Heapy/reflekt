@@ -769,6 +769,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["command-factory", "suite", "dispatch"]] * 2 + [["dispatch", "suite", "enums"]])
 
+    def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
+        names = ["related", "suite", "related-indexed", "unindexed-members"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["unindexed-members"][VERSIONS[-1]].remove(3)
+        methods = ["constructorsFor", "analyzeCallables", "addProperties", "addProperties", "coversMembers"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "CallableAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["unindexed-members", "suite", "related-indexed"]] * 3 +
+                         [["related-indexed", "suite", "related"]] * 2)
+
     def test_lowering_reports_need_a_working_fallback_on_both_versions(self):
         names = ["links", "suite", "compound", "exact-lookup", "migration", "compatibility"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

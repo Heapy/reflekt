@@ -43,6 +43,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | binary-slots | A separate producer owns an annotation default containing a private array type and an overloaded method with one private candidate. Recheck that candidate, a unique lookup and the warning for each site. |
 | compound | Distinguish dropped and consumed increments, duplicate getter labels, Java method discovery and invocation, and a caught exception accessor. |
 | spelling | Read repeated nested defaults inside an inline query, preserving defensive array copies and the JVM spelling of escaped characters, strings and non-finite numbers. |
+| unindexed-members | Compare ordinary and extension properties, overloaded methods and the single and multiple constructor paths on excluded classes. Only the delegated and restricted properties need fallback. |
 | annotation-keys | Use reflected annotations as map keys. Check equality in both directions, hash agreement with Kotlin constructors, array order, defensive copies and JVM-specific spelling of nested names and class arrays. |
 | dispatch | An ordinary member named invoke, a public extension of that name and a private helper require distinct diagnostic decisions. Check exact argument types and call sites. |
 | bridges | Unbounded, singly bounded and multiply bounded method parameters, numeric widening, inherited defaults, object static receivers, constant properties and inline, external, operator and infix method flags. |
