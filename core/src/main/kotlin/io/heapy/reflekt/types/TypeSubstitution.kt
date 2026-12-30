@@ -16,9 +16,8 @@ public fun resolveSubtype(type: KType, other: KType): Boolean? =
 
 public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean {
     if (!source.isPlatformClass()) return source == target || followsParents(source, target)
-    if (!target.isPlatformClass()) return false
     if (source != target) source.prepareSubclass(target)
-    return mappedSubclass(source, target)
+    return target.isPlatformClass() && mappedSubclass(source, target)
 }
 
 // Full visits direct parents in declaration order. After a match it still compares pending

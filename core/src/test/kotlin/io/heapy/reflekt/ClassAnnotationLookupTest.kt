@@ -141,6 +141,15 @@ class ClassAnnotationLookupTest {
         assertEquals(jvm, classes.reads)
     }
 
+    @Test fun aForeignTargetStillRequiresAnExhaustiveParentLookup() {
+        val classes = HeaderClasses()
+        val target = object : KClass<String> by String::class {
+            override val supertypes get() = error("The target has no role in traversal")
+        }
+        assertFalse(isKotlinSubclass(classes.child, target))
+        assertEquals(jvm, classes.reads)
+    }
+
     @Test fun unindexedLeadingInterfacesAreReadBeforeTheImplicitAny() {
         val classes = HeaderClasses()
         val owner = classes.loadClass(HeaderCases.Implementor::class.java.name).kotlin
