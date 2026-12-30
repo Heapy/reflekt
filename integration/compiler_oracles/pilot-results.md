@@ -659,9 +659,12 @@ Use the frozen `c01ffd46` schedule to avoid duplicate work. Before each pair of 
 | `elsewhere-compatible` and `elsewhere-mail` | 3 | 12 survivors, 7 compiler errors, 1 application error, 1 disagreement | 54 | 288 |
 | `elsewhere-marker-edges` and `elsewhere-print-registry` | 0 | 17 survivors, 6 compiler errors, 1 application error | 48 | 174 |
 | `elsewhere-batch-fields` and `elsewhere-module` | 3 | 11 survivors, 10 compiler errors | 54 | 158 |
-| Both `continue-*` runs | 1 | 16 survivors, 5 compiler errors, 2 application errors | 50 | 144 |
+| `continue-erased-gauges` and `continue-mail-annotations` | 1 | 16 survivors, 5 compiler errors, 2 application errors | 50 | 144 |
+| `continue-member-contract` and `continue-origin-queries` | 0 | 16 survivors, 7 compiler errors, 1 disagreement | 48 | 142 |
 
 All 56 pilots together raised the count from 75 to **82** on 293 tested positions in changed methods. Another 849 were paired but untested. The seven additions cover the objectInstance warning, enum initialization for fields and methods, and two missing nested class lists. At `emitGetterAnnotations` slot 4535 both versions lost the getter annotation, but only 2.4.21 initialized the constructor enum. No credit for the disagreement.
+
+After the [binary annotation and alternate input checks](#binary-annotation-values-and-visibility) and the last 24 unscheduled pairs, 67 pilots through `continue-origin-queries` (exclude the three ticket runs and all Lite plans) confirmed **91** distinct witnesses on 317 tested positions. Another 846 were paired but untested. Of 1,424 unchanged prior detections, 79 have witnesses and 1,345 await replay. For original inputs, 38 repeated exactly, 28 changed the mutant value and one remained inconclusive.
 
 ### Value-class parameters
 
@@ -696,3 +699,18 @@ Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) 
 ### Reified property shape
 
 On `ea345321` compare `shapes-prior`, `shapes-ordinary` and `shapes-access` (68 launches in 302 s) with the first two plus `shapes-reified` and `shapes-history` (56 in 232 s). Three detections retained, **one added** and seven uncredited across 11 common positions. A property type parameter lost its reified flag and the extension property warning disappeared. All four other positions had earlier detections on `33c60d07` with the same public values. `shapes-token` (28 in 122 s) reproduced the same eight trial outcomes before checking all 17 call sites. Six survived, one failed compilation. REPORT and STRICT each flagged eight operations in both modes on both K2s (38 s).
+
+### Binary annotation values and visibility
+
+On `ea345321` compare the [three earlier header inputs](experiments.md#additional-selections-on-macos-arm64) (114 K2 launches in 377 s) with those inputs plus `headers-lookup` and `headers-getters` (80 in 250 s). On 37 shared positions, **one added**, seven retained, 22 survivors, six compiler errors and one application error. At `MemberGenerator.optionalValue` all nine annotation lookups returned the constructor's `[start=long]` value. Both `abstract` and the suite survived the corresponding position at `33c60d07`. REPORT and STRICT each flagged 13 of 18 operations in both modes on both K2s (27 s).
+
+On the `b3864986` compiler, the three `getters-*` runs (48 launches in 151 s) supplement `elsewhere-mail`. Two getter losses with inconsistent enum initialization across K2s produced matching changes under **both** `member-contract` and `column-labels`. One compiler and one application failure remained. Compare the three earlier `binary-arguments` runs with `signals-archived` and `signals-transfers` (72 in 188 s). Seven `argumentDescriptor` changes previously gave four compiler failures and three disagreements. Five changed array types in archived annotations and all seven changed class literals in `transfers`, including `Integer[][]` becoming `int`. All seven control and mutant values repeated at `ea345321` in `shift-transfers` (38 in 101 s).
+
+Separately, `lineage-old` on `ea345321` returned ten survivors and seven disagreements across Kotlin and Java inheritance (44 launches in 117 s). Kotlin-only, mixed and literal receiver prototypes reached four, four and 14 of those 17 sites respectively. All survived (78 in 210 s). No equivalence conclusion.
+
+### Alternate detectors and planner comparison
+
+Use [the history review](incremental-score.md#check-all-earlier-detectors) with priorities at `895b5611` and the original frozen controls. At `33c60d07` the planner replaced inputs at 386 positions, reordered 87 and restored 28 earlier detectors. No prior detector or credited head input was displaced. At `c01ffd46` it replaced 55, reordered 13 and neither restored nor displaced any earlier detector. Only profiles present at dispatch participate.
+
+- At `b3864986` the four `repeat-*-priority` runs (84 launches in 238 s) and `prior-creator` showed that substituting `jvm-factories` for `creation-full` retained all 11 detections in the comparison. Two other profiles survived at the omitted `LiteralAnalyzer.analyze` position.
+- On the separate Lite plan, `prior-facade` survived both file selection mutations (12 in 29 s). The exported names in `repeat-facade` detected both (16 in 38 s), repeating the earlier fixture result. Neither change alters the dispatch plan.

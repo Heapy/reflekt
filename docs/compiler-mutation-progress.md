@@ -203,6 +203,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ea345321 | [Binary annotation values](../integration/compiler_oracles/pilot-results.md#binary-annotation-values-and-visibility) on nine owners. Seven retained. All seven earlier array descriptor observations also repeated. | 1 / 37 |
 | ea345321 | Reified property signatures. Three retained and four more historical pairs reproduced outside the comparison. | 1 / 11 |
 | ea345321 | Inherited suspend calls with four defaults. All four shared sites lost zero conversion and two further detections came from six newly reached sites. | 4 / 4 |
 | ea345321 | Public fallback warnings for specific member groups. Five retained, 15 uncredited, four further changes outside the original paired set. | 7 / 27 |
@@ -361,9 +362,9 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-For local follow-ups, [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more tested positions at `b3864986`. Removing overlap with the frozen hosted schedule yielded nine more in 111 fresh pairs. The local union has 82 witnesses on 293 of 1,485 changed positions. These pilots do not establish acceptance.
+At `b3864986` [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more positions. Avoiding the frozen hosted schedule yielded nine more in 135 fresh pairs. Alternate getter and argument descriptor checks exposed nine other positions. Across these 67 pilots, 91 of 317 tested positions have witnesses among 1,485 changed positions. No pilot credit.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `51d589a6`, the four controls on two K2s require 1,712 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `895b5611`, the four controls on two K2s require 1,720 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED

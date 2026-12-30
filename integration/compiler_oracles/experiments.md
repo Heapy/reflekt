@@ -1380,6 +1380,24 @@ at_slots lite-owners-final lite-owners 1612 2560
 at_slots lite-owners-final-extra lite-owners 427 449 805 2326 2625 2884 3057 3875
 # Use the adapter-aware mode checker from 51d589a6.
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-companion lite-owners
+# Start again at b3864986 with mutationAdapters and the same adapter-inclusive pin as above.
+at_slots prior-facade facades 1473 1842
+# Apply Facades.kt and its profile and diagnostics from 4d9e179f.
+at_slots repeat-facade facades 1473 1842
+# Start again at b3864986 without adapters.
+at_slots getters-mail mail-annotations 87 2912 3551
+at_slots getters-before member-contract 87 2912 3551 4535
+# Add Headers.kt and the column-labels profile, binary dependency and diagnostics from 895b5611.
+at_slots getters-external column-labels 87 2912 3551 4535
+# Start again at b3864986.
+at_slots repeat-related-priority related-indexed 286 465 2757
+at_slots repeat-creator-priority creation-full 491
+at_slots repeat-jvm-priority jvm-factories 491 2757
+at_slots repeat-origin-priority origin-queries 607 865 2067 2757 2887 2930 3580 4548
+at_slots signals-archived archived-annotations 14 191 304 2901 2954 3085 3250
+at_slots signals-transfers transfers 14 191 304 2901 2954 3085 3250
+at_slots continue-member-contract member-contract 73 169 335 478 541 1183 1352 1369 2416 2574 3824 4248 4556
+at_slots continue-origin-queries origin-queries 19 255 881 1073 1288 1500 1705 1772 2944 3327 3484
 ```
 
 On `ff944698` run
@@ -1480,4 +1498,15 @@ at_slots shapes-token reified 443 963 1705 3180 3476 4382 4599 4652
 at_slots shapes-reified reified 443 963 1705 3180 3476 4382 4599 4652
 at_slots shapes-history reified 1041 1849 1851 2892 3397 4627 4746
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-reified reified
+# Start again at ea345321.
+at_slots headers-previous binary-labels 30 54 102 138 230 542 653 1167 1208 1413 1868 1915 2229 2317 2346 2683 2693 2858 2936 3042 3388 3932 4252 4301 4729
+at_slots headers-early abstract 851 915 1892 3252 3740 3873 4580 4747
+at_slots headers-contract member-contract 1175 2176 3446 4551
+# Add Headers.kt and the column-labels profile, binary dependency and diagnostics from 895b5611.
+at_slots headers-lookup column-labels 30 102 138 542 653 851 915 1167 1413 1868 1892 1915 2229 2317 2683 2693 2858 2936 3042 3252 3388 3740 3873 3932 4301 4580 4729 4747
+at_slots headers-getters column-labels 1175 2176 3446 4551
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-header2 column-labels
+# Start again at ea345321.
+at_slots lineage-old internal-paths 114 691 692 1887 2015 2108 2544 2720 2729 2793 2864 4020 4157 4172 4282 4658 4691
+at_slots shift-transfers transfers 2020 2039 2241 2747 3259 3331 4161
 ```
