@@ -38,7 +38,7 @@ class UpgradeTest(unittest.TestCase):
                 actual.append((failure, *tasks))
                 return "".join(f"> Task :{task} FAILED\n{mismatch(failure)}"
                                for task in ("run", "linked"))
-            return "".join(f"> Task :{task}\nmigration OK true false\n" for task in ("run", "linked"))
+            return "".join(f"> Task :{task}\nmigration OK true false loaded=1\n" for task in ("run", "linked"))
 
         with tempfile.TemporaryDirectory() as work, patch.object(migration, "gradle", replay):
             root = Path(work)

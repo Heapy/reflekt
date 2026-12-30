@@ -37,10 +37,16 @@ GRADLE
 cat > "$lib/Storage.kt" <<'KOTLIN'
 package external
 interface Storage<T>
+enum class Gate { READY }
+annotation class Mark(val gate: Gate)
 KOTLIN
 cat > "$app/Values.kt" <<'KOTLIN'
 package query
 interface Values : external.Storage<UInt>
+KOTLIN
+cat > "$app/Label.kt" <<'KOTLIN'
+package query
+@external.Mark(external.Gate.READY) fun label() = "ready"
 KOTLIN
 for name in First Second; do
     cat > "$app/$name.kt" <<KOTLIN
@@ -145,6 +151,7 @@ builder() {
     sed -e '/^class Probe/d' -e '/^import io.heapy.reflekt.invocation.Arguments$/d' \
         -e 's/(Arguments)/(Array<out Any?>)/g' -e "s/plainParameter(name: String?)/plainParameter(name: String?$1)/" \
         -e "s/zero: () -> Any/zero: () -> ${2:-Any}/" \
+        -e "s/grouped: Boolean/grouped: ${3:-Boolean}/" \
         integration/incompatible-runtime/metadata/Builder.kt > "$lib/Builder.kt"
 }
 valid() {
@@ -170,6 +177,7 @@ valid() {
     [[ $(grep -c 'InvokeDynamic .*:invokeTriple:' "$folder/$tag.bytecode") -eq 1 ]]
     [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 5 ]]
     [[ $(grep -c 'MetadataBuilder.valueArgument:' "$folder/$tag.bytecode") -eq 1 ]]
+    [[ $(grep -c 'MetadataBuilder.deferredAnnotations:' "$folder/$tag.bytecode") -eq 1 ]]
     [[ $(grep -c 'MetadataBuilder.plainParameter:' "$folder/$tag.bytecode") -eq 6 ]]
     grep -q 'PrimitiveKt.rejectPrimitive:' "$folder/$tag.bytecode"
     grep -q 'ConstructionKt.constructionFailure:' "$folder/$tag.bytecode"
@@ -227,3 +235,7 @@ builder ', flags: Int' 'Any?'
 verify_broken_link "$folder" "$version" value "Incompatible method MetadataBuilder[.]valueArgument" library/Builder app/Values
 valid value-restored
 diff -u "$folder/baseline.bytecode" "$folder/value-restored.bytecode"
+builder ', flags: Int' Any Int
+verify_broken_link "$folder" "$version" annotation "Incompatible method MetadataBuilder[.]deferredAnnotations" library/Builder app/Label
+valid annotation-restored
+diff -u "$folder/baseline.bytecode" "$folder/annotation-restored.bytecode"

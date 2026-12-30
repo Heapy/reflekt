@@ -19,12 +19,16 @@ interface Greeter {
     fun greet(user: User): String
 }
 class Delivery(val enabled: Boolean, val amount: Int, val label: String)
+object Loads { var count = 0 }
+enum class Gate { READY; init { Loads.count++ } }
+annotation class Mark(val gate: Gate)
 open class Store<T> {
     var saved: T? = null
     fun put(value: T) { saved = value }
 }
 class User(val name: String = "Ada") {
     fun rank(offset: Int, factor: Int) = (name.length + offset) * factor
+    @Mark(Gate.READY) fun tagged() = name
     fun <T> missing(value: T): Pair<T, Nothing?> = value to null
     fun <T> foreign(value: T): Pair<T, Void?> = value to null
     var count: Int = 0
@@ -53,6 +57,9 @@ fun main() {
     check(user.name == "Ada")
     val rank = type.members.single { it.name == "rank" }
     check(rank.call(user, 4.toByte(), 6.toShort()) == 42)
+    val beforeRead = domain.Loads.count
+    val marker = type.members.single { it.name == "tagged" }.annotations.single() as domain.Mark
+    check(marker.gate.name == "READY" && domain.Loads.count == 1)
     val codes = Codes()
     val put = requireNotNull(Reflekt.findClass("sample.Codes")).members.single { it.name == "put" }
     put.call(codes, Code(42))
@@ -72,7 +79,7 @@ fun main() {
     check(user.count == 1)
     fun bottom(name: String) = type.members.single { it.name == name }
         .returnType.arguments.last().type!!.isSubtypeOf(typeOf<String?>())
-    println("migration OK ${bottom("missing")} ${bottom("foreign")}")
+    println("migration OK ${bottom("missing")} ${bottom("foreign")} loaded=$beforeRead")
 }
 '''
 
@@ -220,9 +227,10 @@ tasks.register('linked', JavaExec) {
     reverse = f"Expected {current - 1}, found {current}."
 
     # Both sides must distinguish Kotlin Nothing from java.lang.Void in generic signatures.
-    expected = "migration OK true false"
+    expected = "migration OK true false loaded=0"
     gradle(lib, area / "old-library.log", *old, "publishSamplePublicationToTestRepository")
-    executions(gradle(app, area / "old-consumer.log", *old, *normal), expected)
+    previous = expected if current > 46 else "migration OK true false loaded=1"
+    executions(gradle(app, area / "old-consumer.log", *old, *normal), previous)
 
     def reject_producer(log, consumer, producer, reason):
         output = gradle(app, area / log, rejected, consumer[0], producer[1], "clean", *normal, failure=reason)

@@ -20,6 +20,7 @@ class MetadataBuilder {
     fun nestedClasses(list: List<KClass<*>>) {}
     fun sealedSubclasses(list: List<KClass<*>>) {}
     fun valueArgument(type: KClass<*>, unboxesNullable: Boolean, zero: () -> Any) {}
+    fun deferredAnnotations(grouped: Boolean, constructor: Boolean, read: () -> List<Annotation>): List<Annotation> = read()
     fun complete(mask: Int) {}
     fun add(
         reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,
