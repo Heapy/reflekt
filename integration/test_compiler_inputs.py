@@ -1094,6 +1094,36 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("remote", "required")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_releases_compile_independently_and_run_without_the_old_library(self):
+        for name in sorted(profiles.REPLACEMENTS):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as work:
+                self.check_release_paths(name, Path(work))
+
+    def check_release_paths(self, name, base):
+        caller, library = profiles.units(name)
+        old, = profiles.dependencies(base, name)
+        paths = {}
+        destinations = {}
+
+        def launch(command, log, timeout):
+            app = log.stem == "application"
+            index = command.index("-cp" if app else "-classpath")
+            paths[log.stem] = command[index + 1].split(os.pathsep)
+            if not app:
+                destinations[log.stem] = Path(command[command.index("-d") + 1])
+            log.write_text(profiles.PROFILES[name][-1] if app else "")
+            return 0
+
+        cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2")
+        result = audit.observe(cp, base / "run", name, None, [old], launch, base)
+        self.assertEqual(result["status"], "ok")
+        root = base / "run/classes"
+        self.assertEqual(destinations, {caller: root / "caller", library: root / "replacement"})
+        for phase in (caller, library, "application"):
+            self.assertEqual(paths[phase].count(str(old)), int(phase == caller))
+            for output in destinations.values():
+                self.assertEqual(paths[phase].count(str(output)), int(phase == "application"))
+
     def test_schema_update_compiles_against_the_old_provider_and_runs_with_only_the_new_one(self):
         name = "schema-update"
         self.assertEqual(profiles.units(name), ["HeaderReader", "UpdatedHeader"])
@@ -1106,26 +1136,7 @@ class CompilerInputTest(unittest.TestCase):
         for changed in (expected.replace("true", "false"), expected.replace("jobs", "web"), expected.replace("9", "3")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
-        with tempfile.TemporaryDirectory() as work:
-            base = Path(work)
-            extra = profiles.dependencies(base, name)
-            self.assertEqual(extra, [base / "InitialHeader-indexed"])
-            paths = {}
-
-            def launch(command, log, timeout):
-                app = log.stem == "application"
-                index = command.index("-cp" if app else "-classpath")
-                paths[log.stem] = command[index + 1].split(os.pathsep)
-                log.write_text(expected if app else "")
-                return 0
-
-            cp = dict(runtime="runtime", dsl="dsl", full="full", compiler="K2")
-            result = audit.observe(cp, base / "run", name, None, extra, launch, base)
-            self.assertEqual(result["status"], "ok")
-            self.assertIn(str(extra[0]), paths["HeaderReader"])
-            for phase in ("UpdatedHeader", "application"):
-                self.assertIn(str(base / "run/classes"), paths[phase])
-                self.assertNotIn(str(extra[0]), paths[phase])
+        self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHeader-indexed")])
 
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"

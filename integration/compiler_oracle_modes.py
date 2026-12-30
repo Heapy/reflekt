@@ -10,7 +10,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import artifact, execute, normalize
 from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations, report_unit
-from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, module_paths, units
+from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, REPLACEMENTS, module_paths, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
 
@@ -60,7 +60,7 @@ def compare(report, strict):
 
 
 def strict_command(command, path, disabled, reader, profile=None):
-    """Keep the two compilations separate, including the producer on the reader's classpath."""
+    """Rewire only a real dependency. A replacement library builds independently of its clients."""
     strict = options(command, disabled, "STRICT")
     output = strict.index("-d") + 1
     producer, consumer = module_paths(profile, path / "classes")
@@ -70,15 +70,16 @@ def strict_command(command, path, disabled, reader, profile=None):
     strict[output] = client if reader else library
     index = strict.index("-classpath") + 1
     cp = strict[index].split(os.pathsep)
-    if cp.count(str(producer)) != int(reader) or (consumer != producer and str(consumer) in cp):
+    consumes = reader and profile not in REPLACEMENTS
+    if cp.count(str(producer)) != int(consumes) or (consumer != producer and str(consumer) in cp):
         raise ValueError(f"Unexpected producer classpath in {path}")
-    if reader:
+    if consumes:
         cp[cp.index(str(producer))] = str(library)
         strict[index] = os.pathsep.join(cp)
     return strict
 
 
-def check_strict(path, report, status, expected, *, logfile="strict.log"):
+def check_strict(path, report, status, expected, *, logfile="strict.log", module=Path()):
     log = (path / logfile).read_text()
     if expected:
         if status != 1:
@@ -87,8 +88,8 @@ def check_strict(path, report, status, expected, *, logfile="strict.log"):
     if status != 0 or not quiet_output(log):
         raise ValueError(f"Expected a clean STRICT compilation in {path}")
     # Compare before service registration. The REPORT application's output then checks both binaries.
-    classes = path / "strict-classes"
-    if not any(classes.rglob("*.class")) or artifact(classes) != artifact(path / "classes"):
+    classes = path / "strict-classes" / module
+    if not any(classes.rglob("*.class")) or artifact(classes) != artifact(path / "classes" / module):
         raise ValueError(f"STRICT and REPORT generated different outputs in {path}")
     return 0
 
@@ -106,7 +107,7 @@ def check(cp, root, profile, jar):
     catalog = profile in CLEAN_CATALOGS
     count = 0 if catalog else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
-    if count and caller != sources[-1]:
+    if count and caller != sources[-1] and profile not in REPLACEMENTS:
         raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
     warnings = [count if unit == caller else 0 for unit in sources]
 
@@ -134,7 +135,10 @@ def check(cp, root, profile, jar):
                 raise ValueError(f"Calls outside the caller contract in {log}")
             logfile = "strict.log" if log.stem == caller else f"{log.stem}.strict.log"
             strict_status = execute(strict, path / logfile, timeout)
-            checked.append(check_strict(path, report, strict_status, warnings[len(checked)], logfile=logfile))
+            # A rejected caller emits no usable classes. Check its independent replacement in isolation.
+            module = module_paths(profile, Path())[1] if any(checked) else Path()
+            checked.append(check_strict(path, report, strict_status, warnings[len(checked)],
+                                        logfile=logfile, module=module))
             return status
 
         row = attempt(cp, path, profile, jar, extra, launch=launch, controls=root)
