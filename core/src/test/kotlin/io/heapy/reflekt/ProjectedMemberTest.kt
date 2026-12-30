@@ -28,6 +28,38 @@ private interface TextAlias { var text: String }
 private class JoinedText : TextPort<String>, TextAlias, TextService()
 
 class ProjectedMemberTest {
+    @Test fun aMangledNamesakeCannotStopTheSearchForTheMatchingJvmOverride() {
+        val parent = table(ReaderService::class) {
+            reader(it, "internal", String::class, FUNCTION_INTERNAL or FUNCTION_DECLARED, "read\$library")
+            reader(it, "wide", CharSequence::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+            reader(it, "narrow", String::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+        }
+        val linked = link(mapOf(ReaderService::class to parent), jvm = true)
+        val methods = linked.functions.values.associateBy { it.visibility }
+        assertEquals(2, linked.functions.size)
+        assertEquals("internal", methods.getValue(KVisibility.INTERNAL).call(JoinedReader(), "x"))
+        assertEquals("narrow", methods.getValue(KVisibility.PUBLIC).call(JoinedReader(), "x"))
+    }
+
+    @Test fun aSyntheticSetterValueDoesNotAcquireTheImplementationsParameterAnnotations() {
+        val port = TextAlias::class to table(TextAlias::class) {
+            val key = TextAlias::text
+            addPlain(key, FUNCTION_ABSTRACT or FUNCTION_DECLARED, typeOf<String>(), typeOf<TextAlias>(), null) { "" }
+            plainParameter(null, PARAMETER_INSTANCE)
+            addPlain(key, FUNCTION_ABSTRACT or FUNCTION_SETTER, typeOf<Unit>(), typeOf<TextAlias>(), typeOf<String>()) { Unit }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter(null, PARAMETER_VALUE)
+        }
+        val service = TextService::class to table(TextService::class) {
+            property(it, "service", String::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+        }
+        val linked = link(mapOf(port, service), jvm = true, target = JoinedText::class)
+        val value = linked.setters.values.single().parameters.last()
+        assertNull(value.name)
+        assertTrue(value.annotations.isEmpty())
+        assertEquals(typeOf<String>(), value.type)
+    }
+
     private val members = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
     private val declared = COMPLETE_DECLARED_FUNCTIONS or COMPLETE_DECLARED_PROPERTIES
 

@@ -12,6 +12,7 @@ private open class LiveParent<T>(var value: T) {
     val label: String get() = "value=$value"
     open fun echo(item: T): T = item
     fun <U : T> select(other: U): U = other
+    fun <U : T> copy(other: T, fallback: U): T = other ?: fallback
     @Suppress("REDUNDANT_PROJECTION")
     fun views(items: List<out T>): Map<out T, out List<out T>> = mapOf(value to items)
     fun pair(a: Int, b: Int) = a + b
@@ -29,6 +30,26 @@ private class LiveLeaf : LiveParent<String>("initial"), LiveMarker, java.io.Seri
 private annotation class LiveLabel(val text: String)
 
 class LiveInheritanceTest {
+    @Test fun anIncompleteParentCannotProveAnOverrideThroughAnUnboundType() {
+        val unknown = MetadataBuilder().apply { declare(LiveLabel::class, "Other", KVariance.OUT) }
+            .parameterType(0, false)
+        val installed = parent(0) { owner, _ ->
+            addPlain(LiveParent<String>::echo, FUNCTION_DECLARED, unknown, owner, unknown) { error("unlinked") }
+            receiver()
+            plainParameter("item", PARAMETER_VALUE)
+        }
+        val key = FunctionReferenceImpl(2, LiveLeaf::class.java, "echo", "echo(Ljava/lang/String;)Ljava/lang/String;", 0)
+        val result = child(installed) {
+            addPlain(key, 0, typeOf<String>(), typeOf<LiveLeaf>(), typeOf<String>()) { it[1] }
+            inheritedFrom(0)
+            receiver()
+            plainParameter("item", PARAMETER_VALUE)
+        }
+        assertFalse(result.knowsFunctions)
+        assertSame(key, result.functions.values.single().reference)
+        assertEquals("compiled", result.functions.getValue(key).call(LiveLeaf(), "compiled"))
+    }
+
     private val members = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
     private val declared = COMPLETE_DECLARED_FUNCTIONS or COMPLETE_DECLARED_PROPERTIES
 
@@ -346,6 +367,15 @@ class LiveInheritanceTest {
             add(reference, signature(owner, item, item), FUNCTION_DECLARED, emptyList()) { it[1] }
             receiver()
             plainParameter("other", PARAMETER_VALUE)
+
+            val copy: KFunction3<LiveParent<List<String>>, List<String>, List<String>, List<String>> =
+                LiveParent<List<String>>::copy
+            declare(copy, "U", KVariance.INVARIANT)
+            bounds(1, slot)
+            add(copy, signature(owner, slot, parameterType(1, false), slot), FUNCTION_DECLARED, emptyList()) { it[1] ?: it[2] }
+            receiver()
+            plainParameter("other", PARAMETER_VALUE)
+            plainParameter("fallback", PARAMETER_VALUE)
         }
         for (jvm in listOf(false, true)) {
             val flags = CLASS_LINK_MEMBERS or if (jvm) CLASS_JVM_MEMBER_DISPATCH else CLASS_SUBSTITUTE_VARIANCE
@@ -360,6 +390,12 @@ class LiveInheritanceTest {
             assertEquals(KVariance.OUT, methods.getValue("echo").returnType.arguments.single().variance)
             val bound = methods.getValue("select").typeParameters.single().upperBounds.single()
             assertEquals(if (jvm) KVariance.OUT else KVariance.INVARIANT, bound.arguments.single().variance)
+            val copy = methods.getValue("copy")
+            assertEquals(bound, copy.parameters[1].type)
+            assertEquals(bound, copy.returnType)
+            assertEquals(listOf(bound), copy.typeParameters.single().upperBounds)
+            val items = listOf("linked")
+            assertSame(items, copy.call(LiveList(), items, emptyList<String>()))
         }
     }
 

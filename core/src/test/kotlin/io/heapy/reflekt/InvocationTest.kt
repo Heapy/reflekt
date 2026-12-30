@@ -13,6 +13,24 @@ import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class InvocationTest {
+    @Test fun anInvalidProjectedVarargCannotInventAnArrayComponent() {
+        var calls = 0
+        val fn = buildMetadata {
+            addPlain(Child::collect, FUNCTION_PUBLIC, typeOf<Array<*>>(), typeOf<Child>(), typeOf<Any>()) {
+                calls++
+                it[1]
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            erasedParameter("items", PARAMETER_VALUE or PARAMETER_VARARG, emptyList(), Array<Any>::class, null)
+        }.functions.getValue(Child::collect)
+        val bound = BoundFunction(fn, Child())
+        assertFailsWith<IllegalArgumentException> { bound.callBy(emptyMap()) }
+        assertEquals(0, calls)
+        val explicit = arrayOf("value")
+        assertSame(explicit, bound.callBy(mapOf(bound.parameters.single() to explicit)))
+        assertEquals(1, calls)
+    }
+
     private class Target {
         fun combine(value: Int = 9, vararg extras: Int) = value + extras.sum()
         suspend fun fetch(name: String = "value") = name

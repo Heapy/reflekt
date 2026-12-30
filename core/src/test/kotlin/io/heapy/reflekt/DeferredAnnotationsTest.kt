@@ -15,6 +15,52 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class DeferredAnnotationsTest {
+    @Test fun aSinglePhysicalArgumentReusesItsDeferredReaderAndPublishedSnapshot() {
+        val builder = MetadataBuilder()
+        var loads = 0
+        val notes = builder.deferredAnnotations(false, false) { loads++; listOf(Note("input")) }
+        builder.addPlain(Target::markedInput, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Target>(), typeOf<Int>()) { it[1] }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.parameter("input", PARAMETER_VALUE, notes)
+        val fn = builder.build().functions.getValue(Target::markedInput)
+        val key = fn.parameters.last()
+        assertSame(notes, key.annotationTable())
+        assertEquals(0, loads)
+        assertEquals(Note("input"), key.annotations.single())
+        assertSame(DeferredAnnotations.materialize(notes), key.annotations)
+        assertEquals(1, loads)
+    }
+
+    @Test fun aBatchedReadExposesThePublishedListAndPreservesAnAbsentNativeTable() {
+        val builder = MetadataBuilder()
+        var reads = 0
+        val notes = builder.deferredAnnotations(false, false) { reads++; listOf(Note("value")) }
+        builder.add(Batch::other, typeOf<(Batch, String, Int) -> String>(), FUNCTION_PUBLIC, emptyList()) { "" }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.parameter("value", PARAMETER_VALUE, notes)
+        builder.parameter("count", PARAMETER_VALUE, null)
+        val fn = builder.build().functions.getValue(Batch::other)
+        val (_, value, count) = fn.parameters
+        assertNull(count.annotationTable())
+        assertEquals(0, reads)
+        val snapshot = value.annotations
+        assertSame(DeferredAnnotations.materialize(notes), snapshot)
+        assertEquals(Note("value"), snapshot.single())
+        assertEquals(1, reads)
+    }
+
+    @Test fun anOpaqueFunctionCanPublishAnnotationsWithoutAJvmDescriptor() {
+        val key = object : KFunction<Int> by Target::markedInput {}
+        val builder = MetadataBuilder()
+        val rows = builder.deferredAnnotations(true, false) { listOf(Note("custom")) }
+        builder.add(key, typeOf<(Target, Int) -> Int>(), FUNCTION_PUBLIC, rows) { it[1] }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.plainParameter("input", PARAMETER_VALUE)
+        val method = builder.build().functions.getValue(key)
+        assertEquals(Note("custom"), method.annotations.single())
+        assertEquals(7, method.call(Target(), 7))
+    }
+
     private annotation class Note(val value: String)
 
     private annotation class Elements(val right: String, val extra: Int, val left: Boolean)

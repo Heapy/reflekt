@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.prepareQuery
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
@@ -7,6 +9,21 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class CallableAnnotationSourcesTest {
+    @Test fun ancestorQueriesDoNotResolveOverloadSignatures() {
+        for (dispatch in listOf(0, CLASS_JVM_MEMBER_DISPATCH)) {
+            val classes = HeaderClasses()
+            val entry = TypeEntry(Service::class, emptyList(), emptyList(), null,
+                CLASS_SIGNATURE_ANNOTATIONS or dispatch, null) { table ->
+                table.signatureHeaders("echo", false, listOf(classes.child))
+            }
+            entry.prepareQuery(ClassOperation.SUPERTYPES)
+            entry.prepareQuery(ClassOperation.ALL_SUPERCLASSES)
+            assertTrue(classes.reads.isEmpty())
+            entry.prepareQuery(ClassOperation.FUNCTIONS)
+            assertEquals(listOf("child", "base"), classes.reads)
+        }
+    }
+
     private class Service(var text: String) {
         fun echo(input: String) = input
     }

@@ -3,6 +3,7 @@ package io.heapy.reflekt
 import io.heapy.reflekt.metadata.linking.BridgeLookup
 import kotlin.jvm.JvmRepeatable
 import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.reflect.KFunction
 import kotlin.test.*
 
 @Repeatable
@@ -37,6 +38,27 @@ private class BridgeChild : BridgePort<String>, BridgeService() {
 }
 
 class BridgeAnnotationsTest {
+    private class Optional
+    private class Incomplete {
+        fun unrelated(input: Optional) = input
+    }
+
+    @Test fun unmappableKeysDoNotResolveUnrelatedOptionalMethodTypes() {
+        val original = Incomplete::class.java
+        val loader = object : ScopeClasses(original.classLoader, original.name) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name == Optional::class.java.name) throw ClassNotFoundException(name)
+                return super.loadClass(name, resolve)
+            }
+        }
+        val owner = loader.loadClass(original.name)
+        assertFailsWith<NoClassDefFoundError> { owner.declaredMethods }
+        val lookup = BridgeLookup(owner)
+        val opaque = object : KFunction<String> by BridgeService::toString {}
+        assertNull(lookup.find(opaque))
+        assertNull(lookup.find(BridgePort<String>::exchange, setter = true))
+    }
+
     private val bridges = BridgeLookup(BridgeChild::class.java)
 
     private class Delayed {

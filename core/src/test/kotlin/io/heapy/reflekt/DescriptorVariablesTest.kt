@@ -15,6 +15,30 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class DescriptorVariablesTest {
+    @Test fun onlyDescriptorDispatchSchedulesBoundChecksForGenericMethods() {
+        for (jvm in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val fn = classes.method(jvm)
+            assertEquals(!jvm, fn.hasCallerMetadata)
+            assertEquals(42, fn.call(Carrier(), 42))
+            assertEquals(if (jvm) emptyList() else listOf("left", "child", "base"), classes.reads)
+        }
+    }
+
+    @Test fun explicitEmptyOwnerParametersKeepPlainCallsOnTheirOriginalSlots() {
+        for (jvm in listOf(false, true)) {
+            val builder = MetadataBuilder(jvm)
+            builder.plainClass(Carrier::class)
+            builder.addPlain(Carrier::copy, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Carrier>(), typeOf<Int>()) { it[1] }
+            builder.plainParameter(null, PARAMETER_INSTANCE)
+            builder.plainParameter("value", PARAMETER_VALUE)
+            val fn = builder.build().functions.getValue(Carrier::copy)
+            assertFalse(fn.hasCallerMetadata)
+            assertSame(fn.slots, fn.parameters)
+            assertEquals(7, fn.callBy(mapOf(fn.slots[0] to Carrier(), fn.slots[1] to 7)))
+        }
+    }
+
     private class Carrier {
         fun copy(value: Int) = value
     }

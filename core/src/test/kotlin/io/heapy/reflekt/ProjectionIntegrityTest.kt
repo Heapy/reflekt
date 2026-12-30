@@ -7,6 +7,28 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class ProjectionIntegrityTest {
+    @Test fun aTypeVariableCannotAcquireArgumentsDuringReprojection() {
+        val builder = MetadataBuilder()
+        builder.declare(Owner::class, "T", KVariance.INVARIANT)
+        val token = builder.parameterType(0, false)
+        val key = assertIs<KTypeParameter>(token.classifier)
+        assertEquals(token, key.token(emptyList(), false))
+        assertFailsWith<IllegalArgumentException> { key.token(listOf(KTypeProjection.STAR), false) }
+    }
+
+    @Suppress("REDUNDANT_PROJECTION")
+    @Test fun aMarkedMutableProjectionRetainsItsViewWhenTheOwnerIsBound() {
+        val builder = MetadataBuilder()
+        builder.declare(Owner::class, "T", KVariance.INVARIANT)
+        val token = builder.parameterType(0, false)
+        val key = assertIs<KTypeParameter>(token.classifier)
+        val mutable = builder.projectedClassType(Iterator::class, true, true, intArrayOf(0),
+            KTypeProjection.covariant(token))
+        val projected = assertNotNull(mutable.project(mapOf(key to KTypeProjection.invariant(typeOf<String>()))))
+        assertEquals(typeOf<MutableIterator<out String>?>(), projected)
+        assertNotEquals(typeOf<Iterator<out String>?>(), projected)
+    }
+
     private class Owner<T>
 
     @Test fun creatingATypeFromAnotherTypesArgumentsDoesNotInheritItsDeclarationMarker() {

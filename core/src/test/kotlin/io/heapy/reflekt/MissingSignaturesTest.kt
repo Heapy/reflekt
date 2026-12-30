@@ -6,11 +6,65 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class MissingSignaturesTest {
+    @Test fun anArrayDescriptorAndItsMissingComponentKeepDistinctDiagnostics() {
+        val builder = MetadataBuilder()
+        val failure = NoClassDefFoundError("[Lforeign/Element;").apply {
+            initCause(ClassNotFoundException("foreign.Element"))
+        }
+        builder.row(builder.missingType(failure, false))
+        builder.available()
+        val rows = builder.build().functions
+        val direct = assertFailsWith<ClassNotFoundException> { rows.getValue(Target::unavailable).call(Target()) }
+        assertEquals("foreign.Element", direct.message)
+        val sibling = assertFailsWith<NoClassDefFoundError> { rows.getValue(Target::plus).call(Target(), 1) }
+        assertEquals("[Lforeign/Element;", sibling.message)
+        assertEquals(direct.message, assertIs<ClassNotFoundException>(sibling.cause).message)
+    }
+
+    @Test fun aMissingArgumentDescribesTheMethodWithoutReadingTheDispatchClass() {
+        for (jvm in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val builder = MetadataBuilder(jvm)
+            with(builder) {
+                val receiver = classType(classes.child, false, false)
+                val result = classType(classes.loadClass(HeaderCases.Right::class.java.name).kotlin, false, false)
+                addPlain(Target::plus, FUNCTION_PUBLIC, result, receiver, typeOf<Int>()) { error("invoked") }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("delta", PARAMETER_VALUE)
+                row(missingType(failure(), false))
+            }
+            val method = builder.build().functions.getValue(Target::plus)
+            val error = assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
+            assertContains(error.message.orEmpty(), "Missing argument INSTANCE")
+            assertEquals(listOf("right"), classes.reads)
+            assertFailsWith<NoClassDefFoundError> { method.call(Target(), 1) }
+            assertEquals(listOf("right"), classes.reads)
+        }
+    }
+
+    @Test fun aMissingGenericArgumentOnOneMethodDoesNotIntroduceCallerChecksOnItsSibling() {
+        val classes = HeaderClasses()
+        val builder = MetadataBuilder(true)
+        with(builder) {
+            val absent = missingType(failure(), false)
+            row(classType(List::class, false, false, KTypeProjection.invariant(absent)))
+            addPlain(Target::optional, FUNCTION_PUBLIC, classType(classes.child, true, false), typeOf<Target>(), null) {
+                (it[0] as Target).optional()
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val rows = builder.build().functions
+        assertFailsWith<TypeNotPresentException> { rows.getValue(Target::unavailable).call(Target()) }
+        assertNull(rows.getValue(Target::optional).call(Target()))
+        assertTrue(classes.reads.isEmpty())
+    }
+
     private class Target {
         var state = 0
         fun plus(delta: Int = 7) = delta + 1000
         fun unavailable() = "value"
         fun other() = "other"
+        fun optional(): HeaderCases.Child? = null
         fun <T> read(): T? = null
     }
 
