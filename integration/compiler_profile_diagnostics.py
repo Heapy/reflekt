@@ -743,6 +743,18 @@ SOURCE_CONTRACTS = {
             ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (35, 44)),
         ],
     ),
+    "erased-gauges": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (32, 38), (33, 37)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (37, 64)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (37, 69)),
+        ("KParameter", "GET|isOptional|0||kotlin.Boolean", (43, 38)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 24)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (34, 23), (36, 24)),
+        ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (35, 24)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 24), (41, 29)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (39, 24), (40, 12), (42, 26)),
+    ]),
     "kotlin-relays": source_contract(
         [
             ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (15, 38)),

@@ -160,6 +160,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
+            "InheritedDeclaration.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
+            "ParameterLayout.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
             "InheritedDeclaration.descriptor": "archived-annotations binary-arguments flag-board extension-annotations",
             "InheritedDeclaration.argumentDescriptor": "archived-annotations binary-arguments transfers extension-annotations",
             "AnnotationAccess.classLookup": "service-discovery stock class-queries shelf",

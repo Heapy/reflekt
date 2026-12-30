@@ -64,6 +64,8 @@ RULES = (
      r"|InheritedTypes\.(rawProjection|rawBound)$", "raw-types kotlin-relays platform-types java-arrays"),
     (r"InheritedTypes\.(inheritedSignature|withInheritedVariance)$",
      "java-bounds java-arrays platform-types projection-views generic receiver-types"),
+    (r"^(InheritedDeclaration|ParameterLayout)\.invocationTarget$",
+     "erased-gauges method-owners numeric-slots kotlin-relays"),
     (r"ParameterLayout\.differentErasure$", "numeric-slots platform-types kotlin-relays java-arrays slots"),
     (r"InheritedTypes\.(javaType|inheritedType|bindings|resolve)$|InheritedDeclaration\.inheritancePath",
      "platform-types kotlin-relays java-arrays slots"),
