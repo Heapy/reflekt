@@ -2,9 +2,17 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ea345321`, 4,760 sites require **1,904** and **4,046** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+The [full campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481/job/163525306229) **passed the mandatory 40% minimum** with **1,953 / 4,741** (41.19%). Hosted replay of all 48 shards credited 1,254 applications and 699 public REPORT changes. The minimum was 1,897, leaving 56 kills to spare. **The 85% engineering target remains unmet** by 2,077 kills (4,030 required).
 
-The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same compiler JAR as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The 167 control inputs reproduced 4,293 paired sites, 63 only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The schedule covers all paired sites with 16,015 of 266,501 pairs. Of 1,424 unchanged positions with a witness at `33c60d07`, 1,413 schedule a previous detecting input and 11 omit it. No head trial or score follows from controls.
+The newer `ea345321` compiler has 4,760 sites. Its [minimum and target](../integration/compiler_mutation/README.md#acceptance) require 1,904 and 4,046 kills respectively. Both await a fresh full campaign. Targeted results carry no acceptance credit.
+
+### What survived at c01ffd46
+
+Of 2,788 uncredited sites, 2,003 have untried pairs, 337 exhausted every paired input, 63 reached only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The optimistic ceiling with these inputs is **3,956 / 4,741 (83.44%)**. Even if every open site yielded a witness, at least 74 more sites would need new coverage or observations. Start with exhausted portable JVM tokens (28), metadata payloads (26) and class indexing (20). Exhaustion does not establish equivalence.
+
+The 167 inputs reached 4,293 sites on both K2s. The four-input budget scheduled 16,015 of 266,501 pairs, skipping 4,560 after proof. All 11,455 executed trials reconcile to 4,676 survivals, 3,974 compiler errors, 592 application errors, 144 report errors, 103 version disagreements, 1,267 value changes and 699 diagnostic changes. Count distinct confirmed sites once. No blockers, missing required profiles or deferred sites.
+
+The [merged evidence](https://github.com/Heapy/reflekt/actions/runs/52775165481/artifacts/18271533389) has ZIP SHA-256 `a08e4504e3fc51eb0b7f62c17c71844b7a5dcf67750dcd4c143424d99ee85927`. Local replay is pending. The compiler JAR matches `b3864986`. Of 1,424 unchanged positions with a witness at `33c60d07`, 1,413 scheduled a previous detecting input and 11 omitted it.
 
 All 11 omitted detectors [reproduced locally](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) against the same compiler JAR, including the earlier control and mutant values. Check the merged campaign for alternate witnesses before reprioritizing them. No pilot credit.
 
@@ -326,7 +334,7 @@ javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPat
 java -cp "$frozen:$asm" VersionPathsTest
 ```
 
-To check the `c01ffd46` control schedule before merge, keep the `33c60d07` variables above. Set `bundle` to the extracted `compiler-control` artifact 18259389436 (ZIP SHA-256 `da0aebb39cc49498997e43e31bc19668cb10ff1486844a848c49741fd776d171`). Reuse the two path commands above with the head plan and bundle ID, omitting `--gaps`.
+To check the `c01ffd46` control schedule independently of the trials, keep the `33c60d07` variables above. Set `bundle` to the extracted `compiler-control` artifact 18259389436 (ZIP SHA-256 `da0aebb39cc49498997e43e31bc19668cb10ff1486844a848c49741fd776d171`). Reuse the two path commands above with the head plan and bundle ID, omitting `--gaps`.
 
 ```bash
 dispatch=$(mktemp -d)
@@ -366,7 +374,7 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 At `b3864986` [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more positions. Avoiding the frozen hosted schedule yielded nine more in 135 fresh pairs. Alternate getter and argument descriptor checks exposed nine other positions. Across [77 pilots](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization), 91 of 354 tested positions have witnesses among 1,485 changed positions. Among unchanged methods, 103 past detections have witnesses and 33 other positions had none in the original `33c60d07` campaign. No pilot credit.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `895b5611`, the four controls on two K2s require 1,720 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `f9a573e8`, the four controls on two K2s require 1,736 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED
