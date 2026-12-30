@@ -20,9 +20,8 @@ class ProbeFailure(ValueError):
 
 def mark_failed(rows, failure):
     for row in rows.values():
-        if row["id"] == failure.identity:
+        if row["id"] == failure.identity or row["operation"].split("|")[0] == failure.identity:
             row["cells"][failure.axis] = cell("failed", str(failure))
-            return
 
 
 def same_control(identity, tag, clean, actual):

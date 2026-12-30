@@ -67,6 +67,7 @@ def reset_evidence(project):
         (project / result).unlink(missing_ok=True)
     for name in STAGES:
         (project / f"{name}.log").unlink(missing_ok=True)
+        (project / f"{name}-inventory.txt").unlink(missing_ok=True)
         for module in MODULES:
             for ext in ("txt", "bytecode"):
                 (project / f"{name}-{module}.{ext}").unlink(missing_ok=True)
@@ -109,6 +110,9 @@ def failure_traces(project, error):
         if name == "strict":
             continue
         if isinstance(error, ProbeFailure) and error.axis in ("incremental", "bytecode"):
+            inventory_file = project / f"{name}-inventory.txt"
+            if inventory_file.is_file():
+                actual.append(f"{inventory_file.name} {digest(inventory_file)}")
             for module in MODULES:
                 listing = project / f"{name}-{module}.bytecode"
                 if listing.is_file():
@@ -287,12 +291,30 @@ def probe(project, kotlin, tag, epoch, files, registry, rows, dependencies):
 
 def save_links(project, tag):
     # The next control overwrites classes and a failed STRICT compilation can delete them.
+    outputs = {}
     for api in APIS:
         module = api.lower()
-        compiled = project / module / "build/classes/kotlin/main"
+        build = project / module / "build"
+        compiled = build / "classes/kotlin/main"
         if not any(compiled.rglob("*.class")):
             raise ValueError(f"No {module} JVM classes for {tag}")
         shutil.copytree(compiled, project / "generated-links" / tag / module)
+        if tag in ("incremental", "clean"):
+            # Providers may contain static invokers with no separate class file.
+            outputs[api] = {file.relative_to(build).as_posix(): digest(file)
+                            for root in (compiled, build / "reflekt/main")
+                            for file in root.rglob("*") if file.is_file()}
+    if outputs:
+        (project / f"{tag}-inventory.txt").write_text(json.dumps(outputs, indent=2, sort_keys=True) + "\n")
+
+
+def compare_outputs(project):
+    edited, clean = (json.loads((project / f"{tag}-inventory.txt").read_text()) for tag in ("incremental", "clean"))
+    for api in APIS:
+        before, after = edited[api], clean[api]
+        changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+        if changed:
+            raise ProbeFailure(api, "incremental", f"{api} IC and clean output differ in {', '.join(changed)}")
 
 
 def verify(project, kotlin, files, registry, rows, dependencies, history):
@@ -305,12 +327,13 @@ def verify(project, kotlin, files, registry, rows, dependencies, history):
     initial = trial("baseline", 11)
     edited = trial("incremental", 23)
     clean = trial("clean", 23)
+    compare_outputs(project)
     for key, row in rows.items():
         name, module = row["id"], key.split("|")[0].lower()
         if (edited.evidence(key, name) != clean.evidence(key, name)
                 or edited.methods[module][name] != clean.methods[module][name]):
             raise ProbeFailure(name, "incremental", f"IC and clean differ in {name}")
-        row["cells"]["incremental"] = cell("passed", "EPOCH 11 to 23, same decisions, output and method bytecode")
+        row["cells"]["incremental"] = cell("passed", "EPOCH 11 to 23, same decisions, output, classes and linked index")
     for tag in CONTROLS:
         control = trial(tag, 23)
         for key, row in rows.items():

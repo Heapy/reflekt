@@ -261,6 +261,7 @@ class CoverageTest(unittest.TestCase):
             root = Path(test)
             old = ("src/common/Old.kt", "baseline-kotlinOriginal.txt", "clean-lite.txt",
                    "strict.log", "matrix.json", "clean-lite.bytecode", "incremental-report.txt",
+                   "incremental-inventory.txt", "clean-inventory.txt",
                    "generated-links/clean/kotlin/specimen/Old.class")
             for name in (*old, ".gradle/marker", "notes.md"):
                 (root / name).parent.mkdir(exist_ok=True, parents=True)
@@ -290,6 +291,44 @@ class CoverageTest(unittest.TestCase):
                     self.assertEqual(module.encode(), (target / "OperationsKt.class").read_bytes())
             with self.assertRaises((ValueError, FileNotFoundError)):
                 save_links(root, "incremental")
+
+    def test_unchanged_calls_do_not_hide_provider_invoker_or_linker_drift(self):
+        from operation_coverage import compare_outputs, failure_traces, save_links
+        from operation_evidence import ProbeFailure, mark_failed
+        classes = "classes/kotlin/main/specimen/"
+        provider = classes + "ReflektIndex_" + "1" * 24 + ".class"
+        service = "reflekt/main/META-INF/services/io.heapy.reflekt.index.ReflektIndex"
+        directory = "reflekt/main/specimen/Linked.class"
+        for edit, changed in (("stale", provider), ("body", provider), ("missing", classes + "Call$1.class"),
+                              ("service", service), ("directory", directory), ("equal", None)):
+            with self.subTest(edit=edit), tempfile.TemporaryDirectory() as test:
+                root = Path(test)
+                for tag in ("incremental", "clean"):
+                    for module in ("kotlin", "lite", "dsl"):
+                        for name in (classes + "OperationsKt.class", provider, classes + "Call$1.class", service, directory):
+                            file = root / module / "build" / name
+                            file.parent.mkdir(parents=True, exist_ok=True)
+                            if module == "kotlin" and name == changed:
+                                if (edit == "stale" and tag == "clean") or (edit == "missing" and tag == "incremental"):
+                                    file.unlink(missing_ok=True)
+                                    continue
+                                file.write_text(tag)
+                            else:
+                                file.write_text(name)
+                    save_links(root, tag)
+                if changed is None:
+                    compare_outputs(root)
+                    continue
+                with self.assertRaises(ProbeFailure) as result:
+                    compare_outputs(root)
+                rows = matrix(REGISTRY)
+                mark_failed(rows, result.exception)
+                for row in rows.values():
+                    self.assertEqual("failed", row["cells"]["incremental"]["status"])
+                _, details = failure_traces(root, result.exception)
+                self.assertIn(changed, details)
+                for tag in ("incremental", "clean"):
+                    self.assertIn(f"{tag}-inventory.txt", details)
 
     def test_mismatch_reports_current_traces(self):
         from operation_coverage import failure_traces
