@@ -70,9 +70,11 @@ internal class CallableMetadataGenerator(
         registrationBatches(plugin, parent, sink, "parameters", parameters.size, endOf = { parameters.batchEnd(it) }) {
                 part, input, start, end ->
             for (index in start until end) {
-                val actual = if (bridge != null && parameters[index].kind == IrParameterKind.DispatchReceiver)
-                    bridge.symbol.starProjectedType else direct.differentErasure(target, index)
-                val omitted = if (owner == direct) actual else owner.differentErasure(target, index)
+                val forwarding = bridge?.takeIf { parameters[index].kind == IrParameterKind.DispatchReceiver }
+                val actual = forwarding?.symbol?.starProjectedType ?: direct.differentErasure(target, index)
+                // The interface default stub still accepts any instance of that interface.
+                val omitted = if (owner == direct && (forwarding == null || defaults == DefaultArguments.Local))
+                    actual else owner.differentErasure(target, index)
                 emitParameter(part, input, parameters[index], plain, actual, omitted)
             }
         }

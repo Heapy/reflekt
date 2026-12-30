@@ -14,3 +14,16 @@ internal class ClassMethodBody(
         return target.invoke(args, args)
     }
 }
+
+/** A sibling can enter the interface default stub but cannot call the class forwarding method. */
+internal class ForwardingBody(
+    private val owner: Class<*>, private val target: (Arguments) -> Any?,
+) : (Arguments) -> Any? {
+    override fun invoke(args: Arguments): Any? {
+        if (!owner.isInstance(args[0]) && args.none(::isOmitted)) {
+            if (args[0] == null) throw NullPointerException()
+            throw IllegalArgumentException()
+        }
+        return target(args)
+    }
+}

@@ -163,7 +163,11 @@ internal class InvokerGenerator(
                 val slot = slots.indexOf(i)
                 if (slot >= 0 && mask and (1 shl slot) != 0) continue
                 val type = parameter.slotType(bridge)
-                val supplied = argument(slot(args, i), type, symbols, visible.parameters.getOrNull(i)?.type)
+                // An implicit cast here is erased to the interface by the JVM backend.
+                // Only a fully supplied call goes through the class forwarding method.
+                val supplied = if (bridge != null && parameter.kind == IrParameterKind.DispatchReceiver)
+                    irAs(slot(args, i), type)
+                else argument(slot(args, i), type, symbols, visible.parameters.getOrNull(i)?.type)
                 val element = parameter.varargElementType
                 arguments[i] = if (element == null || slot >= 0) supplied else irIfThenElse(
                     type, missing(slot(args, i)), IrVarargImpl(startOffset, endOffset, type, element.eraseTypeParameters(), emptyList()), supplied,

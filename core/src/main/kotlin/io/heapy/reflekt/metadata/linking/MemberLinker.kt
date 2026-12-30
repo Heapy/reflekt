@@ -163,9 +163,11 @@ private fun MetadataBuilder.inherit(
     val compiled = functions[token]
     if (compiled?.isDeclared == true || contributors?.containsKey(token) == true) return true
     val key = token.matchingKey(compiled?.reference)
-    val rebound = source.inherit(key, child, arguments, projection) ?: return false
+    val frozen = token !in projection.linked && (ref.owner as? KClass<*>)?.java?.isInterface == true
+    val rebound = source.inherit(key, child, arguments, projection, compiled.forwardingOwner(child, frozen)) ?: return false
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
-    val writer = if (setter == null) null else setter.inherit(key, child, arguments, projection) ?: return false
+    val writer = if (setter == null) null else setter.inherit(key, child, arguments, projection,
+        setters[key].forwardingOwner(child, frozen)) ?: return false
     val first = if (token in projection.linked) compiled ?: return true else null
     val classMethod = projection.record(token, ref, rebound)
     val jvm = projection.jvmDispatch
@@ -359,8 +361,15 @@ private fun GeneratedFunction.bindMethodParameters(
     return method.immutableCopy()
 }
 
+// A forwarding method belongs to the frozen child. The installed interface owns its defaults.
+private fun GeneratedFunction?.forwardingOwner(child: KType, frozen: Boolean): Class<*>? {
+    if (!frozen || this == null) return null
+    val owner = (slots.firstOrNull() as? ErasedParameter)?.direct ?: return null
+    return owner.takeIf { !it.isInterface && it.kotlin == child.classifier }
+}
+
 private fun ParameterMetadata.projected(
-    key: KCallable<*>, type: KType, setter: Boolean, unboxes: Boolean,
+    key: KCallable<*>, type: KType, setter: Boolean, unboxes: Boolean, forward: Class<*>?,
 ): ErasedParameter {
     val original = this as? ErasedParameter
     val erased = if (token != type) erasedClass() else null
@@ -368,12 +377,13 @@ private fun ParameterMetadata.projected(
     if (index != 0 && type.hasTypeMarkers()) modifiers = modifiers or PARAMETER_MARKED_TYPE
     if (unboxes) modifiers = modifiers or PARAMETER_UNBOXES_VALUE
     return ErasedParameter(index, name, type, modifiers, metadata, key, setter,
-        original?.direct ?: erased, original?.defaults ?: erased)
+        (if (index == 0) forward else null) ?: original?.direct ?: erased, original?.defaults ?: erased)
 }
 
 /** Bind each inherited signature against the concrete parent edge, including type-use markers. */
 private fun GeneratedFunction.inherit(
     key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>, projection: ParentProjection,
+    forward: Class<*>? = null,
 ): GeneratedFunction? {
     val substituteVariance = projection.substituteVariance
     var method = emptyList<KTypeParameter>()
@@ -396,16 +406,20 @@ private fun GeneratedFunction.inherit(
                 boxes.add(IndexedValue(input.index, value))
             }
         }
-        inputs.add(slot.projected(key, type, isSetter, value != null))
+        inputs.add(slot.projected(key, type, isSetter, value != null, forward))
         types.add(KTypeProjection.invariant(type))
     }
     val result = signature.arguments.last().type?.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
     types.add(KTypeProjection.invariant(result))
     val signature = (signature.classifier as KClass<*>).token(types, false)
     if (result.hasTypeMarkers(includeDefinite = true)) bits = bits or FUNCTION_MARKED_RETURN
-    val invoke = if (boxes == null) body else {
+    var invoke = if (boxes == null) body else {
         bits = bits and FUNCTION_PAIR_BODY.inv()
         ValueArgumentBody(body, boxes)
+    }
+    if (forward != null) {
+        bits = bits and FUNCTION_PAIR_BODY.inv()
+        invoke = ForwardingBody(forward, invoke)
     }
     val variables = DescriptorSignature.variables(method, signature, bits, projection.jvmDispatch,
         child.arguments.isNotEmpty(), key is KProperty<*>)
