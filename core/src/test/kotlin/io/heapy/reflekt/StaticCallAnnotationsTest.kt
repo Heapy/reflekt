@@ -8,9 +8,58 @@ import kotlin.reflect.typeOf
 import kotlin.test.*
 
 private fun entryPoint(value: String = "default") = value
+@JvmInline private value class CallCode(val value: Int)
+private fun byCode(name: String, code: CallCode? = null) = name + (code?.value ?: 0)
+private fun withCount(name: String, code: CallCode? = null, count: Int = 2) = byCode(name, code) + count
 
 class StaticCallAnnotationsTest {
     private annotation class Marker(val name: String)
+
+    private fun valueDefaults(events: MutableList<String>, mixed: Boolean) = MetadataBuilder().run {
+        val reference = if (mixed) ::withCount else ::byCode
+        val signature = if (mixed) typeOf<(String, CallCode?, Int) -> String>()
+            else typeOf<(String, CallCode?) -> String>()
+        val lookup = deferredAnnotations(false, false) {
+            events += "method"
+            listOf(Marker("method"))
+        }
+        add(reference, signature, FUNCTION_STATIC or FUNCTION_CALL_ANNOTATIONS, lookup) {
+            events += "body"
+            val name = it[0] as String
+            val code = if (isOmitted(it[1])) null else it[1] as CallCode?
+            if (mixed) withCount(name, code, if (isOmitted(it[2])) 2 else it[2] as Int)
+            else byCode(name, code)
+        }
+        plainParameter("name", PARAMETER_VALUE)
+        plainParameter("code", PARAMETER_VALUE or PARAMETER_OPTIONAL or PARAMETER_INLINE_DEFAULT)
+        if (mixed) plainParameter("count", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+        build().functions.getValue(reference)
+    }
+
+    @Test fun onlyOrdinaryDefaultsRequireEarlyStaticLookup() {
+        for (mixed in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            val missing = valueDefaults(events, mixed)
+            assertFailsWith<IllegalArgumentException> { missing.callBy(emptyMap()) }
+            assertEquals(if (mixed) listOf("method") else emptyList(), events)
+            events.clear()
+            val method = valueDefaults(events, mixed)
+            val args = object : Map<KParameter, Any?> by emptyMap() {
+                override fun containsKey(key: KParameter): Boolean {
+                    events += key.name!!
+                    return key.index == 0
+                }
+                override fun get(key: KParameter) = "value"
+            }
+            assertEquals(if (mixed) "value02" else "value0", method.callBy(args))
+            assertEquals(if (mixed) listOf("method", "name", "code", "count", "body")
+                else listOf("name", "code", "method", "body"), events)
+            val keys = method.parameters
+            assertEquals(if (mixed) "other42" else "other4",
+                method.callBy(mapOf(keys[0] to "other", keys[1] to CallCode(4))))
+            assertEquals(1, events.count { it == "method" })
+        }
+    }
 
     private fun entry(
         events: MutableList<String>, optional: Boolean, lookup: Boolean = true,
