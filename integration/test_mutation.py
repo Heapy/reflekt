@@ -230,6 +230,31 @@ class PitEvidenceTest(TestCase):
             with self.assertRaises(ValueError):
                 call_sites(bad, "Relation.kt")
 
+    def test_inlined_initializer_keeps_the_caller_file_and_exact_line(self):
+        row = self.add("SURVIVED", 0)
+        owner = "Holder$special$$inlined$initialize$1"
+        row.find("mutatedClass").text = "io.heapy.reflekt.types." + owner
+        row.find("lineNumber").text = "4"
+        folder = self.root / CORE / "types"
+        (folder / "Holder.kt").write_text("class Holder {\n    val key =\n        initialize()\n}\n")
+        classes = self.root / "core/build/classes/kotlin/main/io/heapy/reflekt/types"
+        (classes / (owner + ".class")).touch()
+        data = ("SourceDebugExtension:\n  SMAP\n  Relation.kt\n  Kotlin\n  *S Kotlin\n  *F\n"
+                "  + 1 Relation.kt\n  io/heapy/reflekt/types/Relation$initialize$1\n"
+                "  + 2 Holder.kt\n  io/heapy/reflekt/types/Holder\n  *L\n"
+                "  1#1,2:1\n  2#2,2:3\n  *E\n")
+        with patch("mutation.subprocess.run") as javap:
+            javap.return_value.stdout = data
+            result, = self.rows(1, 0)
+            self.assertEqual((result["path"], result["line"], result["bytecode_line"], result["status"]),
+                             (CORE + "types/Holder.kt", 3, 4, "survived"))
+            for bad in (data.replace("Holder.kt", "Unknown.kt"), data.replace("types/Holder", "types/Other"),
+                        data.replace("2#2", "2#3"), data.replace("2#2", "4#2"),
+                        data.replace("2#2,2:3", "2#2,2:2"), data.replace("2#2,2:3", "2#2:3")):
+                javap.return_value.stdout = bad
+                with self.subTest(smap=bad), self.assertRaises(ValueError):
+                    self.rows(1, 0)
+
     def test_java_bridges_and_shared_sources_cannot_disappear_from_the_core_score(self):
         for module, name in (("src/main/java", "Getter.java"), ("build/classes/java/main", "Getter.class")):
             path = self.root / "core" / module / "io/heapy/reflekt/resolution" / name

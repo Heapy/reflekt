@@ -366,6 +366,24 @@ def call_sites(debug, name):
     return result
 
 
+def inline_source(debug, name, owner):
+    if "$$inlined$" not in owner or "*S KotlinDebug\n" in debug:
+        return name, call_sites(debug, name)
+    # A crossinline body inside an anonymous class has a two-file Kotlin SMAP.
+    # The class reports the helper's file. Its second range is the caller's code.
+    data = debug.replace("\n  ", "\n")
+    match = re.search(
+        rf"SourceDebugExtension:\nSMAP\n{re.escape(name)}\nKotlin\n\*S Kotlin\n\*F\n"
+        rf"\+ 1 {re.escape(name)}\n[\w/$-]+\n\+ 2 ([\w-]+\.kt)\n([\w/$-]+)\n"
+        r"\*L\n1#1,(\d+):1\n(\d+)#2(?:,(\d+))?:(\d+)\n\*E(?:\n|$)", data)
+    if not match:
+        raise ValueError(f"Unrecognized inlined class mapping for {owner}")
+    caller, enclosing, end, source, count, bytecode = match.groups()
+    if not owner.startswith(enclosing + "$") or int(bytecode) != int(end) + 1:
+        raise ValueError(f"Inconsistent inlined class mapping for {owner}")
+    return caller, {int(bytecode) + i: int(source) + i for i in range(int(count or 1))}
+
+
 def source_index(root):
     root = root.resolve()
     sources = {}
@@ -412,8 +430,13 @@ def pit_rows(xml, log, root=ROOT):
         if line > size and name.endswith(".kt"):
             if owner not in debug:
                 output = subprocess.run(["javap", "-v", code], check=True, text=True, capture_output=True).stdout
-                debug[owner] = call_sites(output, name)
-            line = debug[owner].get(raw_line, 0)
+                debug[owner] = inline_source(output, name, relative)
+            origin, mapping = debug[owner]
+            mapped = relative.rsplit("/", 1)[0] + "/" + origin
+            if mapped not in sources:
+                raise ValueError(f"Missing inline source {mapped} for {owner}")
+            path, size, digest = sources[mapped]
+            line = mapping.get(raw_line, 0)
         if not 1 <= line <= size:
             raise ValueError(f"Unmapped bytecode line {owner}:{raw_line}")
         method, descriptor, mutator = (row.findtext(k) for k in ("mutatedMethod", "methodDescription", "mutator"))
