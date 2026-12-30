@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 48](architecture.md#changes-across-modules) preserves the order of signature annotation reads independently of member sorting. Rebuild all indexed modules together. Both versions passed the [incremental history](quality-and-reliability.md#4-stateful-incremental-testing). Fix remaining [signature lookups](quality-and-reliability.md#1-differential-fuzzing) during overload resolution, calls and generic bound inspection. All four [runtime PIT gates](quality-and-reliability.md#3-mutation-testing) passed locally. Verify the 47 → 48 migration and hosted checks.
+[Format 48](architecture.md#changes-across-modules) preserves signature annotation reads during member discovery and reflective calls. Rebuild all indexed modules together. Both versions passed the [incremental history](quality-and-reliability.md#4-stateful-incremental-testing) and the [47 → 48 migration](quality-and-reliability.md#16-published-artifacts). Fix [overload and generic bound lookup](quality-and-reliability.md#1-differential-fuzzing) and finish the hosted checks.
 
-Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The format 48 compiler at `a10f70f1` needs 3,730 observed changes across 4,388 selected sites.
+Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The compiler at `1271226d` needs 3,758 observed changes across 4,421 selected sites.
 
-The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. Linux reproduced the Lite constructor and metadata improvements at `31993bdc`. Rotating dispatch still took 11.4% longer on Linux. Check that regression and repeat the unresolved budgets on the integrated revision.
+The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. Private handle invocations missed again at `478bd058`. Address those regressions and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
