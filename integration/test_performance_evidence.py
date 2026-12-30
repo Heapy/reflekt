@@ -1,5 +1,6 @@
 """A successful replay never turns an unresolved or legacy comparison into a pass."""
 import copy
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -116,6 +117,30 @@ class BudgetComparisonTest(unittest.TestCase):
                 audit.assess(SUITES, False, primary, focused=focused, focused_repeats=bad)
         with self.assertRaises(ValueError):
             audit.assess(SUITES, False, primary, focused_repeats={"cache-32": primary})
+
+    def test_replay_discloses_only_measured_baselines_including_repeated_handles(self):
+        rows = [reading("met"), dict(metric="Minimal runtime", unit="KiB", after=215, budget="monitor")]
+
+        def restore(folder, target, suite, run, after):
+            return dict(run=run, artifacts=[dict(scope=s, name=s, gatePassed=True) for s in audit.runs.GATED[suite]])
+
+        with tempfile.TemporaryDirectory() as work, patch.object(audit.runs, "restore", restore), \
+                patch.object(audit, "paired_budgets", return_value=rows), patch.object(audit, "summaries", return_value=[]):
+            root = Path(work)
+            output = root / "report"
+            audit.replay(root, output, "1"*40, {"all": 10}, repeats=["handles=11"])
+            data = json.loads((output / "assessment.json").read_text())
+            expected = dict.fromkeys(BUDGETS, audit.ORIGINAL)
+            expected["handles"] = audit.HANDLES
+            self.assertEqual(expected, data["baselines"])
+            self.assertEqual({"met": len(BUDGETS)}, data["counts"])
+            summary = (output / "summary.md").read_text()
+            self.assertIn(f"`handles` | `{audit.HANDLES}`", summary)
+            self.assertIn(f"`{audit.ORIGINAL}`", summary)
+
+            primary = audit.replay(root, output, "1"*40, {"primary": 12})
+            self.assertEqual({"all": audit.ORIGINAL}, primary["baselines"])
+            self.assertNotIn(audit.HANDLES, (output / "summary.md").read_text())
 
     def test_offline_repeat_replays_each_receipt_once_and_preserves_every_original_report(self):
         observed = []

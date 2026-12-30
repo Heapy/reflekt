@@ -77,6 +77,7 @@ def assess(suites, legacy, primary=None, repeat=None, *, focused=None, focused_r
     complete = not (missing or absent or legacy)
     return dict(complete=complete, accepted=complete and status == "met", missing=missing, missingScopes=absent,
                 legacy=legacy, primary=verdict(groups["all"]) if "all" in groups else "unmeasured", budgets=status,
+                baselines={scope: baseline(scope) for scope in groups},
                 counts=dict(Counter(row["state"] for row in results)), checks=results)
 
 
@@ -84,8 +85,12 @@ def assess(suites, legacy, primary=None, repeat=None, *, focused=None, focused_r
 HANDLES = "ab723b1188264fd2b9ab365f55f29c7d6407cd1b"
 
 
+def baseline(scope):
+    return HANDLES if scope == "handles" else ORIGINAL
+
+
 def paired_budgets(folder, after, scope, passed, *, legacy):
-    before = HANDLES if scope == "handles" else ORIGINAL
+    before = baseline(scope)
     adapters = scope == "adapters"
     selection = None if scope == "all" or adapters else scope
     if selection:
@@ -186,9 +191,16 @@ def summaries(suite, stamp, root):
 
 def markdown(data):
     lines = ["# Reflekt performance evidence", "",
-             f"Baseline `{data['before']}` · Candidate `{data['after']}`.",
+             f"Candidate `{data['after']}`.",
              f"Paired budgets **{data['budgets']}** · Evidence **{'complete' if data['complete'] else 'incomplete'}**.",
              "Independent runs retain separate measurements and intervals. No timings are pooled across hosts.", ""]
+    baselines = data["baselines"]
+    if baselines:
+        lines += ["| Budget scopes | Baseline commit |", "|---|---|"]
+        for commit in dict.fromkeys(baselines.values()):
+            scopes = ", ".join(f"`{scope}`" for scope, revision in baselines.items() if revision == commit)
+            lines.append(f"| {scopes} | `{commit}` |")
+        lines.append("")
     if data["legacy"]:
         lines += ["Historical evidence can omit launch commands, binaries and JVM logs. It cannot pass acceptance.", ""]
     if data["missing"]:
