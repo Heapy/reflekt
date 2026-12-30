@@ -3,6 +3,7 @@ from argparse import ArgumentParser
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 from compiler_branch_paths import default_asm, scan_payloads
 from compiler_mutation.evidence import requirements
@@ -80,13 +81,21 @@ def classify(base, head):
     return groups, matches, removed
 
 
+class Observation(NamedTuple):
+    status: str
+    key: str = ""
+    pair: str = ""
+    control: str = ""
+    mutant: str = ""
+
+
 def observation(profile, trial, credit):
     """Fingerprint only the public before/after pair selected by the original verifier."""
     status = trial["status"]
     if status not in STATUSES:
         raise ValueError("Invalid trial status")
     if not credit or credit["profile"] != profile:
-        return status, "", ""
+        return Observation(status)
     if status not in CHANGES:
         raise ValueError("Missing credited trial")
     changes = trial.get("witnesses", {})
@@ -104,12 +113,12 @@ def observation(profile, trial, credit):
     pair = changes.get(key)
     if not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]:
         raise ValueError("Missing credited observation")
-    return status, key, digest(pair)
+    return Observation(status, key, digest(pair), digest(pair[0]), digest(pair[1]))
 
 
 def compare_observations(before, after, paired):
     def details(samples):
-        return [dict(status=status, key=key or None, digest=pin or None) for status, key, pin in sorted(samples)]
+        return [dict(status=item.status, key=item.key or None, digest=item.pair or None) for item in sorted(samples)]
 
     if not after:
         state = "paired_pending" if paired else "no_paired_evidence"
@@ -118,9 +127,18 @@ def compare_observations(before, after, paired):
     elif before == after:
         state = "reproduced"
     else:
-        (status, key, _), = after
-        state = "changed" if key else "survived" if status == "survived" else "unconfirmed"
-    return dict(state=state, before=details(before), after=details(after))
+        current, = after
+        state = "changed" if current.key else "survived" if current.status == "survived" else "unconfirmed"
+    result = dict(state=state, before=details(before), after=details(after))
+    if state == "changed":
+        original, = before
+        # Comparing values from different report fields or suite probes would be misleading.
+        if original.key != current.key:
+            result["changed_parts"] = ["key"]
+        else:
+            result["changed_parts"] = [part for part in ("control", "mutant")
+                                       if getattr(original, part) != getattr(current, part)]
+    return result
 
 
 def coverage(samples):
@@ -240,7 +258,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
         rows.append(dict(id=key, kind=groups[key], method=method(site), targets=site["targets"],
                          operation=site["operation"], paired=sorted(paired.get(key, ())),
                          coverage=changed_coverage(hits[key], paired.get(key, set())),
-                         trials={p: sorted({status for status, _, _ in outcomes})
+                         trials={p: sorted({item.status for item in outcomes})
                                  for p, outcomes in trials.get(key, {}).items()},
                          witnesses=sorted(kills.get(key, ()))))
     checks = []
