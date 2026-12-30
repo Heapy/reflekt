@@ -18,6 +18,12 @@ Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived obs
 
 The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had no hits, 28 hit only on 2.4.21, 85 only on 2.5.0, 339 exhausted all paired inputs, one was blocked and 1,792 had unused pairs. The 94,862 remaining pairs leave a conditional ceiling of 3,434. Reopening 29 ambiguous exhaustions gives 3,463. Reopening every failure leaves 113 clean exhaustions and a ceiling of 3,660.
 
+**The 121 inputs have a conditional ceiling of 3,357**, 43 short of the gate. Two disjoint replays exhausted the last pair on 46 sites and both remaining pairs on 60 more. Of two others, `portable-factories` exposed an empty factory list after four compiler errors at `Portable.visitCall`, and `parent-shapes` disagreed across versions. Reopening all ambiguous cases leaves 3,773 − 310 − 46 − 60. This assumes stable outcomes, including failures. Reopening even ordinary compiler and application failures gives 3,621. Neither calculation proves equivalence.
+
+Both replays verified original hits, controls and raw trials independently. The 169 new trials included 66 survivors, 84 compiler failures (58 exit 2), 17 application failures, one disagreement and one repeated value change. The one-input group used 194 K2 launches in 680 s on macOS ARM64 BellSoft 17.0.21.1+5. The two-input group used 422 in 1,364 s on Linux x64 Temurin 17.0.21.1+2.
+
+[Replaying seven follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **55 distinct additions on 55 previously uncredited sites**, including two exhausted and two previously unreached sites. They changed 49 application results and six public warnings (338 K2 launches, 1,139 s). The original 41.0% is unchanged.
+
 Outcomes overlap. There were 1,163 sites with a survivor, 1,036 with compiler errors, 290 with application errors, 76 with invalid reports, 51 with version disagreements and 13 with uncredited value changes. Boolean, null and zero tests account for 685, 653 and 512 sites. The sole harness error was an empty mutable property list at `InheritedDeclaration.kt:71`. Both versions printed an incomplete `settings.access|` record.
 
 - Of 676 paired output changes, 433 changed only generated indexes, including 66 in `CallableMetadataGenerator` and 51 in `MetadataGenerator`. Try nullable arguments, independent provider consumers and delayed annotation reads. Another 468 sites had unchanged outputs, 19 changed on one target and 1,196 had no surviving trials.
@@ -147,16 +153,25 @@ javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPat
 java -cp "$frozen:$asm" VersionPathsTest
 ```
 
-For the residual experiment at `1777b518`, use an absolute `compiler` path and JDK 17. Save the last output line of the first launch as `digest` independently of the trial directory. My local pin was `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830`.
+Use an absolute `compiler` path and JDK 17 for each residual run. At `1777b518` use `n=2`. At `33c60d07` run once for each of `n=1` and `n=2`. Check the emitted digest independently on the same host. Count the original exhaustions only once across groups with different remaining counts.
 
 ```bash
+set -eo pipefail
 repeat_inputs() (
   cd "$frozen" && python3 -I -B "$residual" "${pins[@]}" --compiler "$compiler" \
-    --out "$frozen/residual" --remaining 2 --max-passes 2 "$@"
+    --out "$frozen/residual-$n" --remaining "$n" --max-passes "$n" "$@"
 )
-repeat_inputs
+digest=$(repeat_inputs | tee /dev/stderr | tail -n 1)
 repeat_inputs --check "$digest"
 ```
+
+Independent digests for the original residual archives, which include host-specific evidence
+
+| Campaign | n | SHA-256 |
+| --- | ---: | --- |
+| 1777b518 | 2 | `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830` |
+| 33c60d07 | 1 | `a18e36ec21c51817a545ed7c05863902028ec63392a196a35d17895d52eacc1c` |
+| 33c60d07 | 2 | `0b75fd04e55868c9d7c995a0d4c27dc7dc31ebbae10ed4d626395a13c3c519ca` |
 
 For individual inputs use the [revision-specific pilot commands](../integration/compiler_oracles/experiments.md) with the same inventory and controls on both arms.
 

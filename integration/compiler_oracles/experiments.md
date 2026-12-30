@@ -4,7 +4,7 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv) and [646b0741](646b0741.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
@@ -13,6 +13,7 @@ cd "$work"
 case "$campaign" in
   1777b518) compiler_id=80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039 ;;
   646b0741) compiler_id=c09e26794adfe46b3ae343faf02bf5af193827ab8ef86153ed427cca4e046cee ;;
+  33c60d07) compiler_id=9110e9c1116cd58528eb83e82957fab86221ef50945ab8423742d3e992366651 ;;
   *) exit 2 ;;
 esac
 PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" "$compiler_id" <<'PY'
