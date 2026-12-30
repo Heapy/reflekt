@@ -67,6 +67,8 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
+                     "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
     "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",
                      "parents|[Named, Tagged]|[Tagged, Named, Any]|[Base, Named]"),
     "histogram-keys": ("Histogram", None, "boundary.HistogramKt", "histogram|"
@@ -518,6 +520,7 @@ REPLACEMENTS = {
 }
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+             "chart-labels": "ChartLabels",
              "replacement": "Replacement", **PORTABLE_READERS, "portable-tags": "TagReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
@@ -654,7 +657,16 @@ def matrix_source():
             f"typealias Shape = Matrix<{arguments}>\n")
 
 
-GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueries": matrix_source}
+def chart_source():
+    # Each array fits on its own. The complete annotation list spans multiple batches.
+    left = ",".join(map(str, range(540)))
+    right = ",".join(map(str, range(540, 1080)))
+    return ((FIXTURES / "ChartTables.kt").read_text() + "\n"
+            f"@Start([{left}])\n@Axis\n@End([{right}])\nclass Chart\n")
+
+
+GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueries": matrix_source,
+              "ChartTables": chart_source}
 
 
 def source_hashes(extra=()):

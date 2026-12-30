@@ -1254,6 +1254,29 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertIn("integration/compiler_oracles/Contract.kt", profiles.source_hashes())
 
+    def test_chart_labels_check_the_whole_list_and_default_initialization_across_batches(self):
+        name = "chart-labels"
+        self.assertEqual(profiles.units(name), ["ChartTables", "ChartLabels"])
+        self.assertEqual(passes(name), 2)
+        source = profiles.GENERATORS["ChartTables"]()
+        left = ",".join(map(str, range(540)))
+        right = ",".join(map(str, range(540, 1080)))
+        self.assertIn(f"@Start([{left}])\n@Axis\n@End([{right}])\nclass Chart", source)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work)
+            (path / "ChartTables.kt").write_text(source.replace("539])", "540])"))
+            with self.assertRaisesRegex(ValueError, "generated source"):
+                evidence.replay(path, name, "control")
+        labels = "[end=true, scale=LOG, start=true]"
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["chart", "[]", labels, "[LINEAR, LOG]", labels, "[LINEAR, LOG]"])
+        for value in (labels, "[LINEAR, LOG]"):
+            changed = expected.replace(value, "[]")
+            self.assertEqual(audit.sample(changed, expected), changed)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2, "REPORT.fallback": ["14:49 annotations (indexed operation may require JVM fallback)"],
+        })
+
     def test_payload_fixture_preserves_positions_on_both_sides_of_the_limit(self):
         generated = profiles.GENERATORS["Payload"]()
         values = ",".join(map(str, range(1025)))

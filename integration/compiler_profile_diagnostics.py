@@ -207,6 +207,11 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "chart-labels": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (20, 37)),
+    ], [
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (14, 49)),
+    ]),
     "lite-parents": source_contract([
         (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (17, 46), (18, 47), (19, 46)),
     ], [
