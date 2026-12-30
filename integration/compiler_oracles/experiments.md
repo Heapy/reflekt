@@ -1550,6 +1550,22 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilo
 at_slots calendar23 java-arrays 95 434 477 694 1042 1046 1181 1300 1306 1390 1826 1902 1924 1932 1968 2813 3021 3086 3118 3236 3438 3643 3646 3670 3773 3836 3977 4068 4176 4557 4726
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
+# Start again at b3864986.
+at_slots class-retention23 class-queries 555 630 1411 1560 1577 1683 1937 2273 2695 2697 2947 3233
+at_slots layer-old23 nested-defaults 630 1577 1683 2695
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-retain23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" class-queries
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-layer23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" nested-defaults
+# Replace integration/ with the snapshot from ff6641cc.
+at_slots tag-previous23 local-rows 18 528 555 630 745 1137 1411 1415 1560 2107 2139 2187 2273 2607 2695 2782 2947 3651 3699 4145 4179
+# Add LocalRows.kt and its input and diagnostic entries from 2e437f52.
+at_slots tag-lookup23 local-rows 745 2607 4145
+at_slots tag-others23 local-rows 18 179 315 528 555 630 981 1137 1411 1415 1560 2107 2139 2187 2273 2695 2782 2947 3651 3699 4133 4179
+at_slots tag-add23 local-rows 851 1727 1916 2045 3474 3863
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1775,4 +1791,17 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilo
 at_slots calendar-now23 java-arrays 69 437 500 652 1027 1046 1305 1311 1393 1607 1930 1968 2556 2814 3086 3116 3236 3434 3451 3588 3664 3687 3763 3848 3986 4062 4076 4186 4189 4577 4602
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock-now23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
+# Start again at ea345321.
+at_slots class-retention-now23 class-queries 554 630 1412 1556 1573 1681 1935 2276 2699 2701 2950 3233
+at_slots layer-old-now23 nested-defaults 630 1573 1681 2699
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-retain-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" class-queries
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-layer-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" nested-defaults
+# Replace integration/ with the snapshot from ff6641cc and add LocalRows.kt and its input and diagnostic entries from 2e437f52.
+at_slots tag-now23 local-rows 18 180 310 527 554 630 749 986 1140 1412 1416 1556 2102 2133 2182 2276 2610 2699 2787 2950 3669 3715 4145 4156 4192
+at_slots tag-add-now23 local-rows 856 1726 1913 2042 3491 3876
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
 ```
