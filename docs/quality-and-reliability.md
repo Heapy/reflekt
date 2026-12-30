@@ -42,7 +42,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-Offline replay of seed 2026363 at [`1777b518`](https://github.com/Heapy/reflekt/actions/runs/52492185464/attempts/1), [`057c99ae`](https://github.com/Heapy/reflekt/actions/runs/52521983034/job/162505655504) and [`9cf0ff11`](https://github.com/Heapy/reflekt/actions/runs/52531461470) matched 156,048 observations per Kotlin version across all 2,048 programs. Each run also replayed 100 edits with eight expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of [seed 2026364](https://github.com/Heapy/reflekt/actions/runs/52636271864/attempts/1) at `257244d7` matched 156,176 observations per Kotlin version across 2,048 programs. Both versions replayed 100 edits with nine expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -58,6 +58,8 @@ The [type matrix](../integration/type_relations.py) compares all 866,761 ordered
 The [inherited suspend probe](../integration/compiler_oracles/Masks.kt) caught two dispatch errors at `27227bef` on both compilers. One context plus 31 value parameters requested an extra mask, causing `NoSuchMethodError`. With 32 value parameters the same context needlessly required a [dependency index](../integration/compiler_oracles/MaskLibrary.kt). Count contexts and values, excluding both receivers. After the fix, 30 cases around 32 and 64 bits matched direct calls in source, indexed dependencies and incremental rereads with passes enabled and disabled on both K2 versions (360 comparisons).
 
 The [pass matrix](../integration/scenarios/InvocationErrors.kt) now checks both `callBy` and `callSuspendBy` on declared and inherited functions. The ordinary and context cases returned 7 and 38 respectively, with all optimizations, none and each pass disabled separately on both compilers. Full threw `KotlinReflectionInternalError` on all eight calls per compiler.
+
+The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) compares 37 argument failures and checks that a throwing constructor runs exactly once. Set `REFLEKT_CONVERSION_JAVA` to a JDK 25 `bin/java` when running [pass isolation](../integration/optimizations.sh) on JDK 17. This runs the same bytecode on both reflection implementations. The [Lite suite](../integration/lite.sh) also compares 363 outputs across four configurations on each JDK. Before `25fdcc38`, generated calls lost the cause of failed unboxing and invalid constructor arguments on JDK 25.
 
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
@@ -92,7 +94,9 @@ Local JDK 17 PIT at `4a1a0f98` and [Linux at `9cf0ff11`](https://github.com/Heap
 
 At `66a345de` Linux JDK 17 PIT killed 2,280/2,534 core mutations. The displayed 90.0% fell one short of the exact 2,281 minimum. All 16 seeds failed their named checks. After adding [custom facade](../core/src/test/kotlin/io/heapy/reflekt/CatalogRegistrationTest.kt) and [incomplete hierarchy](../core/src/test/kotlin/io/heapy/reflekt/IsolatedTypeGraphTest.kt) cases, JDK 17 on macOS at `0412d1a2` killed 2,284/2,534 (90.1%) with 205 survivors, 29 uncovered sites and 16 timeouts. Types reached 371/385, binding 151/154 and resolution 282/296. The [report](../integration/mutation.py) now includes the exact minimum.
 
-At `33c60d07` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/52622406891/job/162840007088) killed 2,285/2,534 core mutations. The 205 survivors, 29 uncovered sites and 15 timeouts remain in the denominator. The narrower scores were unchanged.
+At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/52636271864/job/162886689348) killed 2,291/2,540 core mutations. The 205 survivors, 29 uncovered sites and 15 timeouts remain in the denominator. Types reached 371/385, binding 151/154 and resolution 282/296.
+
+At `782eda89` Linux JDK 17 passed the full local suite. PIT killed 2,308/2,560 core mutations with 207 survivors, 29 uncovered sites and 16 timeouts. Binding reached 155/160. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
 #### Compiler calibration
 
@@ -141,7 +145,9 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers eight edits to query helpers, numeric conversion, scalar invokers, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Changing the third slot of `TripleInvoker` recompiled only the edited dependency and its one emitter. Restoring the dependency recovered the original bytecode and behavior.
+The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers ten edits to query helpers, argument conversions, scalar invokers, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Changing `TripleInvoker`, `rejectPrimitive` or `constructionFailure` recompiled only the edited dependency and its one emitter. Restoring the dependency recovered the original bytecode and behavior.
+
+Before `1eb3a132`, adding or removing `liteClass` invalidated unrelated files across the module. The [Lite history](../integration/lite-history.sh) changes only the dependency. Both compilers now recompile the two Lite callers, including the one using the unchanged `litePrimary`. Execution, REPORT diagnostics and bytecode match clean builds in both directions.
 
 At `33c60d07`, changing `PairInvoker.invokePair` could produce an `AbstractMethodError` on first use. Both compilers now diagnose ten missing or incompatible interfaces. The [binary root check](../integration/output_roots.py) swaps only the library under a frozen client. Before `d1bde20f`, clients compiled against a JAR or a class directory beneath their output kept the old scalar, array and nested annotation defaults. Both layouts now match Full and the sibling-directory control, including explicit values. The [integrated checks](https://github.com/Heapy/reflekt/actions/runs/52628612689) passed on both compilers. An independent Linux replay of seed `2026364` also matched clean builds after 35 edits per compiler.
 
@@ -281,7 +287,7 @@ After publishing the local fixtures, run `python3 integration/ktor.py --kotlin 2
 
 Run `integration/check.sh` for JVM behavior and [Android bytecode checks](../integration/closed_bytecode.py). Changes to the closed application or its toolchain run the [application assertions](../integration/app/src/main/kotlin/Rpc.kt) on Android API 26 for both Kotlin versions in pull requests and on pushes to `master`. Dispatch `Closed JVM application` to cover API 26, API 36 and Native Image. Each artifact includes the toolchain, input digests and output sizes. A missing indexed handler must fail before the application prints its success marker.
 
-After a [stalled ADB shell](https://github.com/Heapy/reflekt/actions/runs/52613885667/attempts/1), the [ART runner](../integration/android-art.sh) bounds each boot probe and reconnects only the selected emulator after consecutive transport failures. The 180-second boot deadline, API check and single application execution remain in force. [Android APIs 26 and 36 and Native Image](https://github.com/Heapy/reflekt/actions/runs/52623551860) passed on both Kotlin versions at `33c60d07`.
+After a [stalled ADB shell](https://github.com/Heapy/reflekt/actions/runs/52613885667/attempts/1), the [ART runner](../integration/android-art.sh) bounds each boot probe and reconnects only the selected emulator after consecutive transport failures. The 180-second boot deadline, API check and single application execution remain in force. [Android APIs 26 and 36 and Native Image](https://github.com/Heapy/reflekt/actions/runs/52636277907) passed on both Kotlin versions at `257244d7`.
 
 ### 12. Compatibility matrix
 
@@ -293,7 +299,7 @@ At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heap
 
 For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
 
-Both pinned rows also passed locally against the `33c60d07` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. The [quality run](https://github.com/Heapy/reflekt/actions/runs/52622406891) passed 37 jobs. Neither Apple job acquired a runner in three attempts.
+Both pinned rows passed locally against the `782eda89` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. At `257244d7` the [first hosted attempt](https://github.com/Heapy/reflekt/actions/runs/52636271864/attempts/1) passed 37 jobs. Neither Apple job acquired a runner.
 
 ## P1 · Performance and architecture
 
@@ -423,7 +429,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-The Linux `matrix.json` files at [`801323c5`](https://github.com/Heapy/reflekt/actions/runs/52559488172), [`33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622373697) and [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) match the macOS and independent Linux replays byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+The Linux `matrix.json` files at [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) match the macOS replay and the Linux replay at `782eda89` byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -448,7 +454,7 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
-Independent checkouts reproduced 43 JVM files on Linux at `66a345de` and 79 files including portable variants on macOS ARM64 at `33c60d07`. Each checkout verified 11,071 links. Both Kotlin versions passed 18 JVM samples and the format 41 → 42 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. Both Linux [catalog jobs](https://github.com/Heapy/reflekt/actions/runs/52622399803) and [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/52622392935) passed. The 2.4.21 Apple catalog passed on retry. Three attempts left the 2.5.0 Apple catalog and both Apple release jobs without a hosted runner.
+At `782eda89` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,196 links. Both Kotlin versions passed 18 JVM samples and the format 43 → 44 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. Verify hosted [release](../.github/workflows/release-verification.yml) and [catalog](../.github/workflows/portable.yml) jobs on the integrated revision.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
@@ -460,12 +466,12 @@ At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the b
 
 | Revision | Build | Paired payloads | Incremental | Archives and providers |
 |---|---:|---:|---:|---:|
-| [`ed44b426`](https://github.com/Heapy/reflekt/actions/runs/52610360852) | 3m38s | 4m04s | 10m15s / 6m22s | 8m44s / 6m49s |
 | [`0abc54f8`](https://github.com/Heapy/reflekt/actions/runs/52613885792) | 3m55s | 3m34s | 7m29s / 9m46s | 8m11s / 7m31s |
 | [`74a1aef3`](https://github.com/Heapy/reflekt/actions/runs/52618384449) | 2m40s | 2m55s | 7m12s / 8m20s | 9m24s / 8m13s |
 | [`33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622373697) | 3m31s | 3m24s | 10m27s / 8m06s | 9m42s / 9m44s |
 | [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) | 3m15s | 4m05s | 8m59s / 8m36s | 7m21s / 9m54s |
 | [`42635edf`](https://github.com/Heapy/reflekt/actions/runs/52632278907) | 1m57s | 3m34s | 10m02s / 7m09s | 6m55s / 6m44s |
+| [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) | 3m17s | 2m47s | 11m26s / 10m40s | 7m21s / 10m40s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
