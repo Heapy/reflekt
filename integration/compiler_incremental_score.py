@@ -147,7 +147,7 @@ def evidence(plan, ledgers, watch=None, changed=frozenset()):
             key = row["id"]
             check_coverage(row, sites[key], profiles)
             # Include empty samples so a later miss cannot silently validate an earlier pair.
-            watched = profiles if key in changed else profiles.intersection(watch.get(key, ()))
+            watched = profiles if key in changed or key in watch else ()
             for name in watched:
                 hits[key][name].add(tuple(v for v in VERSIONS if name in row["profiles"][v]))
             paired[key].update(row["paired"])
@@ -207,6 +207,26 @@ def reruns(checks):
     return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
 
 
+def recovery_inputs(checks, hits, trials):
+    """Suggest untried pairs only after accounting for every earlier witness."""
+    jobs = defaultdict(lambda: dict(survived=[], unconfirmed=[], lost_coverage=[]))
+    for row in checks:
+        if row["current"]:
+            continue
+        states = {sample["state"] for sample in row["observations"].values()}
+        reach = {sample["state"] for sample in row["coverage"].values()}
+        if (states.intersection({"mixed", "paired_pending"}) or reach.intersection({"mixed", "not_measured"})
+                or any(len(sample["before"]) != 1 for sample in row["observations"].values())):
+            continue
+        # Preserve a failed repeat even if another old input survived or no longer reaches both targets.
+        reason = "unconfirmed" if "unconfirmed" in states else "survived" if "survived" in states else "lost_coverage"
+        key = row["head"]
+        for name, samples in hits[key].items():
+            if name not in row["previous"] and name not in trials.get(key, {}) and samples == {tuple(VERSIONS)}:
+                jobs[name][reason].append(key)
+    return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
+
+
 def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
     _, originals, prior, _ = evidence(base[0], before)
@@ -260,7 +280,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 **requirements(total),
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
-                previous_witnesses=checks, reruns=reruns(checks), sites=rows)
+                previous_witnesses=checks, reruns=reruns(checks), recovery_inputs=recovery_inputs(checks, hits, trials),
+                sites=rows)
 
 
 def measured_profiles(archive, bundle):
