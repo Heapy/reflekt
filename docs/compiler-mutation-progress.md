@@ -172,6 +172,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | JVM method and accessor forwarding. Retained all 11 prior detections. All 44 selected witnesses reproduced from 5bb30838. | 5 / 24 |
+| b3864986 | Getter and setter annotation placement. Retained 14, with one further change outside the previous paired set. | 1 / 36 |
 | 5bb30838 | Abstract superclass receiver precedence in both parent orders. Retained all three erased argument detections. | 6 / 21 |
 | 5bb30838 | Single and collection results with fallback. Four additional values and one new warning pair. All 19 earlier detections retained. | 5 / 32 |
 | 5bb30838 | Public function discovery alongside Lite facade enumeration. Recovered the omitted file-selection witness. Four retained. Separate adapter classpath. | 4 / 17 |
@@ -223,6 +225,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |
 
 From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. Of 63 retested, 59 reproduced exactly. The other four survived their original inputs and [changed under separate method owners](../integration/compiler_oracles/pilot-results.md#method-annotation-defaults). Of 1,408 pending, 155 have paired controls. Prioritize missing generic arguments, inherited dispatch and reruns as the compiler changes. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
+
+At `5bb30838`, 78 original detectors from `33c60d07` reached both versions again in the retested profiles. Of these, 74 gave the same public observations and three changed only the mutant value. One `kotlin-relays` case lost its witness at `InheritedTypes.bindings` with an application error on both K2s. The other 1,346 unchanged prior detections need controls. See [the repeat comparison](../integration/compiler_oracles/pilot-results.md#checking-earlier-evidence-on-unchanged-methods).
 
 ## Reproduce
 

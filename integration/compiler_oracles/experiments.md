@@ -1270,6 +1270,16 @@ at_slots joined-existing method-owners 260 446 583 670 974 1113 1638 2019 2441 2
 # Add Couriers.kt and its input and diagnostic entries from 858a9fe4.
 at_slots joined-orders courier-calls 260 583 670 974 1113 2019 2669 2918 3317 3425 3909 4019
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-courier-calls courier-calls
+# Start again at 5bb30838 with Depots.kt and its input and diagnostic entries from 1f729f4a.
+at_slots depot-precomp depot-routes 289 362 995
+# Add Gates.kt and its input and diagnostic entries from 28d5cffc.
+at_slots gates-precomp gate-settings 312 429 510 1008 1092 2014 3632
+# Add Loads.kt and its input and diagnostic entries from 2b894ba9.
+at_slots loads-precomp stock-levels 2426 2506
+# Start again at 5bb30838.
+at_slots recheck-unindexed51 unindexed-members 151 197 265 616 622 1119 1246 1353 1470 2116 2494 2508 2567 2712 3090 3134 3204 3324 3648 3659 3749 3754 3811 4341 4454 4487 4491 4521 4568 4645 4691
+at_slots recheck-orders51 kotlin-relays 67 394 842 1809 1880 2516 2553 2682 2734 3604 4001
+at_slots recheck-hierarchy51 hierarchy 160 185 722 989 1020 1083 1658 1805 2120 2233 2457 2844 3024 3150 3234 3260 3455 3520 3565 3822 4005 4007 4021
 ```
 
 On `b3864986` run
@@ -1280,4 +1290,25 @@ at_slots revisit-gauge erased-gauges 272 588 4052
 at_slots revisit-token generic-registry 137 319 1354 1841 2058 3087 3904 4591 4664
 # Add JobIndex.kt and the input and diagnostic entries from 6d4529f2.
 at_slots revisit-job job-index 216 403 659 708 1098 1603 1817 2372 2407 2410 2539 3260 3315 3501 3708 3722 3757 4178 4280 4569 4671
+# Start again at b3864986.
+at_slots revisit-slot erased-gauges 55 680 1614 1821 1957 2931 3230 3338
+# Add Couriers.kt and its input and diagnostic entries from 858a9fe4.
+at_slots revisit-couriers courier-calls 975 2025 2671 3329 3437 3934
+# Start again at b3864986.
+at_slots depot-existing binary-arguments 110 124 299 351 368 471 996 1788 1917 2426 2451 2492 2508 2530 2814 2824 3091 3193 3763 3770 3878 4213 4620 4721
+# Add Depots.kt and its input and diagnostic entries from 1f729f4a.
+at_slots depot-checks depot-routes 124 299 351 368 471 996 1917 2426 2451 2492 2508 2530 2814 2824 3091 3193 3763 3770 3878 4213 4721
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-depots depot-routes
+# Start again at b3864986 with Loads.kt and the input and diagnostic entries from 2b894ba9.
+at_slots loads-handles stock-levels 299 351 368 996 2426 2451 2508 2824 3763 3770 3878
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-loads stock-levels
+# Start again at b3864986.
+at_slots store-reified reified 3048
+at_slots store-fields batch-fields 163 178 187 268 493 1255 1474 1753 1855 1908 1934 2425 2524 3020 3048 3251 3261 3262 3291 3391 3452 3597 3789 3940 4311 4324 4420 4424 4697
+at_slots store-annotated batch-fields 139 224 918 2873 3445 3496 3546
+at_slots store-literal reified 1934 3251 3789
+at_slots store-mail mail-annotations 139 178 187 224 268 493 918 1255 1474 1753 1855 1908 1934 2425 2524 2873 3020 3048 3251 3261 3262 3291 3391 3445 3496 3546 3597 3789 3940 4311 4324 4420 4424 4697
+# Add Gates.kt and the input and diagnostic entries from 28d5cffc.
+at_slots gates-phases gate-settings 117 187 224 918 1540 1908 1934 2447 2873 3262 3391 3445 3496 4271 4420 4424 4697
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-gates gate-settings
 ```
