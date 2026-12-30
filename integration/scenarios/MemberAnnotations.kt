@@ -168,11 +168,15 @@ private fun compareArgumentReads() {
 }
 
 enum class OptionalSignal { READY; init { memberEvents += "optional" } }
+enum class InlineSignal { READY; init { memberEvents += "inline" } }
+enum class MixedSignal { READY; init { memberEvents += "mixed" } }
 enum class RequiredSignal { READY; init { memberEvents += "required" } }
 enum class PackageSignal { READY; init { memberEvents += "package" } }
 enum class StaticSignal { READY; init { memberEvents += "method" } }
 enum class StaticInput { READY; init { memberEvents += "input" } }
 annotation class ReadOptional(val signal: OptionalSignal)
+annotation class ReadInlineDefault(val signal: InlineSignal)
+annotation class ReadMixedDefault(val signal: MixedSignal)
 annotation class ReadRequired(val signal: RequiredSignal)
 annotation class ReadPackage(val signal: PackageSignal)
 annotation class ReadStatic(val signal: StaticSignal)
@@ -184,6 +188,18 @@ object RequiredCall {
 
 object OptionalCall {
     @JvmStatic @ReadOptional(OptionalSignal.READY) fun run(input: String = "default") = input
+}
+
+@JvmInline value class TimedCode(val id: Int)
+
+object InlineCall {
+    @JvmStatic @ReadInlineDefault(InlineSignal.READY)
+    fun run(input: String, code: TimedCode? = null) = input + (code?.id ?: 0)
+}
+
+object MixedCall {
+    @JvmStatic @ReadMixedDefault(MixedSignal.READY)
+    fun run(input: String, code: TimedCode = TimedCode(1), other: Int = 2) = input + (code.id + other)
 }
 
 object AnnotatedCall {
@@ -215,6 +231,16 @@ private fun compareStaticCalls() {
     val optional = OptionalCall::run
     check(optional.callBy(LoggedArguments(optional.parameters.single())) == "explicit")
     println("case member-annotations optional $memberEvents")
+    memberEvents.clear()
+    val valueOnly = InlineCall::run
+    check(runCatching { valueOnly.callBy(emptyMap()) }.exceptionOrNull() is IllegalArgumentException)
+    check(memberEvents.isEmpty())
+    check(valueOnly.callBy(LoggedArguments(valueOnly.parameters.first())) == "explicit0")
+    println("case member-annotations inline-default $memberEvents")
+    memberEvents.clear()
+    val mixed = MixedCall::run
+    check(mixed.callBy(LoggedArguments(mixed.parameters.first())) == "explicit3")
+    println("case member-annotations mixed-default $memberEvents")
     memberEvents.clear()
     val top = ::timedPackage
     check(top.callBy(emptyMap()) == "default")

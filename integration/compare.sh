@@ -23,10 +23,12 @@ grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.tx
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
-test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 16
+test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 18
 grep -Fxq 'case member-annotations bound-input [peer-input]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations required [contains, get, required]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations optional [optional, contains, get]' "$folder/oracle.txt"
+grep -Fxq 'case member-annotations inline-default [contains, get, contains, inline]' "$folder/oracle.txt"
+grep -Fxq 'case member-annotations mixed-default [mixed, contains, get, contains, contains]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations bare-constructor [first, second]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations explicit []' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations constructor [constructor]' "$folder/oracle.txt"
