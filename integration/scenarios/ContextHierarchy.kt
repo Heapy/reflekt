@@ -2,6 +2,7 @@
 
 package cases
 
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 import kotlin.reflect.full.*
 
@@ -61,6 +62,14 @@ private fun KType.caption(): String {
     return "$owner" + arguments.map { it.type?.caption() } + if (isMarkedNullable) "?" else ""
 }
 
+// An unmodified caller resolves the reference through its JVM signature.
+private fun KCallable<*>.checkContextReference() {
+    if (this !is CallableReference) return
+    val reflected: KCallable<*> = compute()
+    if (reflected === this) return
+    check(reflected.parameters.map { it.kind } == parameters.map { it.kind })
+}
+
 private suspend fun examineContexts(subject: ContextBase<*>, type: KClass<*>, seed: Any) {
     val members = type.members.associateBy { it.name }
     for ((name, args) in linkedMapOf(
@@ -74,6 +83,7 @@ private suspend fun examineContexts(subject: ContextBase<*>, type: KClass<*>, se
         "wide" to listOf(seed),
     )) {
         val member = members.getValue(name)
+        member.checkContextReference()
         val context = member.contextParameters
         val inputs = member.parameters
         check(context == inputs.filter { it.kind == KParameter.Kind.CONTEXT })
@@ -136,6 +146,7 @@ suspend fun compareContextInheritance() {
         literal.call(InheritedContext(), "input", 9, "explicit"),
     ))
     val abstract = AbstractContextLeaf::class.members.single { it.name == "accept" }
+    abstract.checkContextReference()
     println("case inheritedContext abstract " + abstract.contextParameters.map {
         listOf(it.index, it.name, it.type.caption(), it.findAnnotation<ContextTag>()?.text)
     })

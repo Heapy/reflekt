@@ -2,8 +2,9 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.RuntimeFunctions
-import io.heapy.reflekt.plugin.analysis.isObjectReceiver
+import io.heapy.reflekt.plugin.analysis.inheritedDeclaration
 import io.heapy.reflekt.plugin.analysis.invocationTarget
+import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.multifileFacade
 import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
@@ -248,12 +249,15 @@ internal fun IrFunction.referenceTarget(plugin: IrPluginContext, unbound: Boolea
     val facade = source is IrFile && visibility == DescriptorVisibilities.PUBLIC && source.multifileFacade
     if (!facade && (!unbound || parameters.none { it.kind == IrParameterKind.Context })) return this
     val target = this
+    // Removing context capture also removes the fake override. Keep the child
+    // owner but use the descriptor of the method that actually exists.
+    val physical = (target as? IrSimpleFunction)?.inheritedDeclaration() ?: target
     return plugin.irFactory.buildFun {
         updateFrom(target)
         name = target.name
         origin = IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB
         isFakeOverride = false
-        returnType = target.returnType.eraseTypeParameters()
+        returnType = physical.returnType.eraseTypeParameters()
     }.apply {
         parent = if (source is IrFile) plugin.fileOwner(source, IrDeclarationOrigin.FILE_CLASS) else source
         annotations = target.annotations
@@ -272,8 +276,10 @@ internal fun IrFunction.referenceTarget(plugin: IrPluginContext, unbound: Boolea
             correspondingPropertySymbol = projected.symbol
         }
         // K2 treats every context slot of a rich reference as captured. The index represents an unbound method.
-        if (unbound) for (parameter in parameters) {
-            if (parameter.kind != IrParameterKind.DispatchReceiver) parameter.kind = IrParameterKind.Regular
+        if (unbound) for ((index, parameter) in parameters.withIndex()) {
+            if (parameter.kind == IrParameterKind.DispatchReceiver) continue
+            if (physical !== target) parameter.type = physical.parameters[index].slotType()
+            parameter.kind = IrParameterKind.Regular
         }
     }
 }
