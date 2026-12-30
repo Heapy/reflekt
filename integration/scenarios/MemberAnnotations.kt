@@ -40,6 +40,42 @@ class TimedProperty {
     var title = "initial"
 }
 
+enum class BoundPeer { READY; init { memberEvents += "peer" } }
+enum class BoundCtor { READY; init { memberEvents += "ctor" } }
+enum class BoundInput { READY; init { memberEvents += "peer-input" } }
+
+annotation class ReadBoundPeer(val signal: BoundPeer)
+annotation class ReadBoundCtor(val signal: BoundCtor)
+annotation class ReadBoundInput(val signal: BoundInput)
+annotation class BoundLabel
+
+class BoundRead @ReadBoundCtor(BoundCtor.READY) constructor() {
+    @ReadBoundPeer(BoundPeer.READY) fun sibling() = 0
+    @get:BoundLabel var value = "fresh"
+}
+
+class BoundWrite {
+    @ReadBoundInput(BoundInput.READY) fun sibling() = 1
+    @setparam:BoundLabel var value = "fresh"
+}
+
+private fun compareBoundProperties() {
+    val owner = BoundRead()
+    val property = BoundRead::class.members.single { it.name == "value" } as KMutableProperty<*>
+    check(property.getter.annotations.single() is BoundLabel)
+    val unbound = memberEvents.toList()
+    check(owner::value.getter.annotations.single() is BoundLabel)
+    check(memberEvents == listOf("peer", "ctor"))
+    println("case member-annotations bound-getter $unbound $memberEvents")
+    memberEvents.clear()
+
+    val writer = BoundWrite()::value.setter
+    check(memberEvents.isEmpty() && writer.parameters.single().annotations.single() is BoundLabel)
+    check(memberEvents == listOf("peer-input"))
+    println("case member-annotations bound-input $memberEvents")
+    memberEvents.clear()
+}
+
 class TimedFailure {
     fun plain() = "ok"
 
@@ -159,6 +195,7 @@ private fun compareStaticCalls() {
 }
 
 fun compareMemberAnnotations() {
+    compareBoundProperties()
     compareStaticCalls()
     compareArgumentReads()
     val ctor = TimedMember::class.constructors.single()

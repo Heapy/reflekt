@@ -23,7 +23,8 @@ grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.tx
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
-test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 12
+test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 14
+grep -Fxq 'case member-annotations bound-input [peer-input]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations required [contains, get, required]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations optional [optional, contains, get]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations bare-constructor [first, second]' "$folder/oracle.txt"
@@ -32,6 +33,7 @@ grep -Fxq 'case member-annotations constructor [constructor]' "$folder/oracle.tx
 grep -Fxq 'case member-annotations input [constructor, method, input]' "$folder/oracle.txt"
 if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case member-annotations package []' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations bound-getter [peer, ctor] [peer, ctor]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-argument []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bare-method []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method, input]' "$folder/oracle.txt"
@@ -39,6 +41,7 @@ if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case member-annotations retry ExceptionInInitializerError [broken]' "$folder/oracle.txt"
 else
     grep -Fxq 'case member-annotations package [package]' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations bound-getter [] [peer, ctor]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-argument [method, input]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bare-method [first, second]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method]' "$folder/oracle.txt"
