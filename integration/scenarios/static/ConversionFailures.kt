@@ -47,8 +47,14 @@ fun compareConversions() {
     compare("create", create, listOf(true, 3, "ok"), 0 to null, 0 to 1, 1 to null, 1 to 3.5, 2 to 7)
     @Suppress("UNCHECKED_CAST")
     val typed = create as Function3<Any?, Any?, Any?, *>
-    val failed = runCatching { typed(false, 0, null) }.exceptionOrNull()
-    check(failed is InvocationTargetException && failed.cause === targetError)
+    fun fromBody(action: () -> Any?) {
+        val before = entered
+        val failed = runCatching(action).exceptionOrNull()
+        check(failed is InvocationTargetException && failed.cause === targetError && entered == before + 1)
+    }
+    fromBody { typed(false, 0, null) }
+    fromBody { create.call(false, 0, null) }
+    fromBody { create.callBy(create.parameters.zip(listOf(false, 0, null)).toMap()) }
     @Suppress("UNCHECKED_CAST")
     val repeated = Repeated::class.constructors.single() as Function3<Any?, Any?, Any?, *>
     reject("last-null") { repeated("bad", 1, null) }

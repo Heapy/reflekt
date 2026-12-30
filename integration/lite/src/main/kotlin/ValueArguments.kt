@@ -22,6 +22,10 @@ class ValueTarget {
 fun compareLiteValueArguments(indexed: Boolean) {
     val target = ValueTarget()
     val members = ValueTarget::class.java.asLite.members
+    // Native Lite passes this null straight to an int slot. Use the same JVM as the oracle.
+    val unbox = Int::class.javaObjectType.getMethod("bitCount", Int::class.java)
+    val rejected = runCatching { unbox.invoke(null, null) }.exceptionOrNull()
+    check(rejected is IllegalArgumentException)
     fun verify(name: String, input: Any?, full: String, lite: String = full) {
         val fn = members.single { it.name == name }
         val expected = if (indexed) full else lite
@@ -31,7 +35,8 @@ fun compareLiteValueArguments(indexed: Boolean) {
                 if (named) fn.callBy(fn.parameters.zip(listOf(target, input)).toMap())
                 else fn.call(target, input)
             } catch (e: IllegalArgumentException) {
-                check(e.javaClass == IllegalArgumentException::class.java && e.cause == null)
+                val cause = if (!indexed && name == "key" && input == null) rejected.cause?.javaClass else null
+                check(e.javaClass == IllegalArgumentException::class.java && e.cause?.javaClass == cause)
                 "rejected"
             } catch (e: InvocationTargetException) {
                 check(e.cause?.javaClass == NullPointerException::class.java)

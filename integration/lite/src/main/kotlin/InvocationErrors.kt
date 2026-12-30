@@ -191,6 +191,8 @@ suspend fun liteInvocationErrors(indexed: Boolean) {
     val async = type.members.single { it.name == "async" }
     probe("constructor") { ctor.call("fail") }
     probe("constructorDefault") { ctor.callBy(emptyMap()) }
+    probe("constructorWrong") { ctor.call(1) }
+    probe("constructorWrongBy") { ctor.callBy(mapOf(ctor.parameters.single() to 1)) }
     val nested = FailingInvoke.Nested::class.java.asLite.constructors.single()
     val named = mapOf(nested.parameters.first() to instance)
     if (indexed) {
@@ -219,6 +221,7 @@ suspend fun liteInvocationErrors(indexed: Boolean) {
     val defaultBad = type.members.single { it.name == "defaultBad" }
     probe("nullReceiverDefault") { defaultBad.callBy(mapOf(defaultBad.parameters.first() to null)) }
     probe("primitiveNull") { primitive.call(instance, null) }
+    probe("primitiveNullBy") { primitive.callBy(primitive.parameters.zip(listOf(instance, null)).toMap()) }
     probe("primitiveType") { primitive.call(instance, "bad") }
     probe("primitiveWidth") { primitive.call(instance, 1.toShort()) }
     probe("primitiveChar") { primitive.call(instance, 'k') }
@@ -230,6 +233,7 @@ suspend fun liteInvocationErrors(indexed: Boolean) {
     probe("propertySet") { access.set(instance, 7) }
     probe("getterCall") { access.getter.call(instance) }
     probe("setterCall") { access.setter.call(instance, 7) }
+    probe("setterNullBy") { access.setter.callBy(access.setter.parameters.zip(listOf(instance, null)).toMap()) }
     probe("setterType") { access.setter.call(instance, "bad") }
     probe("readOnlyCall") { readOnly.call(instance) }
     probe("readOnlyGet") { readOnly.get(instance) }

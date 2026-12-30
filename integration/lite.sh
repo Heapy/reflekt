@@ -5,11 +5,28 @@ version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
+lite_tasks=(:lite:run)
+if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then lite_tasks+=(:lite:installDist); fi
+compare_lite_jvm() {
+    [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]] || return 0
+    local name="$1" indexed="$2" log="$folder/lite-jvm-$1"
+    "$REFLEKT_CONVERSION_JAVA" -DexpectIndexed="$indexed" -cp "$folder/lite/build/install/lite/lib/*" \
+        lite.ExampleKt > "$log.log"
+    grep '^lite ' "$log.log" > "$log.txt"
+    if [[ $name == false ]]; then
+        test "$(grep -c '^lite errors[.]' "$log.txt")" -eq 159
+        grep -Fxq 'lite errors.constructorWrongBy java.lang.IllegalArgumentException/java.lang.ClassCastException 0' "$log.txt"
+        grep -Fxq 'lite errors.setterNullBy java.lang.IllegalArgumentException/java.lang.NullPointerException 0' "$log.txt"
+    else
+        diff -u "$folder/lite-jvm-false.txt" "$log.txt"
+    fi
+}
 for rewrite in false true; do
     log=$folder/lite-$rewrite.log
     options=(--console=plain)
     if [[ $rewrite == true ]]; then options+=(-PtraceDecisions --info --no-build-cache); fi
-    ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" "${options[@]}" :lite:run >"$log" 2>&1 || { cat "$log"; exit 1; }
+    ./gradlew -p "$folder" -Pcompiler="$version" -Prewrite="$rewrite" "${options[@]}" "${lite_tasks[@]}" >"$log" 2>&1 || { cat "$log"; exit 1; }
+    compare_lite_jvm "$rewrite" "$rewrite"
     grep '^lite ' "$log" > "$folder/lite-$rewrite.txt"
     python3 integration/check_number_bounds.py lite "$folder/lite-$rewrite.txt"
     grep -Fxq 'lite return types [T, T, true, null, null, 1]' "$folder/lite-$rewrite.txt"
@@ -23,7 +40,7 @@ for rewrite in false true; do
     grep -Fxq 'lite suspend results OK' "$log"
     grep -Fxq 'lite accessor grants OK' "$folder/lite-$rewrite.txt"
     test "$(grep -c '^lite jvmSetter ' "$folder/lite-$rewrite.txt")" -eq 5
-    test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 155
+    test "$(grep -c '^lite errors[.]' "$folder/lite-$rewrite.txt")" -eq 159
     test "$(grep -c '^lite context ' "$folder/lite-$rewrite.txt")" -eq 4
     test "$(grep -c '^lite argument-reads ' "$folder/lite-$rewrite.txt")" -eq 12
     test "$(grep -c '^lite direct-parents ' "$folder/lite-$rewrite.txt")" -eq 8
@@ -47,7 +64,8 @@ grep -F 'Lite classpath' "$folder/lite-true.log" | grep -F 'reflekt-lite-' |
     grep -F "kotlin-stdlib-$version.jar" | grep -F "kotlin-metadata-jvm-$version.jar"
 disabled=$folder/lite-disabled.log
 ./gradlew -p "$folder" -Pcompiler="$version" -PtraceDecisions -PdisabledOptimizations=all --console=plain --info \
-    --no-build-cache :lite:compileKotlin --rerun :lite:run >"$disabled" 2>&1 || { tail -60 "$disabled"; exit 1; }
+    --no-build-cache :lite:compileKotlin --rerun "${lite_tasks[@]}" >"$disabled" 2>&1 || { tail -60 "$disabled"; exit 1; }
+compare_lite_jvm disabled true
 grep '^lite ' "$disabled" > "$folder/lite-disabled.txt"
 diff -u "$folder/lite-true.txt" "$folder/lite-disabled.txt"
 python3 integration/decision_trace.py "$folder/lite-true.log" --disabled "$disabled" --lite
@@ -62,8 +80,9 @@ fi
 grep -Fxq '> Task :lite:compileKotlin FAILED' "$strict"
 python3 integration/mode_diagnostics.py "$folder/lite-true.log" --strict "$strict"
 native=$folder/lite-native.log
-./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache :lite:run >"$native" 2>&1 ||
+./gradlew -p "$folder" -Pcompiler="$version" -PnativeLite=true --console=plain --info --no-build-cache "${lite_tasks[@]}" >"$native" 2>&1 ||
     { cat "$native"; exit 1; }
+compare_lite_jvm native false
 # Each reference and its equivalent lambda must retain its own diagnostic on both K2 versions.
 test "$(grep -c 'ReferenceRoutes[.]kt:.*Reflekt decision ' "$folder/lite-true.log")" -eq 6
 test "$(grep -c 'ReferenceRoutes[.]kt:.*Reflekt REPORT:' "$native")" -eq 6
