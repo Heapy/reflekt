@@ -128,8 +128,12 @@ class ResolverBoundariesTest {
         val previous = thread.contextClassLoader
         try {
             thread.contextClassLoader = AnnotationLoader()
-            assertIs<AnnotationFallback>(Registry.context().fallback)
+            // This loader inherits the service and defines no classes. Only the
+            // scope keeps the configured provider attached across a collection.
+            val scope = Registry.context()
+            assertIs<AnnotationFallback>(scope.fallback)
             block()
+            assertSame(scope, Registry.context())
         } finally {
             thread.contextClassLoader = previous
         }
