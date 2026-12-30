@@ -162,6 +162,21 @@ def evidence(plan, ledgers, watch=None):
     return paired, trials, kills, hits
 
 
+def reruns(checks):
+    """Group outstanding prior witnesses by input, including sites retained by a different input."""
+    jobs = defaultdict(lambda: dict(needs_control=[], pilot_sites=[]))
+    for row in checks:
+        for profile, samples in row["observations"].items():
+            if samples["after"] or len(samples["before"]) != 1:
+                continue
+            state = row["coverage"][profile]["state"]
+            if state == "paired":
+                jobs[profile]["pilot_sites"].append(row["head"])
+            elif state == "not_measured":
+                jobs[profile]["needs_control"].append(row["head"])
+    return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
+
+
 def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
     _, originals, prior, _ = evidence(base[0], before)
@@ -212,7 +227,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 **requirements(total),
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
-                previous_witnesses=checks, sites=rows)
+                previous_witnesses=checks, reruns=reruns(checks), sites=rows)
 
 
 def measured_profiles(archive, bundle):
