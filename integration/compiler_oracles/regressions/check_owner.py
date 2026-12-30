@@ -21,8 +21,8 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("config", type=Path)
-    parser.add_argument("fixture", nargs="?", choices=("OwnerBound", "OmittedVararg", "BridgeDefault"),
-                        default="OwnerBound")
+    parser.add_argument("fixture", nargs="?", default="OwnerBound",
+                        choices=("OwnerBound", "OmittedVararg", "BridgeDefault", "InheritedAny"))
     parser.add_argument("--disable-passes", action="store_true", help="Disable all optional Reflekt optimizations")
     args = parser.parse_args()
     paths, _ = inputs(args.config)

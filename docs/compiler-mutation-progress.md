@@ -139,6 +139,8 @@ These are triage hints. External calls or reflection can reach a helper. An inli
 
 ## Generic owner regressions
 
+**Inherited Any annotations.** On `5bb30838` and `b3864986`, [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny.kt) checks an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Both index classpaths retain them, even with all optional passes off on `b3864986`. Full 2.4.21 retains them too. The interface itself and the ordinary `match` control agree everywhere. Two fresh JVMs per case agreed. Check physical lookup on `java.lang.Object` for inherited Any signatures on 2.5.0. No mutation credit.
+
 **Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. Check the class receiver on the generated forwarding method for `call` and fully supplied `callBy`. Preserve the interface receiver when `callBy` omits the optional value. No mutation credit.
 
 **Omitted varargs.** On `e808b536` and `ef396648`, `Labels : Rack<String>` inherits `put(vararg items: T)` with `T : CharSequence`. On 2.5.0, omitting the array in `callBy` allocates `CharSequence[]` with Full and `String[]` on both index classpaths. Explicit `String[]` agrees. On 2.4.21 all cases use `String[]`. Each result repeated twice in fresh JVMs. Check whether `KParameter.emptyVararg` should use the JVM declaration component on 2.5.0. No mutation credit.
@@ -158,6 +160,10 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --disable-passes
 ```
 
 ## Targeted evidence
