@@ -1,6 +1,9 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import compiler_audit as audit
+from compiler_oracle_modes import history_result, mode_profiles
 from compiler_profile_diagnostics import emitted, observations
 from compiler_mutation.runner import SampleError
 from compiler_profile_inputs import PROFILES, source_hashes, units
@@ -48,6 +51,39 @@ class HeaderHistoryTests(unittest.TestCase):
                                       (True, (), self.stale), (True, ("Nodes.kt",), self.stale)]:
             row = validate(self.timeline(*files), result, audit.sample, plugin, self.profile)
             self.assertEqual(set(row), {"History", "HistoryEdit", "HistoryRefresh", "HistoryClean"})
+
+    def test_only_clean_histories_can_run_report_and_strict_with_independent_caches(self):
+        self.assertIn(self.profile, mode_profiles())
+        self.assertIn("retention-history", mode_profiles())
+        self.assertNotIn(NAME, mode_profiles())
+        expected = {"application": self.current, "REPORT.fallback": []}
+        with TemporaryDirectory() as work:
+            path = Path(work)
+            samples = self.timeline("Nodes.kt", "Query.kt") | dict(application=self.current)
+            for name, value in samples.items():
+                (path / f"{name}.log").write_text(value)
+            for phase in units(self.profile):
+                folder = path / "classes" / phase
+                folder.mkdir(parents=True)
+                (folder / "Query.class").write_bytes(b"query")
+
+            def read(policy="STRICT"):
+                return history_result(path, self.profile, "2.5.0", expected, policy)
+
+            self.assertEqual(read(), audit.artifact(path / "classes"))
+            with self.assertRaises(ValueError):
+                read("REPORT")
+            edit = path / "HistoryEdit.log"
+            for notice in ("Reflekt mutation site 77", "warning: skipped file",
+                           "Query.kt:8:33: error: reflekt STRICT: companionObject",
+                           "info: reflekt compilation report: calls=0"):
+                edit.write_text(samples["HistoryEdit"] + notice + "\n")
+                with self.subTest(notice=notice), self.assertRaises(ValueError):
+                    read()
+            edit.write_text(samples["HistoryEdit"])
+            (path / "classes" / "HistoryClean" / "Query.class").unlink()
+            with self.assertRaisesRegex(ValueError, "Incomplete history"):
+                read()
 
     def test_both_lookups_and_the_unchanged_sources_are_checked(self):
         complete = self.timeline("Nodes.kt", "Query.kt")

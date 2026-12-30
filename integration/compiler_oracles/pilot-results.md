@@ -321,3 +321,9 @@ Independent replay verified **three additions on nine shared sites**. All three 
 The first comparison with `compatibility` found 20 new application changes. Including `message-formats` reduced this to **15 additions on 48 shared sites**, all former survivors. Five affect collecting classes, four replacing literal queries, three calling the nested reader and three publishing or retrieving the reader flag. Exclude three more changes on five sites without a prior paired comparison. Five application changes and one warning repeated prior credit.
 
 On macOS `compatibility` had 44 survivors and four compiler failures (112 K2 launches in 326 s), `message-formats` had ten survivors (106 in 286 s), and `pickup` had 18 survivors, ten compiler failures and one application failure (326 in 882 s). The combined replay with `header-history` and `product` yielded **19 distinct additions on 58 shared sites**.
+
+### Incremental policy controls on f8f88e33
+
+Repeat each clean history with a fresh cache per policy and optimization setting. Compare application values, all three class snapshots and the edit sequence. The warning-bearing Java history needs a successful initial compilation, so a STRICT rejection cannot serve as its next input.
+
+`header-history` and `retention-history` both matched REPORT and STRICT under both settings on both K2s. Each used 42 K2 invocations including drivers and refresh iterations (84 and 78 s on macOS). The retention edit also survived the previously detected header mutation (42 invocations in 91 s). The combined 19 additions are unchanged.

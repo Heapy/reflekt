@@ -4,12 +4,13 @@ import os
 from pathlib import Path
 import re
 
-from compiler_audit import attempt, support
+import compiler_profile_history as history
+from compiler_audit import attempt, register_providers, sample, support
 from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
-from compiler_mutation.runner import artifact, execute, normalize
-from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, observations, report_unit
+from compiler_mutation.runner import MARKER, artifact, execute, normalize
+from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, emitted, observations, report_unit
 from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, REPLACEMENTS, module_paths, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
@@ -17,6 +18,7 @@ from optimization_matrix import PASSES
 
 # A complete catalog uses the portable extension alone. There is no JVM optimization pipeline to toggle.
 CLEAN_CATALOGS = {"catalog", "portable", "portable-tags", "portable-factories", "portable-views"}
+CLEAN_HISTORIES = {history.RETENTION, history.HEADER}
 
 
 def catalog_report(command):
@@ -94,6 +96,53 @@ def check_strict(path, report, status, expected, *, logfile="strict.log", module
     return 0
 
 
+HISTORY_DIAGNOSTIC = re.compile(
+    r"^(?:.*\.kt:\d+:\d+: )?(?:error|warning):|reflekt (?:decision|REPORT:|STRICT:|compilation report:)", re.I | re.M)
+
+
+def history_result(path, profile, version, expected, policy):
+    """Only compare complete application snapshots after checking the actual edit sequence."""
+    logs = {p.stem: p.read_text() for p in path.glob("*.log")}
+    value = sample(logs.pop("application"), expected["application"])
+    phases = history.validate(logs, value, sample, True, profile)
+    if value != expected["application"] or any(MARKER.search(log) for log in phases.values()):
+        raise ValueError(f"Invalid history result in {path}")
+    if policy == "REPORT":
+        if {"application": value, **emitted(profile, phases, version)} != expected:
+            raise ValueError(f"Unexpected REPORT history in {path}")
+    elif policy != "STRICT" or any(HISTORY_DIAGNOSTIC.search(log) for log in phases.values()):
+        raise ValueError(f"Unexpected STRICT diagnostics in {path}")
+    classes = path / "classes"
+    if not all(any((classes / phase).rglob("*.class")) for phase in history.PHASES):
+        raise ValueError(f"Incomplete history snapshots in {path}")
+    return artifact(classes)
+
+
+def history_modes(cp, root, profile, jar, base, expected):
+    """Run each policy with an independent IC cache. Only histories with no warnings can finish STRICT."""
+    if profile not in CLEAN_HISTORIES or expected["REPORT.fallback"]:
+        raise ValueError("A rejected STRICT edit cannot validate a subsequent refresh")
+
+    def run(mode, policy):
+        path = base / mode / policy
+        path.mkdir(parents=True)
+
+        def launch(command, log, timeout):
+            if log.stem in history.PHASES:
+                command = options(command, mode == "disabled", policy)
+            return execute(command, log, timeout)
+
+        error = history.run(cp, path, jar, launch, root, register_providers, profile)
+        if error:
+            raise ValueError(f"History failed in {path}: {error}")
+        return history_result(path, profile, root.name, expected, policy)
+
+    for mode in ("enabled", "disabled"):
+        if run(mode, "REPORT") != run(mode, "STRICT"):
+            raise ValueError(f"STRICT and REPORT generated different history outputs in {base / mode}")
+    return {"enabled": 0, "disabled": 0}
+
+
 def check(cp, root, profile, jar):
     sources = units(profile)
     base = root / profile
@@ -104,6 +153,8 @@ def check(cp, root, profile, jar):
     if oracle["status"] != "ok" or oracle["values"] != expected:
         raise ValueError(f"Invalid reference in {base}")
     expected.update(observations(profile))
+    if profile in CLEAN_HISTORIES:
+        return history_modes(cp, root, profile, jar, base, expected)
     catalog = profile in CLEAN_CATALOGS
     count = 0 if catalog else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
@@ -152,7 +203,7 @@ def check(cp, root, profile, jar):
 
 
 def mode_profiles():
-    return sorted((SOURCE_CONTRACTS.keys() | CHECKED_PROFILES) - ADAPTER_PROFILES)
+    return sorted((SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES) - ADAPTER_PROFILES)
 
 
 def main():
