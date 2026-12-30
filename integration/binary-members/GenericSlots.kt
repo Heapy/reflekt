@@ -43,6 +43,25 @@ private inline fun observe(label: String, run: () -> Any?) {
 
 private fun KType.className() = (classifier as KClass<*>).simpleName
 
+interface MarkedChild : MarkedSlot
+abstract class SlotBase : MarkedSlot
+abstract class SlotLeaf : SlotBase()
+abstract class DeclaredSlot : MarkedSlot {
+    @SlotMark abstract override fun equals(@SlotMark other: Any?): Boolean
+}
+
+private fun inheritedObjectMethods() {
+    for (owner in listOf(MarkedSlot::class, MarkedChild::class, SlotBase::class, SlotLeaf::class, DeclaredSlot::class)) {
+        for (fn in owner.members.sortedBy { it.name }) {
+            val method = fn.annotations.count { it is SlotMark }
+            val values = fn.parameters.sumOf { parameter -> parameter.annotations.count { it is SlotMark } }
+            observe("${owner.simpleName}.${fn.name} ${fn.isAbstract} ${fn.isOpen} $method/$values") {
+                if (fn.parameters.size == 2) fn.call(1, 1) else fn.call(1)
+            }
+        }
+    }
+}
+
 interface LocalRoute<T> {
     fun route(item: T, zone: String = "local") = "$zone-$item".also { require(item != 4) }
 }
@@ -143,6 +162,7 @@ fun main(args: Array<String>) {
     val oracle = args.single() == "oracle"
     wideDefaults()
     forwardingDefaults()
+    inheritedObjectMethods()
     for (owner in listOf(TextAccess::class, TextBase::class, ThroughInterface::class, ThroughClass::class)) {
         exercise(owner, ThroughInterface(), oracle)
         exercise(owner, ThroughClass(), oracle)

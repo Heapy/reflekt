@@ -708,6 +708,49 @@ class ProjectedMemberTest {
         }
     }
 
+    private interface Identity {
+        override fun equals(other: Any?): Boolean
+    }
+    private interface Alias : Identity
+    private abstract class Item : Identity
+    private abstract class Child : Item()
+
+    @Test fun objectDispatchAndAbstractInterfaceMetadataFollowTheInstalledParent() {
+        val tags = listOf(ReaderMark("method"))
+        val values = listOf(ReaderMark("input"))
+        val contract = table(Identity::class) {
+            add(Identity::equals, typeOf<(Identity, Any?) -> Boolean>(), FUNCTION_ABSTRACT or FUNCTION_DECLARED, tags) {
+                (it[0] as Identity).equals(it[1])
+            }
+            annotationType(ReaderMark::class, "metadata.identity")
+            plainParameter(null, PARAMETER_INSTANCE)
+            parameter("other", PARAMETER_VALUE, values)
+        }
+        for (jvm in listOf(false, true)) {
+            val face = link(mapOf(Identity::class to contract), jvm, target = Alias::class)
+            val iface = face.functions.values.single()
+            assertEquals(jvm, iface.isOpen)
+            assertEquals(!jvm, iface.isAbstract)
+            assertEquals(tags, iface.annotations)
+            assertEquals(values, iface.parameters.last().annotations)
+            assertFailsWith<IllegalArgumentException> { iface.call(1, 1) }
+            val item = link(mapOf(Identity::class to contract), jvm, target = Item::class) { typeParameters(emptyList()) }
+            val child = link(mapOf(Item::class to item), jvm, target = Child::class)
+            for (model in listOf(item, child)) {
+                val fn = model.functions.values.single()
+                assertEquals(jvm, fn.isOpen)
+                assertEquals(!jvm, fn.isAbstract)
+                assertEquals(if (jvm) emptyList() else tags, fn.annotations)
+                val (self, other) = fn.parameters
+                assertEquals(if (jvm) emptyList() else values, other.annotations)
+                assertEquals(!jvm, model.annotationTypes?.get(fn.reference)?.containsKey(ReaderMark::class) == true)
+                assertEquals(true, fn.call(1, 1))
+                assertEquals(false, fn.callBy(mapOf(self to 1, other to 2)))
+                assertFailsWith<NullPointerException> { fn.call(null, null) }
+            }
+        }
+    }
+
     @Test fun anyMethodsInvokeTheSuppliedReceiverAndKeepSeparateKeysWhenRebound() {
         val parent = table(ReaderService::class) {
             for (name in listOf("equals", "hashCode", "toString"))

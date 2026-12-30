@@ -15,6 +15,16 @@ open class ActionStore<T>(override var value: T) : ActionSlot<T> {
     override fun swap(element: T): T = value.also { value = element }
 }
 
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.VALUE_PARAMETER)
+annotation class SlotMark
+
+interface MarkedSlot {
+    @SlotMark override fun equals(@SlotMark other: Any?): Boolean
+    @SlotMark override fun hashCode(): Int
+    @SlotMark override fun toString(): String
+    @SlotMark fun matches(@SlotMark other: Any?): Boolean
+}
+
 interface SharedRoute<T> {
     fun route(item: T, zone: String = "shared") = "$zone-$item".also { require(item != 4) }
 }
