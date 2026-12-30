@@ -165,7 +165,7 @@ internal class AnnotationSite(private val function: IrSimpleFunction, val proper
 // Both nullable and non-null reference arrays have a component descriptor on the JVM.
 internal fun IrType.isReferenceArray(): Boolean = isArray() || isNullableArray()
 
-private fun IrType.argumentDescriptor(box: Boolean = false): String? {
+internal fun IrType.argumentDescriptor(box: Boolean = false): String? {
     if (isReferenceArray()) {
         val component = (this as IrSimpleType).arguments.single() as? IrTypeProjection
         if (component == null || component.variance == Variance.IN_VARIANCE) return "[Ljava/lang/Object;"

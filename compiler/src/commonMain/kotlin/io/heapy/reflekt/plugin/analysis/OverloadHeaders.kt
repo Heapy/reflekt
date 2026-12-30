@@ -8,6 +8,14 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.types.AbstractTypeChecker
 import org.jetbrains.kotlin.types.model.*
+import org.jetbrains.org.objectweb.asm.Type
+
+// JVM reflection sorts an intersection by the classifier name after substitution.
+private fun IrType.boundName(): String {
+    val descriptor = argumentDescriptor()
+        ?: return (classifierOrNull?.owner as? IrTypeParameter)?.name?.asString().orEmpty()
+    return if (descriptor.startsWith("[")) descriptor.replace('/', '.') else Type.getType(descriptor).className
+}
 
 /** Full 2.5 compares Kotlin signatures while merging inherited members by name.
  * Observe the same finality tests and supertype walks in the compiler's type
@@ -48,30 +56,34 @@ private class SignatureComparison(
     fun compare(candidate: IrSimpleFunction, previous: IrSimpleFunction, edge: IrSimpleType? = null): Boolean {
         val parameters = candidate.typeParameters
         val replacements = previous.typeParameters.map { it.defaultType }
-        fun match(a: IrType, b: IrType): Boolean {
-            val input = a.onEdge(edge)
-            return equalTypes(if (parameters.isEmpty()) input else input.substitute(parameters, replacements), b)
+        fun substitute(type: IrType): IrType {
+            val input = type.onEdge(edge)
+            return if (parameters.isEmpty()) input else input.substitute(parameters, replacements)
         }
         for ((index, parameter) in parameters.withIndex()) {
             val bounds = previous.typeParameters[index].superTypes
             if (bounds.size != parameter.superTypes.size) return false
-            for ((i, type) in parameter.superTypes.withIndex()) if (!match(type, bounds[i])) return false
+            val left = parameter.superTypes.map(::substitute).sortedBy(IrType::boundName)
+            val right = bounds.sortedBy(IrType::boundName)
+            for (i in left.indices) if (!equalTypes(left[i], right[i])) return false
         }
         for ((index, slot) in candidate.parameters.withIndex()) {
-            if (slot.kind != IrParameterKind.DispatchReceiver && !match(slot.type, previous.parameters[index].type)) return false
+            if (slot.kind != IrParameterKind.DispatchReceiver && !equalTypes(substitute(slot.type), previous.parameters[index].type))
+                return false
         }
         return true
     }
 
     // JVM signatures normally compare erased classes. Two inherited signatures
     // involving a class parameter are compared after substitution on the edge.
-    fun compareErased(candidate: IrSimpleFunction, previous: IrSimpleFunction, edge: IrSimpleType) {
-        for ((index, slot) in candidate.parameters.withIndex()) {
+    fun compareErased(candidate: JvmCandidate, previous: JvmCandidate) {
+        for ((index, slot) in candidate.method.parameters.withIndex()) {
             if (slot.kind == IrParameterKind.DispatchReceiver) continue
             val left = slot.type
-            val right = previous.parameters[index].type
+            val right = previous.method.parameters[index].type
             if (left.isClassParameter() || right.isClassParameter()) {
-                if (!equalTypes(left.onEdge(edge), right.onEdge(edge))) return
+                if (left.isPrimitiveType() != right.isPrimitiveType()) return
+                if (!equalTypes(left.onEdge(candidate.edge), right.onEdge(previous.edge))) return
             } else if (left.classOrNull != right.classOrNull) return
         }
     }
@@ -93,6 +105,7 @@ private fun IrType.onEdge(edge: IrSimpleType?): IrType {
 }
 
 private data class Shape(val property: Boolean, val suspend: Boolean, val slots: Int, val parameters: Int)
+private class JvmCandidate(val method: IrSimpleFunction, val edge: IrSimpleType?)
 
 private fun IrSimpleFunction.shape() = Shape(correspondingPropertySymbol != null, isSuspend, parameters.size, typeParameters.size)
 
@@ -120,19 +133,30 @@ private class Overloads {
             for (other in previous) comparison.compare(method, other)
             previous += method
         }
+        val added = mutableMapOf<Shape, MutableList<JvmCandidate>>()
         for ((edge, members) in parents) {
             val methods = members[name] ?: continue
             headers.addAll(methods.headers)
-            val added = mutableMapOf<Shape, MutableList<IrSimpleFunction>>()
             for (method in methods.declared + methods.inherited) {
                 val shape = method.shape()
                 if (shapes[shape]?.any { comparison.compare(method, it, edge) } == true) continue
                 val previous = added.getOrPut(shape) { mutableListOf() }
-                for (other in previous) comparison.compareErased(method, other, edge)
-                previous += method
+                val candidate = JvmCandidate(method, edge)
+                for (other in previous) comparison.compareErased(candidate, other)
+                previous += candidate
             }
         }
+        compareDeclared(added, comparison)
         compareIntersections(parents.keys, comparison)
+    }
+
+    // Full adds the declarations last to the set of erased JVM signatures.
+    private fun compareDeclared(added: Map<Shape, List<JvmCandidate>>, comparison: SignatureComparison) {
+        for (method in declared) {
+            val candidates = added[method.shape()] ?: continue
+            val candidate = JvmCandidate(method, null)
+            for (other in candidates) comparison.compareErased(candidate, other)
+        }
     }
 
     private fun compareIntersections(edges: Set<IrSimpleType>, comparison: SignatureComparison) {

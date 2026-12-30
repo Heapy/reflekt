@@ -2,6 +2,10 @@ package io.heapy.reflekt.index
 
 import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.model.*
+import java.lang.reflect.GenericArrayType
+import java.lang.reflect.ParameterizedType
+import java.lang.reflect.Type
+import java.lang.reflect.WildcardType
 import kotlin.reflect.*
 
 // Full reads kotlin.Metadata before resolving a class. The JVM parses the entire
@@ -72,27 +76,71 @@ private fun KClass<*>.readNested(stopAtCompanion: Boolean) {
     }
 }
 
-// Descriptors load all direct interfaces, then follow each branch in declaration order.
+// Descriptors resolve the arguments of each direct edge before the next
+// interface, then follow each branch in declaration order.
 private fun KClass<*>.readDescriptors() {
     val seen = hashSetOf<KClass<*>>()
     fun visit(type: KClass<*>) {
         if (!seen.add(type)) return
-        val parents = type.parents()
-        for (parent in parents) if (parent.java.isInterface) parent.readHeader()
+        val metadata = indexedEntry(type)?.details
+        val parents = metadata?.superclasses ?: type.jvmParents(useMirror = false)
+        val edges = metadata?.supertypes
+        if (edges == null) type.java.readDescriptorEdges(parents)
+        else for ((i, parent) in parents.withIndex()) {
+            if (parent.java.isInterface) parent.readHeader()
+            edges.getOrNull(i)?.readArguments()
+        }
         for (parent in parents) visit(parent)
     }
     visit(this)
 }
 
-private fun KClass<*>.parents(): List<KClass<*>> {
-    indexedEntry(this)?.details?.superclasses?.let { return it }
+private fun KType.readArguments() {
+    for (argument in arguments) {
+        val token = argument.type ?: continue
+        (token.classifier as? KClass<*>)?.readHeader()
+        token.readArguments()
+    }
+}
+
+// An excluded literal has no indexed KTypes. Match by raw class because a
+// partial index can supply parents in a different order from Class.interfaces.
+private fun Class<*>.readDescriptorEdges(parents: List<KClass<*>>) {
+    val contracts = genericInterfaces
+    for (parent in parents) {
+        val edge = if (parent.java.isInterface) {
+            parent.readHeader()
+            contracts.firstOrNull { it is ParameterizedType && it.rawType == parent.java }
+        } else genericSuperclass
+        (edge as? ParameterizedType)?.readArguments()
+    }
+}
+
+private fun ParameterizedType.readArguments() {
+    for (argument in actualTypeArguments) argument.readArgument()
+}
+
+private fun Type.readArgument() {
+    when (this) {
+        is Class<*> -> if (isArray) componentType.readArgument() else kotlin.readHeader()
+        is ParameterizedType -> {
+            rawType.readArgument()
+            readArguments()
+        }
+        is WildcardType -> (lowerBounds.firstOrNull() ?: upperBounds.firstOrNull())?.readArgument()
+        is GenericArrayType -> genericComponentType.readArgument()
+    }
+}
+
+private fun KClass<*>.jvmParents(useMirror: Boolean = true): List<KClass<*>> {
     val type = java
     val base = type.superclass
     val interfaces = type.interfaces
     // The JVM splits the class edge from the interfaces. A Kotlin mirror
     // can restore its position for classes supplied without a provider.
     val mixed = base != null && interfaces.isNotEmpty() && type.classLoader != null
-    if (mixed && fullReferences) return type.kotlin.supertypes.mapNotNull { it.classifier as? KClass<*> }
+    // Resolving a Full mirror reads *all* leading interfaces up front.
+    if (mixed && useMirror && fullReferences) return type.kotlin.supertypes.mapNotNull { it.classifier as? KClass<*> }
     return buildList {
         interfaces.forEach { add(it.kotlin) }
         if (base != null) {
@@ -108,7 +156,7 @@ private fun KClass<*>.parents(): List<KClass<*>> {
 
 // Full inspects the leading interfaces while deciding whether to supply implicit Any.
 private fun KClass<*>.directParents(): List<KClass<*>> {
-    val parents = parents()
+    val parents = indexedEntry(this)?.details?.superclasses ?: jvmParents()
     for (parent in parents) {
         if (!parent.java.isInterface) break
         parent.readHeader()

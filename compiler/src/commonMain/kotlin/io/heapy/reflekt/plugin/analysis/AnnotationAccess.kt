@@ -23,6 +23,7 @@ internal class AnnotationAccess(
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
     private val memberGroups = mutableMapOf<IrClass, Boolean>()
     private val classReads = mutableMapOf<IrClass, Int>()
+    private val argumentReads = mutableMapOf<IrClass, Boolean>()
     private val signatures = mutableMapOf<IrClass, List<SignatureHeaders>>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
@@ -46,6 +47,7 @@ internal class AnnotationAccess(
     fun classLookup(owner: IrClass): Int {
         var bits = hierarchy(owner)
         if (!scope.inCurrentModule(owner)) return bits
+        if (hasParentArguments(owner)) bits = bits or CLASS_INTERFACE_ANNOTATIONS
         if (signatureHeaders(owner).isNotEmpty()) bits = bits or CLASS_SIGNATURE_ANNOTATIONS
         return if (hasNestedHeaders(owner)) bits or CLASS_NESTED_ANNOTATIONS else bits
     }
@@ -111,6 +113,15 @@ internal class AnnotationAccess(
     }
 
     private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }
+
+    // A type argument can point back to its own declaration (Comparable<Self>).
+    // Only recurse along inheritance edges, after the class header cache is complete.
+    private fun hasParentArguments(owner: IrClass): Boolean = argumentReads.getOrPut(owner) {
+        scope.inCurrentModule(owner) && owner.superTypes.any { edge ->
+            edge is IrSimpleType && (edge.arguments.any { it.typeOrNull?.let(::marked) == true } ||
+                edge.classOrNull?.owner?.let(::hasParentArguments) == true)
+        }
+    }
 
     private fun inspectHierarchy(owner: IrClass): Int {
         if (!scope.inCurrentModule(owner)) {
