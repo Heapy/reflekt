@@ -69,3 +69,6 @@ d72747ef	classes-only	classes	26	63	2	868,1317
 3c0a5ff0	feature-creation	feature-flags	24	70	1	862	2
 1be71c10	portable-tags	portable-tags	120	319	12	74,918,1023,1080,1610,2104,2321,2446,2962,3018,3058,3554
 1be71c10	tags-extra	portable-tags	56	140	4	769,1493,1783,2517
+0ec5db1d	ledger-totals	ledger-totals	28	78	3	1141,1929,2602
+dc744659	revoked-defaults	revoked-defaults	34	93	4	557,1515,1752,2080
+c3d74026	delivery-draft	delivery-draft	56	207	10	1120,1533,2023,2192,2389,2569,1778,2147,2978,3427
