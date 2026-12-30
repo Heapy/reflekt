@@ -1358,6 +1358,28 @@ at_slots planned-away-scope scope 1473
 # Complete the out-of-schedule selection. Nine platform-types pairs already ran in signals-four.
 at_slots extra-platform-types platform-types 1040 3754 4546
 at_slots extra-scope scope 5 500 557 641 1036 1882 1988 2529 2542 3958 4306 4680
+# Start again at b3864986. Include the two additional leads from the combined histories.
+at_slots prior-creator creation-full 2757
+at_slots prior-inherited unindexed-members 3448
+at_slots elsewhere-compatible compatibility 637 795 906 931 1145 1215 1714 2115 2444 4112 4700
+at_slots elsewhere-mail mail-annotations 25 95 903 1525 2176 2348 3049 3631 3893 3907 4319 4404 4535
+at_slots elsewhere-marker-edges marker-edges 35 87 96 356 933 1142 2582 2990 3388 3426 4453 4727
+at_slots elsewhere-print-registry print-registry 418 462 547 590 774 840 1223 1416 1731 1863 3701 3889
+at_slots replay-owned owned 1385 2886 3093 4262
+at_slots replay-product product 1385 2886 3093 4262
+at_slots elsewhere-batch-fields batch-fields 76 114 367 578 862 979 1228 2047 2150 2457 3015 3576 3595
+at_slots elsewhere-module module 528 790 853 860 1406 2654 2709 3164 3541 3952 4392
+at_slots continue-erased-gauges erased-gauges 64 70 648 675 911 951 1001 1035 1905 2513 3551 4414
+at_slots continue-mail-annotations mail-annotations 379 697 1363 1479 2433 2738 3128 3168 3172 3213 3503 3779
+# Start with mutationAdapters for both arms. Check the adapter-inclusive current-plan.json
+# digest 537346d9a611a3e9460b8e21f60b6796b0eb07d5ad0a610583ce41abed35471b for each Lite pilot.
+at_slots replay-shadow lite-shadow 1612 2560
+at_slots replay-shadow-extra lite-shadow 427 449 805 2326 2625 2884 3057 3875
+# Apply LiteOwners.kt and its profile and diagnostics from 51d589a6.
+at_slots lite-owners-final lite-owners 1612 2560
+at_slots lite-owners-final-extra lite-owners 427 449 805 2326 2625 2884 3057 3875
+# Use the adapter-aware mode checker from 51d589a6.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-companion lite-owners
 ```
 
 On `ff944698` run
@@ -1449,4 +1471,13 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-s
 # Start again at ea345321 with Bills.kt and its input and diagnostic entries from ea247c15.
 at_slots bills-wide bill-totals 129 512 870 878 967 2301 2325 4586 4607 4633
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-wide2 bill-totals
+# Start again at ea345321. Use the original reified contract through shapes-token.
+at_slots shapes-prior bindings 443 963 1705 3180 3476 4382 4599 4652
+at_slots shapes-ordinary bindings 1849 1851 3397
+at_slots shapes-access accessors 443 963 1705 1849 1851 3180 3397 3476 4382 4599 4652
+at_slots shapes-token reified 443 963 1705 3180 3476 4382 4599 4652
+# Apply the reified diagnostic contract from fa84cd0b.
+at_slots shapes-reified reified 443 963 1705 3180 3476 4382 4599 4652
+at_slots shapes-history reified 1041 1849 1851 2892 3397 4627 4746
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-reified reified
 ```

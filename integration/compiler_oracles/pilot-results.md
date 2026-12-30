@@ -652,6 +652,17 @@ With the `33c60d07` campaign and `c01ffd46` [frozen controls](incremental-score.
 
 Separately, `planned-away-*` replays the 11 unchanged positions missing their original detector from the same plan. All 11 original public pairs repeated exactly (six application, five REPORT, 118 launches in 437 s including controls). Across all 44 pilots 69 of 1,424 previous detections have witnesses. No adjustment to the hosted schedule or its score.
 
+Use the frozen `c01ffd46` schedule to avoid duplicate work. Before each pair of pilots, take the next 48 marked passes from `bounded_followups` using the intersection of profiles paired locally and on the host. Require matching compiler, sources, site tables and versions. Skip previously tried or scheduled pairs. Keep the two host ledgers separate. The [exact selections](experiments.md#additional-selections-on-macos-arm64) follow the 44 runs above and the two `prior-*` checks.
+
+| Additional local pairs | New witnesses | Other outcomes | K2 launches | Seconds |
+| --- | ---: | --- | ---: | ---: |
+| `elsewhere-compatible` and `elsewhere-mail` | 3 | 12 survivors, 7 compiler errors, 1 application error, 1 disagreement | 54 | 288 |
+| `elsewhere-marker-edges` and `elsewhere-print-registry` | 0 | 17 survivors, 6 compiler errors, 1 application error | 48 | 174 |
+| `elsewhere-batch-fields` and `elsewhere-module` | 3 | 11 survivors, 10 compiler errors | 54 | 158 |
+| Both `continue-*` runs | 1 | 16 survivors, 5 compiler errors, 2 application errors | 50 | 144 |
+
+All 56 pilots together raised the count from 75 to **82** on 293 tested positions in changed methods. Another 849 were paired but untested. The seven additions cover the objectInstance warning, enum initialization for fields and methods, and two missing nested class lists. At `emitGetterAnnotations` slot 4535 both versions lost the getter annotation, but only 2.4.21 initialized the constructor enum. No credit for the disagreement.
+
 ### Value-class parameters
 
 At `6c54511f` compare `rates-old` and `rates-sales` (138 K2 launches in 595 s) with both plus `rates-checks` (94 in 395 s). On 36 shared positions two detections remained, six were added and 28 stayed uncredited. The new input alone gave six changes, 13 survivors, 13 compiler errors and five application errors. Four changes accepted the raw integer and initialized the class too early. Two lost the boxed zero on an erased call. REPORT and STRICT passed with enabled and disabled passes in 40 s. All six observations reproduced at `ea345321` (32 launches in 106 s).
@@ -673,3 +684,15 @@ Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) 
 - At `63d2cb69`, use the first five `entry-` runs plus `entry-safe`, then replace `entry-couriers` with `entry-services` (50 launches in 204 s). On 27 shared sites eight detections remain, one is added and 18 stay uncredited. The derived interface wrongly accepted an unrelated receiver for equality. The new input gave two changes, 13 survivors and two errors each in compilation and application. `entry-services-prior` preserved all five earlier `revisit-couriers` observations from `b3864986` before the added equality suffix (20 launches in 97 s). Mode checks passed in 29 s.
 - At `ea345321` compare the three earlier `shelf-` inputs (92 launches in 347 s with reused controls for the last two) against all four. On 27 common sites five retained, **seven added**, 15 uncredited. Five additions lost warnings in `coversMembers` and two in property or method support. `shelf-read` alone (90 in 362 s) had 13 REPORT changes including four at newly paired sites, 12 survivors and two compiler errors. REPORT and STRICT each flagged the same five calls with passes enabled and six with passes disabled on both K2s (30 s).
 - On the same inventory `bills-masks` reached four of ten inherited argument sites and detected none (18 in 74 s). `bills-wide` reached all ten (40 in 213 s). **All four shared sites** and two newly paired sites passed null instead of zero into the first parameter and its dependent copy. One compilation and three applications failed. REPORT and STRICT each flagged six calls in both modes on both K2s (35 s). The hash comparison distinguishes null and zero. The [separate regression](../../docs/compiler-mutation-progress.md#generic-owner-regressions) checks the wrapper representation.
+
+### Historical retests and Lite application getters
+
+Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) on `b3864986`. Compare each pair of input sets with its own full plan. The Lite runs have additional adapter classpaths.
+
+- `prior-creator` and `prior-inherited` reproduced a creation result and an inherited property warning (20 K2 launches in 82 s). The second also had a factory witness. Together with `planned-away-*`, these cover the ten omissions in the [combined history](incremental-score.md#check-all-earlier-detectors).
+- At the four `ReflectionRecognizer.surface` positions where earlier detectors had failed on `33c60d07`, `replay-owned` again gave four report errors (18 in 46 s). `replay-product` detected all four via additional public calls and unsupported warnings (26 in 70 s). Three overlap the earlier product experiment. The hosted schedule includes this input on all four.
+- Compare both `replay-shadow*` runs (28 in 75 s) with both `lite-owners-final*` runs (34 in 92 s). All ten paired positions in `belongsTo` were tested. The CharSequence overload had four compiler errors, three invalid reports and three survivors. The same-package companion getter exposed **three changes**, including both remaining historical errors. Its two side effects disappeared and a non-null companion replaced the first null. The other seven produced one compiler error, three invalid reports and three survivors. REPORT and STRICT each accepted the two library conversions with optimizations on and off on both K2s (20 s). Keep the original errors. These are alternate witnesses on another plan.
+
+### Reified property shape
+
+On `ea345321` compare `shapes-prior`, `shapes-ordinary` and `shapes-access` (68 launches in 302 s) with the first two plus `shapes-reified` and `shapes-history` (56 in 232 s). Three detections retained, **one added** and seven uncredited across 11 common positions. A property type parameter lost its reified flag and the extension property warning disappeared. All four other positions had earlier detections on `33c60d07` with the same public values. `shapes-token` (28 in 122 s) reproduced the same eight trial outcomes before checking all 17 call sites. Six survived, one failed compilation. REPORT and STRICT each flagged eight operations in both modes on both K2s (38 s).
