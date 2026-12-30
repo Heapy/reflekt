@@ -82,6 +82,15 @@ python3 "$branch/integration/compiler_cross_plan.py" --source "${four[@]}" --tar
 
 The tool only proposes inputs. It matches JVM method descriptors and each method's complete set of mutation operators, opcodes, source paths and instruction offsets on both K2s. Of 3,423 shared positions, 3,374 met this condition. It excluded a coincident offset after the Java enhancement checks in `slotType` changed. Another 49 shared IDs refer to different positions. Matching positions cannot prove equivalent behavior. Check paired coverage again and replay every proposed trial on the target.
 
+For the first `33c60d07` selection, rebuild the `three` and `four` arrays with 71 and 61 lines including the headers. Use the original `33c60d07` survivor report as the target. Of 3,629 positions shared with `646b0741`, 3,534 matched the whole method. Another 97 IDs pointed to different positions.
+
+```bash
+# In the same session, after replaying the original 33c60d07 evidence
+five=("$compiler/plan.json" "$archive" "$frozen/gaps.json" "$(sha256sum "$frozen/gaps.json" | cut -d' ' -f1)")
+python3 "$branch/integration/compiler_cross_plan.py" --source "${four[@]}" --target "${five[@]}" --out four-to-five.json
+python3 "$branch/integration/compiler_cross_plan.py" --source "${three[@]}" --target "${five[@]}" --out three-to-five.json
+```
+
 ## 3,822 bodies
 
 Rebuild `bfa9f160` with the [JAR and classpath setup](alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
