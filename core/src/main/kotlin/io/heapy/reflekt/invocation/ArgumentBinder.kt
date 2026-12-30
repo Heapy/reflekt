@@ -1,5 +1,6 @@
 package io.heapy.reflekt.invocation
 
+import io.heapy.reflekt.model.PARAMETER_INLINE_DEFAULT
 import java.lang.reflect.Array as JvmArray
 import kotlin.coroutines.Continuation
 import kotlin.reflect.KClass
@@ -29,11 +30,12 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: Bou
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
 }
 
-// Computing omitted-argument placeholders can resolve the static caller
-// before the first user Map lookup. Required arguments bind first.
+// Full requests the Java type of an ordinary optional parameter before the
+// first Map lookup. A value class, including a nullable one, skips that step.
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
     val reader = callerAnnotations ?: return false
-    if (slots.none { it.isOptional }) return false
+    if (slots.none { it.isOptional && (it !is ParameterMetadata || it.bits and PARAMETER_INLINE_DEFAULT == 0) })
+        return false
     reader.read()
     return true
 }

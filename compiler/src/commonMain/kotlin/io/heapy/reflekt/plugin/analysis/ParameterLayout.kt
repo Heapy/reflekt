@@ -133,6 +133,7 @@ internal fun IrValueParameter.modifierBits(): Int {
     var bits = kind.indexRole.bits
     if (hasDefaultValue()) {
         bits = bits or PARAMETER_OPTIONAL
+        if (type.classOrNull?.owner?.isValue == true) bits = bits or PARAMETER_INLINE_DEFAULT
         if (defaultValue == null && (parent as? IrSimpleFunction)?.isFakeOverride == false) {
             bits = bits or PARAMETER_OVERRIDE_DEFAULT
         }
