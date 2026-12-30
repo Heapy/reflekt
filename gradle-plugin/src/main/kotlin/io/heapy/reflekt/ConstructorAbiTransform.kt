@@ -12,6 +12,7 @@ import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.ClasspathNormalizer
 import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.objectweb.asm.*
@@ -29,14 +30,23 @@ internal fun Project.registerConstructorAbi() {
 }
 
 internal fun Project.trackConstructorAbi(compile: TaskProvider<KotlinCompile>, configuration: String) {
-    val external = configurations.named(configuration).map { it.constructorMarkers() }
+    val dependenciesOnPath = configurations.named(configuration)
+    val external = dependenciesOnPath.map { it.constructorMarkers() }
     // KGP also puts associated compilation outputs on the classpath outside the configuration.
     val friends = objects.fileCollection()
     val associated = configurations.detachedConfiguration(dependencies.create(friends)).constructorMarkers()
+    val direct = objects.fileCollection()
+    val extra = configurations.detachedConfiguration(dependencies.create(direct)).constructorMarkers()
+    val covered = files(dependenciesOnPath, friends, external, associated)
     compile.configure { task ->
         // A friend may list both its classes and their packaged JAR, even when the JAR task is disabled.
         friends.from(task.friendPaths.filter { it.isDirectory })
         task.libraries.from(external, associated)
+        // A build can append libraries after this callback. The effective inputs
+        // cannot feed their own classpath, so track only the uncovered ABI here.
+        direct.from(task.libraries.minus(covered))
+        task.inputs.files(extra).withPropertyName("reflektDirectConstructorAbi")
+            .withNormalizer(ClasspathNormalizer::class.java)
     }
 }
 
