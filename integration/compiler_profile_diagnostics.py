@@ -145,13 +145,15 @@ WIRE = ["%7C", "%25", "%2C", "été"]
 
 INDEXED_REASON = "indexed operation may require JVM fallback"
 UNSUPPORTED_REASON = "unsupported operation requires JVM reflection"
+CLASS_RECEIVER_REASON = "class index requires a KClass receiver"
 
 
-def source_contract(safe, indexed, unsupported=()):
+def source_contract(safe, indexed, unsupported=(), *, requires_class=()):
     # A plain owner denotes a Kotlin member. Extensions, JVM and Lite specify their
     # declaring owner and receiver separately. Positions always refer to user calls.
     signatures, warnings = {}, []
-    for group, reason in ((safe, None), (indexed, INDEXED_REASON), (unsupported, UNSUPPORTED_REASON)):
+    for group, reason in ((safe, None), (indexed, INDEXED_REASON), (unsupported, UNSUPPORTED_REASON),
+                          (requires_class, CLASS_RECEIVER_REASON)):
         for owner, signature, *positions in group:
             name = signature.split("|")[1]
             for site in positions:
@@ -176,6 +178,8 @@ FULL_CALLABLE = ("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KCallable")
 JVM_CALLABLE = ("KOTLIN", "kotlin.reflect.jvm", "kotlin.reflect.KCallable")
 LITE_JVM = ("LITE", LITE + ".jvm", "java.lang.Class")
 TYPE_OF = (("KOTLIN", "kotlin.reflect", ""), "FUNCTION|typeOf|1||kotlin.reflect.KType")
+STAR_TYPE = (("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KClassifier"),
+             "GET|starProjectedType|0||kotlin.reflect.KType")
 SUBTYPE = (("KOTLIN", "kotlin.reflect.full", "kotlin.reflect.KType"), "FUNCTION|isSubtypeOf|0|kotlin.reflect.KType|kotlin.Boolean")
 SHEET_READER = source_contract([
     ("KClass", "GET|annotations|0||kotlin.collections.List", (19, 30), (21, 30), (22, 36)),
@@ -203,6 +207,11 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "projected-keys": source_contract(
+        [(*TYPE_OF, (26, 39), (27, 45))],
+        [(*STAR_TYPE, (16, 22))],
+        requires_class=[(*STAR_TYPE, (17, 25))],
+    ),
     "array-roles": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (27, 11)),
         ("KClass", "GET|annotations|0||kotlin.collections.List", (32, 32), (35, 34)),
@@ -1336,7 +1345,7 @@ def source_reasons(row):
     if api == "LITE":
         reasons.add("Lite adapter is absent. Enable reflekt { lite.set(true) }")
     if api == "KOTLIN" and receiver in {"kotlin.reflect.KClass", "kotlin.reflect.KClassifier"}:
-        reasons.add("class index requires a KClass receiver")
+        reasons.add(CLASS_RECEIVER_REASON)
     return reasons
 
 

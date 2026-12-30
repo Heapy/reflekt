@@ -67,6 +67,8 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "projected-keys": ("ProjectedKeys", None, "boundary.ProjectedKeysKt", "projected.keys|"
+                       "[true, true, true, true, true, true]|[true, true, true, true, true, true]"),
     "bill-totals": ("Bills", None, "boundary.BillsKt",
                     "bills|5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/0+0:row:3:4:bdeacdeabcdeabcde|"
                     "5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/null+null:row:3:4:bdeacdeabcdeabcde"),
@@ -539,7 +541,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
            "jvm-factories", "derivations", "packet-edges", "job-index",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "revoked-defaults", "product", "dispatch-views", "mixer",
+           "revoked-defaults", "product", "dispatch-views", "mixer", "projected-keys",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags", "shelf-views"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}

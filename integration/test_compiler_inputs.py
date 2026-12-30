@@ -991,6 +991,12 @@ class CompilerInputTest(unittest.TestCase):
             with self.assertRaises(audit.SampleError):
                 audit.sample(missing, expected)
 
+    def test_projected_keys_check_outer_and_inner_parameters_with_full_installed(self):
+        name = "projected-keys"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES[name][-1].split("|")[1:],
+                         ["[true, true, true, true, true, true]"] * 2)
+
     def test_class_queries_check_indexed_fallback_with_full_present(self):
         name = "class-queries"
         oracle, plugin = self.commands(name)

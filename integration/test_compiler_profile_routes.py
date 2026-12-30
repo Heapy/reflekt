@@ -1781,6 +1781,22 @@ class ProfileRoutesTest(unittest.TestCase):
             ["revoked-defaults", "suite"], ["related-indexed", "suite"], ["migration", "suite"],
         ])
 
+    def test_classifier_projection_complements_resolution_inputs_only_when_paired(self):
+        names = ["dispatch", "projected-keys", "related-indexed", "migration", "suite", "class-queries"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["projected-keys"][VERSIONS[-1]].remove(1)
+        hits["class-queries"][VERSIONS[0]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "ReflectionResolver.kt"
+            site["method"] = "resolve"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["migration", "suite", "class-queries", "projected-keys"],
+            ["migration", "suite", "class-queries", "related-indexed"],
+            ["migration", "suite", "projected-keys", "related-indexed"],
+        ])
+
     def test_resolution_diagnostics_can_be_checked_with_full_installed(self):
         names = ["related-indexed", "migration", "suite"]
         hits = {name: {v: [0] for v in VERSIONS} for name in names}
