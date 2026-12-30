@@ -22,7 +22,7 @@ The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had
 
 Both replays verified original hits, controls and raw trials independently. The 169 new trials included 66 survivors, 84 compiler failures (58 exit 2), 17 application failures, one disagreement and one repeated value change. The one-input group used 194 K2 launches in 680 s on macOS ARM64 BellSoft 17.0.21.1+5. The two-input group used 422 in 1,364 s on Linux x64 Temurin 17.0.21.1+2.
 
-[Replaying seven follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **55 distinct additions on 55 previously uncredited sites**, including two exhausted and two previously unreached sites. They changed 49 application results and six public warnings (338 K2 launches, 1,139 s). The original 41.0% is unchanged.
+[Replaying 13 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **91 distinct additions on 95 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 71 application results and 20 public warnings. Four sites still had application failures. The pilots used 728 K2 launches in 2,302 s summed across workers. The original 41.0% is unchanged.
 
 Outcomes overlap. There were 1,163 sites with a survivor, 1,036 with compiler errors, 290 with application errors, 76 with invalid reports, 51 with version disagreements and 13 with uncredited value changes. Boolean, null and zero tests account for 685, 653 and 512 sites. The sole harness error was an empty mutable property list at `InheritedDeclaration.kt:71`. Both versions printed an incomplete `settings.access|` record.
 
