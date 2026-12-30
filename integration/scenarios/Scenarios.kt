@@ -202,6 +202,7 @@ suspend fun main() {
     compareStrictTypes()
     compareForeignKeys()
     compareMemberAnnotations()
+    compareClassAnnotations()
     compareStaticAccessors()
     compareDefiniteSupertypes()
     val star = typeOf<Array<List<*>>>()

@@ -1,0 +1,132 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.index.*
+import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.readClassFlag
+import io.heapy.reflekt.resolution.resolve
+import kotlin.reflect.KClass
+import kotlin.reflect.KVisibility
+import kotlin.test.*
+
+// Give every observation its own uninitialized enums and JVM annotation cache.
+internal class HeaderClasses : ScopeClasses(HeaderClasses::class.java.classLoader, HeaderCases::class.java.name) {
+    val reads = mutableListOf<String>()
+    val child = loadClass(HeaderCases.Child::class.java.name).kotlin
+}
+
+internal class HeaderCases {
+    enum class ChildValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "child" } }
+    enum class BaseValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "base" } }
+    enum class RootValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "root" } }
+    enum class LeftValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "left" } }
+    enum class RightValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "right" } }
+    enum class NestedValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "nested" } }
+
+    annotation class Local(val value: ChildValue = ChildValue.YES)
+    annotation class Parent(val value: BaseValue = BaseValue.YES)
+    annotation class Ancestor(val value: RootValue = RootValue.YES)
+    annotation class First(val value: LeftValue = LeftValue.YES)
+    annotation class Second(val value: RightValue = RightValue.YES)
+    annotation class Member(val value: NestedValue = NestedValue.YES)
+
+    @Ancestor interface Root
+    @First interface Left : Root
+    @Second interface Right : Root
+    @Parent open class Base
+    @Local class Child : Base(), Left, Right {
+        @Member class Nested
+    }
+}
+
+class ClassAnnotationLookupTest {
+    private val declaration = listOf("child", "base")
+    private val descriptors = declaration + listOf("left", "right", "root")
+    private val jvm = declaration + listOf("left", "root", "right")
+
+    private fun HeaderClasses.entry(bits: Int) = TypeEntry(
+        child, emptyList(), emptyList(), { reads += "instance"; this }, bits or CLASS_FINAL,
+        { reads += "constructors" }, { reads += "members" },
+    )
+
+    @Test fun queriesReadTheJvmHeaderBeforeReturningAnIndexedFact() {
+        for (operation in listOf(ClassOperation.IS_FINAL, ClassOperation.VISIBILITY, ClassOperation.OBJECT_INSTANCE)) {
+            val classes = HeaderClasses()
+            val entry = classes.entry(CLASS_ANNOTATION_LOOKUP)
+            assertTrue(entry.has(CLASS_FINAL))
+            assertTrue(entry.has(ClassOperation.IS_FINAL))
+            assertTrue(classes.reads.isEmpty())
+            val value = entry.resolve(operation)
+            when (operation) {
+                ClassOperation.IS_FINAL -> assertEquals(true, value)
+                ClassOperation.VISIBILITY -> assertEquals(KVisibility.PUBLIC, value)
+                else -> assertSame(classes, value)
+            }
+            val instance = if (operation == ClassOperation.OBJECT_INSTANCE) listOf("instance") else emptyList()
+            assertEquals(declaration + instance, classes.reads)
+        }
+        val classes = HeaderClasses()
+        assertFalse(classes.entry(CLASS_ANNOTATION_LOOKUP).readClassFlag(CLASS_DATA))
+        assertEquals(declaration, classes.reads)
+    }
+
+    @Test fun aConstructorOnlyLookupPreservesTheSeparateTable() {
+        val classes = HeaderClasses()
+        classes.entry(CLASS_ANNOTATION_MASK).resolve(ClassOperation.CONSTRUCTORS)
+        assertEquals(declaration + "constructors", classes.reads)
+    }
+
+    @Test fun literalAndDynamicReadsFollowTheSameDispatchPolicy() {
+        fun verify(bits: Int, expected: List<String>, operation: ClassOperation) {
+            val policy = bits or CLASS_ANNOTATION_MASK
+            val literal = HeaderClasses()
+            prepareClassQuery(literal.child, operation, policy)
+            assertEquals(expected, literal.reads)
+            val dynamic = HeaderClasses()
+            dynamic.entry(policy).resolve(operation)
+            assertEquals(expected + "members", dynamic.reads)
+        }
+        for (operation in listOf(ClassOperation.MEMBERS, ClassOperation.DECLARED_MEMBERS)) {
+            verify(0, descriptors + "nested", operation)
+        }
+        verify(CLASS_JVM_MEMBER_DISPATCH, jvm, ClassOperation.MEMBERS)
+        verify(CLASS_JVM_MEMBER_DISPATCH, declaration, ClassOperation.DECLARED_MEMBERS)
+        verify(0, declaration, ClassOperation.NESTED_CLASSES)
+        verify(0, declaration + "nested", ClassOperation.COMPANION_OBJECT)
+        verify(0, declaration, ClassOperation.SUPERTYPES)
+        verify(0, jvm, ClassOperation.ALL_SUPERCLASSES)
+    }
+
+    @Test fun descriptorsDoNotInspectNestedClassesForCallableReferences() {
+        for (bound in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val entry = classes.entry(CLASS_ANNOTATION_MASK or CLASS_JVM_MEMBER_DISPATCH)
+            entry.prepareCallable(constructor = true, boundProperty = false)
+            assertEquals(declaration, classes.reads)
+            entry.prepareCallable(constructor = false, boundProperty = bound)
+            assertEquals(if (bound) descriptors else jvm, classes.reads)
+        }
+    }
+
+    @Test fun aSuccessfulSubclassSearchSkipsTheRemainingBranches() {
+        fun verify(target: KClass<*>, expected: List<String>) {
+            val classes = HeaderClasses()
+            val entry = classes.entry(CLASS_ANNOTATION_MASK)
+            entry.prepareSubclass(classes.loadClass(target.java.name).kotlin)
+            assertEquals(expected, classes.reads)
+        }
+        verify(HeaderCases.Base::class, declaration)
+        verify(HeaderCases.Left::class, declaration)
+        verify(HeaderCases.Right::class, declaration + listOf("left", "root"))
+        verify(String::class, jvm)
+    }
+
+    @Test fun unrelatedClassesStayColdEvenWhenTheirQueriesAreIdentical() {
+        val classes = HeaderClasses()
+        val entry = classes.entry(0)
+        assertTrue(entry.readClassFlag(CLASS_FINAL))
+        entry.prepareSubclass(Any::class)
+        entry.prepareCallable(constructor = false, boundProperty = true)
+        prepareClassQuery(classes.child, ClassOperation.MEMBERS, 0)
+        assertTrue(classes.reads.isEmpty())
+    }
+}

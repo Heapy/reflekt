@@ -23,6 +23,11 @@ grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.tx
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
+test "$(grep -c '^case class-annotations ' "$folder/oracle.txt")" -eq 5
+grep -Fxq 'case class-annotations modifiers [owner, parent]' "$folder/oracle.txt"
+grep -Fxq 'case class-annotations inherited [owner, parent, interface]' "$folder/oracle.txt"
+grep -Fxq 'case class-annotations construction [creation, constructor]' "$folder/oracle.txt"
+grep -Fxq 'case class-annotations subclass [relation]' "$folder/oracle.txt"
 test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 18
 grep -Fxq 'case member-annotations bound-input [peer-input]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations required [contains, get, required]' "$folder/oracle.txt"
@@ -34,6 +39,7 @@ grep -Fxq 'case member-annotations explicit []' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations constructor [constructor]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations input [constructor, method, input]' "$folder/oracle.txt"
 if [[ $version == 2.4.21 ]]; then
+    grep -Fxq 'case class-annotations declared [owner, parent, interface]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations package []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bound-getter [peer, ctor] [peer, ctor]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-getter [reader] [reader]' "$folder/oracle.txt"
@@ -44,6 +50,7 @@ if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case member-annotations getter true/true' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations retry ExceptionInInitializerError [broken]' "$folder/oracle.txt"
 else
+    grep -Fxq 'case class-annotations declared [owner, parent]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations package [package]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bound-getter [] [peer, ctor]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-getter [] [reader]' "$folder/oracle.txt"
