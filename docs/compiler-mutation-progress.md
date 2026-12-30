@@ -2,12 +2,14 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b3864986`, 4,741 sites require **1,897** and **4,030** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `6c54511f`, 4,749 sites require **1,900** and **4,037** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
-The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986`. The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
+The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `6c54511f` unbound call runtime | 4,749 | 4,749 | 4,749 | 0 | 0 |
+| `ff944698` forwarding receivers | 4,749 | 4,512 | 4,719 | 10 | 20 |
 | `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
 | `5bb30838` inherited default runtime | 4,711 | 4,711 | 4,711 | 0 | 0 |
 | `ee73e17c` abstract class receiver precedence | 4,711 | 4,556 | 4,651 | 4 | 56 |
@@ -137,6 +139,8 @@ The callback hint requires a nonpublic final class extending Object with every o
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
+At `ff944698`, 244 guarded sites and 32 without direct callers overlap five of 237 branches with throwing successors. If all 508 distinct sites stayed uncredited, at most 4,241 kills would remain, 204 above target. This conditional bound proves no equivalences. Among throwing branches outside the version scan, `CompilerSymbols` has 67 and `IndexMethods` has 56. Consider sharing signature validation while preserving lazy resolution and error messages.
+
 ## Generic owner regressions
 
 **Inherited Any annotations.** On `5bb30838` and `b3864986`, [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny.kt) checks an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Both index classpaths retain them, even with all optional passes off on `b3864986`. Full 2.4.21 retains them too. The interface itself and the ordinary `match` control agree everywhere. Two fresh JVMs per case agreed. Check physical lookup on `java.lang.Object` for inherited Any signatures on 2.5.0. No mutation credit.
@@ -172,6 +176,9 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | Companion fields and copied static annotations. Retained 16 and found 20 more outside earlier paired coverage. | 2 / 40 |
+| b3864986 | Concrete Java and Kotlin parents. Retained six and recovered the lost historical witness below. | 2 / 15 |
+| b3864986 | Member emission. Two supertype warnings on one additional site, two prior detections retained. | 1 / 3 |
 | b3864986 | JVM method and accessor forwarding. Retained all 11 prior detections. All 44 selected witnesses reproduced from 5bb30838. | 5 / 24 |
 | b3864986 | Getter and setter annotation placement. Retained 14, with one further change outside the previous paired set. | 1 / 36 |
 | 5bb30838 | Abstract superclass receiver precedence in both parent orders. Retained all three erased argument detections. | 6 / 21 |
@@ -226,7 +233,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. Of 63 retested, 59 reproduced exactly. The other four survived their original inputs and [changed under separate method owners](../integration/compiler_oracles/pilot-results.md#method-annotation-defaults). Of 1,408 pending, 155 have paired controls. Prioritize missing generic arguments, inherited dispatch and reruns as the compiler changes. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
 
-At `5bb30838`, 78 original detectors from `33c60d07` reached both versions again in the retested profiles. Of these, 74 gave the same public observations and three changed only the mutant value. One `kotlin-relays` case lost its witness at `InheritedTypes.bindings` with an application error on both K2s. The other 1,346 unchanged prior detections need controls. See [the repeat comparison](../integration/compiler_oracles/pilot-results.md#checking-earlier-evidence-on-unchanged-methods).
+At `5bb30838`, 74 of 78 retested `33c60d07` detections repeated exactly and three changed only the mutant value. The original `kotlin-relays` input failed at `InheritedTypes.bindings` on both K2s. [Concrete parents](../integration/compiler_oracles/pilot-results.md#concrete-type-arguments-and-supertype-warnings) recovered that site on both `5bb30838` and `b3864986`. At `5bb30838` the other 1,346 prior detections on unchanged methods still need replay.
 
 ## Reproduce
 

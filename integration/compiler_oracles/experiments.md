@@ -1280,6 +1280,8 @@ at_slots loads-precomp stock-levels 2426 2506
 at_slots recheck-unindexed51 unindexed-members 151 197 265 616 622 1119 1246 1353 1470 2116 2494 2508 2567 2712 3090 3134 3204 3324 3648 3659 3749 3754 3811 4341 4454 4487 4491 4521 4568 4645 4691
 at_slots recheck-orders51 kotlin-relays 67 394 842 1809 1880 2516 2553 2682 2734 3604 4001
 at_slots recheck-hierarchy51 hierarchy 160 185 722 989 1020 1083 1658 1805 2120 2233 2457 2844 3024 3150 3234 3260 3455 3520 3565 3822 4005 4007 4021
+# Add RelayKeys.kt, its profile, shared library settings and diagnostics from 762fd4b3.
+at_slots fixed-precomp text-relays 2682
 ```
 
 On `b3864986` run
@@ -1311,4 +1313,20 @@ at_slots store-mail mail-annotations 139 178 187 224 268 493 918 1255 1474 1753 
 # Add Gates.kt and the input and diagnostic entries from 28d5cffc.
 at_slots gates-phases gate-settings 117 187 224 918 1540 1908 1934 2447 2873 3262 3391 3445 3496 4271 4420 4424 4697
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-gates gate-settings
+# Start again at b3864986 with Station.kt and the input and diagnostic entries from f291b97b.
+at_slots station-visible station-labels 117 139 163 172 178 187 224 268 414 493 506 898 918 1033 1113 1202 1255 1474 1540 1554 1561 1700 1753 1855 1908 1919 1934 1991 2425 2447 2524 2526 2802 2873 3020 3048 3129 3251 3261 3262 3291 3316 3391 3445 3452 3496 3546 3597 3659 3789 3819 3905 3940 4040 4144 4265 4271 4311 4324 4420 4424 4697 4708
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-station station-labels
+# Start again at b3864986.
+at_slots emission-old unindexed-members 156 4270 4722
+at_slots replay-platform platform-types 41 195 289 530 537 633 696 1378 1467 1478 1551 1618 1693 2035 2363 2376 2549 2558 2616 3033 3062 3249 3368 3517 3667 3891 4293 4313 4337 4462
+at_slots revisit-print print-registry 314 884 2057 2139 2187 2469 2544 2677 3531 3578 3657 4366 4582 4615
+at_slots repeat-binding kotlin-relays 2685
+at_slots repeat-broad kotlin-relays 289 320 792 1378 1755 2376 2387 2553 2616 2740 3249 3668 4024 4117
+# Add JobIndex.kt and the input and diagnostic entries from 6d4529f2.
+at_slots emission-jobs job-index 156 4722
+at_slots revisit-job-more job-index 82 463 833 986 1014 1661 1909 2236 2565 3306 3680 3725 4158 4270 4298 4428
+# Start again at b3864986 with RelayKeys.kt, its profile, shared library settings and diagnostics from 762fd4b3.
+at_slots repeat-text text-relays 2685
+at_slots repeat-fixed text-relays 289 320 792 1378 1755 2376 2387 2553 2616 2740 3249 3668 4024 4117
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-text text-relays
 ```
