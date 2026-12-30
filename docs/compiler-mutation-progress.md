@@ -2,10 +2,11 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b96787c8`, 4,637 sites require **1,855** and **3,942** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `dc21b21e`, 4,671 sites require **1,869** and **3,971** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `dc21b21e` format 50 fields and defaults | 4,671 | 4,247 | 4,463 | 56 | 152 |
 | `b96787c8` parent arguments and intersection bounds | 4,637 | 4,255 | 4,539 | 39 | 59 |
 | `bccd7bf0` Lite markers and annotation order since `ef396648` | 4,605 | 4,534 | 4,567 | 15 | 23 |
 | `e808b536` format 49 | 4,594 | 4,593 | 4,568 | 0 | 26 |
@@ -152,7 +153,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| bccd7bf0 | Nested marker spelling. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 1 / 99 |
+| b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
+| bccd7bf0 | Nested marker spelling and enum default order. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 7 / 99 |
 | ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
 | e808b536 | Excluded overloads after query specialization. Retained 24. Of 13 older observations, 12 reproduced and one lost its 2.4.21 hit. | 1 / 62 |
 | d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |

@@ -1097,4 +1097,26 @@ at_slots resume-creation-full creation-full 2698
 at_slots resume-archived-annotations archived-annotations 4077
 at_slots resume-handles handles 4164
 at_slots stamp-existing transit-labels 2398 3177 3391
+# In the disposable checkout copy these three files from 4f065266 before this last selection.
+# integration/compiler_oracles/Parcels.kt and integration/compiler_profile_{inputs,diagnostics}.py
+at_slots parcel-walk parcel-order 39 87 179 196 288 445 750 761 1313 1630 1832 1923 2030 2410 3102 3275 3481 3926 4163 4287 4472 4511 4521
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zm-parcels parcel-order
+```
+
+On `2154cf95` run
+
+```bash
+select_plan 8eed440ef2ff673f8d91b11744aad4ff74229311a6469504fa3f12265274c81e
+at_slots parent-before service-discovery 581 903 913 1317 1515 1580 1608 1613 1728 1905 2415 2505 2979 3198 3257 3316 3379 3455 3535 3708 3855 3917 4022 4123 4404
+at_slots parent-stock stock 581 903 913 1317 1515 1580 1613 1728 1905 2415 2505 2979 3198 3257 3304 3316 3379 3455 3535 3708 3855 3917 4022 4123 4404
+at_slots descriptor-old binary-arguments 401 482 580 713 1218 1457 1797 1989 2239 2783 3276 3881 4190 4362
+at_slots descriptor-array archived-annotations 401 482 580 713 1218 1457 1797 1989 2239 2783 3276 3881 4190 4362
+at_slots descriptor-unit archived-annotations 3743
+at_slots wire-only transfers 713 2239 3743
+at_slots board-unit flag-board 713 2239 3743
+at_slots parcel-parent parcel-order 191 752 1644 3492 3944 4541
+at_slots stamp-parent transit-labels 2411
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-stock stock
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-wire transfers
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-board flag-board
 ```
