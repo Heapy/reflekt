@@ -213,11 +213,12 @@ SOURCE_CONTRACTS = {
         ("KClass", "GET|annotations|0||kotlin.collections.List", (14, 49)),
     ]),
     "lite-parents": source_contract([
-        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (17, 46), (18, 47), (19, 46)),
+        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (19, 46), (20, 47), (21, 46)),
     ], [
-        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|supertypes|0||kotlin.collections.List", (14, 10)),
-        (("LITE", LITE + ".KType", LITE + ".KType"), "GET|classifier|0||kotlinx.reflect.lite.KClassifier", (14, 31)),
-        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|simpleName|0||kotlin.String", (14, 58)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|supertypes|0||kotlin.collections.List", (14, 22)),
+        (("LITE", LITE + ".KType", LITE + ".KType"), "GET|classifier|0||kotlinx.reflect.lite.KClassifier", (14, 43)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|simpleName|0||kotlin.String", (14, 70)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|isData|0||kotlin.Boolean", (15, 27)),
     ]),
     "histogram-keys": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (12, 33)),

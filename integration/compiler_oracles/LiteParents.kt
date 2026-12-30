@@ -8,10 +8,12 @@ interface Tagged
 class Implicit : Named, Tagged
 class Explicit : Tagged, Named, Any()
 open class Base
-class Extended : Base(), Named
+data class Extended(val id: Int) : Base(), Named
 
-private fun parents(type: KClass<*>) =
-    type.supertypes.map { (it.classifier as? KClass<*>)?.simpleName }
+private fun parents(type: KClass<*>): String {
+    val names = type.supertypes.map { (it.classifier as? KClass<*>)?.simpleName }
+    return "$names:${type.isData}"
+}
 
 fun main() {
     val first = parents(Implicit::class.java.kotlin)
