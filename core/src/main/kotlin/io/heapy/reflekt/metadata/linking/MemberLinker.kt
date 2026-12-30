@@ -344,13 +344,13 @@ private fun GeneratedFunction.bindMethodParameters(
     key: KCallable<*>, arguments: Map<KTypeParameter, KTypeProjection>,
     bindings: MutableMap<KTypeParameter, KTypeProjection>, substituteVariance: Boolean,
 ): List<KTypeParameter>? {
-    val method = typeParameters.map { old ->
+    val method = variables.map { old ->
         val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
         bindings[old] = KTypeProjection.invariant(Reflection.typeOf(current))
         current
     }
     for (i in method.indices) {
-        val old = typeParameters[i].upperBounds
+        val old = variables[i].upperBounds
         val bounds = Array(old.size) { old[it].projectMember(bindings, arguments, substituteVariance, true) ?: return null }
         Reflection.setUpperBounds(method[i], *bounds)
     }
@@ -375,7 +375,7 @@ private fun GeneratedFunction.inherit(
 ): GeneratedFunction? {
     val substituteVariance = projection.substituteVariance
     var method = emptyList<KTypeParameter>()
-    val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
+    val bindings = if (variables.isEmpty()) arguments else HashMap(arguments).apply {
         method = bindMethodParameters(key, arguments, this, substituteVariance) ?: return null
     }
     val inputs = ArrayList<KParameter>(slots.size)
@@ -406,7 +406,7 @@ private fun GeneratedFunction.inherit(
         ValueArgumentBody(body, boxes)
     }
     return GeneratedFunction(key, signature, bits, metadata,
-        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders)
+        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders, projection.jvmDispatch)
 }
 
 // The JVM descriptor alone loses nullability and nested generic arguments. Full picks the
@@ -449,8 +449,8 @@ private fun GeneratedFunction.withImplementation(
     val getter = reference is KProperty<*> && !isSetter
     val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
-        typeParameters, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
-        delegate, callerHeaders)
+        variables, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
+        delegate, callerHeaders, jvmDispatch)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for
@@ -473,15 +473,15 @@ private fun GeneratedFunction.implementationParameters(next: GeneratedFunction, 
 internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<KTypeParameter>): Boolean {
     if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
     if (slots.size != parent.slots.size || isSuspend != parent.isSuspend) return false
-    if (typeParameters.size != parent.typeParameters.size) return false
-    val binding = if (typeParameters.isEmpty()) emptyMap() else HashMap<KTypeParameter, KTypeProjection>().apply {
+    if (variables.size != parent.variables.size) return false
+    val binding = if (variables.isEmpty()) emptyMap() else HashMap<KTypeParameter, KTypeProjection>().apply {
         // Both views are already projected onto this owner. Only callable parameters change identity.
         for (parameter in owner) put(parameter, KTypeProjection.invariant(Reflection.typeOf(parameter)))
-        for (i in typeParameters.indices) put(parent.typeParameters[i], KTypeProjection.invariant(Reflection.typeOf(typeParameters[i])))
+        for (i in variables.indices) put(parent.variables[i], KTypeProjection.invariant(Reflection.typeOf(variables[i])))
     }
-    for (i in typeParameters.indices) {
-        val left = typeParameters[i].upperBounds
-        val right = parent.typeParameters[i].upperBounds
+    for (i in variables.indices) {
+        val left = variables[i].upperBounds
+        val right = parent.variables[i].upperBounds
         if (left.size != right.size) return false
         for (bound in right) if (bound.project(binding) !in left) return false
     }

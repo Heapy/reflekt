@@ -271,7 +271,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
             (callableAnnotations as? DeferredAnnotations)?.takeIf { it.independent } else null
         val parameters = MemberAnnotations.snapshotParameters(inputs, callableBits, inputReaders, method, headers)
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
-            callableParameters, body, parameters, peer, delegate, headers)
+            callableParameters, body, parameters, peer, delegate, headers, jvmDispatch)
         val table = if (function.isSetter) setters else functions
         annotationGroup?.register(function, inputs)
         table[function.reference] = function
