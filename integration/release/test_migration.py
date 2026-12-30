@@ -1,5 +1,6 @@
 """Prevent misleading upgrade evidence and unusable copy-paste instructions."""
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,6 +17,12 @@ def mismatch(reason):
 
 
 class UpgradeTest(unittest.TestCase):
+    def test_rebuild_guide_leads_with_the_current_index_format(self):
+        current = migration.index_format((ROOT / migration.FORMAT).read_text())
+        guide = (ROOT / "docs/migration.html").read_text()
+        formats = re.findall(r"Format (\d+) ", guide)
+        self.assertEqual(formats[:1], [str(current)], "Update the migration guide with the index ABI")
+
     def test_both_mixed_producers_and_compiler_classpaths_are_rejected_before_upgrade(self):
         actual = []
         diagnostics = set()
