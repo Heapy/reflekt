@@ -700,6 +700,8 @@ at_slots marks-isolated schema-update 94 110 265 308 2329 3716 3884 3927 4036 42
 at_slots policy-alone live-policy 9 523 867 1414 3077 3406
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-header schema-update
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-policy live-policy
+at_slots marks-detached release-marks 14 23 111 146 157 261 606 1270 1460 1708 1831 1989 2390 2553 2668 2897 2978 2980 3157 3196 3569 3583
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-release release-marks
 ```
 
 For `8f5f62db` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
@@ -713,6 +715,10 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-m
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-header schema-update
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-policy live-policy
+at_slots mail-older enum-layers 506 516 606 658 892 976 988 1189 1460 1989 2239 2411 2715 2757 2941 3012 3196 3556 3583 3963 4040
+at_slots mail-tags mail-annotations 111 516 658 1989 2239 2407 3196 3583
+at_slots marks-check release-marks 111 606 1460 2978
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-release release-marks
 ```
 
 On `7ea2dacc` run

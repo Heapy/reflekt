@@ -172,6 +172,17 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "release-marks": source_contract([
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (25, 30), (26, 29)),
+        ("KCallable", "GET|name|0||kotlin.String", (25, 50), (26, 49)),
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (34, 43), (37, 41)),
+    ], [
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (27, 20), (28, 10)),
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (29, 30)),
+        ("KMutableProperty0", "GET|setter|0||kotlin.reflect.KMutableProperty0.Setter", (30, 33)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (32, 24), (36, 23)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (34, 23), (37, 23)),
+    ]),
     "service-discovery": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (38, 66), (38, 92)),
         ("KClass", "GET|simpleName|0||kotlin.String", (39, 68), (43, 31), (50, 52)),
