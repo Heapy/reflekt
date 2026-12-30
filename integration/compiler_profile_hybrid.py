@@ -63,6 +63,8 @@ RULES = (
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
+    (r"^MetadataGenerator\.emitNestedHeaders$|^TypeAnalyzer\.nestedTypes$|^ClassAnalyzer\.companionDeclaration$",
+     "store-providers service-discovery creator-rows abstract related-indexed enums"),
     (r"TypeAnalyzer\.readOnlyClass$", "collection-views hierarchy generic"),
     (r"TypeAnalyzer\.parents$", "parent-shapes hierarchy generic"),
     (r"TypeAnalyzer\.collect\$visit$", "hierarchy parent-shapes generic inherited"),
@@ -77,7 +79,7 @@ RULES = (
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
     (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
     (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
-     r"|^IndexScope\.classModifiers$", "service-discovery class-queries replacement scope inherited"),
+     r"|^IndexScope\.classModifiers$", "service-discovery class-queries release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^MemberGenerator\.(annotations|memberAnnotations)$",
      "mail-annotations release-marks static-orders post-arguments member-contract enum-layers"),

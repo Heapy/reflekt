@@ -83,6 +83,24 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("ship, has", "has, ship"), expected.replace("pen/2/3", "pen/0/0")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_companion_lookup_reads_private_siblings_until_the_first_match(self):
+        name = "store-providers"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("37:46", "companionObject"), ("38:46", "companionObjectInstance")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "stores", "Registry:[]", "Main:[west, local]", "true:[west, local]",
+            "true:[west, local, late]", "null:[west, local, late, hidden, disk]",
+        ])
+        for change in (expected.replace("west, local", "late, local"), expected.replace("Main:", "null:"),
+                       expected.replace("true:[west, local]", "false:[west, local]"), expected.replace(", hidden", "")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
         name = "service-discovery"
         self.assertNotIn(name, profiles.PARTIAL)
@@ -1111,6 +1129,28 @@ class CompilerInputTest(unittest.TestCase):
         for changed in (expected.replace("edit, ", ""), expected.replace("[WEST]", "[]"),
                         expected.replace("remote", "required")):
             self.assertEqual(audit.sample(changed, expected), changed)
+
+    def test_published_superinterface_and_added_parent_annotations_are_read_by_the_old_client(self):
+        name = "release-parents"
+        self.assertEqual(profiles.units(name), ["CourierReader", "PublishedDirectory"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialDirectory-indexed")])
+        self.assertEqual(reports.report_unit(name), "CourierReader")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("12:10", "allSuperclasses"), ("22:32", "members"),
+                                                  ("22:69", "call"), ("23:32", "isFinal")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "directory", "Courier:[]", "true:[region]", "[Any, Channel, Source, Transport]:[region, access, origin]",
+            "ready:true:[region, access, origin, kind]",
+        ])
+        for change in (expected.replace("true:[region]", "true:[]"), expected.replace("Source, ", ""),
+                       expected.replace("access, origin]", "origin, access]"), expected.replace(", kind", "")):
+            self.assertEqual(audit.sample(change, expected), change)
 
     def test_replacement_markers_defer_new_enum_defaults_until_the_correct_accessor_read(self):
         name = "release-marks"

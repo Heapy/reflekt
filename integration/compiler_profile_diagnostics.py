@@ -172,6 +172,23 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "store-providers": source_contract([
+        ("KClass", "GET|simpleName|0||kotlin.String", (37, 63), (41, 32)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (47, 43)),
+    ], [
+        (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (37, 46)),
+        (FULL_CLASS, "GET|companionObjectInstance|0||kotlin.Any", (38, 46)),
+    ]),
+    "release-parents": source_contract([
+        ("KClass", "GET|simpleName|0||kotlin.String", (12, 35), (16, 28)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (18, 33)),
+        ("KCallable", "GET|name|0||kotlin.String", (22, 52)),
+    ], [
+        (FULL_CLASS, "GET|allSuperclasses|0||kotlin.collections.Collection", (12, 10)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (22, 32)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (22, 69)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (23, 32)),
+    ]),
     "static-orders": source_contract([], [
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (43, 24)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (45, 25)),

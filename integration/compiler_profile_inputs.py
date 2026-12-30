@@ -50,6 +50,11 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "store-providers": ("StoreProviders", None, "boundary.StoreProvidersKt",
+                        "stores|Registry:[]|Main:[west, local]|true:[west, local]|true:[west, local, late]|null:[west, local, late, hidden, disk]"),
+    "release-parents": ("CourierReader", None, "boundary.CourierReaderKt",
+                        "directory|Courier:[]|true:[region]|[Any, Channel, Source, Transport]:[region, access, origin]|"
+                        "ready:true:[region, access, origin, kind]"),
     "static-orders": ("StaticOrders", None, "boundary.StaticOrdersKt",
                       "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|[]:pen/2/3:[ship, has, get, has, has, reserve]"),
     "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
@@ -376,7 +381,12 @@ LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries"}
-REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader", "release-marks": "ReleaseMarks"}
+REPLACEMENTS = {
+    "live-policy": "CurrentPolicy",
+    "schema-update": "UpdatedHeader",
+    "release-marks": "ReleaseMarks",
+    "release-parents": "PublishedDirectory",
+}
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
              "replacement": "Replacement", "portable-binary": "PortableReader", "portable-tags": "TagReader"}
@@ -433,12 +443,13 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["release-marks"] = FIXTURES / "InitialMarks.kt"
+LIBRARIES["release-parents"] = FIXTURES / "InitialDirectory.kt"
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays", "java-bounds", "schema-update", "release-marks"}
+                     "kotlin-relays", "java-bounds", "schema-update", "release-marks", "release-parents"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
