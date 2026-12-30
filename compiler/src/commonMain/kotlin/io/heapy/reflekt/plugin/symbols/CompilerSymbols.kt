@@ -238,11 +238,6 @@ internal class CompilerSymbols(private val plugin: IrPluginContext) {
 
     val arrayGet by lazy { method(plugin.irBuiltIns.arrayClass.owner, "get") }
 
-    val liteAvailable by lazy {
-        val id = CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))
-        plugin.finderForBuiltins().findFunctions(id).singleOrNull() != null
-    }
-
     fun method(owner: IrClass, name: String) = methods.getOrPut(owner to name) {
         owner.functions.singleOrNull { it.name.asString() == name }
             ?: throw RuntimeMismatch("method ${owner.name}.$name")

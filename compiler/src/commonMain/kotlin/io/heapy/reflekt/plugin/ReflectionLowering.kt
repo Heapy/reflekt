@@ -31,7 +31,7 @@ internal class ReflectionLowering(
     private val diagnosticLookups = configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID
     private val disabled = configuration.get(disabledOptimizations, emptySet())
     private val recognizer = ReflectionRecognizer(context.irBuiltIns.throwableClass.owner)
-    private val resolver = ReflectionResolver(rewriteStandard) { symbols.liteAvailable }
+    private val resolver = ReflectionResolver(rewriteStandard) { symbols.links(currentFile).liteAvailable }
     private val fusion = if (rewriteStandard) MemberLookupFusion(context, recognizer) else null
     private val fuseMembers = Optimization.MEMBER_LOOKUP_FUSION !in disabled
     private val literals = LiteralAnalyzer(context, index, recognizer)

@@ -11,8 +11,10 @@ import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.types.impl.makeTypeProjection
 import org.jetbrains.kotlin.ir.util.hasAnnotation
+import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.types.Variance
 
 internal const val PORTABLE_PACKAGE = "io.heapy.reflekt.portable"
@@ -27,6 +29,11 @@ internal class RuntimeFunctions(
     private val symbols: CompilerSymbols, private val builtins: IrBuiltIns, private val finder: DeclarationFinder,
 ) {
     private val adapters = mutableMapOf<IrSimpleFunction, IrSimpleFunctionSymbol>()
+
+    // Even a missing adapter is a dependency of each file whose Lite calls we leave unchanged.
+    val liteAvailable by lazy {
+        finder.findFunctions(CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))).singleOrNull() != null
+    }
 
     fun adapter(operation: IrSimpleFunction, rule: Rule.Helper) = adapters.getOrPut(operation) {
         finder.requiredHelper(rule.function).also {
