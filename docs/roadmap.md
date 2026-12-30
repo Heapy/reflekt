@@ -12,7 +12,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
-The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. At `478bd058` all 12 pairs showed slower default calls with Full at one and 32 receivers. Verify those calls, retained private handles and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
+The [standard campaign](quality-and-reliability.md#13-performance-regressions) at `478bd058` met 264 of 319 budgets, missed 26 and left 28 uncertain. Control drift invalidated the clean compilation comparison. Verify Full default calls and first use, retained private handles and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

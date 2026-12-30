@@ -19,11 +19,11 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 | 6 · Cost | Compare time, allocation and artifact size on one machine. Retain the original workload. | [Measurements and gaps](#measurement-record) |
 | 7 · Enforcement | Validate dependencies, API, compiler signatures, complexity and consumer bytecode in CI | [K2 verification](../.github/workflows/gradle-build.yml), [structural rules](#enforcing-boundaries) |
 
-Seven independent reviews of `e808b536` covered architecture, compiler transformations, runtime concurrency, incremental compilation, the public API, tests and performance. [Directory races](../core/src/test/kotlin/io/heapy/reflekt/DynamicDirectoryTest.kt), [parameter key identity](../core/src/test/kotlin/io/heapy/reflekt/DescriptorVariablesTest.kt) and [builder reentry](../core/src/test/kotlin/io/heapy/reflekt/MetadataAssemblyTest.kt) have regression tests. Recheck the following on the integrated candidate.
+Seven independent reviews of `e808b536` covered architecture, compiler transformations, runtime concurrency, incremental compilation, the public API, tests and performance. [Directory races](../core/src/test/kotlin/io/heapy/reflekt/DynamicDirectoryTest.kt), [parameter key identity](../core/src/test/kotlin/io/heapy/reflekt/DescriptorVariablesTest.kt), [generic calls and bound properties](../integration/scenarios/GenericCalls.kt), [JVM exceptions](../integration/consumer-evidence.sh), [incremental provider parity](../integration/operation_coverage.py) and [builder reentry](../core/src/test/kotlin/io/heapy/reflekt/MetadataAssemblyTest.kt) have regression tests. Review all seven areas again on the integrated candidate. These findings remain open.
 
-- Generic calls and bound properties, annotation default order, field and binary markers, inherited overloads and ambiguous Lite helpers.
-- Multi-bound metadata immutability, direct Kotlin compile libraries and closed application entry points and archives.
-- Differential exceptions on each JVM, provider parity in operation histories and [paired performance](quality-and-reliability.md#13-performance-regressions).
+- Annotation default order, field and binary markers, inherited overloads and ambiguous Lite helpers.
+- Bound immutability on the module path, direct Kotlin compile libraries, closed application entry points and archives.
+- [Paired performance](quality-and-reliability.md#13-performance-regressions) on the integrated revision.
 
 ## Module boundaries
 
