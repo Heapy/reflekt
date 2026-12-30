@@ -66,6 +66,21 @@ class PairDispatchTest {
         assertEquals(3, right.calls)
     }
 
+    @Test fun aLinkedPairCannotReplaceAnotherBodyOnTheSameReference() {
+        val handle = reference()
+        val installed = publish(handle, FUNCTION_PAIR_BODY)
+        val other = buildMetadata {
+            addPlain(handle, FUNCTION_PAIR_BODY, typeOf<Int>(), typeOf<Operation>(), typeOf<Int>(),
+                PairInvoker { _, _ -> 17 })
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE)
+        }.functions.getValue(handle)
+        val target = Add(40)
+        assertEquals(42, installed.call(target, 2))
+        assertEquals(17, other.call(target, 2))
+        assertEquals(1, target.calls)
+    }
+
     @Test fun onlyOptedInPairsUseScalarSlotsAfterBinding() {
         for (flags in listOf(0, FUNCTION_PAIR_BODY)) {
             val handle = reference()

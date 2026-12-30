@@ -147,6 +147,7 @@ internal class GeneratedFunction(
     val hasObjectReceiver get() = layout and OBJECT_RECEIVER != 0
     // Resolve the scalar entry once. Repeating an interface cast at a call site with many
     // receiver classes costs more than reading the cached target.
+    private val pair = if (has(FUNCTION_PAIR_BODY)) body as PairInvoker else null
     private val triple = if (checkedBody && parameterCount == 3 && !isSuspend) body as? TripleInvoker else null
 
     internal fun invoke(args: Arguments, caller: Arguments?): Any? {
@@ -166,7 +167,7 @@ internal class GeneratedFunction(
         val third = if (args.size > 2) args[2] else null
         return try {
             // Use the captured slots directly only when the producer guarantees the same scalar body.
-            if (has(FUNCTION_PAIR_BODY)) (body as PairInvoker).invokePair(first, second) else body(args)
+            if (pair != null) pair.invokePair(first, second) else body(args)
         } catch (cause: Throwable) {
             throw failure(cause, checkBefore, if (args === caller) null else args, first, second, third)
         }
