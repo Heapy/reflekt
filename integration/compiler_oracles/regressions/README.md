@@ -1,4 +1,6 @@
-# Generic owner regressions
+# Reflection regressions
+
+**Member extension order.** [ExtensionOrder](ExtensionOrder.kt) mixes ordinary and extension properties and functions. On 2.4.21 Full lists `[width, alignment, render, append]` but both index classpaths list `[alignment, width, append, render]`. This affects dynamic `members`, dynamic `declaredMembers` and literal `declaredMembers`. On 2.5.0 all three agree on `[render, append, width, alignment]`. Each result repeated in two fresh JVMs at `b3864986` and `ea345321` with optional passes enabled and disabled. Check extension receivers before name sorting within each declared property or function group on the descriptor path of `ReflectionOrder.sortMembers`. No mutation credit.
 
 **Erased value-class parameters.** [NestedValue](NestedValue.kt) prints the argument inside `Rack<T>.place`. With `T = Count`, `Units` wrapping Count or `Units?`, Full passes `5` for the supplied wrapper and `0` for null. Both index classpaths pass the wrapper and a boxed zero (null for `Units?`). A nullable inner property in `Pending` preserves the wrapper and null everywhere. Positional, fully supplied and defaulted calls agree within each path. Reproduced twice per classpath on both K2s at `6c54511f` and `ea345321`, including disabled optimizations at the latter. Inspect conversion into the erased Object slot separately from boxing a generic return. No mutation credit.
 
@@ -43,4 +45,8 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json WideCounts
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json WideCounts --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ExtensionOrder
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ExtensionOrder --disable-passes
 ```
