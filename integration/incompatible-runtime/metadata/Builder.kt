@@ -9,6 +9,17 @@ class Probe { fun advance(value: Int) = value + 1 }
 class MetadataBuilder {
     fun plainParameter(name: String?) {}
     fun plainClass(type: KClass<*>) {}
+    fun annotations(list: List<Annotation>) {}
+    fun superclasses(list: List<KClass<*>>) {}
+    fun allSuperclasses(list: List<KClass<*>>) {}
+    fun supertypes(list: List<KType>) {}
+    fun allSupertypes(list: List<List<KType>>) {}
+    fun typeParameters(list: List<KTypeParameter>) {}
+    fun starProjectedType(type: KType) {}
+    fun companionObject(type: KClass<*>?) {}
+    fun nestedClasses(list: List<KClass<*>>) {}
+    fun sealedSubclasses(list: List<KClass<*>>) {}
+    fun valueArgument(type: KClass<*>, unboxesNullable: Boolean, zero: () -> Any) {}
     fun complete(mask: Int) {}
     fun add(
         reference: KCallable<*>, signature: KType, flags: Int, annotations: List<Annotation>?,

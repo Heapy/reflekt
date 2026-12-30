@@ -19,6 +19,10 @@ interface Greeter {
     fun greet(user: User): String
 }
 class Delivery(val enabled: Boolean, val amount: Int, val label: String)
+open class Store<T> {
+    var saved: T? = null
+    fun put(value: T) { saved = value }
+}
 class User(val name: String = "Ada") {
     fun rank(offset: Int, factor: Int) = (name.length + offset) * factor
     fun <T> missing(value: T): Pair<T, Nothing?> = value to null
@@ -40,6 +44,8 @@ import kotlin.reflect.full.isSubtypeOf
 import io.heapy.reflekt.Reflekt
 
 class Welcome : Base(), Greeter
+@JvmInline value class Code(val value: Int)
+class Codes : domain.Store<Code>()
 
 fun main() {
     val type = requireNotNull(Reflekt.findClass("domain.User"))
@@ -47,6 +53,10 @@ fun main() {
     check(user.name == "Ada")
     val rank = type.members.single { it.name == "rank" }
     check(rank.call(user, 4.toByte(), 6.toShort()) == 42)
+    val codes = Codes()
+    val put = requireNotNull(Reflekt.findClass("sample.Codes")).members.single { it.name == "put" }
+    put.call(codes, Code(42))
+    check(codes.saved!!.value == 42)
     val delivery = requireNotNull(Reflekt.findClass("domain.Delivery"))
     @Suppress("UNCHECKED_CAST")
     val create = delivery.constructors.single() as Function3<Any?, Any?, Any?, *>

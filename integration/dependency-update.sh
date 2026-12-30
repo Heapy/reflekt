@@ -36,6 +36,8 @@ class PublicAcross : Swapped(), wide.Loose
 internal class HiddenAcross : Swapped(), wide.Loose
 class DiamondChild : Branch<String>()
 class SplitChild : ChangingParent(), ChosenSide
+@JvmInline value class Ticket(val number: Int) { init { require(number > 0) } }
+class TicketStore : Storage<Ticket>()
 interface IndexedRead : FormerRead, FormerWrite, foreign.Read
 internal interface LiteralRead : FormerRead, FormerWrite, foreign.Read
 internal interface LiteralWrite : FormerRead, FormerWrite, foreign.Write
@@ -81,6 +83,19 @@ private fun transitive(child: KClass<*>) = listOf(
     child.allSupertypes.first { it.classifier == Trait::class }.arguments.single().type?.classifier == String::class,
 )
 
+// The original dependency has no method that consumes T. Only the child knows its wrapper.
+private fun ticketStorage(): String {
+    val put = TicketStore::class.members.singleOrNull { it.name == "put" } ?: return "absent"
+    val store = TicketStore()
+    val (receiver, _, value) = put.parameters
+    fun insert(item: Any?) = put.callBy(mapOf(receiver to store, value to item))
+    val wrong = runCatching { insert(1) }.exceptionOrNull()
+    check(wrong is IllegalArgumentException && wrong.cause == null && store.last() == null)
+    check((insert(null) as Ticket).number == 0 && store.last()!!.number == 0)
+    check(put.call(store, 2, Ticket(7)) == Ticket(7))
+    return store.last()!!.number.toString()
+}
+
 fun main(args: Array<String>) {
     if (args.singleOrNull() == "split") {
         val roots = SplitChild::class.allSupertypes.filter { it.classifier == Trait::class }
@@ -116,6 +131,7 @@ fun main(args: Array<String>) {
     println("write=" + projections(LiteralWrite::class.allSupertypes))
     println("diamond=" + diamond(DiamondChild::class))
     println("transitive=" + transitive(Child::class))
+    println("storage=" + ticketStorage())
     check(HiddenGeneric::class.allSuperclasses.toSet() == Child::class.allSuperclasses.toSet())
     check(Dependency::class.members.single { it.name == "first" }.name == "first")
     val replaced = PublicAcross::class.allSuperclasses.map { it.simpleName }.sortedBy { it }
@@ -182,6 +198,7 @@ open class Branch<T> : DiamondLeft<T>, DiamondRight<T>, Knot<Branch<T>>
 interface Side<T> : Trait<T>
 typealias ChosenSide = Side<Int>
 open class ChangingParent : Trait<Int>
+open class Storage<T> { fun last(): T? = null }
 open class Parent : Trait<Int>
 interface FormerMarker
 interface Payload<T>
@@ -227,6 +244,7 @@ grep -Fx 'modifiers=[true, false]' "$folder/before.txt"
 grep -Fx 'singleton=false' "$folder/before.txt"
 grep -Fx 'routes=[true, false, false]' "$folder/before.txt"
 grep -Fx 'factory=7' "$folder/before.txt"
+grep -Fx 'storage=absent' "$folder/before.txt"
 cat > "$lib" <<'KOTLIN'
 package shared
 open class Dependency(val first: Int) {
@@ -243,6 +261,15 @@ open class Branch<T> : DiamondLeft<T>, DiamondRight<T>, Knot<Branch<T>>
 interface Side<T> : Trait<T>
 typealias ChosenSide = Side<String>
 open class ChangingParent : Trait<String>
+open class Storage<T> {
+    private var item: T? = null
+    fun last(): T? = item
+    fun put(count: Int = 1, value: T): T {
+        check(count > 0)
+        item = value
+        return value
+    }
+}
 open class Parent : Trait<String>, Marker
 interface Payload<T>
 interface Wire<T> : Payload<List<T>>
@@ -274,6 +301,7 @@ read=[FormerRead, Any, FormerWrite, Read, Collection, Iterable, Note]
 write=[FormerRead, Any, FormerWrite, Write, Note, MutableCollection, Iterable]
 diamond=[6, [Any, Branch, DiamondLeft, DiamondRight, DiamondRoot, Knot], Set, true, true, false, true, true]
 transitive=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
+storage=7
 replaced=[AfterLayer, Any, Loose, Stable, Swapped]
 hidden=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]
 literal=[[Any, Marker, Parent, Trait], [Any, Marker, Parent, Trait], true]

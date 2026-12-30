@@ -34,6 +34,14 @@ dependencies {
 }
 application { mainClass = "query.MainKt" }
 GRADLE
+cat > "$lib/Storage.kt" <<'KOTLIN'
+package external
+interface Storage<T>
+KOTLIN
+cat > "$app/Values.kt" <<'KOTLIN'
+package query
+interface Values : external.Storage<UInt>
+KOTLIN
 for name in First Second; do
     cat > "$app/$name.kt" <<KOTLIN
 package query
@@ -136,6 +144,7 @@ sink() {
 builder() {
     sed -e '/^class Probe/d' -e '/^import io.heapy.reflekt.invocation.Arguments$/d' \
         -e 's/(Arguments)/(Array<out Any?>)/g' -e "s/plainParameter(name: String?)/plainParameter(name: String?$1)/" \
+        -e "s/zero: () -> Any/zero: () -> ${2:-Any}/" \
         integration/incompatible-runtime/metadata/Builder.kt > "$lib/Builder.kt"
 }
 valid() {
@@ -159,7 +168,8 @@ valid() {
     [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokePair:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokeTriple:' "$folder/$tag.bytecode") -eq 1 ]]
-    [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 4 ]]
+    [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 5 ]]
+    [[ $(grep -c 'MetadataBuilder.valueArgument:' "$folder/$tag.bytecode") -eq 1 ]]
     [[ $(grep -c 'MetadataBuilder.plainParameter:' "$folder/$tag.bytecode") -eq 6 ]]
     grep -q 'PrimitiveKt.rejectPrimitive:' "$folder/$tag.bytecode"
     grep -q 'ConstructionKt.constructionFailure:' "$folder/$tag.bytecode"
@@ -205,7 +215,7 @@ verify_broken_link "$folder" "$version" construction "Incompatible helper constr
 valid construction-restored
 diff -u "$folder/baseline.bytecode" "$folder/construction-restored.bytecode"
 sink String
-verify_broken_link "$folder" "$version" sink "Incompatible method IndexSink[.]addType" library/Sink app/First app/Second app/Main
+verify_broken_link "$folder" "$version" sink "Incompatible method IndexSink[.]addType" library/Sink app/First app/Second app/Main app/Values
 valid sink-restored
 diff -u "$folder/baseline.bytecode" "$folder/sink-restored.bytecode"
 builder ''
@@ -213,3 +223,7 @@ verify_broken_link "$folder" "$version" builder "Incompatible method MetadataBui
     library/Builder app/First app/Second app/Flag app/Explicit
 valid builder-restored
 diff -u "$folder/baseline.bytecode" "$folder/builder-restored.bytecode"
+builder ', flags: Int' 'Any?'
+verify_broken_link "$folder" "$version" value "Incompatible method MetadataBuilder[.]valueArgument" library/Builder app/Values
+valid value-restored
+diff -u "$folder/baseline.bytecode" "$folder/value-restored.bytecode"
