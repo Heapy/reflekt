@@ -230,6 +230,46 @@ private fun compareCallerHeaders() {
     println("case caller-annotations omitted $classReads")
 }
 
+enum class BoundClassFlag { YES; init { classReads += "class" } }
+enum class BoundInterfaceFlag { YES; init { classReads += "interface" } }
+enum class BoundArgumentFlag { YES; init { classReads += "argument" } }
+enum class BoundVariableFlag { YES; init { classReads += "variable" } }
+
+annotation class ReadBoundClass(val value: BoundClassFlag = BoundClassFlag.YES)
+annotation class ReadBoundInterface(val value: BoundInterfaceFlag = BoundInterfaceFlag.YES)
+annotation class ReadBoundArgument(val value: BoundArgumentFlag = BoundArgumentFlag.YES)
+annotation class ReadBoundVariable(val value: BoundVariableFlag = BoundVariableFlag.YES)
+
+@ReadBoundClass open class ResultBound
+@ReadBoundInterface interface OtherBound
+@ReadBoundArgument interface ArgumentBound
+@ReadBoundVariable interface VariableBound
+
+class HeaderBounds {
+    fun <T> result(value: T): T where T : ResultBound, T : OtherBound = value
+    fun <T : List<ArgumentBound>> input(value: T) = value
+    fun <T : VariableBound> unused(value: Int) = value
+}
+
+private fun compareBoundHeaders() {
+    classReads.clear()
+    val methods = HeaderBounds::class.declaredMembers
+    val result = methods.single { it.name == "result" }
+    val input = methods.single { it.name == "input" }
+    val unused = methods.single { it.name == "unused" }
+    check(result.parameters.size == 2 && !result.parameters.first().type.isMarkedNullable)
+    check(input.parameters.last().annotations.isEmpty())
+    println("case bound-annotations keys $classReads")
+    check(!result.returnType.isMarkedNullable)
+    println("case bound-annotations result $classReads")
+    classReads.clear()
+    check(!input.parameters.last().type.isMarkedNullable)
+    println("case bound-annotations input $classReads")
+    classReads.clear()
+    check(unused.typeParameters.size == 1)
+    println("case bound-annotations variables $classReads")
+}
+
 fun compareClassAnnotations() {
     val instance = HeaderChild()
     check(HeaderChild::class.simpleName == "HeaderChild" && HeaderChild::class.isInstance(instance))
@@ -258,4 +298,5 @@ fun compareClassAnnotations() {
     compareSignatureHeaders()
     compareCallerHeaders()
     compareOverloadHeaders()
+    compareBoundHeaders()
 }
