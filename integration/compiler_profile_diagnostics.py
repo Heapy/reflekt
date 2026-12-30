@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "transit-labels": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (28, 34)),
+    ], []),
     "dispatch-views": source_contract([
         ("KClass", "GET|objectInstance|0||*", (12, 33), (13, 32)),
     ], [

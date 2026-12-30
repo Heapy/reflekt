@@ -825,4 +825,17 @@ select_plan bb28f06cf11300513ed49f11ef81ad15753726a663d8ba138505a5f875a6939a
 at_slots adder-prev portable-binary 135 521 561 1729 1790 2210 2927 3659 4317
 at_slots adder-read portable-parents 135 521 561 1729 1790 2210 2927 3659 4317
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-parents portable-parents
+at_slots transit-older17 annotation-keys 85 202 452 1136 1549 1780 1821 2079 2346 2696 3120 3168 3475 3799 3947 4216
+at_slots transit-route17 transit-labels 85 106 202 452 569 761 1136 1549 1780 1821 2079 2346 2696 3120 3168 3323 3475 3799 3947 4157 4216
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-route transit-labels
+```
+
+On `c9e79149` with BellSoft 21.0.13.1+5, rebuild the inventory and use separate result directories for these annotation pilots.
+
+```bash
+select_plan e568985fb91d0b2afb98a1870f1f07edcc84b2e0971c80d63686ead176a4ac3e
+at_slots transit-older21 annotation-keys 85 202 452 1136 1549 1780 1821 2079 2346 2696 3120 3168 3475 3799 3947 4216
+at_slots transit-array21 array-roles 85 106 202 452 569 761 1136 1549 1780 1821 2346 2696 3120 3168 3323 3475 3799 3947 4157 4216
+at_slots transit-route21 transit-labels 85 106 202 452 569 761 1136 1549 1780 1821 2079 2346 2696 3120 3168 3323 3475 3799 3947 4157 4216
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-za-route transit-labels
 ```
