@@ -126,7 +126,7 @@ At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the requir
 
 The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally.
 
-At `c700500d` local JDK 17 PIT killed 3,041/3,437 core mutations. The 304 survivors, 73 uncovered sites and 19 timeouts leave it 53 kills short of 90%. Binding reached 221/243, ten short of 95%. Types passed at 373/386 and resolution at 309/324. Exercise generic defaults and native singleton keys before the next run. [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) isolate Kotlin reflection so ordinary core tests run without it.
+On Linux JDK 17 at `bccd7bf0` [generic binding](../core/src/test/kotlin/io/heapy/reflekt/GenericBindingTest.kt) and singleton key tests brought binding to 233/244, above its 232 minimum. Types passed at 373/386 and resolution at 309/324. Core killed 3,054/3,438, **41 short** of 90%. The denominator includes all 294 survivors, 71 uncovered sites and 19 timeouts. [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) isolate Kotlin reflection so ordinary core tests run without it.
 
 #### Compiler calibration
 
@@ -525,6 +525,8 @@ At `58e4111b` independent checkouts reproduced 43 JVM files on Linux and 79 file
 The [format 47 rehearsal](https://github.com/Heapy/reflekt/actions/runs/52699470430) at `82335f4d` passed the 46 → 47 migration in both JVM jobs and the 2.5.0 Apple job. All 43 common files matched byte for byte. GitHub could not allocate a 2.4.21 Apple runner in three attempts.
 
 At `268b6c4c` the [Linux JVM jobs](https://github.com/Heapy/reflekt/actions/runs/52710961986) and local macOS ARM64 rehearsals selected `892b8c57` for the 47 → 48 migration. Both Kotlin versions passed the mixed-version rejection checks, upgrade and 18 JVM samples. Independent checkouts reproduced 43 files on Linux and 79 on macOS, with all 43 shared hashes identical across hosts and versions. Each macOS checkout verified 11,367 links. The [fast guide check](../integration/release/test_migration.py) now rejects a stale leading format before release rehearsal. Published consumers passed on macOS and the iOS simulator and linked for devices. The edited, cached and clean outputs also matched on OpenJ9 21 and GraalVM 17. Neither hosted Apple job acquired a runner in three attempts. Candidate acceptance still requires both jobs.
+
+The [48 → 49 rehearsal](https://github.com/Heapy/reflekt/actions/runs/52734129684) at `8eff323f` selected `f3be407b`. Both JVM jobs and macOS with Kotlin 2.5.0 passed and produced identical bytes for all 43 shared files. The Kotlin 2.4.21 macOS job never acquired a runner in three attempts.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 

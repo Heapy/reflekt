@@ -8,7 +8,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
-[Format 49](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Rehearse 48 → 49. The [owner-bound reproduction](compiler-mutation-progress.md#resolved-standalone-index-discrepancy) passes on both compilers. Close the [independent review findings](architecture.md#acceptance-audit), restore [runtime mutation](quality-and-reliability.md#3-mutation-testing) to its required threshold and repeat the integrated checks.
+[Format 49](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Complete the 48 → 49 Apple rehearsal on Kotlin 2.4.21. Close the [independent review findings](architecture.md#acceptance-audit), restore [runtime mutation](quality-and-reliability.md#3-mutation-testing) to its required threshold and repeat the integrated checks.
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
