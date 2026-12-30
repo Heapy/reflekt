@@ -48,6 +48,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Member order and context properties](../integration/compiler_oracles/pilot-results.md#member-order-and-context-properties). Seven reproduced at ea345321. All 15 other modifier detections duplicated an existing input. | 3 / 3 then 4 / 29 |
 | b3864986 | [Provider results and visibility](../integration/compiler_oracles/pilot-results.md#inherited-visibility-and-provider-results) retained five and include the earlier ten menu gains. All 31 registry changes reproduced at ea345321. | 27 / 68 |
 | b3864986 | Filtered annotation discovery detected four losses. One compiler error remained. | 4 / 5 |
 | b3864986 | Abstract constructor modifiers. Two retained, six exception changes excluded. | 1 / 10 |
@@ -66,7 +67,7 @@ Use the [pinned archives and commands](../integration/compiler_oracles/campaign-
 
 An [independent 71-pair pilot](../integration/compiler_oracles/pilot-results.md#off-schedule-signature-checks) found three changes already detected by `shelf` and one blocking output failure on an unscheduled pair. Keep the four-input signature order and review the warnings before extending the budget.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `eec9c4eb`, the four controls on two K2s require 1,768 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `8a64bc3d`, the four controls on two K2s require 1,776 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED

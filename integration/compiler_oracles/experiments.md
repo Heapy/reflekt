@@ -1312,6 +1312,7 @@ at_slots store-literal reified 1934 3251 3789
 at_slots store-mail mail-annotations 139 178 187 224 268 493 918 1255 1474 1753 1855 1908 1934 2425 2524 2873 3020 3048 3251 3261 3262 3291 3391 3445 3496 3546 3597 3789 3940 4311 4324 4420 4424 4697
 # Add Gates.kt and the input and diagnostic entries from 28d5cffc.
 at_slots gates-phases gate-settings 117 187 224 918 1540 1908 1934 2447 2873 3262 3391 3445 3496 4271 4420 4424 4697
+at_slots gates-remaining gate-settings 3129
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-gates gate-settings
 # Start again at b3864986 with Station.kt and the input and diagnostic entries from f291b97b.
 at_slots station-visible station-labels 117 139 163 172 178 187 224 268 414 493 506 898 918 1033 1113 1202 1255 1474 1540 1554 1561 1700 1753 1855 1908 1919 1934 1991 2425 2447 2524 2526 2802 2873 3020 3048 3129 3251 3261 3262 3291 3316 3391 3445 3452 3496 3546 3597 3659 3789 3819 3905 3940 4040 4144 4265 4271 4311 4324 4420 4424 4697 4708
@@ -1411,6 +1412,7 @@ at_slots reference-zw array-roles 1549 2103 2577
 at_slots class-query-zw class-queries 813 986 1645 1795 2201 3870
 # Add projected-keys and its contract from 60c64e25 to b3864986.
 at_slots projected-zw projected-keys 986 1645
+at_slots projected-reports projected-keys 825
 # Add histogram-keys and its contract from f9a573e8 to b3864986.
 at_slots histogram-zw histogram-keys 2155 3097 3499 4151
 # Start again at b3864986.
@@ -1488,6 +1490,25 @@ at_slots rows-binary internal-paths 48 279 984 989 1154 1635 1819 2046 2469 2677
 at_slots factory-menus menu-registry 77 116 160 183 314 614 688 689 884 1053 1201 1496 1757 1786 1862 1888 1899 2017 2036 2057 2107 2113 2120 2139 2187 2497 2541 2544 2592 2698 2717 2745 2863 3133 3239 3423 3531 3563 3598 3641 3657 3739 4160 4166 4196 4336 4360 4387 4526 4615 4638 4667 4672
 at_slots rows-published menu-registry 48 279 984 989 1154 1635 1819 2046 2469 2677 3414 3578 4366 4582 4590
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-bars19 menu-registry
+# Start again at b3864986.
+at_slots screen-prior abstract 210
+at_slots screen-grants access-grants 31 210 1291
+at_slots screen-access accessors 31 210 1291
+at_slots screen-bindings bindings 39 86 91 155 409 724 747 954 961 1450 1706 1851 2023 2320 2890 2929 2997 3447 3634 4259 4734
+at_slots masks-inventory masks 513 2299 3765 4413
+# Apply ScreenLayout.kt, RouteOrder.kt and the route-order settings and diagnostics from 7344e791.
+# This early variant fails some JDK and JAR combinations. Only the next variant is suitable for dispatch.
+at_slots screen-labels route-order 31 210 1291
+at_slots screen-signatures route-order 28 59 151 293 440 780 830 960 1119 1270 1346 1368 1504 1621 1956 2474 3181 3367 3461 3633 3653 3741 4282 4499 4580 4632
+# Upgrade both Kotlin files and the route-order contract to cb217e39.
+at_slots screen-keys route-order 28 31 59 151 210 293 440 780 830 960 1119 1270 1291 1346 1368 1504 1621 1956 2474 3181 3367 3461 3633 3653 3741 4282 4499 4580 4632
+at_slots screen-modifiers route-order 39 86 91 155 213 237 362 409 724 747 954 961 1384 1450 1640 1701 1706 1851 2023 2026 2054 2265 2320 2338 2632 2890 2929 2997 3447 3550 3634 3647 4259 4423 4734
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-routes20 route-order
+# Start again at b3864986 with integration/ from c7d4dad4.
+at_slots bills-inventory bill-totals 513 866 874 963 2299 2324 3765 4413 4567 4587
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-keys-control20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1634,6 +1655,7 @@ at_slots copy-standard defaults 774 2581 3518 4363
 at_slots histogram-base annotation-keys 99 2227 2615 4163 4620
 # Add projected-keys and its report contract from 60c64e25.
 at_slots class-key-views projected-keys 378 686 876 992 1644 1658 1794 1888 1905 2844 3200 3885 3936 4324
+at_slots projected-reports-current projected-keys 831
 at_slots class-key-old projected-keys 112 131 817 818 1245 2711 3498 3723
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-projected projected-keys
 # Start again at ea345321. Add histogram-keys and its contract from f9a573e8.
@@ -1669,4 +1691,21 @@ at_slots labels-live print-registry 455 559 1447 2681 3373
 at_slots menus-published menu-registry 77 114 162 185 309 610 691 692 888 1056 1204 1494 1756 1786 1859 1887 1898 2015 2033 2055 2102 2108 2115 2133 2182 2498 2544 2547 2597 2702 2720 2745 2864 3130 3239 3435 3550 3579 3616 3659 3675 3757 4172 4178 4209 4353 4375 4400 4538 4636 4658 4691 4696
 at_slots menus-published-rows menu-registry 46 275 989 995 1156 1635 1816 2043 2470 2682 3424 3595 4381 4601 4611
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-bars19 menu-registry
+# Start again at ea345321.
+# Apply ScreenLayout.kt, RouteOrder.kt and the route-order settings and diagnostics from 7344e791.
+# This early variant fails some JDK and JAR combinations. Only the next variant is suitable for dispatch.
+at_slots screen-published route-order 31 210 1297
+# Upgrade both Kotlin files and the route-order contract to cb217e39.
+at_slots screen-keys-current route-order 28 31 57 153 210 289 443 784 963 1276 1297 1349 1371 1620 1954 2476 3180 3476 3651 3671 3759 4512 4599 4652
+at_slots screen-access-current route-order 38 84 88 157 414 726 751 957 964 1449 1705 1848 2021 2321 2894 2931 3001 3461 3652 4272 4755
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-routes20 route-order
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-keys-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-projection-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" projection-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-schema-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" schema-update
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-menus-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" menu-registry
 ```
