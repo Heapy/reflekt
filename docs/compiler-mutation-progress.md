@@ -10,7 +10,7 @@ Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged p
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
-All 11 tested constructor witnesses repeated across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s.
+All 11 tested constructor witnesses reproduced the same public control and mutant values across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s. As a sensitivity check, extending the `published-types` fixture at `67c60180` retained 14 sites while changing all 14 public pairs. Review fixture revisions alongside [observation changes](../integration/compiler_oracles/incremental-score.md).
 
 ## Verified baselines
 
@@ -119,6 +119,17 @@ The [version scan](../integration/compiler_version_paths.py) checks adjacent cal
 At `914d1d20` the scan flagged 169 one-sided paths and 32 sites in static helpers without direct calls. It found 67 of 126 new `OverloadHeaders` sites behind the 2.4.21 guard. Interface dispatch through `SignatureComparison` needs separate investigation. Both `shelf` and `pickup` controls agreed with the scan.
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
+
+## Standalone index discrepancy
+
+At `d5010b88`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` initializes the annotation default on `Product` only with Full on 2.4.21. The standalone index printed `false|false|false|T`. Full and the same index with Full present printed `false|false|true|T`. On 2.5.0 all three printed `false|false|false|T`. Each result repeated in two fresh JVMs. Check when the standalone descriptor resolves owner type parameters. This unmodified discrepancy excludes the fixture from scoring.
+
+After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [reproducer](../integration/compiler_oracles/regressions/OwnerBound.kt). Exit 1 indicates a mismatch.
+
+```bash
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json
+```
 
 ## Targeted evidence
 
