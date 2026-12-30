@@ -431,10 +431,22 @@ private fun GeneratedFunction?.mergeSameKey(
     if (this == null) return next
     val logical = if (preferNext) next else this
     val other = if (logical === next) this else next
-    if (!jvmDispatch) return logical.withImplementation(other, logical, other, false)
-    val method = if (classMethod) next else this
-    val modality = if (logical.reference is KProperty<*>) logical else method
-    return logical.withImplementation(modality, method, other, true)
+    val method = if (!jvmDispatch) logical else if (classMethod) next else this
+    val modality = when {
+        !jvmDispatch -> other
+        logical.reference is KProperty<*> -> logical
+        else -> method
+    }
+    return logical.withImplementation(modality, method, other, jvmDispatch, dispatch = logical.classDispatch(other))
+}
+
+private fun GeneratedFunction.classDispatch(other: GeneratedFunction): ClassMethodBody? {
+    val receiver = slots.firstOrNull() as? ErasedParameter ?: return null
+    if (receiver.direct?.isInterface != true) return null
+    val target = other.slots.firstOrNull() as? ErasedParameter ?: return null
+    if (target.direct?.isInterface != false) return null
+    val owner = (receiver.token.classifier as KClass<*>).java
+    return ClassMethodBody(owner, this, other)
 }
 
 private fun GeneratedFunction.implementationFlags(
@@ -452,23 +464,25 @@ private fun GeneratedFunction.permitsMethodAnnotations() = hasMethodAnnotations 
 
 private fun GeneratedFunction.withImplementation(
     implementation: GeneratedFunction, method: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean,
-    frozen: BridgeAnnotations? = null,
+    frozen: BridgeAnnotations? = null, dispatch: ClassMethodBody? = null,
 ): GeneratedFunction {
-    val flags = implementationFlags(implementation, other, jvmDispatch)
-    if (method === this && flags == bits && frozen == null) return this
+    var flags = implementationFlags(implementation, other, jvmDispatch)
+    if (dispatch != null) flags = (flags and FUNCTION_PAIR_BODY.inv()) or FUNCTION_CHECKED_BODY
+    if (method === this && flags == bits && frozen == null && dispatch == null) return this
     val annotated = permitsMethodAnnotations()
     val physical = if (annotated) method else this
     val stored = if (annotated) frozen?.declaration() else null
     val getter = reference is KProperty<*> && !isSetter
-    val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
+    val inputs = implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
-        generics, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
+        generics, dispatch ?: body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
         delegate, callerHeaders)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for
 // context and extension receivers as well as serialized setter values, independently of method flags.
 private fun GeneratedFunction.implementationParameters(next: GeneratedFunction, frozen: BridgeAnnotations?): List<KParameter> {
+    if (this === next && frozen == null) return slots
     var copy: ArrayList<KParameter>? = null
     for (i in 1 until slots.size) {
         val slot = slots[i] as ParameterMetadata

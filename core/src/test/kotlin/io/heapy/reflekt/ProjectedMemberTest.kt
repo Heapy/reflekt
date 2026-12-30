@@ -239,6 +239,55 @@ class ProjectedMemberTest {
         assertEquals(logical, fn.callBy(mapOf(fn.parameters.first() to JoinedReader(), input to "key")))
     }
 
+    private interface Request {
+        fun echo(input: String): String
+    }
+    private open class Handler {
+        open fun echo(input: String): String = input
+    }
+    private class JoinedHandler : Request, Handler()
+
+    @Test fun projectedCallsUseTheClassReceiverEvenForAnInterfaceSignature() {
+        var entries = 0
+        val contract = Request::class to table(Request::class) {
+            add(Request::echo, typeOf<(Request, String) -> String>(), FUNCTION_ABSTRACT or FUNCTION_DECLARED, emptyList()) {
+                (it[0] as Request).echo(it[1] as String)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("input", PARAMETER_VALUE)
+        }
+        val implementation = Handler::class to table(Handler::class) {
+            add(Handler::echo, typeOf<(Handler, String) -> String>(), FUNCTION_OPEN or FUNCTION_DECLARED, emptyList()) {
+                (it[0] as Handler).echo(it[1] as String)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("input", PARAMETER_VALUE)
+        }
+        val other = object : Request {
+            override fun echo(input: String): String = input.also { entries++ }
+        }
+        val throwing = object : Handler() {
+            override fun echo(input: String): String = throw IllegalArgumentException(input)
+        }
+        for (jvm in listOf(false, true)) for (edges in listOf(listOf(contract, implementation), listOf(implementation, contract))) {
+            val model = link(edges.toMap(), jvm, target = JoinedHandler::class)
+            val fn = model.functions.values.single()
+            assertEquals(typeOf<JoinedHandler>(), fn.parameters.first().type)
+            for (named in listOf(false, true)) {
+                fun call(receiver: Any?) = if (named)
+                    fn.callBy(mapOf(fn.parameters.first() to receiver, fn.parameters.last() to "test"))
+                else fn.call(receiver, "test")
+                assertEquals("test", call(JoinedHandler()))
+                assertEquals("test", call(Handler()))
+                assertFailsWith<NullPointerException> { call(null) }
+                assertFailsWith<IllegalArgumentException> { call(other) }
+                assertEquals(0, entries)
+                val failure = assertFailsWith<java.lang.reflect.InvocationTargetException> { call(throwing) }
+                assertEquals("test", assertIs<IllegalArgumentException>(failure.cause).message)
+            }
+        }
+    }
+
     @Test fun equalJvmSlotsKeepTheFirstLogicalInputAndUseTargetSpecificAnnotationSources() {
         for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
             val model = linked(jvm, reverse)
