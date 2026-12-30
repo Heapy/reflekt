@@ -46,7 +46,11 @@ internal object ParameterKeys {
     private fun KParameter.compatible(key: KParameter): Boolean {
         if (index != key.index || kind != key.kind) return false
         val slot = if (this is ViewParameter) original else this
-        val token = (slot as? ParameterMetadata)?.token ?: return true
+        if (slot !is ParameterMetadata) return true
+        // Keep both expanded annotations and lazy annotation readers (null)
+        // attached to the indexed parameter that owns them.
+        if (slot.metadata?.isEmpty() != true) return false
+        val token = slot.token
         // Raw Java relays can lose the component class or its nullability in Full.
         return token is TypeReference || (token.classifier as? KClass<*>)?.java?.isArray != true || token == key.type
     }
