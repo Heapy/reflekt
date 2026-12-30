@@ -2,10 +2,12 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `8ce3d55d`, 4,709 sites require **1,884** and **4,003** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ee73e17c`, 4,711 sites require **1,885** and **4,005** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `ee73e17c` abstract class receiver precedence | 4,711 | 4,556 | 4,651 | 4 | 56 |
+| `d710e0de` abstract override invocation | 4,711 | 4,639 | 4,707 | 0 | 4 |
 | `8ce3d55d` format 51 optional signatures | 4,709 | 4,427 | 4,483 | 54 | 172 |
 | `dc21b21e` format 50 fields and defaults | 4,671 | 4,247 | 4,463 | 56 | 152 |
 | `b96787c8` parent arguments and intersection bounds | 4,637 | 4,255 | 4,539 | 39 | 59 |
@@ -155,7 +157,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
 | 34230828 | All 4,671 positions unchanged. The new runtime reproduced 37 selected field, default and provider observations. | Repeat only |
-| dc21b21e | Field scans, enum order and typed provider selection including six new member observations. Retained 34. This expands the earlier 131-site comparison. | 28 / 138 |
+| dc21b21e | Field scans, enum order and typed provider selection. Separate method owners added nine. Retained 34. This expands the earlier 138-site comparison. | 38 / 146 |
 | b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
 | bccd7bf0 | Nested marker spelling and enum default order. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 7 / 99 |
 | ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
@@ -196,7 +198,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | 6b0614a5 and 5b9c8415 | Inherited recursive Java bounds isolated from other array projections | Same 11 / 21 |
 | a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |
 
-From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. [Repeating 63](../integration/compiler_oracles/pilot-results.md#provider-routing-and-unchanged-methods) reproduced 59. Four explicit enum array checks survived after class-header reads changed. Prioritize method defaults, missing generic arguments and inherited dispatch. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
+From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. Of 63 retested, 59 reproduced exactly. The other four survived their original inputs and [changed under separate method owners](../integration/compiler_oracles/pilot-results.md#method-annotation-defaults). Of 1,408 pending, 155 have paired controls. Prioritize missing generic arguments, inherited dispatch and reruns as the compiler changes. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
 
 ## Reproduce
 
