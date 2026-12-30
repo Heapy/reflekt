@@ -205,6 +205,7 @@ RULES = (
     (r"^QuerySpecialization\.guardedMembers$", "replacement"),
     (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation hidden java-history factory-keys"),
     (r"IndexScope\.", "scope inherited hidden"),
+    (r"^IndexGenerator\.annotationNames$", "print-registry partitions scope settings"),
     (r"^IndexGenerator\.generatePart$", "partitions settings print-registry scope"),
     (r"IndexPartitions\.|IndexGenerator\.|^Discovery\.generate$", "partitions scope settings"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),

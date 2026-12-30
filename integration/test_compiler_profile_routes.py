@@ -195,6 +195,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationFactory.annotationFactory": "schema-update indexed-layout hub-upgrade defaults",
             "AnnotationFactory.elementReader": "indexed-layout hub-upgrade invoice-defaults schema-update",
             "AnnotationFactory.prepareDefaults": "indexed-layout hub-upgrade invoice-defaults schema-update",
+            "IndexGenerator.annotationNames": "print-registry partitions scope settings",
             "IndexGenerator.generatePart": "partitions settings scope catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
@@ -223,6 +224,7 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_prefer_specific_binary_inputs_only_when_reached_on_both_versions(self):
         for source, method, preferred, other in [
+            ("IndexGenerator.kt", "annotationNames", "print-registry", "annotation-keys"),
             ("MemberGenerator.kt", "optionalValue", "column-labels", "abstract"),
             ("QuerySpecialization.kt", "stable", "factory-keys", "links"),
             ("QuerySpecialization.kt", "guardedMembers", "replacement", "links"),
