@@ -3,6 +3,7 @@ package boundary
 import io.heapy.reflekt.index.indexedEntry
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.model.ClassOperation.*
+import io.heapy.reflekt.resolution.indexedFunction
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.selection.Unavailable
 import kotlin.reflect.*
@@ -36,9 +37,27 @@ private fun indexed(type: KClass<*>): String {
         select(DECLARED_MEMBER_FUNCTIONS), select(DECLARED_MEMBER_PROPERTIES)).joinToString("/", transform = ::names)
 }
 
+private fun constructors(type: KClass<*>, oracle: Boolean): String {
+    fun shape(fn: KFunction<*>): String {
+        val view = if (oracle) fn else indexedFunction(fn)
+        return view.parameters.joinToString(",", "(", ")") { it.name ?: "_" }
+    }
+    fun primary(fn: KFunction<*>?) = fn?.let(::shape) ?: "none"
+    if (oracle) return "${primary(type.primaryConstructor)}/${type.constructors.map(::shape).sorted()}"
+    val provider = indexedEntry(type) ?: return "absent"
+    val metadata = provider.constructorDetails
+    val first = if (metadata.knowsPrimary) primary(metadata.primaryConstructor) else "?"
+    val all = if (metadata.knowsConstructors) {
+        (provider.resolve(CONSTRUCTORS) as Collection<*>).map { shape(it as KFunction<*>) }.sorted()
+    } else "?"
+    return "$first/$all"
+}
+
 fun main(args: Array<String>) {
     val owners = listOf(Menu::class, Counter::class, Register::class, Caption::class,
         Title::class, Filters::class, Search::class)
-    val rows = owners.map { if (args.single() == "oracle") reference(it) else indexed(it) }
-    println("menu|" + rows.joinToString("|"))
+    val oracle = args.single() == "oracle"
+    val rows = owners.map { if (oracle) reference(it) else indexed(it) }
+    val factories = listOf(Menu::class, Shortcut::class, ActionGroup::class).map { constructors(it, oracle) }
+    println("menu|" + (rows + factories).joinToString("|"))
 }

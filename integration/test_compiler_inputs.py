@@ -1178,7 +1178,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn(f"integration/compiler_oracles/{unit}.kt", profiles.source_hashes())
         self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        _, menu, counter, register, caption, title, filters, search = expected.split("|")
+        _, menu, counter, register, caption, title, filters, search, *factories = expected.split("|")
         self.assertEqual(menu.split("/")[0], "[equals, hashCode, label, open, toString]")
         self.assertEqual(counter, "-/-/[id]/-/[id]")
         self.assertEqual(caption, "-/[equals, hashCode, read, toString]/-/[read]/-")
@@ -1186,7 +1186,9 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(title.split("/")[1:], ["[equals, hashCode, read, toString]", "[text]", "[]", "[]"])
         self.assertEqual(filters, "-/-/[enabled]/-/[enabled]")
         self.assertEqual(search, "-/-/[enabled]/[count]/[]")
+        self.assertEqual(factories, ["(label)/[(), (label)]", "none/[(key), (key,rank)]", "none/[]"])
         for changed in (expected.replace("[count]", "[]"), expected.replace("[id]", "-"),
+                        expected.replace("none/", "?/"), expected.replace("[(), (label)]", "?"),
                         expected.replace("-/-/[enabled]", "-/[count]/[enabled]")):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)

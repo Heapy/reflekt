@@ -84,8 +84,9 @@ RULES = (
     (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract menu-registry route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitParameters\$", "binary-arguments dispatch-orders slots defaults bridges"),
+    (r"^MetadataGenerator\.emitConstructors(\$|$)", "menu-registry member-contract slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
-     r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
+     r"|^MetadataGenerator\.emitProperty(\$|$)", "member-contract slots defaults"),
     (r"^MetadataGenerator\.emitNestedHeaders$|^TypeAnalyzer\.nestedTypes$|^ClassAnalyzer\.companionDeclaration$",
      "store-providers service-discovery creator-rows abstract related-indexed enums"),
     (r"TypeAnalyzer\.readOnlyClass$", "collection-views hierarchy generic"),

@@ -274,6 +274,20 @@ class ProfileRoutesTest(unittest.TestCase):
             ["local-rows", "suite", "slots", "defaults"],
         ])
 
+    def test_primary_and_secondary_constructor_selection_precedes_invocation_on_paired_hits(self):
+        names = ["slots", "menu-registry", "defaults", "member-contract", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["menu-registry"][VERSIONS[0]].remove(2)
+        methods = ["emitConstructors", "emitConstructors$lambda$0", "emitConstructors", "emitProperty"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "MetadataGenerator.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows[:4]],
+                         [["menu-registry", "suite", "member-contract", "slots"]] * 2 +
+                         [["member-contract", "suite", "slots", "defaults"]] * 2)
+
     def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
         names = ["hidden", "stored", "parent-rows"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

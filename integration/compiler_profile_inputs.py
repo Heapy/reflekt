@@ -74,7 +74,8 @@ PROFILES = {
                       "-/[equals, hashCode, read, toString]/-/[read]/-|"
                       "[equals, hashCode, read, text, toString]/[equals, hashCode, read, toString]/[text]/[]/[]|"
                       "-/-/[enabled]/-/[enabled]|"
-                      "-/-/[enabled]/[count]/[]"),
+                      "-/-/[enabled]/[count]/[]|"
+                      "(label)/[(), (label)]|none/[(key), (key,rank)]|none/[]"),
     "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
                      "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
     "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",
