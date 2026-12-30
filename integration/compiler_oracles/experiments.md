@@ -32,6 +32,7 @@ for group in ("inputs", "adapters"):
 PY
 mapfile -t sites < sites
 after=()
+archives=("$archive")
 while read -r rev label profile launches seconds credits slots limit; do
   [[ $rev == revision ]] && continue
   src=$work/src-$rev
@@ -53,10 +54,23 @@ while read -r rev label profile launches seconds credits slots limit; do
   results=$(sha256sum "$out/profile-results.json" | cut -d' ' -f1)
   summary=$(sha256sum "$out/summary.json" | cut -d' ' -f1)
   after+=( --after "$src" "$out" "$id" "$results" "$summary" )
+  archives+=("$out")
 done < "${runlist:-$branch/integration/compiler_oracles/$campaign.tsv}"
 python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5]}" \
   --campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" "${after[@]}" --out "$work/deltas.json"
 ```
+
+### Check the four-input schedule
+
+After independent replay, use the same shell and keep the archives in replay order. The review rechecks the ledger pins and control coverage. It runs the current planner on the union of measured profiles, then lists sites where no previously detecting input would run. Empty status lists mean untried pairs. Mixed results flag a repeated name whose outcome or credit changed, for example after a fixture repair.
+
+```bash
+python3 "$branch/integration/compiler_route_review.py" --hybrid 4 \
+  --replay "$work/deltas.json" "$(sha256sum "$work/deltas.json" | cut -d' ' -f1)" \
+  --archives "${archives[@]}" --out "$work/routing.json"
+```
+
+Treat omissions as candidates for new paired trials. A replacement could detect the same fault. Fixture revisions, coverage and even the production inventory can change between campaigns.
 
 ### Select inputs across revisions
 
