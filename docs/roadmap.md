@@ -10,7 +10,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 [Format 44](architecture.md#changes-across-modules) preserves JVM argument failure causes and requires a coordinated rebuild. Verify the 43 → 44 migration, published consumers and [hosted Apple targets](quality-and-reliability.md#16-published-artifacts) on the integrated revision. The last [21-job PR run](quality-and-reliability.md#ci-targets) passed at `257244d7`.
 
-Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 44 compiler at `25fdcc38` requires 3,485 observed changes across 4,100 sites.
+Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 44 compiler at `1824c1f7` requires 3,496 observed changes across 4,112 sites.
 
 The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Remeasure Lite three-slot dispatch after `5b9c8415`, private property reads and metadata on one candidate.
 

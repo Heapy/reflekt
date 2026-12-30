@@ -59,7 +59,9 @@ The [inherited suspend probe](../integration/compiler_oracles/Masks.kt) caught t
 
 The [pass matrix](../integration/scenarios/InvocationErrors.kt) now checks both `callBy` and `callSuspendBy` on declared and inherited functions. The ordinary and context cases returned 7 and 38 respectively, with all optimizations, none and each pass disabled separately on both compilers. Full threw `KotlinReflectionInternalError` on all eight calls per compiler.
 
-The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) compares 37 argument failures and checks that a throwing constructor runs exactly once. Set `REFLEKT_CONVERSION_JAVA` to a JDK 25 `bin/java` when running [pass isolation](../integration/optimizations.sh) on JDK 17. This runs the same bytecode on both reflection implementations. The [Lite suite](../integration/lite.sh) also compares 363 outputs across four configurations on each JDK. Before `25fdcc38`, generated calls lost the cause of failed unboxing and invalid constructor arguments on JDK 25.
+Set `REFLEKT_CONVERSION_JAVA` to a JDK 25 `bin/java` for [pass isolation](../integration/optimizations.sh) on JDK 17. On each JVM the installed probe must match the complete Full scenario output with and without `kotlin-reflect` on its classpath. Full exposes one extra `Enum.finalize` row on JDK 17. The [Lite suite](../integration/lite.sh) compares 363 outputs across four configurations on each JDK.
+
+The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) covers 37 failures and checks that a throwing constructor runs exactly once. Before `25fdcc38`, generated calls lost causes for null primitives and invalid JVM constructor arguments on JDK 25. Before `1824c1f7`, [wrong value-class wrappers](../integration/scenarios/ValueArguments.kt) could initialize a file or constructor owner on either JVM. The 19 additional cases check initialization order, private access, receiver precedence and nullable wrappers.
 
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
