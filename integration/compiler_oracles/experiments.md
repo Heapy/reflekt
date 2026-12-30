@@ -1147,6 +1147,23 @@ at_slots provider-print print-registry 301 460 530 760 807 834 890 1014 1038 127
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-billing invoice-defaults
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-offer offer-page
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-prints print-registry
+at_slots provider-slots slots 301 460 807 890 1038 1270 1766 1947 3445 3539 3869 4313
+at_slots provider-members member-contract 301 460 530 807 890 1038 1270 1766 1947 3445 3539 3869 4224 4313
+at_slots provider-defaults defaults 301 530 807 1038 1270 1947 3445 3869 4224
+at_slots provider-generic generic-registry 301 460 807 890 1038 1270 1766 1947 3445 3539 3869 4313
+at_slots provider-local local-rows 301 530 807 890 1038 1270 1947 3445 3869 4313
+at_slots provider-partitions partitions 1294 1880 1895 2730 3209 3911 4254
+at_slots provider-scope scope 1294 1880 3911 4254
+at_slots provider-settings settings 1294 1880 3911 4254
+at_slots repeat-member50 member-contract 495 707 2003 2471 3961 4659
+at_slots repeat-generic50 generic-registry 147 477 681 726 1022 3002 3291 4103 4484 4540
+at_slots recheck-slots50 slots 78 970 1179 1327 1489 1792 1927 2395 2506 2819 3246 3334 3663 3706 3708 3807 4238 4321 4620
+at_slots format-resolve batch-fields 316 376 543 587 847 990 1154 1240 1311 1439 1601 1631 1681 1759 1965 2422 2740 2774 2959 2982 3087 3178 3240 3255 3327 3426 3601 3699 4297 4397 4525
+at_slots schedule-policy live-policy 162 308 369 420 464 872 998 1640 1716 1900 2438 2459 2540 2638 3115 3128 3142 3280 3556 3724 3737 3943 3998 4073 4143 4196 4278 4559
+at_slots repeat-invoice-order invoice-defaults 998 1900
+at_slots repeat-statics50 array-roles 362 462 530 598 705 807 890 964 973 998 1107 1241 1251 1491 1559 1583 1676 1725 1800 1900 1972 2074 2083 2151 2482 3147 3445 4224 4313 4591 4626
+at_slots board-before extension-annotations 93 661 1634 2504 2692 2710 2897 2950 3358 3573 4089 4402
+at_slots board-after flag-board 93 661 1634 2504 2692 2710 2897 2950 3358 3573 4089 4402
 ```
 
 On `10f48d48` run
@@ -1160,4 +1177,5 @@ at_slots spring-fields batch-fields 32 250 343 494 1096 1446 2228 2749 3024 3361
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-bill invoice-defaults
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-offer offer-page
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-prints print-registry
+at_slots spring-decoder generic-registry 460 1038 1270 3539
 ```
