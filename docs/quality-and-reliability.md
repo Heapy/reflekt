@@ -67,6 +67,8 @@ The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) co
 
 [Mixed callers](../integration/scenarios/ForeignKeys.kt) exchange argument maps with [untransformed Java](../integration/scenarios/java/cases/NativeKeys.java). The previous runtime rejected the constructor keys on both Kotlin versions with Full installed. Also check the [frozen clients](../integration/binary-members.sh) with Full alone. An adapter can change which implementation supplies an incomplete member group.
 
+[Member annotations](../integration/scenarios/MemberAnnotations.kt) used to initialize an unrelated enum on a plain call. Check explicit arguments, omission, constructor and accessor reads, failed initialization and retry. JDK 17 can enumerate identical classes in different orders across processes. Check the order inside each JVM. The [core tests](../core/src/test/kotlin/io/heapy/reflekt/DeferredAnnotationsTest.kt) also exercise overloads, missing signature types and concurrent publication. The [frozen bridge](../integration/binary-members/Bridges.kt) keeps six enum initializers cold during lookup and invocation. Kotlin 2.4 loads five on method access and the property separately. Kotlin 2.5 loads one per read.
+
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing
@@ -104,7 +106,7 @@ At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5263627
 
 At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
-At `fa37f3a9` macOS JDK 17 killed 2,437/2,703 core mutations, four above the minimum. PIT reported 209 survivors, 41 uncovered sites and 16 timeouts. Types reached 371/385, binding 172/177 and resolution 282/296. Tests for [mixed parameter keys](architecture.md#invocation-boundaries), constructor selection and relinking replaced inputs closed the initial 22-kill gap.
+The core run for `27331d26` with the tests in `b0b7c490` killed 2,501/2,796 mutations on macOS JDK 17. PIT reported 222 survivors, 55 uncovered sites and 18 timeouts. Core needs 2,517. Types reached 371/385, binding 173/178 and resolution 282/296.
 
 #### Compiler calibration
 
@@ -318,6 +320,8 @@ Both pinned rows passed locally against the `e416abfb` publications. OpenJ9 21 a
 At `257244d7` the [reader](https://github.com/Heapy/reflekt/actions/runs/52636330848) missed `TripleInvoker.invokeTriple`. Replaying all 16 processes with `60f25d1e` recovered the measurements. The [next hosted run](https://github.com/Heapy/reflekt/actions/runs/52652024217) at `59820d5b` passed and reproduced the caller counts offline. HotSpot 17 inlined the body at one receiver (16 B/op). At 32, 256 and 1,024 receivers, dispatch stayed virtual and Lite fell from 64 to 32 B/op in every case.
 
 The [standard run](https://github.com/Heapy/reflekt/actions/runs/52636302846) at `257244d7` met 284 of 319 budgets. Six allocation and four Lite time checks missed. Another 25 were uncertain. The 500-class index fell 53.0% to 1,071.20 KiB. Clean Kotlin overhead fell from 2,098 to 1,191 ms and from 1,806 to 1,041 ms. The runtime measured 237.29 KiB. Authenticated and offline reports matched for all eight available suites. Keep this assessment partial because the JIT report was missing.
+
+[Primary](https://github.com/Heapy/reflekt/actions/runs/52648676881), [focus](https://github.com/Heapy/reflekt/actions/runs/52648682172), [handles](https://github.com/Heapy/reflekt/actions/runs/52646368456) and [cache](https://github.com/Heapy/reflekt/actions/runs/52648687562) repeats confirmed three Lite slowdowns. The second runs measured 4.88 → 5.39 ns for `findAndConstruct`, 0.85 → 0.96 ns for `metadata` and 14.77 → 18.54 ns for 32-receiver `invoke`. Five allocation checks missed twice by less than 0.000004 B/op. Of 319 checks, 268 met the budget, eight missed twice, 18 were uncertain and 25 disagreed. Offline replay reproduced the assessment.
 
 On Linux x64, eight alternating HotSpot 17 fork pairs compared `6b0614a5` and `5b9c8415`. For Lite `Receivers.invokePair`, median time fell from 18.55 to 13.81 ns/op with 32 receivers and one worker, and from 69.23 to 60.21 ns/op with 256 receivers and 16 workers. All 16 pairs fell from 64 to 32 B/op. These diagnostics isolate the scalar body. The release gate uses the original baseline and the full standard profile.
 

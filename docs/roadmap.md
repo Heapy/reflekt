@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 45](architecture.md#changes-across-modules) preserves inherited value-class arguments when generic parents change. Rebuild all indexed modules together. Both versions passed the 44 → 45 migration on Linux and macOS. Defer member annotations that initialize enums during unrelated calls. Recheck [mixed parameter maps](architecture.md#invocation-boundaries) and the [constructor traces](quality-and-reliability.md#10-ir-and-bytecode-golden-tests) in CI. Verify [hosted Apple targets](quality-and-reliability.md#16-published-artifacts) and the [21-job PR workflow](quality-and-reliability.md#ci-targets) on the integrated revision.
+[Format 46](architecture.md#changes-across-modules) defers member annotations that could initialize enums during unrelated calls. Rebuild all indexed modules together. Verify the 45 → 46 migration, [frozen bridge reads](quality-and-reliability.md#1-differential-fuzzing), [constructor traces](quality-and-reliability.md#10-ir-and-bytecode-golden-tests) and [hosted Apple targets](quality-and-reliability.md#16-published-artifacts). Core PIT at `8f569d46` needs 16 more detections.
 
-Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 45 compiler at `027e69ab` requires 3,536 observed changes across 4,159 sites.
+Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 46 compiler at `27331d26` requires 3,577 observed changes across 4,208 sites.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Of 319 checks, 10 missed and 25 were uncertain. Replay the repeats and the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056) before acting on the Lite timing regressions.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Repeats confirmed three Lite slowdowns and five allocation misses. Check constructor lookup, modifier reads and rotating dispatch against the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056).
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
