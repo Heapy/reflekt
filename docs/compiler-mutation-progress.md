@@ -156,6 +156,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 8ce3d55d | Binary constructor selection. Retained 18 warnings and covered the missed literal analysis case in the first scheduled profile. Both detections were known from other inputs on 33c60d07. | 2 / 21 |
 | 34230828 | All 4,671 positions unchanged. The new runtime reproduced 37 selected field, default and provider observations. | Repeat only |
 | dc21b21e | Field scans, enum order and typed provider selection. Separate method owners added nine. Retained 34. This expands the earlier 138-site comparison. | 38 / 146 |
 | b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
