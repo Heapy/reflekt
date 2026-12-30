@@ -231,6 +231,25 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["44:25 call", "45:23 parameters", "46:25 callBy"])
 
+    def test_missing_constructor_argument_reads_nested_types_before_a_valid_default_call(self):
+        profile = "manifests"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected.split("|"), [
+            "manifests", "[false, true]:[]", "[label]", "1:[label, count, shipment]",
+            "[label, count, shipment, address]", "0:[label, count, shipment, address, transfer]",
+        ])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 7,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("23:22", "parameters"), ("26:14", "callBy"),
+                                                   ("32:23", "callBy"), ("36:14", "callBy"),
+                                                   ("42:23", "callBy"), ("42:41", "parameters")]],
+        })
+        for change in (expected.replace("[label]", "[]"), expected.replace("label, count", "count, label"),
+                       expected.replace("address, ", ""), expected.replace("1:[", "0:[")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_constructor_headers_separate_direct_calls_annotation_access_and_an_erased_bound(self):
         profile = "admissions"
         self.assertNotIn(profile, profiles.PARTIAL)

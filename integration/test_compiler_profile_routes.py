@@ -280,6 +280,25 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(rows[2]["planned"], ["related-indexed", "suite", "hidden", "creation"])
         self.assertEqual(rows[3]["planned"], ["dispatch", "suite", "packet-edges", "enums"])
 
+    def test_nested_arguments_complement_direct_constructor_calls_with_paired_coverage(self):
+        names = ["manifests", "suite", "mail-annotations", "admissions", "release-marks"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["manifests"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], [
+            "needsCallerHeaders$marked", "marked", "needsCallerHeaders", "mayInitializeEnum", "replaceable",
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in rows], [
+            ["admissions", "suite", "manifests"],
+            ["admissions", "suite", "manifests"],
+            ["admissions", "suite", "mail-annotations"],
+            ["mail-annotations", "suite", "release-marks"],
+            ["mail-annotations", "suite", "release-marks"],
+        ])
+
     def test_constructor_calls_prefer_direct_and_erased_argument_headers_only_on_paired_hits(self):
         names = ["mail-annotations", "suite", "admissions", "member-contract"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

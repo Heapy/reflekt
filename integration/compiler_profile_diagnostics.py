@@ -188,6 +188,12 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "manifests": source_contract([
+        ("KParameter", "GET|isOptional|0||kotlin.Boolean", (24, 34)),
+    ], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (23, 22), (42, 41)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (26, 14), (32, 23), (36, 14), (42, 23)),
+    ]),
     "published-types": source_contract([], [
         ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (21, 27)),
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (22, 24)),

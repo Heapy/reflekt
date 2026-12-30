@@ -61,6 +61,9 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "manifests": ("Manifests", None, "boundary.ManifestsKt",
+                  "manifests|[false, true]:[]|[label]|1:[label, count, shipment]|"
+                  "[label, count, shipment, address]|0:[label, count, shipment, address, transfer]"),
     "admissions": ("Admissions", None, "boundary.AdmissionsKt",
                    "admissions|null:[entry]|0:[entry, price, gate]|null:[entry, price, gate, entry]|"
                    "null:null:[entry, price, gate, entry, floor, audience, entry]"),
