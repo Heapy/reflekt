@@ -219,6 +219,13 @@ java -cp build/interrupt InterruptRestore
 
 ## Kotlin and JVM representation differences
 
+**JDK4 · Competing argument conversion failures.** [ConversionOrder.java](../integration/upstream/ConversionOrder.java) passes `null` for an `int` and `3` for a `boolean` to a constructor and a static method. Both reject the call with `IllegalArgumentException` before entering the body. Hashing one unrelated object in a fresh JVM changed the reported causes from `ClassCastException` and no cause to two `NullPointerException`s on Liberica 21.0.13.1+5 (macOS ARM64). Liberica 25.0.5.1+5 reversed the two outcomes. Temurin 25.0.5.1+2 on Linux x64 also produced both outcomes in 24 runs. JDK 17 consistently left both causes empty. The [conversion tests](../integration/scenarios/static/ConversionFailures.kt) compare exact cause types for single failures and for repeated unboxing of the same type.
+
+```sh
+javac -d build/conversion integration/upstream/ConversionOrder.java
+for n in 0 1; do java -cp build/conversion ConversionOrder "$n"; done
+```
+
 **JVM3 · Arrays exposed by constructed annotations, both versions.** [AnnotationArrays.kt](../integration/upstream/AnnotationArrays.kt) compares a Kotlin constructor call with the same annotation read from a class using Java. Mutating the returned `IntArray`, `Array<String>` or `Array<Leaf>` changes the constructed instance and its hash. The input `IntArray` changes too. The JVM proxy preserves its original fields and hash. Neither exposes mutable storage for `Array<KClass<*>>`. A generated replacement for reading declared annotations needs the proxy behavior.
 
 ```sh
