@@ -220,6 +220,7 @@ RULES = (
     (r"Portable\.", "catalog portable"),
     (r"OuterReceivers\.", "outer-local outer"),
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$", "omissions masks slots"),
+    (r"^InvokerGenerator\.inheritedArguments$", "bill-totals masks"),
     (r"^InvokerGenerator\.kotlinCall$", "omissions dispatch-orders masks slots"),
     (r"InvokerGenerator\.(localCall|kind)$", "delivery-draft publish-order masks outer slots"),
     (r"DefaultArguments\.|InvokerGenerator\.|IndexedCallGenerator\.", "masks outer slots"),

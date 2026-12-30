@@ -193,6 +193,14 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "bill-totals": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (27, 43)),
+        ("KParameter", "GET|name|0||kotlin.String", (28, 52)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (27, 23)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 24)),
+        (FULL_CALLABLE, "FUNCTION|callSuspendBy|1|kotlin.collections.Map|*|true", (32, 23), (33, 25), (34, 25), (35, 23)),
+    ]),
     "shelf-views": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (27, 69)),
         (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (31, 55)),

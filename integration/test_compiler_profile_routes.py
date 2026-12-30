@@ -609,6 +609,18 @@ class ProfileRoutesTest(unittest.TestCase):
             ["publish-order", "suite", "masks"], ["omissions", "suite", "masks"],
         ])
 
+    def test_wide_inherited_defaults_use_value_class_projection_only_on_paired_hits(self):
+        names = ["masks", "suite", "bill-totals"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["bill-totals"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["inheritedArguments", "inheritedArguments", "continuation"]):
+            for target in site["targets"].values():
+                target["path"] = "InvokerGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["bill-totals", "suite", "masks"], ["masks", "suite"], ["masks", "suite", "bill-totals"]])
+
     def test_default_dispatch_retains_the_suspend_boundary_when_only_masks_hits(self):
         names = ["masks", "omissions", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

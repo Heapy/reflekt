@@ -173,6 +173,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | related | Annotations, parents, nested types, a companion, properties and both constructor lookups resolve statically. Only dynamic invocation reports fallback. |
 | related-indexed | The same class and calls with only `QUERY_SPECIALIZATION` disabled exercise the indexed fallback analysis. |
 | omissions | Exercise all eight subsets of inherited defaults through an override. Compare dependent field values and their evaluation order. Supplied nulls, strings and opaque payloads are valid, distinct inputs. |
+| bill-totals | Pass explicit null through an inherited suspend method with four dependent defaults. Compare a non-null value class with its nullable sibling by hash, preserve side effects and distinguish zero from null. |
 | masks | Omit both ends of a 32-bit suspend mask. Include a context but exclude both receivers when counting bits. With 33 bits a method from an unindexed library still supports omission. |
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |

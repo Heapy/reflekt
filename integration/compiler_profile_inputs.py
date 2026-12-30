@@ -67,6 +67,9 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "bill-totals": ("Bills", None, "boundary.BillsKt",
+                    "bills|5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/0+0:row:3:4:bdeacdeabcdeabcde|"
+                    "5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/null+null:row:3:4:bdeacdeabcdeabcde"),
     "shelf-views": ("Shelves", None, "boundary.ShelvesKt",
                     "shelves|[check, code, equals, hashCode, owner, toString];[check];[code];[owner];"
                     "[check, code, equals, hashCode, toString];[code];"

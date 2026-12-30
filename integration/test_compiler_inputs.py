@@ -481,6 +481,29 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(witness(name, trial), "application")
         self.assertIsNone(witness(name, dict(status="application_error")))
 
+    def test_inherited_suspend_defaults_copy_the_supplied_zero_without_losing_nullability(self):
+        from compiler_profile_grade import witness
+
+        name = "bill-totals"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 8)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "27:23 members", "28:24 parameters", "32:23 callSuspendBy", "33:25 callSuspendBy",
+            "34:25 callSuspendBy", "35:23 callSuspendBy",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        supplied = "5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4"
+        events = "bdeacdeabcdeabcde"
+        self.assertEqual(expected, f"bills|{supplied}/0+0:row:3:4:{events}|{supplied}/null+null:row:3:4:{events}")
+        for before, after in (("0+0", "null+null"), ("null+null", "0+0"), ("5+7", "5+5"), ("acde", "abcde")):
+            output = expected.replace(before, after, 1)
+            actual = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(actual, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, actual]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="application_error")))
+
     def test_generic_default_method_only_checks_a_class_receiver_on_compatibility_bridges(self):
         from compiler_profile_grade import witness
 
