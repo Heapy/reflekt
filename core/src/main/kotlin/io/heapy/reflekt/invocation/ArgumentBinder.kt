@@ -36,10 +36,8 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: Bou
 // first Map lookup. A value class, including a nullable one, skips that step.
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
     if (!hasCallerMetadata) return true
-    val reader = callerAnnotations
     val headers = callerHeaders
     val descriptor = variableHeaders
-    if (headers == null && reader == null && descriptor == null) return false
     if (headers?.descriptorConstructor == true) {
         headers.read()
         return true
@@ -52,7 +50,7 @@ private fun GeneratedFunction.prepareNamedCaller(): Boolean {
         descriptor?.prepareDefault(slot.index)
         headers?.prepareDefault(slot.index)
         if (slot is ParameterMetadata && slot.bits and PARAMETER_INLINE_DEFAULT != 0) continue
-        reader?.read()
+        callerAnnotations?.read()
         headers?.read()
         descriptor?.prepareCaller()
         return true
