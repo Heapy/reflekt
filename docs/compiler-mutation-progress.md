@@ -120,6 +120,17 @@ At `914d1d20` the scan flagged 169 one-sided paths and 32 sites in static helper
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
+## Standalone index discrepancy
+
+At `d5010b88`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` initializes the annotation default on `Product` only with Full on 2.4.21. The standalone index printed `false|false|false|T`. Full and the same index with Full present printed `false|false|true|T`. On 2.5.0 all three printed `false|false|false|T`. Each result repeated in two fresh JVMs. Check when the standalone descriptor resolves owner type parameters. This unmodified discrepancy excludes the fixture from scoring.
+
+After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [reproducer](../integration/compiler_oracles/regressions/OwnerBound.kt). Exit 1 indicates a mismatch.
+
+```bash
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json
+```
+
 ## Targeted evidence
 
 The [pilot results](../integration/compiler_oracles/pilot-results.md) record per-revision costs, remaining survivors, unsuccessful experiments and production refactoring opportunities. Each comparison uses its own pinned inventory. Only paired public observations that repeat without instrumentation count.
