@@ -52,4 +52,4 @@
 46	breaking	8eaf354188aa2c3e6fd353e51ff31237bc5aef6a18ee55cc659ebc830970bcf7	Member annotations that can initialize enums use MetadataBuilder.deferredAnnotations. Older runtimes cannot link those registrations.
 46	compatible	fc235b02dc18e9ea39d59809d5daaf531a1a0fec54476d8ab2072a1acd2d4b80	FUNCTION_CALL_ANNOTATIONS is an optional static invocation hint. Older providers and runtimes retain their previous annotation timing.
 46	compatible	84c101cf0e5c0fd69fa64b374fd4e15442b483ce9f9a6e640b53ae6c039d0355	PARAMETER_INLINE_DEFAULT skips early static caller lookup for value-class defaults. Older indexes retain their prior callBy timing.
-47	breaking	64f7e29c6745d941937ab4c0be23fc3785a673e5a32242b190b9c8ad50c3b011	Class queries call prepareClassQuery. Providers register deferredClassAnnotations and nestedClassHeaders. Older runtimes cannot link these calls.
+47	breaking	27c7d52ed71225e0933bddfb22cb2e5d34bb505a9bccfa235307a97fb5aabfb2	Class queries call prepareClassQuery. Providers register deferredClassAnnotations and nestedClassHeaders. Older runtimes cannot link these calls.

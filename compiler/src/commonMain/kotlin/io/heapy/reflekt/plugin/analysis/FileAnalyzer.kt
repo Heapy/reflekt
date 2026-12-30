@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.model.CLASS_NESTED_ANNOTATIONS
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
@@ -13,9 +14,14 @@ internal data class FileIndex(
 internal val IrFile.multifileFacade: Boolean
     get() = annotations.any { it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.jvm.JvmMultifileClass" }
 
+internal class AnnotationReaders {
+    val values = mutableListOf<IrClass>()
+    val nested = mutableListOf<IrClass>()
+}
+
 /** Snapshot the source declarations before lowering or adding synthetic providers. */
 internal class FileAnalyzer(private val scope: IndexScope, private val facts: IncrementalFacts) {
-    val annotationAccessors = mutableListOf<IrClass>()
+    val annotationAccessors = AnnotationReaders()
 
     fun analyze(file: IrFile): FileIndex? {
         val classes = mutableListOf<IrClass>()
@@ -34,13 +40,17 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
 
     private fun collect(container: IrDeclarationContainer, classes: MutableList<IrClass>, accessible: Boolean = true) {
         for (type in container.declarations.filterIsInstance<IrClass>()) {
-            if (type.visibility == DescriptorVisibilities.PRIVATE || type.kind == ClassKind.ENUM_ENTRY) continue
+            if (type.kind == ClassKind.ENUM_ENTRY) continue
             val visible = accessible && scope.visible(type)
             val indexed = visible && scope.included(type)
+            val nested = !indexed && type.declarations.any { it is IrClass } &&
+                scope.annotationAccess(type.file).classLookup(type) and CLASS_NESTED_ANNOTATIONS != 0
+            if (nested) annotationAccessors.nested += type
+            if (type.visibility == DescriptorVisibilities.PRIVATE) continue
             val accessor = type.hasPrivateDefault() || !indexed && type.needsAnnotationAccessor(scope.annotationAccess(type.file))
-            facts.publish(type, indexed, accessor, scope.parentRows)
+            facts.publish(type, indexed, accessor, nested, scope.parentRows)
             if (indexed) classes += type
-            if (accessor) annotationAccessors += type
+            if (accessor) annotationAccessors.values += type
             collect(type, classes, visible)
         }
     }

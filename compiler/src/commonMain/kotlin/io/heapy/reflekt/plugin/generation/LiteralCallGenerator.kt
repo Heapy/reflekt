@@ -1,8 +1,11 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.model.CLASS_ANNOTATION_MASK
+import io.heapy.reflekt.model.CLASS_NESTED_ANNOTATIONS
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
+import io.heapy.reflekt.plugin.analysis.AnnotationReaders
 import io.heapy.reflekt.plugin.analysis.IncrementalLookups
 import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.LiteralTarget
@@ -26,10 +29,11 @@ internal data class Replacement(val expression: IrExpression, val decision: Reso
 /** A failed emission leaves the original tree untouched and keeps its resolved route. */
 internal class LiteralCallGenerator(
     private val context: IrPluginContext, private val symbols: CompilerSymbols,
-    index: IndexScope, private val lookups: IncrementalLookups, annotationAccessors: List<IrClass>,
+    index: IndexScope, private val lookups: IncrementalLookups, annotationAccessors: AnnotationReaders,
 ) {
     private val members = MemberGenerator(context, symbols, index)
-    private val accessors = AnnotationAccessors(context, symbols, index, members, annotationAccessors)
+    private val accessors = AnnotationAccessors(context, symbols, index, members, annotationAccessors.values)
+    private val headers = NestedAnnotationReaders(context, symbols, annotationAccessors.nested)
 
     fun generate(
         call: IrCall, decision: ResolvedCall, target: LiteralTarget, plan: Specialization,
@@ -82,17 +86,20 @@ internal class LiteralCallGenerator(
     private fun IrBuilderWithScope.replacement(
         result: IrExpression, file: IrFile, target: LiteralTarget, plan: Specialization, decision: ResolvedCall,
     ): Replacement {
-        val lookup = target.annotationLookup
-        val guarded = if (lookup == 0) result else irBlock(resultType = result.type) {
-            +irCall(symbols.links(file).prepareClassQuery).apply {
+        val nested = headers.call(this, target)
+        val lookup = target.annotationLookup and if (nested == null) -1 else CLASS_NESTED_ANNOTATIONS.inv()
+        val prepare = lookup and CLASS_ANNOTATION_MASK != 0
+        val guarded = if (!prepare && nested == null) result else irBlock(resultType = result.type) {
+            if (prepare) +irCall(symbols.links(file).prepareClassQuery).apply {
                 arguments[0] = ownerToken(target.type)
                 arguments[1] = enumValue(symbol.owner.parameters[1].type, requireNotNull(target.query))
                 arguments[2] = irInt(lookup)
             }
+            if (nested != null) +nested
             +result
         }
         val route = when (plan) {
-            is Constant -> if (lookup == 0) Resolution.Constant else Resolution.Direct
+            is Constant -> if (guarded === result) Resolution.Constant else Resolution.Direct
             UNINDEXED_MEMBERS -> decision.resolution
             DEPENDENCY_CONSTRUCT, DEPENDENCY_FACTORY -> Resolution.Indexed(mayFallback = false)
             else -> Resolution.Direct

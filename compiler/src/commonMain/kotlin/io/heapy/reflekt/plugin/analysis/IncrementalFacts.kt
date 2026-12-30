@@ -24,6 +24,7 @@ private const val EXTENSION_PROPERTY = 1 shl 8
 private const val ANNOTATION_ACCESSOR = 1 shl 9
 private const val PARENT_METHODS = 1 shl 10
 private const val PARENT_PROPERTIES = 1 shl 11
+private const val NESTED_READER = 1 shl 12
 private const val METHODS = METHOD or EXTENSION_METHOD
 private const val PROPERTIES = PROPERTY or EXTENSION_PROPERTY
 
@@ -33,6 +34,7 @@ internal class HiddenFacts(private val data: ByteArray) {
     val parentRows get() = bits and (PARENT_METHODS or PARENT_PROPERTIES)
     val creator get() = bits and CREATOR != 0
     val annotationAccessor get() = bits and ANNOTATION_ACCESSOR != 0
+    val nestedReader get() = bits and NESTED_READER != 0
 
     fun blocks(query: ClassOperation, name: String? = null): Boolean {
         if (bits == 0) return false
@@ -71,9 +73,12 @@ internal fun IrPluginContext.hiddenFacts(type: IrClass): HiddenFacts {
  * cross-file plans, never implementation bodies. A named lookup depends on private overloads too.
  */
 internal class IncrementalFacts(private val context: IrPluginContext, private val diagnostics: Boolean) {
-    fun publish(type: IrClass, indexed: Boolean, annotationAccessor: Boolean, parentRows: ParentRows) {
-        // A visibility-only edit can add or remove a holder without changing the JVM annotation.
-        var bits = if (annotationAccessor) ANNOTATION_ACCESSOR else 0
+    // A visibility-only edit can add or remove a holder without changing a public signature.
+    private fun readers(values: Boolean, nested: Boolean): Int =
+        (if (values) ANNOTATION_ACCESSOR else 0) or (if (nested) NESTED_READER else 0)
+
+    fun publish(type: IrClass, indexed: Boolean, annotationAccessor: Boolean, nestedReader: Boolean, parentRows: ParentRows) {
+        var bits = readers(annotationAccessor, nestedReader)
         // A class that delegates rows to its own parent still needs a complete declared group.
         val privateMask = if (indexed && !diagnostics) METHODS or PROPERTIES else -1
         var names: MutableSet<String>? = null

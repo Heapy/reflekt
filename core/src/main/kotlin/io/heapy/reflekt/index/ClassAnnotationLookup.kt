@@ -35,10 +35,8 @@ private fun prepare(type: KClass<*>, operation: ClassOperation, flags: ClassModi
     if (!operation.readsRelatedClasses) return
     val jvm = flags.has(CLASS_JVM_MEMBER_DISPATCH)
     if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) type.readInterfaces(operation, jvm)
-    if (flags.has(CLASS_NESTED_ANNOTATIONS)) {
-        val companion = operation == ClassOperation.COMPANION_OBJECT || operation == ClassOperation.COMPANION_OBJECT_INSTANCE
-        if (companion || !jvm && (operation.functions || operation.properties)) type.readNested(companion)
-    }
+    if (flags.has(CLASS_NESTED_ANNOTATIONS) && operation.readsNestedClasses(jvm))
+        type.readNested(operation.companionQuery)
 }
 
 private fun KClass<*>.readInterfaces(operation: ClassOperation, jvm: Boolean) {

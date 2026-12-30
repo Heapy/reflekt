@@ -13,7 +13,6 @@ import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationWithName
 import org.jetbrains.kotlin.ir.declarations.IrFile
@@ -25,7 +24,7 @@ import org.jetbrains.kotlin.ir.types.classOrNull
 
 internal class ReflectionLowering(
     private val context: IrPluginContext, configuration: CompilerConfiguration, symbols: CompilerSymbols, private val index: IndexScope,
-    annotationAccessors: List<IrClass>,
+    annotationAccessors: AnnotationReaders,
 ) : IrElementTransformerVoidWithContext() {
     private val rewriteStandard = configuration.get(rewriteReflection, true)
     private val diagnosticLookups = configuration.get(modeKey, Mode.HYBRID) != Mode.HYBRID

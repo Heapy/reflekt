@@ -50,8 +50,9 @@ public enum class ClassOperation(
 
     internal val statics get() = this == STATIC_FUNCTIONS || this == STATIC_PROPERTIES
     internal val selectsMembers get() = (functions || properties) && !statics
-    internal val readsRelatedClasses get() = functions || properties || this == COMPANION_OBJECT ||
-        this == COMPANION_OBJECT_INSTANCE || this == SUPERTYPES || this == ALL_SUPERTYPES ||
+    internal val companionQuery get() = this == COMPANION_OBJECT || this == COMPANION_OBJECT_INSTANCE
+    internal fun readsNestedClasses(jvm: Boolean) = companionQuery || !jvm && (functions || properties)
+    internal val readsRelatedClasses get() = functions || properties || companionQuery || this == SUPERTYPES || this == ALL_SUPERTYPES ||
         this == SUPERCLASSES || this == ALL_SUPERCLASSES
 }
 
