@@ -1169,6 +1169,28 @@ class CompilerInputTest(unittest.TestCase):
             changed = expected.replace("7/7/[]", value)
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_menu_registry_compares_complete_partial_and_declared_only_groups(self):
+        name = "menu-registry"
+        self.assertEqual(profiles.units(name), ["Menus"])
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES[name][1], "MenuReader")
+        for unit in ("Menus", "MenuReader"):
+            self.assertIn(f"integration/compiler_oracles/{unit}.kt", profiles.source_hashes())
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        _, menu, counter, register, caption, title, filters, search = expected.split("|")
+        self.assertEqual(menu.split("/")[0], "[equals, hashCode, label, open, toString]")
+        self.assertEqual(counter, "-/-/[id]/-/[id]")
+        self.assertEqual(caption, "-/[equals, hashCode, read, toString]/-/[read]/-")
+        self.assertEqual(register.split("/")[1:], ["[equals, hashCode, scan, toString]", "[id]", "[]", "[]"])
+        self.assertEqual(title.split("/")[1:], ["[equals, hashCode, read, toString]", "[text]", "[]", "[]"])
+        self.assertEqual(filters, "-/-/[enabled]/-/[enabled]")
+        self.assertEqual(search, "-/-/[enabled]/[count]/[]")
+        for changed in (expected.replace("[count]", "[]"), expected.replace("[id]", "-"),
+                        expected.replace("-/-/[enabled]", "-/[count]/[enabled]")):
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_generic_registry_reads_declarations_through_a_frozen_caller(self):
         name = "generic-registry"
         self.assertEqual(profiles.units(name), ["Decoders"])

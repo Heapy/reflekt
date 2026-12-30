@@ -205,6 +205,7 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "menu-registry": source_contract([], []),
     "abstract": source_contract([], [
         (FULL_CLASS, "FUNCTION|createInstance|1||*", (20, 38)),
         *(("KClass", f"GET|{name}|0||kotlin.Boolean", (line, 14)) for line, name in enumerate((

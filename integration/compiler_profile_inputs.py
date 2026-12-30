@@ -67,6 +67,14 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
+                      "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"
+                      "-/-/[id]/-/[id]|"
+                      "[equals, hashCode, id, scan, toString]/[equals, hashCode, scan, toString]/[id]/[]/[]|"
+                      "-/[equals, hashCode, read, toString]/-/[read]/-|"
+                      "[equals, hashCode, read, text, toString]/[equals, hashCode, read, toString]/[text]/[]/[]|"
+                      "-/-/[enabled]/-/[enabled]|"
+                      "-/-/[enabled]/[count]/[]"),
     "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
                      "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
     "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",

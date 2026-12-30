@@ -252,10 +252,27 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["slots", "defaults", "bridges"], ["internal-paths", "parent-rows", "local-rows"],
+            ["local-rows", "slots", "defaults"], ["local-rows", "internal-paths", "parent-rows"],
             ["internal-paths", "parent-rows", "actions"],
         ])
         self.assertEqual(table[3]["planned"][0], "actions")
+
+    def test_partial_provider_queries_keep_the_constructor_and_declared_member_controls(self):
+        names = ["slots", "defaults", "menu-registry", "local-rows", "route-registry", "member-contract", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["menu-registry"][VERSIONS[-1]].remove(4)
+        for site, method in zip(self.plan["sites"], ["mask", "emitMembers", "record", "markComplete", "mask"]):
+            for target in site["targets"].values():
+                target["path"] = "MetadataGenerator.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows[:5]], [
+            ["menu-registry", "suite", "local-rows", "slots"],
+            ["member-contract", "suite", "menu-registry", "route-registry"],
+            ["menu-registry", "suite", "slots", "defaults"],
+            ["menu-registry", "suite", "slots", "defaults"],
+            ["local-rows", "suite", "slots", "defaults"],
+        ])
 
     def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
         names = ["hidden", "stored", "parent-rows"]

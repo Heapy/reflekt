@@ -82,7 +82,7 @@ RULES = (
     (r"^CallableMetadataGenerator\.emitFull$", "catalog-keys facts platform-types route-registry slots defaults bridges"),
     # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
     (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),
-    (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract route-registry slots defaults"),
+    (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract menu-registry route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitParameters\$", "binary-arguments dispatch-orders slots defaults bridges"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
@@ -252,7 +252,8 @@ RULES = (
     (r"CallableAnalyzer\.coversMembers$", "shelf-views related-indexed hidden related"),
     (r"CallableAnalyzer\.|QuerySpecialization\.", "related scope hidden"),
     (r"CompactMetadata\.(hasPlainClassFacts|hasPlainSignature)$", "facts slots defaults"),
-    (r"^MetadataGenerator\.mask$", "slots defaults bridges internal-paths parent-rows local-rows"),
+    (r"^MetadataGenerator\.mask$", "menu-registry local-rows slots defaults bridges internal-paths parent-rows"),
+    (r"^MetadataGenerator\.(record|markComplete)$", "menu-registry slots defaults bridges"),
     (r"CallableMetadataGenerator\.|MetadataGenerator\.|CompactMetadata\.", "slots defaults bridges"),
     (r"ConstantFolding\.|ConstantGenerator\.", "enums compatibility abstract"),
 )
