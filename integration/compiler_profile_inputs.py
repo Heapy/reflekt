@@ -61,6 +61,9 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "hub-upgrade": ("Hubs", None, "boundary.HubsKt",
+                    "hubs|true|new:7:true/new:3:true/[road:7:true]|new:7:true/shop:7:true/[new:5:true, new:7:true]"
+                    "|new:9:true/batch:2:true/[]"),
     "supplier-types": ("Supply", None, "boundary.SupplyKt",
                        "supply" + "|[batch=ListString, cells=ArrayString, item=String, lookup=String]" * 3),
     "freight": ("Freight", None, "boundary.FreightQueriesKt", "prices|Shipping:null:[]|2:[zone]|[rate]:[zone, range]|3:2:[zone, range]"),
@@ -430,6 +433,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
              "freight": "FreightQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries", "pickup": "PickupReader"}
 REPLACEMENTS = {
+    "hub-upgrade": "CurrentHubs",
     "live-policy": "CurrentPolicy",
     "schema-update": "UpdatedHeader",
     "release-marks": "ReleaseMarks",
@@ -493,6 +497,7 @@ LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
+LIBRARIES["hub-upgrade"] = FIXTURES / "InitialHubs.kt"
 LIBRARIES["release-marks"] = FIXTURES / "InitialMarks.kt"
 LIBRARIES["release-parents"] = FIXTURES / "InitialDirectory.kt"
 LIBRARIES["published-types"] = LIBRARIES["release-parents"]
@@ -500,8 +505,9 @@ LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays", "java-bounds", "schema-update", "release-marks", "release-parents", "published-types"}
+INDEXED_LIBRARIES = {"hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
+                     "projection-views", "kotlin-relays", "java-bounds", "schema-update", "release-marks",
+                     "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

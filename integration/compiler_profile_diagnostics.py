@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "hub-upgrade": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (23, 31), (25, 28), (26, 30)),
+    ], []),
     "supplier-types": source_contract([
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (12, 22)),
         ("KClass", "GET|simpleName|0||kotlin.String", (12, 49)),
