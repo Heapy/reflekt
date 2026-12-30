@@ -188,6 +188,18 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "transfers": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (12, 52)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (15, 29)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (15, 34)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (15, 53)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (15, 59)),
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (21, 55)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (12, 32)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (14, 28)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (21, 21)),
+    ]),
     "stock": source_contract([
         ("KProperty0", "FUNCTION|get|0||*", (27, 25), (27, 40)),
     ], [

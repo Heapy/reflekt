@@ -154,6 +154,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy schema-update hub-upgrade array-roles",
+            "InheritedDeclaration.argumentDescriptor": "archived-annotations binary-arguments transfers extension-annotations",
             "AnnotationAccess.classLookup": "service-discovery stock class-queries shelf",
             "AnnotationAccess.hasParentArguments": "service-discovery stock class-queries shelf",
             "AnnotationGenerator.argumentsOf": "live-policy parcel-order schema-update array-roles",
