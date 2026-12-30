@@ -43,8 +43,12 @@ internal class AnnotationAccess(
     fun classLookup(owner: IrClass): Int {
         val parents = hierarchy(owner)
         if (!scope.inCurrentModule(owner)) return parents
-        if (owner.declarations.none { it is IrClass && !it.isLocal && mayInitializeEnum(it) }) return parents
-        return parents or CLASS_NESTED_ANNOTATIONS
+        // A nested header reads its superclass chain, even for an unannotated companion.
+        for (child in owner.declarations) {
+            if (child !is IrClass || child.isLocal || child.kind == ClassKind.ENUM_ENTRY) continue
+            if (hierarchy(child) and CLASS_ANNOTATION_LOOKUP != 0) return parents or CLASS_NESTED_ANNOTATIONS
+        }
+        return parents
     }
 
     private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }
