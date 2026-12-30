@@ -93,6 +93,20 @@ class CallerHeadersTest {
         assertEquals(listOf("left", "right", "remote", "nested"), nested.reads)
     }
 
+    @Test fun matchingPositionalArityStillResolvesCallerMetadata() {
+        for ((flags, expected) in listOf(
+            FUNCTION_CALL_ANNOTATIONS to listOf("method"),
+            FUNCTION_CALL_HEADERS to listOf("left", "right"),
+            (FUNCTION_CALL_ANNOTATIONS or FUNCTION_CALL_HEADERS) to listOf("method", "left", "right"),
+        )) {
+            val loader = HeaderClasses()
+            val method = loader.method(flags, annotated = true)
+            assertTrue(loader.reads.isEmpty())
+            assertNull(method.call(Target(null), null))
+            assertEquals(expected, loader.reads)
+        }
+    }
+
     @Test fun methodMetadataControlsLookupEvenWithNoRuntimeAnnotations() {
         for (bits in listOf(0, FUNCTION_CALL_HEADERS, FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS)) {
             val loader = HeaderClasses()

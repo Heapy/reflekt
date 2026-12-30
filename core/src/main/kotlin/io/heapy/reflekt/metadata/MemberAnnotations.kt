@@ -15,10 +15,15 @@ internal class MemberAnnotations {
     private val constructors = mutableListOf<DeferredAnnotations>()
     private val signatures = IdentityHashMap<DeferredAnnotations, String>()
     private var owner: Class<*>? = null
+    @Volatile private var closed = false
     private val scans by lazy(LazyThreadSafetyMode.PUBLICATION) { partition() }
 
+    fun close() { closed = true }
+
     private fun load(row: DeferredAnnotations) {
-        scans.getValue(row).failure?.let { throw it }
+        // Providers may inspect an early row before supplying the remaining declarations.
+        val groups = if (closed) scans else partition()
+        groups.getValue(row).failure?.let { throw it }
     }
 
     fun register(function: GeneratedFunction, parameters: List<ParameterMetadata>) {
@@ -42,7 +47,7 @@ internal class MemberAnnotations {
     private fun partition(): Map<DeferredAnnotations, Scan> {
         val result = IdentityHashMap<DeferredAnnotations, Scan>()
         fun schedule(rows: List<DeferredAnnotations>, trailing: List<DeferredAnnotations>) {
-            val scan = Scan(rows, trailing)
+            val scan = if (closed) Scan(rows, trailing) else Scan(rows.toList(), trailing.toList())
             for (row in rows) result[row] = scan
         }
         val type = owner

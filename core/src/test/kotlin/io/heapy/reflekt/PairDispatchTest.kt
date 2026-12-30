@@ -137,6 +137,20 @@ class PairDispatchTest {
         assertEquals(0, row.defaults)
     }
 
+    @Test fun aThrowingPairCannotChangeTheArgumentsUsedToClassifyItsFailure() = eachPair { _, fn ->
+        val args = arrayOfNulls<Any>(2)
+        val cause = IllegalArgumentException("target")
+        args[0] = object : Operation() {
+            override fun evaluate(value: Int): Int {
+                args.fill(null)
+                throw cause
+            }
+        }
+        args[1] = 2
+        assertSame(cause, assertFailsWith<InvocationTargetException> { fn.dispatch(args, null) }.cause)
+        assertTrue(args.all { it == null })
+    }
+
     @Test fun targetFailuresRetainTheirIdentityAcrossScalarArrayAndDefaultCalls() = eachPair { handle, fn ->
         for (cause in listOf(ClassCastException(), NullPointerException(), IllegalArgumentException(), LinkageError())) {
             val row = Add(40, cause)

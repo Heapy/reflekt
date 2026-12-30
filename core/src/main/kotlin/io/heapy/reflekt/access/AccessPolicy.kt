@@ -40,11 +40,16 @@ internal class AccessGrant(private val inherited: ProtectedEnumMethod?, modifier
 
     val fieldAccessible get() = enabled and FUNCTION_FIELD != 0
 
-    override fun invoke(function: GeneratedFunction) {
-        if (!function.restricted) return
+    fun requiredMask(function: GeneratedFunction): Int {
+        if (!function.restricted) return 0
         val method = if (function.isSetter) FUNCTION_SETTER_METHOD else FUNCTION_GETTER_METHOD
-        val required = if (shape and method != 0) method else FUNCTION_FIELD
-        if (enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
+        return if (shape and method != 0) method else FUNCTION_FIELD
+    }
+
+    override fun invoke(function: GeneratedFunction) = check(function, requiredMask(function))
+
+    fun check(function: GeneratedFunction, required: Int) {
+        if (required != 0 && enabled and required == 0) throw IllegalAccessException("Cannot access ${function.name} without isAccessible")
     }
 }
 
@@ -55,7 +60,9 @@ internal class CheckedFunction(
     override val declaration: GeneratedFunction, @JvmField val grant: AccessGrant,
 ) : InvocationView(), CheckedCalls {
     override val arity get() = declaration.parameterCount + if (declaration.isSuspend) 1 else 0
-    override fun checkAccess() = grant(declaration)
+    // Only the required bit is stable. A property and its accessors can change the grant between calls.
+    private val required = grant.requiredMask(declaration)
+    override fun checkAccess() = grant.check(declaration, required)
 
     override fun equals(other: Any?): Boolean {
         if (other !is KCallable<*>) return false

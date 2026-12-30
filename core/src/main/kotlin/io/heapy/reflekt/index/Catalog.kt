@@ -12,7 +12,7 @@ import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
 /** Registration closes before the maps become visible, even if a provider retains its sink. */
-public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
+public class Catalog internal constructor(source: Entries = Entries(), register: CatalogBuilder.() -> Unit) {
     public val types: Map<KClass<*>, TypeEntry>
     @JvmSynthetic @JvmField internal val names: Map<String, KClass<*>>
     /** All registrations in source order. The optional adapters build their own discovery views. */
@@ -20,7 +20,6 @@ public class Catalog internal constructor(register: CatalogBuilder.() -> Unit) {
     @JvmSynthetic @JvmField internal val topLevel: Map<KDeclarationContainer, Map<String, Lazy<ClassMetadata>>>
 
     init {
-        val source = Entries()
         val sink = CatalogBuilder(source)
         try {
             sink.register()

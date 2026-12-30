@@ -246,10 +246,15 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     @JvmSynthetic internal fun finishCallable() {
         check(!finished) { "A metadata builder may only be published once" }
         val reference = current ?: return
-        // Copying annotations and hashing the reference can call back into this same builder.
+        writing { commit(reference) }
+    }
+
+    // Both parameter capture and final publication can reenter through provider callbacks.
+    // Read current first so a nested writer fails before changing the pending declaration.
+    private inline fun writing(action: () -> Unit) {
         committing = true
         try {
-            commit(reference)
+            action()
         } finally {
             committing = false
         }
@@ -292,6 +297,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     internal fun build(): ClassMetadata {
         finishCallable()
         finished = true
+        annotationGroup?.close()
         return ClassMetadata(
             annotations = annotations?.annotationSnapshot(),
             superclasses = superclasses?.immutableCopy(),
@@ -392,20 +398,22 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
         name: String?, flags: Int, annotations: List<Annotation>?, direct: KClass<*>?, defaults: KClass<*>?,
     ) {
         val reference = requireNotNull(current)
-        val index = inputs.size
-        val type = requireNotNull(callableType.arguments[index].type)
-        val metadata = annotations?.annotationSnapshot()
-        if (metadata is DeferredAnnotations && metadata.independent) {
-            val readers = inputReaders ?: mutableListOf<DeferredAnnotations>().also { inputReaders = it }
-            readers.add(metadata)
+        writing {
+            val index = inputs.size
+            val type = requireNotNull(callableType.arguments[index].type)
+            val metadata = annotations?.annotationSnapshot()
+            val setter = callableBits and FUNCTION_SETTER != 0
+            val input = if (direct == null && defaults == null)
+                ParameterMetadata(index, name, type, flags, metadata, reference, setter)
+            else ErasedParameter(index, name, type, flags, metadata, reference, setter,
+                direct?.javaObjectType, defaults?.javaObjectType)
+            if (metadata is DeferredAnnotations && metadata.independent) {
+                val readers = inputReaders ?: mutableListOf<DeferredAnnotations>().also { inputReaders = it }
+                readers.add(metadata)
+            }
+            if (flags and PARAMETER_UNBOXES_VALUE != 0) callableBits = callableBits or GeneratedFunction.UNBOXES_VALUES
+            inputs += input
         }
-        // Parameters are registered before the callable row can be published.
-        if (flags and PARAMETER_UNBOXES_VALUE != 0) callableBits = callableBits or GeneratedFunction.UNBOXES_VALUES
-        val setter = callableBits and FUNCTION_SETTER != 0
-        inputs += if (direct == null && defaults == null)
-            ParameterMetadata(index, name, type, flags, metadata, reference, setter)
-        else ErasedParameter(index, name, type, flags, metadata, reference, setter,
-            direct?.javaObjectType, defaults?.javaObjectType)
     }
 
     // A parent callback can resolve this owner recursively. Freeze the same parameter list for

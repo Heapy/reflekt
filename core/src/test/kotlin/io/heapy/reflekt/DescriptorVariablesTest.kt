@@ -6,6 +6,10 @@ import io.heapy.reflekt.invocation.annotationTable
 import io.heapy.reflekt.invocation.indexedClassifier
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
+import java.util.IdentityHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -29,6 +33,38 @@ class DescriptorVariablesTest {
             plainParameter("value", PARAMETER_VALUE)
         }
         return builder.build().functions.getValue(key)
+    }
+
+    @Test fun concurrentFirstReadsRetainOneSetOfKeysForIdentityMaps() {
+        val source = HeaderClasses().method()
+        val start = CountDownLatch(2)
+        var armed = false
+        val slots = object : AbstractList<KParameter>() {
+            override val size = source.slots.size
+            override fun get(index: Int): KParameter {
+                if (armed && index == 0) {
+                    start.countDown()
+                    assertTrue(start.await(10, TimeUnit.SECONDS))
+                }
+                return source.slots[index]
+            }
+        }
+        val method = GeneratedFunction(source.reference, source.signature, source.bits, source.metadata,
+            source.variables, source.body, slots, null, null)
+        armed = true
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val reads = List(2) { pool.submit<List<KParameter>> { method.parameters } }
+            for (keys in reads.map { it.get(15, TimeUnit.SECONDS) }) {
+                val args = IdentityHashMap<KParameter, Any?>()
+                args[keys.first()] = Carrier()
+                args[keys.last()] = 42
+                assertEquals(42, method.callBy(args))
+                assertSame(keys, method.parameters)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test fun descriptorSubstitutionWaitsForTheFirstMethodType() {

@@ -16,6 +16,7 @@ private class GenericOwner<out T>(val item: T)
 private annotation class Tag(val name: String = "default")
 
 private fun firstRow() = 1
+private fun inputRow(value: Int) = value
 private fun middleRow() = 2
 private fun lastRow() = 3
 
@@ -31,6 +32,26 @@ private class HashCallback(private var callback: (() -> Unit)?) : KFunction<Int>
 class MetadataAssemblyTest {
     private fun MetadataBuilder.row(reference: KFunction<Int>, value: Int) =
         addPlain(reference, FUNCTION_PUBLIC, typeOf<Int>(), null, null) { value }
+
+    @Test fun parameterCaptureCannotBeMovedOntoANestedDeclaration() {
+        val builder = MetadataBuilder()
+        builder.addPlain(::inputRow, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Int>(), null) { it.single() }
+        val rows = object : AbstractList<Annotation>() {
+            var attempts = 0
+            override val size: Int get() {
+                if (++attempts == 1) builder.row(::middleRow, 2)
+                return 0
+            }
+            override fun get(index: Int): Annotation = error("No annotations")
+        }
+        assertFailsWith<IllegalStateException> { builder.parameter("value", PARAMETER_VALUE, rows) }
+        builder.parameter("value", PARAMETER_VALUE, rows)
+        builder.row(::lastRow, 3)
+        val methods = builder.build().functions
+        assertEquals(listOf(::inputRow, ::lastRow), methods.keys.toList())
+        assertEquals(42, methods.getValue(::inputRow).call(42))
+        assertEquals(3, methods.getValue(::lastRow).call())
+    }
 
     @Test fun reentrantAddFromHashCannotPublishACompleteTableWithAMissingRow() {
         var attempts = 0
