@@ -70,6 +70,31 @@ annotation class ReadLastField(val value: LastField = LastField.READY)
 @Retention(AnnotationRetention.BINARY) annotation class BinaryRead
 @Retention(AnnotationRetention.SOURCE) annotation class SourceRead
 
+enum class CopiedMethod { READY; init { memberEvents += "bridge" } }
+enum class CopiedInput { READY; init { memberEvents += "parameter" } }
+enum class MovedField { READY; init { memberEvents += "field" } }
+annotation class ReadCopied(val value: CopiedMethod = CopiedMethod.READY)
+annotation class ReadCopiedInput(val value: CopiedInput = CopiedInput.READY)
+annotation class ReadMoved(val value: MovedField = MovedField.READY)
+
+class CompanionScan {
+    @get:BoundLabel val marker get() = stored
+
+    companion object {
+        @field:ReadMoved @JvmField val stored = 1
+        @BoundLabel fun local() = stored
+        @JvmStatic @ReadCopied fun copied(@ReadCopiedInput value: Int) = value
+    }
+}
+
+private fun compareCompanionScan() {
+    check(CompanionScan.Companion::local.annotations.single() is BoundLabel)
+    val local = memberEvents.toList()
+    check(CompanionScan()::marker.getter.annotations.single() is BoundLabel)
+    println("case companion-scan $local $memberEvents")
+    memberEvents.clear()
+}
+
 class FieldOrder @ReadFieldCtor constructor() {
     @field:ReadFirstField private val z = 1
     @ReadFieldMethod fun sibling() = z
@@ -292,6 +317,7 @@ private fun compareStaticCalls() {
 }
 
 fun compareMemberAnnotations() {
+    compareCompanionScan()
     compareFieldOrder()
     compareStaticProperties()
     compareBoundProperties()
