@@ -143,7 +143,8 @@ KOTLIN
         # This owner has no index. The JVM enumerates Apple before Zebra.
         cat > "$src/Order.kt" <<'KOTLIN'
 package api
-class Order {
+@Last interface End
+class Order : Base(), End {
     @First private class Zebra
     companion object
     @Last class Apple
@@ -151,10 +152,15 @@ class Order {
 KOTLIN
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
+import api.Base
 import api.Catalog
 import api.Order
 import api.events
+import kotlin.reflect.KClass
 import kotlin.reflect.full.companionObject
+import kotlin.reflect.full.isSuperclassOf
+
+private fun inherits(type: KClass<*>) = Base::class.isSuperclassOf(type)
 
 fun main() {
     val companion = Catalog::class.companionObject
@@ -162,17 +168,22 @@ fun main() {
     events.clear()
     check(Order::class.companionObject == Order.Companion::class)
     println("state excluded $events")
+    events.clear()
+    check(inherits(Order::class))
+    println("state leading $events")
 }
 KOTLIN
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile cold :history:clean
         grep -Fxq 'state Companion []' "$folder/cold.txt"
         grep -Fxq 'state excluded [early]' "$folder/cold.txt"
+        grep -Fxq 'state leading []' "$folder/cold.txt"
         echo 'package api; annotation class Header(val value: Active = Active.YES)' > "$src/Header.kt"
         compile introduced
         compile fresh :history:clean
         grep -Fxq 'state Companion [base]' "$folder/fresh.txt"
         grep -Fxq 'state excluded [early]' "$folder/fresh.txt"
+        grep -Fxq 'state leading []' "$folder/fresh.txt"
         diff -u "$folder/"{fresh,introduced}.txt
         echo '// Edit only the call site.' >> "$src/Query.kt"
         compile reread
@@ -183,10 +194,12 @@ KOTLIN
         diff -u "$folder/"{cold,removed}.txt
         bytecode removed
         if grep -Fq 'api/Order$Zebra' "$folder/removed.bytecode"; then exit 1; fi
-        echo 'package api; class Order { companion object }' > "$src/Order.kt"
+        # Retire the private reader and move the interface before the same JVM superclass.
+        echo 'package api; @Last interface End; class Order : End, Base() { companion object }' > "$src/Order.kt"
         compile retired
         assert_recompiled Order Query
         grep -Fxq 'state excluded []' "$folder/retired.txt"
+        grep -Fxq 'state leading [late]' "$folder/retired.txt"
         compile retired-clean :history:clean
         diff -u "$folder/"{retired,retired-clean}.txt
         ;;
