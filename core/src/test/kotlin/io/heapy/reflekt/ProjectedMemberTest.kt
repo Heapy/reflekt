@@ -605,6 +605,50 @@ class ProjectedMemberTest {
         }
     }
 
+    @Test fun aFrozenRowCannotCertifyTheRemovalOfAnotherErasedKey() {
+        val unknown = table(ReaderPort::class, complete = false) {}
+        for (jvm in listOf(false, true)) for (intersection in listOf(false, true)) {
+            val model = link(mapOf(ReaderPort::class to unknown), jvm) {
+                reader(JoinedReader::class, "frozen", CharSequence::class, FUNCTION_OPEN)
+                if (intersection) inheritedFrom(0)
+                reader(JoinedReader::class, "specialized", String::class, FUNCTION_OPEN)
+            }
+            assertFalse(model.knowsFunctions)
+            val slots = model.functions.values.associateBy { it.returnType }
+            assertEquals(2, slots.size)
+            val owner = JoinedReader()
+            assertEquals("frozen", slots.getValue(typeOf<CharSequence>()).call(owner, "key"))
+            assertEquals("specialized", slots.getValue(typeOf<String>()).call(owner, "key"))
+        }
+    }
+
+    @Test fun sharedGetterKeysKeepTheSelectedReadersMarkersAndItsWriterType() {
+        val contract = TextPort::class to table(TextPort::class) {
+            property(it, "contract", CharSequence::class, FUNCTION_DECLARED or FUNCTION_ABSTRACT, erased = Any::class)
+        }
+        val service = TextService::class to table(TextService::class) {
+            property(it, "service", String::class, FUNCTION_DECLARED or FUNCTION_OPEN, erased = Any::class)
+        }
+        for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
+            val edges = if (reverse) listOf(service, contract) else listOf(contract, service)
+            val model = link(edges.toMap(), jvm, target = FrozenText::class)
+            val getter = model.functions.values.single()
+            val setter = model.setters.values.single()
+            val wide = !jvm && !reverse
+            val selected = if (wide) "contract" else "service"
+            val token = if (wide) typeOf<CharSequence>() else typeOf<String>()
+            assertEquals(token, getter.returnType)
+            assertEquals(listOf(ReaderMark(selected)), getter.annotations)
+            assertEquals(listOf("metadata.$selected"), model.annotationTypes!!.getValue(getter.reference)[ReaderMark::class])
+            assertEquals(listOf(ReaderMark("get-$selected")), getter.getterAnnotations)
+            assertEquals(selected, getter.call(FrozenText()))
+            assertSame(getter.reference, setter.reference)
+            assertEquals(token, setter.parameters.last().type)
+            assertEquals(listOf(ReaderMark("set-$selected")), setter.annotations)
+            assertEquals(listOf(ReaderMark("value-$selected")), setter.parameters.last().annotations)
+        }
+    }
+
     @Test fun anUnverifiedPeerPreventsReplacingTheMergedRowWithOneCovariantParent() {
         val missing = table(ReaderPort::class, false) {
             reader(it, "hidden", String::class, FUNCTION_DECLARED or FUNCTION_PRIVATE)

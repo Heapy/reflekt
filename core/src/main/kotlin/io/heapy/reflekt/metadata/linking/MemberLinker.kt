@@ -168,14 +168,16 @@ private fun MetadataBuilder.inherit(
     val writer = if (setter == null) null else setter.inherit(key, child, arguments, projection) ?: return false
     val first = if (token in projection.linked) compiled ?: return true else null
     val classMethod = projection.record(token, ref, rebound)
-    val selected = first.mergeSameKey(rebound, classMethod, projection.jvmDispatch)
+    val jvm = projection.jvmDispatch
+    val preferNext = rebound.preferredForKey(first, jvm)
+    val selected = first.mergeSameKey(rebound, classMethod, jvm, preferNext)
     // A val and a var can share a getter key. Only the winning property's shape
     // determines whether a writer survives. Never revive a setter from a frozen row.
     val update = when {
         first == null -> writer
         selected.reference !is KMutableProperty<*> -> null
         writer == null -> setters[key]
-        else -> setters[key].mergeSameKey(writer, classMethod, projection.jvmDispatch)
+        else -> setters[key].mergeSameKey(writer, classMethod, jvm, preferNext)
     }
     val markers = if (selected.metadata === rebound.metadata) parent.annotationTypes?.get(ref) else annotationTypes?.get(key)
     if (compiled == null || !compiled.overrides(selected, typeParameters.orEmpty())) projection.changed.add(key)
@@ -413,12 +415,21 @@ private fun GeneratedFunction.inherit(
 
 // The JVM descriptor alone loses nullability and nested generic arguments. Full picks the
 // narrowest Kotlin declaration before it looks for annotations on the physical JVM method.
+// Descriptor lookup treats two mutable declarations as invariant. JVM lookup
+// selects the narrower getter. Comparing the Unit results of the two writers
+// independently would always retain the first input type.
 context(_: TypeLookup)
+private fun GeneratedFunction.preferredForKey(previous: GeneratedFunction?, jvmDispatch: Boolean): Boolean {
+    if (previous == null) return true
+    if (!jvmDispatch && reference is KMutableProperty<*> && previous.reference is KMutableProperty<*>) return false
+    return preferredTo(previous, jvmDispatch)
+}
+
 private fun GeneratedFunction?.mergeSameKey(
-    next: GeneratedFunction, classMethod: Boolean, jvmDispatch: Boolean,
+    next: GeneratedFunction, classMethod: Boolean, jvmDispatch: Boolean, preferNext: Boolean,
 ): GeneratedFunction {
     if (this == null) return next
-    val logical = if (next.preferredTo(this, jvmDispatch)) next else this
+    val logical = if (preferNext) next else this
     val other = if (logical === next) this else next
     if (!jvmDispatch) return logical.withImplementation(other, logical, other, false)
     val method = if (classMethod) next else this
