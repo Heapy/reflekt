@@ -219,7 +219,7 @@ At `b3864986` [bounded selection](pilot-results.md#bounded-selection-on-changed-
 
 ## Reproduce
 
-From this branch, set `campaign` to `1777b518`, `646b0741` or `33c60d07` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. The `33c60d07` [archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18208454444) has ZIP SHA-256 `319dfca1800138decdf1b76d6e8c5710f2c1635a34ac47e6ecfb8d0e264ad04c`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
+From this branch, set `campaign` to `1777b518`, `646b0741`, `33c60d07` or `c01ffd46` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. The `33c60d07` [archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18208454444) has ZIP SHA-256 `319dfca1800138decdf1b76d6e8c5710f2c1635a34ac47e6ecfb8d0e264ad04c`. For `c01ffd46` use artifact `18271533389` from run `52775165481`, ZIP SHA-256 `a08e4504e3fc51eb0b7f62c17c71844b7a5dcf67750dcd4c143424d99ee85927`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
 
 ```bash
 tool="$PWD/integration/compiler_survivors.py"
@@ -246,6 +246,13 @@ case "${campaign:=1777b518}" in
     --plan-id 67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129
     --results-sha 8f5d58b63035be074043e994406fa69e2fa381d77af0f961bb2518fb60f6a2fc
     --summary-sha 4c4d0876ff56e53afc462c98114f77587f620c5539c598c180a98abad6f8dd5e )
+  ;;
+c01ffd46)
+  pins=( --archive "$archive"
+    --id b45b4caf677743f9eaeab892c7b00e6d355e1a80bf16f21faf672d322ad8d8bc
+    --plan-id a1326b2c5f58717d11417e07e1f53ec8c7533c9be5d9897646881da4b8a0a6a9
+    --results-sha 5412a841caef46fa9a649d02c73716643ee7f484fbb567e17904af82d77f0d18
+    --summary-sha 4a653044de2edda4cf3a3020883eaef0f7599d2105acd0301ca367f9ce617428 )
   ;;
 *) exit 2 ;;
 esac
@@ -281,6 +288,21 @@ python3 integration/compiler_incremental_score.py \
   --head-controls "$dispatch" "$bundle" "$control_id" --out "$dispatch/schedule.json"
 ```
 
+For the merged comparison set `merged` to the unpacked `c01ffd46` archive. Still using the `33c60d07` pins and control variables above, run
+
+```bash
+results_sha=5412a841caef46fa9a649d02c73716643ee7f484fbb567e17904af82d77f0d18
+summary_sha=4a653044de2edda4cf3a3020883eaef0f7599d2105acd0301ca367f9ce617428
+python3 integration/compiler_incremental_score.py \
+  --base "$archive/current-plan.json" "$compiler/compiler.jar" "${pins[5]}" \
+  --base-campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" \
+  --head "$bundle/compiler/plan.json" "$bundle/compiler/compiler.jar" "$head_id" \
+  --head-campaign "$dispatch" "$merged" "$control_id" "$results_sha" "$summary_sha" \
+  --suggest-pilots 2 48 --out "$dispatch/comparison.json"
+```
+
+Reuse these head variables for the [three-history review](incremental-score.md#check-all-earlier-detectors).
+
 Use an absolute `compiler` path and JDK 17 for each residual run. At `1777b518` use `n=2`. At `33c60d07` run once for each of `n=1` and `n=2`. Check the emitted digest independently on the same host. Count the original exhaustions only once across groups with different remaining counts.
 
 ```bash
@@ -302,3 +324,28 @@ Independent digests for the original residual archives, which include host-speci
 | 33c60d07 | 2 | `0b75fd04e55868c9d7c995a0d4c27dc7dc31ebbae10ed4d626395a13c3c519ca` |
 
 For individual inputs use the [revision-specific pilot commands](experiments.md) with the same inventory and controls on both arms.
+
+## Follow-ups to c01ffd46
+
+Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) from `731c26dc` on `b3864986`. The two local plan IDs differ from Linux. Check all 4,741 mappings independently on each plan with [the two-plan report](incremental-score.md). Keep `c01ffd46` as `--base-campaign` and supply each successful pilot under its trusted source snapshot as `--head-pilot`. Split by adapter classpath. Neither local report is a gate.
+
+For this comparison take the 142 `at_slots` lines between the `b3864986` and `ff944698` headings. Leave the failed `extra18-archived-annotations` [merge and its blocker](pilot-results.md#off-schedule-signature-checks) separate. The following 15 original inputs predate changes to their source fixtures. They remain in the paired before/after experiments and are outside the current-input comparison.
+
+```text
+revisit-couriers prior-facade parent-split-lite narrow-parents abstract-was
+menu-choice menu-linked factory-bare rows-bare factory-rows rows-covered
+labels-unfiltered screen-prior screen-labels screen-signatures
+```
+
+All 117 ordinary pilots and nine adapter pilots replayed from raw evidence. The two reports had 120 and five `first_witnesses`, one common position. Count `base` once across reports. Of the 124 distinct changes, 91 had untried pairs, 16 had exhausted their inputs, nine reached only one K2 and eight reached neither. Eleven had two local detectors. The two sets of pilots also reproduced detections at 240 already credited sites. None establishes a new full score.
+
+```bash
+python3 - "$ordinary_report" "$adapter_report" <<'PY'
+import json, sys
+reports = [json.load(open(path)) for path in sys.argv[1:]]
+assert all(r["categories"] == {"unchanged": 4741} for r in reports)
+assert len({r["base"] for r in reports}) == 1
+rows = [{item["base"] for item in r["first_witnesses"]} for r in reports]
+print(len(rows[0]), len(rows[1]), len(rows[0] & rows[1]), len(rows[0] | rows[1]))
+PY
+```

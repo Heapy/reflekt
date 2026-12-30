@@ -12,11 +12,13 @@ Of 2,788 uncredited sites, 2,003 have untried pairs, 337 exhausted every paired 
 
 The 167 inputs reached 4,293 sites on both K2s. The four-input budget scheduled 16,015 of 266,501 pairs, skipping 4,560 after proof. All 11,455 executed trials reconcile to 4,676 survivals, 3,974 compiler errors, 592 application errors, 144 report errors, 103 version disagreements, 1,267 value changes and 699 diagnostic changes. Count distinct confirmed sites once. No blockers, missing required profiles or deferred sites.
 
-The [merged evidence](https://github.com/Heapy/reflekt/actions/runs/52775165481/artifacts/18271533389) has ZIP SHA-256 `a08e4504e3fc51eb0b7f62c17c71844b7a5dcf67750dcd4c143424d99ee85927`. Local replay is pending. The compiler JAR matches `b3864986`. Of 1,424 unchanged positions with a witness at `33c60d07`, 1,413 scheduled a previous detecting input and 11 omitted it.
+The [merged evidence](https://github.com/Heapy/reflekt/actions/runs/52775165481/artifacts/18271533389) passed [independent local replay](../integration/compiler_oracles/campaign-history.md#reproduce) of every shard. Of 1,317 uncredited positions with a clean survival, 746 changed generated files on both K2s, 22 on one and 549 on neither. Of the 337 exhausted, 87 changed both, 10 one, 88 neither and 152 had no clean survival. These are leads only. Reopening all 203 exhaustions with an inconclusive trial would raise the optimistic ceiling to 4,159.
 
-All 11 omitted detectors [reproduced locally](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) against the same compiler JAR, including the earlier control and mutant values. Check the merged campaign for alternate witnesses before reprioritizing them. No pilot credit.
+Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 new. The latter two groups detected 383 / 1,485 (25.79%), with 272 lacking a pair. This subset is advisory. Unchanged positions kept 1,399 of 1,424 witnesses and gained 171. Of the original 1,424 input comparisons, 1,294 repeated the same public values and 60 detected a different response.
 
-Including [all three histories and their follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors) gives 1,535 distinct unchanged positions. The schedule retains a prior input at 1,525. Alternatives cover two of the original 11 omissions and one additional factory case is absent. Local trials reproduced at least one detector for each of the ten.
+Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
+
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **124 distinct additional witnesses** on the same 4,741 positions. These include the ten missed or inconclusive retries and [17 newly paired sites](../integration/compiler_oracles/pilot-results.md#new-paired-inputs-at-c01ffd46). They carry no acceptance credit.
 
 The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 
@@ -61,7 +63,7 @@ See [earlier pilots](../integration/compiler_oracles/campaign-history.md#targete
 
 ## Reproduce
 
-Use the [pinned archives and commands](../integration/compiler_oracles/campaign-history.md#reproduce) for the three historical runs, the `c01ffd46` control schedule and residual evidence. Check [pilot selections](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) separately.
+Use the [pinned archives and commands](../integration/compiler_oracles/campaign-history.md#reproduce) for all four full replays, control schedules and residual evidence. Check [pilot selections](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) separately.
 
 ## Next campaign
 
