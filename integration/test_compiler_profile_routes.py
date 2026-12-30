@@ -1668,6 +1668,14 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:2]],
                          [["command-factory", "suite", "lite-shadow", "dispatch"],
                           ["lite-shadow", "suite", "dispatch"]])
+        names.extend(["feature-flags", "lite-owners"])
+        for name in names[-2:]:
+            hits[name] = {v: [0, 1] for v in VERSIONS}
+        hits["lite-owners"][VERSIONS[1]].remove(1)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["command-factory", "suite", "feature-flags", "lite-owners"],
+                          ["feature-flags", "suite", "lite-shadow", "dispatch"]])
 
     def test_annotation_rendering_combines_nested_keys_and_enum_text_where_paired(self):
         names = ["spelling", "suite", "annotation-keys", "array-roles", "transit-labels"]

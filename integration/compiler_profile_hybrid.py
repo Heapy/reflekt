@@ -19,7 +19,7 @@ RULES = (
     (r"OperationRegistry\.classQuery$", "dispatch-views dispatch enums lite-shadow compound"),
     (r"OperationRegistry\.(extension|classQuery\$full)$", "dispatch packet-edges enums lite-shadow compound"),
     (r"ReflectionRecognizer\.enumOperation", "enums foreign"),
-    (r"ReflectionRecognizer\.belongsTo", "command-factory feature-flags lite-shadow dispatch"),
+    (r"ReflectionRecognizer\.belongsTo", "command-factory feature-flags lite-owners lite-shadow dispatch"),
     (r"^ReflectionOperation\.getMayFallback$", "access-grants accessors lite-shadow revoked-defaults"),
     (r"ReflectionRecognizer\.(signature|classifierName)$", "command-factory dispatch enums lite-shadow"),
     (r"ReflectionRecognizer\.|ReflectionOperation\.|OperationRegistry\.", "dispatch enums lite-shadow compound"),

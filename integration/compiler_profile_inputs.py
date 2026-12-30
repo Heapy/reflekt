@@ -441,6 +441,7 @@ PROFILES = {
                        "portable.views|[Edit, Plain, Nested]|[Edit, Plain, Nested]|[Edit, Idle]|[Edit, Idle]"),
     "js": ("PortableJs", None, "node", "portable.js|1|1|[Child]|[Child]"),
     "lite-shadow": ("LiteShadow", None, "kotlinx.reflect.lite.jvm.LiteShadowKt", "lite.shadow|true|true|1"),
+    "lite-owners": ("LiteOwners", None, "kotlinx.reflect.lite.jvm.LiteOwnersKt", "owners|true|true|2"),
     "lite": ("Lite", None, "boundary.LiteKt", "lite.literal|false|1"),
     "foreign-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
                          "foreign.readers|foreign.Secret|int|java.lang.String|[foreign.Secret]|[long]"),
@@ -489,7 +490,7 @@ for profile in (*PORTABLE_READERS, "portable-tags"):
     ADDITIONAL_SOURCES[profile] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags",
                      "portable-choice"}
-LITE_PROFILES = {"lite", "lite-shadow", "facades"}
+LITE_PROFILES = {"lite", "lite-shadow", "facades", "lite-owners"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "freight": "FreightQueries",

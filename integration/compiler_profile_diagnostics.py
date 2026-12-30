@@ -193,7 +193,19 @@ MARKET_READER = source_contract([], [
 ])
 
 
+# A user extension in the library's package must stay local. Validate any
+# redirected call at its own source site before comparing public diagnostics.
+APPLICATION_EXTENSIONS = {
+    "lite-owners": source_contract([
+        (("LITE", LITE + ".jvm", LITE + ".KDeclarationContainer"),
+         "GET|companionObject|0||kotlinx.reflect.lite.KClass", (22, 23), (23, 24)),
+    ], [])[0],
+}
+
 SOURCE_CONTRACTS = {
+    "lite-owners": source_contract([
+        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (20, 35), (21, 36)),
+    ], []),
     "bill-totals": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (27, 43)),
         ("KParameter", "GET|name|0||kotlin.String", (28, 52)),
@@ -1311,6 +1323,11 @@ def source_report(log, profile):
     rows = source_decisions(log, profile)
     if profile == "dispatch-views" and {(r.line, r.column) for r in rows} != signatures.keys():
         raise ValueError("Incomplete callable view comparison")
+    extensions = APPLICATION_EXTENSIONS.get(profile)
+    if extensions:
+        if not signatures.keys() <= {(r.line, r.column) for r in rows}:
+            raise ValueError("Incomplete library call comparison")
+        signatures = signatures | extensions
     risks = {}
     for row in rows:
         site = row.line, row.column

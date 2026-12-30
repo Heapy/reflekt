@@ -803,7 +803,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn("kotlin.Unit, null", case)
 
     def test_lite_profiles_load_the_official_adapter_only_in_the_transformed_program(self):
-        for name in ("lite", "lite-shadow", "facades"):
+        for name in ("lite", "lite-shadow", "lite-owners", "facades"):
             oracle, plugin = self.commands(name)
             with self.subTest(name=name):
                 def paths(command):
@@ -811,6 +811,39 @@ class CompilerInputTest(unittest.TestCase):
                 self.assertEqual(paths(oracle), ["runtime", "dsl", "lite"])
                 self.assertEqual(paths(plugin), [*paths(oracle), "bridge"])
                 self.assertIn(name, profiles.ADAPTER_PROFILES)
+
+    def test_lite_user_getters_are_distinct_from_the_two_library_conversions(self):
+        profile = "lite-owners"
+        self.assertEqual(profiles.PROFILES[profile][-1], "owners|true|true|2")
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 2, "REPORT.fallback": []})
+
+        def redirected(*sites):
+            count = len(sites) + 1
+            lines = [f"i: Reflekt compilation report: calls={count} constants=0 direct=0 standard=0 "
+                     f"indexed={count} fallback=0 unsupported=0 supportedCoverage=100.0%"]
+            for i, position in enumerate(sites, 1):
+                lines.append(f"i: LiteOwners.kt:{position} Reflekt decision {i} LITE|kotlinx.reflect.lite.jvm|"
+                             "java.lang.Class|GET|kotlin|1||kotlinx.reflect.lite.KClass|false Indexed risk=false")
+            lines.extend([
+                f"i: LiteOwners.kt:22:23 Reflekt decision {count} LITE|kotlinx.reflect.lite.jvm|"
+                "kotlinx.reflect.lite.KDeclarationContainer|GET|companionObject|0||kotlinx.reflect.lite.KClass|"
+                "false Indexed risk=true",
+                "i: LiteOwners.kt:22:23 Reflekt REPORT: companionObject (indexed operation may require JVM fallback)",
+            ])
+            return "\n".join(lines)
+
+        log = redirected("20:35", "21:36")
+        self.assertEqual(reports.observations(profile, log), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": ["22:23 companionObject (indexed operation may require JVM fallback)"],
+        })
+        with self.assertRaisesRegex(ValueError, "Incomplete library call"):
+            reports.observations(profile, redirected("20:35"))
+        for malformed in (redirected("20:35", "20:35"), log.replace("KDeclarationContainer", "KCallable"),
+                          log.replace("GET|companionObject|0", "GET|companionObject|1"),
+                          log.replace("22:23 Reflekt REPORT", "23:24 Reflekt REPORT")):
+            with self.assertRaises(ValueError):
+                reports.observations(profile, malformed)
 
     def test_property_only_providers_feed_a_frozen_settings_consumer(self):
         name = "settings"
