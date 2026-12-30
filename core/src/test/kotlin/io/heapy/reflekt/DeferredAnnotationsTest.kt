@@ -369,6 +369,24 @@ class DeferredAnnotationsTest {
         }
     }
 
+    @Test fun readingAnUnfinishedGroupDoesNotExcludeLaterMembers() {
+        val builder = MetadataBuilder()
+        val calls = mutableListOf<String>()
+        fun row(label: String) = builder.deferredAnnotations(true, false) {
+            calls.add(label)
+            listOf(Note(label))
+        }
+        val first = row("first")
+        assertEquals(Note("first"), first.single())
+        val second = row("second")
+        row("third")
+        builder.build()
+        assertEquals(listOf("first"), calls)
+        assertEquals(Note("second"), second.single())
+        assertEquals(Note("first"), first.single())
+        assertEquals(listOf("first", "second", "third"), calls)
+    }
+
     @Test fun descriptorReadsScanMembersBeforeConstructorsButConstructorReadsAreIndependent() {
         for (constructorFirst in listOf(false, true)) {
             val builder = MetadataBuilder()
