@@ -1247,6 +1247,22 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
+    def test_callable_modifiers_cover_property_and_accessor_visibility(self):
+        names = ["abstract", "receiver-types", "slots", "access-grants", "suite", "actions"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[0]].remove(1)
+        hits["receiver-types"][VERSIONS[-1]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["actions", "suite", "receiver-types", "access-grants"],
+            ["actions", "suite", "receiver-types", "slots"],
+            ["actions", "suite", "access-grants", "slots"],
+        ])
+
     def test_inherited_array_bounds_require_both_versions_and_keep_the_java_array_route(self):
         names = ["java-arrays", "generic", "suite", "array-bounds"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

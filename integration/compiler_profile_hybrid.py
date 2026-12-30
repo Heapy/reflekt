@@ -176,7 +176,7 @@ RULES = (
      "detached-rows local-rows parent-rows restricted"),
     (r"^AnnotationInstance\.getter$", "array-roles histogram-keys spelling defaults binary-arrays"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
-    (r"CallableModifiers\.modifierBits$", "actions receiver-types slots bridges"),
+    (r"CallableModifiers\.modifierBits$", "actions receiver-types access-grants slots bridges"),
     (r"ParameterLayout\.modifierBits$", "actions receiver-types static-orders slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
