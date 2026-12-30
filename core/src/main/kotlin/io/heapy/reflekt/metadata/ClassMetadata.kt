@@ -1,6 +1,7 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.ParameterMetadata
+import io.heapy.reflekt.invocation.DeferredAnnotations
 import io.heapy.reflekt.invocation.ErasedParameter
 import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.invocation.GeneratedFunction
@@ -69,7 +70,7 @@ internal const val MEMBER_GROUPS = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
 
 /** No references to the mutable registration state escape publication. */
 public class ClassMetadata internal constructor(
-    public val annotations: List<Annotation>?,
+    annotations: List<Annotation>?,
     public val superclasses: List<KClass<*>>?,
     @JvmSynthetic @JvmField internal val inheritedClasses: List<KClass<*>>?,
     public val supertypes: List<KType>?,
@@ -86,6 +87,9 @@ public class ClassMetadata internal constructor(
     @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
 ) {
+    private val classAnnotations = annotations
+    public val annotations: List<Annotation>? get() = DeferredAnnotations.materialize(classAnnotations)
+
     // A null primary constructor or an empty collection can be definitive answers.
     public val knowsConstructors: Boolean get() = knows(COMPLETE_CONSTRUCTORS)
     public val knowsPrimary: Boolean get() = knows(COMPLETE_PRIMARY)

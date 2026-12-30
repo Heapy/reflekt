@@ -179,12 +179,14 @@ internal class MetadataGenerator(
             }
             return
         }
-        // typeOf erases receiver markers even on concrete parent arguments.
-        val tokens = generic ?: if (owner.typeParameters.isEmpty() && owner.superTypes.any { it.hasTypeMarkers() })
-            GenericTokens(symbols, this, sink, owner) else null
+        val tokens = generic ?: parentTokens(owner, sink)
         val token = tokens?.let { it::token }
         val branches = members.lower(this, initializer, owner, null, ClassOperation.ALL_SUPERTYPES, token)
         for (operation in storedOperations) {
+            if (operation == ClassOperation.ANNOTATIONS && owner.needsAnnotationReader()) {
+                emitAnnotationReader(initializer, sink, owner)
+                continue
+            }
             // Complete branches already include the direct parent. Emit it separately only as a partial result.
             if (operation == ClassOperation.SUPERTYPES && branches != null) continue
             val value = if (operation == ClassOperation.ALL_SUPERTYPES) branches
@@ -192,6 +194,25 @@ internal class MetadataGenerator(
             if (value != null) store(sink, operation, value)
         }
         if (index.linksMembers(owner)) emitValueArguments(initializer, sink, owner)
+    }
+
+    // typeOf erases receiver markers even on concrete parent arguments.
+    private fun IrBlockBodyBuilder.parentTokens(owner: IrClass, sink: IrValueParameter): GenericTokens? =
+        if (owner.typeParameters.isEmpty() && owner.superTypes.any { it.hasTypeMarkers() })
+            GenericTokens(symbols, this, sink, owner) else null
+
+    private fun IrClass.needsAnnotationReader() =
+        hasClassAnnotationTable() && index.annotationAccess(file).mayInitializeEnum(this)
+
+    private fun IrBlockBodyBuilder.emitAnnotationReader(
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass,
+    ) {
+        val list = builtins.listClass.typeWith(builtins.annotationType)
+        val reader = typedSupplier(plugin, initializer, list) { fn -> members.annotations(this, fn, owner) } ?: return
+        +irCall(symbols.metadataMethod(sink, "deferredClassAnnotations")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = reader
+        }
     }
 
     // A replacement parent can add a method taking T. Record the representation at

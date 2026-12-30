@@ -166,6 +166,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun complete (I)V
 	public final fun declare (Ljava/lang/Object;Ljava/lang/String;Lkotlin/reflect/KVariance;)V
 	public final fun deferredAnnotations (ZZLkotlin/jvm/functions/Function0;)Ljava/util/List;
+	public final fun deferredClassAnnotations (Lkotlin/jvm/functions/Function0;)V
 	public final fun definiteParameterType (I)Lkotlin/reflect/KType;
 	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
 	public final fun erasedParameter (Ljava/lang/String;ILjava/util/List;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)V

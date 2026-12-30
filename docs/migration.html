@@ -55,7 +55,7 @@ val handle = indexedCallable(method)</code></pre>
 <pre><code>./gradlew clean build --refresh-dependencies
 ./gradlew :app:dependencies --configuration runtimeClasspath</code></pre>
 <p>Replace <code>:app</code> with your application path. For a merged JAR, preserve all entries from the provider descriptors in <code>META-INF/services/io.heapy.reflekt.index.ReflektIndex</code>. For a closed application, rerun <code>compileReflektBootstrap</code> against the complete classpath. See <a href="./#build">packaging</a>.</p>
-<p><strong>Format 47 requires a coordinated rebuild.</strong> Update the compiler plugin, core and every adapter, then rebuild indexed libraries before their consumers. Keep the Kotlin compiler, stdlib and optional Full adapter aligned across modules. Format 47 preserves JVM annotation initialization during class queries. Earlier runtimes lack the class lookup helper.</p>
+<p><strong>Format 47 requires a coordinated rebuild.</strong> Update the compiler plugin, core and every adapter, then rebuild indexed libraries before their consumers. Keep the Kotlin compiler, stdlib and optional Full adapter aligned across modules. Format 47 preserves JVM annotation initialization during class and accessor queries. Earlier runtimes lack the class lookup helper and deferred annotation reader.</p>
 <p>Format 46 defers member annotations that can initialize enums. Earlier runtimes lack the reader registration method.</p>
 <p>Format 45 records value classes used as parent type arguments so inherited calls can bind them after a dependency swap.</p>
 <p>Format 42 records where a projection repeats a Kotlin declaration's variance. This lets a child read inherited types correctly even when Kotlin and Java declarations share a JVM descriptor.</p>

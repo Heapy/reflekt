@@ -76,6 +76,13 @@ public class MetadataBuilder internal constructor() {
     }
 
     public fun annotations(value: List<Annotation>) { annotations = value }
+
+    // A descriptor accessor can resolve a member without reading the owner's
+    // annotations. Keep the class reader out of all method and constructor scans.
+    public fun deferredClassAnnotations(read: () -> List<Annotation>) {
+        check(!finished)
+        annotations = DeferredAnnotations(null) { read().immutableCopy() }
+    }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
 
@@ -275,7 +282,7 @@ public class MetadataBuilder internal constructor() {
         finishCallable()
         finished = true
         return ClassMetadata(
-            annotations = annotations?.immutableCopy(),
+            annotations = annotations?.annotationSnapshot(),
             superclasses = superclasses?.immutableCopy(),
             inheritedClasses = allSuperclasses?.immutableCopy(),
             supertypes = supertypes,

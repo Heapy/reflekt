@@ -159,6 +159,20 @@ internal fun writeMember(property: KMutableProperty<*>, function: KFunction<*>):
     else -> property.setter
 }
 
+internal fun readMember(property: KProperty<*>, target: Lazy<KFunction<*>>): KProperty.Getter<*> = when (property) {
+    is KProperty0<*> -> Getter0(property, target)
+    is KProperty1<*, *> -> Getter1(property, target)
+    is KProperty2<*, *, *> -> Getter2(property, target)
+    else -> property.getter
+}
+
+internal fun writeMember(property: KMutableProperty<*>, target: Lazy<KFunction<*>>): KMutableProperty.Setter<*> = when (property) {
+    is KMutableProperty0<*> -> Setter0(property, target)
+    is KMutableProperty1<*, *> -> Setter1(property, target)
+    is KMutableProperty2<*, *, *> -> Setter2(property, target)
+    else -> property.setter
+}
+
 // The accessor supplies the declared result type of both call and callBy on the same indexed function.
 @Suppress("UNCHECKED_CAST")
 internal fun <R> Accessor<R, *, *>.accessorResult(value: Any?): R = value as R

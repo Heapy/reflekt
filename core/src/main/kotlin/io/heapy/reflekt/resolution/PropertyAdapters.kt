@@ -5,20 +5,38 @@ import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.access.readDelegate
 import io.heapy.reflekt.access.readMember
 import io.heapy.reflekt.access.writeMember
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.index.prepareDeclaration
+import io.heapy.reflekt.model.CLASS_ANNOTATION_LOOKUP
+import io.heapy.reflekt.model.CLASS_INTERFACE_ANNOTATIONS
+import io.heapy.reflekt.model.CLASS_JVM_MEMBER_DISPATCH
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
+
+// Descriptor accessors expose their name and property without resolving the
+// declaration. Binding a receiver already reads its class, but no interfaces.
+internal fun TypeEntry.deferAccessor(bound: Boolean): Boolean {
+    if (!flags.has(CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS)) return false
+    if (!bound) return !flags.has(CLASS_JVM_MEMBER_DISPATCH)
+    prepareDeclaration()
+    return true
+}
 
 // Keep each public arity intact across the erased JVM accessor boundary.
 public fun indexedGetter(property: KProperty<*>): KProperty.Getter<*> {
     if (property is KProperty0<*> || property is KProperty1<*, *> || property is KProperty2<*, *, *>) {
-        property.lookup()?.let { return readMember(property, it) }
+        val function = property.lookup(accessor = true)
+        if (function is KProperty.Getter<*>) return function
+        if (function != null) return readMember(property, function)
     }
     return property.getter
 }
 
 public fun indexedSetter(property: KMutableProperty<*>): KMutableProperty.Setter<*> {
     if (property is KMutableProperty0<*> || property is KMutableProperty1<*, *> || property is KMutableProperty2<*, *, *>) {
-        property.lookup(setter = true)?.let { return writeMember(property, it) }
+        val function = property.lookup(setter = true, accessor = true)
+        if (function is KMutableProperty.Setter<*>) return function
+        if (function != null) return writeMember(property, function)
     }
     return property.setter
 }

@@ -20,7 +20,7 @@ import kotlin.jvm.internal.ClassBasedDeclarationContainer
 import kotlin.jvm.internal.PropertyReference
 import kotlin.reflect.*
 
-internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
+internal fun KCallable<*>.lookup(setter: Boolean = false, accessor: Boolean = false): KFunction<Any?>? {
     if (this is SharedFunction && !setter) {
         val linked = canonical
         if (linked is GeneratedFunction && linked.restricted) {
@@ -36,12 +36,14 @@ internal fun KCallable<*>.lookup(setter: Boolean = false): KFunction<Any?>? {
         else -> null
     }
     val known = if (source == null) null else Registry.of(source).lookup
-    return known.resolveCallable(this, setter)
+    return known.resolveCallable(this, setter, accessor)
 }
 
 // Probe an already published identity cache before asking an arbitrary reference for its owner.
 // A host reference can name a child declaration even while host services are being discovered.
-internal fun Lookup?.resolveCallable(ref: CallableReference, setter: Boolean = false): KFunction<Any?>? {
+internal fun Lookup?.resolveCallable(
+    ref: CallableReference, setter: Boolean = false, accessor: Boolean = false,
+): KFunction<Any?>? {
     val receiver = ref.boundReceiver
     val cacheable = receiver === CallableReference.NO_RECEIVER && !setter && ref !is SharedFunction
     val local = if (cacheable) this ?: Registry.publishedPrimary else null
@@ -53,20 +55,19 @@ internal fun Lookup?.resolveCallable(ref: CallableReference, setter: Boolean = f
         val entry = lookup.calls[ref]
         if (entry != null) return entry
     }
-    val target = lookup.resolveDeclaration(ref, owner, setter, receiver)
+    val target = lookup.resolveDeclaration(ref, owner, setter, receiver, accessor)
     if (cacheable && target is GeneratedFunction) lookup.calls.remember(ref, target, receiver)
     return target
 }
 
-private fun Lookup.resolveDeclaration(
-    ref: CallableReference, owner: KDeclarationContainer, setter: Boolean, receiver: Any?,
+private fun ClassMetadata.resolveReference(
+    ref: CallableReference, setter: Boolean, receiver: Any?,
 ): KFunction<Any?>? {
-    val details = declarations(ref, owner, receiver) ?: return null
-    val functions = if (setter) details.setters else details.functions
+    val functions = if (setter) setters else this.functions
     if (receiver === CallableReference.NO_RECEIVER) {
         val fn = functions[ref]
         if (fn != null) {
-            val grant = details.grantFor(fn, ref) ?: return fn
+            val grant = grantFor(fn, ref) ?: return fn
             val checked = CheckedFunction(fn, grant)
             // Building this table may have linked a retained handle during its first lookup.
             return if (ref is SharedFunction && fn.reference === ref) ref.protect(checked) else checked
@@ -77,7 +78,7 @@ private fun Lookup.resolveDeclaration(
     for ((key, fn) in functions) {
         if (key is CallableReference && key.matches(ref)) {
             val identity = if (contexts == null) receiver else ref
-            return BoundFunction(fn, receiver, contexts, identity, details.grantFor(fn, ref), ref)
+            return BoundFunction(fn, receiver, contexts, identity, grantFor(fn, ref), ref)
         }
     }
     return null
@@ -93,12 +94,25 @@ private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
     return Registry.of(owner.jClass).fallback
 }
 
-private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer, receiver: Any?): ClassMetadata? {
+private fun Lookup.resolveDeclaration(
+    ref: CallableReference, owner: KDeclarationContainer, setter: Boolean, receiver: Any?, accessor: Boolean,
+): KFunction<Any?>? {
     if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.topLevelKey())?.value?.linkShared()
+        ?.resolveReference(ref, setter, receiver)
     val entry = entry(owner) ?: return null
+    val bound = receiver !== CallableReference.NO_RECEIVER
+    if (accessor && ref is KProperty<*> && entry.deferAccessor(bound)) {
+        val target = entry.details.resolveReference(ref, setter, receiver) ?: return null
+        val pending = lazy(LazyThreadSafetyMode.PUBLICATION) {
+            entry.prepareCallable(constructor = false, boundProperty = bound)
+            target
+        }
+        return if (setter) writeMember(ref as KMutableProperty<*>, pending) else readMember(ref, pending)
+    }
     val constructor = ref.name == "<init>"
-    entry.prepareCallable(constructor, receiver !== CallableReference.NO_RECEIVER && ref is KProperty<*>)
-    return if (constructor) entry.constructorDetails else entry.details
+    entry.prepareCallable(constructor, bound && ref is KProperty<*>)
+    val details = if (constructor) entry.constructorDetails else entry.details
+    return details.resolveReference(ref, setter, receiver)
 }
 
 // A private field's nominal getter signature may also belong to a real function.
