@@ -162,48 +162,7 @@ At `63d2cb69`, 245 guarded sites and 32 without direct callers overlap five of 2
 
 ## Generic owner regressions
 
-**Erased value-class parameters.** [NestedValue](../integration/compiler_oracles/regressions/NestedValue.kt) prints the argument inside `Rack<T>.place`. With `T = Count`, `Units` wrapping Count or `Units?`, Full passes `5` for the supplied wrapper and `0` for null. Both index classpaths pass the wrapper and a boxed zero (null for `Units?`). A nullable inner property in `Pending` preserves the wrapper and null everywhere. Positional, fully supplied and defaulted calls agree within each path. Reproduced twice per classpath on both K2s at `6c54511f` and `ea345321`, including disabled optimizations at the latter. Inspect conversion into the erased Object slot separately from boxing a generic return. No mutation credit.
-
-**Four inherited defaults.** [WideCounts](../integration/compiler_oracles/regressions/WideCounts.kt) forces the wider inherited binder. For `Stock : Bin<Count>`, Full prints `5+7` or `5+5` and both index classpaths print wrappers. The nullable sibling, dependent defaults and evaluation order `bdeacdeabcde` agree. Reproduced twice per classpath on both K2s at `63d2cb69` and `ea345321`, also with optimizations disabled at the latter. Verify both the short dispatch and the inherited binder when fixing erased inputs. No mutation credit.
-
-**Inherited Any annotations.** [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny) compares an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Full 2.4.21 retains them. The interface and ordinary `match` control agree everywhere. Both index classpaths retained all marks at `5bb30838` and `b3864986`. A separate indexed parent also failed at `6c54511f`. At `23d2d181` only the separate parent agreed with Full on 2.5.0. At `63d2cb69` both module layouts agree on both K2s. Each layout at the last two revisions ran with passes enabled and disabled, twice per runtime classpath. No mutation credit.
-
-**Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. At `ff944698`, all three paths agree with Full on both K2s with passes enabled and disabled. A fully supplied call needs the class receiver. The interface default stub accepts the sibling when the optional argument is omitted. No mutation credit.
-
-**Omitted varargs.** On `e808b536` and `ef396648`, `Labels : Rack<String>` inherits `put(vararg items: T)` with `T : CharSequence`. On 2.5.0, omitting the array in `callBy` allocates `CharSequence[]` with Full and `String[]` on both index classpaths. Explicit `String[]` agrees. On 2.4.21 all cases use `String[]`. Each result repeated twice in fresh JVMs. Check whether `KParameter.emptyVararg` should use the JVM declaration component on 2.5.0. No mutation credit.
-
-### Resolved standalone index discrepancy
-
-At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
-
-After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run each check separately. A mismatch after successful runs returns exit 1.
-
-```bash
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json OmittedVararg
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault --disable-passes
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --disable-passes
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --split-parent
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --split-parent --disable-passes
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json NestedValue
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json NestedValue --disable-passes
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json WideCounts
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json WideCounts --disable-passes
-```
+The [independent regression checks](../integration/compiler_oracles/regressions/README.md) reproduce a value-class mismatch at `ea345321` on both K2s, including with optional passes disabled. Full passes the unboxed argument into an inherited generic method. Both index classpaths pass the wrapper. Check `NestedValue` and `WideCounts` separately to cover the short and wide default binders. These checks carry no mutation credit.
 
 ## Targeted evidence
 
