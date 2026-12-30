@@ -180,6 +180,7 @@
       "GET failure",
       "CLASS Target",
       "CONST Boolean true",
+      "CALL io.heapy.reflekt.invocation.constructionFailure",
       "GET failure"
     ],
     "jvm": [
@@ -198,6 +199,7 @@
       "INVOKESTATIC kotlin/jvm/internal/Reflection.getOrCreateKotlinClass(Ljava/lang/Class;)Lkotlin/reflect/KClass;",
       "INVOKESTATIC io/heapy/reflekt/invocation/SharedReferencesKt.invocationFailure(Ljava/lang/Throwable;Lkotlin/reflect/KClass;)Ljava/lang/Throwable;",
       "CONTROL GOTO -> ATHROW",
+      "INVOKESTATIC io/heapy/reflekt/invocation/ConversionErrorsKt.constructionFailure(Ljava/lang/Throwable;)Ljava/lang/Throwable;",
       "CONTROL ATHROW",
       "CONTROL ARETURN"
     ],
