@@ -222,11 +222,6 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
             signature.arguments.lastOrNull()?.type?.hasTypeMarkers(includeDefinite = true) == true
         ) flags or FUNCTION_MARKED_RETURN else flags
         callableAnnotations = annotations
-        // Full locates a static method before asking for its parameter table.
-        // A grouped reader already scans all annotated slots together.
-        if (flags and FUNCTION_CALL_ANNOTATIONS != 0 && reference !is KProperty<*> &&
-            annotations is DeferredAnnotations && annotations.independent)
-            inputReaders = mutableListOf(annotations)
         // A constructor exposes the declaring class's parameters, including their recursive bounds.
         val parameters = if (flags and FUNCTION_CONSTRUCTOR != 0) typeParameters.orEmpty() else methodParameters
         callableParameters = parameters.immutableCopy()
@@ -272,7 +267,9 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
             callableType, callableBits and FUNCTION_CONSTRUCTOR != 0, inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE,
             jvmDispatch,
         )
-        val parameters = MemberAnnotations.snapshotParameters(inputs, callableBits, inputReaders, headers)
+        val method = if (callableBits and FUNCTION_CALL_ANNOTATIONS != 0 && reference !is KProperty<*>)
+            (callableAnnotations as? DeferredAnnotations)?.takeIf { it.independent } else null
+        val parameters = MemberAnnotations.snapshotParameters(inputs, callableBits, inputReaders, method, headers)
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
             callableParameters, body, parameters, peer, delegate, headers)
         val table = if (function.isSetter) setters else functions

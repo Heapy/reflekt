@@ -1,7 +1,6 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.*
-import io.heapy.reflekt.model.FUNCTION_CALL_ANNOTATIONS
 import io.heapy.reflekt.model.FUNCTION_SETTER
 import java.util.IdentityHashMap
 import kotlin.jvm.internal.CallableReference
@@ -101,13 +100,15 @@ internal class MemberAnnotations {
         // Executable.getParameterAnnotations reads all JVM parameters in one call.
         // The descriptor-based class scan already includes its method parameters.
         fun snapshotParameters(
-            inputs: List<ParameterMetadata>, flags: Int, readers: List<DeferredAnnotations>?, headers: CallerHeaders?,
+            inputs: List<ParameterMetadata>, flags: Int, readers: List<DeferredAnnotations>?,
+            method: DeferredAnnotations?, headers: CallerHeaders?,
         ): List<KParameter> {
-            if (headers == null && readers == null) return inputs.immutableCopy()
+            if (headers == null && readers == null && method == null) return inputs.immutableCopy()
             val physical = inputs.size - if (inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
-            if (physical == 0 || physical == 1 && headers == null && flags and FUNCTION_CALL_ANNOTATIONS == 0)
-                return inputs.immutableCopy()
+            if (physical == 0 || physical == 1 && headers == null && method == null) return inputs.immutableCopy()
             val batch: (DeferredAnnotations) -> Unit = {
+                // Static method selection precedes the adapter and the JVM parameter table.
+                method?.read()
                 headers?.read()
                 if (readers != null) for (reader in readers) reader.values
             }

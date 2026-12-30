@@ -79,7 +79,10 @@ internal class GeneratedFunction(
 
     fun prepareMethodAnnotations() {
         val headers = callerHeaders ?: return
-        if (headers.descriptorConstructor || hasMethodAnnotations) headers.read()
+        if (headers.descriptorConstructor || hasMethodAnnotations) {
+            callerAnnotations?.read()
+            headers.read()
+        }
     }
 
     val reflectedVisibility get() = when (bits and (FUNCTION_VISIBILITY_MASK or INVISIBLE_INHERITED_SETTER)) {

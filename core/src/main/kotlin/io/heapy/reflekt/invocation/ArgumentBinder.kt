@@ -41,20 +41,23 @@ private fun GeneratedFunction.prepareNamedCaller(): Boolean {
         headers.read()
         return true
     }
-    if (slots.none { it.isOptional && (it !is ParameterMetadata || it.bits and PARAMETER_INLINE_DEFAULT == 0) })
-        return false
-    reader?.read()
-    headers?.read()
-    return true
+    for (slot in slots) {
+        if (!slot.isOptional) continue
+        headers?.prepareDefault(slot.index)
+        if (slot is ParameterMetadata && slot.bits and PARAMETER_INLINE_DEFAULT != 0) continue
+        reader?.read()
+        headers?.read()
+        return true
+    }
+    return false
 }
 
-private fun GeneratedFunction.resolveNamedCaller(defaults: Boolean, bound: BoundFunction?) {
-    // Default constructors and descriptor-based package functions have no
-    // instance method to inspect when selecting the default stub.
-    if (defaults && metadata is DeferredAnnotations && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE) {
+private fun GeneratedFunction.readDefaultMethod() {
+    // Selecting a default stub checks the instance method for @JvmStatic
+    // after resolving the ordinary caller, even if a placeholder prepared it.
+    if (metadata is DeferredAnnotations && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE &&
+        callerAnnotations == null)
         metadata.read()
-        callerHeaders?.read()
-    } else loadCaller(bound)
 }
 
 // A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
@@ -138,8 +141,7 @@ private fun <P> InvocationView.bindNamed(
                 omittedArgument
             } else {
                 require(parameter.isVararg) {
-                    // Full resolves the caller when rendering the missing parameter.
-                    target.callerHeaders?.read()
+                    target.callerHeaders?.describe()
                     "Missing argument $parameter for $name"
                 }
                 parameter.emptyVararg()
@@ -148,7 +150,8 @@ private fun <P> InvocationView.bindNamed(
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
-    if (!callerReady) target.resolveNamedCaller(defaults, bound)
+    if (!callerReady) target.loadCaller(bound)
+    if (defaults) target.readDefaultMethod()
     target.checkValueArguments(values)
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)
