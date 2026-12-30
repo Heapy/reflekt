@@ -236,13 +236,18 @@ class Candidate(NamedTuple):
     method: tuple
 
 
-def bounded_followups(rows, profile_limit, marked_limit, related=None):
+def bounded_followups(rows, profile_limit, marked_limit, related=None, scheduled=None):
     """Choose one untried pair per position. Leave the score and complete follow-up lists intact."""
     if min(profile_limit, marked_limit) < 1:
         raise ValueError("Both pilot limits must be positive")
     costs, table, unavailable = {}, [], set()
+    skipped = 0
     for slot, row in enumerate(rows):
         options = untried(row)
+        if scheduled is not None:
+            reserved = options.intersection(scheduled[row["id"]])
+            skipped += len(reserved)
+            options.difference_update(reserved)
         unavailable.update(options - PROFILE_NAMES)
         options &= PROFILE_NAMES
         for name in options.difference(costs):
@@ -288,7 +293,8 @@ def bounded_followups(rows, profile_limit, marked_limit, related=None):
             batches[item.profile].append(item.site)
             methods.add(item.method)
             remaining -= cost
-    return dict(profile_limit=profile_limit, marked_limit=marked_limit, eligible=len(table),
+    extra = dict(scheduled_pairs_skipped=skipped) if scheduled is not None else {}
+    return dict(profile_limit=profile_limit, marked_limit=marked_limit, eligible=len(table), **extra,
                 unavailable_profiles=sorted(unavailable),
                 selected=sum(map(len, batches.values())), methods=len(methods), marked_passes=marked_limit - remaining,
                 pilots=[dict(profile=name, pilot_sites=ids) for name, ids in sorted(batches.items())])
@@ -401,7 +407,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False, suggest_pilo
             for name in prior.get(site["id"], ()):
                 if len(originals[site["id"]][name]) == 1:
                     related[method(site), site["operation"]].add(name)
-        advisory["suggestion"] = bounded_followups(rows, *suggest_pilots, related=related)
+        scheduled = {r["id"]: r["planned"] for r in dispatch[1]} if dispatch is not None else None
+        advisory["suggestion"] = bounded_followups(rows, *suggest_pilots, related=related, scheduled=scheduled)
     return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
                 status=status, previous_counts=Counter(item["state"] for item in checks),
                 first_witness_counts=Counter(item["state"] for item in additions), first_witnesses=additions,
@@ -436,7 +443,7 @@ def main():
                                 metavar=("CHECKOUT", "ARCHIVE", "BUNDLE_ID", "RESULTS_SHA", "SUMMARY_SHA"))
     parser.add_argument("--head-controls", nargs=3, metavar=("CHECKOUT", "BUNDLE", "BUNDLE_ID"),
                         help="Replay a fresh JVM hybrid schedule for head coverage and previous witness selection. "
-                             "Supplies no trials or credit.")
+                             "Keeps scheduled pairs out of pilot suggestions. Supplies no trials or credit.")
     parser.add_argument("--asm", type=Path)
     parser.add_argument("--suggest-pilots", type=int, nargs=2, metavar=("PROFILES", "MARKED"),
                         help="Suggest untried changed sites within profile and marked K2 pass limits. "

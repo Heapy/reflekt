@@ -10,7 +10,7 @@ ims() {
 }
 ims --out build/ims-inventory.json
 ims --base-campaign "$base_checkout" "$base_archive" "$base_id" "$base_results" "$base_summary" \
-    --head-controls "$checkout" "$control_bundle" "$bundle_id" --out build/ims-schedule.json
+    --head-controls "$checkout" "$control_bundle" "$bundle_id" --suggest-pilots 2 48 --out build/ims-schedule.json
 ims --head-pilot "$checkout" "$archive" "$bundle_id" "$results_sha" "$summary_sha" \
     --suggest-pilots 2 48 --out build/ims-pilot.json
 ```
@@ -19,6 +19,7 @@ Repeat `--head-pilot` for additional targeted runs. For eligible full campaigns 
 
 While shards run, use `--head-controls` with the extracted `compiler-control` artifact of a fresh full hybrid dispatch. Use its `compiler/plan.json` and `compiler/compiler.jar` for the head. This replays both K2 controls, sources, routes and budget in the dispatch checkout without rebuilding the host. It contributes no trials or credit. In `schedule.missing`, `omitted` means a previous detecting input is still paired but none is scheduled. `unavailable` means none is paired. Check these rows against the completed ledger before claiming a regression. A scheduled input can be skipped after an earlier proof.
 
+- With `--head-controls`, suggestions skip already scheduled site/input pairs. `scheduled_pairs_skipped` counts those among the otherwise untried options. Coverage, pending sites and full follow-up lists remain intact. After merge use the head campaign ledger alone to include skipped trials.
 - The denominator includes every head body site in a new or changed JVM method on either K2, plus unresolved mappings. Method identity uses owner, JVM name and descriptor. A rename counts as removal and addition. Each fingerprint excludes debug and frame data. An edit counts the entire method, including unchanged branches. Changes outside a method can affect its behavior without changing its bytecode.
 - To select trials, intersect the report's `sites[].id` with fresh paired coverage before passing IDs to `--pilot-sites`. After replay, `paired_pending` lists paired sites without trials in the supplied evidence. Keep unreached sites in the denominator.
 - Check `changed_coverage_counts` before selecting changed positions. `disjoint` means different inputs reached the two K2s. `mixed` means repeated controls disagree and there is no other stable pair. Each site's `coverage` lists reached versions and conflicting profiles even if another input has stable coverage.

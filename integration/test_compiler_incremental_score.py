@@ -250,6 +250,25 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(bounded_followups(rows, 2, 8)["pilots"], [
             dict(profile="binary-arguments", pilot_sites=["a"]), dict(profile="suite", pilot_sites=["b"])])
 
+    def test_pilots_avoid_dispatch_pairs_without_removing_them_from_the_inventory(self):
+        reach = {"slots": {v: [0, 1, 2] for v in VERSIONS}, "keys": {v: [0, 1] for v in VERSIONS}}
+        rows = [dict(row, planned=["slots"]) for row in map_sites(self.head[0], reach)]
+        rows[1]["planned"] = ["keys"]
+        before = [[trial("a", "value_change", True, profile="slots"), trial("b")]]
+        dispatch = set(reach), rows
+        result = inspect(self.base, self.head, before, dispatch=dispatch, suggest_pilots=(2, 4))
+        suggestion = result.pop("suggestion")
+        self.assertEqual(result, inspect(self.base, self.head, before, dispatch=dispatch))
+        self.assertEqual(result["paired_pending"], list("acd"))
+        self.assertEqual(suggestion["scheduled_pairs_skipped"], 3)
+        self.assertEqual(suggestion["pilots"], [
+            dict(profile="keys", pilot_sites=["a"]), dict(profile="slots", pilot_sites=["c"])])
+        for row in rows:
+            row["planned"] = row["paired"]
+        exhausted = inspect(self.base, self.head, before, dispatch=dispatch, suggest_pilots=(2, 4))
+        self.assertEqual(exhausted["suggestion"]["pilots"], [])
+        self.assertEqual(exhausted["suggestion"]["scheduled_pairs_skipped"], 5)
+
     def test_retired_inputs_remain_in_followups_but_cannot_be_scheduled(self):
         samples = [[trial(k, profile="retired", reached=VERSIONS) for k in "acd"]]
         result = inspect(self.base, self.head, after=samples)
