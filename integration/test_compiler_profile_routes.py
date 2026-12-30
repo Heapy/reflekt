@@ -366,6 +366,24 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["pickup", "suite", "compatibility", "classes"]] * 4
                          + [["compatibility", "suite", "classes", "published-defaults"]])
 
+    def test_overload_headers_only_select_the_excluded_query_with_paired_hits(self):
+        names = ["pickup", "shelf", "freight", "suite", "published-types"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["freight"][VERSIONS[0]].remove(4)
+        hits["pickup"][VERSIONS[-1]].remove(3)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("NestedAnnotationReaders", "build"), ("FileAnalyzer", "needsHeaderReader"),
+            ("AnnotationAccess", "needsHeaderReader"), ("SignatureHeaders", "getForEnumeration"),
+            ("OverloadHeaders", "groups"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows[:3]], [["pickup", "suite", "freight", "shelf"]] * 3)
+        self.assertEqual(rows[3]["planned"], ["freight", "suite", "shelf", "published-types"])
+        self.assertEqual(rows[4]["planned"], ["pickup", "suite", "shelf", "published-types"])
+
     def test_private_nested_headers_require_a_paired_provider_input(self):
         names = ["abstract", "creator-rows", "store-providers", "service-discovery", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
