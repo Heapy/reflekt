@@ -49,7 +49,9 @@ exit 92
                         self.assertEqual(["2.5.0", "all", *PASSES], (root / "matrix").read_text().split())
 
     def test_histories_run_once_with_the_requested_compiler_and_propagate_failures(self):
-        names = ["adapter", "query", "visibility", "constructor", "provider"]
+        queries = ["adapter", "lite", "query"]
+        providers = ["visibility", "constructor", "provider"]
+        names = queries + providers
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             source = consumer_fixture(root)
@@ -64,13 +66,14 @@ exit 92
                 for suite in suites:
                     subprocess.run([*command, suite], cwd=root, check=True, capture_output=True)
                     if suite == "query-histories":
-                        self.assertEqual(["adapter 2.4.21", "query 2.4.21"], calls.read_text().splitlines())
+                        self.assertEqual([f"{name} 2.4.21" for name in queries], calls.read_text().splitlines())
                 self.assertEqual([f"{name} 2.4.21" for name in names], calls.read_text().splitlines())
-            for name, code in (("query", 93), ("provider", 94)):
+            for code, name in enumerate(names, start=93):
                 script = source / f"{name}-history.sh"
                 original = script.read_text()
                 script.write_text(f"#!/bin/bash\nexit {code}\n")
-                for suite in ("histories", f"{name}-histories"):
+                lane = "query-histories" if name in queries else "provider-histories"
+                for suite in ("histories", lane):
                     self.assertEqual(code, subprocess.run([*command, suite], cwd=root, capture_output=True).returncode)
                 script.write_text(original)
 
