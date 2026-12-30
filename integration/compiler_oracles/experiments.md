@@ -809,6 +809,13 @@ at_slots broker-prev product 788 915 1277 1530 2348 2665 2844 2954 3937
 at_slots parcel-prev migration 788 915 1277 1530 1728 2348 2665 2844 2954 3472 3937 4223
 at_slots views-read dispatch-views 788 915 1277 1530 1728 2348 2665 2844 2954 3472 3937 4223
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-yy-views dispatch-views
+at_slots basket-keys keys 213 489 644 1818 2144 2436 4032 4340
+at_slots basket-remaining keys 450 558
+at_slots basket-old accessors 213
+at_slots basket-label handles 213
+at_slots basket-grants access-grants 213
+at_slots basket-companion access-grants 450
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-yy-access access-grants
 ```
 
 On `c9e79149` run

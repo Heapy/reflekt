@@ -108,6 +108,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
 | c9e79149 | Unexpected JVM parent lookups for two catalog roots | 4 / 9 |
+| b5862c48 | Setter visibility after choosing shared getters | 1 / 10 |
 | b5862c48 | REPORT for inherited getter calls and singleton queries | 4 / 12 |
 | ae8420e3 | Public JVM lookup diagnostics after literal subtype and annotation filters | 8 / 11 |
 | f8f88e33 | Excluded companions queried from a separately compiled caller | 15 / 48 |
