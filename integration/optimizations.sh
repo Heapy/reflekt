@@ -15,7 +15,7 @@ for pass in "${@:2}"; do
     ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations="$pass" -Pfallback=false \
         --console=plain :probe:run :probe:runWithFull :probe:installDist :lite:run :app:withoutReflect > "$log" 2>&1 ||
         { tail -80 "$log"; exit 1; }
-    check_value_storage "$pass" "$log" 2
+    check_known_differences "$pass" "$log" 2
     if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then
         compare_scenarios "$folder" "$version" "$pass"
     fi

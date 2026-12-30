@@ -11,7 +11,7 @@ for module in oracle probe; do
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" ":$module:installDist" > "$folder/$module.log" 2>&1 ||
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
-    check_value_storage "$module" "$folder/$module.log"
+    check_known_differences "$module" "$folder/$module.log"
 done
 test "$(grep -c '^case conversion ' "$folder/oracle.txt")" -eq 37
 test "$(grep -c '^case foreign-keys ' "$folder/oracle.txt")" -eq 14
@@ -23,7 +23,7 @@ grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.tx
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
-test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 14
+test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 16
 grep -Fxq 'case member-annotations bound-input [peer-input]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations required [contains, get, required]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations optional [optional, contains, get]' "$folder/oracle.txt"
@@ -34,6 +34,8 @@ grep -Fxq 'case member-annotations input [constructor, method, input]' "$folder/
 if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case member-annotations package []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bound-getter [peer, ctor] [peer, ctor]' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations static-getter [reader] [reader]' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations static-setter [writer] [writer]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-argument []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bare-method []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method, input]' "$folder/oracle.txt"
@@ -42,6 +44,8 @@ if [[ $version == 2.4.21 ]]; then
 else
     grep -Fxq 'case member-annotations package [package]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bound-getter [] [peer, ctor]' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations static-getter [] [reader]' "$folder/oracle.txt"
+    grep -Fxq 'case member-annotations static-setter [] [writer]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations static-argument [method, input]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations bare-method [first, second]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method]' "$folder/oracle.txt"
@@ -232,7 +236,7 @@ done
 ./gradlew -p "$folder" -Pcompiler="$version" --console=plain :probe:runWithFull > "$folder/probe-full.log" 2>&1 ||
     { cat "$folder/probe-full.log"; exit 1; }
 grep '^case ' "$folder/probe-full.log" > "$folder/probe-full.txt"
-check_value_storage probe "$folder/probe-full.log"
+check_known_differences probe "$folder/probe-full.log"
 diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
 test "$(grep -c '^case suspend-result ' "$folder/oracle.txt")" -eq 84
 grep -Fxq 'case suspend-result echo.default true init;enter;resume;init;=Text(text=default7)' "$folder/oracle.txt"

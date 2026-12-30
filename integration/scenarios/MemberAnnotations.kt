@@ -59,6 +59,46 @@ class BoundWrite {
     @setparam:BoundLabel var value = "fresh"
 }
 
+enum class StaticReader { READY; init { memberEvents += "reader" } }
+enum class StaticWriter { READY; init { memberEvents += "writer" } }
+annotation class ReadStaticPeer(val signal: StaticReader)
+annotation class WriteStaticPeer(val signal: StaticWriter)
+
+object TimedStaticRead {
+    @ReadStaticPeer(StaticReader.READY) fun peer() = 1
+    @JvmStatic var label = "initial"
+}
+
+object TimedStaticWrite {
+    @WriteStaticPeer(StaticWriter.READY) fun peer() = 2
+    @JvmStatic var label = "fresh"
+}
+
+private fun compareStaticProperties() {
+    val property = TimedStaticRead::class.members.single { it.name == "label" }
+    val read = TimedStaticRead::label
+    check(read.get() == "initial" && memberEvents.isEmpty())
+    check(property.call(TimedStaticRead) == "initial")
+    val getter = memberEvents.toList()
+    check(read.getter.call() == "initial" && memberEvents == listOf("reader"))
+    println("case member-annotations static-getter $getter $memberEvents")
+    memberEvents.clear()
+
+    val write = TimedStaticWrite::label
+    write.set("direct")
+    val writer = write.setter
+    check(writer.annotations.isEmpty() && writer.parameters.single().annotations.isEmpty())
+    val setter = (TimedStaticWrite::class.members.single { it.name == "label" } as KMutableProperty<*>).setter
+    check(memberEvents.isEmpty())
+    setter.callBy(mapOf(setter.parameters.first() to TimedStaticWrite, setter.parameters.last() to "unbound"))
+    val unbound = memberEvents.toList()
+    check(write.get() == "unbound")
+    writer.callBy(mapOf(writer.parameters.single() to "bound"))
+    check(write.get() == "bound" && memberEvents == listOf("writer"))
+    println("case member-annotations static-setter $unbound $memberEvents")
+    memberEvents.clear()
+}
+
 private fun compareBoundProperties() {
     val owner = BoundRead()
     val property = BoundRead::class.members.single { it.name == "value" } as KMutableProperty<*>
@@ -195,6 +235,7 @@ private fun compareStaticCalls() {
 }
 
 fun compareMemberAnnotations() {
+    compareStaticProperties()
     compareBoundProperties()
     compareStaticCalls()
     compareArgumentReads()

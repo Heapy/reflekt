@@ -18,12 +18,42 @@ check_value_storage() {
     test "$(grep -Fxc "projected-nested $nested" "$log")" -eq "$count"
 }
 
+# Full loses the logical dispatch slot for an accessor-only @JvmStatic.
+check_static_accessors() {
+    local name=$1 log=$2 count=${3:-1} property
+    local reads='[start, start, start, start, start, start]'
+    local writes='[kotlin.Unit/next, kotlin.Unit/next, kotlin.Unit/next, kotlin.Unit/next]'
+    local getter="$reads" setter="$writes" bound=IllegalArgumentException member
+    if [[ $name == oracle ]]; then
+        case "$version" in
+            2.4.21) member=IllegalArgumentException ;;
+            2.5.0) member=ArrayIndexOutOfBoundsException ;;
+            *) return 1 ;;
+        esac
+        getter="[$bound, $bound, $bound, $member, $member, $member]"
+        setter="[$bound/start, $bound/start, $bound/start, $bound/start]"
+    fi
+    test "$(grep -c '^case static-accessors ' "$log")" -eq "$((3 * count))"
+    for property in reader writer both; do
+        test "$(grep -Fxc "case static-accessors typed $property start" "$log")" -eq "$count"
+    done
+    test "$(grep -c '^static-accessor ' "$log")" -eq "$((3 * count))"
+    test "$(grep -Fxc "static-accessor reader $getter $writes" "$log")" -eq "$count"
+    test "$(grep -Fxc "static-accessor writer $reads $setter" "$log")" -eq "$count"
+    test "$(grep -Fxc "static-accessor both $getter $setter" "$log")" -eq "$count"
+}
+
+check_known_differences() {
+    check_value_storage "$@"
+    check_static_accessors "$@"
+}
+
 # Run the installed application unchanged on the second JVM. A successful process and
 # the complete output are both required, even when the last case precedes a failure.
 run_scenarios() {
     local folder=$1 name=$2 classpath=$3
     "$REFLEKT_CONVERSION_JAVA" -cp "$classpath" cases.ScenariosKt > "$folder/jvm-$name.log"
-    check_value_storage "$name" "$folder/jvm-$name.log"
+    check_known_differences "$name" "$folder/jvm-$name.log"
     grep '^case ' "$folder/jvm-$name.log" > "$folder/jvm-$name.txt"
 }
 
