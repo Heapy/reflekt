@@ -454,3 +454,9 @@ At `d5010b88` the two inputs repeated with clean Full, control, coverage and res
 - Adding `manifests` retained 13 and detected **one more on 25 shared positions**, a null check in `AnnotationAccess.marked` where `admissions` failed compilation. Four further changes were newly paired. The 28 trials included 14 changes, 11 survivors, one compiler error, one application error and one disagreement (92 launches in 647 s).
 
 All earlier changed constructor sites were in modified methods. Compare these results within this revision.
+
+### Recovering missed witnesses at ef396648
+
+On the [pinned selections](experiments.md#additional-selections-on-macos-arm64), compare the first 12 `recheck-` pilots through `recheck-flags` against all 23. Both sides tested the same 15 positions. The baseline detected two (`scope` and `creation-full`). The additional inputs detected **13 more**, with 12 application changes and one public call count from `handles`. An additional `creation-full` value change introduced a rejection and earned zero. The 38 trials also included six survivors, 11 compilation failures and five application errors. The comparison used 316 K2 launches, four javac launches and 1,396 s summed across workers. `recheck-flags` reused verified `member-contract` controls.
+
+Eleven positions match unchanged methods from `33c60d07`. Four in `Discovery`, `IndexGenerator` and `CallableMetadataGenerator` were fresh checks in changed methods. The 13 fresh comparisons overlap the historical routing improvements and cannot be added to them. On the 22 measured profiles alone, the four-input schedule omitted two witnesses with the `a4a51597` preferences and none after the change. The [full archive review](experiments.md#check-the-four-input-schedule) uses many more profiles. Only another campaign can measure the integrated result.
