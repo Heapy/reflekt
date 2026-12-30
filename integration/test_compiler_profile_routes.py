@@ -675,7 +675,7 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_member_origins_complement_constructor_and_parameter_observers(self):
         names = ["suite", "scope", "inherited", "hidden", "origin-queries", "jvm-factories", "related-indexed",
-                 "method-parameters", "method-owners"]
+                 "method-parameters", "method-owners", "mixer"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
         hits["origin-queries"][VERSIONS[-1]].remove(1)
         sites = [("IndexScope", "origin"), ("IndexScope", "indexed"), ("IndexScope", "inCurrentModule"),
@@ -690,7 +690,7 @@ class ProfileRoutesTest(unittest.TestCase):
             ["scope", "suite", "inherited", "hidden"],
             ["inherited", "suite", "hidden", "origin-queries"],
             ["jvm-factories", "suite", "related-indexed", "origin-queries"],
-            ["method-parameters", "suite", "method-owners", "origin-queries"],
+            ["method-parameters", "suite", "mixer", "origin-queries"],
         ])
 
     def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):

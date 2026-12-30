@@ -231,6 +231,21 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["44:25 call", "45:23 parameters", "46:25 callBy"])
 
+    def test_callable_flags_and_bound_accessors_have_distinct_positions_and_results(self):
+        name = "mixer"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.units(name), ["Mixer"])
+        self.assertEqual(profiles.PROFILES[name][-1], "mixer|true:false|false:true|false:false|3:5:7|7|true:false:9")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 17)
+        self.assertEqual(contract["REPORT.fallback"], [
+            f"{site} (indexed operation may require JVM fallback)" for site in [
+                "16:57 isConst", "16:77 isLateinit", "19:11 setter", "19:18 call", "20:18 getter", "20:25 call",
+                "24:11 setter", "24:18 call", "25:18 getter", "25:25 call", "29:11 setter", "29:18 call",
+                "30:18 getter", "30:25 call", "34:15 isOperator", "34:36 isInfix", "34:54 call",
+            ]
+        ])
+
     def test_inherited_array_classifiers_include_the_bound_and_each_wrapping_dimension(self):
         from compiler_profile_grade import witness
 

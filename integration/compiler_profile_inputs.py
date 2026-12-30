@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "mixer": ("Mixer", None, "boundary.MixerKt", "mixer|true:false|false:true|false:false|3:5:7|7|true:false:9"),
     "array-bounds": ("Archive", None, "boundary.ArchiveKt",
                      "archive|" + _array_bounds("String", 1) + "|" + _array_bounds("Integer", 2)),
     "transit-labels": ("TransitLabels", None, "boundary.TransitLabelsKt", "transit|[true, true, true, true, true]"),
@@ -441,7 +442,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
            "jvm-factories", "derivations", "packet-edges",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "revoked-defaults", "product", "dispatch-views",
+           "revoked-defaults", "product", "dispatch-views", "mixer",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
