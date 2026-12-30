@@ -2,6 +2,14 @@
 
 This campaign mutates the compiler plugin artifact consumed by both K2 versions. It is independent of the targeted [seeded checks](../mutation/README.md) and JVM core PIT.
 
+## Acceptance
+
+The mandatory minimum is **40%** of all compiler body sites. **85%** is the long-term engineering target. Missing the target alone never fails a merge. [The grader](evidence.py) rounds each required kill count up with integer arithmetic. For 4,421 bodies the two requirements are 1,769 and 3,758. No displayed percentage is used for grading.
+
+The [paired hybrid campaign](../compiler_oracles/alternatives.md#current-compiler-gate) and full census both write `summary.json` with `current_score`. Read `minimum`, `target`, `killed`, `more_needed` and `more_to_target` as counts. `passed` records minimum acceptance and `target_met` records target attainment. Both require eligible, unblocked evidence. Targeted runs and pilots can satisfy neither. Review failures even when a shortfall is zero.
+
+Replay archived campaigns with the original dispatch checkout and pins. The former 85% gate still determines their historical results.
+
 ## Run
 
 Use JDK 17 from the repository root. Build the unchanged plugin and its local dependencies once. The second Gradle invocation resolves the compiler, Full oracle and application classpaths.
@@ -26,7 +34,7 @@ For parallel workers distribute the same control JAR, sources, resolved dependen
 
 The plan pins the Java vendor, runtime and VM versions, OS, CPU architecture and compiler timeout. Use the same JDK build and `--timeout` in seconds for plan, run and merge. The default is 90 seconds. The application limit is the smaller of that value and 30 seconds.
 
-A full census uses a fresh directory and `--population full` on all three commands. Only its final merge accepts `--gate`, which enforces a 40% minimum. The 85% goal is reported independently. Both counts round up across all selected sites. Inspect `assessment` in the census summary or `current_score` in the hybrid summary for `minimum`, `target`, `passed` and `target_met`. Replay archived runs with their original revision. Only a full run on the candidate can establish acceptance.
+A full census uses a fresh directory and `--population full` on all three commands. Only its final merge accepts `--gate`. This makes a missed minimum fail the process. Harness errors and unstable results always fail the census merge.
 
 ## Isolated workers
 

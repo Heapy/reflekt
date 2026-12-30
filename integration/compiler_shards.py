@@ -7,7 +7,7 @@ import shutil
 from tempfile import TemporaryDirectory
 
 import compiler_campaign as campaign
-from compiler_mutation.evidence import save
+from compiler_mutation.evidence import GATE_HELP, save
 from compiler_mutation.plan import TOOLS, digest, file_hash
 
 
@@ -106,7 +106,7 @@ def main():
     worker = actions.add_parser("run")
     worker.add_argument("--shard", type=int, required=True)
     merge = actions.add_parser("merge")
-    merge.add_argument("--gate", action="store_true")
+    merge.add_argument("--gate", action="store_true", help=GATE_HELP)
     for action in (worker, merge):
         action.add_argument("--id", required=True)
         action.add_argument("--out", type=Path, required=True)

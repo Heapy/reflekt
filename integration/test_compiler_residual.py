@@ -47,6 +47,8 @@ class ResidualTest(unittest.TestCase):
         self.assertEqual(result["residual"], dict(witness=1, exhausted=2, unresolved=1))
         self.assertEqual((result["denominator"], result["paired"], result["prior_exhausted"]), (8, 7, 1))
         self.assertEqual((result["ceiling"], result["clean_only_ceiling"]), (4, 6))
+        self.assertEqual((result["minimum"], result["target"]), (4, 7))
+        self.assertNotIn("passed", result)
 
     def test_missing_and_resource_failure_logs_remain_open(self):
         with TemporaryDirectory() as tmp:

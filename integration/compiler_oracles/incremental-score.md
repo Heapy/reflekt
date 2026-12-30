@@ -20,4 +20,4 @@ Repeat `--head-pilot` for additional targeted runs. For eligible full campaigns 
 - A site earns one vote for any independently verified credit on the head plan. `lower_bound_percent` covers the supplied evidence. `score_percent` stays null for an empty comparison, ambiguous mappings or incomplete pilots. A verified full campaign counts unpaired sites as zero. Combining pilots measures the union of their inputs, which can exceed a single campaign's budget.
 - `previous_witnesses` lists only structurally unchanged methods. Review any `unconfirmed_on_repeat` against the original fixture and failure reason. A shared profile name alone cannot establish a regression.
 
-This advisory report shows `required` (40%) and `target` (85%) for the changed sites. Only a full campaign determines acceptance.
+The incremental `minimum` and `target` are counts for this subset only. This report is advisory. Only a verified full campaign can establish [minimum acceptance or target attainment](../compiler_mutation/README.md#acceptance).

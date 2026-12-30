@@ -196,6 +196,34 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(row["versions"], observed)
         self.assertEqual(row["status"], "killed")
 
+    def test_census_replays_killed_and_uncovered_sites_and_only_gates_the_minimum(self):
+        for killed, size, code, target_met in ((1, 5, 1, False), (2, 5, 0, False), (2, 2, 0, True)):
+            out = self.root / f"{killed}-{size}"
+            keys = list("abcde"[:size])
+            sites = [dict(id=k, operation="branch", area="test", scope="body", targets={}, owner="Owner",
+                          method="op", descriptor="()I", bytecode_line=1, opcode=1, occurrence=0) for k in keys]
+            plan = dict(selected=keys, population="full", compiler="jar", versions=list(VERSIONS),
+                        execution={"timeout": 90, "java": "JDK A"}, sites=sites)
+            folder = part_folder(out, 0, 1)
+            markers = [f"Reflekt mutation site {i}\n" for i in range(killed)]
+            for version in VERSIONS:
+                root = folder / version
+                receipt(root / "oracle")
+                receipt(root / "control")
+                receipt(root / "coverage", compiler="".join(markers) + trace())
+                for key, marker in zip(keys[:killed], markers, strict=True):
+                    receipt(root / key / "marked", compiler=marker + trace("n/a"))
+                    receipt(root / key / "plain", percentage="n/a")
+            save(folder / "part.json", replay(plan, out, 0, 1))
+            with redirect_stdout(StringIO()):
+                self.assertEqual(merge(plan, out, 1, False), 0)
+                self.assertEqual(merge(plan, out, 1, True), code)
+            summary = json.loads((out / "summary.json").read_text())
+            grade = summary["current_score"]
+            self.assertEqual((grade["passed"], grade["target_met"]), (code == 0, target_met))
+            self.assertEqual((grade["denominator"], grade["killed"]), (size, killed))
+            self.assertEqual(summary["result"]["uncovered"], size - killed)
+
     def test_malformed_trial_leaves_other_results_and_fails_the_merge(self):
         plan = dict(selected=["a", "b"], population="pilot", compiler="jar",
                     execution={"timeout": 90, "java": "JDK A"},

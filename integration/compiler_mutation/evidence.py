@@ -221,22 +221,40 @@ def combine(details):
 
 MINIMUM_PERCENT = 40
 TARGET_PERCENT = 85
+GATE_HELP = (f"Require a complete verified campaign with at least {MINIMUM_PERCENT}%% killed. "
+             f"The {TARGET_PERCENT}%% engineering target is reported separately.")
+
+
+def _required(count, percent):
+    if type(count) is not int or count < 0:
+        raise ValueError("Expected a nonnegative site count")
+    return (percent * count + 99) // 100
 
 
 def minimum_kills(count):
-    return (MINIMUM_PERCENT * count + 99) // 100
+    return _required(count, MINIMUM_PERCENT)
 
 
 def target_kills(count):
-    return (TARGET_PERCENT * count + 99) // 100
+    return _required(count, TARGET_PERCENT)
+
+
+def requirements(count):
+    return dict(minimum_percent=MINIMUM_PERCENT, target_percent=TARGET_PERCENT,
+                minimum=minimum_kills(count), target=target_kills(count))
 
 
 def assessment(count, killed, *, eligible, blocked):
-    minimum, target = minimum_kills(count), target_kills(count)
-    valid = eligible and not blocked and count > 0
-    return dict(minimum=minimum, target=target, more_needed=max(0, minimum - killed),
-                more_to_target=max(0, target - killed), eligible=eligible,
-                passed=valid and killed >= minimum, target_met=valid and killed >= target)
+    """Only complete, unblocked campaigns can satisfy either threshold."""
+    limits = requirements(count)
+    if not count or type(killed) is not int or not 0 <= killed <= count:
+        raise ValueError("Expected verified kills within a nonempty population")
+    verified = eligible and not blocked
+    return dict(**limits, denominator=count, killed=killed, eligible=eligible,
+                more_needed=max(0, limits["minimum"] - killed),
+                more_to_target=max(0, limits["target"] - killed),
+                passed=verified and killed >= limits["minimum"],
+                target_met=verified and killed >= limits["target"])
 
 
 def score(rows, count):

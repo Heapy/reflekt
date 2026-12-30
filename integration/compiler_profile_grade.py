@@ -157,16 +157,15 @@ def current(plan, table, results, profiles, *, pilot=False):
             # Pair two target-specific locations under one key to avoid counting the site twice.
             files = sorted({s.rsplit(":", 1)[0] for s in row["source"]})
             closed[", ".join(files)][state] += 1
-    killed = credits.total()
     uncovered = sum(states[key] for key in NO_PAIR)
     exhausted, deferred = states["exhausted"], states["deferred"]
     possible = len(ids) - uncovered - exhausted
     eligible = not pilot and not deferred and REQUIRED.issubset(profiles)
-    policy = assessment(len(ids), killed, eligible=eligible, blocked=blocking)
-    return dict(denominator=len(ids), killed=killed, uncredited=len(ids) - killed, exhausted=exhausted,
+    grade = assessment(len(ids), credits.total(), eligible=eligible, blocked=bool(blocking))
+    return dict(**grade, uncredited=len(ids) - grade["killed"], exhausted=exhausted,
                 availability=dict(states), closed_by_source=dict(closed),
-                possible_with_remaining_inputs=possible, minimum_sites_needing_new_inputs=max(0, policy["minimum"] - possible),
-                target_sites_needing_new_inputs=max(0, policy["target"] - possible),
+                possible_with_remaining_inputs=possible,
+                minimum_sites_needing_new_inputs=max(0, grade["minimum"] - possible),
+                target_sites_needing_new_inputs=max(0, grade["target"] - possible),
                 credits=dict(credits), by_profile=dict(by_profile), uncovered=uncovered, deferred=deferred,
-                skipped_after_proof=skipped, blocking=dict(blocking), missing_profiles=sorted(REQUIRED - set(profiles)),
-                **policy)
+                skipped_after_proof=skipped, blocking=dict(blocking), missing_profiles=sorted(REQUIRED - set(profiles)))

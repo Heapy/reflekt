@@ -1,12 +1,14 @@
 # Compiler mutation progress
 
-## Current policy
+## Current acceptance
 
-The [acceptance minimum](quality-and-reliability.md#3-mutation-testing) is 40%. Continue toward 85% independently of feature development. Report both counts on a fresh full campaign and investigate lost observations on unchanged sites. Historical requirements, ceilings and verdicts below use the policy at each recorded revision.
+**40% mandatory minimum and 85% engineering target.** Both are unverified on the current compiler. The local plan for `e7a4395d` needs **1,769** and **3,758** kills respectively. Regenerating it after the policy change preserved the compiler JAR, classpaths, both K2 inventories and all 4,421 IDs. The runner digest changed. [Grading](../integration/compiler_mutation/README.md#acceptance) uses exact counts. No pilot can pass either threshold.
 
 ## Verified baselines
 
-| Revision | Inputs × budget | Bodies | Paired | Required | Result |
+These historical campaigns used an 85% gate. All three failed it. The 41.0% run also contained a blocking harness error. Keep its verdict and the original requirements below.
+
+| Revision | Inputs × budget | Bodies | Paired | Original 85% | Result |
 | --- | --- | ---: | ---: | ---: | --- |
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 872 application + 429 REPORT = 1,301 (34.3%) |
@@ -37,6 +39,8 @@ The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had
 Both replays verified original hits, controls and raw trials independently. The 169 new trials included 66 survivors, 84 compiler failures (58 exit 2), 17 application failures, one disagreement and one repeated value change. The one-input group used 194 K2 launches in 680 s on macOS ARM64 BellSoft 17.0.21.1+5. The two-input group used 422 in 1,364 s on Linux x64 Temurin 17.0.21.1+2.
 
 [Replaying 26 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **128 distinct additions on 134 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 88 application results, 39 warnings and one call count. The 128 include the factory from the residual replay once. Three sites still had application failures, one had a compiler failure and two survived. The pilots used 1,150 K2 launches in 3,494 s summed across workers. The original 41.0% is unchanged.
+
+The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with `e7a4395d` preferences and 131 measured profiles omitted every known witness at 24 of 1,769 sites. The repaired `access-grants` observer had one mixed result. Recheck constructor selection, operation dispatch and class flags with fresh controls. This comparison predicts no score.
 
 The total includes all 100 [cross-revision proposals](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) from `646b0741`. Twenty-six had paired coverage and 74 needed fresh controls. The 87 proposals from `1777b518` were a subset. None earned credit until it ran on this compiler.
 
@@ -216,6 +220,14 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-The [last merge](quality-and-reliability.md#compiler-calibration) left 2,359 sites uncredited, including one harness error. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls for a changed compiler. Keep all bodies in the denominator. Enforce the 40% minimum and track progress toward 85%.
+After integrating the threshold change, the primary agent can dispatch a full campaign from the integrated revision.
+
+```bash
+gh workflow run compiler-profiles.yml --repo Heapy/reflekt --ref master -f mode=hybrid -f limit=4
+gh run list --repo Heapy/reflekt --workflow compiler-profiles.yml --limit 3 \
+  --json databaseId,headSha,status,conclusion
+```
+
+Confirm the run SHA. Use Linux x64 Temurin 17, Python 3.13 and fresh `--profiles jvm suite --hybrid 4 --shards 48`. Merge all shards with `--gate`. The workflow input description still mentions the old gate. The primary agent owns that label. Keep the control ID, plan ID, result and summary digests, `compiler-control` and `paired-input-evidence`. Independently replay from that SHA. Report `current_score.passed`, `target_met`, both required counts and any blockers. Use [unchanged methods](../integration/compiler_oracles/incremental-score.md) to check lost witnesses across plans.
 
 Run the [JDK 21 annotation comparison](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) as a separate pilot. Do not combine host digests or apply its gains to the JDK 17 campaign.

@@ -46,11 +46,13 @@ class ProfileShardTest(unittest.TestCase):
         return replay_jobs(self.root, self.table, self.before, self.root / "controls", invoke)
 
     def test_current_cli_exposes_a_separate_gate(self):
-        launcher = Path(__file__).with_name("compiler_profile_shards.py")
-        help_text = subprocess.check_output([sys.executable, "-B", launcher, "--bundle", "input", "merge", "--help"],
-                                            text=True)
-        self.assertIn("40%", help_text)
-        self.assertIn("85%", help_text)
+        for tool in ("compiler_profile_shards.py", "compiler_shards.py", "compiler_campaign.py"):
+            launcher = Path(__file__).with_name(tool)
+            args = [] if tool == "compiler_campaign.py" else ["--bundle", "input", "merge"]
+            help_text = subprocess.check_output([sys.executable, "-B", launcher, *args, "--help"], text=True)
+            self.assertIn("40%", help_text)
+            self.assertIn("85%", help_text)
+            self.assertIn("target", help_text)
 
     def test_only_shared_response_repeats_are_permitted(self):
         results = self.replay(self.emit)

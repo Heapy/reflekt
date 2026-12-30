@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from compiler_mutation.evidence import assessment, combine, controls, decide, execute, save, score
+from compiler_mutation.evidence import GATE_HELP, assessment, combine, controls, decide, execute, save, score
 from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest, file_hash, java_tools, plan, write_selection, write_source_tables
 from compiler_mutation.runner import Payload, SOURCES, prepare_inputs
 from compiler_profile_hybrid import check_preferences
@@ -188,6 +188,10 @@ def aggregate(plan_data, parts):
 def merge(plan_data, out, shards, gate):
     if gate and plan_data["population"] != "full":
         raise ValueError("Only a complete census can enforce a compiler score")
+    full = plan_data["population"] == "full"
+    if full and (plan_data["versions"] != list(VERSIONS) or
+                 plan_data["selected"] != sorted(s["id"] for s in plan_data["sites"] if s["scope"] == "body")):
+        raise ValueError("Expected every paired compiler body in the census")
     expected = {part_folder(out, shard, shards) for shard in range(shards)}
     if set(out.glob("part-*")) != expected:
         raise ValueError("Unexpected or missing shard directory")
@@ -205,18 +209,17 @@ def merge(plan_data, out, shards, gate):
     by_group = {field: {key: dict(Counter(r["status"] for r in rows if sites[r["id"]][field] == key))
                         for key in sorted({sites[r["id"]][field] for r in rows})}
                 for field in ("area", "operation")}
-    report = dict(population=plan_data["population"], plan=digest(plan_data), result=summary,
+    broken = summary["harness_error"] + summary["unstable"]
+    grade = assessment(summary["denominator"], summary["killed"], eligible=full, blocked=bool(broken))
+    report = dict(population=plan_data["population"], plan=digest(plan_data), result=summary, current_score=grade,
                   execution=plan_data["execution"],
                   total_applicable=sum(s["scope"] == "body" for s in sites.values()),
                   compiler=plan_data["compiler"], controls=parts[0]["controls"], by_target=by_target, **by_group)
-    broken = summary["harness_error"] + summary["unstable"]
-    report["assessment"] = assessment(summary["denominator"], summary["killed"],
-                                      eligible=plan_data["population"] == "full", blocked=broken)
     save(out / "summary.json", report)
     save(out / "results.json", rows)
     table(out / "inventory.tsv", plan_data, rows)
-    print(json.dumps(dict(summary, **report["assessment"]), indent=2))
-    return int(bool(broken or gate and not report["assessment"]["passed"]))
+    print(json.dumps(dict(result=summary, current_score=grade), indent=2))
+    return int(bool(broken or gate and not grade["passed"]))
 
 
 def main():
@@ -229,7 +232,7 @@ def main():
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
-    parser.add_argument("--gate", action="store_true")
+    parser.add_argument("--gate", action="store_true", help=GATE_HELP)
     args = parser.parse_args()
     if args.gate and (args.population != "full" or args.action != "merge"):
         parser.error("--gate requires merge --population full")

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import compiler_profile_suite as suite
 from compiler_campaign import part_folder
-from compiler_mutation.evidence import MINIMUM_PERCENT, TARGET_PERCENT, save
+from compiler_mutation.evidence import GATE_HELP, save
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, write_source_tables
 from compiler_mutation.runner import artifact
 from compiler_profile_control import equal, graded, load, pack, payload, restore
@@ -127,9 +127,11 @@ def report(out, bundle, identifier, plan, table, previous, results, *, gate=Fals
         skipped = grade["skipped_after_proof"]
         if "pilot" in options:
             # Even a high upper bound proves no minimum score. Only a full run can pass the gate.
-            unreachable = grade["possible_with_remaining_inputs"] < grade["minimum"]
+            possible = grade["possible_with_remaining_inputs"]
+            unreachable = possible < grade["minimum"]
             summary["ceiling_pilot"] = dict(max_marked_per_version=options["pilot"],
-                                            verdict="unreachable" if unreachable else "inconclusive")
+                                            minimum_verdict="unreachable" if unreachable else "inconclusive",
+                                            target_verdict="unreachable" if possible < grade["target"] else "inconclusive")
     if observed.total() + skipped != summary["planned_pairs"]:
         raise ValueError("An assigned trial has no outcome")
     # Keep the exact original selection and results, including IDs absent in the current revision.
@@ -234,8 +236,7 @@ def main():
     worker = actions.add_parser("run")
     worker.add_argument("--shard", type=int, required=True)
     combine = actions.add_parser("merge")
-    combine.add_argument("--gate", action="store_true",
-                         help=f"Require a complete current score of at least {MINIMUM_PERCENT}%% (goal {TARGET_PERCENT}%%)")
+    combine.add_argument("--gate", action="store_true", help=GATE_HELP)
     for action in (worker, combine):
         action.add_argument("--id", required=True)
         action.add_argument("--out", type=Path, required=True)
