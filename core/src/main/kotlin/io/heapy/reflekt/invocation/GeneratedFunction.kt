@@ -81,6 +81,7 @@ internal class GeneratedFunction(
         // setter, but the original private bits must still govern calls.
         private const val INVISIBLE_INHERITED_SETTER = Int.MIN_VALUE
 
+        private const val CALLER_METADATA = 1 shl 29
         private const val INSTANCE_RECEIVER = 1 shl 30
         private const val OBJECT_RECEIVER = 1 shl 31
     }
@@ -143,15 +144,19 @@ internal class GeneratedFunction(
     override val isSuspend get() = has(FUNCTION_SUSPEND)
     val isLateinit get() = has(FUNCTION_LATEINIT)
     val isConst get() = has(FUNCTION_CONST)
-    // Keep the receiver checks in the arity word. The JVM's 255-slot limit leaves both high bits free.
+    // The JVM arity limit leaves the high bits free for receiver and caller checks.
     private val layout: Int
     init {
         val first = slots.firstOrNull()
         val instance = !isConstructor && first?.kind == KParameter.Kind.INSTANCE
         val singleton = first is ParameterMetadata && first.objectReceiver
-        layout = slots.size or (if (instance) INSTANCE_RECEIVER else 0) or (if (singleton) OBJECT_RECEIVER else 0)
+        // Bound property views can expose descriptor headers hidden on the declaration.
+        val caller = callerHeaders != null || generics is DescriptorVariables || has(FUNCTION_CALL_ANNOTATIONS)
+        layout = slots.size or (if (caller) CALLER_METADATA else 0) or
+            (if (instance) INSTANCE_RECEIVER else 0) or (if (singleton) OBJECT_RECEIVER else 0)
     }
-    val parameterCount get() = layout and (INSTANCE_RECEIVER or OBJECT_RECEIVER).inv()
+    val parameterCount get() = layout and (CALLER_METADATA or INSTANCE_RECEIVER or OBJECT_RECEIVER).inv()
+    val hasCallerMetadata get() = layout and CALLER_METADATA != 0
     val hasInstanceReceiver get() = layout and INSTANCE_RECEIVER != 0
     val hasObjectReceiver get() = layout and OBJECT_RECEIVER != 0
     // Resolve the scalar entry once. Repeating an interface cast at a call site with many

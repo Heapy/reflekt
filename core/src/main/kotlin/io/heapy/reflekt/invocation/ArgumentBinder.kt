@@ -28,13 +28,14 @@ private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
     // Full resolves the JVM caller before asking it for the expected arity.
-    loadCaller(bound)
+    if (hasCallerMetadata) loadCaller(bound)
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
 }
 
 // Full requests the Java type of an ordinary optional parameter before the
 // first Map lookup. A value class, including a nullable one, skips that step.
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
+    if (!hasCallerMetadata) return true
     val reader = callerAnnotations
     val headers = callerHeaders
     val descriptor = variableHeaders
