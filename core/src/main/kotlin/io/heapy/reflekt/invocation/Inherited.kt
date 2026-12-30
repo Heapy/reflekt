@@ -9,8 +9,13 @@ internal class ProtectedEnumMethod(@JvmField val declaringClass: Class<*>, name:
     val isFinalizer get() = name == "finalize"
 
     companion object {
-        // Full hides Enum.finalize once the JDK marks it for removal. K2 still emits the override.
-        val hideFinalizer = (System.getProperty("java.specification.version")?.toIntOrNull() ?: 0) >= 18
+        // Full hides the deprecated platform declaration. K2 can still emit the
+        // override, and the application's Java version property can be changed.
+        val hideFinalizer = try {
+            Enum::class.java.getDeclaredMethod("finalize").isAnnotationPresent(java.lang.Deprecated::class.java)
+        } catch (_: NoSuchMethodException) {
+            true
+        }
     }
 
     fun checkAccess() {

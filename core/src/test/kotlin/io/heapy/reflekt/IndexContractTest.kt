@@ -5,6 +5,7 @@ import io.heapy.reflekt.index.*
 import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
+import java.util.function.BooleanSupplier
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.test.*
@@ -85,6 +86,24 @@ class IndexContractTest {
             assertEquals(Item::class, method.parameters.single().type.classifier)
             assertFailsWith<NullPointerException> { method.body(arrayOf(null)) }
             assertFailsWith<UnsupportedOperationException> { method.body(arrayOf(Item.FIRST)) }
+        }
+    }
+
+    class EnumPolicy : BooleanSupplier {
+        override fun getAsBoolean() = ProtectedEnumMethod.hideFinalizer
+    }
+
+    @Test fun changingTheJavaVersionPropertyCannotChangeThePlatformMemberSet() {
+        val probe = EnumPolicy::class.java
+        val loader = ScopeClasses(javaClass.classLoader, probe.name, ProtectedEnumMethod::class.java.name)
+        val policy = loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as BooleanSupplier
+        val property = "java.specification.version"
+        val modern = Runtime.version().feature() >= 18
+        val previous = System.setProperty(property, if (modern) "17" else "25")
+        try {
+            assertEquals(modern, policy.asBoolean)
+        } finally {
+            if (previous == null) System.clearProperty(property) else System.setProperty(property, previous)
         }
     }
 
