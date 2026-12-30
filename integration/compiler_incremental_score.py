@@ -135,9 +135,10 @@ def coverage(samples):
     return dict(state=state, hits=[list(versions) for versions in sorted(samples)])
 
 
-def evidence(plan, ledgers, watch=None):
+def evidence(plan, ledgers, watch=None, changed=frozenset()):
+    watch = watch or {}
     paired, trials, kills = defaultdict(set), defaultdict(dict), defaultdict(set)
-    hits = defaultdict(set)
+    hits = defaultdict(lambda: defaultdict(set))
     sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
     for profiles, ledger in ledgers:
         if [row["id"] for row in ledger] != plan["selected"]:
@@ -145,9 +146,10 @@ def evidence(plan, ledgers, watch=None):
         for row in ledger:
             key = row["id"]
             check_coverage(row, sites[key], profiles)
-            if watch and key in watch:
-                for name in watch[key] & profiles:
-                    hits[key, name].add(tuple(v for v in VERSIONS if name in row["profiles"][v]))
+            # Include empty samples so a later miss cannot silently validate an earlier pair.
+            watched = profiles if key in changed else profiles.intersection(watch.get(key, ()))
+            for name in watched:
+                hits[key][name].add(tuple(v for v in VERSIONS if name in row["profiles"][v]))
             paired[key].update(row["paired"])
             credit = row["credit"]
             if credit and credit["profile"] not in row["observations"]:
@@ -160,6 +162,34 @@ def evidence(plan, ledgers, watch=None):
             if credit:
                 kills[key].add(credit["profile"])
     return paired, trials, kills, hits
+
+
+def changed_coverage(samples, paired):
+    mixed = sorted(name for name, hits in samples.items() if len(hits) > 1)
+    versions = sorted({v for hits in samples.values() for hit in hits for v in hit})
+    if not samples:
+        state = "not_measured"
+    elif paired.difference(mixed):
+        state = "paired"
+    elif mixed:
+        state = "mixed"
+    elif len(versions) == len(VERSIONS):
+        state = "disjoint"
+    else:
+        state = "one_version" if versions else "no_hits"
+    return dict(state=state, versions=versions, mixed_profiles=mixed)
+
+
+def followups(rows):
+    """List untried pairs, never combining hits from separate controls."""
+    jobs = defaultdict(lambda: dict(pending=[], alternatives=[]))
+    for row in rows:
+        if row["witnesses"]:
+            continue
+        candidates = set(row["paired"]).difference(row["coverage"]["mixed_profiles"], row["trials"])
+        for name in candidates:
+            jobs[name]["alternatives" if row["trials"] else "pending"].append(row["id"])
+    return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
 
 
 def reruns(checks):
@@ -181,14 +211,15 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
     _, originals, prior, _ = evidence(base[0], before)
     watch = {key: prior[old] for key, old in matches.items() if old in prior}
-    paired, trials, kills, hits = evidence(head[0], after, watch)
     ids = sorted(key for key, group in groups.items() if group != "unchanged")
+    paired, trials, kills, hits = evidence(head[0], after, watch, set(ids))
     sites = {s["id"]: s for s in head[0]["sites"]}
     rows = []
     for key in ids:
         site = sites[key]
         rows.append(dict(id=key, kind=groups[key], method=method(site), targets=site["targets"],
                          operation=site["operation"], paired=sorted(paired.get(key, ())),
+                         coverage=changed_coverage(hits[key], paired.get(key, set())),
                          trials={p: sorted({status for status, _, _ in outcomes})
                                  for p, outcomes in trials.get(key, {}).items()},
                          witnesses=sorted(kills.get(key, ()))))
@@ -210,7 +241,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
         }
         checks.append(dict(base=old, head=key, state=state, previous=sorted(prior[old]), repeated=sorted(repeated),
                            current=sorted(kills.get(key, ())), observations=observations,
-                           coverage={name: coverage(hits[key, name]) for name in observations}))
+                           coverage={name: coverage(hits[key][name]) for name in observations}))
     total = len(ids)
     tested = sum(key in trials for key in ids)
     credited = sum(key in kills for key in ids)
@@ -224,6 +255,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,
                 denominator=total, tested=tested, confirmed=credited, remaining=total - tested,
                 paired_pending=pending, unpaired=sum(not paired[k] for k in ids) if paired else None,
+                changed_coverage_counts=Counter(row["coverage"]["state"] for row in rows),
+                followups=followups(rows),
                 **requirements(total),
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
