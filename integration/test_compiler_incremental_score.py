@@ -98,6 +98,41 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(result["confirmed"], 0)
         self.assertIsNone(result["score_percent"])
 
+    def test_followups_separate_untested_sites_from_untried_alternatives_and_remove_witnesses(self):
+        prior = [trial("a", "value_change", True), trial("c", "compiler_error"), trial("d", reached=VERSIONS)]
+        other = [trial(k, profile="other", reached=VERSIONS) for k in "acd"]
+        result = inspect(self.base, self.head, after=[prior, other, other])
+        self.assertEqual(result["changed_coverage_counts"], {"paired": 3})
+        self.assertEqual(result["followups"], [
+            dict(profile="other", pending=["d"], alternatives=["c"]),
+            dict(profile="reader", pending=["d"], alternatives=[]),
+        ])
+        self.assertEqual((result["denominator"], result["confirmed"], result["tested"]), (3, 1, 2))
+        self.assertIsNone(result["score_percent"])
+
+    def test_changed_coverage_distinguishes_unmeasured_disjoint_single_and_empty_inputs(self):
+        empty = inspect(self.base, self.head)
+        self.assertEqual(empty["changed_coverage_counts"], {"not_measured": 3})
+        left = [trial("a", reached=VERSIONS[:1]), trial("c", reached=VERSIONS[:1]), trial("d")]
+        right = [trial("a", profile="other", reached=VERSIONS[1:]), trial("c", profile="other"),
+                 trial("d", profile="other")]
+        result = inspect(self.base, self.head, after=[left, right])
+        self.assertEqual(result["changed_coverage_counts"], {"disjoint": 1, "one_version": 1, "no_hits": 1})
+        self.assertEqual([row["coverage"]["versions"] for row in result["sites"]],
+                         [list(VERSIONS), list(VERSIONS[:1]), []])
+        self.assertEqual(result["followups"], [])
+
+    def test_changed_inputs_require_stable_paired_coverage_without_hiding_conflicts(self):
+        first = [trial("a", reached=VERSIONS), trial("c", reached=VERSIONS[:1]), trial("d", reached=VERSIONS)]
+        second = [trial("a"), trial("c", reached=VERSIONS[1:]), trial("d", reached=VERSIONS[1:])]
+        extra = [trial(k, profile="other", reached=VERSIONS if k == "d" else ()) for k in "acd"]
+        result = inspect(self.base, self.head, after=[first, second, extra])
+        self.assertEqual(result["changed_coverage_counts"], {"mixed": 2, "paired": 1})
+        self.assertTrue(all(row["coverage"]["mixed_profiles"] == ["reader"] for row in result["sites"]))
+        self.assertEqual(result["followups"], [dict(profile="other", pending=["d"], alternatives=[])])
+        self.assertEqual(result["paired_pending"], ["a", "d"])
+        self.assertEqual(result["confirmed"], 0)
+
     def test_same_profile_must_be_repeated_before_flagging_a_possible_loss(self):
         before = [[trial("a", "value_change", True), trial("b")]]
         for name, status in [("other", "needs_replay"), ("reader", "unconfirmed_on_repeat")]:
