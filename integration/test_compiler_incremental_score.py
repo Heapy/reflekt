@@ -211,6 +211,51 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(inspect(self.base, self.base, [*baseline, conflict], [coverage])["reruns"], [])
         self.assertEqual(inspect(self.base, self.head, baseline)["reruns"], [])
 
+    def test_recovery_inputs_follow_moved_sites_without_granting_new_credit(self):
+        baseline = [[trial(k, "value_change", True) for k in "ab"]]
+        moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
+        repeat = [trial("b", "compiler_error"), trial("x", "survived")]
+        candidates = [trial(k, profile="catalog", reached=VERSIONS) for k in "bx"]
+        attempted = [trial("b", "survived", profile="other"), trial("x", profile="other", reached=VERSIONS)]
+        result = inspect(self.base, moved, baseline, [repeat, candidates, candidates, attempted])
+        self.assertEqual(result["recovery_inputs"], [
+            dict(profile="catalog", survived=["x"], unconfirmed=["b"], lost_coverage=[]),
+            dict(profile="other", survived=["x"], unconfirmed=[], lost_coverage=[]),
+        ])
+        self.assertEqual(result["reruns"], [])
+        self.assertEqual(result["previous_counts"], {"unconfirmed_on_repeat": 2})
+        self.assertEqual(result["confirmed"], 0)
+        self.assertIsNone(result["score_percent"])
+
+    def test_recovery_separates_lost_coverage_from_pending_or_contradictory_evidence(self):
+        baseline = [[trial(k, "value_change", True) for k in "ab"]]
+        candidates = [trial(k, profile="other", reached=VERSIONS) for k in "ab"]
+        missed = [trial("a"), trial("b", reached=VERSIONS[:1])]
+        result = inspect(self.base, self.base, baseline, [candidates, missed])
+        self.assertEqual(result["recovery_inputs"], [
+            dict(profile="other", survived=[], unconfirmed=[], lost_coverage=["a", "b"]),
+        ])
+        pending = [trial(k, reached=VERSIONS) for k in "ab"]
+        mixed = [trial("a", profile="other"), trial("b", profile="other", reached=VERSIONS[1:])]
+        for controls in ([], [pending], [pending, missed], [missed, mixed], [missed, baseline[0]]):
+            with self.subTest(controls=controls):
+                result = inspect(self.base, self.base, baseline, [candidates, *controls])
+                self.assertEqual(result["recovery_inputs"], [])
+
+    def test_another_original_witness_must_be_accounted_for_before_suggesting_recovery(self):
+        baseline = [[trial(k, "value_change", True, name) for k in "ab"] for name in ("reader", "catalog")]
+        repeat = [trial(k, "survived") for k in "ab"]
+        alternatives = [trial(k, profile="other", reached=VERSIONS) for k in "ab"]
+        achieved = [trial(k, "value_change", True, "extra") for k in "ab"]
+        failure = [trial(k, "application_error", profile="catalog") for k in "ab"]
+        for controls in ([], [failure, achieved], [failure, baseline[1]]):
+            result = inspect(self.base, self.base, baseline, [repeat, alternatives, *controls])
+            self.assertEqual(result["recovery_inputs"], [])
+        result = inspect(self.base, self.base, baseline, [repeat, failure, alternatives])
+        self.assertEqual(result["recovery_inputs"], [
+            dict(profile="other", survived=[], unconfirmed=["a", "b"], lost_coverage=[]),
+        ])
+
     def test_missing_private_or_identical_observations_cannot_verify_a_repeat(self):
         for key, evidence in [("trace", {"trace": [1, 2]}), ("application", {}),
                               ("application", {"application": ["same", "same"]})]:
