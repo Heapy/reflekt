@@ -13,6 +13,25 @@ import plain.Plain
 @Shift class LiteralShift
 @Shift("known", 41, 13) class ExplicitShift
 
+annotation class Envelope(val mark: InputMark = InputMark())
+class Timed {
+    @MethodMark fun read() = "value"
+    fun write(@Envelope value: String) = value
+}
+
+private fun checkAddedDefaults() {
+    val owner = Timed()
+    val read = cases.forJava(Timed::read)
+    val write = cases.forJava(Timed::write)
+    check(plain.read(read, owner) == "value")
+    val input = plain.invoke(write, owner)
+    val afterCalls = Timing.loads
+    check(plain.only(read) is MethodMark)
+    val afterMethod = Timing.loads
+    check((input.annotations.single() as Envelope).mark.annotationClass == InputMark::class)
+    println("added-defaults=$afterCalls/$afterMethod/${Timing.loads}")
+}
+
 private inline fun observe(block: () -> String): String = try {
     block()
 } catch (failure: RuntimeException) {
@@ -42,6 +61,7 @@ object ParameterClient {
 }
 
 fun main() {
+    checkAddedDefaults()
     println("shift-indexed=" + observe { readShift(IndexedShift::class.annotations.filterIsInstance<Shift>().single()) })
     println("shift-literal=" + observe { readShift(LiteralShift::class.annotations.filterIsInstance<Shift>().single()) })
     println("shift-explicit=" + observe { readShift(ExplicitShift::class.annotations.filterIsInstance<Shift>().single()) })
