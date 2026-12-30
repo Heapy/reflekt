@@ -457,6 +457,8 @@ def units(name):
 def module_paths(name, root):
     # K2 treats an earlier output under the destination as part of this module.
     # Separate sibling directories force the consumer to rely on published metadata.
+    if name in REPLACEMENTS:
+        return root / "caller", root / "replacement"
     if name in DEPENDENCY_READERS or name == "portable-tags":
         return root / "lib", root / "client"
     return root, root

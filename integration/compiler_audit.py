@@ -19,7 +19,7 @@ from compiler_profile_diagnostics import emitted, observations as diagnostic_val
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, JAVA_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
-    dependencies, member_contract, module_paths, owner_dispatch, projection_views, source_hashes, units,
+    REPLACEMENTS, dependencies, member_contract, module_paths, owner_dispatch, projection_views, source_hashes, units,
 )
 
 
@@ -162,20 +162,22 @@ def observe(cp, path, name, plugin, extra, launch, controls):
     logs = {}
     sources = units(name)
     producer, consumer = module_paths(name, target)
+    # A new library release must compile without its clients or the old library.
+    follow_up = [] if name in REPLACEMENTS else [producer]
     for i, unit in enumerate(sources):
         log = path / (unit + ".log")
         src = FIXTURES / (unit + ".kt")
         if unit in GENERATORS:
             src = path / src.name
             src.write_text(GENERATORS[unit]())
-        status = compile_source(cp, src, consumer if i else producer, log, plugin, [producer] if i else extra, name, launch)
+        status = compile_source(cp, src, consumer if i else producer, log, plugin, follow_up if i else extra, name, launch)
         logs[unit] = log.read_text()
         if status:
             return dict(status="compiler_error", exit=status, unit=unit)
-    # Keep the compile-only marker and the obsolete annotation provider off the runtime classpath.
+    # Keep compile-only markers and superseded libraries off the runtime classpath.
     outputs = list(dict.fromkeys((producer, consumer)))
     paths = [*outputs, cp["runtime"], cp["dsl"]]
-    if name not in {"portable-binary", "schema-update"}:
+    if name != "portable-binary" and name not in REPLACEMENTS:
         paths.extend(extra)
     if caller:
         frozen = controls / name / "caller"

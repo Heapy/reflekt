@@ -267,3 +267,9 @@ Name and instance queries keep five enums cold. Reading a modifier loads class a
 Both hosts verified **14 additions on 45 shared sites** against `class-queries`, `literals` and `enum-layers`. Seven changes were in `classLookup`, four in `inspectHierarchy` and three in `getAnnotationLookup`. All replaced survivors. Keep the three earlier modifier checks, of which this test repeats one. Two more changes on eight newly paired sites lack a prior comparison.
 
 The new profile had 17 value changes, 30 survivors, five compiler failures and one disagreement. Its 148 K2 launches took 496 s on macOS and 534 s on Linux. Controls for the comparison took 122 launches in 377 s and 158 in 494 s respectively, including 18 more literal trials on Linux. Both hosts repeated the two public warnings under REPORT and STRICT with optimizations enabled and disabled.
+
+### Independent replacement libraries on 8f5f62db
+
+A caller rejected under STRICT cannot supply a subsequent compiler invocation. Compile replacement libraries in their own output directory with neither the old library nor its client on the classpath. Launch the original caller with the new library only. Compare clean STRICT artifacts with REPORT even when only the library compiled successfully.
+
+On both K2s, `schema-update` kept five application changes, four compiler failures and one application failure across ten sites (72 K2 launches per arm, 204 / 232 s). `live-policy` retained six changes on six sites (66 launches per arm, 195 / 182 s). All 16 observations matched exactly on macOS. No new credit. Both hosts verified both clean STRICT compilations with optimizations on and off.

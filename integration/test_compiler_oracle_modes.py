@@ -92,6 +92,36 @@ class OracleModesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 strict_command(invalid, root, False, reader=True, profile=name)
 
+    def test_strict_replacement_never_depends_on_a_rejected_caller(self):
+        root = Path("mode")
+        caller, library = root / "classes/caller", root / "classes/replacement"
+        flags = ["-P", "plugin:io.heapy.reflekt:mode=REPORT", "-classpath"]
+        second = ["K2", "-d", library, *flags, "stdlib.jar"]
+        release = strict_command(second, root, False, reader=True, profile="schema-update")
+        self.assertEqual(release[2], root / "strict-classes/replacement")
+        self.assertEqual(release[-1], "stdlib.jar")
+        for leaked in (caller, library):
+            invalid = [*second[:-1], second[-1] + os.pathsep + str(leaked)]
+            with self.assertRaisesRegex(ValueError, "producer classpath"):
+                strict_command(invalid, root, False, reader=True, profile="schema-update")
+
+    def test_clean_strict_replacement_must_match_even_after_rejecting_the_caller(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "strict.log").write_text("")
+            (base / "classes/caller").mkdir(parents=True)
+            (base / "classes/caller/Query.class").write_bytes(b"report only")
+            for root in ("classes", "strict-classes"):
+                library = base / root / "replacement"
+                library.mkdir(parents=True)
+                (library / "Policy.class").write_bytes(b"same")
+            self.assertEqual(check_strict(base, "", 0, 0, module=Path("replacement")), 0)
+            with self.assertRaisesRegex(ValueError, "different outputs"):
+                check_strict(base, "", 0, 0)
+            (base / "strict-classes/replacement/Policy.class").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "different outputs"):
+                check_strict(base, "", 0, 0, module=Path("replacement"))
+
     def test_warning_free_sources_must_compile_and_match_the_executed_report_binaries(self):
         with TemporaryDirectory() as tmp:
             base = Path(tmp)
