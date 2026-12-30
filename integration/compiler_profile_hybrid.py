@@ -152,6 +152,8 @@ RULES = (
     (r"CompilerSymbols\.jvmFunction$", "callbacks handles bridges"),
     (r"(ReferenceGenerator|ParameterLayout)\.slotType$", "numeric-slots platform-types definite bridges"),
     (r"GenericTokens\.", "generic definite generic-key wide-signature reified"),
+    (r"PortableJvmTokens\.(read|blockedByModule|concealedPackages_delegate\$lambda\$0)$",
+     "portable-parents portable-binary portable-views catalog"),
     (r"PortableJvmTokens\.", "portable-binary portable-views catalog"),
     (r"Portable\.matchesSubtype", "portable-views portable catalog"),
     (r"Portable\.lower$", "portable-tags portable-binary catalog"),

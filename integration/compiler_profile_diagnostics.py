@@ -1192,21 +1192,40 @@ def filter_lookups():
     return subtypes, annotations, subtypes + annotations
 
 
-def filter_report(log, version):
+def ancestor_lookups():
+    # These siblings share both a package-private superclass and an exported interface.
+    def lookup(site, root, parent):
+        return (f"{site} catalogOf (java.util.concurrent.atomic.{root} requires loading "
+                f"inaccessible JVM type {parent} by name)")
+
+    return tuple([lookup("20:17", "LongAdder", parent), lookup("21:16", "DoubleAdder", parent)]
+                 for parent in ("java.util.concurrent.atomic.Striped64", "java.io.Serializable"))
+
+
+def paired_report(log, version, reader, sites, alternatives):
     if log is None:
         return []
-    prefix = "integration/compiler_oracles/StockReader.kt:"
+    prefix = f"integration/compiler_oracles/{reader}.kt:"
 
     def warning(site):
         return (f"{prefix}{site}: warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation "
                 "publish.CompileOnlyMarker on domain.CompanionEntry. Add the marker to the consumer classpath to include it.")
 
     lines = portable_lines(log, version)
-    for lookups in ([], *filter_lookups()):
+    for lookups in ([], *alternatives):
         infos = [prefix + row.replace(" ", ": info: reflekt REPORT: ", 1) for row in lookups]
-        if lines == [warning("35:17"), *infos, warning("44:16")]:
+        if lines == [warning(sites[0]), *infos, warning(sites[1])]:
             return lookups
-    raise ValueError("Incomplete portable filter diagnostics")
+    raise ValueError("Incomplete portable filter diagnostics" if reader == "StockReader"
+                     else "Incomplete portable parent diagnostics")
+
+
+def filter_report(log, version):
+    return paired_report(log, version, "StockReader", ("35:17", "44:16"), filter_lookups())
+
+
+def ancestor_report(log, version):
+    return paired_report(log, version, "AdderReader", ("20:17", "21:16"), ancestor_lookups())
 
 
 def portable_report(log, version):
@@ -1235,7 +1254,17 @@ def portable_report(log, version):
     return lookups
 
 
-PORTABLE_REPORTS = {"portable-binary": portable_report, "portable-filter": filter_report}
+PORTABLE_REPORTS = {
+    "portable-binary": portable_report, "portable-filter": filter_report, "portable-parents": ancestor_report,
+}
+
+
+def complete_lookups(profile, before):
+    if profile == "portable-parents":
+        return ancestor_lookups()
+    if profile == "portable-filter":
+        return filter_lookups()
+    return [], portable_with_hidden(before)
 
 
 def observations(name, log=None, *, version=None):

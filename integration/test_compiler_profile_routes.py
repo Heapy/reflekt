@@ -483,6 +483,19 @@ class ProfileRoutesTest(unittest.TestCase):
             ["projection-views", "suite", "java-arrays"],
         ])
 
+    def test_jvm_ancestor_queries_need_both_compilers_and_leave_metadata_restore_alone(self):
+        names = ["catalog", "portable-binary", "portable-parents"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["portable-parents"][VERSIONS[-1]].remove(3)
+        methods = ["read", "blockedByModule", "concealedPackages_delegate$lambda$0", "read", "restore"]
+        for site, method in zip(self.plan["sites"], methods, strict=True):
+            for target in site["targets"].values():
+                target["path"] = "PortableJvmTokens.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table],
+                         [["portable-parents"]] * 3 + [["portable-binary"]] * 2)
+
     def test_binary_portable_tags_keep_inaccessible_lookups_and_missing_tokens_separate(self):
         names = ["catalog", "portable-binary", "portable-tags"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
