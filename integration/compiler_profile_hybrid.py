@@ -46,6 +46,7 @@ RULES = (
     (r"TypeAnalyzer\.(extensionMarker|hasTypeMarkers)$|ParentGenerator\.(markedEdge|typeToken)$",
      "receiver-types hierarchy generic"),
     (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$", "java-arrays generic receiver-types"),
+    (r"GenericTokens\.(array|arrayClassType)$", "array-bounds generic java-arrays generic-registry"),
     (r"GenericTokens\.classToken$", "java-arrays generic generic-registry receiver-types"),
     (r"GenericTokens\.(declare|token)$", "generic generic-registry definite generic-key wide-signature reified"),
     (r"TypeAnalyzer\.redundantProjection$", "projection-views java-bounds java-arrays generic"),

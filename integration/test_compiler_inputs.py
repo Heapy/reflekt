@@ -231,6 +231,29 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["44:25 call", "45:23 parameters", "46:25 callBy"])
 
+    def test_inherited_array_classifiers_include_the_bound_and_each_wrapping_dimension(self):
+        from compiler_profile_grade import witness
+
+        name = "array-bounds"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.units(name), ["Archive"])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "archive|"
+                         "[[Ljava.lang.String;:[[Ljava.lang.String;:[[Ljava.lang.String;:true, "
+                         "[Ljava.lang.String;:[[[Ljava.lang.String;:[[[Ljava.lang.String;:true]|"
+                         "[[[Ljava.lang.Integer;:[[[Ljava.lang.Integer;:[[[Ljava.lang.Integer;:true, "
+                         "[[Ljava.lang.Integer;:[[[[Ljava.lang.Integer;:[[[[Ljava.lang.Integer;:true]")
+        for change in (expected.replace("String", "Object"), expected.replace("[[[[L", "[[[L"),
+                       expected.replace("true", "false", 1), expected.replace("Ljava.lang.Integer;", "I")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
+                             "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 13)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["17:23 members", "18:24 typeParameters", "20:28 parameters", "21:25 returnType"])
+
     def test_java_method_bounds_are_compared_independently_of_relayed_array_types(self):
         from compiler_profile_grade import witness
 

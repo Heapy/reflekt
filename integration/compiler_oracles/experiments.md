@@ -828,6 +828,11 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-p
 at_slots transit-older17 annotation-keys 85 202 452 1136 1549 1780 1821 2079 2346 2696 3120 3168 3475 3799 3947 4216
 at_slots transit-route17 transit-labels 85 106 202 452 569 761 1136 1549 1780 1821 2079 2346 2696 3120 3168 3323 3475 3799 3947 4157 4216
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-route transit-labels
+at_slots archive-prev generic 62 291 312 315 551 771 831 844 951 1508 1515 2135 2379 2456 2886 2921 2975 3246 3476 3573 3762 3971 3988 3994 4087 4307
+at_slots archive-bounds array-bounds 62 291 312 315 348 366 551 771 831 844 951 1197 1508 1515 1557 2135 2379 2435 2456 2886 2897 2921 2975 3246 3348 3476 3573 3762 3971 3988 3994 4087 4307
+at_slots archive-helper-old generic 23
+at_slots archive-helper array-bounds 23
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-archive array-bounds
 ```
 
 On `c9e79149` with BellSoft 21.0.13.1+5, rebuild the inventory and use separate result directories for these annotation pilots.
