@@ -65,6 +65,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_static_calls_order_argument_reads_annotation_loading_and_bodies(self):
+        name = "static-orders"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("43:24", "parameters"), ("45:25", "callBy")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "orders", "[]:pen:[has, get, sale, item]", "[]:pen/null:[has, get, has, coupon, quote]",
+            "[]:pen/2/3:[ship, has, get, has, has, reserve]",
+        ])
+        for change in (expected.replace("sale, ", ""), expected.replace("has, coupon", "coupon, has"),
+                       expected.replace("ship, has", "has, ship"), expected.replace("pen/2/3", "pen/0/0")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
         name = "service-discovery"
         self.assertNotIn(name, profiles.PARTIAL)

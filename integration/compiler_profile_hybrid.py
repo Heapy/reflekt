@@ -79,8 +79,10 @@ RULES = (
     (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
      r"|^IndexScope\.classModifiers$", "service-discovery class-queries replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
+    (r"^MemberGenerator\.(annotations|memberAnnotations)$",
+     "mail-annotations release-marks static-orders post-arguments member-contract enum-layers"),
     (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?|replaceable(\$.*)?)$"
-     r"|^MemberGenerator\.memberAnnotations$|^MetadataGenerator\.constructors$",
+     r"|^MetadataGenerator\.constructors$",
      "mail-annotations release-marks post-arguments member-contract enum-layers"),
     (r"AnnotationAccess\.containsEnumArray$", "enum-layers release-marks post-arguments mail-annotations array-roles defaults"),
     (r"AnnotationAccess\.(mayOmitEnum|needsInitialization)$", "enum-layers array-roles defaults"),
@@ -108,7 +110,8 @@ RULES = (
     (r"AccessibilityAnalyzer\.(needsParentRow|hasLocalType|requiresOwner|hasLocalAnnotation)$",
      "detached-rows local-rows parent-rows restricted"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
-    (r"(CallableModifiers|ParameterLayout)\.modifierBits$", "actions receiver-types slots bridges"),
+    (r"CallableModifiers\.modifierBits$", "actions receiver-types slots bridges"),
+    (r"ParameterLayout\.modifierBits$", "actions receiver-types static-orders slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
     (r"CallableModifiers\.methodBits$", "actions slots bridges"),

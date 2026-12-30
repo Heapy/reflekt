@@ -281,3 +281,11 @@ The old library contains empty markers. Its replacement adds enum and nested enu
 On macOS, **three additions on 21 shared sites** reversed two survivors and a disagreement that survived a second input. The comparison includes both mail selections, `member-contract`, both `enum-layers` selections, `post-arguments` and `schema-update`. A fourth change in the decision to defer external markers had no prior paired test. Thirteen changes overlapped. Four sites survived and one application failed (174 K2 launches in 454 s).
 
 Linux repeated four changes including both prior survivors, one overlap and the newly reached site (50 launches, 165 s). It also repeated the older enum and mail comparisons with an extra enum survivor (74 and 30 launches, 230 and 79 s). Both hosts matched eight REPORT and STRICT warnings under both optimization settings. An earlier shared-output prototype failed STRICT verification because its rejected caller could not supply the next module. Exclude its 43 trials (240 launches, 707 s).
+
+### Static method calls on 9a8fa8d4
+
+Call three bound JVM static methods through a recording argument map. Compare the time of enum initialization to argument reads and body entry, including nullable and unboxed value-class defaults. On 17 shared sites, **four additions** included three parameter flag changes that loaded the nullable default's annotation too early and a missing annotation read where the prior test failed during execution. `static-receiver` detected eight other changes and `mail-annotations` detected four. Keep those observations. No additional credit for 70 sites without a prior comparison.
+
+The new arm had 16 value changes, 50 survivors, 12 compiler failures and nine application failures (214 K2 launches in 833 s on macOS). The four prior arms took 114 launches in 423 s. REPORT and STRICT agreed at both sites under both optimization settings on both K2s.
+
+A separate probe passed smaller numeric values through inherited generic parameters. Observing their runtime types and default evaluation added nothing on 26 paired sites (22 survivors, three compiler failures and one application failure, 60 K2 launches in 204 s). Exclude a prototype catching exceptions on valid calls.
