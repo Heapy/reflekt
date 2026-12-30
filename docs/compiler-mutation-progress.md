@@ -2,7 +2,7 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `dc21b21e`, 4,671 sites require **1,869** and **3,971** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `10f48d48`, 4,671 sites require **1,869** and **3,971** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -153,7 +153,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| dc21b21e | Bound getter scans of private and public fields. Retained six. Two extra changes lacked a baseline. All 42 public observations from 34 unchanged sites reproduced. | 5 / 30 |
+| 34230828 | All 4,671 positions unchanged. The new runtime reproduced 33 selected field, default and provider observations. | Repeat only |
+| dc21b21e | Field scans, enum order and typed provider selection. Retained 27, three more lacked a paired baseline. All 42 public observations from 34 unchanged sites reproduced. | 24 / 131 |
 | b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
 | bccd7bf0 | Nested marker spelling and enum default order. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 7 / 99 |
 | ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
