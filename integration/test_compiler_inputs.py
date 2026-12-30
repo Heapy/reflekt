@@ -964,6 +964,24 @@ class CompilerInputTest(unittest.TestCase):
             audit.sample(line, expected)
         self.assertEqual(audit.sample(line + "[]", expected), line + "[]")
 
+    def test_annotation_array_abi_includes_a_second_read_after_mutating_the_copy(self):
+        name = "array-roles"
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|")[6], "[name, age]")
+        changed = expected.replace("[name, age]", "[changed, age]")
+        self.assertEqual(audit.sample(changed, expected), changed)
+        with self.assertRaises(audit.SampleError):
+            audit.sample(expected.replace("[name, age]", ""), expected)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 9)
+        self.assertEqual(contract["REPORT.fallback"], [
+            f"25:50 declaredMembers ({reports.INDEXED_REASON})",
+            f"27:28 visibility ({reports.INDEXED_REASON})",
+            *[f"{location} ({reports.UNSUPPORTED_REASON})" for location in (
+                "36:39 getDeclaredMethod", "37:35 getDeclaredMethod", "38:25 getReturnType", "39:35 getReturnType",
+            )],
+        ])
+
     def test_enum_inventory_distinguishes_missing_declarations_from_a_missing_observation(self):
         expected = profiles.PROFILES["array-roles"][-1]
         prefix, _, members = expected.rpartition("|")

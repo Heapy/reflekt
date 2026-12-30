@@ -203,6 +203,18 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "array-roles": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (27, 11)),
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (32, 32), (35, 34)),
+    ], [
+        (FULL_CLASS, "GET|declaredMembers|0||kotlin.collections.Collection", (25, 50)),
+        ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (27, 28)),
+    ], [
+        (("JAVA", "java.lang.Class", "java.lang.Class"),
+         "FUNCTION|getDeclaredMethod|0|kotlin.String,kotlin.Array...|java.lang.reflect.Method", (36, 39), (37, 35)),
+        (("JAVA", "java.lang.reflect.Method", "java.lang.reflect.Method"),
+         "FUNCTION|getReturnType|0||java.lang.Class", (38, 25), (39, 35)),
+    ]),
     "column-labels": method_contract([
         ("KCallable", "name", "kotlin.String", (28, 37), (29, 38)),
         ("KParameter", "annotations", "kotlin.collections.List", (32, 69), (34, 34), (34, 92)),
