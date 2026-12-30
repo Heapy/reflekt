@@ -95,7 +95,7 @@ RULES = (
     (r"AnnotationAccess\.containsEnumArray$", "enum-layers release-marks post-arguments mail-annotations array-roles defaults"),
     (r"AnnotationAccess\.(mayOmitEnum|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
-    (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),
+    (r"CallableOperations\.callables$", "method-parameters mixer origin-queries method-owners"),
     (r"CallableOperations\.types$", "method-parameters method-owners"),
     (r"InheritedDeclaration\.reflectiveSetter$", "access-grants method-owners binary-arguments"),
     (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"

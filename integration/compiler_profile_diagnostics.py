@@ -188,6 +188,20 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "mixer": source_contract([], [
+        ("KProperty", "GET|isConst|0||kotlin.Boolean", (16, 57)),
+        ("KProperty", "GET|isLateinit|0||kotlin.Boolean", (16, 77)),
+        ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (19, 11)),
+        ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (20, 18)),
+        ("KMutableProperty1", "GET|setter|0||kotlin.reflect.KMutableProperty1.Setter", (24, 11)),
+        ("KProperty1", "GET|getter|0||kotlin.reflect.KProperty1.Getter", (25, 18)),
+        ("KMutableProperty0", "GET|setter|0||kotlin.reflect.KMutableProperty0.Setter", (29, 11)),
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (30, 18)),
+        ("KFunction", "GET|isOperator|0||kotlin.Boolean", (34, 15)),
+        ("KFunction", "GET|isInfix|0||kotlin.Boolean", (34, 36)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (19, 18), (20, 25), (24, 18), (25, 25),
+         (29, 18), (30, 25), (34, 54)),
+    ]),
     "array-bounds": source_contract([
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (14, 37), (24, 86)),
         ("KCallable", "GET|name|0||kotlin.String", (17, 43)),

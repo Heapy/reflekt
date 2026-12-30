@@ -53,6 +53,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | reified | Preserve both reified declarations through fallback, a JVM field and the receiver slot of object and companion static methods. |
 | product | Read annotations on a product and on its KClass. Only the class queries may contribute to REPORT. Verify the source and signature of any spurious warning on the application calls. |
 | dispatch-views | Read one property directly and through its getter as KProperty1.Getter, KFunction and KCallable. Compare public warnings at all three calls and objectInstance for a singleton and an ordinary class. |
+| mixer | Check constant, late-initialized, operator and infix flags. Mutate the same property through three accessor types and compare each public warning with the signature at its source position. |
 | owned | Only `KClass.isFinal` is a reflection query. Read a registry's own `members` and `call`, then print a wrapped failure's `cause`. Even a receiver in `java.lang.reflect` can expose ordinary properties. |
 | migration | A service discovers handlers while Full is still installed. Match seven explicit operations against the public call count and source warnings. A change in the internal lowering strategy alone earns no credit. |
 | module | A query in another file reads nested and sealed classes plus an internal array annotation. Two same-arity constructors test signature ambiguity against Full parameter subtyping. |

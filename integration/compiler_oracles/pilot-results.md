@@ -360,6 +360,8 @@ All ten `SharedReferences.isSimpleGetter` sites reached `keys`. Two changed refe
 
 Replaying the union confirmed **one addition and two retained on ten shared sites**. Combined with the getter views, five added and five retained on 22 shared sites. On macOS, `keys` used 32 launches in 107 s, `accessors` and `handles` used 22 in 77 s and `access-grants` used 16 in 51 s. The second selections for keys and access grants reused their frozen controls. Both K2s reproduced all nine warnings under both policies and optimization settings.
 
+An additional 23 shared-reference and metadata trials with `access-grants` and the same controls gave 21 survivors and two failed applications (46 launches in 155 s).
+
 ### Annotation text across JVMs on c9e79149
 
 `transit-labels` checks the exact string of each annotation separately. The nested enum-bearing annotation and marker isolate nested names. Top-level annotations exercise a nonempty enum array, a nested class literal and a class array. The enums override `toString`. Both Full and the plugin must match binary names and rendered enum values before JDK 19, canonical names and enum constants thereafter. No internal version flag enters the observation.
@@ -373,3 +375,11 @@ The same 21 IDs on BellSoft 17 gave **zero additions**. The new input had 19 sur
 `array-bounds` substitutes `Array<String>` and `Array<Array<Int>>` into `U : T`. Check the classifier of the upper bound, the parameter and the result for both `Array<U>` and `Array<Array<out U>>`. Also require the element type to reference the method parameter. Both K2s agreed with Full on these reference-array bounds and reproduced four warnings in REPORT and STRICT under both settings.
 
 On macOS `generic` had five survivors, 14 compiler failures and eight application failures (62 K2 invocations in 152 s). The new input confirmed **three additions on 27 shared sites**. Seven additional sites at `GenericTokens.arrayClassType` lines 32–33 share IDs with sites that had no hits at 33c60d07. Here four of those lost the component class in both parameter and result, despite a correct upper bound. Three survived. These four lack a paired previous trial and are excluded from the three additions. In total seven changed values, nine survived, 14 failed compilation and four failed at runtime (90 in 317 s). Each arm reused its frozen controls for the additional array helper.
+
+### Callable flags and accessor dispatch on c9e79149
+
+The same mutable property goes through erased, unbound and bound accessors before an operator reads the result. Compare all 17 warnings. The operator and infix checks changed from indexed fallback to unsupported in one mutation and the late-initialization check changed in another. Both survived `method-parameters` and `method-owners`. One broke the `intersections` application and one broke `accessors`. Neither failure counts.
+
+On macOS `mixer` confirmed **two additions on 16 shared sites** with 11 survivors and three compiler errors (46 K2 launches in 180 s, second selection reused controls). The five prior selections used 38, 28, 30, 34 and 16 launches in 149, 75, 78, 146 and 64 s, respectively, in command order. Keep the two warning changes from `method-parameters` and the one from `origin-queries` that also appears in `accessors`. The latter failed compilation with `mixer`. Both versions passed the four policy and optimization combinations (33 s).
+
+Replaying the union with the JVM ancestor and array bound comparisons on BellSoft 17 gave nine unique additions and three retained on 52 shared sites. Four more changed on seven newly reached sites. The BellSoft 21 annotation experiment uses a different plan.

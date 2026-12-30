@@ -107,6 +107,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| c9e79149 | Callable flags and accessor dispatch. Three prior warning changes retained. | 2 / 16 |
 | c9e79149 | Inherited array bounds. Four more changed values on newly reached sites. | 3 / 27 |
 | c9e79149 | Annotation spellings on a separate BellSoft 21 plan. No additions on 17. | 15 / 21 |
 | c9e79149 | Unexpected JVM parent lookups for two catalog roots | 4 / 9 |

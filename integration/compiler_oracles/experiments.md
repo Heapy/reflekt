@@ -816,6 +816,7 @@ at_slots basket-label handles 213
 at_slots basket-grants access-grants 213
 at_slots basket-companion access-grants 450
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-yy-access access-grants
+at_slots grants-rows access-grants 180 280 317 471 757 827 832 1142 1511 1785 1944 2326 2596 3203 3262 3373 3810 3845 3991 4003 4004 4162 4228
 ```
 
 On `c9e79149` run
@@ -833,6 +834,14 @@ at_slots archive-bounds array-bounds 62 291 312 315 348 366 551 771 831 844 951 
 at_slots archive-helper-old generic 23
 at_slots archive-helper array-bounds 23
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-archive array-bounds
+at_slots mixer-methods method-owners 406 507 749 923 1355 1525 1773 1968 2269 3101 3673 4047 4076
+at_slots mixer-flags intersections 406 749 1213 1355 1364 1773 1968 3673 3812 4047
+at_slots mixer-fields accessors 406 749 1213 1355 1364 1773 1968 3673 3812 4047
+at_slots mixer-parameters method-parameters 406 749 1213 1355 1364 1773 1968 3673 3812 4047
+at_slots mixer-origin origin-queries 3812
+at_slots mixer-reads mixer 406 507 749 923 1355 1525 1773 1968 2269 3101 3673 4047 4076
+at_slots mixer-active mixer 1213 1364 3812
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-mixer mixer
 ```
 
 On `c9e79149` with BellSoft 21.0.13.1+5, rebuild the inventory and use separate result directories for these annotation pilots.
