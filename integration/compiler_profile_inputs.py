@@ -83,7 +83,7 @@ PROFILES = {
                      "[warehouse-1, warehouse-2, warehouse-1, warehouse-2, counter-1, counter-2, vendor-1, vendor-2]"),
     "courier-calls": ("Couriers", None, "boundary.CouriersKt",
                       "couriers|[true:true:[both7, both8]:[rejected, rejected], "
-                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]"),
+                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]|[true:rejected, true:rejected]"),
     "job-index": ("JobIndex", None, "boundary.JobIndexKt",
                   "jobs|{create=fun <init>, all=[fun <init>], commands=[fun run], fields=[val code], "
                   "parents=[type Any, type Work], owners=[Any, Work]}"),

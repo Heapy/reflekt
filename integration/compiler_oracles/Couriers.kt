@@ -47,7 +47,35 @@ private fun runRoute(owner: KClass<*>): String {
     return "$ownerType:$valueType:$accepted:$refused"
 }
 
+interface Partner<T> : Dispatch<T> {
+    override fun equals(other: Any?): Boolean
+}
+
+interface Broker : Partner<Int>
+
+class Service : Broker {
+    override fun ship(quantity: Int) = "service$quantity"
+    override fun equals(other: Any?) = this === other
+    override fun hashCode() = 17
+}
+
+private fun compare(owner: KClass<*>): String {
+    val operation = owner.members.single { it.name == "equals" }
+    val (target, item) = operation.parameters
+    val local = Service()
+    val same = operation.call(local, local)
+    val truck = Truck<Int>()
+    val args = mapOf(item to truck, target to truck)
+    val other = try {
+        operation.callBy(args).toString()
+    } catch (_: IllegalArgumentException) {
+        "rejected"
+    }
+    return "$same:$other"
+}
+
 fun main() {
     val orders = listOf(Outgoing::class, Incoming::class).map(::runRoute)
-    println("couriers|$orders|$entries")
+    val partners = listOf(Partner::class, Broker::class).map(::compare)
+    println("couriers|$orders|$entries|$partners")
 }
