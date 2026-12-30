@@ -1,11 +1,22 @@
 package cases.valueslots
 
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.full.callSuspendBy
 import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.memberProperties
 
 open class ValueStore<T> {
     var calls = 0
     var saved: T? = null
+    var pending: T?
+        get() = saved
+        set(value) { calls++; saved = value }
+
+    fun pair(first: T, second: T = first) {
+        calls++
+        saved = second
+    }
+
     fun erased(): Any? = saved
     fun echo(value: T): T {
         calls++
@@ -28,7 +39,12 @@ class OptionalCodeStore : ValueStore<Id?>()
 class NameStore : ValueStore<Label>()
 class OptionalNameStore : ValueStore<Label?>()
 class TokenStore : ValueStore<Token>()
-class NestedStore : ValueStore<Nested>()
+class NestedStore : ValueStore<Nested>() {
+    fun read(value: Nested?): Int? {
+        calls++
+        return value?.id?.value
+    }
+}
 class GenericStore : ValueStore<Generic<String>>()
 
 private fun ValueStore<*>.method() = this::class.memberFunctions.single { it.name == "echo" }
@@ -79,4 +95,38 @@ suspend fun compareInheritedValues() {
     codes.calls = 0
     val result = later.callSuspendBy(mapOf(later.parameters.first() to codes, later.parameters.last() to null))
     println("projected-storage $stored $read ${missing?.javaClass?.simpleName} $result ${codes.calls}")
+    compareNestedValues()
+}
+
+private fun compareNestedValues() {
+    val store = NestedStore()
+    val property = NestedStore::class.memberProperties.single { it.name == "pending" } as KMutableProperty1<*, *>
+    val writer = property.setter
+    val read = NestedStore::class.memberFunctions.single { it.name == "read" }
+    val good = Nested(Id(5))
+    for ((i, value) in listOf(good, null, 5, good.id).withIndex()) {
+        store.calls = 0
+        val result = try {
+            writer.callBy(writer.parameters.zip(listOf(store, value)).toMap())
+            "ok"
+        } catch (e: IllegalArgumentException) {
+            "rejected(${e.cause?.javaClass?.simpleName})"
+        }
+        println("case projected-writer $i $result ${store.calls}")
+    }
+    store.calls = 0
+    val direct = try { read.call(store, good) } catch (e: IllegalArgumentException) {
+        "rejected(${e.cause?.javaClass?.simpleName})"
+    }
+    val tokens = TokenStore()
+    val pair = TokenStore::class.memberFunctions.single { it.name == "pair" }
+    val repeated = try {
+        pair.callBy(mapOf(pair.parameters[0] to tokens, pair.parameters[1] to Token("abc")))
+        "ok"
+    } catch (e: Error) {
+        if (e.javaClass.simpleName != "KotlinReflectionInternalError" ||
+            e.message?.startsWith("This callable does not support a default call:") != true) throw e
+        e.javaClass.simpleName
+    }
+    println("projected-nested $direct ${store.calls} $repeated ${tokens.calls}")
 }

@@ -3,9 +3,19 @@
 # Full can pollute a generic field and can box a nullable result containing null.
 check_value_storage() {
     local name=$1 log=$2 count=${3:-1} expected='Id 7 null Id(value=0) 10'
-    if [[ $name == oracle ]]; then expected='Integer ClassCastException Label 0 10'; fi
+    local nested='5 1 ok 1'
+    if [[ $name == oracle ]]; then
+        expected='Integer ClassCastException Label 0 10'
+        case "$version" in
+            2.4.21) nested='rejected(null) 0 ok 1' ;;
+            2.5.0) nested='rejected(null) 0 KotlinReflectionInternalError 0' ;;
+            *) return 1 ;;
+        esac
+    fi
     test "$(grep -c '^projected-storage ' "$log")" -eq "$count"
     test "$(grep -Fxc "projected-storage $expected" "$log")" -eq "$count"
+    test "$(grep -c '^projected-nested ' "$log")" -eq "$count"
+    test "$(grep -Fxc "projected-nested $nested" "$log")" -eq "$count"
 }
 
 # Run the installed application unchanged on the second JVM. A successful process and

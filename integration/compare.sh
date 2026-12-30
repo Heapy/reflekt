@@ -22,6 +22,11 @@ check_value_unboxing() {
     grep -Fxq 'case projected-default Id(value=8) Id(value=8) 10' "$cases"
     grep -Fxq 'case projected-default null Id(value=0) 10' "$cases"
     grep -Fxq 'case projected-default 2 IllegalArgumentException(null) 0' "$cases"
+    test "$(grep -c '^case projected-writer ' "$cases")" -eq 4
+    grep -Fxq 'case projected-writer 0 ok 1' "$cases"
+    grep -Fxq 'case projected-writer 1 ok 1' "$cases"
+    grep -Fxq 'case projected-writer 2 rejected(null) 0' "$cases"
+    grep -Fxq 'case projected-writer 3 rejected(null) 0' "$cases"
     test "$(grep -c '^case value-unbox ' "$cases")" -eq 19
     test "$(grep -c '^case value-unbox .* IllegalArgumentException(null) \[\]$' "$cases")" -eq 13
     test "$(grep -c '^case value-unbox option-.* NullPointerException(null) \[\]$' "$cases")" -eq 3

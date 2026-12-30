@@ -38,6 +38,8 @@ class DiamondChild : Branch<String>()
 class SplitChild : ChangingParent(), ChosenSide
 @JvmInline value class Ticket(val number: Int) { init { require(number > 0) } }
 class TicketStore : Storage<Ticket>()
+@JvmInline value class Envelope(val ticket: Ticket)
+class Envelopes : Storage<Envelope?>()
 interface IndexedRead : FormerRead, FormerWrite, foreign.Read
 internal interface LiteralRead : FormerRead, FormerWrite, foreign.Read
 internal interface LiteralWrite : FormerRead, FormerWrite, foreign.Write
@@ -93,6 +95,13 @@ private fun ticketStorage(): String {
     check(wrong is IllegalArgumentException && wrong.cause == null && store.last() == null)
     check((insert(null) as Ticket).number == 0 && store.last()!!.number == 0)
     check(put.call(store, 2, Ticket(7)) == Ticket(7))
+    val envelopes = Envelopes()
+    val send = Envelopes::class.members.single { it.name == "put" }
+    val invalid = runCatching { send.call(envelopes, 1, Ticket(8)) }.exceptionOrNull()
+    check(invalid is IllegalArgumentException && invalid.cause == null && envelopes.last() == null)
+    val valid = Envelope(Ticket(8))
+    check(send.call(envelopes, 1, valid) == valid && envelopes.last() == valid)
+    check(send.call(envelopes, 1, null) == null && envelopes.last() == null)
     return store.last()!!.number.toString()
 }
 
