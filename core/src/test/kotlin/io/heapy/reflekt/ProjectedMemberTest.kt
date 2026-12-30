@@ -2,6 +2,7 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.ParameterMetadata
+import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.FunctionReferenceImpl
@@ -317,6 +318,44 @@ class ProjectedMemberTest {
                 val failure = assertFailsWith<java.lang.reflect.InvocationTargetException> { call(throwing) }
                 assertEquals("test", assertIs<IllegalArgumentException>(failure.cause).message)
             }
+        }
+    }
+
+    private interface Route {
+        fun echo(input: String = "current"): String = input
+    }
+    private class LocalRoute : Route
+
+    @Test fun anInstalledInterfaceKeepsTheFrozenForwardersReceiverOnlyForSuppliedCalls() {
+        var entries = 0
+        val sibling = object : Route {
+            override fun echo(input: String): String = input.also { entries++ }
+        }
+        val parent = table(Route::class) {
+            add(Route::echo, typeOf<(Route, String) -> String>(), FUNCTION_OPEN or FUNCTION_DECLARED, emptyList()) {
+                val route = it[0] as Route
+                if (isOmitted(it[1])) route.echo() else route.echo(it[1] as String)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("current", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+        }
+        for (jvm in listOf(false, true)) {
+            val model = link(mapOf(Route::class to parent), jvm, target = LocalRoute::class) {
+                add(LocalRoute::echo, typeOf<(LocalRoute, String) -> String>(), FUNCTION_OPEN, emptyList()) { "old" }
+                erasedParameter(null, PARAMETER_INSTANCE, emptyList(), LocalRoute::class, Route::class)
+                plainParameter("old", PARAMETER_VALUE)
+            }
+            val fn = model.functions.values.single()
+            val (receiver, input) = fn.parameters
+            assertEquals("current", input.name)
+            assertEquals("ok", fn.call(LocalRoute(), "ok"))
+            assertFailsWith<NullPointerException> { fn.call(null, "wrong") }
+            assertFailsWith<IllegalArgumentException> { fn.call(sibling, "wrong") }
+            assertFailsWith<IllegalArgumentException> { fn.callBy(mapOf(receiver to sibling, input to "wrong")) }
+            assertEquals(0, entries)
+            assertEquals("current", fn.callBy(mapOf(receiver to sibling)))
+            assertEquals(1, entries)
+            entries = 0
         }
     }
 

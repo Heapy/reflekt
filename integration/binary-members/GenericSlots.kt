@@ -43,6 +43,37 @@ private inline fun observe(label: String, run: () -> Any?) {
 
 private fun KType.className() = (classifier as KClass<*>).simpleName
 
+interface LocalRoute<T> {
+    fun route(item: T, zone: String = "local") = "$zone-$item".also { require(item != 4) }
+}
+
+class LocalDepot : LocalRoute<Int>
+open class BinaryDepot : SharedRoute<Int>
+class DepotChild : BinaryDepot()
+@kotlin.jvm.JvmDefaultWithoutCompatibility
+class DirectDepot : SharedRoute<Int>
+
+// The class forwarding method rejects other implementors. The interface default stub accepts them.
+private fun forwardingDefaults() {
+    val local = object : LocalRoute<Int> {}
+    val shared = object : SharedRoute<Int> {}
+    for ((owner, sibling) in listOf(
+        LocalDepot::class to local, BinaryDepot::class to shared, DepotChild::class to shared,
+    )) {
+        val route = owner.members.single { it.name == "route" }
+        val (receiver, item, zone) = route.parameters
+        val args = mapOf(receiver to sibling, item to 2)
+        check(runCatching { route.call(sibling, 1, "wrong") }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { route.callBy(args + (zone to "wrong")) }.exceptionOrNull() is IllegalArgumentException)
+        val label = if (sibling === local) "local" else "shared"
+        check(route.callBy(args) == "$label-2")
+        val failure = runCatching { route.callBy(args + (item to 4)) }.exceptionOrNull()
+        check(failure is java.lang.reflect.InvocationTargetException && failure.cause is IllegalArgumentException)
+    }
+    check(DepotChild::class.members.single { it.name == "route" }.call(BinaryDepot(), 3, "ok") == "ok-3")
+    check(DirectDepot::class.members.single { it.name == "route" }.call(shared, 3, "ok") == "ok-3")
+}
+
 private fun wideDefaults() {
     val method = BatchJoin::class.members.single { it.name == "apply" }
     val keys = method.parameters
@@ -111,6 +142,7 @@ private fun inspect(receiver: Any) {
 fun main(args: Array<String>) {
     val oracle = args.single() == "oracle"
     wideDefaults()
+    forwardingDefaults()
     for (owner in listOf(TextAccess::class, TextBase::class, ThroughInterface::class, ThroughClass::class)) {
         exercise(owner, ThroughInterface(), oracle)
         exercise(owner, ThroughClass(), oracle)
