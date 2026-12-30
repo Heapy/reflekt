@@ -269,6 +269,22 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["service-discovery", "suite", "class-queries", "release-parents"]] * 2
                          + [["service-discovery", "suite", "class-queries", "replacement"]])
 
+    def test_excluded_companions_are_exercised_from_a_separate_module_when_paired(self):
+        names = ["classes", "compatibility", "pickup", "suite", "published-defaults"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["pickup"][VERSIONS[-1]].remove(4)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("NestedAnnotationReaders", "build"), ("IncrementalFacts", "getNestedReader"),
+            ("IncrementalFacts", "readers"), ("LiteralCallGenerator", "replacement"), ("FileAnalyzer", "collect"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["pickup", "suite", "compatibility", "classes"]] * 4
+                         + [["compatibility", "suite", "classes", "published-defaults"]])
+
     def test_private_nested_headers_require_a_paired_provider_input(self):
         names = ["abstract", "creator-rows", "store-providers", "service-discovery", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

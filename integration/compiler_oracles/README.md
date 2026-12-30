@@ -37,6 +37,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
 | static-orders | Call bound JVM static methods with a recording argument map. Compare enum initialization with map reads and method entry for plain, nullable and unboxed defaults. |
+| pickup | Query two excluded classes from a separate compilation. A private sibling can initialize before the named companion. A later one stays cold, and an absent companion requires a complete traversal. |
 | store-providers | Query companions through KClass values. Observe a private sibling's parent before the companion, defer later siblings and read all children if there is no companion. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |

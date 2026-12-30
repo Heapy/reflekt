@@ -181,6 +181,12 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "pickup": source_contract([
+        ("KClass", "GET|simpleName|0||kotlin.String", (7, 34), (17, 52)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (8, 31), (16, 41)),
+        (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (10, 30)),
+        (FULL_CLASS, "GET|companionObjectInstance|0||kotlin.Any", (12, 30), (14, 32)),
+    ], []),
     "product": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (12, 35)),
         ("KClass", "GET|isFinal|0||kotlin.Boolean", (13, 36)),

@@ -1088,6 +1088,23 @@ class CompilerInputTest(unittest.TestCase):
                                 for site in ("14:33", "17:30")],
         })
 
+    def test_unindexed_companion_reads_are_ordered_in_the_producer(self):
+        name = "pickup"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[name], "boundary.Sentinel")
+        self.assertEqual(profiles.units(name), ["Pickup", "PickupReader"])
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.report_unit(name), "PickupReader")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 7, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "pickup", "Pickup:true:[]", "Desk:[route, pickup]", "true:[route, pickup]",
+            "null:[route, pickup, locker]", "true:[route, pickup, locker, extra]",
+        ])
+        for change in (expected.replace("true:[]", "true:[route]"), expected.replace("Desk:", "null:"),
+                       expected.replace("route, pickup", "extra, pickup, route"), expected.replace(", locker", "")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_literal_array_shapes_are_compared_across_source_and_binary_owners(self):
         profile = "message-formats"
         self.assertEqual(profiles.units(profile), ["Formats", "MessageQueries"])
