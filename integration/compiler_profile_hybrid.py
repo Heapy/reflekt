@@ -91,7 +91,7 @@ RULES = (
     (r"TypeAnalyzer\.|ParentGenerator\.erased$", "hierarchy generic inherited links"),
     (r"\.(mayMissInterface|local)$|ParentGenerator\.", "inherited links java-owners"),
     (r"^MetadataGenerator\.(emitDefaults|defaultReader)$", "live-policy defaults array-roles"),
-    (r"^AnnotationGenerator\.initialize$", "live-policy schema-update array-roles spelling defaults"),
+    (r"^AnnotationGenerator\.(initialize|argumentsOf)$", "live-policy parcel-order schema-update array-roles spelling defaults"),
     (r"^AnnotationGenerator\.instance$", "live-policy schema-update hub-upgrade array-roles transit-labels spelling defaults"),
     (r"^AnnotationGenerator\.visitExpression$", "hub-upgrade indexed-layout spelling binary-arrays defaults"),
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),

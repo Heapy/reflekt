@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "parcel-order": source_contract([], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (26, 22), (28, 29)),
+    ]),
     "hub-upgrade": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (23, 31), (25, 28), (26, 30)),
     ], []),

@@ -1431,6 +1431,23 @@ class CompilerInputTest(unittest.TestCase):
 
         self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHeader-indexed")])
 
+    def test_nested_defaults_initialize_before_the_first_explicit_annotation_argument(self):
+        name = "parcel-order"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("26:22", "28:29")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["parcel", "[]", "[default, explicit]", "EXPRESS:[BOX]",
+                                               "true", "[default, explicit]"])
+        for change in (expected.replace("default, explicit", "explicit, default"),
+                       expected.replace("|[]|", "|[default]|"), expected.replace("[BOX]", "[]"),
+                       expected.replace("true", "false")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):
         from compiler_profile_grade import witness
 

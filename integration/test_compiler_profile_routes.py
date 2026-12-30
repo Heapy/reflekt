@@ -154,6 +154,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy schema-update hub-upgrade array-roles",
+            "AnnotationGenerator.argumentsOf": "live-policy parcel-order schema-update array-roles",
             "AnnotationGenerator.visitExpression": "hub-upgrade indexed-layout spelling binary-arrays",
             "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
