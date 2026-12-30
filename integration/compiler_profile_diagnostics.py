@@ -187,7 +187,14 @@ def callable_views(*derived):
                      for name in ("KCallable", *derived))
 
 
+MARKET_READER = source_contract([], [
+    ("KCallable", "GET|annotations|0||kotlin.collections.List", (19, 31), (21, 32), (22, 35)),
+])
+
+
 SOURCE_CONTRACTS = {
+    "market-local": MARKET_READER,
+    "market-refresh": MARKET_READER,
     "offer-page": source_contract([], [
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (27, 22), (29, 32)),
     ]),
