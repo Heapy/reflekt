@@ -1008,6 +1008,23 @@ class CompilerInputTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.observations("method-owners", prefix + old, {}, False)
 
+    def test_unit_getters_keep_their_result_and_overloaded_receiver_annotations(self):
+        name = "flag-board"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.dependencies(Path("fixture"), name), [Path("fixture/TraceFlags-external")])
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("13:31", "members"), ("15:25", "getter"), ("16:27", "parameters"),
+                                                   ("18:28", "returnType"), ("19:31", "annotations")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]")
+        for change in (expected.replace("Double[][]", "double"), expected.replace("Byte[]", "byte"),
+                       expected.replace(":true:", ":false:")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_binary_array_overloads_match_method_and_parameter_by_boxed_component(self):
         from compiler_profile_grade import witness
 

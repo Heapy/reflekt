@@ -188,6 +188,17 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "flag-board": source_contract([
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (17, 24)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (17, 29), (18, 39)),
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (19, 62)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (13, 31)),
+        ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (15, 25)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (16, 27)),
+        ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (18, 28)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (19, 31)),
+    ]),
     "transfers": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (12, 52)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (15, 29)),
