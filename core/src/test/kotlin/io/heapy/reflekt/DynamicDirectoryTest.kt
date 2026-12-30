@@ -133,6 +133,33 @@ class DynamicDirectoryTest {
         }
     }
 
+    @Test fun discoveryDuringNameLookupRetainsAnAlreadyPublishedShadowedEntry() {
+        lateinit var index: Lookup
+        val key = object : Mirror() {
+            var discover = false
+
+            override val qualifiedName: String
+                get() {
+                    if (discover) {
+                        discover = false
+                        index.all
+                    }
+                    return this@DynamicDirectoryTest.name
+                }
+        }
+        val directory = Directory(listOf(type, key))
+        index = Lookup(listOf(directory))
+        val primary = assertNotNull(index.entry(type))
+        directory.position = 1
+        val shadowed = assertNotNull(index.entry(key))
+        directory.position = -1
+        assertSame(shadowed, index.entry(key))
+        key.discover = true
+        assertSame(shadowed, index.entry(key))
+        assertSame(shadowed, index.all.types[key])
+        assertSame(primary, index.entry(type))
+    }
+
     @Test fun discoveryDuringACopySupersedesThePendingShadowedEntry() {
         val witness = ReentrantMirror()
         val requested = Mirror()

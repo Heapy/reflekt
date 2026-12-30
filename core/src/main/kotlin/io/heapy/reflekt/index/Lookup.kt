@@ -103,7 +103,8 @@ public class Lookup internal constructor(
             val entry = open(directory, position, name, type)
             if (entry != null) return entry
         }
-        return null
+        // Discovery can replace both caches while a mirror supplies its name.
+        return catalog?.find(name, type)
     }
 
     private fun select(directory: ReflektDirectory, position: Int): Lazy<CatalogBuilder> {
