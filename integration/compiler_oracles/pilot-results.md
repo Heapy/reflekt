@@ -307,3 +307,9 @@ Of 17 paired changes on macOS, 15 repeated earlier credit. **One addition on 24 
 `product` checks two properties named `annotations`. Only the KClass read and its `isFinal` query belong in the report. With no implicit null check in the application, a false positive on the ordinary getter, business method or print call has a unique source position and a verifiable signature.
 
 Independent replay verified **three additions on nine shared sites**. All three incorrectly warned about all three ordinary calls. One lost the two real queries as well. `owned` had seven invalid reports and two survivors (28 K2 launches in 73 s). `product` retained four invalid reports and two survivors (34 launches in 95 s). The original compiler produced no warnings in REPORT or STRICT under either optimization setting on both K2s on macOS.
+
+### Incremental nested annotations on f8f88e33
+
+`header-history` adds an enum default to a marker on the superclass of a private nested class. Require the previous and clean outputs to match Full. The canary must observe the edit. The unmodified plugin refreshes both the nested owner and the caller through their annotation dependencies. Full needs neither refresh.
+
+**One addition on one shared site** in `AnnotationAccess`. The plugin control and both mutant runs rebuilt the annotated class. The mutation skipped the two additional files. The unchanged caller returned the correct companion with no enum initialization on both marked and plain runs. A clean rebuild initialized it. The macOS history took 50 K2 invocations in 143 s including the drivers and refresh iterations. `service-discovery` survived (ten invocations in 56 s). The three application snapshots are independent of the private lookup messages, which only check that the edit ran as planned.

@@ -11,7 +11,7 @@ RULES = (
     (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$", "internal-paths related-indexed inherited"),
     (r"CallableAnalyzer\.requiresParent$", "internal-paths unindexed-members related-indexed inherited"),
     (r"IncrementalLookups\.ancestry$", "java-history"),
-    (r"IncrementalLookups\.record$", "retention-history java-history literals"),
+    (r"IncrementalLookups\.record$|^AnnotationAccess\.record(\$.*)?$", "retention-history header-history java-history literals"),
     (r"ReflectionResolver\.getNeedsBridge$", "revoked-defaults related-indexed private-table abstract"),
     (r"ReflectionResolver\.resolve$|OperationRegistry\.classes$", "migration related-indexed dispatch"),
     (r"ReflectionRecognizer\.surface$", "product owned dispatch migration"),

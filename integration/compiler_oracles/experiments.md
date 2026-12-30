@@ -777,4 +777,6 @@ select_plan 5cd9d9ea92498b8135ba7187938459bb2c533b4942686de72eeb4dc341145810
 at_slots product-owned owned 788 915 1277 1530 2348 2665 2844 2954 3937
 at_slots product-shadow product 788 915 1277 1530 2348 2665 2844 2954 3937
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-product product
+at_slots header-service service-discovery 2709
+at_slots header-depot header-history 2709
 ```

@@ -11,7 +11,10 @@ from compiler_mutation.runner import JVM, SampleError
 
 NAME = "java-history"
 RETENTION = "retention-history"
-NAMES = {NAME, RETENTION}
+HEADER = "header-history"
+NAMES = {NAME, RETENTION, HEADER}
+HEADER_OLD = "header|previous:1|Desk:[]"
+HEADER_NEW = "header|current:1|Desk:[region]"
 RETAINED = "retention|current:1|1"
 PHASES = ("History", "HistoryEdit", "HistoryClean")
 RUNTIME = dict(initial="History", clean="HistoryClean", application="HistoryEdit")
@@ -32,6 +35,11 @@ RETENTION_SOURCES = {
     "Canary.kt": FIXTURES / "RetentionCanary.kt",
     "Query.kt": FIXTURES / "RetentionQuery.kt",
 }
+HEADER_SOURCES = RETENTION_SOURCES | {
+    "Model.kt": FIXTURES / "DirectoryBase.kt",
+    "Nodes.kt": FIXTURES / "DirectoryNodes.kt",
+    "Query.kt": FIXTURES / "DirectoryQuery.kt",
+}
 
 
 def run(cp, path, plugin, launch, controls, register, profile):
@@ -39,11 +47,13 @@ def run(cp, path, plugin, launch, controls, register, profile):
         work = Path(tmp).resolve()
         src = work / "src"
         (src / "sample").mkdir(parents=True)
-        sources = RETENTION_SOURCES if profile == RETENTION else SOURCES
+        sources = {NAME: SOURCES, RETENTION: RETENTION_SOURCES, HEADER: HEADER_SOURCES}[profile]
         for dest, source in sources.items():
             shutil.copyfile(source, src / dest)
         ancestor = src / "Ancestor.kt"
         marker = "@Retention(AnnotationRetention.BINARY) annotation class Tag\n" if profile == RETENTION else ""
+        if profile == HEADER:
+            marker = "annotation class Region\n"
         ancestor.write_text(ancestor.read_text() + "\n" + marker + 'const val HISTORY = "previous"\n')
         driver = os.pathsep.join([cp["compiler"], str(controls / "history-driver")])
         for phase in PHASES:
@@ -51,6 +61,8 @@ def run(cp, path, plugin, launch, controls, register, profile):
                 edited = ancestor.read_text().replace("previous", "current")
                 if profile == RETENTION:
                     edited = edited.replace("AnnotationRetention.BINARY", "AnnotationRetention.RUNTIME")
+                if profile == HEADER:
+                    edited = edited.replace("annotation class Region", "annotation class Region(val code: Location = Location.EU)")
                 ancestor.write_text(edited)
             target = work / ("clean" if phase == "HistoryClean" else "build") / "classes"
             args = [*JVM, "-Xmx1536m", "-cp", driver, "HistoryKt", work, phase,
@@ -90,12 +102,17 @@ def split(logs):
 
 def validate(logs, value, sample, plugin, name=NAME):
     retention = name == RETENTION
-    old, new = ("retention|previous:1|0", RETAINED) if retention else (OLD, NEW)
+    old, new = {
+        NAME: (OLD, NEW), RETENTION: ("retention|previous:1|0", RETAINED), HEADER: (HEADER_OLD, HEADER_NEW),
+    }[name]
     if (sample(logs["initial"], old) != old or sample(logs["clean"], new) != new
             or not value.startswith(new.rpartition("|")[0] + "|")):
         raise SampleError("Invalid history controls or stale canary")
     phases = split(logs)
-    if retention:
+    if name == HEADER:
+        fresh = "false [Ancestor.kt, Canary.kt, Model.kt, Nodes.kt, Query.kt] OK"
+        refreshed = r"true \[Ancestor\.kt, Canary\.kt, Model\.kt(?:, Nodes\.kt)?(?:, Query\.kt)?\] OK"
+    elif retention:
         fresh = "false [Ancestor.kt, Canary.kt, Model.kt, Query.kt] OK"
         refreshed = r"true \[Ancestor\.kt, Canary\.kt, Model\.kt(?:, Query\.kt)?\] OK"
     else:
@@ -109,7 +126,19 @@ def validate(logs, value, sample, plugin, name=NAME):
             or "IC-MSG: Incremental compilation completed" not in phases["HistoryRefresh"]
             or "/Canary.kt is marked dirty: dirty member sample#HISTORY\n" not in phases["HistoryRefresh"]):
         raise SampleError(f"Unexpected incremental compilation history: {steps}")
-    if retention:
+    if name == HEADER:
+        refresh = phases["HistoryRefresh"]
+        if ("IC-MSG: Process SignatureChanged(fqName = sample.Region)\n" not in refresh
+                or "/Model.kt is marked dirty: dirty member sample#Region\n" not in refresh
+                or value not in (HEADER_NEW, "header|current:1|Desk:[]")):
+            raise SampleError("Inconsistent header edit")
+        for source in ("Nodes.kt", "Query.kt"):
+            rebuilt = source in steps["HistoryRefresh"][0]
+            lookup = f"/{source} is marked dirty: dirty member sample#Region\n"
+            if (rebuilt != (lookup in refresh) or (rebuilt and not plugin)
+                    or (plugin and value == HEADER_NEW and not rebuilt)):
+                raise SampleError(f"Inconsistent header invalidation for {source}")
+    elif retention:
         refresh = phases["HistoryRefresh"]
         rebuilt = "Query.kt" in steps["HistoryRefresh"][0]
         if ("IC-MSG: Process SignatureChanged(fqName = sample.Tag)\n" not in refresh

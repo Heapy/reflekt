@@ -25,6 +25,48 @@ def logs():
                 initial=OLD, clean=NEW)
 
 
+class HeaderHistoryTests(unittest.TestCase):
+    profile = "header-history"
+    saved = "header|previous:1|Desk:[]"
+    current = "header|current:1|Desk:[region]"
+    stale = "header|current:1|Desk:[]"
+
+    def timeline(self, *additional):
+        fresh = "IC-STEP: false [Ancestor.kt, Canary.kt, Model.kt, Nodes.kt, Query.kt] OK\n"
+        changes = "IC-MSG: Process SignatureChanged(fqName = sample.Region)\n"
+        files = ("Model.kt", *additional)
+        changes += "".join(f"IC-MSG: /tmp/{f} is marked dirty: dirty member sample#Region\n" for f in files)
+        refresh = EDIT.replace("Canary.kt]", "Canary.kt, " + ", ".join(files) + "]")
+        edit = refresh.replace("IC-STEP: true [Ancestor.kt,", changes + "IC-STEP: true [Ancestor.kt,")
+        return dict(History=fresh, HistoryEdit=edit, HistoryClean=fresh, initial=self.saved, clean=self.current)
+
+    def test_only_the_incremental_result_can_omit_the_enum(self):
+        self.assertEqual(PROFILES[self.profile][-1], self.current)
+        self.assertEqual(passes(self.profile), 4)
+        self.assertEqual(observations(self.profile), {"REPORT.fallback": []})
+        for plugin, files, result in [(False, (), self.current), (True, ("Nodes.kt", "Query.kt"), self.current),
+                                      (True, (), self.stale), (True, ("Nodes.kt",), self.stale)]:
+            row = validate(self.timeline(*files), result, audit.sample, plugin, self.profile)
+            self.assertEqual(set(row), {"History", "HistoryEdit", "HistoryRefresh", "HistoryClean"})
+
+    def test_both_lookups_and_the_unchanged_sources_are_checked(self):
+        complete = self.timeline("Nodes.kt", "Query.kt")
+        for plugin, timeline, result in (
+            (False, complete, self.current), (True, self.timeline("Query.kt"), self.current),
+            (True, self.timeline("Nodes.kt"), self.current), (True, self.timeline(), self.saved),
+            (True, complete | dict(initial=self.stale), self.current), (True, complete | dict(clean=self.stale), self.stale),
+            (True, complete, self.current.replace("Desk", "null")),
+            (True, complete, self.current.replace("region", "region, region")),
+        ):
+            with self.subTest(result=result), self.assertRaises(SampleError):
+                validate(timeline, result, audit.sample, plugin, self.profile)
+        for token in ("sample.Region", "Model.kt is", "Nodes.kt is", "Query.kt is", "sample#HISTORY",
+                      "Ancestor.kt]", "Canary.kt, Model.kt", "Incremental compilation completed"):
+            bad = complete | dict(HistoryEdit=complete["HistoryEdit"].replace(token, "missing"))
+            with self.subTest(token=token), self.assertRaises(SampleError):
+                validate(bad, self.current, audit.sample, True, self.profile)
+
+
 class RetentionHistoryTests(unittest.TestCase):
     profile = "retention-history"
     saved = "retention|previous:1|0"

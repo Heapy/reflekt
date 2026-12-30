@@ -240,6 +240,7 @@ PROFILES = {
                "module.queries|[[Ljava.lang.String;|[Branch, Factory, Leaf]|[Branch, Leaf]|ambiguous|wide:code"),
     history.NAME: (history.PHASES[0], None, "query.QueryKt", history.NEW),
     history.RETENTION: (history.PHASES[0], None, "query.QueryKt", history.RETAINED),
+    history.HEADER: (history.PHASES[0], None, "query.QueryKt", history.HEADER_NEW),
     "java-owners": ("JavaOwners", None, "boundary.JavaOwnersKt",
                     "java.owners|[Any, Callable, Runnable]|[0, 0, 1]|[call, run]|2:2|0"),
     "restricted": ("Restricted", None, "boundary.RestrictedKt",

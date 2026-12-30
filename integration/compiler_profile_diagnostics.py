@@ -5,6 +5,7 @@ from urllib.parse import unquote
 
 from compiler_mutation.plan import VERSIONS
 from compiler_mutation.runner import MARKER, normalize
+import compiler_profile_history as history
 from compiler_profile_inputs import FIXTURES, PORTABLE_PROFILES, REPLACEMENTS, units
 from decision_trace import read_trace
 from mode_diagnostics import diagnostics
@@ -1068,16 +1069,22 @@ RETENTION_SITES = {
 }
 
 
+HEADER_SITES = {
+    ("Canary.kt", 8, 47): RETENTION_SITES["Canary.kt", 8, 47],
+    ("Query.kt", 8, 33): (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass"),
+    ("Query.kt", 9, 41): ("KClass", "GET|simpleName|0||kotlin.String"),
+}
+
+
 def history_report(logs, profile):
     """Keep warnings separate across initial compilation, edit, query refresh and clean rebuild."""
-    retention = profile == "retention-history"
-    sites = RETENTION_SITES if retention else HISTORY_SITES
+    sites = {history.NAME: HISTORY_SITES, history.RETENTION: RETENTION_SITES, history.HEADER: HEADER_SITES}[profile]
     rounds = ("History", "HistoryEdit", "HistoryRefresh", "HistoryClean")
     if logs is None:
         return {"REPORT.fallback": sorted(
             f"{phase}/{file}:{line}:{column} {sig[1].split('|')[1]} ({INDEXED_REASON})"
             for phase in rounds if phase != "HistoryEdit"
-            for (file, line, column), sig in sites.items() if not retention and sig != _NAME
+            for (file, line, column), sig in sites.items() if profile == history.NAME and sig != _NAME
         )}
     if set(logs) != set(rounds):
         raise ValueError("Incomplete history reports")
@@ -1112,7 +1119,7 @@ def emitted(name, logs, version):
         return observations(name, logs["PortableReader"], version=version)
     if name in PORTABLE_PROFILES or name == "js":
         return {}
-    if name in {"java-history", "retention-history"}:
+    if name in history.NAMES:
         return history_report(logs, name)
     caller = report_unit(name)
     reports = {unit: normalize(logs[unit]) for unit in units(name)}
@@ -1166,7 +1173,7 @@ def portable_report(log, version):
 def observations(name, log=None, *, version=None):
     """With no log, return the fixture contract. Every supplied log must pass independent checks."""
     values = {}
-    if name in {"java-history", "retention-history"}:
+    if name in history.NAMES:
         return history_report(log, name)
     if name == "portable-binary":
         return {"REPORT.portable": portable_report(log, version)}

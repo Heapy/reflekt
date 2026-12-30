@@ -61,7 +61,7 @@ def output_kind(path, profile):
         return "annotation"
     if profile == "suite":
         sources = ("Program", "Observe", "Model", "Catalog")
-    elif profile in {"java-history", "retention-history"}:
+    elif profile in {"java-history", "retention-history", "header-history"}:
         sources = ("Query", "Canary")
     else:
         sources = units(profile)
