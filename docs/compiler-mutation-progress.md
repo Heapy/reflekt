@@ -48,14 +48,15 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| b3864986 | [Partial member groups](../integration/compiler_oracles/pilot-results.md#public-member-selections-and-abstract-constructors) kept four detections. All 13 registry changes reproduced at ea345321. | 10 / 20 |
+| b3864986 | [Provider results and visibility](../integration/compiler_oracles/pilot-results.md#inherited-visibility-and-provider-results) retained five and include the earlier ten menu gains. All 31 registry changes reproduced at ea345321. | 27 / 68 |
+| b3864986 | Filtered annotation discovery detected four losses. One compiler error remained. | 4 / 5 |
 | b3864986 | Abstract constructor modifiers. Two retained, six exception changes excluded. | 1 / 10 |
 | b3864986 | [Class modifiers](../integration/compiler_oracles/pilot-results.md#class-modifiers-and-ordered-parents) with three focused slots. All ten detected in 12 trials. The four prior detections remain. | 6 / 10 |
 | b3864986 | [Two annotation batches](../integration/compiler_oracles/pilot-results.md#two-annotation-batches) retained one detection and reached two new positions. One lost the full list on both reads, also at ea345321. | 0 / 16 and 1 new |
 | ea345321 | [Projected keys and primitive annotations](../integration/compiler_oracles/pilot-results.md#projected-keys-and-primitive-annotations). Retained two and 14 respectively. Repeated all four additions on 6c54511f and b3864986. | 2 / 14 and 2 / 29 |
 | ea345321 | [Defensive annotation reads](../integration/compiler_oracles/pilot-results.md#defensive-annotation-reads). All 24 earlier detections retained across two inputs. Repeated the three getter observations on 6c54511f and b3864986. | 1 / 44 |
 
-See [earlier pilots](../integration/compiler_oracles/campaign-history.md#targeted-evidence). These comparisons overlap and cannot be summed or applied to a full score.
+See [earlier pilots](../integration/compiler_oracles/campaign-history.md#targeted-evidence). These comparisons overlap and cannot be summed or applied to a full score. [Four discarded return values](../integration/compiler_oracles/pilot-results.md#unused-member-and-field-completeness) can be separated from constructor completeness in production. Keep all four sites in the denominator.
 
 ## Reproduce
 

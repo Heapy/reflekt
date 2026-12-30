@@ -1469,6 +1469,25 @@ at_slots menu-choice menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 
 # Restore all three before menu-linked.
 at_slots menu-linked menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-links19 menu-registry
+at_slots factory-bare menu-registry 314 884 2544 3657 4615
+at_slots rows-bare menu-registry 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+# Upgrade Menus.kt, MenuReader.kt and the menu-registry contract to 89ca5699.
+at_slots factory-rows menu-registry 314 884 1757 1862 1899 2036 2057 2107 2139 2187 2497 2544 2592 2745 3133 3239 3423 3531 3641 3657 3739 4166 4336 4360 4615
+at_slots rows-covered menu-registry 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-ctor19 menu-registry
+# Start again at b3864986.
+at_slots labels-keys annotation-keys 454 559 1447 2676 3363
+at_slots labels-unfiltered abstract 31 454 559 1291 1447 2676 3363
+at_slots labels-admissions admissions 454 559 1447 2676 3363
+at_slots labels-registered print-registry 454 559 1447 2676 3363
+at_slots toolbar-previous internal-paths 77 116 160 183 614 688 689 1053 1201 1496 1786 1888 1899 2017 2113 2120 2541 2592 2698 2717 2863 3239 3423 3563 3598 3739 4160 4196 4387 4526 4638 4667 4672
+at_slots rows-prior member-contract 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+at_slots rows-visible member-contract 1635 2046
+at_slots rows-binary internal-paths 48 279 984 989 1154 1635 1819 2046 2469 2677 3414 3578 4366 4582 4590
+# Add the two menu files, diagnostic contract, expected output and library settings from c7d4dad4.
+at_slots factory-menus menu-registry 77 116 160 183 314 614 688 689 884 1053 1201 1496 1757 1786 1862 1888 1899 2017 2036 2057 2107 2113 2120 2139 2187 2497 2541 2544 2592 2698 2717 2745 2863 3133 3239 3423 3531 3563 3598 3641 3657 3739 4160 4166 4196 4336 4360 4387 4526 4615 4638 4667 4672
+at_slots rows-published menu-registry 48 279 984 989 1154 1635 1819 2046 2469 2677 3414 3578 4366 4582 4590
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-bars19 menu-registry
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1641,4 +1660,13 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-a
 # Start again at ea345321. Add the menu-registry files and contracts from eec9c4eb.
 at_slots menu-live-linked menu-registry 1756 1859 1898 2033 2055 2102 2133 2182 2498 2597 2745 3130 3239 3435 3550 3659 3757 4178 4353 4375
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-links19 menu-registry
+# Upgrade Menus.kt, MenuReader.kt and the menu-registry contract to 89ca5699.
+at_slots factory-live menu-registry 309 888 1756 1859 1898 2033 2055 2102 2133 2182 2498 2547 2597 2745 3130 3239 3435 3550 3659 3675 3757 4178 4353 4375 4636
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-ctor19 menu-registry
+# Start again at ea345321.
+at_slots labels-live print-registry 455 559 1447 2681 3373
+# Add the two menu files, diagnostic contract, expected output and library settings from c7d4dad4.
+at_slots menus-published menu-registry 77 114 162 185 309 610 691 692 888 1056 1204 1494 1756 1786 1859 1887 1898 2015 2033 2055 2102 2108 2115 2133 2182 2498 2544 2547 2597 2702 2720 2745 2864 3130 3239 3435 3550 3579 3616 3659 3675 3757 4172 4178 4209 4353 4375 4400 4538 4636 4658 4691 4696
+at_slots menus-published-rows menu-registry 46 275 989 995 1156 1635 1816 2043 2470 2682 3424 3595 4381 4601 4611
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-bars19 menu-registry
 ```

@@ -770,3 +770,30 @@ Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) 
 The eight `extra18-*` selections on `b3864986` tried 71 pairs outside the four-input schedule at `c01ffd46`. Reusing verified controls cost 170 additional K2 launches in 503 s. There were 42 survivals, 21 compiler errors, four application errors and three paired value changes. The remaining trial was a **blocking harness error**. On both K2s the marked `archived-annotations` trial at `AnnotationFactory.annotationFactory` printed 14 warnings before its application response. Preserve the logs and failed merge, with zero credit. The hosted schedule chose other inputs for that site.
 
 All three changes concerned enum initialization under dependency replacement. They repeated on `ea345321` (42 launches in 97 s). On `b3864986`, both `sig-was-*` inputs survived all three, but `signature-shelf` detected them. Compare it with `extra18-published-types` plus `signature-replaced`. Across 18 shared positions the replacement retained 11 detections, gained none and lost one to a version disagreement. Six remained uncredited. Keep `shelf` in the four-input schedule. These four follow-up selections used 164 additional launches in 437 s.
+
+### Inherited visibility and provider results
+
+On `b3864986` compare the [listed pilots](experiments.md#additional-selections-on-macos-arm64) with the full 4,741-site plan. The launch counts below include Kotlin support and caller compilation. Reused controls count once.
+
+- Adding primary and secondary constructors with and without a known primary to `menu-linked` retained 13 detections. Five sites that survived `factory-bare` (10 K2 launches in 26 s) changed the constructor list or lost its completeness flag in `factory-rows` (96 in 243 s). Six survived and one failed compilation. All 18 changes repeated at `ea345321` (96 in 236 s).
+- Keep `toolbar-previous` (78 in 199 s) and `factory-rows` as the comparison for `factory-menus`. A public Kotlin override, a Java namesake and a second inherited hop must retain different function and property groups. **Four additions on 53 sites** at `MetadataGenerator.kt:317` and `IndexScope.kt:132,138`, 19 retained and 30 uncredited.
+- On 15 other sites, `rows-prior`, `rows-visible` and `rows-binary` detected none (60 in 161 s). On the first 13, `rows-bare` detected four and `rows-covered` six (72 in 175 s). With a mutable inherited property, `rows-published` detected eight on 15, including two more setter changes at `MetadataGenerator.kt:330`. Five compiler errors and two survivals remain.
+- For the union, use `menu-previous`, `factory-bare`, `toolbar-previous`, `rows-prior`, `rows-visible` and `rows-binary` before. Replace only `factory-bare` and `rows-prior` with `factory-menus` and `rows-published` after. **27 added, five retained, 36 uncredited on 68 distinct shared sites**. This includes the earlier ten menu gains. The final registry alone detected 31 (210 in 551 s), with 15 compiler errors, 15 survivals and seven version disagreements. `menus-published` and `menus-published-rows` at `ea345321` matched all 31 public value pairs (210 in 505 s). REPORT and STRICT remained clean with enabled and disabled passes at both revisions.
+- Separately compare the three inputs in `labels-keys`, `labels-admissions` and `labels-unfiltered` (42 in 131 s including two order checks) with `labels-registered` (18 in 50 s). Four of five common positions in `IndexGenerator.annotationNames` dropped classes, objects or functions from annotation-filtered discovery despite successful unfiltered discovery. One compiler error. The four changes repeated at `ea345321` in `labels-live` (28 in 72 s). Route the existing `print-registry` input first.
+
+### Unused member and field completeness
+
+Four boolean return flips at `b3864986` have no effect on ordinary plugin output in either payload. Keep them in the denominator, including slot 3658 which the hosted inputs never reached. Inspect both payloads with the campaign JAR.
+
+```bash
+work=$(mktemp -d)
+for version in 2.4.21 2.5.0; do
+  for name in MemberCoverage MetadataGenerator; do
+    path=META-INF/kotlin/plugin/io.heapy.reflekt/versions/$version/io/heapy/reflekt/plugin/generation
+    unzip -p "$jar" "$path/$name.class" >"$work/$name.class"
+    javap -p -c -v "$work/$name.class" >"$work/$version-$name.txt"
+  done
+done
+```
+
+The only caller of `MemberCoverage.record` (3133) returns its boolean unchanged from the member callback (4590). Both field callback returns (163, 3658) have the same consumer. All row effects precede the flip. In `emitRows$lambda$1`, both branches reach the increment at 101. Only the private completeness accumulator can differ. Its sole read returns from `emitRows`. Field and member callers discard it at offsets 105 and 142. In contrast, the constructor caller stores it at 43 and branches at 47. The two constructor completeness changes at 2677 and 3578 were detected. Consider separating side-effect-only iteration from constructor aggregation.
