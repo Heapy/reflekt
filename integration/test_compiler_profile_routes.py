@@ -221,18 +221,24 @@ class ProfileRoutesTest(unittest.TestCase):
                 self.assertEqual([row["planned"] for row in rows],
                                  [[first, "suite", second, last] for last in (third, alternate, alternate)])
 
-    def test_optional_annotation_values_prefer_distinct_binary_arguments_only_on_joint_hits(self):
-        names = ["abstract", "column-labels", "suite"]
-        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
-        for i, v in enumerate(VERSIONS, 1):
-            hits["column-labels"][v].remove(i)
-        for site in self.plan["sites"][:3]:
-            site["method"] = "optionalValue"
-            for target in site["targets"].values():
-                target["path"] = "MemberGenerator.kt"
-        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
-        self.assertEqual([r["planned"] for r in rows[:3]],
-                         [["column-labels", "suite"], ["suite", "abstract"], ["suite", "abstract"]])
+    def test_prefer_specific_binary_inputs_only_when_reached_on_both_versions(self):
+        for source, method, preferred, other in [
+            ("MemberGenerator.kt", "optionalValue", "column-labels", "abstract"),
+            ("QuerySpecialization.kt", "stable", "factory-keys", "links"),
+            ("QuerySpecialization.kt", "guardedMembers", "replacement", "links"),
+        ]:
+            with self.subTest(method=method):
+                names = [other, preferred, "suite"]
+                hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+                for i, v in enumerate(VERSIONS, 1):
+                    hits[preferred][v].remove(i)
+                for site in self.plan["sites"][:3]:
+                    site["method"] = method
+                    for target in site["targets"].values():
+                        target["path"] = source
+                rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+                self.assertEqual([r["planned"] for r in rows[:3]],
+                                 [[preferred, "suite"], ["suite", other], ["suite", other]])
 
     def test_member_coverage_checks_constructor_completeness_with_source_and_binary_parents(self):
         names = ["actions", "internal-paths", "parent-rows", "local-rows", "slots", "defaults", "bridges"]
@@ -896,6 +902,14 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table[:3]], [
             ["java-history", "suite", "origin-queries"], ["suite", "origin-queries", "module"],
+            ["scope", "suite", "hidden"],
+        ])
+        # A factory fallback can also reach the member checks. Preserve their earlier witnesses.
+        names.append("factory-keys")
+        hits["factory-keys"] = {v: [0, 1, 2] for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["java-history", "suite", "factory-keys"], ["factory-keys", "suite", "origin-queries"],
             ["scope", "suite", "hidden"],
         ])
 
