@@ -3,9 +3,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from compiler_control_review import load_dispatch, verify
 from compiler_incremental_score import VERSIONS, bounded_followups, measured_profiles, report
 from compiler_mutation.plan import digest
-from compiler_observability import source_locations
+from compiler_observability import map_sites, source_locations
 
 
 def inventory(*methods):
@@ -50,6 +51,56 @@ class IncrementalScoreTest(unittest.TestCase):
     def setUp(self):
         self.base = inventory(("read", "a", "AB"), ("removed", "b", "CD"))
         self.head = inventory(("read", "a", "AC"), ("added", "cd", "EF"))
+
+    def test_schedule_matches_unchanged_positions_without_transferring_results(self):
+        base = inventory(("read", "abc", "AB"))
+        head = inventory(("read", "def", "AB"), ("extra", "g", "XY"))
+        before = [[trial(key, "value_change", True) for key in "abc"]]
+        # A second detector for the first site is sufficient to keep it on the schedule.
+        before.append([trial("a", "value_change", True, profile="second"), trial("b"), trial("c")])
+        reach = {"reader": {VERSIONS[0]: [0, 1, 2, 3], VERSIONS[1]: [0, 1, 3]},
+                 "second": {v: [0, 1, 2, 3] for v in VERSIONS}}
+        rows = [dict(row, planned=["second"]) for row in map_sites(head[0], reach)]
+        result = inspect(base, head, before, dispatch=(set(reach), rows))
+        self.assertEqual(result["schedule"]["counts"], {"scheduled": 1, "omitted": 1, "unavailable": 1})
+        self.assertEqual(result["schedule"]["missing"], [
+            dict(base="b", head="e", state="omitted", previous=["reader"], paired=["reader"], planned=["second"]),
+            dict(base="c", head="f", state="unavailable", previous=["reader"], paired=[], planned=["second"]),
+        ])
+        self.assertEqual(result["coverage_counts"], {"paired": 3, "one_version": 1})
+        self.assertEqual(result["previous_counts"], {"needs_replay": 3})
+        self.assertEqual(result["paired_pending"], ["g"])
+        self.assertEqual((result["tested"], result["confirmed"], result["score_percent"]), (0, 0, None))
+
+    def test_schedule_disagreement_is_preserved_and_only_replayed_trials_supply_credit(self):
+        reach = {"reader": {v: [0, 1] for v in VERSIONS}}
+        rows = [dict(row, planned=row["paired"]) for row in map_sites(self.head[0], reach)]
+        after = [[trial("a", "value_change", True), trial("c"), trial("d")]]
+        result = inspect(self.base, self.head, after=after, dispatch=(set(reach), rows))
+        self.assertEqual((result["confirmed"], result["tested"]), (1, 1))
+        self.assertEqual(result["changed_coverage_counts"], {"paired": 1, "mixed": 1, "no_hits": 1})
+        self.assertEqual(result["sites"][1]["coverage"]["mixed_profiles"], ["reader"])
+        with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+            inspect(self.base, self.head, dispatch=(set(reach), rows[:-1]))
+        rows[0]["paired"] = []
+        with self.assertRaisesRegex(ValueError, "two K2 controls"):
+            inspect(self.base, self.head, dispatch=(set(reach), rows))
+
+    def test_dispatch_requires_a_separate_checkout_and_pinned_full_hybrid_manifest(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            with self.assertRaisesRegex(ValueError, "separate trusted"):
+                load_dispatch("plan", folder, folder, "bundle")
+            request = dict(schema=1, purpose="current-hybrid", options={"hybrid": 4}, original=None)
+            path = folder / "manifest.json"
+            path.write_text(json.dumps(request))
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                verify(folder, "different", "plan")
+            for key, value in [("pilot_sites", ["a"]), ("pilot", 4), ("max_sites", 1), ("per_site", 1)]:
+                data = dict(request, options={"hybrid": 4, key: value})
+                path.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, "full hybrid"):
+                    verify(folder, digest(data), "plan")
 
     def test_one_changed_version_includes_the_entire_method_despite_matching_id(self):
         result = inspect(self.base, self.head)

@@ -4,7 +4,9 @@
 
 **40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ea345321`, 4,760 sites require **1,904** and **4,046** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
-The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
+The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same compiler JAR as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The 167 control inputs reproduced 4,293 paired sites, 63 only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The schedule covers all paired sites with 16,015 of 266,501 pairs. Of 1,424 unchanged positions with a witness at `33c60d07`, 1,413 schedule a previous detecting input and 11 omit it. No head trial or score follows from controls.
+
+The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -302,6 +304,20 @@ python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar
 asm=$(PYTHONPATH=integration python3 -c 'from compiler_branch_paths import default_asm; print(default_asm())')
 javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPaths{,Test}.java
 java -cp "$frozen:$asm" VersionPathsTest
+```
+
+To check the `c01ffd46` control schedule before merge, keep the `33c60d07` variables above. Set `bundle` to the extracted `compiler-control` artifact 18259389436 (ZIP SHA-256 `da0aebb39cc49498997e43e31bc19668cb10ff1486844a848c49741fd776d171`). Reuse the two path commands above with the head plan and bundle ID, omitting `--gaps`.
+
+```bash
+dispatch=$(mktemp -d)
+git archive c01ffd46 | tar -xf - -C "$dispatch"
+head_id=a1326b2c5f58717d11417e07e1f53ec8c7533c9be5d9897646881da4b8a0a6a9
+control_id=b45b4caf677743f9eaeab892c7b00e6d355e1a80bf16f21faf672d322ad8d8bc
+python3 integration/compiler_incremental_score.py \
+  --base "$archive/current-plan.json" "$compiler/compiler.jar" "${pins[5]}" \
+  --base-campaign "$frozen" "$archive" "${pins[3]}" "${pins[7]}" "${pins[9]}" \
+  --head "$bundle/compiler/plan.json" "$bundle/compiler/compiler.jar" "$head_id" \
+  --head-controls "$dispatch" "$bundle" "$control_id" --out "$dispatch/schedule.json"
 ```
 
 Use an absolute `compiler` path and JDK 17 for each residual run. At `1777b518` use `n=2`. At `33c60d07` run once for each of `n=1` and `n=2`. Check the emitted digest independently on the same host. Count the original exhaustions only once across groups with different remaining counts.

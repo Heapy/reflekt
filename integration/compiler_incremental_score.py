@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from compiler_branch_paths import default_asm, scan_payloads
+from compiler_control_review import load_dispatch, scheduled_witnesses
 from compiler_mutation.evidence import requirements
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_observability import source_locations
@@ -158,15 +159,16 @@ def coverage(samples):
     return dict(state=state, hits=[list(versions) for versions in sorted(samples)])
 
 
-def evidence(plan, ledgers, watch=None, changed=frozenset()):
+def evidence(plan, ledgers, watch=None, changed=frozenset(), dispatch=None):
     watch = watch or {}
     paired, trials, kills = defaultdict(set), defaultdict(dict), defaultdict(set)
     hits = defaultdict(lambda: defaultdict(set))
     sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
-    for profiles, ledger in ledgers:
-        if [row["id"] for row in ledger] != plan["selected"]:
+
+    def record_hits(profiles, rows):
+        if [row["id"] for row in rows] != plan["selected"]:
             raise ValueError("Replay inventory mismatch")
-        for row in ledger:
+        for row in rows:
             key = row["id"]
             check_coverage(row, sites[key], profiles)
             # Include empty samples so a later miss cannot silently validate an earlier pair.
@@ -174,6 +176,13 @@ def evidence(plan, ledgers, watch=None, changed=frozenset()):
             for name in watched:
                 hits[key][name].add(tuple(v for v in VERSIONS if name in row["profiles"][v]))
             paired[key].update(row["paired"])
+
+    if dispatch is not None:
+        record_hits(*dispatch)
+    for profiles, ledger in ledgers:
+        record_hits(profiles, ledger)
+        for row in ledger:
+            key = row["id"]
             credit = row["credit"]
             if credit and credit["profile"] not in row["observations"]:
                 raise ValueError("Missing credited trial")
@@ -341,12 +350,12 @@ def first_witnesses(matches, before_pairs, originals, prior, trials, kills):
                    previous={name: sorted({item.status for item in samples}) for name, samples in previous.items()})
 
 
-def report(base, head, before=(), after=(), *, full_campaign=False, suggest_pilots=None):
+def report(base, head, before=(), after=(), *, full_campaign=False, suggest_pilots=None, dispatch=None):
     groups, matches, removed = classify(base, head)
     before_pairs, originals, prior, _ = evidence(base[0], before)
     watch = {key: prior[old] for key, old in matches.items() if old in prior}
     ids = sorted(key for key, group in groups.items() if group != "unchanged")
-    paired, trials, kills, hits = evidence(head[0], after, watch, set(ids))
+    paired, trials, kills, hits = evidence(head[0], after, watch, set(ids), dispatch)
     additions = list(first_witnesses(matches, before_pairs, originals, prior, trials, kills))
     sites = {s["id"]: s for s in head[0]["sites"]}
     rows = []
@@ -384,6 +393,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False, suggest_pilo
     complete = total > 0 and not pending and (full_campaign or tested == total) and "ambiguous" not in groups.values()
     status = "empty" if not total else "measured" if complete else "incomplete"
     advisory = {}
+    if dispatch is not None:
+        advisory["schedule"] = scheduled_witnesses(checks, dispatch[1])
     if suggest_pilots:
         related = defaultdict(set)
         for site in base[0]["sites"]:
@@ -423,6 +434,9 @@ def main():
         for kind in ("pilot", "campaign"):
             parser.add_argument("--" + side + "-" + kind, nargs=5, action="append", default=[],
                                 metavar=("CHECKOUT", "ARCHIVE", "BUNDLE_ID", "RESULTS_SHA", "SUMMARY_SHA"))
+    parser.add_argument("--head-controls", nargs=3, metavar=("CHECKOUT", "BUNDLE", "BUNDLE_ID"),
+                        help="Replay a fresh JVM hybrid schedule for head coverage and previous witness selection. "
+                             "Supplies no trials or credit.")
     parser.add_argument("--asm", type=Path)
     parser.add_argument("--suggest-pilots", type=int, nargs=2, metavar=("PROFILES", "MARKED"),
                         help="Suggest untried changed sites within profile and marked K2 pass limits. "
@@ -442,13 +456,19 @@ def main():
                 rows = replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign")
                 yield measured_profiles(archive, bundle), rows
 
+    dispatch = None
+    if args.head_controls:
+        dispatch = load_dispatch(args.head[2], *args.head_controls)
+        pins.append(dict(side="head", kind="controls", bundle=args.head_controls[2]))
     result = report(base, head, ledgers("base", args.base[2]), ledgers("head", args.head[2]),
-                    full_campaign=bool(args.head_campaign), suggest_pilots=args.suggest_pilots)
+                    full_campaign=bool(args.head_campaign), suggest_pilots=args.suggest_pilots, dispatch=dispatch)
     result["evidence"] = pins
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")
     summary = {k: v for k, v in result.items() if not isinstance(v, list)}
+    if "schedule" in summary:
+        summary["schedule"] = summary["schedule"]["counts"]
     if "suggestion" in summary:
         summary["suggestion"] = {k: v for k, v in summary["suggestion"].items() if k != "pilots"}
     print(json.dumps(summary, indent=2))
