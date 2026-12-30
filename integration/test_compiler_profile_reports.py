@@ -263,7 +263,7 @@ class ParentRowsTest(unittest.TestCase):
             loc = f"{consumer}.kt:{site}: info: reflekt"
             risk = str(label in required).lower()
             route = "Indexed" if producers or label in required else "Direct"
-            signature = class_signature(name) if name == "constructors" else binding_signature(name)
+            signature = class_signature(name) if name in {"annotations", "constructors"} else binding_signature(name)
             lines.append(f"{loc} decision {index} {signature} {route} risk={risk}")
             if label in required:
                 lines.append(f"{loc} REPORT: {name} (indexed operation may require JVM fallback)")
@@ -281,8 +281,11 @@ class ParentRowsTest(unittest.TestCase):
 
     def test_source_rows_distinguish_direct_and_relayed_groups(self):
         required = ["35:31 memberFunctions", "40:34 memberProperties", "42:46 constructors"]
-        self.verify_rows("local-rows", "LocalRows", (), 7, required, (
+        self.assertEqual(PROFILES["local-rows"][-1], "source.parent-rows|[0, 4, 4]|[0, 1, 1]|1|true")
+        self.assertIn("43:39 annotations", SAFE_SITES["local-rows"])
+        self.verify_rows("local-rows", "LocalRows", (), 8, required, (
             ("LocalRows.kt", "RowQueries.kt"),
+            ("annotations|0||kotlin.collections.List", "annotations|0||kotlin.collections.Collection"),
             ("constructors|0", "constructors|1"),
             ("35:31: info: reflekt REPORT", "34:30: info: reflekt REPORT"),
             ("declaredMemberFunctions|0", "memberFunctions|0"),

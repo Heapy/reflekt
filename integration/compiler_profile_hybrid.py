@@ -43,13 +43,14 @@ RULES = (
     (r"ParentGenerator\.live$", "compatibility inherited links"),
     (r"ClassAnalyzer\.(referencesClass|needsAnnotationAccessor(\$.*)?)$", "message-formats columns binary-slots spelling"),
     (r"ClassAnalyzer\.hasPrivateDefault$", "published-defaults columns binary-slots spelling"),
+    (r"^ClassAnalyzer\.hasPrivateOwner(\$.*)?$", "local-rows related-indexed abstract columns"),
     (r"^NestedAnnotationReaders\.(call|build)$|^IncrementalFacts\.(readers|getNestedReader)$"
      r"|^(FileAnalyzer|AnnotationAccess)\.needsHeaderReader$|^OverloadHeaders\.|^SignatureHeaders\.getForEnumeration$"
      r"|^LiteralCallGenerator\.replacement$|^FileAnalyzer\.collect$",
      "pickup freight compatibility classes published-defaults message-formats shelf published-types"),
     (r"IncrementalFacts\.(missing|supplies(\$covered)?)$", "parent-rows local-rows"),
     (r"IncrementalFacts\.(memberMask|blocks)$", "stored private-table hidden local-rows"),
-    (r"IncrementalFacts\.blockedQueries$", "creator-rows stored private-table hidden"),
+    (r"IncrementalFacts\.blockedQueries$", "creator-rows stored private-table hidden parent-rows"),
     (r"IncrementalFacts\.(publish|hiddenCreator)$", "creator-rows binary-slots private-table hidden parent-rows"),
     (r"PortableJvmTokens\.(publish|publishAnnotations(?:\$.*)?|savedAnnotations|restore)$",
      "portable-tags portable-binary portable-views catalog"),
@@ -113,7 +114,7 @@ RULES = (
     (r"^AnnotationGenerator\.visitExpression$", "hub-upgrade indexed-layout spelling binary-arrays defaults"),
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$|^AnnotationAccess\.hasAnnotationFactory$",
      "schema-update indexed-layout hub-upgrade defaults"),
-    (r"^AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
+    (r"^AnnotationAccess\.constructor$", "class-queries local-rows array-roles defaults spelling"),
     (r"^AnnotationAccess\.(classLookup|hasParentArguments)$",
      "service-discovery stock class-queries shelf published-types release-parents replacement mail-annotations array-roles defaults spelling"),
     (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.signatureHeaders(\$.*)?$"

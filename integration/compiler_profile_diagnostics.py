@@ -71,7 +71,7 @@ SAFE_SITES = {
     "java-owners": ["17:33 memberFunctions", "20:33 superclasses", "21:34 allSupertypes", "23:40 createInstance"],
     "lite-shadow": ["15:37 kotlin", "15:44 isFinal"],
     "local-rows": ["33:31 declaredMemberFunctions", "34:30 memberFunctions",
-                   "38:34 declaredMemberProperties", "39:33 memberProperties"],
+                   "38:34 declaredMemberProperties", "39:33 memberProperties", "43:39 annotations"],
     "parent-rows": ["7:24 declaredMemberFunctions", "8:27 declaredMemberProperties", "11:24 memberProperties",
                     "12:27 memberFunctions", "17:25 memberFunctions", "18:25 memberProperties",
                     "20:27 memberProperties", "21:29 memberFunctions"],
@@ -1187,6 +1187,8 @@ def checked_signature(profile, row):
         return binding_signature(name)
     if profile == "compatibility" and name == "typeOf":
         return source_signature(*TYPE_OF)
+    if profile == "local-rows" and name == "annotations":
+        return class_signature(name)
     if (profile in {"bindings", "stored", "parent-rows", "local-rows", "derivations"}
             and name not in {"constructors", "members", "typeParameters"}):
         return binding_signature(name)
