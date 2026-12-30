@@ -18,6 +18,7 @@ enum class Region {
 }
 
 annotation class Step(val regions: Array<Region>)
+annotation class Market(val regions: Array<Region> = [Region.EAST])
 annotation class Route(
     val phases: Array<Phase> = [Phase.START],
     val steps: Array<Step> = [Step([Region.EAST])],

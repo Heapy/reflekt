@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "market-refresh": ("Shipping", None, "boundary.ShippingKt",
+                       "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]"),
     "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
     "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
                          "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
@@ -422,6 +424,7 @@ PROFILES = {
     "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
 }
 PROFILES["related-indexed"] = PROFILES["related"]
+PROFILES["market-local"] = PROFILES["market-refresh"]
 PROFILES["creation-full"] = PROFILES["creation"]
 PROFILES["indexed-layout"] = PROFILES["binary-layout"]
 PROFILES["published-defaults"] = ("NestedDefaults", *PROFILES["nested-defaults"][1:])
@@ -432,6 +435,7 @@ ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
 ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["facade-keys"] = FIXTURES / "Delivery.kt"
 ADDITIONAL_SOURCES["source-keys"] = FIXTURES / "Messages.kt"
+ADDITIONAL_SOURCES["market-local"] = FIXTURES / "CurrentPolicy.kt"
 PORTABLE_READERS = {
     "portable-binary": "PortableReader", "portable-filter": "StockReader", "portable-parents": "AdderReader",
 }
@@ -445,6 +449,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
              "freight": "FreightQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries", "pickup": "PickupReader"}
 REPLACEMENTS = {
+    "market-refresh": "CurrentPolicy",
     "invoice-defaults": "CurrentInvoice",
     "hub-upgrade": "CurrentHubs",
     "live-policy": "CurrentPolicy",
@@ -509,6 +514,7 @@ LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
+LIBRARIES["market-refresh"] = LIBRARIES["live-policy"]
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["hub-upgrade"] = FIXTURES / "InitialHubs.kt"
 LIBRARIES["invoice-defaults"] = FIXTURES / "InitialInvoice.kt"

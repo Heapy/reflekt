@@ -1399,6 +1399,32 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("true", "false")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_explicit_and_omitted_market_regions_match_with_source_and_binary_defaults(self):
+        source, binary = "market-local", "market-refresh"
+        self.assertEqual(profiles.PROFILES[source], profiles.PROFILES[binary])
+        self.assertEqual(profiles.units(source), ["Shipping"])
+        self.assertEqual(profiles.units(binary), ["Shipping", "CurrentPolicy"])
+        self.assertEqual(profiles.dependencies(Path("base"), source), [])
+        self.assertEqual(profiles.dependencies(Path("base"), binary), [Path("base/InitialPolicy-external")])
+        current = profiles.FIXTURES / "CurrentPolicy.kt"
+        for command in self.commands(source):
+            self.assertIn(current, command)
+        for command in self.commands(binary):
+            self.assertNotIn(current, command)
+        for name in (source, binary):
+            self.assertNotIn(name, profiles.PARTIAL)
+            self.assertEqual(reports.report_unit(name), "Shipping")
+            self.assertEqual(reports.observations(name), {
+                "REPORT.calls": 3,
+                "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                    for site in ("19:31", "21:32", "22:35")],
+            })
+        expected = profiles.PROFILES[source][-1]
+        self.assertEqual(expected, "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]")
+        for changed in (expected.replace("[EAST, WEST]", "[]", 1), expected.replace("[[]]", "[[EAST]]"),
+                        expected.replace("[[EAST]]", "[[]]"), expected.replace("true:", "false:")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_explicit_arrays_are_read_after_the_dependency_changes_its_defaults(self):
         name = "live-policy"
         self.assertEqual(profiles.units(name), ["PolicyReader", "CurrentPolicy"])
