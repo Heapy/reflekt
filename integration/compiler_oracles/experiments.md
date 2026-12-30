@@ -1523,6 +1523,14 @@ at_slots order-fallback22 shelf-views 3699
 at_slots ticket-final22 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 3004 3257 3556 3865 3892 3982 4585
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-zw22 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
+# Start again at b3864986.
+at_slots orders-initial22 static-orders 648 775 1104 1345 2599 2828 2835 3450 3455 3540 3605
+# Add Gates.kt and the input and diagnostic entries from 28d5cffc.
+at_slots gates-unread22 gate-settings 211 648 2599 2828 2835
+# Retain the compiler and replace integration/ with the snapshot from b65deeac.
+at_slots gates-turn22 gate-settings 117 187 211 648 1347 1908 2599 2828 2835 3262
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1732,4 +1740,8 @@ at_slots repeat-companions22 compatibility 1725 3425
 at_slots ticket-current22 enum-layers 1055 1946 2171 2433 2656 2896 2913 2914 2960 3008 3257 3572 3878 3909 3991 4605
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-xd22 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
+# Retain the compiler and replace integration/ with the snapshot from b65deeac.
+at_slots gates-turn-now22 gate-settings 115 189 211 649 1350 1906 2830 2835 3264 4347
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin-now22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
 ```
