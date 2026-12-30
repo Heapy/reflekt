@@ -3,6 +3,8 @@ package io.heapy.reflekt
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
+import java.lang.annotation.IncompleteAnnotationException
+import java.lang.reflect.InvocationTargetException
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.MutablePropertyReference1Impl
 import kotlin.reflect.*
@@ -10,6 +12,7 @@ import kotlin.test.*
 
 class ParameterKeysTest {
     private annotation class Tag(val value: String)
+    @Repeatable annotation class Label(val value: String)
 
     private class Owner(var field: String) {
         fun write(value: String) { field = value }
@@ -131,7 +134,26 @@ class ParameterKeysTest {
         }
     }
 
-    @Test fun annotatedParametersKeepTheExpandedListForTheWholeSignature() {
+    @Test fun aPublicAnnotationMustMatchInValueAndOrderBeforeSharingKeys() {
+        val first = Label("first")
+        val last = Label("last")
+        for (tags in listOf(listOf(first), listOf(first, last))) {
+            val input = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE, tags, Owner::write, false)
+            val declared = listOf(slots.first(), input)
+            for (bound in listOf(false, true)) {
+                val local = if (bound) parameterKeys(declared, Owner("receiver"), 0, false) else declared
+                for (other in listOf(emptyList(), listOf(Label("first")), listOf(last), listOf(last, first),
+                    listOf(Label("first"), Label("last")))) {
+                    val key = object : KParameter by local.last() { override val annotations = other }
+                    val foreign = local.dropLast(1) + key
+                    val selected = ParameterKeys.of(keys(foreign), local, 0)
+                    if (tags == other) assertSame(key, selected.last()) else assertSame(local, selected)
+                }
+            }
+        }
+    }
+
+    @Test fun privateAnnotatedParametersKeepTheExpandedListForTheWholeSignature() {
         val tags = listOf(Tag("first"), Tag("second"))
         val value = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE, tags, Owner::write, false)
         val declared = listOf(slots.first(), value)
@@ -144,6 +166,38 @@ class ParameterKeysTest {
             assertSame(parameters, result)
             assertEquals<List<Annotation>>(tags, result.last().annotations)
         }
+    }
+
+    @Test fun aMissingDefaultDoesNotPreventBindingOrHideUnrelatedFailures() {
+        val tagged = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE,
+            listOf(Label("stored")), Owner::write, false)
+        val declared = listOf(slots.first(), tagged)
+        fun select(failure: Throwable): List<KParameter> {
+            val key = object : KParameter by tagged {
+                override val annotations: List<Annotation> get() = throw failure
+            }
+            return ParameterKeys.of(keys(listOf(slots.first(), key)), declared, 0)
+        }
+        val missing = IncompleteAnnotationException(Label::class.java, "value")
+        val owner = Owner("first")
+        for (error in listOf(missing, InvocationTargetException(missing))) {
+            val selected = select(error)
+            assertSame(declared, selected)
+            method.dispatchBy<KParameter>(mapOf(slots.first() to owner, tagged to "next"), selected, null, true)
+            assertEquals("next", owner.field)
+        }
+        val unrelated = InvocationTargetException(IllegalStateException("reader failed"))
+        assertSame(unrelated, assertFails { select(unrelated) })
+    }
+
+    @Test fun privateAnnotationsAmongPublicOnesDoNotForceTheNativeReader() {
+        val labels = listOf(Label("public"), Tag("private"))
+        val tagged = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE, labels, Owner::write, false)
+        val local = listOf(slots.first(), tagged)
+        val key = object : KParameter by tagged {
+            override val annotations: List<Annotation> get() = error("private container")
+        }
+        assertSame(local, ParameterKeys.of(keys(listOf(slots.first(), key)), local, 0))
     }
 
     @Test fun aDeferredAnnotationReaderIsNotLostOrForcedWhenSelectingKeys() {

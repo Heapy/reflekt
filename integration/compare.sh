@@ -14,7 +14,11 @@ for module in oracle probe; do
     check_value_storage "$module" "$folder/$module.log"
 done
 test "$(grep -c '^case conversion ' "$folder/oracle.txt")" -eq 37
-test "$(grep -c '^case foreign-keys ' "$folder/oracle.txt")" -eq 10
+test "$(grep -c '^case foreign-keys ' "$folder/oracle.txt")" -eq 14
+grep -Fxq 'case foreign-keys annotated fresh fresh' "$folder/oracle.txt"
+grep -Fxq 'case foreign-keys repeatable tag/null tag/null' "$folder/oracle.txt"
+grep -Fxq 'case foreign-keys bound-repeatable tag/explicit tag/explicit' "$folder/oracle.txt"
+grep -Fxq 'case foreign-keys annotated-setter kotlin.Unit kotlin.Unit' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"

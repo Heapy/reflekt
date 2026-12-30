@@ -14,8 +14,10 @@ kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
 reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag", "intermediate.Marker", "intermediate.Shift")) }
 GRADLE
 for lane in oracle probe; do
+    mkdir -p "$folder/$lane/interop"
+    cp "$folder/$lane/src/main/kotlin/JavaHandle.kt" "$folder/$lane/interop/"
     cat >> "$folder/$lane/build.gradle.kts" <<'GRADLE'
-kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../client")) }
+kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../client", "interop")) }
 application { mainClass = "frozen.ClientKt" }
 dependencies {
     implementation(project(":ordinary"))
@@ -47,6 +49,13 @@ ordinary() {
 package plain
 $1 class Secret { companion object { init { error("class initialized") } } }
 annotation class Plain(val type: kotlin.reflect.KClass<*> = Secret::class)
+
+// An untransformed library receives the frozen client's resolved handle.
+fun invoke(target: kotlin.reflect.KCallable<*>, instance: Any): kotlin.reflect.KParameter {
+    val (owner, input) = target.parameters
+    check(target.callBy(mapOf(owner to instance, input to "echo")) == "echo")
+    return input
+}
 KOTLIN
 }
 ordinary private
@@ -64,6 +73,21 @@ run_clients() {
     if [[ $tag != opaque ]]; then
         diff -u "$folder/$tag-oracle.txt" "$folder/$tag-minimal.txt"
     fi
+}
+run_parameters() {
+    local tag=$1 expected=$2 lane parameter
+    local full=("$oracle"/kotlin-reflect-*.jar)
+    java -cp "$oracle/*" frozen.ParameterClient > "$folder/$tag-parameter-oracle.txt"
+    java -cp "$probe/*:$folder/probe/build/optional/*:${full[0]}" frozen.ParameterClient > "$folder/$tag-parameter-adapter.txt"
+    java -cp "$probe/*:${full[0]}" frozen.ParameterClient > "$folder/$tag-parameter-full.txt"
+    java -cp "$probe/*" frozen.ParameterClient > "$folder/$tag-parameter-minimal.txt"
+    for lane in oracle adapter full minimal; do
+        parameter=$expected
+        if [[ $tag == removed && $lane == oracle && $version == 2.4.21 ]]; then
+            parameter='!InvocationTargetException/IncompleteAnnotationException'
+        fi
+        printf 'parameter=%s\n' "$parameter" | diff -u - "$folder/$tag-parameter-$lane.txt"
+    done
 }
 for phase in initial added opaque removed; do
     case $phase in
@@ -135,6 +159,7 @@ KOTLIN
         removed) indexed='!IncompleteAnnotationException' literal=$indexed explicit=$indexed ;;
         *) indexed=known/17/11 literal=source/17/7 explicit=known/41/13 ;;
     esac
+    run_parameters "$phase" "$indexed"
     for lane in oracle adapter minimal; do
         printf 'shift-indexed=%s\nshift-literal=%s\nshift-explicit=%s\n' "$indexed" "$literal" "$explicit" |
             diff -u - <(grep '^shift-' "$folder/$phase-$lane.txt")

@@ -13,13 +13,28 @@ class KeyOwner(val name: String, val size: Int = 3) : KeyParent<String?>(name) {
     suspend fun later(value: String? = "default") = text(value)
 }
 
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Repeatable
+annotation class KeyLabel(val text: String)
+
+class TaggedKeys(@KeyLabel("prefix") val prefix: String) {
+    @setparam:KeyLabel("change")
+    var title = prefix
+
+    fun join(@KeyLabel("first") @KeyLabel("second") suffix: String? = "default") = "$prefix/$suffix"
+}
+
 private fun exchange(label: String, local: KCallable<*>, foreign: KCallable<*>?, vararg values: Any?) {
     val external = foreign ?: forJava(local)
     val keys = NativeKeys.parameters(external)
     val inputs = local.parameters
     check(inputs == keys && keys == inputs && keys.hashCode() == inputs.hashCode()) { label }
     if (foreign is KProperty.Accessor<*>) check((local == foreign) == (foreign == local))
-    fun result(value: Any?) = if (value is KeyOwner) value.name + value.size else value
+    fun result(value: Any?) = when (value) {
+        is KeyOwner -> value.name + value.size
+        is TaggedKeys -> value.prefix
+        else -> value
+    }
     val incoming = result(local.callBy(keys.zip(values).toMap()))
     val outgoing = result(NativeKeys.invoke(external, inputs.zip(values).toMap()))
     println("case foreign-keys $label $incoming $outgoing")
@@ -57,4 +72,16 @@ suspend fun compareForeignKeys() {
     check(runCatching { owner::update.callBy(mapOf(bound.single() to "bad")) }.exceptionOrNull() is IllegalArgumentException)
     check(property.getter.parameters.first() != property.setter.parameters.first())
     println("case foreign-keys rejected ${owner.stored} ${other.stored}")
+
+    val tagged = TaggedKeys("tag")
+    val join = TaggedKeys::class.members.single { it.name == "join" }
+    val labels = join.parameters.last().findAnnotations<KeyLabel>().map { it.text }
+    check(labels == listOf("first", "second"))
+    exchange("annotated", TaggedKeys::class.constructors.single(), NativeKeys.mirror(::TaggedKeys), "fresh")
+    exchange("repeatable", join, NativeKeys.mirror(TaggedKeys::join), tagged, null)
+    exchange("bound-repeatable", tagged::join, NativeKeys.mirror(tagged::join), "explicit")
+    val title = TaggedKeys::title
+    val write = (NativeKeys.mirror(title) as KMutableProperty<*>?)?.setter
+    exchange("annotated-setter", title.setter, write, tagged, "updated")
+    check(tagged.title == "updated")
 }

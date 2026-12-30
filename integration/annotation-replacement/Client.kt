@@ -7,7 +7,9 @@ import plain.Plain
 @Tag @Ann @Many("key") class Literal
 @Tag(9) @Ann(Plain(Int::class)) @Many("key", [Plain(Int::class)]) class Explicit
 
-@Shift(keep = 11, label = "known") class IndexedShift
+@Shift(keep = 11, label = "known") class IndexedShift {
+    fun echo(@Shift(keep = 11, label = "known") input: String = "default") = input
+}
 @Shift class LiteralShift
 @Shift("known", 41, 13) class ExplicitShift
 
@@ -23,6 +25,20 @@ private fun read(tags: List<Annotation>): String {
     val scalar = observe { ann.box.type.java.name }
     val array = observe { many.boxes.single().type.java.name }
     return listOf(scalar, array, many.name, many.control).joinToString("/")
+}
+
+object ParameterClient {
+    @JvmStatic fun main(args: Array<String>) {
+        val input = plain.invoke(cases.forJava(IndexedShift::echo), IndexedShift())
+        val value = try {
+            observe { readShift(input.annotations.filterIsInstance<Shift>().single()) }
+        } catch (failure: java.lang.reflect.InvocationTargetException) {
+            val cause = failure.targetException
+            check(cause is java.lang.annotation.IncompleteAnnotationException)
+            "!${failure.javaClass.simpleName}/${cause.javaClass.simpleName}"
+        }
+        println("parameter=$value")
+    }
 }
 
 fun main() {
