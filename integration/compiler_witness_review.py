@@ -6,7 +6,7 @@ from pathlib import Path
 
 from compiler_branch_paths import default_asm
 from compiler_control_review import load_dispatch, scheduled_witnesses
-from compiler_cross_plan import read_campaign
+from compiler_cross_plan import pinned_report, read_campaign
 from compiler_incremental_score import classify, evidence, load_inventory
 from compiler_mutation.plan import digest
 from compiler_pilot_deltas import replay
@@ -14,11 +14,72 @@ from compiler_profile_hybrid import plan_inputs
 from compiler_profile_inputs import PROFILE_NAMES
 
 
-def history(spec, asm):
-    archive, jar, report, pin = spec
-    plan = Path(archive) / "current-plan.json"
-    plan_id, rows = read_campaign(plan, archive, report, pin)
-    return load_inventory((plan, jar, plan_id), asm), rows.values(), pin
+def pilot_leads(campaign, rows, reports):
+    """Keep cross-host leads tied to one full replay. Only a fresh dispatch can confirm them."""
+    if campaign["purpose"] != "survivor-triage-no-score":
+        raise ValueError("Pilot leads require the original survivor replay")
+    base = {key: campaign[key] for key in ("bundle", "results", "summary")}
+    survivors = {row["id"]: row for row in campaign["sites"]}
+    known = {row["id"] for row in rows if row["witnesses"]}
+    size = campaign["denominator"]
+    if (len(survivors) != campaign["uncredited"] or known & survivors.keys() or
+            known | survivors.keys() != {row["id"] for row in rows} or len(known) + len(survivors) != size):
+        raise ValueError("Survivor IDs differ from the campaign ledger")
+    sources, mixed = {}, []
+    profiles, origins = defaultdict(set), defaultdict(list)
+    for pin, report in sorted(reports.items()):
+        evidence = report["evidence"]
+        if (report["purpose"] != "incremental-method-report-advisory" or report["base"] != campaign["plan"]
+                or report["categories"] != {"unchanged": size} or report["inventory"] != size
+                or report["removed_method_sites"] or report["denominator"] != 0
+                or len(evidence) < 2 or evidence[0] != dict(base, kind="campaign", side="base")
+                or any(item["kind"] != "pilot" or item["side"] != "head" for item in evidence[1:])):
+            raise ValueError("Expected head pilots against this exact campaign and complete unchanged inventory")
+        previous = report["previous_witnesses"]
+        if (len(previous) != len(known) or {row["base"] for row in previous} != known or
+                any(row["head"] != row["base"] for row in previous)):
+            raise ValueError("Earlier witnesses do not match the campaign")
+        sources[pin] = report["head"]
+        added = report["first_witnesses"]
+        if (len({row["base"] for row in added}) != len(added) or
+                Counter(row["state"] for row in added) != report["first_witness_counts"]):
+            raise ValueError("Incomplete or duplicate first witnesses")
+        for row in added:
+            site = row["base"]
+            names = row["current"]
+            if (site not in survivors or row["head"] != site or not isinstance(names, list) or not names
+                    or not all(isinstance(name, str) and name for name in names) or names != sorted(set(names))
+                    or row["state"] not in {"mixed", "not_paired", "paired_pending", "same_profile_survived",
+                                           "other_profile_survived", "unconfirmed"}
+                    or row["previous"] != {p: [s] for p, s in survivors[site]["trials"].items()}):
+                raise ValueError("Lead differs from the original uncredited position")
+            if row["state"] == "mixed":
+                mixed.append(dict(id=site, report=pin, profiles=names))
+                continue
+            profiles[site].update(names)
+            origins[site].append(pin)
+    return dict(reports=sources, mixed=mixed, distinct=len(profiles),
+                availability=Counter(survivors[key]["availability"] for key in profiles),
+                positions=[dict(id=k, profiles=sorted(profiles[k]), reports=origins[k]) for k in sorted(profiles)])
+
+
+def histories(specs, asm, supplements, summaries):
+    grouped = defaultdict(dict)
+    for path, pin in supplements:
+        report = pinned_report(path, pin)
+        grouped[report["base"]][pin] = report
+    for archive, jar, report, pin in specs:
+        plan = Path(archive) / "current-plan.json"
+        plan_id, rows = read_campaign(plan, archive, report, pin)
+        if plan_id in grouped:
+            summary = pilot_leads(pinned_report(report, pin), rows.values(), grouped.pop(plan_id))
+            summaries[plan_id] = summary
+            by_id = {row["id"]: row for row in rows.values()}
+            for lead in summary["positions"]:
+                by_id[lead["id"]]["witnesses"].update(lead["profiles"])
+        yield load_inventory((plan, jar, plan_id), asm), rows.values(), pin
+    if grouped:
+        raise ValueError("Each pilot comparison needs its matching --history campaign")
 
 
 def previous(head, histories):
@@ -127,6 +188,9 @@ def main():
     parser.add_argument("--history", nargs=4, action="append", required=True,
                         metavar=("ARCHIVE", "PLUGIN", "REPLAY", "REPLAY_SHA256"),
                         help="Repeat per previous campaign with its independently replayed survivor or follow-up report")
+    parser.add_argument("--pilot-leads", nargs=2, action="append", default=[], metavar=("COMPARISON", "SHA256"),
+                        help="Also track new detectors from pinned incremental pilot comparisons on a historical "
+                             "inventory. Requires that campaign's survivor replay. No head trials or score.")
     parser.add_argument("--controls", nargs=4, required=True, metavar=("CHECKOUT", "BUNDLE", "BUNDLE_ID", "PLAN_ID"))
     parser.add_argument("--results", nargs=3, metavar=("ARCHIVE", "RESULTS_SHA256", "SUMMARY_SHA256"),
                         help="Additionally replay the merged results from this same full dispatch")
@@ -155,7 +219,11 @@ def main():
     if args.results:
         archive, results, summary = args.results
         ledger = replay(plan_id, checkout, archive, bundle, results, summary, campaign=True)
-    result = review(head, (history(spec, asm) for spec in args.history), dispatch, ledger, planner=planner)
+    summaries = {}
+    prior = histories(args.history, asm, args.pilot_leads, summaries)
+    result = review(head, prior, dispatch, ledger, planner=planner)
+    if summaries:
+        result["pilot_leads"] = summaries
     result["controls"] = bundle
     if args.results:
         result["results"] = dict(ledger=results, summary=summary)

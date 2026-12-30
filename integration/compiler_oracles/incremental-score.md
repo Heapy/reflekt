@@ -58,3 +58,14 @@ review=(python3 integration/compiler_witness_review.py --compare-routing "${hist
 Each previous plan maps directly to unchanged head methods on both K2s. Each head position counts once across all prior witnesses, including targeted leads. The schedule shows which positions lack a planned detector. Only the full raw head replay supplies outcomes. `same_profile` and `different_profile` identify which input detected the position. Use the two-plan comparison above to compare actual public values. For positions without a witness, retry `untried` inputs in `not_retried` and `partial_repeat` first. `survived` requires every prior input to survive cleanly. `unconfirmed` retains failed or inconclusive outcomes. Neither report grades a campaign.
 
 Use `--compare-routing` before revising priorities. The current planner sees the frozen ordered profiles, paired coverage and budget. `routing.changed` separates reordered inputs from replacements. `restored` and `displaced` list transitions between no planned historical detector and at least one. With results, `head_displaced` also checks every credited head input, including changed methods. Inspect these positions before adopting a change. Fixture edits or newly introduced inputs require fresh controls.
+
+### Track pilot detections across hosts
+
+For a historical campaign with a separate pilot plan, supply its replayed `gaps.json` in `--history`. Generate one incremental comparison per local plan using just the frozen `--base-campaign` and its independently verified `--head-pilot` runs. Preserve each comparison’s SHA-256. Append these arguments before building `review` above.
+
+```bash
+history_args+=(--pilot-leads "$ordinary_report" "$ordinary_sha"
+              --pilot-leads "$adapter_report" "$adapter_sha")
+```
+
+The comparison must match the campaign, ledger and summary pins, full unchanged inventory, earlier witnesses and original trials. `pilot_leads` groups `first_witnesses` by original position and lists each report and detecting input. Repeated inputs count once. Inspect `mixed` separately. These leads only extend the list of prior detectors to recheck. The new head must still match each method on both K2s, and only its merged results can confirm a detection. Run without `--pilot-leads` to reproduce the original review.
