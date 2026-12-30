@@ -3,6 +3,7 @@ package io.heapy.reflekt
 import io.heapy.reflekt.invocation.BoundFunction
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.annotationTable
+import io.heapy.reflekt.invocation.indexedClassifier
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
 import kotlin.reflect.*
@@ -78,5 +79,92 @@ class DescriptorVariablesTest {
         val (instance, value) = previous.parameters
         assertEquals(73, current.callBy(mapOf(instance to Carrier(), value to 73)))
         assertTrue(classes.reads.isEmpty())
+    }
+
+    private class Generic<T> {
+        fun copy(value: T) = value
+        fun native() = typeOf<List<T>>().arguments.single().type!!
+    }
+
+    private fun HeaderClasses.classVariable(
+        jvmDispatch: Boolean = false, nested: Boolean = false,
+    ): GeneratedFunction {
+        val key = Generic<String>::copy
+        val builder = MetadataBuilder(jvmDispatch)
+        with(builder) {
+            declare(Generic::class, "T", KVariance.INVARIANT)
+            bounds(0, classType(child, false, false))
+            val use = parameterType(0, false)
+            val value = if (nested) classType(List::class, false, true, KTypeProjection.invariant(use)) else use
+            addPlain(key, FUNCTION_PUBLIC, value, typeOf<Generic<*>>(), value) { args -> args[1] }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE)
+        }
+        return builder.build().functions.getValue(key)
+    }
+
+    @Test fun resultComparisonKeepsNativeIdentityAndHashingInBothDirections() {
+        val native = Generic<String>().native()
+        for (compare in listOf<(KType) -> Unit>(
+            { assertEquals(native, it) },
+            { assertEquals(it, native) },
+            { assertEquals(native.hashCode(), it.hashCode()) },
+            { assertEquals(native.toString(), it.toString()) },
+        )) {
+            val classes = HeaderClasses()
+            val method = classes.classVariable()
+            val result = method.returnType
+            assertSame(result, method.returnType)
+            assertFalse(result.isMarkedNullable)
+            assertTrue(result.arguments.isEmpty())
+            assertEquals(result, result)
+            assertTrue(classes.reads.isEmpty())
+            compare(result)
+            assertEquals(listOf("child", "base"), classes.reads)
+        }
+    }
+
+    @Test fun onlyTheClassVariableClassifierResolvesItsBound() {
+        for (jvm in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val method = classes.classVariable(jvm, nested = true)
+            val result = method.returnType
+            assertEquals(List::class, indexedClassifier(result))
+            val nested = result.arguments.single().type!!
+            assertFalse(nested.isMarkedNullable)
+            assertTrue(classes.reads.isEmpty())
+            val variable = assertIs<KTypeParameter>(indexedClassifier(nested))
+            val expected = if (jvm) emptyList() else listOf("child", "base")
+            assertEquals(expected, classes.reads)
+            assertEquals("T", variable.name)
+            assertEquals(classes.child, variable.upperBounds.single().classifier)
+            assertEquals(KVariance.INVARIANT, variable.variance)
+            assertFalse(variable.isReified)
+            assertEquals(method.parameters.last().type, result)
+            assertEquals(method.signature.arguments.last().type, result)
+            assertEquals(expected, classes.reads)
+        }
+    }
+
+    @Test fun comparingTwoReadsOfAValueParameterResolvesOnlyItsOwnClassifier() {
+        val classes = HeaderClasses()
+        val method = classes.classVariable()
+        val key = method.parameters.last()
+        val first = key.type
+        val second = key.type
+        assertEquals(first, first)
+        assertTrue(classes.reads.isEmpty())
+        assertEquals(first, second)
+        assertEquals(listOf("child", "base"), classes.reads)
+    }
+
+    @Test fun anExternalClassifierIsReadOnceWithoutReadingAnyOtherTypeProperty() {
+        var reads = 0
+        val external = object : KType by typeOf<String>() {
+            override val classifier: KClassifier? get() { ++reads; return null }
+            override val arguments: List<KTypeProjection> get() = error("arguments")
+        }
+        assertNull(indexedClassifier(external))
+        assertEquals(1, reads)
     }
 }

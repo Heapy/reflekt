@@ -28,6 +28,8 @@ test "$(grep -c '^case signature-annotations ' "$folder/oracle.txt")" -eq 3
 test "$(grep -c '^case overload-annotations ' "$folder/oracle.txt")" -eq 3
 test "$(grep -c '^case bound-annotations ' "$folder/oracle.txt")" -eq 4
 grep -Fxq 'case bound-annotations keys []' "$folder/oracle.txt"
+test "$(grep -c '^case variable-annotations ' "$folder/oracle.txt")" -eq 4
+grep -Fxq 'case variable-annotations cold []' "$folder/oracle.txt"
 test "$(grep -c '^case caller-annotations ' "$folder/oracle.txt")" -eq 9
 grep -Fxq 'case caller-annotations missing [tag, input, output, other]' "$folder/oracle.txt"
 grep -Fxq 'case caller-annotations setter [slot]' "$folder/oracle.txt"
@@ -58,6 +60,9 @@ if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case bound-annotations result [class, interface]' "$folder/oracle.txt"
     grep -Fxq 'case bound-annotations input [argument]' "$folder/oracle.txt"
     grep -Fxq 'case bound-annotations variables [variable]' "$folder/oracle.txt"
+    grep -Fxq 'case variable-annotations receiver [receiver]' "$folder/oracle.txt"
+    grep -Fxq 'case variable-annotations token [receiver, token]' "$folder/oracle.txt"
+    grep -Fxq 'case variable-annotations repeated [receiver, token, repeated]' "$folder/oracle.txt"
     grep -Fxq 'case signature-annotations members [tags, accept, route] [tag, input, output, other]' "$folder/oracle.txt"
     grep -Fxq 'case signature-annotations getter [tag, input, output, other]' "$folder/oracle.txt"
     grep -Fxq 'case signature-annotations bound [tag, input, output, other]' "$folder/oracle.txt"
@@ -85,6 +90,7 @@ else
     grep -Fxq 'case overload-annotations property [final]' "$folder/oracle.txt"
     grep -Fxq 'case overload-annotations inherited [final, base, child]' "$folder/oracle.txt"
     test "$(grep -c '^case bound-annotations [a-z]* \[\]$' "$folder/oracle.txt")" -eq 4
+    test "$(grep -c '^case variable-annotations [a-z]* \[\]$' "$folder/oracle.txt")" -eq 4
     grep -Fxq 'case signature-annotations members [route, accept, tags] []' "$folder/oracle.txt"
     grep -Fxq 'case signature-annotations getter []' "$folder/oracle.txt"
     grep -Fxq 'case signature-annotations bound [tag]' "$folder/oracle.txt"

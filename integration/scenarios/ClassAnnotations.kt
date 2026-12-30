@@ -8,6 +8,7 @@ import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.declaredMembers
 import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.memberProperties
+import kotlin.reflect.typeOf
 
 private val classReads = mutableListOf<String>()
 
@@ -251,6 +252,41 @@ class HeaderBounds {
     fun <T : VariableBound> unused(value: Int) = value
 }
 
+enum class ReceiverBoundFlag { YES; init { classReads += "receiver" } }
+enum class TokenBoundFlag { YES; init { classReads += "token" } }
+enum class RepeatedBoundFlag { YES; init { classReads += "repeated" } }
+annotation class ReadReceiverBound(val value: ReceiverBoundFlag = ReceiverBoundFlag.YES)
+annotation class ReadTokenBound(val value: TokenBoundFlag = TokenBoundFlag.YES)
+annotation class ReadRepeatedBound(val value: RepeatedBoundFlag = RepeatedBoundFlag.YES)
+
+@ReadReceiverBound interface ReceiverBound
+@ReadTokenBound interface TokenBound
+@ReadRepeatedBound interface RepeatedBound
+class BoundValue : ReceiverBound, TokenBound, RepeatedBound
+
+class HeaderVariables<R : ReceiverBound, T : TokenBound, V : RepeatedBound> {
+    fun identity(value: V): T? = null
+    fun native() = typeOf<List<T?>>().arguments.single().type!!
+}
+
+private fun compareVariableHeaders() {
+    classReads.clear()
+    val method = HeaderVariables::class.declaredMembers.single { it.name == "identity" }
+    val receiver = method.parameters.first().type
+    val input = method.parameters.last()
+    val result = method.returnType
+    val native = HeaderVariables<BoundValue, BoundValue, BoundValue>().native()
+    check(receiver.arguments.size == 3 && result.isMarkedNullable && !input.type.isMarkedNullable)
+    check(result == method.returnType)
+    println("case variable-annotations cold $classReads")
+    check(receiver.arguments.first().type!!.classifier != null)
+    println("case variable-annotations receiver $classReads")
+    check(native == result && result == native && result.hashCode() == native.hashCode())
+    println("case variable-annotations token $classReads")
+    check(input.type == input.type)
+    println("case variable-annotations repeated $classReads")
+}
+
 private fun compareBoundHeaders() {
     classReads.clear()
     val methods = HeaderBounds::class.declaredMembers
@@ -299,4 +335,5 @@ fun compareClassAnnotations() {
     compareCallerHeaders()
     compareOverloadHeaders()
     compareBoundHeaders()
+    compareVariableHeaders()
 }
