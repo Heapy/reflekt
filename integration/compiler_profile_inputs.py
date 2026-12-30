@@ -75,6 +75,11 @@ PROFILES = {
                       "[equals, hashCode, read, text, toString]/[equals, hashCode, read, toString]/[text]/[]/[]|"
                       "-/-/[enabled]/-/[enabled]|"
                       "-/-/[enabled]/[count]/[]|"
+                      "-/-/[visible]/[remove]/[]|-/-/[visible]/[]/[]|"
+                      "-/[equals, hashCode, toString, visible]/-/[]/[local]|"
+                      "-/[equals, hashCode, toString, visible]/[hidden]/[]/[]|"
+                      "-/[equals, hashCode, key, toString]/[answer]/[key]/[]|"
+                      "-/[equals, hashCode, key, toString]/[]/[]/[]|"
                       "(label)/[(), (label)]|none/[(key), (key,rank)]|none/[]"),
     "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
                      "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
@@ -565,11 +570,13 @@ LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryCo
 for profile in PORTABLE_READERS:
     LIBRARIES[profile] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
+LIBRARIES["menu-registry"] = LIBRARIES["internal-paths"]
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 LIBRARIES["supplier-types"] = FIXTURES / "Suppliers.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
+                  "menu-registry": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
 for profile in ("platform-types", "kotlin-relays", "text-relays", "java-bounds"):
     LIBRARIES[profile] = LIBRARIES["java-arrays"]
@@ -599,6 +606,7 @@ LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"invoice-defaults", "hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
+                     "menu-registry",
                      "projection-views", "kotlin-relays", "text-relays", "java-bounds", "schema-update", "release-marks",
                      "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")

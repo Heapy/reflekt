@@ -12,17 +12,19 @@ import kotlin.reflect.full.*
 private fun names(items: Collection<*>?) =
     items?.map { (it as KCallable<*>).name }?.sorted()?.toString() ?: "-"
 
-private fun reference(type: KClass<*>): String {
+private fun reference(type: KClass<*>, owners: List<KClass<*>>): String {
     // A reified function needs its type argument at the call site. A member extension needs another receiver.
+    // The Java intermediary cannot publish its Kotlin parent's internal declarations to this client.
     fun usable(items: Collection<KCallable<*>>) = items.none { item ->
-        item.typeParameters.any { it.isReified } ||
+        item.visibility == KVisibility.INTERNAL || item.typeParameters.any { it.isReified } ||
             (item is KProperty<*> && item.extensionReceiverParameter != null)
     }
     val commands = type.memberFunctions.takeIf(::usable)
-    val fields = type.memberProperties.takeIf { usable(type.memberExtensionProperties) }
+    val fields = type.memberProperties.takeIf { usable(it) && usable(type.memberExtensionProperties) }
     val localCommands = type.declaredMemberFunctions.takeIf(::usable)
-    val localFields = type.declaredMemberProperties.takeIf { usable(type.declaredMemberExtensionProperties) }
-    val cached = type.members.takeIf(::usable)
+    val localFields = type.declaredMemberProperties.takeIf { usable(it) && usable(type.declaredMemberExtensionProperties) }
+    val localParents = type.allSuperclasses.all { it == Any::class || it in owners }
+    val cached = type.members.takeIf { localParents && usable(it) }
     return listOf(cached, commands, fields, localCommands, localFields).joinToString("/", transform = ::names)
 }
 
@@ -55,9 +57,9 @@ private fun constructors(type: KClass<*>, oracle: Boolean): String {
 
 fun main(args: Array<String>) {
     val owners = listOf(Menu::class, Counter::class, Register::class, Caption::class,
-        Title::class, Filters::class, Search::class)
+        Title::class, Filters::class, Search::class) + controls()
     val oracle = args.single() == "oracle"
-    val rows = owners.map { if (oracle) reference(it) else indexed(it) }
+    val rows = owners.map { if (oracle) reference(it, owners) else indexed(it) }
     val factories = listOf(Menu::class, Shortcut::class, ActionGroup::class).map { constructors(it, oracle) }
     println("menu|" + (rows + factories).joinToString("|"))
 }

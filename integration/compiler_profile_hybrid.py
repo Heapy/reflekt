@@ -8,7 +8,8 @@ from compiler_profile_inputs import PROFILES, units
 # Order by what a program can observe, never by mutation ID or a previous score. More specific
 # rules come first. A preferred input is usable only if the instrumented controls on both K2s hit.
 RULES = (
-    (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$", "internal-paths related-indexed inherited"),
+    (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$",
+     "internal-paths menu-registry related-indexed inherited"),
     (r"CallableAnalyzer\.requiresParent$", "internal-paths unindexed-members related-indexed inherited"),
     (r"IncrementalLookups\.ancestry$", "java-history"),
     (r"IncrementalLookups\.record$|^AnnotationAccess\.record(\$.*)?$", "retention-history header-history java-history literals"),
@@ -85,8 +86,9 @@ RULES = (
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract menu-registry route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitParameters\$", "binary-arguments dispatch-orders slots defaults bridges"),
     (r"^MetadataGenerator\.emitConstructors(\$|$)", "menu-registry member-contract slots defaults"),
-    (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
-     r"|^MetadataGenerator\.emitProperty(\$|$)", "member-contract slots defaults"),
+    (r"^MetadataGenerator\.emitRows(\$|$)", "menu-registry slots defaults bridges"),
+    (r"^MetadataGenerator\.emitProperty(\$|$)", "member-contract menu-registry slots defaults reified internal-paths"),
+    (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$", "member-contract slots defaults"),
     (r"^MetadataGenerator\.emitNestedHeaders$|^TypeAnalyzer\.nestedTypes$|^ClassAnalyzer\.companionDeclaration$",
      "store-providers service-discovery creator-rows abstract related-indexed enums"),
     (r"TypeAnalyzer\.readOnlyClass$", "collection-views hierarchy generic"),

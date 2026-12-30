@@ -1174,11 +1174,14 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.units(name), ["Menus"])
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(profiles.PROFILES[name][1], "MenuReader")
+        self.assertIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.LIBRARIES[name], profiles.LIBRARIES["internal-paths"])
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["internal-paths"])
         for unit in ("Menus", "MenuReader"):
             self.assertIn(f"integration/compiler_oracles/{unit}.kt", profiles.source_hashes())
         self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        _, menu, counter, register, caption, title, filters, search, *factories = expected.split("|")
+        _, menu, counter, register, caption, title, filters, search, *toolbars, factory, shortcut, group = expected.split("|")
         self.assertEqual(menu.split("/")[0], "[equals, hashCode, label, open, toString]")
         self.assertEqual(counter, "-/-/[id]/-/[id]")
         self.assertEqual(caption, "-/[equals, hashCode, read, toString]/-/[read]/-")
@@ -1186,8 +1189,16 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(title.split("/")[1:], ["[equals, hashCode, read, toString]", "[text]", "[]", "[]"])
         self.assertEqual(filters, "-/-/[enabled]/-/[enabled]")
         self.assertEqual(search, "-/-/[enabled]/[count]/[]")
-        self.assertEqual(factories, ["(label)/[(), (label)]", "none/[(key), (key,rank)]", "none/[]"])
+        self.assertEqual(toolbars, [
+            "-/-/[visible]/[remove]/[]", "-/-/[visible]/[]/[]",
+            "-/[equals, hashCode, toString, visible]/-/[]/[local]",
+            "-/[equals, hashCode, toString, visible]/[hidden]/[]/[]",
+            "-/[equals, hashCode, key, toString]/[answer]/[key]/[]",
+            "-/[equals, hashCode, key, toString]/[]/[]/[]",
+        ])
+        self.assertEqual([factory, shortcut, group], ["(label)/[(), (label)]", "none/[(key), (key,rank)]", "none/[]"])
         for changed in (expected.replace("[count]", "[]"), expected.replace("[id]", "-"),
+                        expected.replace("/[hidden]/", "/-/"), expected.replace("/-/[]/[local]", "/[local]/[]/[local]"),
                         expected.replace("none/", "?/"), expected.replace("[(), (label)]", "?"),
                         expected.replace("-/-/[enabled]", "-/[count]/[enabled]")):
             self.assertNotEqual(changed, expected)

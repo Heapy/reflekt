@@ -1,5 +1,8 @@
 package boundary
 
+import external.InternalPaths
+import kotlin.reflect.KClass
+
 private annotation class Action
 
 class Menu(val label: String) {
@@ -41,3 +44,13 @@ open class Filters {
 class Search : Filters() {
     fun count() = 2
 }
+
+open class Toolbar : InternalPaths.Methods() { fun remove() = 3 }
+class Nested : Toolbar()
+class Panel : InternalPaths.Properties() { val local = 8 }
+class Editable : InternalPaths.PublicOverride()
+class Reset : InternalPaths.Shadow() { override fun key() = 87 }
+class Legacy : InternalPaths.Published()
+
+fun controls(): List<KClass<*>> = listOf(Toolbar::class, Nested::class, Panel::class, Editable::class,
+    Reset::class, Legacy::class)

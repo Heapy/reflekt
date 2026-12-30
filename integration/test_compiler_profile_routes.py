@@ -195,6 +195,11 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationFactory.annotationFactory": "schema-update indexed-layout hub-upgrade defaults",
             "AnnotationFactory.elementReader": "indexed-layout hub-upgrade invoice-defaults schema-update",
             "AnnotationFactory.prepareDefaults": "indexed-layout hub-upgrade invoice-defaults schema-update",
+            "IndexScope.missingInternals": "internal-paths menu-registry related-indexed inherited",
+            "IndexScope.overridingDeclarations": "internal-paths menu-registry related-indexed inherited",
+            "MetadataGenerator.emitRows": "menu-registry slots defaults bridges",
+            "MetadataGenerator.emitRows$lambda$1": "menu-registry slots defaults bridges",
+            "MetadataGenerator.emitProperty": "member-contract menu-registry slots reified",
             "IndexGenerator.annotationNames": "print-registry partitions scope settings",
             "IndexGenerator.generatePart": "partitions settings scope catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
@@ -224,6 +229,7 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_prefer_specific_binary_inputs_only_when_reached_on_both_versions(self):
         for source, method, preferred, other in [
+            ("IndexScope.kt", "hiddenMember", "menu-registry", "actions"),
             ("IndexGenerator.kt", "annotationNames", "print-registry", "annotation-keys"),
             ("MemberGenerator.kt", "optionalValue", "column-labels", "abstract"),
             ("QuerySpecialization.kt", "stable", "factory-keys", "links"),
@@ -286,9 +292,12 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = "MetadataGenerator.kt"
             site["method"] = method
         rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual([row["planned"] for row in rows[:4]],
-                         [["menu-registry", "suite", "member-contract", "slots"]] * 2 +
-                         [["member-contract", "suite", "slots", "defaults"]] * 2)
+        self.assertEqual([row["planned"] for row in rows[:4]], [
+            ["menu-registry", "suite", "member-contract", "slots"],
+            ["menu-registry", "suite", "member-contract", "slots"],
+            ["member-contract", "suite", "slots", "defaults"],
+            ["member-contract", "suite", "menu-registry", "slots"],
+        ])
 
     def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
         names = ["hidden", "stored", "parent-rows"]
