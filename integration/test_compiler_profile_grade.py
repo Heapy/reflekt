@@ -48,6 +48,23 @@ class CurrentScoreTest(unittest.TestCase):
         self.assertTrue(grade["passed"])
         self.assertTrue(grade["target_met"])
 
+    def test_report_change_reaches_the_minimum_without_reaching_the_target(self):
+        plan, rows, results, profiles = run(20, 7)
+        self.assertFalse(current(plan, rows, results, profiles)["passed"])
+        results["0007"]["enums"] = report()
+        grade = current(plan, rows, results, profiles)
+        self.assertEqual((grade["denominator"], grade["minimum"], grade["killed"]), (20, 8, 8))
+        self.assertEqual(grade["credits"], {"application": 7, "REPORT.enums": 1})
+        self.assertEqual(grade["skipped_after_proof"], 7)
+        self.assertTrue(grade["passed"])
+        self.assertEqual((grade["target"], grade["more_to_target"], grade["target_met"]), (17, 9, False))
+        self.assertTrue(current(*run(20, 17))["target_met"])
+        # Both percentages round up when displayed. Use exact counts for each decision.
+        self.assertFalse(current(*run(101, 40))["passed"])
+        self.assertFalse(current(*run(119, 101))["target_met"])
+        pilot = current(*run(20, 20), pilot=True)
+        self.assertFalse(pilot["passed"] or pilot["target_met"])
+
     def test_minimum_and_target_use_exact_counts_even_when_percentages_round_up(self):
         for size, killed, passed, target in (
             (20, 7, False, False), (20, 8, True, False), (20, 17, True, True),
