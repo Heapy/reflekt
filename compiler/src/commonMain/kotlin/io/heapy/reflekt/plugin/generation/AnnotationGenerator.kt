@@ -150,6 +150,11 @@ internal class AnnotationGenerator(
             ?: nestedArgument(parameter)
             ?: copyArgument(this, symbols.binaryDefault(plugin, parameter), parameter.type)
 
+    private fun IrBuilderWithScope.defaultValue(reader: IrVariable?, parameter: IrValueParameter): IrExpression =
+        if (reader == null) fallback(parameter)
+        else irIfNull(plugin.irBuiltIns.anyNType, irGet(reader),
+            irImplicitCast(fallback(parameter), plugin.irBuiltIns.anyNType), read(reader, parameter))
+
     // JVM annotations resolve declaration defaults even for an explicitly supplied empty array.
     // If the default was removed after the caller was compiled, the explicit value remains valid.
     private fun IrBuilderWithScope.initialize(reader: IrVariable?, parameter: IrValueParameter): IrExpression {
@@ -174,10 +179,6 @@ internal class AnnotationGenerator(
         val hidden = ctor.parameters.filter {
             annotation.argument(it)?.needsInitialization(it) == true
         }
-        fun copy(position: Int): IrExpression? {
-            val parameter = ctor.parameters[position]
-            return annotation.argument(parameter)?.let { copyArgument(builder, it, parameter.type) }
-        }
         // A K2 annotation implementation uses Kotlin value spelling even for scalar arguments.
         if (factory == null && ctor.parameters.isEmpty() && type.parent !is IrClass) {
             return irCallConstructor(ctor.symbol, emptyList())
@@ -187,9 +188,28 @@ internal class AnnotationGenerator(
                 irCall(symbols.links(parent).annotationDefaults).apply { arguments[0] = ownerToken(type) }
             )
             for (parameter in hidden) +initialize(reader, parameter)
-            val saved = ctor.parameters.indices.map { position -> copy(position)?.let { irTemporary(it) } }
+            val saved = argumentsOf(ctor, annotation, reader)
             +construct(ctor, saved, reader, factory)
         }
+    }
+
+    private fun IrStatementsBuilder<*>.argumentsOf(
+        ctor: IrConstructor, annotation: IrConstructorCall, reader: IrVariable?,
+    ): List<IrVariable?> {
+        // JVM annotation parsing resolves declaration defaults before reading any explicit value.
+        // Preserve a missing live element as null so its getter alone reports the removal.
+        val saved = MutableList<IrVariable?>(ctor.parameters.size) { null }
+        if (ctor.parameters.any { annotation.argument(it) != null }) {
+            for ((i, parameter) in ctor.parameters.withIndex()) {
+                if (annotation.argument(parameter) == null && parameter.hasDefaultValue())
+                    saved[i] = irTemporary(defaultValue(reader, parameter))
+            }
+        }
+        for ((i, parameter) in ctor.parameters.withIndex()) {
+            val value = annotation.argument(parameter) ?: continue
+            saved[i] = irTemporary(copyArgument(this, value, parameter.type))
+        }
+        return saved
     }
 
     private fun IrBuilderWithScope.construct(
@@ -207,13 +227,7 @@ internal class AnnotationGenerator(
         ctor: IrConstructor, saved: List<IrVariable?>, reader: IrVariable?,
     ): IrExpression {
         val values = ctor.parameters.mapIndexed { i, parameter ->
-            val explicit = saved[i]
-            when {
-                explicit != null -> irGet(explicit)
-                reader == null -> fallback(parameter)
-                else -> irIfNull(plugin.irBuiltIns.anyNType, irGet(reader),
-                    irImplicitCast(fallback(parameter), plugin.irBuiltIns.anyNType), read(reader, parameter))
-            }
+            saved[i]?.let { irGet(it) } ?: defaultValue(reader, parameter)
         }
         return annotationInstance(plugin, symbols, parent, ctor, values)
     }
