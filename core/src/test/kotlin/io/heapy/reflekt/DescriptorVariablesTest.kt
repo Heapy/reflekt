@@ -144,6 +144,41 @@ class DescriptorVariablesTest {
         fun native() = typeOf<List<T>>().arguments.single().type!!
     }
 
+    private class Table<T : Map<*, *>, V : T> {
+        fun select(value: V): T = value
+    }
+
+    @Test fun onlyClassBoundsWithAnObservableNestedHeaderNeedADeferredClassifier() {
+        for (annotated in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val key = Table<Map<*, *>, Map<*, *>>::select
+            val builder = MetadataBuilder(false)
+            with(builder) {
+                declare(Table::class, "T", KVariance.INVARIANT)
+                declare(Table::class, "V", KVariance.INVARIANT)
+                val value = if (annotated) classType(classes.child, false, false) else typeOf<String>()
+                val column = classType(List::class, false, false, KTypeProjection.invariant(value))
+                bounds(0, classType(Map::class, false, false, KTypeProjection.STAR, KTypeProjection.invariant(column)))
+                bounds(1, parameterType(0, false))
+                addPlain(key, FUNCTION_PUBLIC, parameterType(0, false), typeOf<Table<*, *>>(), parameterType(1, false)) { it[1] }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("value", PARAMETER_VALUE)
+            }
+            val method = builder.build().functions.getValue(key)
+            val input = method.parameters.last().type
+            assertSame(method.slots.last().type.classifier, indexedClassifier(input))
+            val raw = method.signature.arguments.last().type!!
+            val result = method.returnType
+            assertTrue(classes.reads.isEmpty())
+            val classifier = assertIs<KTypeParameter>(indexedClassifier(result))
+            assertEquals(if (annotated) listOf("child", "base") else emptyList(), classes.reads)
+            if (annotated) assertNotSame(raw.classifier, classifier) else assertSame(raw.classifier, classifier)
+            assertEquals(raw, result)
+            assertEquals(result, raw)
+            assertEquals(raw.hashCode(), result.hashCode())
+        }
+    }
+
     private fun HeaderClasses.combined(jvm: Boolean = false, optional: Boolean = false): GeneratedFunction {
         val key = Generic<String>::copy
         val builder = MetadataBuilder(jvm)

@@ -333,6 +333,30 @@ class ProjectedMemberTest {
         }
     }
 
+    @Test fun aLocalDeclarationHidesAnInternalNamesakeEvenAcrossDifferentJvmKeys() {
+        val service = table(ReaderService::class, false) {
+            reader(it, "hidden", CharSequence::class, FUNCTION_INTERNAL or FUNCTION_DECLARED, "read\$producer")
+            reader(it, "overload", String::class, FUNCTION_INTERNAL or FUNCTION_DECLARED,
+                "read\$producer", input = Int::class)
+        }
+        for (jvm in listOf(false, true)) {
+            val model = link(mapOf(ReaderService::class to service), jvm) {
+                reader(JoinedReader::class, "local", String::class, FUNCTION_DECLARED)
+            }
+            assertFalse(model.knowsFunctions)
+            val methods = model.functions.values.associateBy { it.parameters[1].name }
+            assertEquals(setOf<String?>("local", "overload"), methods.keys)
+            val local = methods.getValue("local")
+            assertTrue(local.isDeclared)
+            assertEquals("local", local.call(JoinedReader(), "key"))
+            assertEquals(listOf(ReaderMark("local")), local.annotations)
+            val inherited = methods.getValue("overload")
+            assertFalse(inherited.isDeclared)
+            assertEquals(KVisibility.INTERNAL, inherited.visibility)
+            assertEquals("overload", inherited.call(JoinedReader(), 6))
+        }
+    }
+
     private fun MetadataBuilder.property(
         owner: KClass<*>, origin: String, result: KClass<*>, flags: Int, erased: KClass<*> = result,
         writerFlags: Int = flags,
