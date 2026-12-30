@@ -866,6 +866,29 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_print_registry_keeps_generic_and_suspend_entries_out_of_typed_searches(self):
+        from compiler_profile_grade import witness
+
+        name = "print-registry"
+        self.assertEqual(profiles.units(name), ["PrintDefinitions"])
+        self.assertEqual(profiles.PROFILES[name][1], "PrintReader")
+        self.assertNotIn(name, profiles.PARTIAL)
+        reader = profiles.FIXTURES / "PrintReader.kt"
+        self.assertIn(reader.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(name):
+            self.assertNotIn(reader, command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "PrintDefinitions.kt")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "print", "[compose, copies, duplicate, queue, unlisted]", "[compose, copies]",
+            "[[ok]]", "[true]", "[Bundle:false:true:[amount:false], Sheet:true:false:[copies:true]]",
+        ])
+        for change in (expected.replace("[compose, copies]", "[duplicate]"), expected.replace("[[ok]]", "[]"),
+                       expected.replace("[true]", "[false]"), expected.replace("copies:true", "copies:false")):
+            trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])
@@ -1523,6 +1546,26 @@ class CompilerInputTest(unittest.TestCase):
         for change in (expected.replace("default, explicit", "explicit, default"),
                        expected.replace("|[]|", "|[default]|"), expected.replace("[BOX]", "[]"),
                        expected.replace("true", "false")):
+            self.assertEqual(audit.sample(change, expected), change)
+
+    def test_replacement_initializes_new_defaults_before_old_explicit_arguments(self):
+        name = "invoice-defaults"
+        self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialInvoice-indexed")])
+        self.assertEqual(profiles.units(name), ["Invoice", "CurrentInvoice"])
+        self.assertEqual(reports.report_unit(name), "Invoice")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("18:22", "20:31", "22:31")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["invoice", "[]", "[zone, service]", "[zone, service, label]",
+                                               "FAST:EAST:2:[]", "true:[zone, service, label]"])
+        for change in (expected.replace("zone, service", "service, zone"),
+                       expected.replace(", label", ""), expected.replace("2:[]", "1:[]"),
+                       expected.replace("2:[]", "2:[GIFT]")):
             self.assertEqual(audit.sample(change, expected), change)
 
     def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):

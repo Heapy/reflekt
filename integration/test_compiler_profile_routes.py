@@ -164,11 +164,18 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationAccess.hasParentArguments": "service-discovery stock class-queries shelf",
             "AnnotationGenerator.argumentsOf": "live-policy parcel-order schema-update array-roles",
             "AnnotationGenerator.visitExpression": "hub-upgrade indexed-layout spelling binary-arrays",
+            "AnnotationAccess.hasAnnotationFactory": "schema-update indexed-layout hub-upgrade defaults",
+            "AnnotationFactory.annotationFactory": "schema-update indexed-layout hub-upgrade defaults",
+            "AnnotationFactory.elementReader": "indexed-layout hub-upgrade invoice-defaults schema-update",
+            "AnnotationFactory.prepareDefaults": "indexed-layout hub-upgrade invoice-defaults schema-update",
             "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
         }
-        for operation, choices in cases.items():
+        additional = [
+            ("IndexGenerator.generatePart", "partitions scope print-registry settings"),
+        ]
+        for operation, choices in [*cases.items(), *additional]:
             with self.subTest(operation=operation):
                 source, method = operation.split(".")
                 first, second, third, alternate = choices.split()

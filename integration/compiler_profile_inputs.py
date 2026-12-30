@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
+                         "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
     "transfers": ("TransferQueue", None, "boundary.TransferQueueKt", "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]"),
     "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]"),
@@ -189,6 +191,9 @@ PROFILES = {
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
     "suspend-results": ("SuspendResults", None, "boundary.SuspendResultsKt", "suspend.results|" + "|".join(_SUSPEND_ROWS)),
     "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
+    "print-registry": ("PrintDefinitions", "PrintReader", "boundary.PrintReaderKt",
+                       "print|[compose, copies, duplicate, queue, unlisted]|[compose, copies]|[[ok]]|[true]|"
+                       "[Bundle:false:true:[amount:false], Sheet:true:false:[copies:true]]"),
     "route-registry": ("RouteDefinitions", "RouteReader", "boundary.RouteReaderKt",
                        "routes.registry|[render, render, replace, reset, route, update]|"
                        "[count, display, label, secret, size, title]|[render, reset, update]|[display, secret, title]|"
@@ -439,6 +444,7 @@ UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slot
              "freight": "FreightQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries", "pickup": "PickupReader"}
 REPLACEMENTS = {
+    "invoice-defaults": "CurrentInvoice",
     "hub-upgrade": "CurrentHubs",
     "live-policy": "CurrentPolicy",
     "schema-update": "UpdatedHeader",
@@ -504,6 +510,7 @@ LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["hub-upgrade"] = FIXTURES / "InitialHubs.kt"
+LIBRARIES["invoice-defaults"] = FIXTURES / "InitialInvoice.kt"
 LIBRARIES["release-marks"] = FIXTURES / "InitialMarks.kt"
 LIBRARIES["release-parents"] = FIXTURES / "InitialDirectory.kt"
 LIBRARIES["published-types"] = LIBRARIES["release-parents"]
@@ -511,7 +518,7 @@ LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
-INDEXED_LIBRARIES = {"hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
+INDEXED_LIBRARIES = {"invoice-defaults", "hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
                      "projection-views", "kotlin-relays", "java-bounds", "schema-update", "release-marks",
                      "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
