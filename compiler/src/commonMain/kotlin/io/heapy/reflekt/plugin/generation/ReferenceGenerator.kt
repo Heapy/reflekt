@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
+import io.heapy.reflekt.plugin.symbols.RuntimeFunctions
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.multifileFacade
@@ -20,7 +21,6 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrClassReferenceImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
-import org.jetbrains.kotlin.ir.symbols.IrSimpleFunctionSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.util.isNullable
@@ -64,6 +64,15 @@ internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symb
     return if (type.isPrimitiveType()) irAs(value, type) else irImplicitCast(value, type)
 }
 
+// Check the receiver first, then use JVM order for repeated unboxing conversions.
+// Mixed failures can vary by VM. Constructor checks must stay inside NEW.
+internal inline fun IrFunction.conversionOrder(checked: Boolean, convert: (Int, IrValueParameter) -> Unit) {
+    if (!checked || this is IrConstructor) return parameters.forEachIndexed(convert)
+    val first = if (parameters.firstOrNull()?.kind == IrParameterKind.DispatchReceiver) 1 else 0
+    if (first == 1) convert(0, parameters[0])
+    for (index in parameters.lastIndex downTo first) convert(index, parameters[index])
+}
+
 internal fun IrStatementsBuilder<*>.checkedArgument(
     source: IrValueDeclaration, target: IrValueParameter, symbols: CompilerSymbols,
     bridge: IrClass? = null,
@@ -88,7 +97,9 @@ internal fun IrStatementsBuilder<*>.checkedArgument(
             else -> builtins.readOnlyClass(type.classOrNull)
         }?.starProjectedType ?: type
         val accepted = if (receiver || erased.isPrimitiveType()) erased else erased.makeNullable()
-        val reject = irCall(builtins.illegalArgumentExceptionSymbol).apply {
+        val reject = if (erased.isPrimitiveType()) irCall(symbols.links(scope.getLocalDeclarationParent()).rejectPrimitive).apply {
+            arguments[0] = irGet(source)
+        } else irCall(builtins.illegalArgumentExceptionSymbol).apply {
             arguments[0] = irString("argument type mismatch")
         }
         +irIfThen(builtins.unitType, irNotIs(irGet(source), accepted), reject)
@@ -112,18 +123,29 @@ internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols
 
 private fun IrBlockBodyBuilder.wrapperArgument(
     parameter: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
-    checked: Boolean, widenNumbers: Boolean, bridge: IrClass?, entered: IrVariable?, last: Boolean,
+    checked: Boolean, widenNumbers: Boolean, bridge: IrClass?,
 ): IrExpression {
-    if (entered != null) return irBlock(resultType = target.slotType(bridge)) {
-        // Keep validation after NEW. Only exceptions from the target body are wrapped.
-        val argument = checkedArgument(parameter, target, symbols, bridge)
-        if (last) +irSet(entered, irTrue())
-        +argument
-    }
     if (checked) return checkedArgument(parameter, target, symbols, bridge)
     val actual = irGet(parameter)
     val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
+}
+
+private fun IrBlockBodyBuilder.constructorArguments(
+    call: IrFunctionAccessExpression, inputs: List<IrValueParameter>, symbols: CompilerSymbols, entered: IrVariable,
+) {
+    val parameters = call.symbol.owner.parameters
+    // NEW must run before any conversion. Spill later slots while evaluating the first one.
+    val later = parameters.drop(1).map { irTemporary(null, irType = it.slotType(), isMutable = true) }
+    call.arguments[0] = irBlock(resultType = parameters.first().slotType()) {
+        for (index in parameters.lastIndex downTo 1) {
+            +irSet(later[index - 1], checkedArgument(inputs[index], parameters[index], symbols))
+        }
+        val first = checkedArgument(inputs.first(), parameters.first(), symbols)
+        +irSet(entered, irTrue())
+        +first
+    }
+    for ((index, value) in later.withIndex()) call.arguments[index + 1] = irGet(value)
 }
 
 private fun IrBlockBodyBuilder.prepareConstructorEntry(
@@ -136,8 +158,8 @@ private fun IrBlockBodyBuilder.prepareConstructorEntry(
 
 internal fun wrapper(
     plugin: IrPluginContext, parentFunction: IrDeclarationParent, visible: IrFunction,
-    symbols: CompilerSymbols, failure: IrSimpleFunctionSymbol? = null, widenNumbers: Boolean = true,
-    target: IrFunction = if (failure == null) visible else visible.invocationTarget(),
+    symbols: CompilerSymbols, checked: Boolean = false, widenNumbers: Boolean = true,
+    target: IrFunction = if (checked) visible.invocationTarget() else visible,
 ) =
     plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
@@ -149,31 +171,32 @@ internal fun wrapper(
         parent = parentFunction
         for ((index, parameter) in target.reflectionParameters.withIndex()) {
             val type = parameter.slotType()
-            val erased = failure != null || widenNumbers && type.widening() != null
+            val erased = checked || widenNumbers && type.widening() != null
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-            if (failure != null) prepareStaticArguments(target)
-            val entered = prepareConstructorEntry(target, symbols, failure != null)
+            if (checked) prepareStaticArguments(target)
+            val entered = prepareConstructorEntry(target, symbols, checked)
             val bridge = symbols.dispatchBridge(plugin, visible, target)
-            val call = adapterCall(target).apply {
+            val call = adapterCall(target)
+            if (entered != null) {
+                constructorArguments(call, parameters, symbols, entered)
+            } else {
                 val offset = parameters.size - target.parameters.size
-                for (i in target.parameters.indices) {
-                    arguments[i] = wrapperArgument(
-                        parameters[i + offset], target.parameters[i], symbols, failure != null,
-                        widenNumbers, bridge, entered, i == target.parameters.lastIndex,
-                    )
+                target.conversionOrder(checked) { i, parameter ->
+                    call.arguments[i] = wrapperArgument(parameters[i + offset], parameter, symbols, checked, widenNumbers, bridge)
                 }
             }
-            +irReturn(if (failure == null) call else invocationBoundary(this@apply, call, failure, entered))
+            +irReturn(if (checked) invocationBoundary(this@apply, call, symbols.links(parentFunction), entered) else call)
         }
     }
 
 /** A constructor starts its target body after the last validated slot. Other calls enter fully bound. */
 internal fun IrBuilderWithScope.invocationBoundary(
-    parent: IrDeclarationParent, call: IrFunctionAccessExpression, failure: IrSimpleFunctionSymbol,
+    parent: IrDeclarationParent, call: IrFunctionAccessExpression, links: RuntimeFunctions,
     entered: IrVariable? = null,
 ): IrExpression {
+    val failure = links.invocationFailure
     val error = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
         Name.identifier("failure"), failure.owner.parameters.first().type)
     val target = call.symbol.owner
@@ -186,7 +209,8 @@ internal fun IrBuilderWithScope.invocationBoundary(
         arguments[0] = irGet(error)
         arguments[1] = owner?.let { ownerToken(it) } ?: irNull()
     }
-    val cause = if (entered == null) mapped else irIfThenElse(error.type, irGet(entered), mapped, irGet(error))
+    val cause = if (entered == null) mapped else irIfThenElse(error.type, irGet(entered), mapped,
+        irCall(links.constructionFailure).apply { arguments[0] = irGet(error) })
     val report = IrThrowImpl(startOffset, endOffset, context.irBuiltIns.nothingType, cause)
     val body = if (target.isInline) inInitializedFile(target, call) else call
     return irTry(call.type, body, listOf(IrCatchImpl(startOffset, endOffset, error, report)), null)
@@ -238,7 +262,7 @@ internal fun IrProperty.referenceTarget(plugin: IrPluginContext): IrProperty {
 
 internal fun reflectedWrapper(
     plugin: IrPluginContext, parent: IrDeclarationParent, visible: IrFunction, target: IrFunction, symbols: CompilerSymbols,
-) = wrapper(plugin, parent, visible, symbols, symbols.links(parent).invocationFailure, target = target).apply {
+) = wrapper(plugin, parent, visible, symbols, checked = true, target = target).apply {
     // The target symbol retains the Kotlin signature. Match FunctionN.invoke to avoid a bridge.
     returnType = plugin.irBuiltIns.anyNType
 }

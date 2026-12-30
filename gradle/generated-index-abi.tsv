@@ -45,3 +45,4 @@
 42	compatible	288243ce19c41146ca3cd5464b6810b412d88cf05c052e8bc2d738a255782999	Expose optional backend selection to runtime adapters. Generated calls and the fallback provider interface are unchanged.
 42	compatible	270bf251bc247ae870b5668be327fd78955235da43daa75078e91b55cb841ba7	Resolve custom supertypes through the installed type graph. Generated providers keep their existing parent records and entry points.
 43	breaking	67aa55dfdd1d96118f0dfb123b460787f61d43820f8c2df83e07b09854924ba5	Checked three-slot bodies link TripleInvoker. Format 42 runtimes cannot resolve that generated SAM.
+44	breaking	24135a3b0a71305457293a681bd39d414b5c1f1dbed6de2fad8245679705a72b	Checked primitive guards and typed constructors call rejectPrimitive and constructionFailure. Format 43 runtimes lack both helpers.

@@ -9,12 +9,93 @@ import io.heapy.reflekt.types.resolveSubtype
 import java.lang.reflect.InvocationTargetException
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.reflect.KType
 import kotlin.reflect.KTypeProjection
 import kotlin.reflect.KVariance
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
 class ArgumentMatrixTest {
+    class Conversion(val amount: Int, val label: String?) {
+        fun apply(enabled: Boolean, delta: Int) = if (enabled) amount + delta else amount
+    }
+
+    @Test fun onlyMethodHandleReflectionReportsConversionCauses() {
+        fun checkMode(version: String?, implementation: String?, detailed: Boolean) {
+            val errors = ConversionErrors(version, implementation)
+            for (constructor in listOf(false, true)) {
+                for (invalid in listOf(null, "wrong")) {
+                    val rejection = IllegalArgumentException()
+                    assertSame(rejection, errors.argument(rejection, invalid, constructor))
+                    when {
+                        !detailed -> assertNull(rejection.cause)
+                        invalid == null -> assertIs<NullPointerException>(rejection.cause)
+                        constructor -> assertIs<ClassCastException>(rejection.cause)
+                        else -> assertNull(rejection.cause)
+                    }
+                }
+            }
+            val cause = NullPointerException()
+            val rejected = IllegalArgumentException(cause)
+            assertSame(cause, errors.argument(rejected, null, constructor = true).cause)
+            assertSame(cause, errors.construction(rejected).cause)
+            val initialization = ExceptionInInitializerError()
+            assertSame(initialization, errors.construction(initialization))
+            assertNull(initialization.cause)
+        }
+        checkMode(null, null, false)
+        checkMode("0.9", null, false)
+        checkMode("17", "true", false)
+        checkMode("18", null, true)
+        checkMode("21", "false", false)
+        checkMode("21", "fields", false)
+        checkMode("21", "methods", true)
+        checkMode("22", "false", true)
+        checkMode("25", null, true)
+    }
+
+    @Test fun rejectedSlotsHaveTheSameCauseAsThisJvmWithoutEnteringTheTarget() {
+        val type = Conversion::class.java
+        val constructor = type.getConstructor(Int::class.java, String::class.java)
+        val method = type.getMethod("apply", Boolean::class.java, Int::class.java)
+        val owner = Conversion(1, null)
+        val declarations = buildMetadata {
+            add(::Conversion, typeOf<(Int, String?) -> Conversion>(), FUNCTION_CONSTRUCTOR, emptyList()) {
+                Conversion(intArgument(it[0]), it[1] as String?)
+            }
+            plainParameter("amount", PARAMETER_VALUE)
+            plainParameter("label", PARAMETER_VALUE)
+            add(Conversion::apply, typeOf<(Conversion, Boolean, Int) -> Int>(), FUNCTION_CHECKED_BODY, emptyList()) {
+                if (it[1] !is Boolean) rejectPrimitive(it[1])
+                (it[0] as Conversion).apply(it[1] as Boolean, intArgument(it[2]))
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("enabled", PARAMETER_VALUE)
+            plainParameter("delta", PARAMETER_VALUE)
+        }.functions
+        val create = declarations.getValue(::Conversion)
+        val update = declarations.getValue(Conversion::apply)
+        fun cause(call: () -> Any?) = assertFailsWith<IllegalArgumentException> { call() }.cause?.javaClass
+        for (invalid in listOf(null, "wrong", 1.5)) {
+            val expected = cause { constructor.newInstance(invalid, "ok") }
+            assertEquals(expected, cause { create.call(invalid, "ok") })
+            assertEquals(expected, cause { create.callBy(create.parameters.zip(listOf(invalid, "ok")).toMap()) })
+            assertEquals(cause { method.invoke(owner, invalid, 3) }, cause { update.call(owner, invalid, 3) })
+            assertEquals(cause { method.invoke(owner, true, invalid) }, cause { update.call(owner, true, invalid) })
+        }
+        assertEquals(cause { constructor.newInstance(3, 5) }, cause { create.call(3, 5) })
+        val primitive = assertFailsWith<IllegalArgumentException> { rejectPrimitive(null) }
+        assertSame(primitive, constructionFailure(primitive))
+        assertEquals(cause { constructor.newInstance(null, null) }, primitive.cause?.javaClass)
+        val wrongType = assertFailsWith<IllegalArgumentException> { rejectPrimitive("bad") }
+        assertNull(wrongType.cause)
+        assertEquals(cause { constructor.newInstance(3, 5) }, constructionFailure(wrongType).cause?.javaClass)
+        val initialization = ExceptionInInitializerError()
+        assertSame(initialization, constructionFailure(initialization))
+        assertNull(cause { create.call(null) })
+        assertEquals(4, update.call(owner, true, 3.toByte()))
+    }
+
     @Test fun primitiveConversionsFollowJvmWideningOnly() {
         val byte = (-7).toByte()
         val short = (-257).toShort()
@@ -47,6 +128,41 @@ class ArgumentMatrixTest {
         fun render(text: String, tag: String? = "unset") = text + tag
         fun join(vararg items: String) = items.joinToString()
         suspend fun echo(text: String) = text
+    }
+
+    private class EmptyConstructor {
+        init { throw IllegalArgumentException("empty body") }
+    }
+
+    @Test fun noReceiverIsReadWhenAnEmptyConstructorThrows() {
+        val create = buildMetadata {
+            add(::EmptyConstructor, typeOf<() -> EmptyConstructor>(), FUNCTION_CONSTRUCTOR, emptyList()) { EmptyConstructor() }
+        }.functions.getValue(::EmptyConstructor)
+        val failure = assertFailsWith<InvocationTargetException> { create.call() }
+        assertEquals("empty body", assertIs<IllegalArgumentException>(failure.cause).message)
+    }
+
+    @Test fun aBadReceiverDoesNotResolveAnUnavailableParameterType() {
+        val signature = typeOf<(Target, String, String?) -> String>()
+        val missing = object : KType by typeOf<String>() {
+            override val classifier get() = throw TypeNotPresentException("missing.Text", null)
+        }
+        val delayed = object : KType by signature {
+            override val arguments = signature.arguments.toMutableList().apply {
+                this[1] = KTypeProjection.invariant(missing)
+            }
+        }
+        val function = buildMetadata {
+            add(Target::render, delayed, FUNCTION_PUBLIC, emptyList()) {
+                (it[0] as Target).render(it[1] as String, it[2] as String?)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("text", PARAMETER_VALUE)
+            plainParameter("tag", PARAMETER_VALUE)
+        }.functions.getValue(Target::render)
+        assertFailsWith<IllegalArgumentException> { function.call("foreign", 1, null) }
+        assertFailsWith<NullPointerException> { function.call(null, 1, null) }
+        assertFailsWith<TypeNotPresentException> { function.call(Target(), 1, null) }
     }
 
     @Test fun anInvalidArgumentBetweenTwoDefaultsNeverEntersTheBoundOrUnboundInvoker() {

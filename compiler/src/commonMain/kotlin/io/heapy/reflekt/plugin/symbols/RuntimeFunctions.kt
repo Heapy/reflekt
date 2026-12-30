@@ -68,6 +68,8 @@ internal class RuntimeFunctions(
     val prepareConstruction by lazy {
         helper("prepareConstruction", builtins.unitType, symbols.javaClassGetter.owner.returnType.classOrFail.starProjectedType)
     }
+    val rejectPrimitive by lazy { helper("rejectPrimitive", builtins.nothingType, builtins.anyNType) }
+    val constructionFailure by lazy { helper("constructionFailure", builtins.throwableType, builtins.throwableType) }
     val invocationFailure by lazy {
         helper("invocationFailure", builtins.throwableType, builtins.throwableType, token.makeNullable())
     }

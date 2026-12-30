@@ -155,11 +155,11 @@ internal class MemberGenerator(
         val setter = prop.reflectiveSetter()
         if (getter.hasContextSlots()) return contextPropertyKey(parent, prop, getter)
         val ref = propertyClass(getter.parameters.size, setter != null) ?: return null
-        val failure = symbols.links(parent).invocationFailure
         return IrRichPropertyReferenceImpl(
             startOffset, endOffset, ref.typeWith(getter.parameters.map { it.type.eraseTypeParameters() } + getter.returnType.eraseTypeParameters()),
             prop.referenceTarget(plugin).symbol,
-            wrapper(plugin, parent, getter, symbols, failure), setter?.let { wrapper(plugin, parent, it, symbols, failure) },
+            wrapper(plugin, parent, getter, symbols, checked = true),
+            setter?.let { wrapper(plugin, parent, it, symbols, checked = true) },
         )
     }
 

@@ -156,9 +156,10 @@ internal class InvokerGenerator(
     // is re-read from the array to decide whether to wrap an exception from the target.
     private fun IrBlockBodyBuilder.checkedCall(target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?) {
         val read = argumentReader(target, wrapper, args)
+        val inputs = target.parameters.indices.map { irTemporary(read(it)) }
         val call = adapterCall(target)
-        for ((i, parameter) in target.parameters.withIndex()) {
-            val input = irTemporary(read(i))
+        target.conversionOrder(checked = true) { i, parameter ->
+            val input = inputs[i]
             val element = parameter.varargElementType
             val actual = if (element == null) input else irTemporary(irIfThenElse(
                 builtins.anyNType, missing(irGet(input)),
@@ -166,7 +167,7 @@ internal class InvokerGenerator(
             ))
             call.arguments[i] = checkedArgument(actual, parameter, symbols)
         }
-        +irReturn(invocationBoundary(wrapper, call, symbols.links(wrapper).invocationFailure))
+        +irReturn(invocationBoundary(wrapper, call, symbols.links(wrapper)))
     }
 
     private fun IrBlockBodyBuilder.argumentReader(

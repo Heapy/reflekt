@@ -94,7 +94,7 @@ private fun <P> InvocationView.bindNamed(
         if (target.requiresAccess(defaults)) checkAccess()
     }
     // The default stub may execute user code. Validate any following explicit arguments first.
-    for (index in firstDefault + 1 until target.parameterCount) target.validate(index, values[index], defaults = true)
+    for (index in target.parameterCount - 1 downTo firstDefault + 1) target.validate(index, values[index], defaults = true)
     return defaults
 }
 
@@ -104,16 +104,18 @@ private fun KParameter.emptyVararg(): Any = if (this is ErasedParameter)
     JvmArray.newInstance(requireNotNull(token.erasedClass()?.componentType), 0)
 else omittedArgument
 
-private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean) {
-    val receiver = parameters.firstOrNull() ?: return
+/** Check logical receivers before access. Only a JVM instance needs a separate receiver type check. */
+private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean): Boolean {
+    val receiver = parameters.firstOrNull() ?: return false
     val value = args.firstOrNull()
     // The JVM static method omits its object instance. Full checks that logical slot before access.
     if (receiver is ParameterMetadata && receiver.objectReceiver) {
         require(value != null && receiver.erasedClass()?.isInstance(value) == true)
     }
-    if (value != null) return
     // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
-    if (!isConstructor && !defaults && receiver.kind == KParameter.Kind.INSTANCE) throw NullPointerException()
+    if (isConstructor || defaults || receiver.kind != KParameter.Kind.INSTANCE) return false
+    if (value == null) throw NullPointerException()
+    return true
 }
 
 /** A bad argument and a target can throw the same exception. Only an owned snapshot survives the call. */
@@ -125,8 +127,12 @@ internal fun GeneratedFunction.validateArguments(args: Arguments) {
             break
         }
     }
-    validateReceiver(args, defaults)
-    for (i in 0 until parameterCount) validate(i, args[i], defaults)
+    // The JVM validates an ordinary receiver before the method-handle argument filters.
+    val first = if (validateReceiver(args, defaults)) {
+        validate(0, args[0], defaults)
+        1
+    } else 0
+    for (i in parameterCount - 1 downTo first) validate(i, args[i], defaults)
 }
 
 // A nullable use or bound anywhere in the chain selects the boxed JVM slot, even for T & Any.
@@ -177,7 +183,7 @@ private fun GeneratedFunction.validate(index: Int, value: Any?, defaults: Boolea
         }
     } catch (bad: IllegalArgumentException) {
         initializeOwner()
-        throw bad
+        throw ConversionErrors.current.argument(bad, value, isConstructor)
     }
 }
 
@@ -189,7 +195,7 @@ public fun KParameter.hasOverrideDefault(): Boolean = this is ParameterMetadata 
 public fun shortArgument(value: Any?): Short = when (value) {
     is Short -> value
     is Byte -> value.toShort()
-    else -> throw IllegalArgumentException()
+    else -> rejectPrimitive(value)
 }
 public fun intArgument(value: Any?): Int = when (value) {
     is Int -> value

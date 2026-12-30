@@ -59,7 +59,7 @@ internal class LiteralCallGenerator(
                     } else irBlock {
                         val ctor = requireNotNull(target.constructor)
                         +prepareConstruction(ctor, symbols)
-                        +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), symbols.links(file).invocationFailure)
+                        +invocationBoundary(parent, irCallConstructor(ctor.symbol, emptyList()), symbols.links(file))
                     }
                     if (plan == CONSTRUCT) direct else dependencyChoice(file, type, direct, call.type) { token ->
                         indexedClassValue(symbols.links(file), irGet(token), ClassOperation.CREATE_INSTANCE, call.type)
