@@ -2,7 +2,9 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both are unverified on the current compiler. The local plan for `e7a4395d` needs **1,769** and **3,758** kills respectively. Regenerating it after the policy change preserved the compiler JAR, classpaths, both K2 inventories and all 4,421 IDs. The runner digest changed. [Grading](../integration/compiler_mutation/README.md#acceptance) uses exact counts. No pilot can pass either threshold.
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. After the JVM visibility fix at `d0d529b0`, the full inventory on `06e338ce` has 4,424 sites. It needs **1,770** and **3,761** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+
+The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
 ## Verified baselines
 

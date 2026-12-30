@@ -157,12 +157,13 @@ done
 
 ## 3,823 bodies
 
-For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. Verify the plan ID before combining results.
+For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. For plans before `fccd5223`, keep the original single-threshold grader alongside the original census launcher. Verify the plan ID before combining results.
 
 ```bash
 pilot history-before java-history 532ef5ee3f7d1ab155fcd4f1
 git -C "$branch" archive HEAD integration/compiler_oracles 'integration/compiler_profile*.py' \
   integration/compiler_oracle_modes.py | tar -xf -
+git -C "$branch" archive 00f06be4 integration/compiler_profile_{grade,routes,shards}.py | tar -xf -
 pilot history-after java-history 532ef5ee3f7d1ab155fcd4f1
 python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
 family() {
@@ -516,6 +517,7 @@ On `860f6e3c` keep its `integration/mutation.py` for the pinned plan. On each ho
 ```bash
 git -C "$branch" archive HEAD integration/compiler_oracles integration/binary-members \
   'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
+git -C "$branch" archive 00f06be4 integration/compiler_profile_{grade,routes,shards}.py | tar -xf -
 ```
 
 On `860f6e3c` run
