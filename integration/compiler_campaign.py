@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from compiler_mutation.evidence import combine, controls, decide, execute, minimum_kills, save, score
+from compiler_mutation.evidence import assessment, combine, controls, decide, execute, save, score
 from compiler_mutation.plan import ROOT, TOOLS, VERSIONS, digest, file_hash, java_tools, plan, write_selection, write_source_tables
 from compiler_mutation.runner import Payload, SOURCES, prepare_inputs
 from compiler_profile_hybrid import check_preferences
@@ -209,12 +209,14 @@ def merge(plan_data, out, shards, gate):
                   execution=plan_data["execution"],
                   total_applicable=sum(s["scope"] == "body" for s in sites.values()),
                   compiler=plan_data["compiler"], controls=parts[0]["controls"], by_target=by_target, **by_group)
+    broken = summary["harness_error"] + summary["unstable"]
+    report["assessment"] = assessment(summary["denominator"], summary["killed"],
+                                      eligible=plan_data["population"] == "full", blocked=broken)
     save(out / "summary.json", report)
     save(out / "results.json", rows)
     table(out / "inventory.tsv", plan_data, rows)
-    print(json.dumps(summary, indent=2))
-    broken = summary["harness_error"] + summary["unstable"]
-    return int(bool(broken or gate and summary["killed"] < minimum_kills(summary["denominator"])))
+    print(json.dumps(dict(summary, **report["assessment"]), indent=2))
+    return int(bool(broken or gate and not report["assessment"]["passed"]))
 
 
 def main():

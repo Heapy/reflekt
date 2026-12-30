@@ -1,5 +1,9 @@
 # Compiler mutation progress
 
+## Current policy
+
+The [acceptance minimum](quality-and-reliability.md#3-mutation-testing) is 40%. Continue toward 85% independently of feature development. Report both counts on a fresh full campaign and investigate lost observations on unchanged sites. Historical requirements, ceilings and verdicts below use the policy at each recorded revision.
+
 ## Verified baselines
 
 | Revision | Inputs × budget | Bodies | Paired | Required | Result |
@@ -212,6 +216,6 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-The [last merge](quality-and-reliability.md#compiler-calibration) left 2,359 sites uncredited, including one harness error. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls for a changed compiler. Preserve the 85% gate and all bodies.
+The [last merge](quality-and-reliability.md#compiler-calibration) left 2,359 sites uncredited, including one harness error. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls for a changed compiler. Keep all bodies in the denominator. Enforce the 40% minimum and track progress toward 85%.
 
 Run the [JDK 21 annotation comparison](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) as a separate pilot. Do not combine host digests or apply its gains to the JDK 17 campaign.

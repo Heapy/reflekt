@@ -13,7 +13,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd() / "integration"))
 
 from compiler_campaign import part_folder
-from compiler_mutation.evidence import minimum_kills, save
+from compiler_mutation.evidence import minimum_kills, target_kills, save
 from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
 from compiler_mutation.runner import normalize
 from compiler_profile_diagnostics import check_report
@@ -253,7 +253,8 @@ def summarize(plan, ledger, changes, reports=None, outputs=None):
     # A later witness may resolve a site without resolving an earlier worker failure.
     blocked = [dict(id=row["id"], profile=p, status=t["status"], credited=bool(row["credit"]))
                for row in ledger for p, t in row["observations"].items() if t["status"] in BLOCKING]
-    return dict(purpose="survivor-triage-no-score", denominator=len(sites), minimum=minimum_kills(len(sites)),
+    return dict(purpose="survivor-triage-no-score", denominator=len(sites),
+                minimum=minimum_kills(len(sites)), target=target_kills(len(sites)),
                 blocking_trials=blocked,
                 disagreements=[dict(targets=dict(zip(VERSIONS, pair, strict=True)), trials=count)
                                for pair, count in sorted(disagreements.items())],

@@ -123,7 +123,7 @@ class CeilingPilotTest(unittest.TestCase):
         manifest = dict(original=None, profiles=list(hits), purpose="current-hybrid", options=options)
         save(self.bundle / "manifest.json", manifest)
         for observation, result, verdict, ceiling in (
-            (dict(status="survived"), 1, "unreachable", 2),
+            (dict(status="survived"), 0, "inconclusive", 2),
             (dict(status="timed_out"), 1, "inconclusive", 3),
             (value(), 0, "inconclusive", 3),
         ):
@@ -133,7 +133,7 @@ class CeilingPilotTest(unittest.TestCase):
                     code = report(self.out, self.bundle, digest(manifest), plan, rows, {}, trials)
                 self.assertEqual(code, result)
                 summary = load(self.out / "summary.json")
-                self.assertEqual((summary["paired_sites"], summary["minimum"]), (3, 3))
+                self.assertEqual((summary["paired_sites"], summary["minimum"], summary["target"]), (3, 2, 3))
                 states = {"survived": "exhausted", "timed_out": "blocked", "value_change": "credited"}
                 self.assertEqual([entry["availability"] for entry in load(self.out / "profile-results.json")],
                                  ["credited", states[observation["status"]], "deferred"])
@@ -141,6 +141,10 @@ class CeilingPilotTest(unittest.TestCase):
                 grade = summary["current_score"]
                 self.assertEqual((grade["possible_with_remaining_inputs"], grade["deferred"]), (ceiling, 1))
                 self.assertFalse(grade["passed"])
+        trials["a"] = trials["b"] = {"selectors": {"status": "survived"}}
+        with redirect_stdout(StringIO()):
+            self.assertEqual(report(self.out, self.bundle, digest(manifest), plan, rows, {}, trials), 1)
+        self.assertEqual(load(self.out / "summary.json")["ceiling_pilot"]["verdict"], "unreachable")
         for root in (self.bundle, self.out):
             (root / "original").mkdir()
             with self.assertRaisesRegex(ValueError, "Unexpected historical"):

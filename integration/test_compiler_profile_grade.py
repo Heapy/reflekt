@@ -36,16 +36,21 @@ def run(count, hits, profiles=JVM):
 
 class CurrentScoreTest(unittest.TestCase):
     def test_exact_threshold_uses_current_bodies_once_and_never_credits_the_archive(self):
-        plan, rows, results, profiles = run(20, 16)
+        plan, rows, results, profiles = run(20, 7)
         self.assertFalse(current(plan, rows, results, profiles)["passed"])
-        results["0016"]["enums"] = report()
+        results["0007"]["enums"] = report()
         grade = current(plan, rows, results, profiles)
-        self.assertEqual((grade["denominator"], grade["minimum"], grade["killed"]), (20, 17, 17))
-        self.assertEqual(grade["credits"], {"application": 16, "REPORT.enums": 1})
-        self.assertEqual(grade["skipped_after_proof"], 16)
+        self.assertEqual((grade["denominator"], grade["minimum"], grade["killed"]), (20, 8, 8))
+        self.assertEqual(grade["credits"], {"application": 7, "REPORT.enums": 1})
+        self.assertEqual(grade["skipped_after_proof"], 7)
         self.assertTrue(grade["passed"])
-        # 101/119 rounds to 85%, but is below the gate.
-        self.assertFalse(current(*run(119, 101))["passed"])
+        self.assertEqual((grade["target"], grade["more_to_target"], grade["target_met"]), (17, 9, False))
+        self.assertTrue(current(*run(20, 17))["target_met"])
+        # Both percentages round up when displayed. Use exact counts for each decision.
+        self.assertFalse(current(*run(101, 40))["passed"])
+        self.assertFalse(current(*run(119, 101))["target_met"])
+        pilot = current(*run(20, 20), pilot=True)
+        self.assertFalse(pilot["passed"] or pilot["target_met"])
 
     def test_unreached_and_deferred_sites_remain_in_the_denominator(self):
         plan, rows, results, profiles = run(20, 19)
@@ -100,9 +105,10 @@ class CurrentScoreTest(unittest.TestCase):
             "Source.kt": dict(no_hits=1, one_version=1, exhausted=1),
             "Other.kt, Source.kt": dict(disjoint=1),
         })
-        self.assertEqual((grade["minimum"], grade["possible_with_remaining_inputs"]), (8, 5))
-        self.assertEqual(grade["minimum_sites_needing_new_inputs"], 3)
-        self.assertEqual(grade["more_needed"], 6)
+        self.assertEqual((grade["minimum"], grade["possible_with_remaining_inputs"]), (4, 5))
+        self.assertEqual(grade["minimum_sites_needing_new_inputs"], 0)
+        self.assertEqual(grade["target_sites_needing_new_inputs"], 3)
+        self.assertEqual(grade["more_needed"], 2)
         self.assertFalse(grade["passed"])
 
     def test_bounds_reject_ambiguous_evidence_even_when_the_intersection_looks_valid(self):

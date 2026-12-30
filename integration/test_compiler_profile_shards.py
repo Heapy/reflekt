@@ -49,6 +49,7 @@ class ProfileShardTest(unittest.TestCase):
         launcher = Path(__file__).with_name("compiler_profile_shards.py")
         help_text = subprocess.check_output([sys.executable, "-B", launcher, "--bundle", "input", "merge", "--help"],
                                             text=True)
+        self.assertIn("40%", help_text)
         self.assertIn("85%", help_text)
 
     def test_only_shared_response_repeats_are_permitted(self):

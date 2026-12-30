@@ -32,6 +32,7 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(result["categories"], {"new": 2, "modified": 1})
         self.assertEqual(result["removed_method_sites"], ["b"])
         self.assertEqual(result["denominator"], 3)
+        self.assertEqual((result["required"], result["target"]), (2, 3))
         self.assertIsNone(result["score_percent"])
 
     def test_debug_offset_and_id_churn_do_not_create_new_mutations(self):

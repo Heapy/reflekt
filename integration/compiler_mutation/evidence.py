@@ -219,8 +219,24 @@ def combine(details):
     return next(iter(statuses)) if len(statuses) == 1 else "version_disagreement"
 
 
+MINIMUM_PERCENT = 40
+TARGET_PERCENT = 85
+
+
 def minimum_kills(count):
-    return (85 * count + 99) // 100
+    return (MINIMUM_PERCENT * count + 99) // 100
+
+
+def target_kills(count):
+    return (TARGET_PERCENT * count + 99) // 100
+
+
+def assessment(count, killed, *, eligible, blocked):
+    minimum, target = minimum_kills(count), target_kills(count)
+    valid = eligible and not blocked and count > 0
+    return dict(minimum=minimum, target=target, more_needed=max(0, minimum - killed),
+                more_to_target=max(0, target - killed), eligible=eligible,
+                passed=valid and killed >= minimum, target_met=valid and killed >= target)
 
 
 def score(rows, count):

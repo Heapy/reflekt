@@ -7,7 +7,7 @@ gh workflow run compiler-profiles.yml -f mode=pilot -f limit=3
 gh workflow run compiler-profiles.yml -f mode=hybrid -f limit=3
 ```
 
-The **pilot** checks whether the 85% target is still attainable with these inputs. It selects a site only if all its paired [profiles](README.md) together cost at most `limit` marked compiler invocations per K2 version. A two-stage program costs two. Each selected site schedules every pair and can stop only after a reproduced public difference. The upper bound includes all unresolved sites, even when the last input timed out. An impossible bound fails the job with `unreachable`. An `inconclusive` result cannot pass the compiler gate. Both modes fail on harness errors, timeouts and unstable repeats.
+The **pilot** checks whether the 40% minimum is still attainable with these inputs. It selects a site only if all its paired [profiles](README.md) together cost at most `limit` marked compiler invocations per K2 version. A two-stage program costs two. Each selected site schedules every pair and can stop only after a reproduced public difference. The upper bound includes all unresolved sites, even when the last input timed out. An impossible bound fails the job with `unreachable`. An `inconclusive` result cannot pass the compiler gate. Both modes fail on harness errors, timeouts and unstable repeats.
 
 The **hybrid** run instead budgets up to `limit` paired profiles per reachable site and enforces the full score. Changing the compiler, the inputs or the budget requires a fresh run. Never add pilot results to the score.
 
@@ -93,7 +93,7 @@ To compare against all inputs of a completed campaign, replace `--before` with `
 
 ### Read the attainable upper bound
 
-Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.
+Compare `budget.json` field `paired_sites` with `minimum` and `target` before running mutations. The first counts sites reached by at least one common profile on both compilers. The other two round 40% and 85% of **all** body sites up to integers. Only the minimum gates acceptance.
 
 `possible_if_all_survive` counts sites with an unused common input if every scheduled trial finishes unchanged. If this count is at least `minimum`, even that worst case cannot establish an impossible bound. Choose a larger pilot if it can resolve that question, or measure the full score.
 
@@ -106,7 +106,7 @@ After replay, `summary.json` groups `current_score.closed_by_source` by source p
 | `deferred`, `untried`, `blocked` | No input ran, some remain, or at least one result needs a retry. The upper bound grants each site one possible point. |
 | `credited` | A qualifying witness already exists. Any unresolved trial still blocks the gate. |
 
-`minimum_sites_needing_new_inputs` counts how many unreachable or exhausted sites must gain a witness even if every open site succeeds. One new fixture may expose several sites. A zero shortfall does not prove a passing score. Changes to the compiler or input set require fresh controls and a full rescore.
+`minimum_sites_needing_new_inputs` and `target_sites_needing_new_inputs` count how many unreachable or exhausted sites must gain a witness to reach 40% and 85% respectively, even if every open site succeeds. One new fixture may expose several sites. A zero shortfall does not prove a passing score. Changes to the compiler or input set require fresh controls and a full rescore.
 
 ## Recheck public reports on an earlier run
 

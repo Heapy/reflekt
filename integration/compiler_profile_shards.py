@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import compiler_profile_suite as suite
 from compiler_campaign import part_folder
-from compiler_mutation.evidence import save
+from compiler_mutation.evidence import MINIMUM_PERCENT, TARGET_PERCENT, save
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, write_source_tables
 from compiler_mutation.runner import artifact
 from compiler_profile_control import equal, graded, load, pack, payload, restore
@@ -234,7 +234,8 @@ def main():
     worker = actions.add_parser("run")
     worker.add_argument("--shard", type=int, required=True)
     combine = actions.add_parser("merge")
-    combine.add_argument("--gate", action="store_true", help="Require a complete current score of at least 85%%")
+    combine.add_argument("--gate", action="store_true",
+                         help=f"Require a complete current score of at least {MINIMUM_PERCENT}%% (goal {TARGET_PERCENT}%%)")
     for action in (worker, combine):
         action.add_argument("--id", required=True)
         action.add_argument("--out", type=Path, required=True)

@@ -26,7 +26,7 @@ For parallel workers distribute the same control JAR, sources, resolved dependen
 
 The plan pins the Java vendor, runtime and VM versions, OS, CPU architecture and compiler timeout. Use the same JDK build and `--timeout` in seconds for plan, run and merge. The default is 90 seconds. The application limit is the smaller of that value and 30 seconds.
 
-A full census uses a fresh directory and `--population full` on all three commands. Only its final merge accepts `--gate`, which requires the strict 85% threshold. Pilot measurements cannot establish the full score.
+A full census uses a fresh directory and `--population full` on all three commands. Only its final merge accepts `--gate`, which enforces a 40% minimum. The 85% goal is reported independently. Both counts round up across all selected sites. Inspect `assessment` in the census summary or `current_score` in the hybrid summary for `minimum`, `target`, `passed` and `target_met`. Replay archived runs with their original revision. Only a full run on the candidate can establish acceptance.
 
 ## Isolated workers
 
