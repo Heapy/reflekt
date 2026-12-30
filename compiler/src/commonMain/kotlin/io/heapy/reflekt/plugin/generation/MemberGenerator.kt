@@ -87,7 +87,7 @@ internal class MemberGenerator(
         val grouped = (!lookupJvmMethodAnnotations || (target as? IrSimpleFunction)?.correspondingPropertySymbol != null) &&
             target.parentClassOrNull?.let(access::needsAnnotationScan) == true
         if (!source.annotations.any { it.classSymbol.owner.isRuntimeAnnotation() } ||
-            !grouped && !access.initializesEnum(source)) return annotations(this, parent, source)
+            !grouped && !access.mayInitializeEnum(source)) return annotations(this, parent, source)
         val list = plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)
         val load = typedSupplier(plugin, parent, list) { fn -> annotations(this, fn, source) } ?: return null
         irCall(symbols.metadataMethod(sink, "deferredAnnotations")).apply {

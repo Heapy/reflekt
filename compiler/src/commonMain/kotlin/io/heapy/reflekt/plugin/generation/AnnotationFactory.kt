@@ -1,5 +1,7 @@
 package io.heapy.reflekt.plugin.generation
 
+import io.heapy.reflekt.plugin.analysis.ANNOTATION_FACTORY_KEY
+import io.heapy.reflekt.plugin.analysis.hasAnnotationFactory
 import io.heapy.reflekt.plugin.symbols.AnnotationFactory
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -13,14 +15,13 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
 private const val PREFIX = "ReflektAnnotationFactory"
-private const val FACTORY_KEY = "io.heapy.reflekt.annotation.factory.v1"
 
 // The declaring library owns the implementation of its current annotation interface. A frozen client
 // supplies explicit arguments by name and delegates unknown elements to the installed default reader.
 internal fun IrPluginContext.annotationFactory(symbols: CompilerSymbols, ctor: IrConstructor): AnnotationFactory? {
     val type = ctor.parentAsClass
     val file = type.fileOrNull
-    if (file == null && metadataDeclarationRegistrar.getCustomMetadataExtension(type, FACTORY_KEY) == null) return null
+    if (file == null && !hasAnnotationFactory(type)) return null
     return symbols.annotationFactories.getOrPut(type) {
         val holder = if (file == null) annotationHolder(type, PREFIX)
         else annotationClass(this, symbols, ctor, file).apply {
@@ -32,7 +33,7 @@ internal fun IrPluginContext.annotationFactory(symbols: CompilerSymbols, ctor: I
         val factory = reader(holder, "create", type.defaultType)
         val lookup = factory.addValueParameter("read", irBuiltIns.functionN(1).typeWith(irBuiltIns.stringType, irBuiltIns.anyNType))
         if (file != null) {
-            metadataDeclarationRegistrar.addCustomMetadataExtension(type, FACTORY_KEY, byteArrayOf(1))
+            metadataDeclarationRegistrar.addCustomMetadataExtension(type, ANNOTATION_FACTORY_KEY, byteArrayOf(1))
             factory.body = DeclarationIrBuilder(this, factory.symbol).irBlockBody {
                 val values = ctor.parameters.map { readElement(symbols, lookup, irString(it.name.asString())) }
                 +irReturn(annotationInstance(this@annotationFactory, symbols, factory, ctor, values))
