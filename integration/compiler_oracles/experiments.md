@@ -1136,4 +1136,28 @@ at_slots refresh-binary-arguments binary-arguments 487 589 1244 1834 3307 4222 4
 at_slots refresh-transfers transfers 722 2274
 at_slots refresh-flag-board flag-board 3779
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-batch batch-fields
+at_slots provider-before batch-fields 301 530 760 807 834 890 1014 1038 1270 1880 1947 2211 2524 2900 3422 3445 3869 3911 4151 4224 4254 4313 4425
+at_slots schedule-hubs hub-upgrade 162 308 358 369 420 464 1095 1338 1640 1716 2301 2404 2438 2459 2540 2638 3115 3128 3146 3220 3280 3724 3943 3998 4073 4143 4503 4559
+at_slots schedule-schema schema-update 162 308 358 369 420 464 1095 1338 1640 1716 2301 2404 2438 2459 2540 2638 3115 3128 3146 3220 3280 3724 3943 3998 4073 4143 4503
+# In the disposable checkout bring in the seven new fixtures from 10f48d48 plus
+# integration/compiler_profile_{inputs,diagnostics}.py. Keep the 2d260efd compiler and runtime.
+at_slots billing-add invoice-defaults 63 415 471 581 682 864 982 1081 1418 2029 2031 2136 2308 2313 2694 2752 3195 3303 3436 3481 3562 3777 3941 4269 4492 4507 4514
+at_slots offer-ordered offer-page 162 358 369 420 464 700 837 872 1095 1338 1390 1640 1668 1716 2301 2380 2432 2438 2444 2459 2540 2638 2777 2842 3115 3142 3146 3220 3280 3556 3724 3737 3943 3998 4022 4073 4075 4143 4196 4272 4278 4282 4503 4559 4618
+at_slots provider-print print-registry 301 460 530 760 807 834 890 1014 1038 1270 1766 1880 1947 2211 2524 2900 3422 3445 3539 3869 3911 4151 4224 4254 4313 4425
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-billing invoice-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-offer offer-page
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-prints print-registry
+```
+
+On `10f48d48` run
+
+```bash
+select_plan 2a1e6f76628801a13490d99489db8b3060f398756affe156b9d009feadb9a906
+at_slots spring-bill invoice-defaults 63 682 2029
+at_slots spring-offer offer-page 1640 2438 2638 3115 3280 3998 4073 4143 4196
+at_slots spring-print print-registry 834 1014 2524 2900 3422 3911 4254 4425
+at_slots spring-fields batch-fields 32 250 343 494 1096 1446 2228 2749 3024 3361 3547 4095 4470
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-bill invoice-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-offer offer-page
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-prints print-registry
 ```

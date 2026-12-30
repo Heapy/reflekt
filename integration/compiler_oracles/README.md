@@ -57,6 +57,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | published-types | Reuse that replacement with a bound getter whose name is overloaded. Check nested type arguments in a second getter, an annotated local type and an inherited binary parent. Repeating the first call must leave the event list unchanged. |
 | release-marks | Add enum defaults to two previously empty binary annotations. Read bound accessors separately and check when each enum initializes, including a nested array default. |
 | schema-update | Compile the caller against the original indexed annotation, then run with only a separately compiled replacement. Check added defaults, field order and equality of hash codes. |
+| offer-page | Compare the first and repeated read of omitted, empty and overridden enum defaults with the local JVM’s reflected method order. Check that the explicit argument initializes last. |
 | parcel-order | Read a method annotation twice. Check that the omitted nested enum array initializes before the explicit enum and that both reads agree. |
 | invoice-defaults | Replace an indexed library after compiling explicit-only and mixed callers. Observe added enum defaults before the original argument, a changed count and preservation of the explicit empty array. |
 | hub-upgrade | Expand a marker and reorder nested annotation fields in a replacement library. Compare hash codes with fresh values and check that explicit arguments and empty arrays survive while omitted nested defaults update. |

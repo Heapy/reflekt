@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
     "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
                          "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
@@ -526,6 +527,7 @@ for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
 LIBRARIES["extension-annotations"] = FIXTURES / "AnnotatedExtensions.kt"
 LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
+LIBRARIES["offer-page"] = FIXTURES / "JvmOrder.kt"
 LIBRARIES["flag-board"] = FIXTURES / "TraceFlags.kt"
 LIBRARIES["transfers"] = FIXTURES / "Transfers.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"

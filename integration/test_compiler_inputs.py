@@ -1531,6 +1531,25 @@ class CompilerInputTest(unittest.TestCase):
 
         self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHeader-indexed")])
 
+    def test_multiple_enum_defaults_keep_this_jvms_order_with_explicit_overrides(self):
+        from compiler_profile_grade import witness
+
+        name = "offer-page"
+        self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/JvmOrder-external")])
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("27:22", "29:32")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "offer|[]|true|SMALL:LOW:PAPER:0|true|true")
+        for change in (expected.replace("[]", "[price]"), expected.replace("true|SMALL", "false|SMALL"),
+                       expected.replace("PAPER:0", "PAPER:1"), expected.removesuffix("true") + "false"):
+            trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_nested_defaults_initialize_before_the_first_explicit_annotation_argument(self):
         name = "parcel-order"
         self.assertNotIn(name, profiles.PARTIAL)
