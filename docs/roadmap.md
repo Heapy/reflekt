@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
-[Format 48](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Both versions passed the [47 → 48 migration](quality-and-reliability.md#16-published-artifacts), [Java ancestor edits](quality-and-reliability.md#4-stateful-incremental-testing) and [generic method checks](quality-and-reliability.md#1-differential-fuzzing). Resolve class-variable initialization without Full, then recheck the hosted matrix.
+[Format 49](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Rehearse 48 → 49. The [owner-bound reproduction](compiler-mutation-progress.md#resolved-standalone-index-discrepancy) passes on both compilers. Close the [independent review findings](architecture.md#acceptance-audit), restore [runtime mutation](quality-and-reliability.md#3-mutation-testing) to its required threshold and repeat the integrated checks.
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
-The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. Private handle invocations missed again at `478bd058`. Address those regressions and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
+The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. At `478bd058` all 12 pairs showed slower default calls with Full at one and 32 receivers. Verify those calls, retained private handles and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

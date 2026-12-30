@@ -19,7 +19,11 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 | 6 · Cost | Compare time, allocation and artifact size on one machine. Retain the original workload. | [Measurements and gaps](#measurement-record) |
 | 7 · Enforcement | Validate dependencies, API, compiler signatures, complexity and consumer bytecode in CI | [K2 verification](../.github/workflows/gradle-build.yml), [structural rules](#enforcing-boundaries) |
 
-Seven independent reviews of `4cdb69c6` covered architecture, transformations, runtime concurrency, incremental compilation, the public API, tests and performance. The resulting regressions cover [Java constructor access](../integration/compare.sh), [the declaration that owns an inherited annotation](../integration/visibility-history.sh), [a parent JAR changing a generic input without changing the JVM descriptor](../integration/binary-members.sh), [field and getter collisions](../integration/provider-history.sh) and [retrying a missing Lite class](../lite/src/test/kotlin/io/heapy/reflekt/lite/DirectoryMissTest.kt). Recheck the integrated candidate after these changes.
+Seven independent reviews of `e808b536` covered architecture, compiler transformations, runtime concurrency, incremental compilation, the public API, tests and performance. [Directory races](../core/src/test/kotlin/io/heapy/reflekt/DynamicDirectoryTest.kt), [parameter key identity](../core/src/test/kotlin/io/heapy/reflekt/DescriptorVariablesTest.kt) and [builder reentry](../core/src/test/kotlin/io/heapy/reflekt/MetadataAssemblyTest.kt) have regression tests. Recheck the following on the integrated candidate.
+
+- Generic calls and bound properties, annotation default order, field and binary markers, inherited overloads and ambiguous Lite helpers.
+- Multi-bound metadata immutability, direct Kotlin compile libraries and closed application entry points and archives.
+- Differential exceptions on each JVM, provider parity in operation histories and [paired performance](quality-and-reliability.md#13-performance-regressions).
 
 ## Module boundaries
 
@@ -49,7 +53,7 @@ Run `./gradlew checkArchitecture detekt checkKotlinAbi` for the structural check
 
 `checkRuntimeModules` resolves the application artifacts together on the Java module path to catch split packages. `checkCorePackages` checks the compiled package graph with `jdeps` against an ordered list of permitted edges. Allowed dependencies always point to earlier packages.
 
-* Metadata builders publish immutable tables. Invocation and the platform SPI depend on the parameter model. They cannot open the registry.
+* Metadata builders publish immutable tables. Invocation and the platform SPI depend on the parameter model. They cannot open the registry. [Declared](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) and [projected](../core/src/test/kotlin/io/heapy/reflekt/BoundProjectionTest.kt) multi-bound parameters reject element replacement with stdlib and with Full on the classpath. Full needs its own classifier for native type equality. When its list setter is inaccessible on the Java module path, the public vararg factory preserves order and equality but exposes a list Java callers can modify.
 * Selection holds only public references and positions that require fresh access grants. Resolution combines selected members with type relations and class-loader-specific fallback.
 * Each index owns a [callable cache](../core/src/main/kotlin/io/heapy/reflekt/index/CallableCache.kt). Readers compare up to two identities directly, then use an open-addressed table after growth. A writer publishes the replacement only after copying all entries and inserting the next handle. If allocation fails, misses still reach an empty slot. Bound references and equal copies never enter the cache.
 
@@ -154,9 +158,11 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
+Format 49 routes Kotlin `KType.classifier` through [indexedClassifier](../core/src/main/kotlin/io/heapy/reflekt/invocation/DescriptorVariables.kt). On Kotlin 2.4.21 a class variable can resolve its upper bounds only when its classifier is observed. [DescriptorSignature](../core/src/main/kotlin/io/heapy/reflekt/metadata/DescriptorSignature.kt) keeps raw types for linking and binding. The [public classifier](../core/src/main/java/io/heapy/reflekt/invocation/DescriptorParameter.java) retains stdlib equality and hashing in both directions. Rebuild all producers and consumers together.
+
 Format 48 separates class annotation reads from returned member order. The [compiler](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/analysis/SignatureHeaders.kt) records accessible classifiers whose JVM annotations can initialize an enum. Kotlin 2.4.21 resolves property groups, function groups and then nested types. A descriptor reference selects one name and kind. On 2.5.0 only bound properties use this path.
 
-Kotlin 2.5.0 compares overloads by name before filtering inherited members. [Signature comparison](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/analysis/OverloadHeaders.kt) observes parameter counts, finality and supertype walks in Kotlin’s type checker. The JVM group combines functions and properties of the same name. Declared-only queries skip it. Both paths use `MetadataBuilder.signatureHeaders`. Excluded classes use a reader in the declaring file.
+Kotlin 2.5.0 compares overloads by name before filtering inherited members. [Signature comparison](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/analysis/OverloadHeaders.kt) observes parameter counts, finality and supertype walks in Kotlin’s type checker. The JVM group combines functions and properties of the same name. Declared-only queries skip it. Both paths use `MetadataBuilder.signatureHeaders`. For excluded classes the literal query owns the JVM overload checks. Descriptor readers in the declaring file can still reach private nested types.
 
 Reflective calls can trigger more class reads when Full checks for value-class adapters. `FUNCTION_CALL_HEADERS` enables [caller preparation](../core/src/main/kotlin/io/heapy/reflekt/invocation/CallerHeaders.kt) on affected signatures. A constructor inspects erased parameter bounds. An ordinary JVM method inspects direct classifiers. Positional calls prepare before arity checks. Named calls respect map lookup order and ordinary default placeholders. Typed invocation bypasses this path. A value-class argument selects the result boxer before later unboxers. A missing key instead renders the signature in order, including nested type arguments.
 
