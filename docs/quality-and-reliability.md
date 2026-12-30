@@ -42,7 +42,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-Offline replay of [seed 2026364](https://github.com/Heapy/reflekt/actions/runs/52636271864/attempts/1) at `257244d7` matched 156,176 observations per Kotlin version across 2,048 programs. Both versions replayed 100 edits with nine expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of [seed 2026365](https://github.com/Heapy/reflekt/actions/runs/52651997327/attempts/1) at `59820d5b` matched 155,768 observations per Kotlin version across 2,048 programs. Both versions replayed 100 edits with ten expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -104,7 +104,7 @@ At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5263627
 
 At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
-At `98d9c506` macOS JDK 17 killed 2,429/2,695 core mutations, three above the minimum. PIT reported 209 survivors, 41 uncovered sites and 16 timeouts. Types reached 371/385, binding 172/177 and resolution 282/296. Tests for [mixed parameter keys](architecture.md#invocation-boundaries), constructor selection and relinking replaced inputs closed the initial 22-kill gap.
+At `fa37f3a9` macOS JDK 17 killed 2,437/2,703 core mutations, four above the minimum. PIT reported 209 survivors, 41 uncovered sites and 16 timeouts. Types reached 371/385, binding 172/177 and resolution 282/296. Tests for [mixed parameter keys](architecture.md#invocation-boundaries), constructor selection and relinking replaced inputs closed the initial 22-kill gap.
 
 #### Compiler calibration
 
