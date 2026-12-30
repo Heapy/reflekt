@@ -65,6 +65,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_mutable_property_set_may_be_empty_but_the_observation_must_be_complete(self):
+        from compiler_profile_grade import witness
+
+        name = "access-grants"
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.count("|"), 1)
+        for label in ("computed", "hidden", "limited", "stored"):
+            self.assertEqual(expected.count(label + ":"), 1)
+        for change in ("settings.access|[]", expected.replace("PGS", "---", 1),
+                       expected.replace("PRIVATE", "PUBLIC", 1)):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        for invalid in ("settings.access|", "settings.access|[]|[]", "settings.access|[]\n" + expected):
+            with self.assertRaises(audit.SampleError):
+                audit.sample(invalid, expected)
+
     def test_revocation_observes_success_after_access_is_removed_and_both_user_side_effects(self):
         from compiler_profile_grade import witness
 

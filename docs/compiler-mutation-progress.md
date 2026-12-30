@@ -9,7 +9,8 @@
 | [33c60d07](https://github.com/Heapy/reflekt/actions/runs/52622413753) | 121 × 4 | 4,000 | 3,773 | 3,400 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 1,001 application + 640 REPORT = 1,641 (41.0%) |
 | 5b9c8415 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | 3,926 IDs shared with 6b0614a5 after the three-slot dispatch change, 226 branches with a throwing successor |
 | 8727f323 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | Same IDs and compiler inputs as 5b9c8415. The mutation runner changed the plan digest. |
-| a0a6471b | Local inventory | 4,252 | Profile-specific | 3,615 | 3,272 IDs shared with 8727f323 after changes to argument binding, annotation loading and static invocation |
+| a0a6471b | Local targeted pilots | 4,252 | Profile-specific | 3,615 | 3,272 IDs shared with 8727f323 after changes to argument binding, annotation loading and static invocation |
+| 8f5f62db | Local inventory | 4,260 | Profile-specific | 3,621 | 4,103 IDs shared with a0a6471b after deferring replaceable annotation factories |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -89,6 +90,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| a0a6471b | Explicit empty list of mutable properties in access observations | 2 / 20 |
+| a0a6471b | Dependent defaults after the argument binding changes | 7 / 42 |
 | 8727f323 | Dependent constructor and method defaults alongside file initialization | 7 / 33 |
 | 5b9c8415 | Three-argument invocations after invalid receivers | 2 / 50 |
 | 5b9c8415 | Revoke private access before a second omitted-argument call | 4 / 30 |

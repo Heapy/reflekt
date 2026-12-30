@@ -1051,6 +1051,19 @@ class ProfileRoutesTest(unittest.TestCase):
                              [["method-owners"], ["method-parameters"], ["method-parameters"], ["binary-arguments"],
                               ["method-owners"]], method)
 
+    def test_mutable_catalog_requires_a_paired_setter(self):
+        names = ["method-owners", "access-grants", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["reflectiveSetter", "reflectiveSetter", "reflectiveDeclaration"]):
+            for target in site["targets"].values():
+                target["path"] = "InheritedDeclaration.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["access-grants", "suite"], ["method-owners", "suite"], ["method-owners", "suite"],
+        ])
+
     def test_setter_metadata_uses_a_consumer_with_both_fields_and_methods(self):
         names = ["method-owners", "method-parameters", "slots", "extension-annotations"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

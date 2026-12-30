@@ -647,3 +647,25 @@ at_slots draft-publish publish-order 554 626 730 845 912 1068 1074 1094 1156 125
 at_slots draft-local delivery-draft 554 626 730 845 912 1068 1074 1094 1156 1253 1320 1491 1649 1690 1724 2018 2091 2153 2368 2423 2426 2457 2633 2844 2916 2924 3071 3201 3381 3475 3571 3872 3967
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-qq-draft delivery-draft
 ```
+
+For the two blocks below use the updated `access-grants` inputs except on the last line of each block. Run that line with the original inputs at `a0a6471b` in a clean checkout. Expect the original merge to exit nonzero on two harness errors. Pin both raw result files for replay even in that case.
+
+On `a0a6471b` run
+
+```bash
+select_plan 64f9224f8b6d3cdb8fb76a4e6bae2cb3afceb870613572aaab308cc3e92d15e6
+at_slots access-complete access-grants 585 1153 3238 3243 3264 3811 4106 4166
+at_slots access-bits access-grants 206 1200 1225 1652 2451 2658 2886 2946 3026 3276 3758 3786
+at_slots access-format access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+```
+
+For `a0a6471b` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan b54f4b94df21b1168d89632ce513f6d7947caffb21dec08668b3a57b05addfcd
+at_slots delivery-before publish-order 103 259 365 497 616 692 1057 1176 1238 1344 1431 1564 1849 2053 2110 2197 2215 2279 2382 2418 2437 2455 2484 2519 2737 2753 2795 2819 3076 3132 3232 3492 3493 3526 3555 3557 3667 3893 3915 3995 4077 4151
+at_slots delivery-review delivery-draft 103 259 365 497 616 692 1057 1176 1238 1344 1431 1564 1849 2053 2110 2197 2215 2279 2382 2418 2437 2455 2484 2519 2737 2753 2795 2819 3076 3132 3232 3492 3493 3526 3555 3557 3667 3893 3915 3995 4077 4151
+at_slots access-observed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rr-access access-grants
+at_slots access-unframed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+```

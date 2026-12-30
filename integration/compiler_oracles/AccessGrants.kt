@@ -40,4 +40,4 @@ private fun transitions(property: KMutableProperty<*>): String {
 private fun inspect(type: KClass<*>) = type.declaredMemberProperties
     .filterIsInstance<KMutableProperty<*>>().map(::transitions).sorted()
 
-fun main() = println("settings.access|" + inspect(Settings::class).joinToString("|"))
+fun main() = println("settings.access|" + inspect(Settings::class))

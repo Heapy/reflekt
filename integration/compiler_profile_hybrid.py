@@ -81,8 +81,9 @@ RULES = (
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),
     (r"CallableOperations\.types$", "method-parameters method-owners"),
+    (r"InheritedDeclaration\.reflectiveSetter$", "access-grants method-owners binary-arguments"),
     (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"
-     r"reflectiveDeclaration|reflectiveSetter)$",
+     r"reflectiveDeclaration)$",
      "method-owners binary-arguments"),
     (r"MethodAnnotations\.getLookupJvmMethodAnnotations$", "method-owners binary-arguments"),
     (r"ParameterLayout\.(getIndexName|setterParameterName)$|ClassAnalyzer\.hasBinaryAnnotations$|"
