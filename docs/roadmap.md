@@ -8,7 +8,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
-[Format 50](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Rehearse 49 → 50. Restore the [core mutation threshold](quality-and-reliability.md#3-mutation-testing), repeat the [seven independent reviews](architecture.md#acceptance-audit) and verify the integrated revision.
+[Format 51](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Rehearse 50 → 51. Restore the [core mutation threshold](quality-and-reliability.md#3-mutation-testing), repeat the [seven independent reviews](architecture.md#acceptance-audit) and verify the integrated revision.
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 

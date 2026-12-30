@@ -156,6 +156,8 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
+Format 51 isolates compile-only classifiers in member signatures. The [producer](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/GenericTokens.kt) records an unavailable type only for a class-loading failure. [Caller resolution](../core/src/main/kotlin/io/heapy/reflekt/metadata/MissingSignatures.kt) keeps names and parameter keys readable. A missing JVM descriptor affects other methods or other constructors in the same table. A missing generic argument affects only its own caller.
+
 Format 50 adds ordered annotation defaults and backing field readers. The [producer](../compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/generation/AnnotationFactory.kt) resolves enum-bearing defaults before explicit arguments, including defaults added under an unchanged client. Only the JVM method order comes from reflection. The [descriptor scan](../core/src/main/kotlin/io/heapy/reflekt/metadata/MemberAnnotations.kt) visits methods, constructors and backing fields. A binary marker can trigger that scan even when no annotation is returned. Fields never contribute values to the property. Rebuild all indexed modules together.
 
 Format 49 routes Kotlin `KType.classifier` through [indexedClassifier](../core/src/main/kotlin/io/heapy/reflekt/invocation/DescriptorVariables.kt). On Kotlin 2.4.21 a class variable can resolve its upper bounds only when its classifier is observed. [DescriptorSignature](../core/src/main/kotlin/io/heapy/reflekt/metadata/DescriptorSignature.kt) keeps raw types for linking and binding. The [public classifier](../core/src/main/java/io/heapy/reflekt/invocation/DescriptorParameter.java) retains stdlib equality and hashing in both directions. Rebuild all producers and consumers together.
@@ -266,7 +268,7 @@ reflekt {
 | Discovery | Class, object, property, method and top-level function queries across modules | [Consumer](../integration/app/src/main/kotlin/Main.kt), [closed application](../integration/closed.sh) |
 | Compiler | Diagnostics, rewrites disabled, unsupported operations, clean versus incremental packaging | [Matrix](../integration/check.sh), [modes](../integration/modes.sh) |
 | Dependency changes | Add and remove a superclass interface and property without recompiling the installed application | [JAR substitution](../integration/dependency-update.sh) |
-| Optional dependencies | An absent superclass and a function argument from the same optional library cannot hide neighboring declarations | [Isolated application](../integration/optional) |
+| Optional dependencies | Missing supertypes and signatures leave neighboring declarations visible. Compare method, constructor and generic caller failures with and without the dependency. | [Isolated application](../integration/optional) · [Frozen signatures](../integration/binary-members/MissingSignatures.kt) |
 | Portable | Explicit catalogs, type selection and literal specialization | [JVM and portable plugins together](../integration/mixed.sh), [Consumer](../portable/consumer), [bytecode](../portable/bytecode.sh) |
 
 The public JVM surface is recorded by Kotlin ABI validation. Run `./gradlew checkKotlinAbi` to verify it. Review the diff produced by `./gradlew updateKotlinAbi` with each intentional change. Rebuild consumers of snapshot compiler contracts together.
