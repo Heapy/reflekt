@@ -4,6 +4,7 @@ import io.heapy.reflekt.index.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.readClassFlag
 import io.heapy.reflekt.resolution.resolve
+import io.heapy.reflekt.types.isKotlinSubclass
 import kotlin.reflect.KClass
 import kotlin.reflect.KVisibility
 import kotlin.test.*
@@ -37,6 +38,7 @@ internal class HeaderCases {
     @Second interface Right : Root
     @FromBase interface Remote
     @Parent open class Base : Remote
+    @Local class Implementor : Left, Right
     @Local class Child : Base(), Left, Right {
         @Member class Nested
     }
@@ -123,6 +125,29 @@ class ClassAnnotationLookupTest {
         verify(HeaderCases.Left::class, declaration + "remote")
         verify(HeaderCases.Right::class, declaration + listOf("remote", "left", "root"))
         verify(String::class, jvm)
+    }
+
+    @Test fun unindexedSubclassSearchReadsOnlyTheVisitedHeaders() {
+        val classes = HeaderClasses()
+        val child = classes.child
+        val target = classes.loadClass(HeaderCases.Left::class.java.name).kotlin
+        assertNull(indexedEntry(child))
+        assertTrue(isKotlinSubclass(child, child))
+        assertTrue(classes.reads.isEmpty())
+        assertTrue(isKotlinSubclass(child, target))
+        assertEquals(declaration + "remote", classes.reads)
+        assertFalse(isKotlinSubclass(child, String::class))
+        assertEquals(jvm, classes.reads)
+    }
+
+    @Test fun unindexedLeadingInterfacesAreReadBeforeTheImplicitAny() {
+        val classes = HeaderClasses()
+        val owner = classes.loadClass(HeaderCases.Implementor::class.java.name).kotlin
+        val target = classes.loadClass(HeaderCases.Left::class.java.name).kotlin
+        assertTrue(isKotlinSubclass(owner, target))
+        assertEquals(listOf("child", "left", "right"), classes.reads)
+        assertTrue(isKotlinSubclass(owner, Any::class))
+        assertEquals(listOf("child", "left", "right", "root"), classes.reads)
     }
 
     @Test fun unrelatedClassesStayColdEvenWhenTheirQueriesAreIdentical() {

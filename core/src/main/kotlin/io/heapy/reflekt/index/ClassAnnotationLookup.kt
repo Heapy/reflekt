@@ -1,5 +1,6 @@
 package io.heapy.reflekt.index
 
+import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.model.*
 import kotlin.reflect.KClass
 
@@ -69,11 +70,22 @@ private fun KClass<*>.readDescriptors() {
     visit(this)
 }
 
-private fun KClass<*>.parents(): List<KClass<*>> =
-    indexedEntry(this)?.details?.superclasses ?: buildList {
-        java.superclass?.let { add(it.kotlin) }
-        java.interfaces.forEach { add(it.kotlin) }
+private fun KClass<*>.parents(): List<KClass<*>> {
+    indexedEntry(this)?.details?.superclasses?.let { return it }
+    val type = java
+    val base = type.superclass
+    val interfaces = type.interfaces
+    // The JVM splits the class edge from the interfaces. A Kotlin mirror
+    // can restore its position for classes supplied without a provider.
+    if (fullReferences && base != null && interfaces.isNotEmpty() && type.classLoader != null) {
+        return type.kotlin.supertypes.mapNotNull { it.classifier as? KClass<*> }
     }
+    return buildList {
+        if (base != null && base != Any::class.java) add(base.kotlin)
+        interfaces.forEach { add(it.kotlin) }
+        if (base == Any::class.java) add(Any::class)
+    }
+}
 
 // Full inspects the leading interfaces while deciding whether to supply implicit Any.
 private fun KClass<*>.directParents(): List<KClass<*>> {
@@ -88,6 +100,12 @@ private fun KClass<*>.directParents(): List<KClass<*>> {
 internal fun TypeEntry.prepareSubclass(target: KClass<*>) {
     prepareDeclaration()
     if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) type.walkParents(target)
+}
+
+internal fun KClass<*>.prepareSubclass(target: KClass<*>) {
+    val entry = indexedEntry(this)
+    if (entry != null) entry.prepareSubclass(target)
+    else if (java.classLoader != null) walkParents(target)
 }
 
 private fun KClass<*>.walkParents(target: KClass<*>? = null) {

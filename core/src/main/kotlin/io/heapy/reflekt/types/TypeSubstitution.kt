@@ -17,7 +17,7 @@ public fun resolveSubtype(type: KType, other: KType): Boolean? =
 public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean {
     if (!source.isPlatformClass()) return source == target || followsParents(source, target)
     if (!target.isPlatformClass()) return false
-    if (source != target) indexedEntry(source)?.prepareSubclass(target)
+    if (source != target) source.prepareSubclass(target)
     return mappedSubclass(source, target)
 }
 
@@ -34,7 +34,7 @@ private fun followsParents(source: KClass<*>, target: KClass<*>): Boolean {
         if (next == target) matched = true
         if (matched) continue
         if (next.isPlatformClass()) {
-            matched = target.isPlatformClass() && mappedSubclass(next, target)
+            matched = isKotlinSubclass(next, target)
         } else {
             val parents = next.supertypes.mapNotNull { it.classifier as? KClass<*> }
             for (index in parents.indices.reversed()) pending.addLast(parents[index])
