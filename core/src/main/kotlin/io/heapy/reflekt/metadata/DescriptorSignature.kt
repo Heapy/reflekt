@@ -35,7 +35,7 @@ internal class DescriptorSignature private constructor(source: List<KTypeParamet
             source: List<KTypeParameter>, signature: KType, flags: Int, jvmDispatch: Boolean, genericOwner: Boolean,
         ): List<KTypeParameter> = when {
             jvmDispatch || flags and FUNCTION_CONSTRUCTOR != 0 -> source
-            source.isEmpty() && (!genericOwner || fullReferences) -> source
+            source.isEmpty() && !genericOwner -> source
             else -> DescriptorSignature(source, signature)
         }
     }

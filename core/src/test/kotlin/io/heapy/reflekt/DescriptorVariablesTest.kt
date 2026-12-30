@@ -105,7 +105,7 @@ class DescriptorVariablesTest {
         assertTrue(classes.reads.isEmpty())
     }
 
-    @Test fun keysSurviveRebuildingTheDeclarationWithoutResolvingAnyBounds() {
+    @Test fun regeneratedKeysStayColdUntilTheCallerNeedsTheirTypes() {
         val classes = HeaderClasses()
         val previous = classes.method()
         val current = classes.method()
@@ -113,13 +113,74 @@ class DescriptorVariablesTest {
         assertEquals(current.slots, previous.parameters)
         assertEquals(previous.parameters.hashCode(), current.slots.hashCode())
         val (instance, value) = previous.parameters
-        assertEquals(73, current.callBy(mapOf(instance to Carrier(), value to 73)))
         assertTrue(classes.reads.isEmpty())
+        assertEquals(73, current.callBy(mapOf(instance to Carrier(), value to 73)))
+        assertEquals(listOf("left", "child", "base"), classes.reads)
     }
 
     private class Generic<T> {
         fun copy(value: T) = value
         fun native() = typeOf<List<T>>().arguments.single().type!!
+    }
+
+    private fun HeaderClasses.combined(jvm: Boolean = false, optional: Boolean = false): GeneratedFunction {
+        val key = Generic<String>::copy
+        val builder = MetadataBuilder(jvm)
+        with(builder) {
+            declare(Generic::class, "T", KVariance.INVARIANT)
+            declare(key, "R", KVariance.INVARIANT)
+            bounds(0, classType(child, false, false))
+            bounds(1, classType(loadClass(HeaderCases.Left::class.java.name).kotlin, false, false))
+            val value = parameterType(0, true)
+            val receiver = classType(Generic::class, false, false, KTypeProjection.invariant(value))
+            addPlain(key, FUNCTION_PUBLIC, typeOf<Int>(), receiver, value) { 17 }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE or if (optional) PARAMETER_OPTIONAL else 0)
+        }
+        return builder.build().functions.getValue(key)
+    }
+
+    @Test fun missingKeyDescriptionsVisitTheReceiverBeforeTheMethodBounds() {
+        for (jvm in listOf(false, true)) for (render in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val fn = classes.combined(jvm)
+            val (instance, value) = fn.parameters
+            assertTrue(classes.reads.isEmpty())
+            if (render) assertEquals("value", value.toString())
+            else assertFailsWith<IllegalArgumentException> { fn.callBy(mapOf(instance to Generic<String>())) }
+            assertEquals(if (jvm) emptyList() else listOf("child", "base", "left"), classes.reads)
+        }
+    }
+
+    @Test fun aCallerResolvesTheMethodBeforeClassVariablesButOnlyAtItsFirstUse() {
+        for (optional in listOf(false, true)) for (jvm in listOf(false, true)) {
+            val classes = HeaderClasses()
+            val fn = classes.combined(jvm, optional)
+            val (instance, value) = fn.parameters
+            val entries = mapOf(instance to Generic<String>(), value to null)
+            val observed = object : Map<KParameter, Any?> by entries {
+                override fun containsKey(key: KParameter): Boolean {
+                    classes.reads.add("key${key.index}")
+                    return entries.containsKey(key)
+                }
+            }
+            assertEquals(17, fn.callBy(observed))
+            val keys = listOf("key0", "key1")
+            val caller = if (jvm) emptyList() else listOf("left", "child", "base")
+            assertEquals(if (optional) caller + keys else keys + caller, classes.reads)
+            assertEquals(17, fn.call(Generic<String>(), null))
+            assertEquals(2 + caller.size, classes.reads.size)
+        }
+    }
+
+    @Test fun wrongArityStillResolvesTheCallerWhileNestedClassVariablesStayCold() {
+        val classes = HeaderClasses()
+        val method = classes.combined()
+        assertFailsWith<IllegalArgumentException> { method.call() }
+        assertEquals(listOf("left", "child", "base"), classes.reads)
+        val nested = HeaderClasses()
+        assertFailsWith<IllegalArgumentException> { nested.classVariable(nested = true).call() }
+        assertTrue(nested.reads.isEmpty())
     }
 
     private fun HeaderClasses.classVariable(

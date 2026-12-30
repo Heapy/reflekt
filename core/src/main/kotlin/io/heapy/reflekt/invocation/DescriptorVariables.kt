@@ -6,7 +6,7 @@ import kotlin.reflect.*
 // A descriptor substitutes all method bounds on the first read of a result
 // or value parameter type. Parameter enumeration and instance types stay cold.
 internal abstract class DescriptorVariables(
-    val source: List<KTypeParameter>, signature: KType,
+    val source: List<KTypeParameter>, private val signature: KType,
 ) : AbstractList<KTypeParameter>() {
     override val size get() = source.size
     override fun get(index: Int) = source[index]
@@ -19,18 +19,38 @@ internal abstract class DescriptorVariables(
     fun prepare() = resolved
     abstract fun expose(token: KType): KType
 
+    // Choosing an inline-class adapter inspects each direct classifier. A use such
+    // as List<T> does not resolve T. Substitution of method variables happens first.
+    private val caller by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        prepare()
+        for (argument in signature.arguments) argument.readVariable()
+    }
+
+    fun prepareCaller() = caller
+
+    fun prepareDefault(index: Int) {
+        prepare()
+        signature.arguments[index].readVariable()
+    }
+
+    private fun KTypeProjection.readVariable() {
+        val variable = type?.classifier as? KTypeParameter ?: return
+        readBoundHeaders(variable)
+    }
+
+    // Both an explicit description and a missing-key error render the receiver first.
+    fun describe(slots: List<KParameter>) {
+        val receiver = slots.firstOrNull() as? ParameterMetadata
+        if (receiver?.kind == KParameter.Kind.INSTANCE) {
+            for (argument in receiver.token.arguments) argument.readVariable()
+        }
+        prepare()
+    }
+
     // Keep internal projection and binding on raw tokens. With Full installed
     // the native parameter keys already perform substitution on type access.
     fun keys(slots: List<KParameter>): List<KParameter> {
-        val receiver = (slots.firstOrNull() as? ParameterMetadata)?.takeIf { it.kind == KParameter.Kind.INSTANCE }
-        // A parameter description renders the declaring receiver before method types.
-        val describe = {
-            for (argument in receiver?.token?.arguments.orEmpty()) {
-                val parameter = argument.type?.classifier as? KTypeParameter ?: continue
-                readBoundHeaders(parameter)
-            }
-            prepare()
-        }
+        val describe = { describe(slots) }
         return Collections.unmodifiableList(slots.map {
             if (it is ParameterMetadata) it.withVariableHeaders(this, describe) else it
         })

@@ -23,6 +23,7 @@ private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
     val descriptor = bound?.descriptorProperty == true
     if (reader != null && (descriptor || !reader.independent || reference !is KProperty<*>)) reader.read(descriptor)
     callerHeaders?.read()
+    if (variables is DescriptorVariables) variables.prepareCaller()
 }
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
@@ -36,17 +37,23 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: Bou
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
     val reader = callerAnnotations
     val headers = callerHeaders
-    if (headers == null && reader == null) return false
+    val descriptor = variables as? DescriptorVariables
+    if (headers == null && reader == null && descriptor == null) return false
     if (headers?.descriptorConstructor == true) {
         headers.read()
         return true
     }
     for (slot in slots) {
-        if (!slot.isOptional) continue
+        if (!slot.isOptional) {
+            if (slot.isVararg) descriptor?.prepareDefault(slot.index)
+            continue
+        }
+        descriptor?.prepareDefault(slot.index)
         headers?.prepareDefault(slot.index)
         if (slot is ParameterMetadata && slot.bits and PARAMETER_INLINE_DEFAULT != 0) continue
         reader?.read()
         headers?.read()
+        descriptor?.prepareCaller()
         return true
     }
     return false
@@ -142,6 +149,7 @@ private fun <P> InvocationView.bindNamed(
             } else {
                 require(parameter.isVararg) {
                     target.callerHeaders?.describe()
+                    (target.variables as? DescriptorVariables)?.describe(target.slots)
                     "Missing argument $parameter for $name"
                 }
                 parameter.emptyVararg()
