@@ -4,10 +4,13 @@ import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.MutablePropertyReference1Impl
 import kotlin.reflect.*
 import kotlin.test.*
 
 class ParameterKeysTest {
+    private annotation class Tag(val value: String)
+
     private class Owner(var field: String) {
         fun write(value: String) { field = value }
     }
@@ -68,6 +71,50 @@ class ParameterKeysTest {
         assertSame(failure, assertFails { ParameterKeys.of(reference { throw failure }, slots, 0) })
     }
 
+    @Test fun indexedArrayComponentsSurviveErasedAndNullableMirrorDifferences() {
+        val numbers = object : KType by typeOf<Array<Number?>>() {}
+        val input = ParameterMetadata(0, "numbers", numbers, PARAMETER_VALUE, emptyList(), Owner::write, false)
+        val direct = listOf<KParameter>(input)
+        val bound = parameterKeys(direct, Owner("receiver"), -1, false)
+        for (parameters in listOf(direct, bound)) {
+            for (type in listOf(typeOf<Array<Any?>>(), typeOf<Array<Number>>(), numbers)) {
+                val key = object : KParameter by input { override val type = type }
+                val result = ParameterKeys.of(keys(listOf(key)), parameters, 0)
+                if (type === numbers) assertSame(key, result.single()) else assertSame(parameters, result)
+            }
+        }
+    }
+
+    @Test fun scalarAndOpaqueSlotsDoNotForceALazyMirrorType() {
+        val scalar = object : KType by typeOf<String>() {}
+        val opaque = object : KType by typeOf<String>() { override val classifier: KClassifier? = null }
+        val external = object : KParameter by slots.first() {}
+        val key = object : KParameter by external { override val type: KType get() = error("type") }
+        for (token in listOf(scalar, opaque, typeOf<Array<String>>())) {
+            val slot = ParameterMetadata(0, null, token, PARAMETER_INSTANCE, emptyList(), Owner::write, false)
+            assertSame(key, ParameterKeys.of(keys(listOf(key)), listOf(slot), 0).single())
+        }
+        assertSame(key, ParameterKeys.of(keys(listOf(key)), listOf(external), 0).single())
+    }
+
+    @Test fun stdlibOnlyKeysDoNotInitializeMirrorsOrForceMarkedReturnTypes() {
+        val unexpected = reference { error("reference") }
+        val local = GeneratedFunction(unexpected, method.signature, FUNCTION_MARKED_RETURN, null,
+            emptyList(), method.body, slots, null, null)
+        assertSame(slots, local.parameters)
+        assertEquals(typeOf<Unit>(), local.returnType)
+        val owner = Owner("first")
+        val bound = BoundFunction(local, owner, null, owner, null, unexpected)
+        bound.callBy(mapOf(bound.parameters.single() to "next"))
+        assertEquals("next", owner.field)
+        val property = object : MutablePropertyReference1Impl(Owner::class.java, "field", "getField()Ljava/lang/String;", 0) {
+            override fun computeReflected(): KCallable<*> = error("getter")
+        }
+        val getter = ParameterKeys.getter(property, slots.take(1))
+        assertNotEquals(slots.first(), getter.single())
+        assertEquals(KParameter.Kind.INSTANCE, getter.single().kind)
+    }
+
     @Test fun settersUseTheirOwnKeysUnlessThePrivateWriterHasNoMethod() {
         val foreign = slots.map { object : KParameter by it {} }
         val writer = object : KMutableProperty.Setter<String>, KFunction<Unit> by Owner::write {
@@ -82,5 +129,27 @@ class ParameterKeysTest {
         for (bits in listOf(FUNCTION_SETTER, FUNCTION_SETTER or FUNCTION_PROTECTED, field or FUNCTION_SETTER_METHOD)) {
             assertEquals<List<KParameter>>(foreign, ParameterKeys.of(handle, slots, bits))
         }
+    }
+
+    @Test fun annotatedParametersKeepTheExpandedListForTheWholeSignature() {
+        val tags = listOf(Tag("first"), Tag("second"))
+        val value = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE, tags, Owner::write, false)
+        val declared = listOf(slots.first(), value)
+        val bound = parameterKeys(declared, Owner("receiver"), 0, false)
+        for (parameters in listOf(declared, bound)) {
+            val inputs = parameters.map { object : KParameter by it {
+                override val annotations: List<Annotation> get() = error("native annotations")
+            } }
+            val result = ParameterKeys.of(keys(inputs), parameters, 0)
+            assertSame(parameters, result)
+            assertEquals<List<Annotation>>(tags, result.last().annotations)
+        }
+    }
+
+    @Test fun aDeferredAnnotationReaderIsNotLostOrForcedWhenSelectingKeys() {
+        val tagged = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE, null,
+            reference { error("annotations read during parameter lookup") }, true)
+        val declared = listOf(slots.first(), tagged)
+        assertSame(declared, ParameterKeys.of(keys(slots), declared, 0))
     }
 }
