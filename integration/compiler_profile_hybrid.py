@@ -116,11 +116,15 @@ RULES = (
      r"|^IndexScope\.classModifiers$",
      "service-discovery class-queries published-types release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
+    (r"^AnnotationAccess\.(annotationFields|hasStaticAnnotations)(\$|$)",
+     "station-labels batch-fields mail-annotations static-orders"),
     (r"^AnnotationAccess\.(needsAnnotationScan|loadsEnum)(\$.*)?$",
-     "mail-annotations gate-settings batch-fields release-marks static-orders post-arguments "
+     "mail-annotations station-labels gate-settings batch-fields release-marks static-orders "
+     "post-arguments archived-annotations member-contract enum-layers"),
+    (r"^MetadataGenerator\.emitFieldAnnotations(\$.*)?$",
+     "mail-annotations batch-fields station-labels release-marks static-orders post-arguments "
      "archived-annotations member-contract enum-layers"),
-    (r"^MemberGenerator\.memberAnnotations$"
-     r"|^MetadataGenerator\.emitFieldAnnotations(\$.*)?$",
+    (r"^MemberGenerator\.memberAnnotations$",
      "mail-annotations batch-fields release-marks static-orders post-arguments archived-annotations member-contract enum-layers"),
     (r"^MemberGenerator\.annotations$|^AnnotationAccess\.(mayInitializeEnum|replaceable(\$.*)?)$",
      "mail-annotations release-marks static-orders post-arguments archived-annotations member-contract enum-layers"),

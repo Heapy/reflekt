@@ -132,6 +132,10 @@ PROFILES = {
     "gate-settings": ("Gates", None, "boundary.GatesKt",
                       "gates|[0:[limit], 0:[limit, permit], 0:[limit, permit, mode], "
                       "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]"),
+    "station-labels": ("Station", None, "boundary.StationKt",
+                       "station|[7:0:[], 1:0:[store], 2:0:[desk, store], 5:0:[desk, room, store], "
+                       "3:0:[desk, line, room, store], 4:0:[desk, gate, line, room, store], "
+                       "5:0:[desk, gate, line, room, seat, store], 6:0:[desk, gate, line, room, row, seat, store]]"),
     "batch-fields": ("Batch", None, "boundary.BatchKt",
                      "batch|5:0:[]|0:[arrival, shelf]|0:0:6:[arrival, shelf]"),
     "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",

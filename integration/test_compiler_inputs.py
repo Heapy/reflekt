@@ -1547,6 +1547,33 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotEqual(audit.sample(expected.replace(event, ""), expected), expected)
         self.assertNotEqual(audit.sample(expected[:-2] + ", ticket]]", expected), expected)
 
+    def test_station_reads_initialize_field_and_static_annotations_on_the_physical_owner(self):
+        from compiler_profile_grade import witness
+
+        name = "station-labels"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)"
+                                for site in ("76:26 getter", "76:33 annotations")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        events = []
+        readings = []
+        for value, enum in [(7, None), (1, "store"), (2, "desk"), (5, "room"), (3, "line"),
+                            (4, "gate"), (5, "seat"), (6, "row")]:
+            if enum:
+                events.append(enum)
+            readings.append(f"{value}:0:[{', '.join(sorted(events))}]")
+        self.assertEqual(expected, f"station|[{', '.join(readings)}]")
+        for change in (expected.replace("7:0:[]", "7:0:[store]"), expected.replace("desk, ", ""),
+                       expected.replace("line, ", ""), expected.replace("gate, ", ""),
+                       expected.replace("seat, ", ""), expected.replace("row, ", "")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_explicit_and_omitted_market_regions_match_with_source_and_binary_defaults(self):
         source, binary = "market-local", "market-refresh"
         self.assertEqual(profiles.PROFILES[source], profiles.PROFILES[binary])

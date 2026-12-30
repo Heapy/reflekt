@@ -421,6 +421,12 @@ SOURCE_CONTRACTS = {
         ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (50, 27)),
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (50, 34)),
     ]),
+    "station-labels": source_contract([
+        ("KProperty0", "FUNCTION|get|0||*", (75, 26)),
+    ], [
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (76, 26)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (76, 33)),
+    ]),
     "batch-fields": source_contract([
         ("KProperty0", "FUNCTION|get|0||*", (23, 28), (28, 66)),
     ], [
