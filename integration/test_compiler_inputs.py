@@ -101,6 +101,23 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("true:[west, local]", "false:[west, local]"), expected.replace(", hidden", "")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_bound_getter_visits_type_arguments_on_both_parent_paths(self):
+        name = "stock"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("28:30", "getter"), ("28:37", "parameters"),
+                                                   ("29:27", "getter"), ("29:34", "parameters"),
+                                                   ("30:35", "getter"), ("30:42", "parameters")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["stock", "7:3:[]", "0:[weight]", "0:[weight, zone]", "0:[weight, zone]"])
+        for change in (expected.replace("7:3:[]", "7:3:[weight]"), expected.replace("0:[weight]", "0:[]"),
+                       expected.replace("weight, zone", "weight"), expected.replace("0:", "1:")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
         name = "service-discovery"
         self.assertNotIn(name, profiles.PARTIAL)

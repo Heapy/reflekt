@@ -42,6 +42,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | pickup | Query two excluded classes from a separate compilation. A private sibling can initialize before the named companion. A later one stays cold, and an absent companion requires a complete traversal. |
 | freight | Enumerate overloaded functions on an excluded binary class, then a property sharing its name with inherited overloads. Check cold name and companion reads, annotation initialization order and member counts on repeat. |
 | store-providers | Query companions through KClass values. Observe a private sibling's parent before the companion, defer later siblings and read all children if there is no companion. |
+| stock | Read bound properties before inspecting getter parameters. Track nested arguments on a transitive interface and a direct superclass, including a self-referencing parent and a repeat lookup. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |

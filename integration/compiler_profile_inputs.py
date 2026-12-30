@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]"),
     "parcel-order": ("Parcels", None, "boundary.ParcelsKt", "parcel|[]|[default, explicit]|EXPRESS:[BOX]|true|[default, explicit]"),
     "hub-upgrade": ("Hubs", None, "boundary.HubsKt",
                     "hubs|true|new:7:true/new:3:true/[road:7:true]|new:7:true/shop:7:true/[new:5:true, new:7:true]"

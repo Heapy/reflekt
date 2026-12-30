@@ -96,7 +96,9 @@ RULES = (
     (r"^AnnotationGenerator\.visitExpression$", "hub-upgrade indexed-layout spelling binary-arrays defaults"),
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
     (r"^AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
-    (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.(signatureHeaders(\$.*)?|classLookup)$"
+    (r"^AnnotationAccess\.(classLookup|hasParentArguments)$",
+     "service-discovery stock class-queries shelf published-types release-parents replacement mail-annotations array-roles defaults spelling"),
+    (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.signatureHeaders(\$.*)?$"
      r"|^MetadataGenerator\.emitSignatureHeaders$",
      "service-discovery class-queries shelf published-types release-parents replacement mail-annotations array-roles defaults spelling"),
     (r"^AnnotationAccess\.inspectHierarchy$|^LiteralAnalyzer\.getAnnotationLookup$"
