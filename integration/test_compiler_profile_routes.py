@@ -205,6 +205,12 @@ class ProfileRoutesTest(unittest.TestCase):
             "IndexGenerator.generatePart": "partitions settings scope catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
+            "LiteralAnalyzer.indexCovers": "related-indexed bindings factory-keys unindexed-members",
+            "MemberGenerator.companion": "compatibility pickup class-queries serialization",
+            "CallableMetadataGenerator.register": "static-orders mail-annotations slots defaults",
+            "FileInitialization.inInitializedFile": "publish-order post-arguments abstract compound",
+            "CompilerSymbols.arrayHashes_delegate$lambda$0": "annotation-keys histogram-keys transit-labels array-roles",
+            "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
