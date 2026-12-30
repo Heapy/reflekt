@@ -47,7 +47,7 @@ WARNINGS = {
 SAFE_SITES = {
     "foreign-defaults": ["15:36 annotations", "16:33 annotations", "18:34 annotations"],
     "jvm-factories": ["9:48 createInstance", "10:49 createInstance", "11:41 createInstance", "12:30 createInstance",
-                      "13:40 createInstance"],
+                      "13:40 createInstance", "14:39 createInstance", "16:30 createInstance"],
     "derivations": ["18:59 name", "19:27 declaredMemberProperties", "19:61 name", "20:55 name",
                     "21:31 memberProperties", "21:57 name", "22:32 memberFunctions", "22:57 name", "23:58 name"],
     "compatibility": ["21:26 objectInstance", "22:29 companionObject", "23:30 companionObjectInstance",

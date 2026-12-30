@@ -11,7 +11,13 @@ fun main() {
     val sequence = AtomicInteger::class.createInstance().incrementAndGet()
     val stamp = Stamp::class.createInstance().slot
     val nested = Hidden.Visible::class.createInstance().slot
-    println("jvm.factories|$first|$second|${first !== second}|$sequence|$stamp|$nested|$events")
+    val mixed = external.Mixed::class.createInstance().key
+    val ambiguous = try {
+        external.Fork::class.createInstance().key
+    } catch (_: IllegalArgumentException) {
+        "rejected"
+    }
+    println("jvm.factories|$first|$second|${first !== second}|$sequence|$stamp|$nested|$events|$mixed|$ambiguous")
 }
 
 private val events = mutableListOf<String>()

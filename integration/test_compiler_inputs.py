@@ -1334,6 +1334,16 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(profiles.dependencies(Path("bundle"), "creation-full"),
                          profiles.dependencies(Path("bundle"), "creation"))
 
+    def test_java_factories_distinguish_required_and_optional_private_constructors(self):
+        name = "jvm-factories"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/BinaryConstructors-external")])
+        self.assertEqual(reports.observations(name), {"REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "jvm.factories|start|finish|true|1|17|23|[visible]|mixed|rejected")
+        for changed in (expected.replace("mixed", "rejected"), expected.replace("rejected", "wrong")):
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_constructor_rejections_read_the_same_unindexed_library_with_full(self):
         name = "rejections"
         self.assertIn(name, profiles.PARTIAL)

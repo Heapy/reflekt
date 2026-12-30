@@ -501,11 +501,15 @@ class FactoryReports(unittest.TestCase):
         def observe(text):
             return observations("jvm-factories", PROFILES["jvm-factories"][-1], {"JavaFactories": text}, True)
 
-        sites = ["9:48", "10:49", "11:41", "12:30", "13:40"]
+        sites = ["9:48", "10:49", "11:41", "12:30", "13:40", "14:39", "16:30"]
         clean = repeated_class_queries("JavaFactories", "createInstance", sites)
         warning = repeated_class_queries("JavaFactories", "createInstance", sites, {"10:49"})
         self.assertEqual(observe(clean)["values"]["REPORT.fallback"], [])
         self.assertEqual(observe(warning)["values"]["REPORT.fallback"], ["10:49 createInstance"])
+        competing = repeated_class_queries("JavaFactories", "createInstance", sites, {"16:30"})
+        self.assertEqual(observe(competing)["values"]["REPORT.fallback"], ["16:30 createInstance"])
+        moved = competing.replace("16:30: info: reflekt REPORT", "14:39: info: reflekt REPORT")
+        self.assertEqual(observe(moved)["status"], "report_error")
         for bad in (warning.replace("10:49: info: reflekt REPORT", "9:48: info: reflekt REPORT"),
                     clean.replace("12:30", "13:40"), repeated_class_queries("JavaFactories", "createInstance", sites[:-1]),
                     clean.replace("10:49", "9:48"), clean.replace("createInstance|1", "createInstance|0"),
