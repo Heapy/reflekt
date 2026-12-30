@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
-[Format 51](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Rehearse 50 → 51. Restore the [core and binding mutation thresholds](quality-and-reliability.md#3-mutation-testing), repeat the [seven independent reviews](architecture.md#acceptance-audit) and verify the integrated revision.
+[Format 51](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. The [50 → 51 rehearsal](quality-and-reliability.md#16-published-artifacts) passed at `e2b773b7`. Restore the [core mutation threshold](quality-and-reliability.md#3-mutation-testing), repeat the [seven independent reviews](architecture.md#acceptance-audit) and verify the integrated revision.
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
-The [standard campaign](quality-and-reliability.md#13-performance-regressions) at `478bd058` met 264 of 319 budgets, missed 26 and left 28 uncertain. Control drift invalidated the clean compilation comparison. Verify Full default calls and first use, retained private handles and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
+The [standard campaign](quality-and-reliability.md#13-performance-regressions) at `478bd058` met 264 of 319 budgets, missed 26 and left 28 uncertain. Control drift invalidated the clean compilation comparison. [Retained private handles](https://github.com/Heapy/reflekt/actions/runs/52759445338) passed all 36 checks on `e2b773b7`. Verify Full default calls, first use and rotating Lite dispatch, then repeat all budgets on the integrated revision.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
