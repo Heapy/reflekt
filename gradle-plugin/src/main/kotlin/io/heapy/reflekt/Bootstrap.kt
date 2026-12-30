@@ -20,10 +20,12 @@ private class MainMethod(bytes: ByteArray) : ClassVisitor(ASM9) {
     var descriptor: String? = null
         private set
     val isInterface: Boolean
+    val isPublic: Boolean
 
     init {
         val reader = ClassReader(bytes)
         isInterface = reader.access and ACC_INTERFACE != 0
+        isPublic = reader.access and ACC_PUBLIC != 0
         reader.accept(this, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
     }
 
@@ -61,7 +63,8 @@ public abstract class GenerateBootstrap : DefaultTask() {
                     if (main == null) root.resolve(path).takeIf { it.isFile }?.let { main = MainMethod(it.readBytes()) }
                     root.resolve(service).takeIf { it.isFile }?.readLines()
                 }
-                root.isFile && root.extension == "jar" -> ZipFile(root).use { zip ->
+                // The JVM accepts archives on the classpath regardless of their suffix.
+                root.isFile -> ZipFile(root).use { zip ->
                     if (zip.getEntry(IndexFormat.LEGACY_SERVICE) != null) throw IndexFormat.legacy(root.path)
                     if (main == null) zip.getEntry(path)?.let { main = MainMethod(zip.getInputStream(it).readBytes()) }
                     zip.getEntry(service)?.let { zip.getInputStream(it).bufferedReader().use { reader -> reader.readLines() } }
@@ -74,6 +77,8 @@ public abstract class GenerateBootstrap : DefaultTask() {
             }
         }
         val target = requireNotNull(main) { "Reflekt entry point $entry is missing from the runtime classpath" }
+        // ReflektBootstrap is in the unnamed package.
+        require(target.isPublic || '.' !in entry) { "Reflekt entry point $entry must be public" }
         val descriptor = requireNotNull(target.descriptor) { "$entry needs a public static main(String[]) or main()" }
         val file = destination.file("ReflektBootstrap.class").get().asFile
         file.parentFile.mkdirs()
