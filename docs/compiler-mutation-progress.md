@@ -120,9 +120,9 @@ At `914d1d20` the scan flagged 169 one-sided paths and 32 sites in static helper
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
-## Standalone index discrepancy
+## Resolved standalone index discrepancy
 
-At `d5010b88`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` initializes the annotation default on `Product` only with Full on 2.4.21. The standalone index printed `false|false|false|T`. Full and the same index with Full present printed `false|false|true|T`. On 2.5.0 all three printed `false|false|false|T`. Each result repeated in two fresh JVMs. Check when the standalone descriptor resolves owner type parameters. This unmodified discrepancy excludes the fixture from scoring.
+At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
 
 After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [reproducer](../integration/compiler_oracles/regressions/OwnerBound.kt). Exit 1 indicates a mismatch.
 
