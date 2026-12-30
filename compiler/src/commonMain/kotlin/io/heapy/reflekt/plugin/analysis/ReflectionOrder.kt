@@ -25,17 +25,18 @@ private fun IrClass.metadataNames(): Map<Name, Int> {
 
     fun visit(owner: IrClass) {
         if (!seen.add(owner)) return
-        for (fn in owner.declarations) {
-            if (fn is IrSimpleFunction && !fn.isFakeOverride && fn.isInstanceMethod())
-                positions.putIfAbsent(fn.name, positions.size)
-        }
-        for (property in owner.declarations) {
-            if (property is IrProperty && !property.isFakeOverride)
-                positions.putIfAbsent(property.name, positions.size)
-        }
+        owner.forEachDeclaredMember { positions.putIfAbsent(it.name, positions.size) }
         for (base in owner.superTypes) base.classOrNull?.owner?.let(::visit)
     }
 
     visit(this)
     return positions
+}
+
+// Kotlin metadata stores functions and properties in separate lists.
+internal inline fun IrClass.forEachDeclaredMember(visit: (IrOverridableDeclaration<*>) -> Unit) {
+    for (row in declarations)
+        if (row is IrSimpleFunction && !row.isFakeOverride && row.isInstanceMethod()) visit(row)
+    for (row in declarations)
+        if (row is IrProperty && !row.isFakeOverride) visit(row)
 }

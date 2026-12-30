@@ -31,7 +31,7 @@ internal fun TypeEntry.prepareCallable(reference: KCallable<*>, boundProperty: B
     if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) {
         if (descriptor) type.readDescriptors() else type.walkParents()
     }
-    if (descriptor && flags.has(CLASS_SIGNATURE_ANNOTATIONS)) readSignatures(reference)
+    if (flags.has(CLASS_SIGNATURE_ANNOTATIONS)) readSignatures(reference.name, descriptor && reference is KProperty<*>)
 }
 
 private fun prepare(type: KClass<*>, operation: ClassOperation, flags: ClassModifiers, entry: TypeEntry? = null) {
@@ -39,17 +39,17 @@ private fun prepare(type: KClass<*>, operation: ClassOperation, flags: ClassModi
     if (!operation.readsRelatedClasses) return
     val jvm = flags.has(CLASS_JVM_MEMBER_DISPATCH)
     if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) type.readInterfaces(operation, jvm)
-    if (!jvm && (operation.functions || operation.properties) && flags.has(CLASS_SIGNATURE_ANNOTATIONS))
-        (entry ?: indexedEntry(type))?.readSignatures(null)
+    if (flags.has(CLASS_SIGNATURE_ANNOTATIONS) && operation.readsSignatures(jvm))
+        (entry ?: indexedEntry(type))?.readSignatures(null, if (jvm) false else null)
     if (flags.has(CLASS_NESTED_ANNOTATIONS) && operation.readsNestedClasses(jvm))
         type.readNested(operation.companionQuery)
 }
 
-// Descriptors resolve overloads together. Enumeration loads all property groups,
-// then all function groups, before nested declarations. Bounds remain lazy.
-private fun TypeEntry.readSignatures(reference: KCallable<*>?) {
+// Descriptors resolve properties and functions separately. JVM lookup compares
+// overloads of a name even on an unbound property, before filtering the list.
+private fun TypeEntry.readSignatures(name: String?, property: Boolean?) {
     for (group in details.signatureHeaders ?: return) {
-        if (reference != null && (group.property != (reference is KProperty<*>) || group.name != reference.name)) continue
+        if (property != null && group.property != property || name != null && group.name != name) continue
         for (type in group.types) type.readHeader()
     }
 }

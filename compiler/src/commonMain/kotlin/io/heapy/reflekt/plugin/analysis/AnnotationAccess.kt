@@ -26,6 +26,8 @@ internal class AnnotationAccess(
     private val signatures = mutableMapOf<IrClass, List<SignatureHeaders>>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
+    private val overloads by lazy { OverloadHeaders(plugin.irBuiltIns, record) }
+
     // A replacement library can add an enum default, even to a marker.
     // An indexed factory supplies those new elements to already compiled callers.
     private val replaceable: (IrClass) -> Boolean = { !scope.inCurrentModule(it) && plugin.hasAnnotationFactory(it) }
@@ -57,12 +59,14 @@ internal class AnnotationAccess(
     // enumeration also resolves every declared function and its type arguments.
     fun signatureHeaders(owner: IrClass): List<SignatureHeaders> = signatures.getOrPut(owner) {
         val from = owner.fileOrNull
-        owner.signatureHeaders { type ->
+        fun include(type: IrClass): Boolean {
             // The child can inherit a public method whose JVM signature names a
             // package-private type. A header must obey the same access as a member row.
-            type != owner && hierarchy(type) and CLASS_ANNOTATION_LOOKUP != 0 &&
+            return type != owner && hierarchy(type) and CLASS_ANNOTATION_LOOKUP != 0 &&
                 (from != null && type.fileOrNull === from || !type.hasPrivateOwner(from, record))
         }
+        val descriptors = owner.signatureHeaders(::include)
+        if (lookupJvmMethodAnnotations) descriptors + overloads.groups(owner, ::include) else descriptors
     }
 
     // JVM callers inspect direct classifiers and erased constructor bounds.

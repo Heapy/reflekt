@@ -2,10 +2,12 @@ package cases
 
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
+import kotlin.reflect.KProperty1
 import kotlin.reflect.full.companionObject
 import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.declaredMembers
 import kotlin.reflect.full.isSubclassOf
+import kotlin.reflect.full.memberProperties
 
 private val classReads = mutableListOf<String>()
 
@@ -123,6 +125,41 @@ private fun compareSignatureHeaders() {
     println("case caller-annotations missing $classReads")
 }
 
+enum class FinalFlag { YES; init { classReads += "final" } }
+enum class OpenFlag { YES; init { classReads += "open" } }
+enum class BaseFlag { YES; init { classReads += "base" } }
+enum class ChildFlag { YES; init { classReads += "child" } }
+annotation class ReadFinal(val value: FinalFlag = FinalFlag.YES)
+annotation class ReadOpen(val value: OpenFlag = OpenFlag.YES)
+annotation class ReadBase(val value: BaseFlag = BaseFlag.YES)
+annotation class ReadChild(val value: ChildFlag = ChildFlag.YES)
+@ReadFinal class HeaderFinal
+@ReadOpen open class HeaderOpen
+@ReadBase open class HeaderBase
+@ReadChild class HeaderArgument
+
+open class OverloadParent {
+    fun handle(arg: HeaderArgument) = arg
+}
+
+class HeaderOverloads : OverloadParent() {
+    fun choose(arg: HeaderFinal?) = arg
+    fun choose(arg: HeaderOpen?) = arg
+    fun handle(arg: HeaderBase) = arg
+    val choose = 1
+}
+
+private fun compareOverloadHeaders() {
+    classReads.clear()
+    check(HeaderOverloads::class.declaredMembers.count { it.name == "choose" } == 3)
+    println("case overload-annotations declared $classReads")
+    val reference: KProperty1<HeaderOverloads, Int> = HeaderOverloads::choose
+    check(reference.parameters.size == 1)
+    println("case overload-annotations property $classReads")
+    check(HeaderOverloads::class.memberProperties.single().name == "choose")
+    println("case overload-annotations inherited $classReads")
+}
+
 enum class TypePayload { YES; init { classReads += "payload" } }
 enum class TypeKey { YES; init { classReads += "key" } }
 enum class TypeSlot { YES; init { classReads += "slot" } }
@@ -220,4 +257,5 @@ fun compareClassAnnotations() {
     println("case class-annotations nested $classReads")
     compareSignatureHeaders()
     compareCallerHeaders()
+    compareOverloadHeaders()
 }

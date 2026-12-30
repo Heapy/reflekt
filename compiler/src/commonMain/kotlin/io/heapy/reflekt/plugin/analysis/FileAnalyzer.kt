@@ -56,9 +56,10 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
     }
 
     private fun needsHeaderReader(type: IrClass): Boolean {
-        val flags = scope.annotationAccess(type.file).classLookup(type)
+        val access = scope.annotationAccess(type.file)
+        val flags = access.classLookup(type)
         return flags and CLASS_NESTED_ANNOTATIONS != 0 ||
-            !lookupJvmMethodAnnotations && flags and CLASS_SIGNATURE_ANNOTATIONS != 0
+            flags and CLASS_SIGNATURE_ANNOTATIONS != 0 && access.signatureHeaders(type).any { it.forEnumeration }
     }
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =

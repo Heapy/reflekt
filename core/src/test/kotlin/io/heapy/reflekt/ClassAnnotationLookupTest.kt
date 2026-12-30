@@ -128,9 +128,9 @@ class ClassAnnotationLookupTest {
         }
     }
 
-    @Test fun descriptorEnumerationReadsSignatureGroupsBeforeNestedTypes() {
+    @Test fun onlyDescriptorsResolveAllSignaturesBeforeNestedTypes() {
         for (operation in listOf(ClassOperation.MEMBERS, ClassOperation.DECLARED_FUNCTIONS,
-            ClassOperation.MEMBER_PROPERTIES, ClassOperation.STATIC_FUNCTIONS)) {
+            ClassOperation.MEMBER_PROPERTIES, ClassOperation.STATIC_FUNCTIONS, ClassOperation.DECLARED_MEMBER_PROPERTIES)) {
             val classes = HeaderClasses()
             val entry = classes.signatures(CLASS_NESTED_ANNOTATIONS)
             entry.prepareQuery(ClassOperation.CONSTRUCTORS)
@@ -140,11 +140,12 @@ class ClassAnnotationLookupTest {
             assertEquals(listOf("left", "right", "root", "remote", "nested"), classes.reads)
             val jvm = HeaderClasses()
             jvm.signatures(CLASS_JVM_MEMBER_DISPATCH).prepareQuery(operation)
-            assertTrue(jvm.reads.isEmpty())
+            val declared = operation == ClassOperation.DECLARED_FUNCTIONS || operation == ClassOperation.DECLARED_MEMBER_PROPERTIES
+            assertEquals(if (declared) emptyList() else listOf("root", "remote"), jvm.reads)
         }
     }
 
-    @Test fun descriptorReferencesSelectOnlyTheirNameAndKind() {
+    @Test fun unboundJvmReferencesCombineOverloadsByNameWhileDescriptorsSeparateProperties() {
         for (policy in listOf(0, CLASS_JVM_MEMBER_DISPATCH)) {
             val properties = HeaderClasses()
             val entry = properties.signatures(policy)
@@ -152,12 +153,13 @@ class ClassAnnotationLookupTest {
             assertTrue(properties.reads.isEmpty())
             entry.prepareCallable(String::length, boundProperty = false)
             val property = listOf("left", "right")
-            assertEquals(if (policy == 0) property else emptyList(), properties.reads)
+            val unbound = if (policy == 0) property else listOf("root")
+            assertEquals(unbound, properties.reads)
             entry.prepareCallable(String::length, boundProperty = true)
-            assertEquals(property, properties.reads)
+            assertEquals((unbound + property).distinct(), properties.reads)
             val functions = HeaderClasses()
             functions.signatures(policy).prepareCallable(String::isEmpty, boundProperty = false)
-            assertEquals(if (policy == 0) listOf("remote") else emptyList(), functions.reads)
+            assertEquals(listOf("remote"), functions.reads)
         }
     }
 
