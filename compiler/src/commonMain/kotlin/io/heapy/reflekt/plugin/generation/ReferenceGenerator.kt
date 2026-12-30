@@ -47,15 +47,24 @@ private fun IrType.widening() = when {
     else -> null
 }
 
+// No Kotlin constructor or init block runs when a caller supplies an explicit null.
+internal fun IrBuilderWithScope.valueClassZero(type: IrType, slot: IrType): IrExpression {
+    val raw = type.unboxInlineClass().eraseTypeParameters()
+    val zero = IrConstImpl.defaultValueForType(startOffset, endOffset, raw)
+    return irImplicitCast(irReinterpretCast(zero, type), slot)
+}
+
 // JVM reflection accepts null for all reference slots. A Kotlin null check belongs to the target,
 // after defaults are evaluated. Primitives require unboxing, with JVM widening where applicable.
-internal fun IrBuilderWithScope.argument(value: IrExpression, type: IrType, symbols: CompilerSymbols): IrExpression {
-    // Full passes the JVM zero of an unboxed value class for an explicit null. No constructor runs.
-    if (!type.isNullable() && type.classOrNull?.owner?.isValue == true) return irBlock(resultType = type) {
+internal fun IrBuilderWithScope.argument(
+    value: IrExpression, type: IrType, symbols: CompilerSymbols, visible: IrType? = null,
+): IrExpression {
+    // An inherited T can expose a value class but still take Object. Box its zero for
+    // that erased slot, keeping an explicitly supplied wrapper intact.
+    val wrapper = if (visible?.classOrNull?.owner?.isValue == true) visible.eraseTypeParameters() else type
+    if (!wrapper.isNullable() && wrapper.classOrNull?.owner?.isValue == true) return irBlock(resultType = type) {
         val slot = irTemporary(value)
-        val raw = type.unboxInlineClass().eraseTypeParameters()
-        val zero = IrConstImpl.defaultValueForType(startOffset, endOffset, raw)
-        +irIfThenElse(type, irEqualsNull(irGet(slot)), irReinterpretCast(zero, type), irImplicitCast(irGet(slot), type))
+        +irIfThenElse(type, irEqualsNull(irGet(slot)), valueClassZero(wrapper, type), irImplicitCast(irGet(slot), type))
     }
     val conversion = type.widening()
     if (conversion != null) {
@@ -76,7 +85,7 @@ internal inline fun IrFunction.conversionOrder(checked: Boolean, convert: (Int, 
 
 internal fun IrStatementsBuilder<*>.checkedArgument(
     source: IrValueDeclaration, target: IrValueParameter, symbols: CompilerSymbols,
-    bridge: IrClass? = null,
+    bridge: IrClass? = null, visible: IrType? = null,
 ): IrExpression {
     val type = target.slotType(bridge)
     val builtins = context.irBuiltIns
@@ -103,7 +112,7 @@ internal fun IrStatementsBuilder<*>.checkedArgument(
         } else typeMismatch()
         +irIfThen(builtins.unitType, irNotIs(irGet(source), accepted), reject)
     }
-    return irGet(irTemporary(argument(irGet(source), type, symbols)))
+    return irGet(irTemporary(argument(irGet(source), type, symbols, visible)))
 }
 
 /** The JVM backend lowers Owner::class.java to a class literal, without allocating a KClass. */
@@ -122,9 +131,9 @@ internal fun IrBuilderWithScope.prepareConstruction(ctor: IrConstructor, symbols
 
 private fun IrBlockBodyBuilder.wrapperArgument(
     parameter: IrValueParameter, target: IrValueParameter, symbols: CompilerSymbols,
-    checked: Boolean, widenNumbers: Boolean, bridge: IrClass?,
+    checked: Boolean, widenNumbers: Boolean, bridge: IrClass?, visible: IrType?,
 ): IrExpression {
-    if (checked) return checkedArgument(parameter, target, symbols, bridge)
+    if (checked) return checkedArgument(parameter, target, symbols, bridge, visible)
     val actual = irGet(parameter)
     val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
@@ -135,11 +144,10 @@ private fun IrBuilderWithScope.typeMismatch() = irCall(context.irBuiltIns.illega
 }
 
 // Full unboxes value arguments before entering either the reflective caller or NEW.
-private fun IrBlockBodyBuilder.checkValueArguments(target: IrFunction, inputs: List<IrValueParameter>) {
-    val offset = inputs.size - target.parameters.size
-    for ((index, parameter) in target.parameters.withIndex()) {
-        if (!parameter.unboxesValue()) continue
-        val bad = irNotIs(irGet(inputs[index + offset]), parameter.type.eraseTypeParameters().makeNullable())
+private fun IrBlockBodyBuilder.checkValueArguments(visible: IrFunction, inputs: List<IrValueParameter>) {
+    for ((index, parameter) in visible.reflectionParameters.withIndex()) {
+        if (!parameter.type.unboxesValue()) continue
+        val bad = irNotIs(irGet(inputs[index]), parameter.type.eraseTypeParameters().makeNullable())
         +irIfThen(context.irBuiltIns.unitType, bad, typeMismatch())
     }
 }
@@ -189,7 +197,7 @@ internal fun wrapper(
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
             if (checked) {
-                checkValueArguments(target, parameters)
+                checkValueArguments(visible, parameters)
                 prepareStaticArguments(target)
             }
             val entered = prepareConstructorEntry(target, symbols, checked)
@@ -200,7 +208,8 @@ internal fun wrapper(
             } else {
                 val offset = parameters.size - target.parameters.size
                 target.conversionOrder(checked) { i, parameter ->
-                    call.arguments[i] = wrapperArgument(parameters[i + offset], parameter, symbols, checked, widenNumbers, bridge)
+                    val logical = visible.parameters.getOrNull(i)?.type
+                    call.arguments[i] = wrapperArgument(parameters[i + offset], parameter, symbols, checked, widenNumbers, bridge, logical)
                 }
             }
             +irReturn(if (checked) invocationBoundary(this@apply, call, symbols.links(parentFunction), entered) else call)

@@ -84,6 +84,7 @@ internal class IndexMethods(
     fun metadata(name: String) = checked.getOrPut(name) {
         when (name) {
             "plainClass" -> method(name, token)
+            "valueArgument" -> method(name, token, bool, builtins.functionN(0).typeWith(builtins.anyType))
             "annotationDefaults" -> method(name, builtins.functionN(1).typeWith(text, builtins.anyNType))
             "annotations" -> method(name, annotations)
             "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses" ->

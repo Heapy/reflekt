@@ -6,6 +6,7 @@ import io.heapy.reflekt.plugin.analysis.implicitDispatchReceiver
 import io.heapy.reflekt.plugin.analysis.invocationTarget
 import io.heapy.reflekt.plugin.analysis.isObjectReceiver
 import io.heapy.reflekt.plugin.analysis.slotType
+import io.heapy.reflekt.plugin.analysis.unboxesValue
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
@@ -18,6 +19,7 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrFunctionExpressionImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrVarargImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.name.Name
 
@@ -59,10 +61,10 @@ internal class InvokerGenerator(
         val bridge = symbols.dispatchBridge(plugin, target, actual)
         return builder.lambda(plugin, parent, inputs, builtins.anyNType) { wrapper, args ->
             when (defaults) {
-                DefaultArguments.Local -> localCall(actual, wrapper, args, bridge)
+                DefaultArguments.Local -> localCall(target, wrapper, args, bridge)
                 is DefaultArguments.KotlinDispatch -> {
                     val defaultTarget = if (target.isSuspend) views.project(defaults.declaration) else actual
-                    val call = kotlinCall(projected(actual), args, defaults.slots, defaultTarget, bridge = bridge)
+                    val call = kotlinCall(target, projected(actual), args, defaults.slots, defaultTarget, bridge = bridge)
                     +irReturn(suspendResult(actual, call))
                 }
                 is DefaultArguments.Inherited -> {
@@ -71,10 +73,10 @@ internal class InvokerGenerator(
                     }
                     val inheritedCall = irCall(symbols.links(parent).inherited).apply {
                         arguments[0] = callable(plugin, wrapper, defaults.declaration, symbols)
-                        arguments[1] = irGet(args)
+                        arguments[1] = inheritedArguments(target, defaults.declaration, args)
                         arguments[2] = if (target.isSuspend) continuation(args, target) else irNull()
                     }
-                    val direct = kotlinCall(projected(actual), args, emptyList(), bridge = bridge)
+                    val direct = kotlinCall(target, projected(actual), args, emptyList(), bridge = bridge)
                     +irReturn(irIfThenElse(builtins.anyNType, missing, inheritedCall, suspendResult(actual, direct)))
                 }
             }
@@ -102,7 +104,7 @@ internal class InvokerGenerator(
                 if (kind == InvokerKind.CHECKED) checkedCall(target, this@apply, null)
                 else {
                     val actual = target.invocationTarget()
-                    localCall(actual, this@apply, null, symbols.dispatchBridge(plugin, target, actual))
+                    localCall(target, this@apply, null, symbols.dispatchBridge(plugin, target, actual))
                 }
             }
         }
@@ -128,22 +130,40 @@ internal class InvokerGenerator(
     private fun IrBuilderWithScope.missing(input: IrExpression): IrExpression =
         irCall(symbols.links(scope.getLocalDeclarationParent()).omitted).apply { arguments[0] = input }
 
+    // Wide defaults run in the parent's binder, where the original T no longer carries
+    // the child's value class. Preserve omission markers and the trailing continuation.
+    private fun IrBuilderWithScope.inheritedArguments(
+        visible: IrFunction, parent: IrFunction, args: IrValueParameter,
+    ): IrExpression {
+        val projected = visible.parameters.indices.filter { index ->
+            val type = visible.parameters[index].type
+            type.classOrNull != parent.parameters[index].type.classOrNull && type.unboxesValue() && !type.isNullable()
+        }
+        if (projected.isEmpty()) return irGet(args)
+        val count = visible.parameters.size + if (visible.isSuspend) 1 else 0
+        val values = List(count) { index ->
+            val value = slot(args, index)
+            if (index in projected) argument(value, builtins.anyNType, symbols, visible.parameters[index].type) else value
+        }
+        return IrVarargImpl(startOffset, endOffset, inputs, builtins.anyNType, values)
+    }
+
     /** Leave absent arguments empty so Kotlin generates its own default dispatch in declaration order. */
     private fun IrBuilderWithScope.kotlinCall(
-        target: IrFunction, args: IrValueParameter, slots: List<Int>, defaultTarget: IrFunction = target,
+        visible: IrFunction, target: IrFunction, args: IrValueParameter, slots: List<Int>, defaultTarget: IrFunction = target,
         depth: Int = 0, mask: Int = 0, bridge: IrClass? = null,
     ): IrExpression {
         if (depth < slots.size) return irIfThenElse(
             target.returnType.eraseTypeParameters(), missing(slot(args, slots[depth])),
-            kotlinCall(defaultTarget, args, slots, defaultTarget, depth + 1, mask or (1 shl depth)),
-            kotlinCall(target, args, slots, defaultTarget, depth + 1, mask, bridge),
+            kotlinCall(visible, defaultTarget, args, slots, defaultTarget, depth + 1, mask or (1 shl depth)),
+            kotlinCall(visible, target, args, slots, defaultTarget, depth + 1, mask, bridge),
         )
         return adapterCall(target).apply {
             for ((i, parameter) in target.parameters.withIndex()) {
                 val slot = slots.indexOf(i)
                 if (slot >= 0 && mask and (1 shl slot) != 0) continue
                 val type = parameter.slotType(bridge)
-                val supplied = argument(slot(args, i), type, symbols)
+                val supplied = argument(slot(args, i), type, symbols, visible.parameters.getOrNull(i)?.type)
                 val element = parameter.varargElementType
                 arguments[i] = if (element == null || slot >= 0) supplied else irIfThenElse(
                     type, missing(slot(args, i)), IrVarargImpl(startOffset, endOffset, type, element.eraseTypeParameters(), emptyList()), supplied,
@@ -182,8 +202,9 @@ internal class InvokerGenerator(
     }
 
     private fun IrBlockBodyBuilder.localCall(
-        target: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?, bridge: IrClass? = null,
+        visible: IrFunction, wrapper: IrSimpleFunction, args: IrValueParameter?, bridge: IrClass? = null,
     ) {
+        val target = visible.invocationTarget()
         val read = argumentReader(target, wrapper, args)
         val locals = mutableMapOf<IrValueDeclaration, IrVariable>()
         val call = adapterCall(projected(target))
@@ -195,7 +216,8 @@ internal class InvokerGenerator(
         for ((i, p) in target.parameters.withIndex()) {
             val erased = p.slotType(bridge)
             val input = read(i + offset)
-            val supplied = if (p.isObjectReceiver()) irAs(input, erased) else argument(input, erased, symbols)
+            val supplied = if (p.isObjectReceiver()) irAs(input, erased)
+                else argument(input, erased, symbols, visible.parameters[i].type)
             // Default expressions may read the receiver and earlier arguments. Evaluate them once, in order.
             var maySpill = false
             val default = p.defaultValue?.expression?.deepCopyWithSymbols(wrapper)?.transform(

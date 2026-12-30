@@ -115,10 +115,10 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrTyp
 }
 
 // A nullable reference-backed value can still occupy its underlying JVM slot.
-internal fun IrValueParameter.unboxesValue(): Boolean =
-    type.classOrNull?.owner?.isValue == true && InlineClassAbi.unboxType(type) != null
+internal fun IrType.unboxesValue(): Boolean =
+    classOrNull?.owner?.isValue == true && InlineClassAbi.unboxType(this) != null
 
-internal fun IrValueParameter.modifierBits(physical: IrValueParameter): Int {
+internal fun IrValueParameter.modifierBits(): Int {
     var bits = kind.indexRole.bits
     if (hasDefaultValue()) {
         bits = bits or PARAMETER_OPTIONAL
@@ -129,6 +129,7 @@ internal fun IrValueParameter.modifierBits(physical: IrValueParameter): Int {
     if (varargElementType != null) bits = bits or PARAMETER_VARARG
     if (isObjectReceiver()) bits = bits or PARAMETER_OBJECT_RECEIVER
     if (type.hasTypeMarkers()) bits = bits or PARAMETER_MARKED_TYPE
-    if (physical.unboxesValue()) bits = bits or PARAMETER_UNBOXES_VALUE
+    // Full selects its value-class adapter from the substituted signature, even for an erased T.
+    if (type.unboxesValue()) bits = bits or PARAMETER_UNBOXES_VALUE
     return bits
 }

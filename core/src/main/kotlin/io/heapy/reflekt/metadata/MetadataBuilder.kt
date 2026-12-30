@@ -28,6 +28,7 @@ public class MetadataBuilder internal constructor() {
     @JvmSynthetic @JvmField internal var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
     @JvmSynthetic @JvmField internal var bridges: MutableMap<KCallable<*>, Pair<GeneratedFunction, GeneratedFunction?>>? = null
     @JvmSynthetic @JvmField internal var contributors: MutableMap<KCallable<*>, IntArray>? = null
+    @JvmSynthetic @JvmField internal var valueArguments: MutableMap<KClass<*>, ValueArgument>? = null
     @JvmSynthetic @JvmField internal val functions = mutableMapOf<KCallable<*>, GeneratedFunction>()
     @JvmSynthetic @JvmField internal val setters = mutableMapOf<KCallable<*>, GeneratedFunction>()
     private var annotationDefaults: ((String) -> Any?)? = null
@@ -66,6 +67,13 @@ public class MetadataBuilder internal constructor() {
     public fun annotations(value: List<Annotation>) { annotations = value }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
+
+    /** Supply a boxed JVM zero only if a linked, non-null value parameter receives null. */
+    public fun valueArgument(type: KClass<*>, unboxesNullable: Boolean, zero: () -> Any) {
+        if (valueArguments == null) valueArguments = mutableMapOf()
+        valueArguments!![type] = ValueArgument(unboxesNullable, zero)
+    }
+
     public fun supertypes(value: List<KType>) {
         supertypes = value.immutableCopy()
         explicitParents = true

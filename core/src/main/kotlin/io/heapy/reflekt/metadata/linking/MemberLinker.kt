@@ -47,13 +47,21 @@ internal fun MetadataBuilder.bindParents(
 // Rebinding gives every reference the child as its owner. A same-key merge can
 // keep an abstract interface property even when the class supplies a var. Save
 // the actual implementation until all other JVM keys have been compared.
-private class ParentProjection(type: KClass<*>, modifiers: ClassModifiers) {
+private class ParentProjection(
+    type: KClass<*>, modifiers: ClassModifiers, private val values: Map<KClass<*>, ValueArgument>?,
+) {
     val jvmDispatch = modifiers.has(CLASS_JVM_MEMBER_DISPATCH)
     val substituteVariance = modifiers.has(CLASS_SUBSTITUTE_VARIANCE)
     val changed = mutableSetOf<KCallable<*>>()
     private val implementations = mutableMapOf<KCallable<*>, GeneratedFunction?>()
     val linked get() = implementations.keys
     val annotations = if (jvmDispatch && modifiers.has(CLASS_LINK_MEMBERS)) BridgeLookup(type.java) else null
+
+    fun valueArgument(original: KType, projected: KType): ValueArgument? {
+        if (values == null || original.classifier !is KTypeParameter) return null
+        val argument = values[projected.classifier as? KClass<*> ?: return null] ?: return null
+        return if (!projected.isMarkedNullable || argument.unboxesNullable) argument else null
+    }
 
     fun retain(key: KCallable<*>) {
         implementations[key] = null
@@ -76,7 +84,7 @@ private fun MetadataBuilder.mergeParents(
     val slots = ArrayList<KTypeProjection>()
     for (parameter in typeParameters.orEmpty()) slots.add(KTypeProjection.invariant(Reflection.typeOf(parameter)))
     val child = type.token(slots, false)
-    val projection = ParentProjection(type, modifiers)
+    val projection = ParentProjection(type, modifiers, valueArguments)
     keepUnresolved(parents, child, projection)
     var failed = 0
     for (parent in parents) {
@@ -334,6 +342,36 @@ internal fun GeneratedFunction.narrowerThan(
 // The JVM method supplies parameter annotations independently of the declaration's method flag.
 private fun GeneratedFunction.permitsMethodAnnotations() = hasMethodAnnotations || !metadata.isNullOrEmpty()
 
+// Declare all projected parameters before translating any recursive bounds.
+private fun GeneratedFunction.bindMethodParameters(
+    key: KCallable<*>, arguments: Map<KTypeParameter, KTypeProjection>,
+    bindings: MutableMap<KTypeParameter, KTypeProjection>, substituteVariance: Boolean,
+): List<KTypeParameter>? {
+    val method = typeParameters.map { old ->
+        val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
+        bindings[old] = KTypeProjection.invariant(Reflection.typeOf(current))
+        current
+    }
+    for (i in method.indices) {
+        val old = typeParameters[i].upperBounds
+        val bounds = Array(old.size) { old[it].projectMember(bindings, arguments, substituteVariance, true) ?: return null }
+        Reflection.setUpperBounds(method[i], *bounds)
+    }
+    return method.immutableCopy()
+}
+
+private fun ParameterMetadata.projected(
+    key: KCallable<*>, type: KType, setter: Boolean, unboxes: Boolean,
+): ErasedParameter {
+    val original = this as? ErasedParameter
+    val erased = if (token != type) erasedClass() else null
+    var modifiers = bits
+    if (index != 0 && type.hasTypeMarkers()) modifiers = modifiers or PARAMETER_MARKED_TYPE
+    if (unboxes) modifiers = modifiers or PARAMETER_UNBOXES_VALUE
+    return ErasedParameter(index, name, type, modifiers, metadata, key, setter,
+        original?.direct ?: erased, original?.defaults ?: erased)
+}
+
 /** Bind each inherited signature against the concrete parent edge, including type-use markers. */
 private fun GeneratedFunction.inherit(
     key: KCallable<*>, child: KType, arguments: Map<KTypeParameter, KTypeProjection>, projection: ParentProjection,
@@ -341,41 +379,37 @@ private fun GeneratedFunction.inherit(
     val substituteVariance = projection.substituteVariance
     var method = emptyList<KTypeParameter>()
     val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
-        val currentParameters = ArrayList<KTypeParameter>(typeParameters.size)
-        // Declare every projected parameter before translating any recursive bounds.
-        for (old in typeParameters) {
-            val current = Reflection.typeParameter(key, old.name, old.variance, old.isReified)
-            currentParameters.add(current)
-            put(old, KTypeProjection.invariant(Reflection.typeOf(current)))
-        }
-        for (i in currentParameters.indices) {
-            val old = typeParameters[i].upperBounds
-            val bounds = Array(old.size) { old[it].projectMember(this, arguments, substituteVariance, true) ?: return null }
-            Reflection.setUpperBounds(currentParameters[i], *bounds)
-        }
-        method = currentParameters.immutableCopy()
+        method = bindMethodParameters(key, arguments, this, substituteVariance) ?: return null
     }
     val inputs = ArrayList<KParameter>(parameters.size)
     val types = ArrayList<KTypeProjection>(parameters.size + 1)
+    var bits = inheritedBits(projection.jvmDispatch)
+    var boxes: MutableList<IndexedValue<ValueArgument>>? = null
     for (input in parameters) {
         val slot = input as ParameterMetadata
         val type = if (input.index == 0) child
         else slot.token.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
-        val erased = if (slot.token != type) slot.erasedClass() else null
-        val modifiers = if (input.index != 0 && type.hasTypeMarkers())
-            slot.bits or PARAMETER_MARKED_TYPE else slot.bits
-        val original = input as? ErasedParameter
-        inputs.add(ErasedParameter(slot.index, slot.name, type, modifiers, slot.metadata, key, isSetter,
-            original?.direct ?: erased, original?.defaults ?: erased))
+        val value = projection.valueArgument(slot.token, type)
+        if (value != null) {
+            bits = bits or GeneratedFunction.UNBOXES_VALUES
+            if (!type.isMarkedNullable) {
+                if (boxes == null) boxes = mutableListOf()
+                boxes.add(IndexedValue(input.index, value))
+            }
+        }
+        inputs.add(slot.projected(key, type, isSetter, value != null))
         types.add(KTypeProjection.invariant(type))
     }
     val result = signature.arguments.last().type?.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
     types.add(KTypeProjection.invariant(result))
     val signature = (signature.classifier as KClass<*>).token(types, false)
-    val inherited = inheritedBits(projection.jvmDispatch)
-    val bits = if (result.hasTypeMarkers()) inherited or FUNCTION_MARKED_RETURN else inherited
+    if (result.hasTypeMarkers()) bits = bits or FUNCTION_MARKED_RETURN
+    val invoke = if (boxes == null) body else {
+        bits = bits and FUNCTION_PAIR_BODY.inv()
+        ValueArgumentBody(body, boxes)
+    }
     return GeneratedFunction(key, signature, bits, metadata,
-        method, body, inputs.immutableCopy(), getterAnnotations, delegate)
+        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate)
 }
 
 // The JVM descriptor alone loses nullability and nested generic arguments. Full picks the

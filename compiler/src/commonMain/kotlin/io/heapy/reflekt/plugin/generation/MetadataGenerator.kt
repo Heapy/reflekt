@@ -190,6 +190,28 @@ internal class MetadataGenerator(
                 else members.lower(this, initializer, owner, null, operation, token)
             if (value != null) store(sink, operation, value)
         }
+        if (index.linksMembers(owner)) emitValueArguments(initializer, sink, owner)
+    }
+
+    // A replacement parent can add a method taking T. Record the representation at
+    // the edge that binds T, even if none of today's methods consume it.
+    private fun IrBlockBodyBuilder.emitValueArguments(
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass,
+    ) {
+        for (edge in owner.superTypes) {
+            for (argument in (edge as? IrSimpleType)?.arguments.orEmpty()) {
+                val type = (argument as? IrTypeProjection)?.type?.makeNotNull() ?: continue
+                if (!type.unboxesValue()) continue
+                +irCall(symbols.metadataMethod(sink, "valueArgument")).apply {
+                    arguments[0] = irGet(sink)
+                    arguments[1] = classToken(type)
+                    arguments[2] = irBoolean(type.makeNullable().unboxesValue())
+                    arguments[3] = supplier(plugin, initializer) {
+                        valueClassZero(type.eraseTypeParameters(), builtins.anyType)
+                    }
+                }
+            }
+        }
     }
 
     private fun IrBlockBodyBuilder.emitMembers(
