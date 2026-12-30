@@ -1538,6 +1538,18 @@ at_slots ticket-sign-old23 ticket-sales 365 1482 1705 2622 2776 2805 4192 4611
 at_slots turnstile23 ticket-sales 365 859 948 1482 1515 1671 1705 1829 1892 1978 2083 2622 2776 2805 3592 3599 3791 3872 3876 4192 4260 4276 4466 4611 4641
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
+# Start again at b3864986.
+at_slots java-sign-old23 java-arrays 477 694 1046 1181 1390 1826 1902 1924 3021 3643 3670 3773 4726
+# Retain the compiler and replace integration/ with the snapshot from ff6641cc.
+at_slots zones-old23 parcel-rates 365 859 948 1482 1515 1671 1829 1892 1978 2083 2622 2776 2805 3592 3791 3872 3876 4260 4276 4414 4466 4611 4641
+# Replace integration/ with the snapshot from d8753445.
+at_slots kilograms23 parcel-rates 365 859 948 1482 1515 1671 1829 1892 1978 2083 2622 2776 2805 3592 3791 3872 3876 4260 4276 4414 4466 4611 4641
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilos23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" parcel-rates
+# Replace integration/ with the snapshot from fa3cd0a3.
+at_slots calendar23 java-arrays 95 434 477 694 1042 1046 1181 1300 1306 1390 1826 1902 1924 1932 1968 2813 3021 3086 3118 3236 3438 3643 3646 3670 3773 3836 3977 4068 4176 4557 4726
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1755,4 +1767,12 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-chec
 at_slots turnstile-now23 ticket-sales 367 864 950 1481 1513 1668 1704 1824 1891 1978 2078 2626 2780 2806 3609 3617 3803 3887 3891 4205 4273 4291 4479 4631 4664
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile-now23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
+# Retain the compiler and replace integration/ with the snapshot from d8753445.
+at_slots kilograms-now23 parcel-rates 367 864 950 1481 1513 1668 1824 1891 1978 2078 2626 2780 2806 3609 3803 3887 3891 4273 4291 4426 4479 4631 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilos-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" parcel-rates
+# Replace integration/ with the snapshot from fa3cd0a3.
+at_slots calendar-now23 java-arrays 69 437 500 652 1027 1046 1305 1311 1393 1607 1930 1968 2556 2814 3086 3116 3236 3434 3451 3588 3664 3687 3763 3848 3986 4062 4076 4186 4189 4577 4602
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
 ```

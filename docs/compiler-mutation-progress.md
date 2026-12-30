@@ -18,7 +18,7 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **153 distinct additional witnesses** on the same 4,741 positions. These include the ten missed or inconclusive retries and [seven nested-enum recoveries](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults). Ten Java array projections remain unresolved. The 153 comprise 109 sites with untried pairs, 26 exhausted sites and 18 newly paired sites. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **169 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 169 comprise 125 sites with untried pairs, 26 exhausted sites and 18 newly paired sites. No acceptance credit.
 
 The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 
@@ -54,6 +54,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Inherited Java arrays and bounded constructors](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). Retained three and six respectively. All 24 repeated at ea345321. | 12 / 30 and 3 / 23 |
 | b3864986 | [Typed constructor checks](../integration/compiler_oracles/pilot-results.md#typed-constructor-checks) retained two and changed eleven more on newly reached positions. All 17 repeated at ea345321. | 4 / 14 |
 | b3864986 | [JVM static property calls](../integration/compiler_oracles/pilot-results.md#jvm-static-property-calls). Four retained. One overlap and one newly paired input. All ten repeated at ea345321. | 5 / 9 |
 | b3864986 | [Overridden property annotation defaults](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults). Retained nine. All 16 repeated at ea345321. | 7 / 16 |
