@@ -391,6 +391,7 @@ class PropertyContractTest {
         assertTrue(assertIs<KProperty<*>>(details.expose(::versionLabel)).isConst)
     }
 
+    @OptIn(ExperimentalCompanionExtensions::class)
     @Test fun foreignPropertiesSupplyTheirOwnAccessorsAndMissingAnnotationMetadata() {
         val raw = Cell::text
         val one = object : KMutableProperty1<Cell, String> by raw {
@@ -426,8 +427,17 @@ class PropertyContractTest {
         assertEquals(listOf<Annotation>(Label("setter")), checked.setter.annotations)
         val foreign = object : KFunction<String> by Cell.reader {
             override val annotations = listOf(Label("foreign"))
+            override val isOperator = true
+            override val isInfix = true
+            override val isSuspend = true
+            override val companionExtensionClass = Cell::class
         }
-        assertEquals(listOf<Annotation>(Label("foreign")), readMember(raw, foreign).annotations)
+        val getter = readMember(raw, foreign)
+        assertEquals(listOf<Annotation>(Label("foreign")), getter.annotations)
+        assertTrue(getter.isOperator)
+        assertTrue(getter.isInfix)
+        assertTrue(getter.isSuspend)
+        assertEquals(Cell::class, getter.companionExtensionClass)
     }
 
     @OptIn(ExperimentalContextParameters::class)

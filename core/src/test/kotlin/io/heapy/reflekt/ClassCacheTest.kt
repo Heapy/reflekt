@@ -57,6 +57,25 @@ class ClassCacheTest {
         verifyMiss(childOf(local.classLoader.parent), expectedCalls = 3)
     }
 
+    @Test fun sharingBootstrapResultsDoesNotRetainOtherParentsOrSiblings() {
+        val calls = mutableListOf<Class<*>>()
+        val cache = object : ClassCache<Boolean?>() {
+            override fun sharedParent(owner: ClassLoader?) = owner == null
+            override fun compute(type: Class<*>): Boolean? {
+                calls += type
+                return null
+            }
+        }
+        val parent = java.sql.Date::class.java
+        val sibling = childOf(local.classLoader.parent)
+        repeat(2) {
+            assertNull(cache[Any::class.java])
+            assertNull(cache[parent])
+            assertNull(cache[sibling])
+        }
+        assertEquals(listOf(Any::class.java, parent, sibling, parent, sibling), calls)
+    }
+
     @Test fun repeatedForeignMissDoesNotWaitForAnEmptyCacheMonitor() {
         val calls = AtomicInteger()
         val cache = object : ClassCache<Any?>() {

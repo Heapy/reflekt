@@ -8,6 +8,7 @@ import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.isKotlinSubclass
 import java.net.URL
 import java.util.Enumeration
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -162,6 +163,29 @@ class IndexedClassAnnotationTest {
             assertEquals(order, classes.reads)
             assertEquals(args.size, indexedCallable(ref).parameters.size)
             assertEquals(order, classes.reads)
+        }
+    }
+
+    @Test fun canonicalGettersCanPublishImmediatelyUnlessTheirDescriptorIsDeferred() {
+        for (policy in listOf(0, CLASS_NESTED_ANNOTATIONS, CLASS_ANNOTATION_MASK, modern)) {
+            val classes = HeaderIndex(policy)
+            val target = classes.entry.details.functions.values.single { it.name == "text" }
+            val ref = assertIs<CallableReference>(target.reference)
+            val property = assertIs<KMutableProperty<*>>(ref)
+            val calls = Registry.of(classes.type.java).lookup.calls
+            indexedSetter(property)
+            assertNull(calls[ref])
+            val getter = indexedGetter(property)
+            assertEquals("<get-text>", getter.name)
+            if (policy == CLASS_ANNOTATION_MASK) {
+                assertNull(calls[ref])
+                assertTrue(classes.reads.isEmpty())
+            } else {
+                assertSame(target, calls[ref])
+            }
+            assertSame<KCallable<*>>(target, indexedCallable(property))
+            assertSame(target, calls[ref])
+            assertEquals(KVisibility.PUBLIC, getter.visibility)
         }
     }
 
