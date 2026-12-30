@@ -1212,6 +1212,11 @@ at_slots orders-separate print-registry 747 822 903 1011 1118 1259 1308 1482 166
 # Start again at 8ce3d55d and apply the JavaFactories, input and diagnostic changes from af6e217f.
 at_slots jvm-factories-after jvm-factories 126 482 576 1223 1332 1358 1780 2169 2306 2371 2762 3037 3218 3283 3353 3580 3789 3940 4077 4084 4519
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zs-factories jvm-factories
+# Start again at 8ce3d55d.
+at_slots token-ordinary generic 135 304 1156 1362 1450 1464 1520 1854 2060 2183 3083 3891 4062 4558 4629
+at_slots token-definite definite 135 304 1854 2060 3083 4629
+at_slots token-key generic-key 135 304 1362 1854 2060 3083 3891 4558 4629
+at_slots token-suite suite 135 304 1259 1482 1854 2060 2762 3355 3891 4629
 ```
 
 On `d710e0de` run
@@ -1242,4 +1247,14 @@ at_slots terminal-prev kotlin-relays 53 583 676 1618 2918 2923 4019
 # Apply only Gauges.kt, its input and diagnostic contract from 8dbe8576.
 at_slots terminal-now erased-gauges 53 260 583 676 1618 2918 2923 4019
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-terminal erased-gauges
+# Start again at 5bb30838 with mutationAdapters and the mode checker from 538ed71d.
+at_slots token-recent generic-registry 133 309 1154 1356 1439 1453 1509 1844 2055 2178 3075 3882 4055 4557 4631
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-old-facades facades
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-old-lite lite
+at_slots lite-earlier facades 51 683 904 1203 1253 1301 1471 1845 2324 2399 3110 3335 3345 3404 4217 4473 4539
+# Apply the Facades, input and diagnostic changes from 4d9e179f.
+at_slots lite-functions facades 51 683 904 1203 1253 1301 1471 1845 2324 2399 3110 3335 3345 3404 4217 4473 4539
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-facades facades
+# Verify the adapter-inclusive current-plan.json digest for both facades pilots.
+# 2c807f6a2d34320a72f4b192708a8c9f0177312821376dcc7727024fd882574d
 ```

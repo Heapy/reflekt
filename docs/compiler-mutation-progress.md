@@ -2,10 +2,11 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `5bb30838`, 4,711 sites require **1,885** and **4,005** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b3864986`, 4,741 sites require **1,897** and **4,030** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
 | `5bb30838` inherited default runtime | 4,711 | 4,711 | 4,711 | 0 | 0 |
 | `ee73e17c` abstract class receiver precedence | 4,711 | 4,556 | 4,651 | 4 | 56 |
 | `d710e0de` abstract override invocation | 4,711 | 4,639 | 4,707 | 0 | 4 |
@@ -157,9 +158,11 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 5bb30838 | Public function discovery alongside Lite facade enumeration. Recovered the omitted file-selection witness. Four retained. Separate adapter classpath. | 4 / 17 |
 | 5bb30838 | Erased positional, named and defaulted arguments. A third detection lacked an earlier pair. One compiler error. | 2 / 7 |
 | ee73e17c | All 16 method annotation observations reproduced on nine unchanged sites. | Repeat only |
 | d710e0de | Earlier invocation target implementation. Two survivors widened arguments. A third detection lacked an earlier pair. | 2 / 9 |
+| 8ce3d55d | Generic signature registration. Three retained. All nine reproduced unchanged on 5bb30838. | 6 / 15 |
 | 8ce3d55d | Binary constructor selection. Retained 18 warnings and covered the missed literal analysis case in the first scheduled profile. Both detections were known from other inputs on 33c60d07. | 2 / 21 |
 | 34230828 | All 4,671 positions unchanged. The new runtime reproduced 37 selected field, default and provider observations. | Repeat only |
 | dc21b21e | Field scans, enum order and typed provider selection. Separate method owners added nine. Retained 34. This expands the earlier 138-site comparison. | 38 / 146 |
