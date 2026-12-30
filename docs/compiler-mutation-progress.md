@@ -153,6 +153,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| dc21b21e | Bound getter scans of private and public fields. Retained six. Two extra changes lacked a baseline. All 42 public observations from 34 unchanged sites reproduced. | 5 / 30 |
 | b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
 | bccd7bf0 | Nested marker spelling and enum default order. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 7 / 99 |
 | ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
