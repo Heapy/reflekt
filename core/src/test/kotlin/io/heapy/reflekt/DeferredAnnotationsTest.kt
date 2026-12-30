@@ -13,8 +13,6 @@ import kotlin.jvm.internal.FunctionReferenceImpl
 import kotlin.reflect.*
 import kotlin.test.*
 
-private fun markedInput(input: Int = 7) = input
-
 class DeferredAnnotationsTest {
     private annotation class Note(val value: String)
 
@@ -269,19 +267,25 @@ class DeferredAnnotationsTest {
         }
     }
 
+    private class Target {
+        fun markedInput(input: Int = 7) = input
+    }
+
     private fun method(
         grouped: Boolean, method: () -> List<Annotation>, argument: () -> List<Annotation>,
-    ): GeneratedFunction {
+    ): BoundFunction {
         val builder = MetadataBuilder()
-        builder.add(::markedInput, typeOf<(Int) -> Int>(), FUNCTION_PUBLIC,
+        builder.add(Target::markedInput, typeOf<(Target, Int) -> Int>(), FUNCTION_PUBLIC,
             builder.deferredAnnotations(grouped, false, method)) {
-            if (isOmitted(it[0])) markedInput() else markedInput(it[0] as Int)
+            val receiver = it[0] as Target
+            if (isOmitted(it[1])) receiver.markedInput() else receiver.markedInput(it[1] as Int)
         }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
         builder.parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL,
             builder.deferredAnnotations(grouped, false, argument))
-        val fn = builder.build().functions.getValue(::markedInput)
+        val fn = builder.build().functions.getValue(Target::markedInput)
         assertFailsWith<IllegalStateException> { builder.deferredAnnotations(grouped, false, method) }
-        return fn
+        return BoundFunction(fn, Target())
     }
 
     @Test fun explicitArgumentsAndParameterKeysDoNotInitializeAnnotations() {
@@ -297,7 +301,7 @@ class DeferredAnnotationsTest {
                 override val parameters = listOf(native)
             }
         }
-        assertSame(key, ParameterKeys.of(reference, fn.slots, fn.bits).single())
+        assertSame(key, ParameterKeys.of(reference, fn.slots, fn.declaration.bits).single())
         assertEquals(11, fn.call(11))
         assertEquals(9, fn.callBy(mapOf(key to 9)))
         assertTrue(calls.isEmpty())

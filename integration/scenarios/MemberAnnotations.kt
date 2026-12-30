@@ -1,6 +1,7 @@
 package cases
 
 import kotlin.reflect.KMutableProperty
+import kotlin.reflect.KParameter
 
 private val memberEvents = mutableListOf<String>()
 
@@ -90,7 +91,75 @@ private fun compareArgumentReads() {
     memberEvents.clear()
 }
 
+enum class OptionalSignal { READY; init { memberEvents += "optional" } }
+enum class RequiredSignal { READY; init { memberEvents += "required" } }
+enum class PackageSignal { READY; init { memberEvents += "package" } }
+enum class StaticSignal { READY; init { memberEvents += "method" } }
+enum class StaticInput { READY; init { memberEvents += "input" } }
+annotation class ReadOptional(val signal: OptionalSignal)
+annotation class ReadRequired(val signal: RequiredSignal)
+annotation class ReadPackage(val signal: PackageSignal)
+annotation class ReadStatic(val signal: StaticSignal)
+annotation class ReadStaticInput(val signal: StaticInput)
+
+object RequiredCall {
+    @JvmStatic @ReadRequired(RequiredSignal.READY) fun run(input: String) = input
+}
+
+object OptionalCall {
+    @JvmStatic @ReadOptional(OptionalSignal.READY) fun run(input: String = "default") = input
+}
+
+object AnnotatedCall {
+    @JvmStatic @ReadStatic(StaticSignal.READY)
+    fun run(@ReadStaticInput(StaticInput.READY) input: String, bare: Int) = input.repeat(bare)
+}
+
+@ReadPackage(PackageSignal.READY) fun timedPackage(input: String = "default") = input
+
+private class LoggedArguments(private val key: KParameter) : Map<KParameter, String> by mapOf(key to "explicit") {
+    override fun containsKey(key: KParameter): Boolean {
+        memberEvents += "contains"
+        return key == this.key
+    }
+    override fun get(key: KParameter): String {
+        memberEvents += "get"
+        check(key == this.key)
+        return "explicit"
+    }
+}
+
+private fun compareStaticCalls() {
+    val required = RequiredCall::run
+    check(runCatching { required.callBy(emptyMap()) }.exceptionOrNull() is IllegalArgumentException)
+    check(memberEvents.isEmpty())
+    check(required.callBy(LoggedArguments(required.parameters.single())) == "explicit")
+    println("case member-annotations required $memberEvents")
+    memberEvents.clear()
+    val optional = OptionalCall::run
+    check(optional.callBy(LoggedArguments(optional.parameters.single())) == "explicit")
+    println("case member-annotations optional $memberEvents")
+    memberEvents.clear()
+    val top = ::timedPackage
+    check(top.callBy(emptyMap()) == "default")
+    println("case member-annotations package $memberEvents")
+    check(top.annotations.single() is ReadPackage)
+    check(memberEvents == listOf("package"))
+    memberEvents.clear()
+    val method = AnnotatedCall::class.members.single { it.name == "run" }
+    val inputs = method.parameters
+    check(inputs.first().annotations.isEmpty() && memberEvents.isEmpty())
+    check(inputs.last().annotations.isEmpty())
+    println("case member-annotations static-argument $memberEvents")
+    check(runCatching { method.call() }.exceptionOrNull() is IllegalArgumentException)
+    check(memberEvents == listOf("method", "input"))
+    check(inputs[1].annotations.single() is ReadStaticInput)
+    check(method.call(AnnotatedCall, "x", 2) == "xx")
+    memberEvents.clear()
+}
+
 fun compareMemberAnnotations() {
+    compareStaticCalls()
     compareArgumentReads()
     val ctor = TimedMember::class.constructors.single()
     val owner = ctor.callBy(emptyMap())
