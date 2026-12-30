@@ -63,14 +63,16 @@ internal object ParameterKeys {
         return token is TypeReference || (token.classifier as? KClass<*>)?.java?.isArray != true || token == key.type
     }
 
-    // A replacement may remove an annotation default. The parameter still
-    // binds, and the missing element must fail only when it is read.
+    // A removed default must fail only on element access. Full 2.4 can also
+    // open a private repeatable container elsewhere on the declaring class.
     private fun List<Annotation>.match(key: KParameter): Boolean = try {
         this == key.annotations
     } catch (_: IncompleteAnnotationException) {
         false
     } catch (failure: InvocationTargetException) {
-        if (failure.targetException !is IncompleteAnnotationException) throw failure
-        false
+        when (failure.targetException) {
+            is IncompleteAnnotationException, is IllegalAccessError -> false
+            else -> throw failure
+        }
     }
 }
