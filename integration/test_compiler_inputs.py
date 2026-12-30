@@ -410,6 +410,27 @@ class CompilerInputTest(unittest.TestCase):
             "23:27 returnType", "23:59 typeParameters",
         ]))
 
+    def test_both_abstract_parent_orders_require_a_class_receiver_before_dispatch(self):
+        from compiler_profile_grade import witness
+
+        name = "courier-calls"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "couriers|[true:true:[both7, both8]:[rejected, rejected], "
+                                   "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]")
+        for marker in ("both8", "back8"):
+            result = expected.replace(f"{marker}]:[rejected, rejected]", f"{marker}]:[interface9, interface9]")
+            calls, _, events = result.rpartition("|")
+            output = calls + "|" + events.replace(marker, marker + ", interface9, interface9")
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 9)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["31:27 members", "32:32 parameters", "36:31 callBy", "37:24 call"])
+
     def test_erased_calls_preserve_the_supplied_boxes_and_the_default_reads_the_setter_value(self):
         from compiler_profile_grade import witness
 

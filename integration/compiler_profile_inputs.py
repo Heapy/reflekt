@@ -61,6 +61,9 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "courier-calls": ("Couriers", None, "boundary.CouriersKt",
+                      "couriers|[true:true:[both7, both8]:[rejected, rejected], "
+                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]"),
     "job-index": ("JobIndex", None, "boundary.JobIndexKt",
                   "jobs|{create=fun <init>, all=[fun <init>], commands=[fun run], fields=[val code], "
                   "parents=[type Any, type Work], owners=[Any, Work]}"),

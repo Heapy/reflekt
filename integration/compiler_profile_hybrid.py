@@ -132,8 +132,9 @@ RULES = (
     (r"^InheritedDeclaration\.descriptor$", "archived-annotations binary-arguments flag-board extension-annotations"),
     (r"^InheritedDeclaration\.argumentDescriptor$", "archived-annotations binary-arguments transfers extension-annotations"),
     (r"^InheritedDeclaration\.inheritedDeclaration$", "supplier-types method-owners hierarchy intersections"),
-    (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"
-     r"reflectiveDeclaration)$",
+    (r"^InheritedDeclaration\.(classDeclaration|physicalDeclaration)$",
+     "method-owners courier-calls binary-arguments erased-gauges"),
+    (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|reflectiveDeclaration)$",
      "method-owners binary-arguments"),
     (r"MethodAnnotations\.getLookupJvmMethodAnnotations$", "method-owners binary-arguments"),
     (r"ParameterLayout\.(getIndexName|setterParameterName)$|ClassAnalyzer\.hasBinaryAnnotations$|"
