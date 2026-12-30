@@ -219,12 +219,20 @@ SOURCE_CONTRACTS = {
         ("KClass", "GET|annotations|0||kotlin.collections.List", (14, 49)),
     ]),
     "lite-parents": source_contract([
-        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (19, 46), (20, 47), (21, 46)),
+        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass",
+         (19, 46), (20, 47), (21, 46), (22, 41), (23, 40), (24, 46)),
     ], [
         (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|supertypes|0||kotlin.collections.List", (14, 22)),
         (("LITE", LITE + ".KType", LITE + ".KType"), "GET|classifier|0||kotlinx.reflect.lite.KClassifier", (14, 43)),
         (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|simpleName|0||kotlin.String", (14, 70)),
         (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|isData|0||kotlin.Boolean", (15, 27)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|members|0||kotlin.collections.Collection", (39, 24)),
+        (("LITE", LITE + ".KCallable", LITE + ".KCallable"), "GET|name|0||kotlin.String", (39, 44)),
+        (("LITE", LITE + ".KCallable", LITE + ".KCallable"), "GET|parameters|0||kotlin.collections.List", (40, 34)),
+        (("LITE", LITE + ".KCallable", LITE + ".KCallable"),
+         "FUNCTION|callBy|0|kotlin.collections.Map|*", (41, 24), (44, 27), (48, 16)),
+        (("LITE", LITE + ".KParameter", LITE + ".KParameter"), "GET|name|0||kotlin.String", (45, 27)),
+        (("LITE", LITE + ".KParameter", LITE + ".KParameter"), "GET|isOptional|0||kotlin.Boolean", (42, 26)),
     ]),
     "histogram-keys": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (12, 33)),

@@ -19,5 +19,35 @@ fun main() {
     val first = parents(Implicit::class.java.kotlin)
     val second = parents(Explicit::class.java.kotlin)
     val third = parents(Extended::class.java.kotlin)
-    println("parents|$first|$second|$third")
+    val base = quote(Tariff::class.java.kotlin, Tariff())
+    val own = quote(Retail::class.java.kotlin, Retail())
+    val inherited = quote(Branch::class.java.kotlin, Branch())
+    println("parents|$first|$second|$third|$base|$own|$inherited")
+}
+
+open class Tariff {
+    open fun charge(count: Int = 4) = count + 1
+}
+
+class Retail : Tariff() {
+    override fun charge(count: Int) = count * 2
+}
+
+class Branch : Tariff()
+
+private fun quote(owner: KClass<*>, receiver: Tariff): String {
+    val charge = owner.members.single { it.name == "charge" }
+    val (target, units) = charge.parameters
+    val price = charge.callBy(mapOf(units to 7, target to receiver))
+    val optional = units.isOptional
+    val args = if (optional) mapOf(target to receiver) else mapOf(target to receiver, units to 3)
+    val selected = charge.callBy(args)
+    val result = "${units.name}/$optional/$price/$selected"
+    if (receiver !is Retail) return result
+    val missing = try {
+        charge.callBy(mapOf(target to receiver))
+    } catch (_: IllegalArgumentException) {
+        "required"
+    }
+    return "$result/$missing"
 }

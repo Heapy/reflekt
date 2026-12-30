@@ -857,22 +857,26 @@ class CompilerInputTest(unittest.TestCase):
                 self.assertEqual(paths(plugin), [*paths(oracle), "bridge"])
                 self.assertIn(name, profiles.ADAPTER_PROFILES)
 
-    def test_lite_parents_keep_explicit_any_and_preserve_declaration_order(self):
+    def test_lite_parents_preserve_order_and_distinguish_inherited_from_overridden_defaults(self):
         profile = "lite-parents"
         expected = profiles.PROFILES[profile][-1]
         self.assertEqual(expected.split("|"), [
             "parents", "[Named, Tagged]:false", "[Tagged, Named, Any]:false", "[Base, Named]:true",
+            "count/true/8/5", "count/false/14/6/required", "count/true/8/5",
         ])
         for before, after in (("[Named, Tagged]", "[Named, Tagged, Any]"),
                               ("[Tagged, Named, Any]", "[Tagged, Named]"),
-                              ("[Base, Named]", "[Named, Base]"), (":true", ":false"), (":false", ":true")):
+                              ("[Base, Named]", "[Named, Base]"), (":true", ":false"), (":false", ":true"),
+                              ("count/true/8/5", "count/false/8/4"), ("/14/6", "/8/4"), ("/required", "/8")):
             changed = expected.replace(before, after)
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
         contract = reports.observations(profile)
-        self.assertEqual(contract["REPORT.calls"], 7)
+        self.assertEqual(contract["REPORT.calls"], 18)
         self.assertEqual([s.split(" (")[0] for s in contract["REPORT.fallback"]], [
             "14:22 supertypes", "14:43 classifier", "14:70 simpleName", "15:27 isData",
+            "39:24 members", "39:44 name", "40:34 parameters", "41:24 callBy",
+            "42:26 isOptional", "44:27 callBy", "45:27 name", "48:16 callBy",
         ])
 
     def test_lite_user_getters_are_distinct_from_the_two_library_conversions(self):

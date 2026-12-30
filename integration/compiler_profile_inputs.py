@@ -88,7 +88,8 @@ PROFILES = {
     "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
                      "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
     "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",
-                     "parents|[Named, Tagged]:false|[Tagged, Named, Any]:false|[Base, Named]:true"),
+                     "parents|[Named, Tagged]:false|[Tagged, Named, Any]:false|[Base, Named]:true|"
+                     "count/true/8/5|count/false/14/6/required|count/true/8/5"),
     "histogram-keys": ("Histogram", None, "boundary.HistogramKt", "histogram|"
                        "[3, 5]|[-0.0, NaN]|[sample, null, other]|[true, true, false, false]|[true, true]|true"),
     "projected-keys": ("ProjectedKeys", None, "boundary.ProjectedKeysKt", "projected.keys|"

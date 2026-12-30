@@ -188,7 +188,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | portable | A local filter type with no stable class ID must not match an unrelated root. |
 | lite-shadow | The official Class.kotlin getter resolves the anchor. A same-package CharSequence overload must keep its side effect and return null. |
 | lite-owners | Convert classes with and without a companion through Lite. A user-defined companionObject getter in the same package must execute twice and return null both times. |
-| lite-parents | Read the data class flag alongside ordered supertypes for two ordinary classes and a data subclass. Lite keeps explicit `Any` after two interfaces and omits implicit `Any`. |
+| lite-parents | Check data class flags and ordered supertypes, including explicit versus implicit `Any`. Bind by parameter metadata and compare an inherited default with a required override under Lite. |
 | lite | The official Lite runtime and its Reflekt adapter agree on a literal and ordinary visibility enum calls. |
 | serialization | Executing the serialization compiler first makes the generated writer and its parameter kinds observable. |
 | hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |

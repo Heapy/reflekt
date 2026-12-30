@@ -158,6 +158,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
             "CallableMetadataGenerator.emitParameter": "member-contract erased-gauges slots defaults",
             "ParameterLayout.differentErasure": "erased-gauges numeric-slots platform-types kotlin-relays",
+            "ParameterLayout.modifierBits": "actions static-orders lite-parents receiver-types",
             "ParameterLayout.hasPropertyShape": "bindings reified route-order restricted",
             "ParameterLayout.unboxesValue": "ticket-sales parcel-rates slots reified",
             "ParameterLayout.hasContextSlots": "slots reified route-order bridges",
@@ -430,10 +431,15 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["actions", "suite", "receiver-types", "static-orders"],
+            ["actions", "suite", "static-orders", "receiver-types"],
             ["mail-annotations", "suite", "release-marks", "static-orders"],
             ["actions", "suite", "receiver-types", "slots"],
         ])
+        hits["lite-parents"] = {v: [0, 2] for v in VERSIONS}
+        hits["lite-parents"][VERSIONS[-1]].remove(2)
+        updated = route(self.plan, hits, self.previous, [*names, "lite-parents"], shards=1, hybrid=4)
+        self.assertEqual(updated[0]["planned"], ["actions", "suite", "static-orders", "lite-parents"])
+        self.assertEqual(updated[2]["planned"], table[2]["planned"])
 
     def test_four_inputs_cover_constructor_and_operation_diagnostics(self):
         names = ["suite", "links", "enums", "dispatch", "compound", "origin-queries", "packet-edges",
