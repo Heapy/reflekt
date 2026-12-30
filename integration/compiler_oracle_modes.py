@@ -19,7 +19,7 @@ from optimization_matrix import PASSES
 
 
 # A complete catalog uses the portable extension alone. There is no JVM optimization pipeline to toggle.
-CLEAN_CATALOGS = {"catalog", "portable", "portable-tags", "portable-factories", "portable-views"}
+CLEAN_CATALOGS = {"catalog", "portable", "portable-tags", "portable-factories", "portable-views", "portable-choice"}
 CLEAN_HISTORIES = {history.RETENTION, history.HEADER}
 
 

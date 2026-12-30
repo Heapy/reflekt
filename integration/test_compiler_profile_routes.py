@@ -548,9 +548,26 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["portable-filter", "suite", "portable-binary", "portable-factories"],
-            ["portable-binary", "suite", "portable-factories", "catalog"],
+            ["portable-filter", "suite", "portable-factories", "portable-binary"],
+            ["portable-factories", "suite", "portable-binary", "catalog"],
             ["portable-factories", "suite", "catalog", "portable-binary"],
+        ])
+
+    def test_dynamic_filters_keep_factories_and_the_saved_annotation_reader(self):
+        names = ["catalog", "portable", "portable-binary", "portable-filter", "portable-choice",
+                 "portable-factories", "portable-tags", "suite"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["portable-choice"][VERSIONS[-1]].remove(3)
+        for site, method in zip(self.plan["sites"], ["visitCall", "describe", "describeIfSelected", "describeIfSelected"]):
+            for target in site["targets"].values():
+                target["path"] = "Portable.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["portable-filter", "suite", "portable-choice", "portable-factories"],
+            ["portable-factories", "suite", "portable-choice", "catalog"],
+            ["portable", "suite", "portable-tags", "portable-choice"],
+            ["portable", "suite", "portable-tags", "portable-binary"],
         ])
 
     def test_selected_catalogs_can_check_retention_before_inaccessible_annotations(self):

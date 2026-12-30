@@ -61,6 +61,9 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "portable-choice": ("CurrentCatalog", None, "boundary.CurrentCatalogKt",
+                        "choice|[Desk:true:false:true, Parcel:false:true:true]|"
+                        "[Parcel:false:true:true, Locker:false:false:true]|2"),
     "shelf": ("Shelf", None, "boundary.ShelfKt",
               "shelf|0:0:[]|0:[key, value]|0:[key, value, item]|0:0:[key, value, item]|0:[key, value, item, spare]"),
     "mixer": ("Mixer", None, "boundary.MixerKt", "mixer|true:false|false:true|false:false|3:5:7|7|true:false:9"),
@@ -405,7 +408,8 @@ PORTABLE_READERS = {
 }
 for profile in (*PORTABLE_READERS, "portable-tags"):
     ADDITIONAL_SOURCES[profile] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
-PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags"}
+PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags",
+                     "portable-choice"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",

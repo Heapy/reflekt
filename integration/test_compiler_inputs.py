@@ -547,7 +547,7 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(passes("facades"), 1)
 
     def test_portable_controls_compile_the_same_runtime_sources_without_the_jvm_backend(self):
-        for name in ("portable", "catalog", "portable-views", "portable-factories"):
+        for name in ("portable", "catalog", "portable-views", "portable-factories", "portable-choice"):
             oracle, plugin = self.commands(name)
             self.assertEqual(oracle[-2:], plugin[-2:])
             self.assertEqual(plugin[-2], profiles.CATALOG)
@@ -578,6 +578,23 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(audit.sample(changed, expected), changed)
         with self.assertRaises(audit.SampleError):
             audit.sample(changed.rsplit("|", 1)[0], expected)
+
+    def test_dynamic_catalog_queries_preserve_both_filters_and_execute_each_selector_once(self):
+        from compiler_profile_grade import witness
+
+        name = "portable-choice"
+        self.assertEqual(profiles.units(name), ["CurrentCatalog"])
+        self.assertEqual(passes(name), 1)
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "choice|[Desk:true:false:true, Parcel:false:true:true]|"
+                         "[Parcel:false:true:true, Locker:false:false:true]|2")
+        for change in ("choice|[]|[]|2", "choice|[]|[]|0", expected.replace("Desk:true:false:true", "Desk:true:false:false"),
+                       expected.replace("Parcel:false:true:true", "Parcel:false:true:false")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
+                             "application")
 
     def test_portable_factory_witness_does_not_depend_on_an_invalid_call(self):
         from compiler_profile_hybrid import plan_inputs
