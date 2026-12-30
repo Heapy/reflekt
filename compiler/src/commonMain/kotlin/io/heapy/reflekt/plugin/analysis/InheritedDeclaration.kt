@@ -83,6 +83,16 @@ internal fun IrSimpleFunction.classImplementation(): IrSimpleFunction? =
 internal fun IrSimpleFunction.usesBridge(implementation: IrSimpleFunction): Boolean =
     modality == Modality.ABSTRACT && !matchesDescriptor(implementation)
 
+internal fun IrFunction.invocationTarget(): IrFunction {
+    if (this !is IrSimpleFunction || !isFakeOverride) return this
+    val target = resolveFakeOverrideOrSelf()
+    if (!target.isFakeOverride) return target
+    // An abstract fake override has no JVM method of its own. Even an abstract
+    // class declaration takes precedence over an interface with the same descriptor.
+    val logical = inheritedDeclaration() ?: return target
+    return physicalDeclaration(logical)
+}
+
 // Full 2.5 first checks the winning declaration's annotation flag, then reads the
 // physical method. Parameters have no such flag. The child owns generated bridges.
 internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContainer {
