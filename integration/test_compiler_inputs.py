@@ -431,6 +431,30 @@ class CompilerInputTest(unittest.TestCase):
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
 
+    def test_inherited_any_checks_redeclarations_overloads_and_the_physical_receiver(self):
+        from compiler_profile_grade import witness
+
+        name = "stamp-methods"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 10)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "31:16 parameters", "35:16 callBy", "35:30 parameters", "42:25 members",
+            "42:57 parameters", "44:17 isAbstract", "44:52 isOpen", "44:83 isFinal",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        restricted = "ok:true/rejected,19/rejected,signed/rejected,2-card/rejected"
+        physical = "ok:true/true,19/7,signed/7,2-card/rejected"
+        self.assertEqual(expected.partition("|")[2].split(";"),
+                         [restricted, restricted, physical, physical, restricted, restricted, restricted])
+        for output in (expected.replace(physical, restricted), expected.replace(restricted, physical, 1),
+                       expected.replace("ok:", "unexpected:O/O/O/O:", 1), expected.replace("2-card/rejected", "2-card/7")):
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="version_disagreement")))
+
     def test_inherited_dispatch_selects_a_receiver_and_preserves_partial_default_order(self):
         from compiler_profile_grade import witness
 

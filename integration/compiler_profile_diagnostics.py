@@ -193,6 +193,16 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "stamp-methods": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (30, 16), (42, 47)),
+    ], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (31, 16), (35, 30), (42, 57)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (35, 16)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (42, 25)),
+        ("KCallable", "GET|isAbstract|0||kotlin.Boolean", (44, 17)),
+        ("KCallable", "GET|isOpen|0||kotlin.Boolean", (44, 52)),
+        ("KCallable", "GET|isFinal|0||kotlin.Boolean", (44, 83)),
+    ]),
     "parcel-rates": source_contract([
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (34, 33)),
         ("KCallable", "GET|name|0||kotlin.String", (42, 53)),

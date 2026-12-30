@@ -59,8 +59,15 @@ def _array_bounds(component, dimensions):
     return f"[{row(1)}, {row(2)}]"
 
 
+def stamp_methods():
+    restricted = "ok:true/rejected,19/rejected,signed/rejected,2-card/rejected"
+    inherited = "ok:true/true,19/7,signed/7,2-card/rejected"
+    return "stamps|" + ";".join([restricted] * 2 + [inherited] * 2 + [restricted] * 3)
+
+
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "stamp-methods": ("Stamps", None, "boundary.StampsKt", stamp_methods()),
     "parcel-rates": ("ParcelRates", None, "boundary.ParcelRatesKt",
                      "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"),
     "stock-levels": ("Loads", None, "boundary.LoadsKt",
