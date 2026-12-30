@@ -69,12 +69,13 @@ public final class VersionPaths implements Opcodes {
         return unseen;
     }
 
-    private static void handles(Object value, Set<Key> roots) {
+    private static void handles(Object value, Set<Key> roots, Set<String> literals) {
         if (value instanceof Handle h) roots.add(new Key(h.getOwner(), h.getName(), h.getDesc()));
+        if (value instanceof Type type && type.getSort() == Type.OBJECT) literals.add(type.getInternalName());
         if (value instanceof ConstantDynamic dynamic) {
-            handles(dynamic.getBootstrapMethod(), roots);
+            handles(dynamic.getBootstrapMethod(), roots, literals);
             for (int i = 0; i < dynamic.getBootstrapMethodArgumentCount(); i++)
-                handles(dynamic.getBootstrapMethodArgument(i), roots);
+                handles(dynamic.getBootstrapMethodArgument(i), roots, literals);
         }
     }
 
@@ -84,9 +85,14 @@ public final class VersionPaths implements Opcodes {
         final Map<Key, List<Call>> calls = new HashMap<>();
         final Set<Key> targets = new HashSet<>(), instanceHelpers = new HashSet<>();
         final Set<Key> indirect = new HashSet<>(), gated = new HashSet<>(), helpers = new HashSet<>();
+        final Set<String> literals = new HashSet<>(), guardedReceivers = new HashSet<>();
+        final Set<Key> receiverPaths = new HashSet<>();
 
         void add(ClassNode owner) {
             boolean plain = "java/lang/Object".equals(owner.superName) && owner.interfaces.isEmpty();
+            if ((owner.access & (ACC_PUBLIC | ACC_FINAL)) == ACC_FINAL && "java/lang/Object".equals(owner.superName)
+                    && Collections.disjoint(owner.interfaces, Set.of("java/io/Serializable", "java/io/Externalizable")))
+                guardedReceivers.add(owner.name);
             for (MethodNode m : owner.methods) {
                 var key = new Key(owner.name, m.name, m.desc);
                 if (methods.put(key, m) != null) throw new IllegalArgumentException("Duplicate method " + key);
@@ -101,9 +107,9 @@ public final class VersionPaths implements Opcodes {
                         targets.add(callee);
                         calls.computeIfAbsent(key, k -> new ArrayList<>()).add(new Call(callee, n));
                     } else if (n instanceof InvokeDynamicInsnNode call) {
-                        handles(call.bsm, indirect);
-                        for (var arg : call.bsmArgs) handles(arg, indirect);
-                    } else if (n instanceof LdcInsnNode ldc) handles(ldc.cst, indirect);
+                        handles(call.bsm, indirect, literals);
+                        for (var arg : call.bsmArgs) handles(arg, indirect, literals);
+                    } else if (n instanceof LdcInsnNode ldc) handles(ldc.cst, indirect, literals);
                 }
             }
         }
@@ -117,16 +123,52 @@ public final class VersionPaths implements Opcodes {
                     (helpers.contains(k) || instanceHelpers.contains(k)));
             // Subtract two walks so recursion cannot keep a guarded group open or turn an
             // isolated cycle into evidence of a version difference.
-            gated.addAll(reachable(entries, false));
-            gated.removeAll(reachable(entries, true));
+            var live = reachable(entries, true, Set.of());
+            gated.addAll(reachable(entries, false, Set.of()));
+            gated.removeAll(live);
+            checkReceivers();
+            var callbacks = new HashSet<Key>();
+            methods.forEach((key, method) -> {
+                if (guardedReceivers.contains(key.owner) && (method.access & ACC_STATIC) == 0
+                        && !key.name.startsWith("<")) callbacks.add(key);
+            });
+            // Only propagate to helpers with no independent route to their bodies.
+            if (!callbacks.isEmpty()) {
+                receiverPaths.addAll(live);
+                receiverPaths.removeAll(reachable(entries, true, callbacks));
+            }
         }
 
-        private Set<Key> reachable(Set<Key> entries, boolean resolveFlags) {
+        // A callback through an external interface still needs an instance. Keep the
+        // call graph open and record this separate hint only for guarded construction.
+        private void checkReceivers() {
+            guardedReceivers.removeAll(literals);
+            for (var key : indirect) if (key.name.equals("<init>")) guardedReceivers.remove(key.owner);
+            var allocated = new HashSet<String>();
+            var initialized = new HashSet<String>();
+            methods.forEach((key, method) -> {
+                for (var n : method.instructions) {
+                    String owner;
+                    if (n instanceof TypeInsnNode type && type.getOpcode() == NEW) {
+                        owner = type.desc;
+                        allocated.add(owner);
+                    } else if (n instanceof MethodInsnNode call && call.name.equals("<init>")) {
+                        owner = call.owner;
+                        initialized.add(owner);
+                    } else continue;
+                    if (!gated.contains(key) && !hidden.get(key).contains(n)) guardedReceivers.remove(owner);
+                }
+            });
+            guardedReceivers.retainAll(allocated);
+            guardedReceivers.retainAll(initialized);
+        }
+
+        private Set<Key> reachable(Set<Key> entries, boolean resolveFlags, Set<Key> excluded) {
             var pending = new ArrayDeque<>(entries);
             var seen = new HashSet<Key>();
             while (!pending.isEmpty()) {
                 var key = pending.remove();
-                if (!seen.add(key)) continue;
+                if (excluded.contains(key) || !seen.add(key)) continue;
                 for (var call : calls.getOrDefault(key, List.of()))
                     if (methods.containsKey(call.target) && !(resolveFlags && hidden.get(key).contains(call.instruction)))
                         pending.add(call.target);
@@ -139,6 +181,7 @@ public final class VersionPaths implements Opcodes {
             if (n.getOpcode() != opcode) throw new IllegalArgumentException("Mismatched instruction " + key);
             if (hidden.get(key).contains(n)) return "guarded";
             if (gated.contains(key)) return "guarded_callers";
+            if (receiverPaths.contains(key)) return "guarded_receiver";
             if (helpers.contains(key) && !targets.contains(key)) return "no_direct_caller";
             return "open";
         }

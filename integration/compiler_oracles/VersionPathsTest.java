@@ -72,8 +72,72 @@ public final class VersionPathsTest implements Opcodes {
         if (gated(owner)) throw new AssertionError("Unconnected cycle");
     }
 
+    private static String callback(ClassNode owner) {
+        return receiverPath(owner, "onResult");
+    }
+
+    private static String receiverPath(ClassNode owner, String name) {
+        var payload = new VersionPaths.Payload();
+        payload.add(owner);
+        payload.analyze(Map.of(FLAG, 0));
+        return payload.classify(new VersionPaths.Key("G", name, "()Z"), 0, ICONST_1);
+    }
+
+    private static void receivers() {
+        var owner = new ClassNode();
+        owner.name = "G";
+        owner.access = ACC_FINAL;
+        owner.superName = "java/lang/Object";
+        owner.interfaces.add("ExternalCallback");
+        var callback = new MethodNode(0, "onResult", "()Z", null, null);
+        callback.visitInsn(ICONST_1);
+        callback.visitInsn(IRETURN);
+        var entry = branch(IFNE, false, false);
+        owner.methods.addAll(List.of(entry, callback));
+        if (!callback(owner).equals("open")) throw new AssertionError("Missing constructor evidence");
+        var allocation = new TypeInsnNode(NEW, "G");
+        var initialize = new MethodInsnNode(INVOKESPECIAL, "G", "<init>", "()V", false);
+        var use = entry.instructions.getLast().getPrevious();
+        entry.instructions.insertBefore(use, allocation);
+        if (!callback(owner).equals("open")) throw new AssertionError("Missing initialization");
+        entry.instructions.insertBefore(use, initialize);
+        if (!callback(owner).equals("guarded_receiver")) throw new AssertionError("Hidden construction");
+        callback.access = ACC_STATIC;
+        if (!callback(owner).equals("no_direct_caller")) throw new AssertionError("Static entry");
+        callback.access = 0;
+        owner.access |= ACC_PUBLIC;
+        if (!callback(owner).equals("open")) throw new AssertionError("Public receiver");
+        owner.access = 0;
+        if (!callback(owner).equals("open")) throw new AssertionError("Non-final receiver");
+        owner.access = ACC_FINAL;
+        owner.interfaces.add("java/io/Serializable");
+        if (!callback(owner).equals("open")) throw new AssertionError("Deserialization");
+        owner.interfaces.remove("java/io/Serializable");
+        for (var escape : List.of(
+                new TypeInsnNode(NEW, "G"),
+                new MethodInsnNode(INVOKESPECIAL, "G", "<init>", "(I)V", false),
+                new LdcInsnNode(Type.getObjectType("G")),
+                new LdcInsnNode(new Handle(H_NEWINVOKESPECIAL, "G", "<init>", "()V", false)))) {
+            entry.instructions.insert(escape);
+            if (!callback(owner).equals("open")) throw new AssertionError("Receiver escape " + escape);
+            entry.instructions.remove(escape);
+        }
+        if (!callback(owner).equals("guarded_receiver")) throw new AssertionError("Independent analyses");
+        var detail = new MethodNode(ACC_STATIC, "detail", "()Z", null, null);
+        detail.visitInsn(ICONST_1);
+        detail.visitInsn(IRETURN);
+        owner.methods.add(detail);
+        var call = new MethodInsnNode(INVOKESTATIC, "G", "detail", "()Z", false);
+        callback.instructions.insert(callback.instructions.getFirst(), call);
+        callback.instructions.insert(call, new InsnNode(POP));
+        if (!receiverPath(owner, "detail").equals("guarded_receiver")) throw new AssertionError("Callback helper");
+        entry.instructions.insert(new MethodInsnNode(INVOKESTATIC, "G", "detail", "()Z", false));
+        if (!receiverPath(owner, "detail").equals("open")) throw new AssertionError("Independent helper use");
+    }
+
     public static void main(String[] args) {
         recursion();
+        receivers();
         for (int value : List.of(0, 1)) for (int jump : List.of(IFEQ, IFNE)) {
             var m = branch(jump, false, false);
             var lost = VersionPaths.skipped(m, Map.of(FLAG, value));
