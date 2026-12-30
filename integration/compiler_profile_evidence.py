@@ -9,7 +9,7 @@ import compiler_profile_history as history
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, digest, file_hash
 from compiler_mutation.runner import MARKER, SampleError, artifact, execute
-from compiler_profile_inputs import GENERATORS, PROFILES, dependencies, units
+from compiler_profile_inputs import GENERATORS, PORTABLE_READERS, PROFILES, dependencies, units
 
 
 def compact(folder):
@@ -43,7 +43,7 @@ def record(cp, folder, name, plugin, controls):
             return status
         finally:
             row = [log.stem, status]
-            if name == "portable-binary" and plugin and log.stem in units(name):
+            if name in PORTABLE_READERS and plugin and log.stem in units(name):
                 # Retain K2 switches and plugin options, excluding machine-specific input and output paths.
                 args = command[command.index("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler") + 1:]
                 row.append(["-Xplugin" if arg.startswith("-Xplugin=") and arg[9:] else arg
@@ -68,10 +68,10 @@ def verify_commands(folder, name, role):
     if not actual or len(actual) > len(phases):
         raise ValueError(f"Unexpected or missing commands in {folder}")
     for i, (phase, code, *options) in enumerate(actual):
-        if name == "portable-binary" and role != "oracle" and phase in units(name):
+        if name in PORTABLE_READERS and role != "oracle" and phase in units(name):
             # Reject silent, unconfigured or overridden REPORT even if a log resembles a lost lookup.
             expected = ["-no-stdlib", "-no-reflect", "-jvm-target", "-Xverify-ir=error", "-d", "-Xplugin"]
-            if phase == "PortableReader":
+            if phase == PORTABLE_READERS[name]:
                 expected.append("-version")
             for value in ("jvmIndex=false", "portable=true", "mode=REPORT"):
                 expected.extend(("-P", "plugin:io.heapy.reflekt:" + value))

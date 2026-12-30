@@ -20,11 +20,12 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 class OracleModesTest(unittest.TestCase):
     def test_only_complete_catalogs_expect_no_diagnostics_in_either_policy(self):
-        self.assertEqual(CLEAN_CATALOGS, PORTABLE_PROFILES - {"portable-binary"})
+        self.assertEqual(CLEAN_CATALOGS, PORTABLE_PROFILES - {"portable-binary", "portable-filter"})
         self.assertFalse(CLEAN_CATALOGS.intersection(mode_profiles()))
         for profile in CLEAN_CATALOGS:
             self.assertEqual(observations(profile), {})
         self.assertIn("REPORT.portable", observations("portable-binary"))
+        self.assertEqual(observations("portable-filter"), {"REPORT.portable": []})
         prefix = "plugin:io.heapy.reflekt:"
         flags = ["-P", prefix + "jvmIndex=false", "-P", prefix + "portable=true"]
         end = ["-classpath", "catalog.jar", Path("TagReader.kt")]

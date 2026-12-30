@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "portable-filter": ("PortablePublisher", None, "boundary.StockReaderKt",
+                        "stock|[CompanionEntry, Blank]|[Box]|[Jar]|[Note]|[Box]|[Blank, CompanionEntry]"),
     "pickup": ("Pickup", None, "boundary.PickupReaderKt",
                "pickup|Pickup:true:[]|Desk:[route, pickup]|true:[route, pickup]|null:[route, pickup, locker]|true:[route, pickup, locker, extra]"),
     "product": ("Product", None, "boundary.ProductKt", "product|labels|parcel|[]|true"),
@@ -380,7 +382,9 @@ ADDITIONAL_SOURCES["facade-keys"] = FIXTURES / "Delivery.kt"
 ADDITIONAL_SOURCES["source-keys"] = FIXTURES / "Messages.kt"
 ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 ADDITIONAL_SOURCES["portable-tags"] = ADDITIONAL_SOURCES["portable-binary"]
-PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary", "portable-factories", "portable-tags"}
+PORTABLE_READERS = {"portable-binary": "PortableReader", "portable-filter": "StockReader"}
+ADDITIONAL_SOURCES["portable-filter"] = ADDITIONAL_SOURCES["portable-binary"]
+PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
@@ -393,7 +397,7 @@ REPLACEMENTS = {
 }
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
-             "replacement": "Replacement", "portable-binary": "PortableReader", "portable-tags": "TagReader"}
+             "replacement": "Replacement", **PORTABLE_READERS, "portable-tags": "TagReader"}
 INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["packet-edges"] = "boundary.Sentinel"
@@ -423,7 +427,8 @@ PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-ro
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
-LIBRARIES["portable-binary"] = FIXTURES / "CompileOnlyMarker.kt"
+for profile in PORTABLE_READERS:
+    LIBRARIES[profile] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"

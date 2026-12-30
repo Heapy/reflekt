@@ -15,6 +15,7 @@ import compiler_profile_inputs as fixtures
 from compiler_profile_routes import passes
 
 NAME = "portable-binary"
+FILTER = "portable-filter"
 
 
 def messages(version):
@@ -28,10 +29,17 @@ def messages(version):
     return [*lines[:3], lines[4], lines[3]]
 
 
-def observation(version, lines, marker=False):
+def stock(version):
+    prefix = "integration/compiler_oracles/StockReader.kt:"
+    warning = ("warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation publish.CompileOnlyMarker "
+               "on domain.CompanionEntry. Add the marker to the consumer classpath to include it.")
+    return [f"info: kotlinc-jvm {version} (JRE 17.0.21+5)", f"{prefix}35:17: {warning}", f"{prefix}44:16: {warning}"]
+
+
+def observation(version, lines, marker=False, profile=NAME):
     log = ("Reflekt mutation site 7\n" if marker else "") + "\n".join(lines) + "\n"
-    result = audit.observations(NAME, fixtures.PROFILES[NAME][-1], {"PortablePublisher": "", "PortableReader": log},
-                                True, version=version)
+    logs = {"PortablePublisher": "", fixtures.PORTABLE_READERS[profile]: log}
+    result = audit.observations(profile, fixtures.PROFILES[profile][-1], logs, True, version=version)
     return dict(result, caller=None)
 
 
@@ -41,29 +49,34 @@ def classpath(command):
 
 class PortableBinaries(unittest.TestCase):
     def test_external_source_marker_only_exists_while_compiling_the_producer(self):
-        self.assertIn(NAME, tuple(fixtures.PROFILES))
-        self.assertEqual(passes(NAME), 2)
+        for name, reader, diagnostics in ((NAME, "PortableReader", messages), (FILTER, "StockReader", stock)):
+            with self.subTest(profile=name):
+                self.check_classpaths(name, reader, diagnostics)
+
+    def check_classpaths(self, name, reader, diagnostics):
+        self.assertIn(name, tuple(fixtures.PROFILES))
+        self.assertEqual(passes(name), 2)
         path = "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
         self.assertIn(path, fixtures.source_hashes())
-        self.assertEqual(fixtures.units(NAME), ["PortablePublisher", "PortableReader"])
+        self.assertEqual(fixtures.units(name), ["PortablePublisher", reader])
         cp = dict(runtime="runtime", full="full", compiler="K2", dsl="dsl")
         for plugin in (None, "plugin.jar"):
             with self.subTest(plugin=plugin), tempfile.TemporaryDirectory() as work:
-                source, = fixtures.dependencies(Path(work), NAME)
+                source, = fixtures.dependencies(Path(work), name)
                 self.assertEqual(source.name, "CompileOnlyMarker-external")
                 commands = []
 
                 def capture(command, log, timeout):
                     commands.append(command)
                     if log.stem == "application":
-                        log.write_text(fixtures.PROFILES[NAME][-1] + "\n")
+                        log.write_text(fixtures.PROFILES[name][-1] + "\n")
                     else:
-                        log.write_text("\n".join(messages(VERSIONS[0])) + "\n"
-                                       if plugin and log.stem == "PortableReader" else "")
+                        log.write_text("\n".join(diagnostics(VERSIONS[0])) + "\n"
+                                       if plugin and log.stem == reader else "")
                     return 0
 
                 root = Path(work) / "sample"
-                result = audit.observe(cp, root, NAME, plugin, [source], capture, Path(work) / VERSIONS[0])
+                result = audit.observe(cp, root, name, plugin, [source], capture, Path(work) / VERSIONS[0])
                 self.assertEqual(result["status"], "ok")
                 first, second, runtime = commands
                 self.assertIn(str(source), classpath(first))
@@ -102,6 +115,41 @@ class PortableBinaries(unittest.TestCase):
             witness(NAME, outcome)
         plain[VERSIONS[-1]] = before[VERSIONS[-1]][0]
         self.assertEqual(evidence.decide(before, 7, marked, plain)["status"], "unstable")
+
+    def test_only_complete_pairs_of_filtered_roots_with_live_markers_can_witness_a_change(self):
+        source = (fixtures.FIXTURES / "StockReader.kt").read_text().splitlines()
+        lookups = []
+        sites = ((36, 16, "OptionalLong"), (38, 17, "OptionalDouble"), (40, 17, "OptionalInt"), (42, 16, "Optional"))
+        for line, column, root in sites:
+            self.assertTrue(source[line - 1][column - 1:].startswith("catalogOf("))
+            self.assertIn(f"{root}::class", source[line - 1])
+            lookups.append(f"integration/compiler_oracles/StockReader.kt:{line}:{column}: info: reflekt REPORT: "
+                           f"catalogOf (java.util.{root} requires loading inaccessible JVM type jdk.internal.ValueBased by name)")
+        for pair in (lookups[:2], lookups[2:], lookups):
+            before, marked, plain = {}, {}, {}
+            for v in VERSIONS:
+                banner, opening, closing = stock(v)
+                lines = [banner, opening, *pair, closing]
+                before[v] = observation(v, stock(v), profile=FILTER), {"PortablePublisher": [], "StockReader": [7]}
+                marked[v] = observation(v, lines, True, FILTER)
+                plain[v] = observation(v, lines, profile=FILTER)
+                invalid = [lines[:i] + lines[i + 1:] for i in range(len(lines))]
+                invalid += [[banner, opening, *reversed(pair), closing], [banner, opening, *pair, opening, closing],
+                            [banner, opening, *pair, pair[-1], closing], [*lines, banner],
+                            [banner, opening, lookups[1], lookups[2], closing]]
+                for token in ("17.0.", "StockReader", "Optional", "ValueBased", "REPORT", "35:17", "44:16"):
+                    invalid.append([line.replace(token, "?") for line in lines])
+                for bad in invalid:
+                    with self.subTest(version=v, messages=bad):
+                        self.assertEqual(observation(v, bad, profile=FILTER)["status"], "report_error")
+            self.assertEqual(evidence.decide(before, 7, marked)["status"], "repeat")
+            outcome = evidence.decide(before, 7, marked, plain)
+            self.assertEqual(witness(FILTER, outcome), "REPORT.portable")
+            with self.assertRaises(ValueError):
+                witness(NAME, outcome)
+            outcome["witnesses"]["REPORT.portable"][1].pop()
+            with self.assertRaises(ValueError):
+                witness(FILTER, outcome)
 
     def test_missing_private_token_reader_is_reported_by_both_catalog_queries(self):
         before, marked, plain = {}, {}, {}
@@ -147,9 +195,14 @@ class PortableBinaries(unittest.TestCase):
                 self.assertEqual(observation(v, lines)["status"], "report_error")
 
     def test_replay_validates_the_actual_compiler_options_even_with_complete_logs(self):
+        for name, reader, diagnostics in ((NAME, "PortableReader", messages), (FILTER, "StockReader", stock)):
+            with self.subTest(profile=name):
+                self.check_commands(name, reader, diagnostics)
+
+    def check_commands(self, name, reader, diagnostics):
         def capture(command, log, timeout):
-            log.write_text({"PortableReader": "\n".join(messages(v)) + "\n",
-                            "application": fixtures.PROFILES[NAME][-1] + "\n"}.get(log.stem, ""))
+            log.write_text({reader: "\n".join(diagnostics(v)) + "\n",
+                            "application": fixtures.PROFILES[name][-1] + "\n"}.get(log.stem, ""))
             return 0
 
         v = VERSIONS[0]
@@ -157,8 +210,8 @@ class PortableBinaries(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, patch.object(evidence, "execute", capture):
             root = Path(work) / v
             folder = root / "control"
-            evidence.record(cp, folder, NAME, "plugin.jar", root)
-            self.assertIsNone(evidence.verify_commands(folder, NAME, "control"))
+            evidence.record(cp, folder, name, "plugin.jar", root)
+            self.assertIsNone(evidence.verify_commands(folder, name, "control"))
             file = folder / "processes.json"
             original = file.read_text()
             report = "plugin:io.heapy.reflekt:mode=REPORT"
@@ -172,4 +225,4 @@ class PortableBinaries(unittest.TestCase):
                         flags.append(option)
                     file.write_text(json.dumps(commands))
                     with self.assertRaisesRegex(ValueError, "portable"):
-                        evidence.verify_commands(folder, NAME, "control")
+                        evidence.verify_commands(folder, name, "control")

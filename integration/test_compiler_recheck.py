@@ -6,7 +6,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import VERSIONS, file_hash
 from compiler_profile_inputs import PROFILES, units
 from compiler_profile_diagnostics import observations
-from test_compiler_portable_binary import messages
+from test_compiler_portable_binary import messages, stock
 from recheck_compiler_profiles import assess, updated
 from test_compiler_profile_reports import selector_log
 
@@ -67,11 +67,15 @@ class ArchiveReviewTest(unittest.TestCase):
         values = updated(reader, "portable-binary", version)["values"]
         self.assertEqual(len(values["REPORT.portable"]), 2)
         self.assertEqual(updated(reader, "portable-binary", VERSIONS[-1])["status"], "report_error")
+        filtered = self.control("portable-filter", version, ["", "\n".join(stock(version)) + "\n"])
+        self.assertEqual(updated(filtered, "portable-filter", version)["values"]["REPORT.portable"], [])
 
     def test_archive_without_verified_report_mode_cannot_gain_portable_evidence(self):
         version = VERSIONS[0]
         reader = self.control("portable-binary", version, ["", "\n".join(messages(version)) + "\n"], diagnosed=False)
         self.assertEqual(updated(reader, "portable-binary", version)["status"], "report_error")
+        filtered = self.control("portable-filter", version, ["", "\n".join(stock(version)) + "\n"], diagnosed=False)
+        self.assertEqual(updated(filtered, "portable-filter", version)["status"], "report_error")
 
     def test_new_difference_without_plain_repeats_needs_fresh_confirmation(self):
         for v in VERSIONS:

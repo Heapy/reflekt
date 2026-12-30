@@ -96,7 +96,7 @@ def updated(folder, profile, version=None):
     response = original_observations(profile, runtime, raw, profile == "retention-history", **target)["values"]["application"]
     equal(response, row["values"]["application"], "application response")
     try:
-        if profile == "portable-binary" and "REPORT.portable" not in row["values"]:
+        if profile in reviewed.PORTABLE_REPORTS and "REPORT.portable" not in row["values"]:
             raise ValueError("Archived launcher did not verify portable REPORT options")
         if profile in {"java-history", "retention-history"}:
             raw = split(raw)
