@@ -12,6 +12,8 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 At `c01ffd46` the [K2 matrix](https://github.com/Heapy/reflekt/actions/runs/52774608772), [Apple targets](https://github.com/Heapy/reflekt/actions/runs/52775509841), [operation replay](quality-and-reliability.md#15-operation-coverage) and [migration rehearsal](quality-and-reliability.md#16-published-artifacts) passed. Some [quality](https://github.com/Heapy/reflekt/actions/runs/52774667682) and [publication](https://github.com/Heapy/reflekt/actions/runs/52774673449) jobs never acquired a macOS runner. These results predate the receiver fixes.
 
+One confirmed semantic mismatch remains at `ea345321`. In an inherited generic method, [value-class arguments](https://github.com/Heapy/reflekt/blob/c705d4a5665f4ada4ca443f0b69edda630f4aa68/integration/compiler_oracles/regressions/NestedValue.kt) reach the erased JVM parameter as wrappers where Full passes the underlying integer. Both K2 versions reproduce this with optimizations enabled and disabled.
+
 The [remaining gates](#candidate-acceptance) include [runtime mutation](quality-and-reliability.md#3-mutation-testing), a complete compiler score and [paired costs](quality-and-reliability.md#13-performance-regressions). The compiler plan at `ea345321` needs **1,904 of 4,760** sites. The [previous compiler run](https://github.com/Heapy/reflekt/actions/runs/52775165481) cannot establish that result.
 
 | Order | Milestone | What must be demonstrated |
