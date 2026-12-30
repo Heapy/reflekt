@@ -172,7 +172,10 @@ class ProfileRoutesTest(unittest.TestCase):
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
         }
-        for operation, choices in cases.items():
+        additional = [
+            ("IndexGenerator.generatePart", "partitions scope print-registry settings"),
+        ]
+        for operation, choices in [*cases.items(), *additional]:
             with self.subTest(operation=operation):
                 source, method = operation.split(".")
                 first, second, third, alternate = choices.split()

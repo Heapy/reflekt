@@ -477,6 +477,7 @@ SOURCE_CONTRACTS = {
         [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 38))],
         [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 30))],
     ),
+    "print-registry": source_contract([], []),
     "catalog-keys": source_contract([], []),
     "generic-registry": source_contract([], []),
     "factory-keys": source_contract(

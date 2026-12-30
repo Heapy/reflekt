@@ -191,6 +191,9 @@ PROFILES = {
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
     "suspend-results": ("SuspendResults", None, "boundary.SuspendResultsKt", "suspend.results|" + "|".join(_SUSPEND_ROWS)),
     "member-contract": ("Contract", None, "boundary.ContractKt", _MEMBER_CONTRACT),
+    "print-registry": ("PrintDefinitions", "PrintReader", "boundary.PrintReaderKt",
+                       "print|[compose, copies, duplicate, queue, unlisted]|[compose, copies]|[[ok]]|[true]|"
+                       "[Bundle:false:true:[amount:false], Sheet:true:false:[copies:true]]"),
     "route-registry": ("RouteDefinitions", "RouteReader", "boundary.RouteReaderKt",
                        "routes.registry|[render, render, replace, reset, route, update]|"
                        "[count, display, label, secret, size, title]|[render, reset, update]|[display, secret, title]|"

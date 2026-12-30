@@ -866,6 +866,29 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_print_registry_keeps_generic_and_suspend_entries_out_of_typed_searches(self):
+        from compiler_profile_grade import witness
+
+        name = "print-registry"
+        self.assertEqual(profiles.units(name), ["PrintDefinitions"])
+        self.assertEqual(profiles.PROFILES[name][1], "PrintReader")
+        self.assertNotIn(name, profiles.PARTIAL)
+        reader = profiles.FIXTURES / "PrintReader.kt"
+        self.assertIn(reader.relative_to(profiles.ROOT).as_posix(), profiles.source_hashes())
+        for command in self.commands(name):
+            self.assertNotIn(reader, command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "PrintDefinitions.kt")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "print", "[compose, copies, duplicate, queue, unlisted]", "[compose, copies]",
+            "[[ok]]", "[true]", "[Bundle:false:true:[amount:false], Sheet:true:false:[copies:true]]",
+        ])
+        for change in (expected.replace("[compose, copies]", "[duplicate]"), expected.replace("[[ok]]", "[]"),
+                       expected.replace("[true]", "[false]"), expected.replace("copies:true", "copies:false")):
+            trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])

@@ -175,6 +175,7 @@ RULES = (
     # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
     (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation hidden java-history"),
     (r"IndexScope\.", "scope inherited hidden"),
+    (r"^IndexGenerator\.generatePart$", "partitions scope print-registry settings"),
     (r"IndexPartitions\.|IndexGenerator\.|^Discovery\.generate$", "partitions scope settings"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
     (r"ReferenceGenerator\.prepareConstructorEntry$", "ticket-sales handles bridges"),
