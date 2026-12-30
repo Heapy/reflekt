@@ -18,7 +18,7 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **124 distinct additional witnesses** on the same 4,741 positions. These include the ten missed or inconclusive retries and [17 newly paired sites](../integration/compiler_oracles/pilot-results.md#new-paired-inputs-at-c01ffd46). They carry no acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **126 distinct additional witnesses** on the same 4,741 positions. These include the ten missed or inconclusive retries and [17 newly paired sites](../integration/compiler_oracles/pilot-results.md#new-paired-inputs-at-c01ffd46). [The two latest additions](../integration/compiler_oracles/pilot-results.md#access-flags-and-caller-initialization) expose visibility and annotation timing. No acceptance credit.
 
 The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 

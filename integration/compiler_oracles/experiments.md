@@ -1509,6 +1509,16 @@ at_slots bills-inventory bill-totals 513 866 874 963 2299 2324 3765 4413 4567 45
 # Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-keys-control20 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Start again at b3864986.
+at_slots head-access21 access-grants 1656 3561 4703
+at_slots head-functions21 compatibility 1145 1215 1714 2444 2949 4700
+at_slots modifier-views21 access-grants 209 355 504 695 1759 2952 3200 3566 3747 4534
+at_slots mail-report21 mail-annotations 276 662 721 1280 1449 1915 2108 2144 2399 2599 2738 2990 3225 4398
+at_slots raw-initial21 raw-types 158 215 234 579 628 799 809 1349 1755 2604 2685 3009 3013 3204 3668 3807 3814 3944 4024 4079 4096 4117 4300 4522 4575 4663
+at_slots enum-was21 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 3004 3257 3556 3865 3892 3982 4585
+at_slots java-order21 java-arrays 434 1042 1300 1306 1932 1968 2813 3086 3118 3236 3438 3646 3836 3977 4068 4176 4557
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+at_slots order-fallback22 shelf-views 3699
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1708,4 +1718,10 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-sch
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" schema-update
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-menus-current20 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" menu-registry
+# Start again at ea345321.
+at_slots access-live21 access-grants 209 354 503 697 1654 1758 2955 3199 3577 3582 4549 4725
+at_slots mail-flags21 mail-annotations 592 664 952 1286 1761 2137 2225 2985 3426 3879 3907 4088 4347 4422 4467
+at_slots repeat-factory22 factory-keys 3462
+at_slots repeat-static22 publish-order 3756 4118
+at_slots repeat-companions22 compatibility 1725 3425
 ```
