@@ -102,6 +102,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| f8f88e33 | Cold companion lookup after adding an enum default to a parent annotation | 1 / 1 |
 | f8f88e33 | REPORT on ordinary calls beside a reflection property with the same name | 3 / 9 |
 | 51dd8b77 | Private sibling annotations before a companion and in its absence | 1 / 24 |
 | 9a8fa8d4 | Parent annotation reads and a new interface after replacing the dependency | 5 / 27 |

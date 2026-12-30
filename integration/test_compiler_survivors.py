@@ -66,6 +66,7 @@ class SurvivorTest(unittest.TestCase):
             write(base / "enums" / VERSIONS[1] / "marked", b"different")
             self.assertNotEqual(key, read(row, targets, {})[1])
         self.assertEqual(output_kind("History/query/QueryKt.class", "java-history"), "facade")
+        self.assertEqual(output_kind("HistoryEdit/query/QueryKt.class", "header-history"), "facade")
         self.assertEqual(output_kind("boundary/ReflektAnnotationFactory_abc.class", "selectors"), "annotation")
         self.assertEqual(output_kind("boundary/Request.class", "selectors"), "other_class")
 

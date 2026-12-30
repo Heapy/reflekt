@@ -1368,6 +1368,21 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["product", "suite", "owned"], ["owned", "suite", "dispatch"], ["owned", "suite", "dispatch"]])
 
+    def test_header_history_compares_a_stale_annotation_read_to_a_clean_rebuild(self):
+        names = ["header-history", "retention-history", "suite", "java-history"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["header-history"][VERSIONS[-1]].remove(1)
+        hits["retention-history"][VERSIONS[-1]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = "record$lambda$0"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["retention-history", "suite", "header-history"], ["retention-history", "suite", "java-history"],
+            ["header-history", "suite", "java-history"],
+        ])
+
     def test_recognition_can_observe_false_positives_on_application_symbols(self):
         names = ["dispatch", "owned", "suite"]
         hits = {name: {v: [0] for v in VERSIONS} for name in names}
