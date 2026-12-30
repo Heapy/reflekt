@@ -18,6 +18,9 @@ import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.types.Variance
 
+internal fun IrClass.nestedTypes(): List<IrClass> =
+    declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
+
 internal fun IrType.extensionMarker(): IrClass? = annotations.firstOrNull {
     it.classSymbol.owner.fqNameWhenAvailable?.asString() == "kotlin.ExtensionFunctionType"
 }?.classSymbol?.owner
@@ -142,8 +145,7 @@ internal class TypeAnalyzer(private val plugin: IrPluginContext) {
 
     fun relatedClasses(owner: IrClass, operation: ClassOperation): Collection<IrClass>? {
         val types = when (operation) {
-            ClassOperation.NESTED_CLASSES ->
-                owner.declarations.filterIsInstance<IrClass>().filter { it.kind != ClassKind.ENUM_ENTRY }
+            ClassOperation.NESTED_CLASSES -> owner.nestedTypes()
             ClassOperation.SEALED_SUBCLASSES ->
                 if (owner.modality == Modality.SEALED) owner.sealedSubclasses.map { it.owner } else emptyList()
             ClassOperation.SUPERCLASSES, ClassOperation.ALL_SUPERCLASSES -> superclasses(owner, operation)

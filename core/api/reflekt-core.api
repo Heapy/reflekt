@@ -173,6 +173,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun extensionType (Lkotlin/reflect/KType;Lkotlin/ExtensionFunctionType;)Lkotlin/reflect/KType;
 	public final fun getterAnnotations (Ljava/util/List;)V
 	public final fun inheritedFrom ([I)V
+	public final fun nestedClassHeaders (Ljava/util/List;Lkotlin/reflect/KClass;)V
 	public final fun nestedClasses (Ljava/util/List;)V
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V
 	public final fun parameterType (IZ)Lkotlin/reflect/KType;

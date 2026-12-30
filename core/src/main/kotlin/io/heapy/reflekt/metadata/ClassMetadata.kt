@@ -67,6 +67,7 @@ internal fun String.qualifiedNames(): List<String> {
 }
 
 internal const val MEMBER_GROUPS = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
+internal const val NESTED_HEADERS_ONLY = 1 shl 11
 
 /** No references to the mutable registration state escape publication. */
 public class ClassMetadata internal constructor(
@@ -77,9 +78,9 @@ public class ClassMetadata internal constructor(
     @JvmSynthetic @JvmField internal val inheritedTypes: List<List<KType>>?,
     public val starProjectedType: KType?,
     public val typeParameters: List<KTypeParameter>?,
-    public val nestedClasses: List<KClass<*>>?,
+    nestedClasses: List<KClass<*>>?,
     public val sealedSubclasses: List<KClass<*>>?,
-    public val companionObject: KClass<*>?,
+    companionObject: KClass<*>?,
     public val primaryConstructor: KFunction<*>?,
     @JvmSynthetic @JvmField internal val completeness: Int,
     @JvmSynthetic @JvmField internal val annotationDefaults: ((String) -> Any?)?,
@@ -89,6 +90,10 @@ public class ClassMetadata internal constructor(
 ) {
     private val classAnnotations = annotations
     public val annotations: List<Annotation>? get() = DeferredAnnotations.materialize(classAnnotations)
+    @JvmSynthetic @JvmField internal val nestedHeaders = nestedClasses
+    @JvmSynthetic @JvmField internal val companionHeader = companionObject
+    public val nestedClasses: List<KClass<*>>? get() = if (knows(NESTED_HEADERS_ONLY)) null else nestedHeaders
+    public val companionObject: KClass<*>? get() = if (knowsCompanion) companionHeader else null
 
     // A null primary constructor or an empty collection can be definitive answers.
     public val knowsConstructors: Boolean get() = knows(COMPLETE_CONSTRUCTORS)

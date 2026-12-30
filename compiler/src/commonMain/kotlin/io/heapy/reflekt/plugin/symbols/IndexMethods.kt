@@ -90,6 +90,7 @@ internal class IndexMethods(
             "deferredAnnotations" -> method(name, bool, bool, builtins.functionN(0).typeWith(annotations),
                 result = annotations)
             "annotations" -> method(name, annotations)
+            "nestedClassHeaders" -> method(name, builtins.listClass.typeWith(token), token.makeNullable())
             "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses" ->
                 method(name, builtins.listClass.typeWith(token))
             "supertypes" -> method(name, builtins.listClass.typeWith(type))

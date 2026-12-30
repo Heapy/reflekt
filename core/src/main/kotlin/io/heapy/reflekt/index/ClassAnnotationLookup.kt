@@ -52,10 +52,10 @@ private fun KClass<*>.readInterfaces(operation: ClassOperation, jvm: Boolean) {
 
 private fun KClass<*>.readNested(stopAtCompanion: Boolean) {
     val table = indexedEntry(this)?.details
-    val nested = table?.nestedClasses ?: java.declaredClasses.map { it.kotlin }
+    val nested = table?.nestedHeaders ?: java.declaredClasses.map { it.kotlin }
     for (child in nested) {
         child.readHeader()
-        if (stopAtCompanion && child == table?.companionObject) break
+        if (stopAtCompanion && child == table?.companionHeader) break
     }
 }
 

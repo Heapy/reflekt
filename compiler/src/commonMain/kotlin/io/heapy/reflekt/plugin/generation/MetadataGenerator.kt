@@ -192,6 +192,7 @@ internal class MetadataGenerator(
             val value = if (operation == ClassOperation.ALL_SUPERTYPES) branches
                 else members.lower(this, initializer, owner, null, operation, token)
             if (value != null) store(sink, operation, value)
+            else if (operation == ClassOperation.NESTED_CLASSES) emitNestedHeaders(sink, owner)
         }
         if (index.linksMembers(owner)) emitValueArguments(initializer, sink, owner)
     }
@@ -203,6 +204,18 @@ internal class MetadataGenerator(
 
     private fun IrClass.needsAnnotationReader() =
         hasClassAnnotationTable() && index.annotationAccess(file).mayInitializeEnum(this)
+
+    // The provider is emitted in the declaring file. Keep private tokens here,
+    // never in a consuming file where they can be inaccessible or absent from IR.
+    private fun IrBlockBodyBuilder.emitNestedHeaders(sink: IrValueParameter, owner: IrClass) {
+        if (index.annotationAccess(owner.file).classLookup(owner) and CLASS_NESTED_ANNOTATIONS == 0) return
+        val nested = literalList(plugin, symbols, builtins.kClassClass.starProjectedType, owner.nestedTypes().map { ownerToken(it) })
+        +irCall(symbols.metadataMethod(sink, "nestedClassHeaders")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = nested
+            arguments[2] = owner.companionDeclaration()?.let { ownerToken(it) } ?: irNull(symbol.owner.parameters[2].type)
+        }
+    }
 
     private fun IrBlockBodyBuilder.emitAnnotationReader(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass,

@@ -113,6 +113,15 @@ public class MetadataBuilder internal constructor() {
     public fun starProjectedType(value: KType) { starProjectedType = value.freezeProjection() }
     public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value.immutableCopy() }
     public fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
+
+    // Preserve the compiler's declaration order without claiming an accessible
+    // nested class list. Only companionObject() can publish a companion.
+    public fun nestedClassHeaders(value: List<KClass<*>>, companion: KClass<*>?) {
+        nestedClasses = value
+        companionObject = companion
+        complete(NESTED_HEADERS_ONLY)
+    }
+
     public fun sealedSubclasses(value: List<KClass<*>>) { sealedSubclasses = value }
     public fun companionObject(value: KClass<*>?) {
         companionObject = value
