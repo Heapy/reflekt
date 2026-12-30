@@ -1525,6 +1525,26 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("true", "false")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_replacement_initializes_new_defaults_before_old_explicit_arguments(self):
+        name = "invoice-defaults"
+        self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialInvoice-indexed")])
+        self.assertEqual(profiles.units(name), ["Invoice", "CurrentInvoice"])
+        self.assertEqual(reports.report_unit(name), "Invoice")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("18:22", "20:31", "22:31")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["invoice", "[]", "[zone, service]", "[zone, service, label]",
+                                               "FAST:EAST:2:[]", "true:[zone, service, label]"])
+        for change in (expected.replace("zone, service", "service, zone"),
+                       expected.replace(", label", ""), expected.replace("2:[]", "1:[]"),
+                       expected.replace("2:[]", "2:[GIFT]")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):
         from compiler_profile_grade import witness
 

@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "invoice-defaults": source_contract([], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (18, 22), (20, 31), (22, 31)),
+    ]),
     "flag-board": source_contract([
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (17, 24)),
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (17, 29), (18, 39)),
