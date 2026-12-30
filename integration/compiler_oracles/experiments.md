@@ -1329,4 +1329,40 @@ at_slots revisit-job-more job-index 82 463 833 986 1014 1661 1909 2236 2565 3306
 at_slots repeat-text text-relays 2685
 at_slots repeat-fixed text-relays 289 320 792 1378 1755 2376 2387 2553 2616 2740 3249 3668 4024 4117
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-text text-relays
+# Start again at b3864986.
+at_slots tickets-local keys 94 507 567 743 1056 1190 1357 1945 2044 2546 2600 3583 3682 3732 4101 4202 4240 4246 4283 4340 4471 4564
+at_slots tickets-binary catalog-keys 333 507 567 666 743 845 1056 2044 2355 2389 2546 2600 3583 3682 3694 3732 4202 4283 4471 4564 4565
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots ticket-keys-now ticket-keys 507 567 743 1056 2044 2546 2600 3583 3682 3732 4202 4283 4471 4564
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-fares ticket-keys
+```
+
+On `ff944698` run
+
+```bash
+select_plan abc53d135a240d2f8f1e27cd768c1f43f989c387f6a5b21eb16993df6d197e81
+at_slots forward-slots slots 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4553
+at_slots forward-omissions omissions 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4553
+at_slots forward-masks masks 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4544 4553
+at_slots forward-old binary-arguments 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+at_slots forward-defaults defaults 719 1770 2018 2067 3470 4275 4553
+at_slots forward-bridges bridges 719 1770 2018 2067 2484 3470 4275 4553
+# Add Dispatches.kt and its input and diagnostic entries from d6a04708.
+at_slots forward-bind dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zx-dispatch dispatch-orders
+```
+
+On `6c54511f` run
+
+```bash
+select_plan 85124085b938e7f8188ff15d1e89def937c75656d54bfc7d7dfdcc6751627e34
+at_slots forward-depot depot-routes 96 719 913 1770 2018 2067 3470 4174 4275 4474 4553 4650
+at_slots relay-recheck text-relays 2686 4022
+at_slots warning-recheck job-index 4273
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots ticket-recheck ticket-keys 513 573 751 2045
+# Start again at 6c54511f with Station.kt and its input and diagnostic entries from f291b97b.
+at_slots label-recheck station-labels 1758 4327
+# Start again at 6c54511f with Dispatches.kt and its input and diagnostic entries from d6a04708.
+at_slots forward-again dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
 ```

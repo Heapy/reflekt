@@ -2,12 +2,14 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `6c54511f`, 4,749 sites require **1,900** and **4,037** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `63d2cb69`, 4,760 sites require **1,904** and **4,046** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `63d2cb69` source Any dispatch and modality | 4,760 | 4,663 | 4,724 | 4 | 32 |
+| `23d2d181` installed Any dispatch | 4,749 | 4,749 | 4,749 | 0 | 0 |
 | `6c54511f` unbound call runtime | 4,749 | 4,749 | 4,749 | 0 | 0 |
 | `ff944698` forwarding receivers | 4,749 | 4,512 | 4,719 | 10 | 20 |
 | `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
@@ -180,6 +182,9 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 6c54511f | Reproduced all five dispatch and nine selected reference, annotation and diagnostic observations. | Repeat only |
+| ff944698 | Inherited interface defaults and fully supplied receivers. Retained 12 and found another outside prior paired coverage. | 1 / 28 |
+| b3864986 | Specialized override and inner constructor keys. Retained 15. | 4 / 29 |
 | b3864986 | Companion fields and copied static annotations. Retained 16 and found 20 more outside earlier paired coverage. | 2 / 40 |
 | b3864986 | Concrete Java and Kotlin parents. Retained six and recovered the lost historical witness below. | 2 / 15 |
 | b3864986 | Member emission. Two supertype warnings on one additional site, two prior detections retained. | 1 / 3 |
