@@ -897,3 +897,23 @@ at_slots delivery-columns annotation-keys 154 530 546 593 613 667 985 1634 1794 
 at_slots delivery-flags array-roles 154 530 546 593 613 1794 2023 2398 2623 2901 2958 4115 4248
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-parcel delivery-labels
 ```
+
+On `8648b554` run
+
+```bash
+select_plan e65acd81a24515af03a3cc9c7e16975b8393151bdd3839e9d6a177170edf0766
+at_slots booking-mail mail-annotations 934 2383 2884 2938 3092 3404 3510 3608 3737
+at_slots tickets-prior generic 934 1021 1141 1261 1312 1828 2376 2383 2667 2776 2884 2938 3011 3092 3404 3510 3600 3608 3737
+at_slots tickets-order admissions 865 934 1021 1141 1261 1312 1828 2341 2376 2383 2667 2776 2884 2938 3011 3092 3404 3510 3600 3608 3737
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zc-entry admissions
+```
+
+On `1271226d` run
+
+```bash
+select_plan c67d9faca2afa35cc2630e28cc8682916dacaef50a90d091de54c2b8affa2ac6
+at_slots tickets-prior-new generic 432 505 547 627 673 992 1239 1689 2254 2386 2527 2571 2711 2943 2979 3027 3221 3403 3406 3515 3739 3934
+at_slots tickets-shelf shelf 432 505 547 627 673 992 1239 1689 2254 2386 2527 2571 2711 2943 2979 3027 3403 3515 3739 3934
+at_slots tickets-repeat admissions 505 541 547 673 866 992 1239 1689 2254 2349 2386 2527 2571 2711 2943 2979 3221 3403 3406 3515 3739 3934
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zd-entry admissions
+```

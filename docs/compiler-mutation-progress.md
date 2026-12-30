@@ -118,6 +118,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
+| 8648b554 | Constructor annotation loading before invocation | 12 / 19 |
 | 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
 | 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
 | 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
@@ -231,6 +233,6 @@ gh run list --repo Heapy/reflekt --workflow compiler-profiles.yml --limit 3 \
   --json databaseId,headSha,status,conclusion
 ```
 
-Confirm the run SHA. Use Linux x64 Temurin 17, Python 3.13 and fresh `--profiles jvm suite --hybrid 4 --shards 48`. Merge all shards with `--gate`. The workflow input description still mentions the old gate. The primary agent owns that label. Keep the control ID, plan ID, result and summary digests, `compiler-control` and `paired-input-evidence`. Independently replay from that SHA. Report `current_score.passed`, `target_met`, both required counts and any blockers. Use [unchanged methods](../integration/compiler_oracles/incremental-score.md) to check lost witnesses across plans.
+Confirm the run SHA. Use Linux x64 Temurin 17, Python 3.13 and fresh `--profiles jvm suite --hybrid 4 --shards 48`. Merge all shards with `--gate`. Keep the control ID, plan ID, result and summary digests, `compiler-control` and `paired-input-evidence`. Independently replay from that SHA. Report `current_score.passed`, `target_met`, both required counts and any blockers. Use [unchanged methods](../integration/compiler_oracles/incremental-score.md) to check lost witnesses across plans.
 
 Run the [JDK 21 annotation comparison](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) as a separate pilot. Do not combine host digests or apply its gains to the JDK 17 campaign.

@@ -231,6 +231,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["44:25 call", "45:23 parameters", "46:25 callBy"])
 
+    def test_constructor_headers_separate_direct_calls_annotation_access_and_an_erased_bound(self):
+        profile = "admissions"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected.split("|"), [
+            "admissions", "null:[entry]", "0:[entry, price, gate]", "null:[entry, price, gate, entry]",
+            "null:null:[entry, price, gate, entry, floor, audience, entry]",
+        ])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("29:26", "annotations"), ("30:26", "call"),
+                                                   ("32:33", "constructors"), ("32:55", "call"), ("33:21", "call")]],
+        })
+        for change in (expected.replace("entry, price, gate", "entry"), expected.replace("floor, ", ""),
+                       expected.replace("price, gate", "gate, price")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_bound_getters_resolve_their_own_signature_in_type_argument_order(self):
         from compiler_profile_grade import witness
 

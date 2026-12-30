@@ -253,6 +253,24 @@ class ProfileRoutesTest(unittest.TestCase):
             ["actions", "suite", "receiver-types", "slots"],
         ])
 
+    def test_constructor_calls_prefer_direct_and_erased_argument_headers_only_on_paired_hits(self):
+        names = ["mail-annotations", "suite", "admissions", "member-contract"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["admissions"][VERSIONS[-1]].remove(3)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "needsCallerHeaders"), ("AnnotationAccess", "needsCallerHeaders$marked"),
+            ("MemberGenerator", "callerFlags"), ("MemberGenerator", "callerFlags"),
+            ("MetadataGenerator", "constructors"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in rows], [
+            ["admissions" if i != 3 else "mail-annotations", "suite",
+             "mail-annotations" if i != 3 else "member-contract"] for i in range(5)
+        ])
+
     def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
         names = ["replacement", "class-queries", "release-parents", "service-discovery", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
