@@ -405,8 +405,9 @@ private fun GeneratedFunction.inherit(
         bits = bits and FUNCTION_PAIR_BODY.inv()
         ValueArgumentBody(body, boxes)
     }
+    val variables = DescriptorSignature.variables(method, signature, bits, projection.jvmDispatch, child.arguments.isNotEmpty())
     return GeneratedFunction(key, signature, bits, metadata,
-        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders, projection.jvmDispatch)
+        variables, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders)
 }
 
 // The JVM descriptor alone loses nullability and nested generic arguments. Full picks the
@@ -450,7 +451,7 @@ private fun GeneratedFunction.withImplementation(
     val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
         variables, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
-        delegate, callerHeaders, jvmDispatch)
+        delegate, callerHeaders)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for

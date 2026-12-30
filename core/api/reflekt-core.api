@@ -99,6 +99,10 @@ public final class io/heapy/reflekt/invocation/ConversionErrorsKt {
 	public static final fun rejectPrimitive (Ljava/lang/Object;)Ljava/lang/Void;
 }
 
+public final class io/heapy/reflekt/invocation/DescriptorVariablesKt {
+	public static final fun indexedClassifier (Lkotlin/reflect/KType;)Lkotlin/reflect/KClassifier;
+}
+
 public abstract interface class io/heapy/reflekt/invocation/IndexedInvoker : kotlin/reflect/KFunction {
 	public abstract fun dispatch ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun dispatchBy (Ljava/util/Map;Ljava/util/List;Lkotlin/coroutines/Continuation;Z)Ljava/lang/Object;

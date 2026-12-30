@@ -1,38 +1,66 @@
 package io.heapy.reflekt.invocation
 
 import java.util.Collections
-import kotlin.reflect.KClass
-import kotlin.reflect.KParameter
-import kotlin.reflect.KType
-import kotlin.reflect.KTypeParameter
+import kotlin.reflect.*
 
 // A descriptor substitutes all method bounds on the first read of a result
 // or value parameter type. Parameter enumeration and instance types stay cold.
-internal class DescriptorVariables(
-    val source: List<KTypeParameter>,
+internal abstract class DescriptorVariables(
+    val source: List<KTypeParameter>, signature: KType,
 ) : AbstractList<KTypeParameter>() {
     override val size get() = source.size
     override fun get(index: Int) = source[index]
 
     private val resolved by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        for (variable in source) variable.readBoundHeaders()
+        for (variable in source) readBoundHeaders(variable)
     }
+    val result by lazy(LazyThreadSafetyMode.PUBLICATION) { expose(requireNotNull(signature.arguments.last().type)) }
 
     fun prepare() = resolved
+    abstract fun expose(token: KType): KType
 
     // Keep internal projection and binding on raw tokens. With Full installed
     // the native parameter keys already perform substitution on type access.
-    fun keys(slots: List<KParameter>): List<KParameter> = Collections.unmodifiableList(slots.map {
-        if (it is ParameterMetadata && it.kind != KParameter.Kind.INSTANCE) it.withVariableHeaders(this) else it
-    })
-
-    private fun KTypeParameter.readBoundHeaders() {
-        for (bound in upperBounds) bound.readBoundType()
+    fun keys(slots: List<KParameter>): List<KParameter> {
+        val receiver = (slots.firstOrNull() as? ParameterMetadata)?.takeIf { it.kind == KParameter.Kind.INSTANCE }
+        // A parameter description renders the declaring receiver before method types.
+        val describe = {
+            for (argument in receiver?.token?.arguments.orEmpty()) {
+                val parameter = argument.type?.classifier as? KTypeParameter ?: continue
+                readBoundHeaders(parameter)
+            }
+            prepare()
+        }
+        return Collections.unmodifiableList(slots.map {
+            if (it is ParameterMetadata) it.withVariableHeaders(this, describe) else it
+        })
     }
 
-    private fun KType.readBoundType() {
-        val type = (classifier as? KClass<*>)?.java ?: return
-        if (type.classLoader != null) type.getAnnotation(Metadata::class.java)
-        for (argument in arguments) argument.type?.readBoundType()
+    companion object {
+        fun deferred(source: KTypeParameter): KTypeParameter = DescriptorParameter.deferred(source)
+
+        // Preserve the original parameter identity for unbounded projections.
+        // A nested class can still be observable under a bootstrap type such as List.
+        fun hasHeaders(variable: KTypeParameter): Boolean = variable.upperBounds.any { it.hasBoundHeader() }
+
+        private fun KType.hasBoundHeader(): Boolean {
+            val type = (classifier as? KClass<*>)?.java ?: return false
+            return type.classLoader != null || arguments.any { it.type?.hasBoundHeader() == true }
+        }
+
+        fun readBoundHeaders(variable: KTypeParameter) {
+            for (bound in variable.upperBounds) bound.readBoundType()
+        }
+
+        private fun KType.readBoundType() {
+            val type = (classifier as? KClass<*>)?.java ?: return
+            if (type.classLoader != null) type.getAnnotation(Metadata::class.java)
+            for (argument in arguments) argument.type?.readBoundType()
+        }
     }
+}
+
+/** Resolve an exposed descriptor variable at the same point as Full. */
+public fun indexedClassifier(type: KType): KClassifier? = type.classifier.also {
+    if (it is DescriptorParameter) it.prepare()
 }

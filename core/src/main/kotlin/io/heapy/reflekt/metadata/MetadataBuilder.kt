@@ -270,8 +270,10 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
         val method = if (callableBits and FUNCTION_CALL_ANNOTATIONS != 0 && reference !is KProperty<*>)
             (callableAnnotations as? DeferredAnnotations)?.takeIf { it.independent } else null
         val parameters = MemberAnnotations.snapshotParameters(inputs, callableBits, inputReaders, method, headers)
+        val variables = DescriptorSignature.variables(callableParameters, callableType, callableBits, jvmDispatch,
+            !typeParameters.isNullOrEmpty())
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
-            callableParameters, body, parameters, peer, delegate, headers, jvmDispatch)
+            variables, body, parameters, peer, delegate, headers)
         val table = if (function.isSetter) setters else functions
         annotationGroup?.register(function, inputs)
         table[function.reference] = function

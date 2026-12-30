@@ -38,8 +38,11 @@ internal abstract class InvocationView : IndexedInvoker {
     }
     override val returnType: KType get() = with(declaration) {
         if (variables is DescriptorVariables) variables.prepare()
-        val token = requireNotNull(signature.arguments.last().type)
-        if (hasMarkedReturn && fullReferences) reference.returnType else token
+        when {
+            hasMarkedReturn && fullReferences -> reference.returnType
+            variables is DescriptorVariables -> variables.result
+            else -> requireNotNull(signature.arguments.last().type)
+        }
     }
 
     open fun checkAccess() = Unit
@@ -62,9 +65,9 @@ internal abstract class InvocationView : IndexedInvoker {
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
-    typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
+    @JvmField val variables: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
-    @JvmField val callerHeaders: CallerHeaders? = null, jvmDispatch: Boolean = true,
+    @JvmField val callerHeaders: CallerHeaders? = null,
 ) : InvocationView() {
     companion object {
         // Synthesized by the builder so ordinary invocations never scan the parameter table.
@@ -76,8 +79,6 @@ internal class GeneratedFunction(
 
     override val declaration get() = this
     @JvmField val slots = parameters
-    @JvmField val variables = if (typeParameters.isNotEmpty() && !jvmDispatch && !isConstructor)
-        DescriptorVariables(if (typeParameters is DescriptorVariables) typeParameters.source else typeParameters) else typeParameters
     internal val localKeys get() = if (variables !is DescriptorVariables) slots
         else keys ?: variables.keys(slots).also { keys = it }
     @Volatile private var keys: List<KParameter>? = null

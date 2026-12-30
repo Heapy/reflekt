@@ -57,3 +57,4 @@
 48	breaking	4c59b18e966872f7118238b76a1a2b50ab64fee9f78988cb3b7886a212d125bb	Providers call MetadataBuilder.signatureHeaders to retain descriptor groups before sorting members. Rebuild all indexed modules.
 48	compatible	21a3f83dc205a1821cf4957ef9a1b36650947ae394d1d46687c0e4207c000aeb	FUNCTION_CALL_HEADERS enables lazy JVM signature reads. Older providers omit it. Only core uses the new builder constructor.
 48	compatible	b46184be4f614551687c2d495e2d1a2813f22be58ceec45a71c221ba4081d7dc	ClassOperation adds an internal readsSignatures predicate. JVM overload groups use the existing signatureHeaders call. Older providers omit these reads.
+49	breaking	7b44d8a645cbd5d7d66f160aa51470e86c98fcf7259eb3b27d058a2d23ba1ec5	KType.classifier queries call indexedClassifier to resolve descriptor bounds. Format 48 runtimes lack this method.

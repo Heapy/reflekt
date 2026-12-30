@@ -64,6 +64,6 @@ internal fun Registration.types() {
         member("KTypeProjection.Companion", name, "$api.KTypeProjection", Standard, FUNCTION, listOf("$api.KType"))
     }
     member("KType", "arguments", LIST, standard)
-    member("KType", "classifier", "$api.KClassifier", standard)
+    member("KType", "classifier", "$api.KClassifier", if (lite) Adapter else Helper("indexedClassifier", mayFallback = false))
     member("KType", "isMarkedNullable", BOOLEAN, standard)
 }

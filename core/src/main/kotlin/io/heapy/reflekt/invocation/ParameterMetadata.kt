@@ -28,13 +28,15 @@ internal open class ParameterMetadata(
     }
     private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
 
-    fun withVariableHeaders(variables: DescriptorVariables): ParameterMetadata =
+    fun withVariableHeaders(variables: DescriptorVariables, describe: () -> Unit): ParameterMetadata =
         object : ParameterMetadata(index, name, token, bits, metadata, reference, setter) {
             override val type get(): KType {
-                variables.prepare()
-                return super.type
+                if (kind != KParameter.Kind.INSTANCE) variables.prepare()
+                // Each read owns a descriptor. Comparing two uses resolves their
+                // classifiers, even when both came from the same parameter key.
+                return variables.expose(token)
             }
-            override fun toString() = super.toString().also { variables.prepare() }
+            override fun toString() = super.toString().also { describe() }
         }
 
     fun withAnnotationBatch(batch: (DeferredAnnotations) -> Unit): ParameterMetadata {
