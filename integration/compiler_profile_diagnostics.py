@@ -172,6 +172,10 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "static-orders": source_contract([], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (43, 24)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (45, 25)),
+    ]),
     "release-marks": source_contract([
         ("KClass", "GET|members|0||kotlin.collections.Collection", (25, 30), (26, 29)),
         ("KCallable", "GET|name|0||kotlin.String", (25, 50), (26, 49)),

@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "static-orders": ("StaticOrders", None, "boundary.StaticOrdersKt",
+                      "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|[]:pen/2/3:[ship, has, get, has, has, reserve]"),
     "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
                       "release|alpha:[]|[key]:[read]|[body]:[read, write]|QUERY:[EDIT]"),
     "service-discovery": ("ServiceDiscovery", None, "boundary.ServiceDiscoveryKt",

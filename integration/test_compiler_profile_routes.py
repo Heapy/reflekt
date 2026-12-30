@@ -235,6 +235,24 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["schema-update"], ["schema-update"], ["indexed-layout"], ["live-policy"]])
 
+    def test_static_argument_timing_complements_modifiers_and_bound_member_reads(self):
+        names = ["receiver-types", "actions", "suite", "static-orders", "release-marks", "mail-annotations", "slots"]
+        hits = {name: {v: list(range(3)) for v in VERSIONS} for name in names}
+        hits["static-orders"][VERSIONS[-1]].remove(2)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("ParameterLayout", "modifierBits"), ("MemberGenerator", "memberAnnotations"),
+            ("ParameterLayout", "modifierBits"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["actions", "suite", "receiver-types", "static-orders"],
+            ["mail-annotations", "suite", "release-marks", "static-orders"],
+            ["actions", "suite", "receiver-types", "slots"],
+        ])
+
     def test_discovery_keeps_the_older_class_queries_when_both_have_paired_coverage(self):
         names = ["class-queries", "service-discovery", "suite", "replacement"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

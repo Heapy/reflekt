@@ -36,6 +36,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | receiver-types | Distinguish extension callbacks from ordinary functions of the same JVM shape. Inspect constructor and optional arguments, property accessors, nested types and inherited signatures, then invoke a callback. |
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
+| static-orders | Call bound JVM static methods with a recording argument map. Compare enum initialization with map reads and method entry for plain, nullable and unboxed defaults. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |

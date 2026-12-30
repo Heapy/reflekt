@@ -12,6 +12,7 @@
 | a0a6471b | Local targeted pilots | 4,252 | Profile-specific | 3,615 | 3,272 IDs shared with 8727f323 after changes to argument binding, annotation loading and static invocation |
 | 8f5f62db | Local targeted pilots | 4,260 | Profile-specific | 3,621 | 4,103 IDs shared with a0a6471b after deferring replaceable annotation factories |
 | 7ea2dacc | Local targeted pilots | 4,307 | Profile-specific | 3,661 | 3,973 IDs shared with 8f5f62db after adding class annotation lookup |
+| 9a8fa8d4 | Local targeted pilots | 4,314 | Profile-specific | 3,667 | 4,210 IDs shared with 7ea2dacc after deferring accessor annotation reads |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -99,6 +100,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 9a8fa8d4 | Bound JVM static calls, argument reads and value-class defaults | 4 / 17 |
 | 7ea2dacc | Initialization order for class, superclass, interface and companion annotations | 14 / 45 |
 | 8f5f62db | New enum defaults on binary markers read through bound accessors | 3 / 21 |
 | 8f5f62db | Top-level argument annotations before and after the first read of a bare parameter | 5 / 15 |
