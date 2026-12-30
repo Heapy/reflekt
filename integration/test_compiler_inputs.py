@@ -1940,6 +1940,28 @@ class CompilerInputTest(unittest.TestCase):
             ],
         })
 
+    def test_value_class_unboxing_preserves_explicit_nulls_and_precedes_class_initialization(self):
+        from compiler_profile_grade import witness
+
+        name = "parcel-rates"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 12)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "35:40 parameters", "37:37 call", "39:24 call", "40:25 callBy", "41:27 callBy",
+            "43:32 parameters", "45:25 call", "46:24 callBy", "47:32 call",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|"
+                                   "Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe")
+        for output in (expected.replace("Price(amount=0)", "null"), expected.replace("rejected:[]", "rejected:[L]"),
+                       expected.replace("|rejected|", "|accepted|") + "e", expected.replace("0/a/1", "0/a/null")):
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="application_error")))
+
     def test_typed_constructor_publishes_initialization_separately_from_successful_calls(self):
         profile = "ticket-sales"
         self.assertNotIn(profile, profiles.PARTIAL)

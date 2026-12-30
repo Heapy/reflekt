@@ -200,6 +200,8 @@ RULES = (
     (r"^IndexGenerator\.generatePart$", "partitions settings print-registry scope"),
     (r"IndexPartitions\.|IndexGenerator\.|^Discovery\.generate$", "partitions scope settings"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
+    (r"^ReferenceGenerator\.argument$", "parcel-rates handles bridges accessors"),
+    (r"^ParameterLayout\.unboxesValue$", "parcel-rates slots reified bridges"),
     (r"ReferenceGenerator\.prepareConstructorEntry$", "ticket-sales handles bridges"),
     (r"ReferenceGenerator\.wrapper$", "handles ticket-sales bridges accessors"),
     (r"ReferenceGenerator\.checkedArgument$", "callbacks ledger-totals job-binding handles bridges"),

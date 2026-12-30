@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "parcel-rates": ("ParcelRates", None, "boundary.ParcelRatesKt",
+                     "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"),
     "stock-levels": ("Loads", None, "boundary.LoadsKt",
                      "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
     "dispatch-orders": ("Dispatches", None, "boundary.DispatchesKt",

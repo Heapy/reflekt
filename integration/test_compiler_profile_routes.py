@@ -1335,6 +1335,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["suspend-results"], ["suspend-results"], ["handles"], ["handles"]])
 
+    def test_value_class_arguments_use_the_erased_slot_control_only_with_paired_hits(self):
+        names = ["handles", "slots", "suite", "bridges", "parcel-rates"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["parcel-rates"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt" if i == 0 else "ParameterLayout.kt"
+            site["method"] = ["argument", "unboxesValue", "unboxesValue", "modifierBits"][i]
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["parcel-rates", "suite", "handles"], ["parcel-rates", "suite", "slots"],
+            ["slots", "suite", "bridges"], ["slots", "suite", "bridges"],
+        ])
+
     def test_typed_constructors_check_argument_rejection_before_a_valid_call(self):
         names = ["handles", "ticket-sales", "suite", "bridges"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
