@@ -9,6 +9,7 @@ import io.heapy.reflekt.plugin.analysis.readOnlyClass
 import io.heapy.reflekt.plugin.analysis.reflectionParameters
 import io.heapy.reflekt.plugin.analysis.slotType
 import io.heapy.reflekt.plugin.analysis.staticOwner
+import io.heapy.reflekt.plugin.analysis.unboxesValue
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.backend.jvm.unboxInlineClass
@@ -99,9 +100,7 @@ internal fun IrStatementsBuilder<*>.checkedArgument(
         val accepted = if (receiver || erased.isPrimitiveType()) erased else erased.makeNullable()
         val reject = if (erased.isPrimitiveType()) irCall(symbols.links(scope.getLocalDeclarationParent()).rejectPrimitive).apply {
             arguments[0] = irGet(source)
-        } else irCall(builtins.illegalArgumentExceptionSymbol).apply {
-            arguments[0] = irString("argument type mismatch")
-        }
+        } else typeMismatch()
         +irIfThen(builtins.unitType, irNotIs(irGet(source), accepted), reject)
     }
     return irGet(irTemporary(argument(irGet(source), type, symbols)))
@@ -129,6 +128,20 @@ private fun IrBlockBodyBuilder.wrapperArgument(
     val actual = irGet(parameter)
     val expected = target.slotType()
     return if (widenNumbers && parameter.type != expected) argument(actual, expected, symbols) else actual
+}
+
+private fun IrBuilderWithScope.typeMismatch() = irCall(context.irBuiltIns.illegalArgumentExceptionSymbol).apply {
+    arguments[0] = irString("argument type mismatch")
+}
+
+// Full unboxes value arguments before entering either the reflective caller or NEW.
+private fun IrBlockBodyBuilder.checkValueArguments(target: IrFunction, inputs: List<IrValueParameter>) {
+    val offset = inputs.size - target.parameters.size
+    for ((index, parameter) in target.parameters.withIndex()) {
+        if (!parameter.unboxesValue()) continue
+        val bad = irNotIs(irGet(inputs[index + offset]), parameter.type.eraseTypeParameters().makeNullable())
+        +irIfThen(context.irBuiltIns.unitType, bad, typeMismatch())
+    }
 }
 
 private fun IrBlockBodyBuilder.constructorArguments(
@@ -175,7 +188,10 @@ internal fun wrapper(
             addValueParameter("arg$index", if (erased) plugin.irBuiltIns.anyNType else type)
         }
         body = DeclarationIrBuilder(plugin, symbol).irBlockBody {
-            if (checked) prepareStaticArguments(target)
+            if (checked) {
+                checkValueArguments(target, parameters)
+                prepareStaticArguments(target)
+            }
             val entered = prepareConstructorEntry(target, symbols, checked)
             val bridge = symbols.dispatchBridge(plugin, visible, target)
             val call = adapterCall(target)

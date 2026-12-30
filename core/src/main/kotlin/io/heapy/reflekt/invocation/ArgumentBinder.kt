@@ -18,11 +18,25 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
 }
 
+// A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
+private fun GeneratedFunction.checkValueArguments(args: Arguments, bound: BoundFunction? = null) {
+    if (bits and GeneratedFunction.UNBOXES_VALUES == 0) return
+    for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
+        val value = args[i] ?: continue
+        if (value === omittedArgument) continue
+        val parameter = parameters[bound?.physical(i) ?: i]
+        if (parameter is ParameterMetadata && parameter.unboxesValue) {
+            require(parameter.token.erasedClass()?.isInstance(value) == true)
+        }
+    }
+}
+
 // A plain call has neither a bound receiver nor an injected continuation. Keeping these
 // types out of its hot path lets the JVM eliminate a caller's fresh vararg array.
 internal fun GeneratedFunction.unboundArguments(args: Arguments): Arguments {
     if (isSuspend) return positional(args, null)
     checkArity(args, parameterCount)
+    checkValueArguments(args)
     return args
 }
 
@@ -33,6 +47,7 @@ internal fun InvocationView.positional(args: Arguments, continuation: Continuati
     val rawSuspend = target.isSuspend && continuation == null
     val count = (bound?.parameters?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
     target.checkArity(args, count)
+    target.checkValueArguments(args, bound)
     if (this !== target) {
         if (bound == null) target.validateReceiver(args, defaults = false)
         checkAccess()
@@ -89,6 +104,7 @@ private fun <P> InvocationView.bindNamed(
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
+    target.checkValueArguments(values)
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)
         if (target.requiresAccess(defaults)) checkAccess()

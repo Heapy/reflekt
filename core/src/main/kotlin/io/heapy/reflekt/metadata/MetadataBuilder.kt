@@ -328,6 +328,7 @@ public class MetadataBuilder internal constructor() {
         val type = requireNotNull(callableType.arguments[index].type)
         val metadata = annotations?.immutableCopy()
         // Parameters are registered before the callable row can be published.
+        if (flags and PARAMETER_UNBOXES_VALUE != 0) callableBits = callableBits or GeneratedFunction.UNBOXES_VALUES
         val setter = callableBits and FUNCTION_SETTER != 0
         inputs += if (direct == null && defaults == null)
             ParameterMetadata(index, name, type, flags, metadata, reference, setter)

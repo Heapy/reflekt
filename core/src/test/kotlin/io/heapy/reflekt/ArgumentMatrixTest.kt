@@ -96,6 +96,50 @@ class ArgumentMatrixTest {
         assertEquals(4, update.call(owner, true, 3.toByte()))
     }
 
+    @JvmInline private value class Code(val value: Int)
+    private class Reader {
+        fun read(key: Code = Code(7), boxed: Code?) = key.value + (boxed?.value ?: 0)
+    }
+
+    @Test fun onlyUnboxedValuesAreCheckedBeforeAccessAndReceiverValidation() {
+        var calls = 0
+        val table = buildMetadata {
+            add(Reader::read, typeOf<(Reader, Code, Code?) -> Int>(), FUNCTION_PRIVATE, emptyList()) { args ->
+                calls++
+                val receiver = args[0] as Reader
+                val boxed = args[2] as Code?
+                if (isOmitted(args[1])) receiver.read(boxed = boxed)
+                else receiver.read(args[1] as Code? ?: Code(0), boxed)
+            }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("key", PARAMETER_VALUE or PARAMETER_UNBOXES_VALUE or PARAMETER_OPTIONAL)
+            plainParameter("boxed", PARAMETER_VALUE)
+        }
+        val method = table.expose(Reader::read)
+        val raw = table.functions.getValue(Reader::read)
+        val reader = Reader()
+        val bound = BoundFunction(raw, reader)
+        fun rejected(call: () -> Any?) {
+            assertNull(assertFailsWith<IllegalArgumentException> { call() }.cause)
+            assertEquals(0, calls)
+        }
+        rejected { raw.call(reader, 7, null) }
+        rejected { method.call(null, "wrong", null) }
+        rejected { method.call(reader, 7, null) }
+        rejected { method.callBy(method.parameters.zip(listOf(reader, 7, null)).toMap()) }
+        rejected { bound.call(7, null) }
+        rejected { bound.callBy(bound.parameters.zip(listOf(7, null)).toMap()) }
+        assertFailsWith<NullPointerException> { method.call(null, Code(1), "wrong") }
+        assertFailsWith<IllegalAccessException> { method.call(reader, null, 2) }
+        assertFailsWith<IllegalAccessException> { method.call(reader, Code(1), 2) }
+        assertEquals(0, calls)
+        setIndexedAccessible(method, true)
+        assertEquals(3, method.call(reader, null, Code(3)))
+        assertEquals(4, bound.call(Code(4), null))
+        assertEquals(9, bound.callBy(mapOf(bound.parameters.last() to Code(2))))
+        assertEquals(3, calls)
+    }
+
     @Test fun primitiveConversionsFollowJvmWideningOnly() {
         val byte = (-7).toByte()
         val short = (-257).toShort()

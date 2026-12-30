@@ -14,6 +14,7 @@ internal open class ParameterMetadata(
     val objectReceiver get() = bits and PARAMETER_OBJECT_RECEIVER != 0
     val hasMarkedType get() = bits and PARAMETER_MARKED_TYPE != 0
     val anyErasure get() = bits and PARAMETER_ANY_ERASURE != 0
+    val unboxesValue get() = bits and PARAMETER_UNBOXES_VALUE != 0
     final override val isVararg get() = bits and PARAMETER_VARARG != 0
 
     override val type get() = if (!hasMarkedType || !fullReferences) token

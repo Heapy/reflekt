@@ -73,13 +73,14 @@ internal class CallableMetadataGenerator(
                 val actual = if (bridge != null && parameters[index].kind == IrParameterKind.DispatchReceiver)
                     bridge.symbol.starProjectedType else direct.differentErasure(target, index)
                 val omitted = if (owner == direct) actual else owner.differentErasure(target, index)
-                emitParameter(part, input, parameters[index], plain, actual, omitted)
+                val flags = parameters[index].modifierBits(direct.parameters[index])
+                emitParameter(part, input, parameters[index], flags, plain, actual, omitted)
             }
         }
     }
 
     private fun IrBlockBodyBuilder.emitParameter(
-        parent: IrSimpleFunction, sink: IrValueParameter, p: IrValueParameter, plain: Boolean,
+        parent: IrSimpleFunction, sink: IrValueParameter, p: IrValueParameter, flags: Int, plain: Boolean,
         actual: IrType?, omitted: IrType?,
     ) {
         val any = actual?.classOrNull == builtins.anyClass && omitted == actual
@@ -89,7 +90,7 @@ internal class CallableMetadataGenerator(
         +irCall(method).apply {
             arguments[0] = irGet(sink)
             arguments[1] = parameterName(p)
-            arguments[2] = irInt(p.modifierBits() or if (any) PARAMETER_ANY_ERASURE else 0)
+            arguments[2] = irInt(flags or if (any) PARAMETER_ANY_ERASURE else 0)
             if (erased || !plain) arguments[3] = annotations ?: irNull()
             if (erased) {
                 arguments[4] = actual?.let { classToken(it) } ?: irNull()

@@ -77,6 +77,7 @@ internal const val PARAMETER_OVERRIDE_DEFAULT = 1 shl 4
 internal const val PARAMETER_OBJECT_RECEIVER = 1 shl 5
 internal const val PARAMETER_ANY_ERASURE = 1 shl 6
 internal const val PARAMETER_MARKED_TYPE = 1 shl 7
+internal const val PARAMETER_UNBOXES_VALUE = 1 shl 8
 
 internal const val COMPLETE_CONSTRUCTORS = 1
 internal const val COMPLETE_PRIMARY = 1 shl 1

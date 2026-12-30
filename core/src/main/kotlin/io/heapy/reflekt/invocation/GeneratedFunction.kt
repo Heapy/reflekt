@@ -59,10 +59,12 @@ internal class GeneratedFunction(
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : InvocationView() {
-    private companion object {
+    companion object {
+        // Synthesized by the builder so ordinary invocations never scan the parameter table.
+        const val UNBOXES_VALUES = 1 shl 28
         // Link-time only. Kotlin 2.4 hides the visibility of an inherited private
         // setter, but the original private bits must still govern calls.
-        const val INVISIBLE_INHERITED_SETTER = Int.MIN_VALUE
+        private const val INVISIBLE_INHERITED_SETTER = Int.MIN_VALUE
     }
 
     override val declaration get() = this
