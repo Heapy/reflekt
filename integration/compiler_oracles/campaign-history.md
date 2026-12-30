@@ -127,6 +127,14 @@ Group the 856 by `paired_output` to choose a first probe. This groups identical 
 
 The [branch scan](../compiler_branch_paths.py) found 119 throwing fallthroughs and 33 throwing jump targets on both K2s. Nine had no hits. All 392 trials at the other 143 sites failed compilation. A caller could handle the exception, so keep every site open to new witnesses. Iterator tests were more productive (101 of 291 credited). Try inputs with nonempty collections before testing empty cases. The two groups contain 152 and 309 sites at `646b0741`, 161 and 316 at `0b8cc162`.
 
+### Runtime contracts and throwing branches
+
+The [branch replay](#reproduce) with `--gaps` adds `sensitivity` to `branches.json`. Read `frozen` with exhausted positions fixed, or `retry_all_paired` assuming every previously paired position can be retried. Both keep every body in the denominator and preserve all verified detections.
+
+At `c01ffd46`, the 63 `AdapterContract` and 55 `InvokerContract` sites produced 390 compiler errors and 31 survivals with unchanged output. They check helper signatures and invocation interfaces. A rejection can reach `RuntimeMismatch` and fail compilation. On valid dependencies, relaxing a check can leave the generated call unchanged. Review those checks separately with incompatible synthetic dependencies. Such tests earn no mutation credit.
+
+If these 118 positions and all 237 with a throwing continuation on either K2 remain uncredited, their union has 344 sites. Eleven overlap. Of the 344, 19 also lack paired coverage. The conditional ceiling falls from 3,956 to 3,675 with exhausted inputs fixed, or from 4,293 to 3,968 if every pair can be retried. A caller could handle the exception, or a new program could reveal a different lookup. These assumptions never change the grade.
+
 ### Version-specific paths
 
 The [version scan](../compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. Comparing direct calls before and after resolving the guards adds recursive helpers and instance methods on final classes without inherited dispatch. In both `646b0741` and `33c60d07` this explains 74 of 113 single-version hits, up from 53. The extra 21 were `ReflectionOrder.metadataNames` (11) and `TypeAnalyzer.mentions` (10). At `1777b518` the count rose from 37 to 48. The three pinned control bundles contradicted no predictions. Static helpers without direct calls contained 16 unseen sites at `33c60d07` and 15 at each earlier revision.

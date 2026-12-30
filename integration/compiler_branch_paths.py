@@ -7,9 +7,12 @@ from pathlib import Path
 import subprocess
 
 from compiler_mutation.plan import TOOLS, VERSIONS, digest, file_hash
+from compiler_profile_grade import NO_PAIR
 
 BRANCHES = {"boolean-test", "zero-test", "null-test", "range-test", "identity-test"}
 KINDS = {"target_throws", "fallthrough_throws", "both_throw", "same_destination", "iterator", "other"}
+THROWING = {"target_throws", "fallthrough_throws", "both_throw"}
+CONTRACT_FILES = {"symbols/AdapterContract.kt", "symbols/InvokerContract.kt"}
 
 
 def branches(lines):
@@ -23,12 +26,39 @@ def branches(lines):
     return paths
 
 
+def sensitivity(bodies, unmatched, branches):
+    """Conditional ceilings on the full inventory. A throwing path or a contract check can still have a witness."""
+    unpaired = {key for key, row in unmatched.items() if row["availability"] in NO_PAIR}
+    exhausted = {key for key, row in unmatched.items() if row["availability"] == "exhausted"}
+    throwing = {row["id"] for row in branches
+                if row["id"] in unmatched and THROWING.intersection(row["paths"].values())}
+    contracts = set()
+    files = {}
+    for path in sorted(CONTRACT_FILES):
+        keys = {key for key in unmatched
+                if all(bodies[key]["targets"][v]["path"].endswith("/" + path) for v in VERSIONS)}
+        contracts.update(keys)
+        files[path] = dict(uncredited=len(keys), unpaired=len(keys & unpaired),
+                           trials=Counter(t for key in keys for t in unmatched[key]["trials"].values()),
+                           artifacts=Counter(unmatched[key]["artifacts"] for key in keys))
+
+    def ceiling(fixed):
+        return dict(unconstrained=len(bodies) - len(fixed),
+                    if_throwing_uncredited=len(bodies) - len(fixed | throwing),
+                    if_contracts_uncredited=len(bodies) - len(fixed | contracts),
+                    if_both_uncredited=len(bodies) - len(fixed | throwing | contracts))
+
+    return dict(contracts=files, throwing=len(throwing), overlap=len(throwing & contracts),
+                frozen=ceiling(unpaired | exhausted), retry_all_paired=ceiling(unpaired))
+
+
 def classify(plan, paths, gaps=None):
     """Match both instruction offsets. Preserve disagreement and keep every body in the plan."""
     pin = digest(plan)
     bodies = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
     if (plan["population"] != "full" or plan["versions"] != list(VERSIONS)
-            or not bodies or sorted(bodies) != plan["selected"]):
+            or not bodies or sorted(bodies) != plan["selected"]
+            or len(bodies) != sum(s["scope"] == "body" for s in plan["sites"])):
         raise ValueError("Expected a complete paired body inventory")
     unmatched = {}
     if gaps is not None:
@@ -60,7 +90,13 @@ def classify(plan, paths, gaps=None):
             counts[family]["trials"] += len(row["trials"])
         if family != "other":
             sites.append(dict(id=key, method=site["method"], paths=kinds, targets=site["targets"]))
-    return dict(purpose="branch-triage-no-score", plan=pin, denominator=len(bodies), counts=counts, sites=sites)
+    result = dict(purpose="branch-triage-no-score", plan=pin, denominator=len(bodies), counts=counts, sites=sites)
+    if gaps is not None:
+        limits = sensitivity(bodies, unmatched, sites)
+        if limits["frozen"]["unconstrained"] != gaps["frozen_ceiling"]:
+            raise ValueError("Inconsistent frozen input ceiling")
+        result["sensitivity"] = limits
+    return result
 
 
 def scan_payloads(plan, pin, compiler, asm, source, request=None):
@@ -90,7 +126,7 @@ def main():
     parser.add_argument("--plan-id", required=True)
     parser.add_argument("--compiler", type=Path, required=True, help="Original Reflekt plugin JAR")
     parser.add_argument("--asm", type=Path, help="Locally trusted kotlin-compiler-embeddable JAR")
-    parser.add_argument("--gaps", type=Path, help="Optional output of compiler_survivors.py for this plan")
+    parser.add_argument("--gaps", type=Path, help="Add conditional ceilings using compiler_survivors.py output for this plan")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     plan = json.loads(args.plan.read_bytes())
@@ -100,6 +136,8 @@ def main():
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")
     print(json.dumps(result["counts"], indent=2))
+    if "sensitivity" in result:
+        print(json.dumps(result["sensitivity"], indent=2))
 
 
 if __name__ == "__main__":

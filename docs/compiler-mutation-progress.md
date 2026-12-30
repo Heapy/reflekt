@@ -20,7 +20,7 @@ Across [all three earlier campaigns and follow-ups](../integration/compiler_orac
 
 [Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **180 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 180 comprise 133 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
 
-The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
+The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. New inputs can change coverage. It establishes no equivalences.
 
 [Inventory changes](../integration/compiler_oracles/campaign-history.md#compiler-inventories) track method bodies across line shifts. All 4,760 positions at `ea345321` match `63d2cb69`. Recheck public responses when only the runtime changes.
 
