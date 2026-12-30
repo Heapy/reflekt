@@ -203,6 +203,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ea345321 | [Factory warnings and stale inherited properties](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization). Both reproduced on b3864986. Fourteen comparisons included nine survivors, two more application errors and one compiler error. | 2 / 14 |
 | ea345321 | [Binary annotation values](../integration/compiler_oracles/pilot-results.md#binary-annotation-values-and-visibility) on nine owners. Seven retained. All seven earlier array descriptor observations also repeated. | 1 / 37 |
 | ea345321 | Reified property signatures. Three retained and four more historical pairs reproduced outside the comparison. | 1 / 11 |
 | ea345321 | Inherited suspend calls with four defaults. All four shared sites lost zero conversion and two further detections came from six newly reached sites. | 4 / 4 |
@@ -362,7 +363,7 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-At `b3864986` [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more positions. Avoiding the frozen hosted schedule yielded nine more in 135 fresh pairs. Alternate getter and argument descriptor checks exposed nine other positions. Across these 67 pilots, 91 of 317 tested positions have witnesses among 1,485 changed positions. No pilot credit.
+At `b3864986` [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more positions. Avoiding the frozen hosted schedule yielded nine more in 135 fresh pairs. Alternate getter and argument descriptor checks exposed nine other positions. Across [77 pilots](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization), 91 of 354 tested positions have witnesses among 1,485 changed positions. Among unchanged methods, 103 past detections have witnesses and 33 other positions had none in the original `33c60d07` campaign. No pilot credit.
 
 The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `895b5611`, the four controls on two K2s require 1,720 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 

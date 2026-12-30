@@ -1398,6 +1398,13 @@ at_slots signals-archived archived-annotations 14 191 304 2901 2954 3085 3250
 at_slots signals-transfers transfers 14 191 304 2901 2954 3085 3250
 at_slots continue-member-contract member-contract 73 169 335 478 541 1183 1352 1369 2416 2574 3824 4248 4556
 at_slots continue-origin-queries origin-queries 19 255 881 1073 1288 1500 1705 1772 2944 3327 3484
+at_slots optional-present published-types 104 791 895 950 1046 1059 1151 1181 1390 1441 1455 1669 1826 1902 2068 2240 2315 2418 2556 3021 3497 3539 3594 3652 3666 3728 3802 3971 4022 4059 4188 4301 4395 4577
+at_slots mapped-projections projection-views 228 477 595 651 694 1034 1197 1265 1924 1949 1999 2789 2792 2804 2985 3513 3627 3643 3748 3773 4266 4344 4626 4692 4726
+at_slots repeat-factory-stability factory-keys 2104 4596
+at_slots live-earlier-arguments binary-arguments 2392
+at_slots live-earlier-commands commands 4596
+at_slots live-previous-rows derivations 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
+at_slots repeat-live-parents replacement 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
 ```
 
 On `ff944698` run
@@ -1509,4 +1516,7 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-h
 # Start again at ea345321.
 at_slots lineage-old internal-paths 114 691 692 1887 2015 2108 2544 2720 2729 2793 2864 4020 4157 4172 4282 4658 4691
 at_slots shift-transfers transfers 2020 2039 2241 2747 3259 3331 4161
+at_slots query-links links 82 1907 2235 2350 2394 2695 2793 3398 3697 4169 4265 4282 4616 4757
+at_slots query-factories factory-keys 82 2235 2350 2695 3398 3697 4169 4616
+at_slots live-retained replacement 806 835 1060 1284 2394 3697 3793 4308
 ```
