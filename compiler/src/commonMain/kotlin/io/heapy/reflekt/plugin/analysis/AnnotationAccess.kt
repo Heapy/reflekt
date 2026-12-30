@@ -74,18 +74,32 @@ internal class AnnotationAccess(
     fun needsCallerHeaders(target: IrFunction): Boolean {
         val constructor = target is IrConstructor
         if (!constructor && !lookupJvmMethodAnnotations) return false
-        fun marked(type: IrType): Boolean {
-            if (type !is IrSimpleType) return false
-            val classifier = type.classOrNull?.owner ?: return false
-            return hierarchy(classifier) and CLASS_ANNOTATION_LOOKUP != 0 ||
-                type.arguments.any { it.typeOrNull?.let(::marked) == true }
-        }
         for (slot in target.parameters) {
             if (slot.kind == IrParameterKind.DispatchReceiver) continue
             if (marked(slot.type) || constructor && slot.type.classOrNull == null && marked(slot.type.eraseTypeParameters()))
                 return true
         }
         return !constructor && marked(target.returnType)
+    }
+
+    // A descriptor type resolves a class variable only when its classifier
+    // is inspected. Keep Full's native token when that lookup is observable.
+    fun needsBoundReturn(target: IrFunction): Boolean {
+        if (lookupJvmMethodAnnotations || target !is IrSimpleFunction) return false
+        fun variable(type: IrType): Boolean {
+            if (type !is IrSimpleType) return false
+            val parameter = type.classifier.owner as? IrTypeParameter
+            if (parameter != null) return parameter.parent is IrClass && parameter.superTypes.any(::marked)
+            return type.arguments.any { it.typeOrNull?.let(::variable) == true }
+        }
+        return variable(target.returnType)
+    }
+
+    private fun marked(type: IrType): Boolean {
+        if (type !is IrSimpleType) return false
+        val classifier = type.classOrNull?.owner ?: return false
+        return hierarchy(classifier) and CLASS_ANNOTATION_LOOKUP != 0 ||
+            type.arguments.any { it.typeOrNull?.let(::marked) == true }
     }
 
     private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }

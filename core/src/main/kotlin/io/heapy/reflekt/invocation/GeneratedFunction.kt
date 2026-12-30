@@ -11,7 +11,10 @@ internal abstract class InvocationView : IndexedInvoker {
     abstract val declaration: GeneratedFunction
 
     override val parameters: List<KParameter> get() = declaration.parameters
-    override val typeParameters: List<KTypeParameter> get() = declaration.typeParameters
+    override val typeParameters get() = when (val variables = declaration.variables) {
+        is DescriptorVariables -> variables.source.also { variables.prepare() }
+        else -> variables
+    }
     override val isSuspend: Boolean get() = declaration.isSuspend
 
     override val visibility get() = declaration.reflectedVisibility
@@ -34,6 +37,7 @@ internal abstract class InvocationView : IndexedInvoker {
             ?: if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     }
     override val returnType: KType get() = with(declaration) {
+        if (variables is DescriptorVariables) variables.prepare()
         val token = requireNotNull(signature.arguments.last().type)
         if (hasMarkedReturn && fullReferences) reference.returnType else token
     }
@@ -58,9 +62,9 @@ internal abstract class InvocationView : IndexedInvoker {
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
-    override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
+    typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
-    @JvmField val callerHeaders: CallerHeaders? = null,
+    @JvmField val callerHeaders: CallerHeaders? = null, jvmDispatch: Boolean = true,
 ) : InvocationView() {
     companion object {
         // Synthesized by the builder so ordinary invocations never scan the parameter table.
@@ -72,8 +76,12 @@ internal class GeneratedFunction(
 
     override val declaration get() = this
     @JvmField val slots = parameters
+    @JvmField val variables = if (typeParameters.isNotEmpty() && !jvmDispatch && !isConstructor)
+        DescriptorVariables(if (typeParameters is DescriptorVariables) typeParameters.source else typeParameters) else typeParameters
+    internal val localKeys get() = if (variables !is DescriptorVariables) slots
+        else keys ?: variables.keys(slots).also { keys = it }
     @Volatile private var keys: List<KParameter>? = null
-    override val parameters get() = if (!fullReferences) slots
+    override val parameters get() = if (!fullReferences) localKeys
         else keys ?: ParameterKeys.of(reference, slots, bits).also { keys = it }
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
 

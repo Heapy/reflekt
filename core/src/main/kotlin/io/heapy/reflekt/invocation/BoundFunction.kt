@@ -23,7 +23,7 @@ internal class BoundFunction(
     }
     // A bound member property still uses Full's descriptor reader on Kotlin 2.5.
     val descriptorProperty = receiverSlot == 0 && contextStart == 1 && declaration.reference is KProperty<*>
-    val slots = parameterKeys(declaration.slots, identity, receiverSlot, contexts != null)
+    val slots = parameterKeys(if (fullReferences) declaration.slots else declaration.localKeys, identity, receiverSlot, contexts != null)
     override val parameters get() = if (fullReferences) ParameterKeys.of(reference, slots, declaration.bits) else slots
 
     /** Named calls fill the unbound slots from their parameter map after the captured slots. */
