@@ -1,6 +1,7 @@
 """Report incremental mutation detection in new or changed JVM methods. Advisory only."""
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
+from fractions import Fraction
 import json
 from pathlib import Path
 from typing import NamedTuple
@@ -8,8 +9,12 @@ from typing import NamedTuple
 from compiler_branch_paths import default_asm, scan_payloads
 from compiler_mutation.evidence import requirements
 from compiler_mutation.plan import VERSIONS, digest
+from compiler_observability import source_locations
 from compiler_pilot_deltas import replay
 from compiler_profile_grade import CHANGES, PUBLIC, STATUSES, check_coverage, suite_witness
+from compiler_profile_hybrid import plan_inputs
+from compiler_profile_inputs import PROFILE_NAMES
+from compiler_profile_routes import passes
 
 
 def method(site):
@@ -198,16 +203,86 @@ def changed_coverage(samples, paired):
     return dict(state=state, versions=versions, mixed_profiles=mixed)
 
 
+def untried(row):
+    if row["witnesses"]:
+        return set()
+    return set(row["paired"]).difference(row["coverage"]["mixed_profiles"], row["trials"])
+
+
 def followups(rows):
     """List untried pairs, never combining hits from separate controls."""
     jobs = defaultdict(lambda: dict(pending=[], alternatives=[]))
     for row in rows:
-        if row["witnesses"]:
-            continue
-        candidates = set(row["paired"]).difference(row["coverage"]["mixed_profiles"], row["trials"])
-        for name in candidates:
+        for name in untried(row):
             jobs[name]["alternatives" if row["trials"] else "pending"].append(row["id"])
     return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
+
+
+class Candidate(NamedTuple):
+    fallback: bool
+    alternative: bool
+    options: int
+    site: str
+    profile: str
+    method: tuple
+
+
+def bounded_followups(rows, profile_limit, marked_limit, related=None):
+    """Choose one untried pair per position. Leave the score and complete follow-up lists intact."""
+    if min(profile_limit, marked_limit) < 1:
+        raise ValueError("Both pilot limits must be positive")
+    costs, table, unavailable = {}, [], set()
+    for slot, row in enumerate(rows):
+        options = untried(row)
+        unavailable.update(options - PROFILE_NAMES)
+        options &= PROFILE_NAMES
+        for name in options.difference(costs):
+            costs[name] = len(VERSIONS) * passes(name)
+        available = sorted(name for name in options if costs[name] <= marked_limit)
+        if available:
+            key = tuple(row["method"])
+            earlier = (related or {}).get((key, row["operation"]), ())
+            matching = [name for name in available if name in earlier]
+            table.append(dict(slot=slot, source=source_locations(row), method=key[1], fallback=not matching,
+                              paired=matching or available, planned=[]))
+    plan_inputs(table, sorted(costs), 1)
+    jobs = defaultdict(list)
+    for proposal in table:
+        row = rows[proposal["slot"]]
+        name, = proposal["planned"]
+        jobs[name].append(Candidate(proposal["fallback"], bool(row["trials"]), len(proposal["paired"]),
+                                    row["id"], name, tuple(row["method"])))
+
+    # Prefer a previous witness for the same method and operator, then method breadth per marked pass.
+    selected, covered = [], set()
+    for _ in range(min(len(jobs), profile_limit)):
+        def priority(name):
+            novel = {item.method for item in jobs[name]} - covered
+            matches = {item.method for item in jobs[name] if not item.fallback} & novel
+            pending = {item.method for item in jobs[name] if not item.alternative} & novel
+            return (-Fraction(len(matches), costs[name]), -Fraction(len(pending), costs[name]),
+                    -Fraction(len(novel), costs[name]), -Fraction(len(jobs[name]), costs[name]), name)
+
+        name = min(jobs, key=priority)
+        covered.update(item.method for item in jobs[name])
+        selected.extend(jobs.pop(name))
+
+    # Visit each method before repeating it within a tier. Break ties in favor of scarcer inputs.
+    seen, order = Counter(), []
+    for item in sorted(selected):
+        order.append((item.fallback, seen[item.method], item.alternative, item.options, costs[item.profile], item))
+        seen[item.method] += 1
+    batches, methods = defaultdict(list), set()
+    remaining = marked_limit
+    for *_, cost, item in sorted(order):
+        if cost <= remaining:
+            batches[item.profile].append(item.site)
+            methods.add(item.method)
+            remaining -= cost
+    return dict(profile_limit=profile_limit, marked_limit=marked_limit, eligible=len(table),
+                unavailable_profiles=sorted(unavailable),
+                selected=sum(map(len, batches.values())), methods=len(methods), marked_passes=marked_limit - remaining,
+                pilots=[dict(profile=name, pilot_sites=ids) for name, ids in sorted(batches.items())])
 
 
 def reruns(checks):
@@ -266,7 +341,7 @@ def first_witnesses(matches, before_pairs, originals, prior, trials, kills):
                    previous={name: sorted({item.status for item in samples}) for name, samples in previous.items()})
 
 
-def report(base, head, before=(), after=(), *, full_campaign=False):
+def report(base, head, before=(), after=(), *, full_campaign=False, suggest_pilots=None):
     groups, matches, removed = classify(base, head)
     before_pairs, originals, prior, _ = evidence(base[0], before)
     watch = {key: prior[old] for key, old in matches.items() if old in prior}
@@ -308,6 +383,14 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
     pending = [k for k in ids if paired.get(k) and k not in trials]
     complete = total > 0 and not pending and (full_campaign or tested == total) and "ambiguous" not in groups.values()
     status = "empty" if not total else "measured" if complete else "incomplete"
+    advisory = {}
+    if suggest_pilots:
+        related = defaultdict(set)
+        for site in base[0]["sites"]:
+            for name in prior.get(site["id"], ()):
+                if len(originals[site["id"]][name]) == 1:
+                    related[method(site), site["operation"]].add(name)
+        advisory["suggestion"] = bounded_followups(rows, *suggest_pilots, related=related)
     return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
                 status=status, previous_counts=Counter(item["state"] for item in checks),
                 first_witness_counts=Counter(item["state"] for item in additions), first_witnesses=additions,
@@ -322,7 +405,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
                 previous_witnesses=checks, reruns=reruns(checks), recovery_inputs=recovery_inputs(checks, hits, trials),
-                sites=rows)
+                sites=rows, **advisory)
 
 
 def measured_profiles(archive, bundle):
@@ -341,8 +424,13 @@ def main():
             parser.add_argument("--" + side + "-" + kind, nargs=5, action="append", default=[],
                                 metavar=("CHECKOUT", "ARCHIVE", "BUNDLE_ID", "RESULTS_SHA", "SUMMARY_SHA"))
     parser.add_argument("--asm", type=Path)
+    parser.add_argument("--suggest-pilots", type=int, nargs=2, metavar=("PROFILES", "MARKED"),
+                        help="Suggest untried changed sites within profile and marked K2 pass limits. "
+                             "Excludes controls and uninstrumented confirmation. Advisory only.")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.suggest_pilots and min(args.suggest_pilots) < 1:
+        parser.error("--suggest-pilots requires positive limits")
     asm = args.asm or default_asm()
     base, head = load_inventory(args.base, asm), load_inventory(args.head, asm)
     pins = []
@@ -355,12 +443,15 @@ def main():
                 yield measured_profiles(archive, bundle), rows
 
     result = report(base, head, ledgers("base", args.base[2]), ledgers("head", args.head[2]),
-                    full_campaign=bool(args.head_campaign))
+                    full_campaign=bool(args.head_campaign), suggest_pilots=args.suggest_pilots)
     result["evidence"] = pins
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")
-    print(json.dumps({k: v for k, v in result.items() if not isinstance(v, list)}, indent=2))
+    summary = {k: v for k, v in result.items() if not isinstance(v, list)}
+    if "suggestion" in summary:
+        summary["suggestion"] = {k: v for k, v in summary["suggestion"].items() if k != "pilots"}
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

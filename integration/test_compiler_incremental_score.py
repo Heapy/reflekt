@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_incremental_score import VERSIONS, measured_profiles, report
+from compiler_incremental_score import VERSIONS, bounded_followups, measured_profiles, report
 from compiler_mutation.plan import digest
 from compiler_observability import source_locations
 
@@ -142,6 +142,91 @@ class IncrementalScoreTest(unittest.TestCase):
         ])
         self.assertEqual((result["denominator"], result["confirmed"], result["tested"]), (3, 1, 2))
         self.assertIsNone(result["score_percent"])
+
+    def test_pilots_never_retest_a_pair_or_suggest_a_witness_or_conflicting_control(self):
+        first = [trial("a", "value_change", True), trial("c", "compiler_error"), trial("d", reached=VERSIONS)]
+        keys = [trial(k, profile="keys", reached=VERSIONS) for k in "acd"]
+        second = [trial("a"), trial("c"), trial("d", reached=VERSIONS[:1])]
+        result = inspect(self.base, self.head, after=[first, keys, second])
+        original = json.dumps(result)
+        proposal = bounded_followups(result["sites"], 2, 20)
+        self.assertEqual(proposal["pilots"], [dict(profile="keys", pilot_sites=["d", "c"])])
+        self.assertEqual(proposal["methods"], 1)
+        self.assertEqual(json.dumps(result), original)
+
+    def test_pilots_require_stable_paired_controls_and_positive_limits(self):
+        left = [trial(k, profile="keys", reached=VERSIONS[:1]) for k in "acd"]
+        right = [trial("a", profile="keys", reached=VERSIONS[1:]), trial("c", profile="keys"),
+                 trial("d", profile="keys")]
+        slots = [trial("a", profile="slots"), trial("c", profile="slots", reached=VERSIONS[1:]),
+                 trial("d", profile="slots")]
+        rows = inspect(self.base, self.head, after=[left, right, slots])["sites"]
+        self.assertEqual(bounded_followups(rows, 1, 6)["pilots"], [])
+        for limits in [(0, 1), (2, -1)]:
+            with self.assertRaises(ValueError):
+                bounded_followups(rows, *limits)
+
+    def test_pilots_select_distinct_methods_then_scarce_pairs_independent_of_row_order(self):
+        full = [trial(k, profile="keys", reached=VERSIONS) for k in "acd"]
+        extra = [trial(k, profile="slots", reached=VERSIONS if k == "c" else ()) for k in "acd"]
+        rows = inspect(self.base, self.head, after=[full, extra])["sites"]
+        proposal = bounded_followups(rows, 1, 5)
+        self.assertEqual(proposal, bounded_followups(rows[::-1], 1, 5))
+        self.assertEqual(proposal, dict(profile_limit=1, marked_limit=5, eligible=3, selected=2, methods=2,
+                                        unavailable_profiles=[],
+                                        marked_passes=4, pilots=[dict(profile="keys", pilot_sites=["a", "d"])]))
+        rows[2]["method"] = (*rows[1]["method"][:2], "(I)Z")
+        self.assertEqual(bounded_followups(rows, 1, 6)["methods"], 3)
+
+    def test_pilot_pass_limits_include_both_k2s_history_edits_and_multi_unit_inputs(self):
+        samples = [[trial(k, profile=name, reached=VERSIONS if k == key else ()) for k in "acd"]
+                   for name, key in [("header-history", "a"), ("parent-rows", "c")]]
+        rows = inspect(self.base, self.head, after=samples)["sites"]
+        self.assertEqual(bounded_followups(rows, 2, 5)["eligible"], 0)
+        self.assertEqual(bounded_followups(rows, 1, 14)["pilots"], [dict(profile="parent-rows", pilot_sites=["c"])])
+        self.assertEqual(bounded_followups(rows, 2, 13)["selected"], 1)
+        self.assertEqual(bounded_followups(rows, 2, 14)["marked_passes"], 14)
+
+    def test_pilots_reuse_hybrid_preferences_once_per_site(self):
+        head = inventory(("dispatchBridge", "ab", "AA"))
+        for site in head[0]["sites"]:
+            for target in site["targets"].values():
+                target["path"] = "InterfaceBridge.kt"
+        suite = [trial(k, profile="suite", reached=VERSIONS) for k in "ab"]
+        args = [trial("a", profile="binary-arguments", reached=VERSIONS),
+                trial("b", "survived", profile="binary-arguments")]
+        rows = inspect(self.base, head, after=[suite, args])["sites"]
+        self.assertEqual(bounded_followups(rows, 2, 8)["pilots"], [
+            dict(profile="binary-arguments", pilot_sites=["a"]), dict(profile="suite", pilot_sites=["b"])])
+
+    def test_retired_inputs_remain_in_followups_but_cannot_be_scheduled(self):
+        samples = [[trial(k, profile="retired", reached=VERSIONS) for k in "acd"]]
+        result = inspect(self.base, self.head, after=samples)
+        proposal = bounded_followups(result["sites"], 2, 10)
+        self.assertEqual(proposal["unavailable_profiles"], ["retired"])
+        self.assertEqual(proposal["pilots"], [])
+        self.assertEqual(result["followups"], [dict(profile="retired", pending=list("acd"), alternatives=[])])
+
+    def test_base_credit_only_guides_selection_in_the_same_method_and_operator(self):
+        base = inventory(("read", "a", "AB"))
+        head = inventory(("read", "z", "CB"))
+        credited = [trial("a", "value_change", True, profile="slots")]
+        conflict = [trial("a", "survived", profile="slots")]
+        controls = [[trial("z", profile=name, reached=VERSIONS)] for name in ("keys", "slots")]
+
+        def choice(before):
+            report = inspect(base, head, before, controls, suggest_pilots=(1, 2))
+            suggestion = report.pop("suggestion")
+            self.assertEqual(report, inspect(base, head, before, controls))
+            self.assertEqual((report["tested"], report["confirmed"]), (0, 0))
+            return suggestion["pilots"]
+
+        default = [dict(profile="keys", pilot_sites=["z"])]
+        self.assertEqual(choice([]), default)
+        self.assertEqual(choice([credited]), [dict(profile="slots", pilot_sites=["z"])])
+        self.assertEqual(choice([credited, conflict]), default)
+        head[0]["sites"][0]["operation"] = "boolean-test"
+        self.assertEqual(choice([credited]), default)
 
     def test_changed_coverage_distinguishes_unmeasured_disjoint_single_and_empty_inputs(self):
         empty = inspect(self.base, self.head)
