@@ -328,7 +328,8 @@ PROFILES = {
     "dsl-owners": ("DslOwners", None, "boundary.DslOwnersKt",
                    "dsl.owners|7:7:7|1:true|7|[factory, toolkit, toolkit]"),
     "enum-layers": ("EnumLayers", None, "boundary.EnumLayersKt",
-                    "enum.layers|[]|[DONE, DRAFT, EAST, WEST]|0|default:0"),
+                    "enum.layers|[]|[DONE, DRAFT, EAST, WEST]|0|default:0|"
+                    "[DONE, DRAFT, EAST, NORMAL, RUSH, WEST]|0"),
     "omissions": ("Omissions", None, "boundary.OmissionsKt", "request.omissions|[M/MP/MPQ, X/XP/XPQ, M/-/-Q, "
                   "X/-/-Q, M/MP/?, X/XP/?, M/-/?, X/-/?]|[MPQPQMQQMPPM]"),
     "class-queries": ("ClassQueries", None, "boundary.ClassQueriesKt",

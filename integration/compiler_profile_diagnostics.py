@@ -532,6 +532,11 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (21, 24)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (27, 28)),
     ]),
+    "enum-layers": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (48, 34)),
+    ], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (52, 32)),
+    ]),
     "gate-settings": source_contract([], [
         ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (50, 27)),
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (50, 34)),

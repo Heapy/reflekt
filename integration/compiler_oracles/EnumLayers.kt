@@ -29,12 +29,28 @@ annotation class Page(
 @Page
 class Article
 
+enum class Priority {
+    NORMAL, RUSH;
+
+    init { events += name }
+}
+
+annotation class Lane(val values: Array<Priority>)
+annotation class Routing(val lanes: Array<Lane> = [Lane([Priority.RUSH])])
+
+class Parcel {
+    @property:Routing([Lane([])])
+    val ticket = 0
+}
+
 fun main() {
     val before = events.toList()
     val section = Article::class.annotations.filterIsInstance<Page>().single().section
     val initialized = events.sorted()
     val track = section.track
     val area = section.areas.single()
+    val lanes = Parcel::ticket.annotations.filterIsInstance<Routing>().single().lanes
+    val routed = events.sorted()
     println("enum.layers|$before|$initialized|" +
-        "${track.phases.size}|${area.label}:${area.regions.size}")
+        "${track.phases.size}|${area.label}:${area.regions.size}|$routed|${lanes.single().values.size}")
 }

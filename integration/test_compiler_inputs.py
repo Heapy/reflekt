@@ -2054,6 +2054,25 @@ class CompilerInputTest(unittest.TestCase):
             trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
             self.assertEqual(witness(name, trial), "application")
 
+    def test_overridden_nested_enum_defaults_initialize_at_each_annotation_read(self):
+        from compiler_profile_grade import witness
+
+        name = "enum-layers"
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": ["52:32 annotations (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "enum.layers", "[]", "[DONE, DRAFT, EAST, WEST]", "0", "default:0",
+            "[DONE, DRAFT, EAST, NORMAL, RUSH, WEST]", "0",
+        ])
+        for change in (expected.replace("NORMAL, RUSH, ", ""),
+                       expected.replace("EAST, WEST", "EAST, NORMAL, RUSH, WEST"),
+                       expected.removesuffix("|0") + "|1"):
+            trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_nested_defaults_initialize_before_the_first_explicit_annotation_argument(self):
         name = "parcel-order"
         self.assertNotIn(name, profiles.PARTIAL)
