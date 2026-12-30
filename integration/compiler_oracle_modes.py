@@ -11,7 +11,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import MARKER, artifact, execute, normalize
 from compiler_profile_diagnostics import (
-    CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, emitted, observations, portable_lines, report_unit,
+    CHECKED_PROFILES, INDEXED_REASON, SOURCE_CONTRACTS, check_report, emitted, observations, portable_lines, report_unit,
 )
 from compiler_profile_inputs import ADAPTER_PROFILES, PORTABLE_PROFILES, PORTABLE_READERS, PROFILES, REPLACEMENTS, module_paths, units
 from mode_diagnostics import compare_modes
@@ -163,29 +163,37 @@ def history_modes(cp, root, profile, jar, base, expected):
     return {"enabled": 0, "disabled": 0}
 
 
+def mode_contract(profile, mode):
+    expected = {"application": PROFILES[profile][-1], **observations(profile)}
+    if profile == "shelf-views" and mode == "disabled":
+        # A direct read of ordinary properties bypasses the private extension. Indexed lookup checks the whole group.
+        warning = f"32:27 declaredMemberProperties ({INDEXED_REASON})"
+        expected["REPORT.fallback"] = sorted([*expected["REPORT.fallback"], warning])
+    return expected
+
+
 def check(cp, root, profile, jar):
     sources = units(profile)
     base = root / profile
     base.mkdir(parents=True)
     extra = support(root, profile, cp, jar)
-    expected = {"application": PROFILES[profile][-1]}
     oracle = attempt(cp, base / "oracle", profile, None, extra, controls=root)
-    if oracle["status"] != "ok" or oracle["values"] != expected:
+    if oracle["status"] != "ok" or oracle["values"] != {"application": PROFILES[profile][-1]}:
         raise ValueError(f"Invalid reference in {base}")
-    expected.update(observations(profile))
     if profile in CLEAN_HISTORIES:
-        return history_modes(cp, root, profile, jar, base, expected)
+        return history_modes(cp, root, profile, jar, base, mode_contract(profile, "enabled"))
     portable = profile in PORTABLE_PROFILES
-    if profile in PORTABLE_READERS:
-        count = 2 + len(expected["REPORT.portable"])
-    else:
-        count = 0 if portable else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
-    if count and caller != sources[-1] and profile not in REPLACEMENTS:
-        raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
-    warnings = [count if unit == caller else 0 for unit in sources]
 
     def run(mode):
+        expected = mode_contract(profile, mode)
+        if profile in PORTABLE_READERS:
+            count = 2 + len(expected["REPORT.portable"])
+        else:
+            count = 0 if portable else len(expected["REPORT.fallback"])
+        if count and caller != sources[-1] and profile not in REPLACEMENTS:
+            raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
+        warnings = [count if unit == caller else 0 for unit in sources]
         path = base / mode
         checked = []
 

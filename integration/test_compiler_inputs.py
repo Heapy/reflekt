@@ -2048,6 +2048,29 @@ class CompilerInputTest(unittest.TestCase):
                 trial = dict(status="value_change", witnesses={"application": [expected, response]})
                 self.assertEqual(witness(name, trial), "application")
 
+    def test_member_groups_distinguish_private_extensions_reified_functions_and_generic_owners(self):
+        from compiler_profile_grade import witness
+
+        profile = "shelf-views"
+        self.assertIn(profile, profiles.PARTIAL)
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected.split("|")[1].split(";"), [
+            "[check, code, equals, hashCode, owner, toString]", "[check]", "[code]", "[owner]",
+            "[check, code, equals, hashCode, toString]", "[code]",
+            "[count, equals, hashCode, kind, title, toString]", "[count, kind]", "[title]",
+            "[count, equals, hashCode, toString]", "[title]", "[equals, hashCode, item, open, toString]",
+        ])
+        warnings = [f"{site} ({reports.INDEXED_REASON})" for site in (
+            "31:27 members", "32:72 declaredMemberExtensionProperties",
+            "34:29 members", "34:59 declaredMemberFunctions", "36:65 members",
+        )]
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 13, "REPORT.fallback": warnings})
+        for omitted in (warnings[:2], warnings[2:4], warnings[4:]):
+            actual = [site for site in warnings if site not in omitted]
+            trial = dict(status="diagnostic_change", witnesses={"REPORT.fallback": [warnings, actual]})
+            self.assertEqual(witness(profile, trial), "REPORT.fallback")
+        self.assertIsNone(witness(profile, dict(status="compiler_error")))
+
     def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
         profile = "unindexed-members"
         self.assertIn(profile, profiles.PARTIAL)

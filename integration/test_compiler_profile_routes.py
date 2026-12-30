@@ -1587,6 +1587,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(rows[0]["planned"], ["unindexed-members", "suite", "job-index", "exact-lookup"])
         self.assertEqual(rows[1]["planned"], ["unindexed-members", "suite", "exact-lookup", "accessors"])
 
+    def test_partial_member_groups_need_both_compilers_before_taking_a_slot(self):
+        names = ["bindings", "suite", "related-indexed", "shelf-views"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["shelf-views"][VERSIONS[-1]].remove(3)
+        methods = ["supportsMethodIndex", "supportsPropertyIndex", "coversMembers", "coversMembers", "supportsAccessors"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "CallableAnalyzer.kt" if method == "coversMembers" else "AccessibilityAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table],
+                         [["shelf-views", "suite"]] * 3 + [["related-indexed", "suite"], ["bindings", "suite"]])
+
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

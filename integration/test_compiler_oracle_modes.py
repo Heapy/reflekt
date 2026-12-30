@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from compiler_oracle_modes import (
-    CLEAN_CATALOGS, catalog_report, check_strict, compare, mode_profiles, options, quiet_output, strict_command,
+    CLEAN_CATALOGS, catalog_report, check_strict, compare, mode_contract, mode_profiles, options, quiet_output, strict_command,
 )
 from compiler_profile_diagnostics import CHECKED_PROFILES, SAFE_SITES, WARNINGS, observations
 from compiler_profile_inputs import ADAPTER_PROFILES, PORTABLE_PROFILES, PROFILES, units
@@ -19,6 +19,17 @@ STRICT = "Query.kt:2:8: error: reflekt STRICT: members (indexed operation may re
 
 
 class OracleModesTest(unittest.TestCase):
+    def test_indexed_properties_add_one_warning_without_changing_direct_reads(self):
+        name = "shelf-views"
+        enabled = {"application": PROFILES[name][-1], **observations(name)}
+        indexed = mode_contract(name, "disabled")
+        warning = "32:27 declaredMemberProperties (indexed operation may require JVM fallback)"
+        self.assertNotIn(warning, enabled["REPORT.fallback"])
+        self.assertEqual(indexed, {**enabled, "REPORT.fallback": sorted([*enabled["REPORT.fallback"], warning])})
+        self.assertEqual(mode_contract(name, "enabled"), enabled)
+        self.assertEqual(observations(name)["REPORT.fallback"], enabled["REPORT.fallback"])
+        self.assertEqual(mode_contract("unindexed-members", "disabled"), mode_contract("unindexed-members", "enabled"))
+
     def test_only_complete_catalogs_expect_no_diagnostics_in_either_policy(self):
         self.assertEqual(CLEAN_CATALOGS, PORTABLE_PROFILES - {"portable-binary", "portable-filter", "portable-parents"})
         self.assertFalse(CLEAN_CATALOGS.intersection(mode_profiles()))

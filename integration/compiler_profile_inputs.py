@@ -67,6 +67,11 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "shelf-views": ("Shelves", None, "boundary.ShelvesKt",
+                    "shelves|[check, code, equals, hashCode, owner, toString];[check];[code];[owner];"
+                    "[check, code, equals, hashCode, toString];[code];"
+                    "[count, equals, hashCode, kind, title, toString];[count, kind];[title];"
+                    "[count, equals, hashCode, toString];[title];[equals, hashCode, item, open, toString]"),
     "stamp-methods": ("Stamps", None, "boundary.StampsKt", stamp_methods()),
     "parcel-rates": ("ParcelRates", None, "boundary.ParcelRatesKt",
                      "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"),
@@ -527,7 +532,7 @@ PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-ro
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "revoked-defaults", "product", "dispatch-views", "mixer",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
+           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags", "shelf-views"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 for profile in PORTABLE_READERS:
     LIBRARIES[profile] = FIXTURES / "CompileOnlyMarker.kt"

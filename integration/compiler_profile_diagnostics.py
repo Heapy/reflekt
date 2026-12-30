@@ -193,6 +193,18 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "shelf-views": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (27, 69)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (31, 55)),
+        (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (32, 27), (35, 29)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (33, 29)),
+        (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (33, 59), (36, 29)),
+        (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (35, 76)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 27), (34, 29), (36, 65)),
+        (FULL_CLASS, "GET|declaredMemberExtensionProperties|1||kotlin.collections.Collection", (32, 72)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (34, 59)),
+    ]),
     "stamp-methods": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (29, 27), (46, 47)),
     ], [

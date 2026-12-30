@@ -229,7 +229,8 @@ RULES = (
     (r"SuspendViews\.result$|CompilerSymbols\.coroutineSuspended", "suspend-results handles"),
     (r"Reference|SuspendViews\.", "handles bridges accessors"),
     (r"AccessibilityAnalyzer\.isInheritedEnumMethod$", "commands bindings"),
-    (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsMethodIndex|supportsPropertyIndex|supportsAccessors)$"
+    (r"AccessibilityAnalyzer\.(supportsMethodIndex|supportsPropertyIndex)$", "shelf-views bindings restricted accessors"),
+    (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsAccessors)$"
      r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
     (r"ParameterLayout\.isObjectReceiver$", "static-receiver slots reified bridges"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
@@ -241,7 +242,7 @@ RULES = (
     (r"LiteralAnalyzer\.analyze$", "jvm-factories related-indexed origin-queries creation-full rejections"),
     (r"ClassAnalyzer\.literalClass$", "dsl-owners binary-layout related-indexed"),
     (r"ClassAnalyzer\.|LiteralAnalyzer\.|ReflectionResolver\.", "related-indexed private-table abstract"),
-    (r"CallableAnalyzer\.coversMembers$", "related-indexed hidden related"),
+    (r"CallableAnalyzer\.coversMembers$", "shelf-views related-indexed hidden related"),
     (r"CallableAnalyzer\.|QuerySpecialization\.", "related scope hidden"),
     (r"CompactMetadata\.(hasPlainClassFacts|hasPlainSignature)$", "facts slots defaults"),
     (r"^MetadataGenerator\.mask$", "slots defaults bridges internal-paths parent-rows local-rows"),
