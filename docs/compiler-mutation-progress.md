@@ -139,19 +139,25 @@ These are triage hints. External calls or reflection can reach a helper. An inli
 
 ## Generic owner regressions
 
+**Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. Check the class receiver on the generated forwarding method for `call` and fully supplied `callBy`. Preserve the interface receiver when `callBy` omits the optional value. No mutation credit.
+
 **Omitted varargs.** On `e808b536` and `ef396648`, `Labels : Rack<String>` inherits `put(vararg items: T)` with `T : CharSequence`. On 2.5.0, omitting the array in `callBy` allocates `CharSequence[]` with Full and `String[]` on both index classpaths. Explicit `String[]` agrees. On 2.4.21 all cases use `String[]`. Each result repeated twice in fresh JVMs. Check whether `KParameter.emptyVararg` should use the JVM declaration component on 2.5.0. No mutation credit.
 
 ### Resolved standalone index discrepancy
 
 At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
 
-After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [classifier](../integration/compiler_oracles/regressions/OwnerBound.kt) and [vararg](../integration/compiler_oracles/regressions/OmittedVararg.kt) checks. A mismatch after successful runs returns exit 1.
+After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run each check separately. A mismatch after successful runs returns exit 1.
 
 ```bash
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json OmittedVararg
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault --disable-passes
 ```
 
 ## Targeted evidence

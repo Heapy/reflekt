@@ -9,14 +9,21 @@ from tempfile import TemporaryDirectory
 from compiler_audit import compile_source, register_providers
 from compiler_campaign import inputs
 from compiler_mutation.plan import VERSIONS
-from compiler_mutation.runner import JVM
+from compiler_mutation.runner import JVM, execute
+from compiler_oracle_modes import options
+
+
+def without_passes(command, log, timeout):
+    return execute(options(command, True, "REPORT"), log, timeout)
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("config", type=Path)
-    parser.add_argument("fixture", nargs="?", choices=("OwnerBound", "OmittedVararg"), default="OwnerBound")
+    parser.add_argument("fixture", nargs="?", choices=("OwnerBound", "OmittedVararg", "BridgeDefault"),
+                        default="OwnerBound")
+    parser.add_argument("--disable-passes", action="store_true", help="Disable all optional Reflekt optimizations")
     args = parser.parse_args()
     paths, _ = inputs(args.config)
     source = Path(__file__).with_name(args.fixture + ".kt")
@@ -29,7 +36,8 @@ def main():
                 output = Path(work) / version / name
                 output.parent.mkdir(exist_ok=True)
                 log = output.with_suffix(".log")
-                if compile_source(cp, source, output, log, plugin):
+                launch = without_passes if plugin and args.disable_passes else execute
+                if compile_source(cp, source, output, log, plugin, launch=launch):
                     raise RuntimeError(log.read_text())
                 if plugin and not register_providers(output):
                     raise ValueError("Missing generated provider")
