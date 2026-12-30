@@ -1,6 +1,11 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_incremental_score import VERSIONS, report
+from compiler_incremental_score import VERSIONS, measured_profiles, report
+from compiler_mutation.plan import digest
+from compiler_observability import source_locations
 
 
 def inventory(*methods):
@@ -16,13 +21,29 @@ def inventory(*methods):
     return dict(population="full", versions=list(VERSIONS), selected=ids, sites=sites), hashes
 
 
-def trial(key, status=None, credit=False, profile="reader"):
+def trial(key, status=None, credit=False, profile="reader", *, reached=None):
     result = dict(status=status)
     if credit:
         result["witnesses"] = {"application": ["receipt|ok", "receipt|wrong"]}
-    return dict(id=key, paired=[profile] if status else [],
+    if reached is None:
+        reached = VERSIONS if status else ()
+    return dict(id=key, control=profile, paired=[profile] if set(reached) == set(VERSIONS) else [],
+                profiles={v: [profile] if v in reached else [] for v in VERSIONS},
                 observations={profile: result} if status else {},
                 credit=dict(profile=profile, witness="application") if credit else None)
+
+
+def inspect(base, head, before=(), after=(), **options):
+    def ledgers(inventory, samples):
+        sites = {s["id"]: s for s in inventory[0]["sites"]}
+        for rows in samples:
+            data = []
+            for row in rows:
+                site = sites[row["id"]]
+                data.append(dict(row, source=source_locations(site), method=site["method"], operation=site["operation"]))
+            yield {r["control"] for r in rows}, data
+
+    return report(base, head, ledgers(base, before), ledgers(head, after), **options)
 
 
 class IncrementalScoreTest(unittest.TestCase):
@@ -31,7 +52,7 @@ class IncrementalScoreTest(unittest.TestCase):
         self.head = inventory(("read", "a", "AC"), ("added", "cd", "EF"))
 
     def test_one_changed_version_includes_the_entire_method_despite_matching_id(self):
-        result = report(self.base, self.head)
+        result = inspect(self.base, self.head)
         self.assertEqual(result["categories"], {"new": 2, "modified": 1})
         self.assertEqual(result["removed_method_sites"], ["b"])
         self.assertEqual(result["denominator"], 3)
@@ -41,7 +62,7 @@ class IncrementalScoreTest(unittest.TestCase):
         moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
         for target in moved[0]["sites"][0]["targets"].values():
             target.update(instruction=21, line=7)
-        result = report(self.base, moved)
+        result = inspect(self.base, moved)
         self.assertEqual(result["categories"], {"unchanged": 2})
         self.assertEqual(result["denominator"], 0)
         self.assertEqual((result["minimum"], result["target"]), (0, 0))
@@ -53,27 +74,26 @@ class IncrementalScoreTest(unittest.TestCase):
         for site in head[0]["sites"]:
             target = site["targets"][VERSIONS[-1]]
             target["instruction"] = 1 - target["instruction"]
-        result = report(base, head, after=[[trial("c", "survived"), trial("d", "survived")]])
+        result = inspect(base, head, after=[[trial("c", "survived"), trial("d", "survived")]])
         self.assertEqual(result["categories"], {"ambiguous": 2})
         self.assertEqual(result["denominator"], 2)
         self.assertIsNone(result["score_percent"])
 
     def test_partial_pilots_never_drop_unreached_sites_or_double_count_a_witness(self):
         data = [trial("a", "value_change", True), trial("c", "compiler_error"), trial("d")]
-        result = report(self.base, self.head, after=[data, data])
+        result = inspect(self.base, self.head, after=[data, data])
         self.assertEqual((result["tested"], result["confirmed"], result["unpaired"]), (2, 1, 1))
         self.assertIsNone(result["score_percent"])
         self.assertAlmostEqual(result["lower_bound_percent"], 100 / 3)
-        full = report(self.base, self.head, after=[data], full_campaign=True)
+        full = inspect(self.base, self.head, after=[data], full_campaign=True)
         self.assertAlmostEqual(full["score_percent"], 100 / 3)
         self.assertEqual((full["minimum"], full["target"]), (2, 3))
         self.assertNotIn("passed", full)
         self.assertNotIn("target_met", full)
 
     def test_paired_unexecuted_site_is_scheduled_and_uncredited_changes_are_excluded(self):
-        data = [trial("a", "diagnostic_change"), trial("c", "application_error"), trial("d")]
-        data[-1]["paired"] = ["reader"]
-        result = report(self.base, self.head, after=[data])
+        data = [trial("a", "diagnostic_change"), trial("c", "application_error"), trial("d", reached=VERSIONS)]
+        result = inspect(self.base, self.head, after=[data])
         self.assertEqual(result["paired_pending"], ["d"])
         self.assertEqual(result["confirmed"], 0)
         self.assertIsNone(result["score_percent"])
@@ -82,14 +102,14 @@ class IncrementalScoreTest(unittest.TestCase):
         before = [[trial("a", "value_change", True), trial("b")]]
         for name, status in [("other", "needs_replay"), ("reader", "unconfirmed_on_repeat")]:
             after = [[trial("a", "survived", profile=name), trial("b")]]
-            result = report(self.base, self.base, before, after)
+            result = inspect(self.base, self.base, before, after)
             self.assertEqual(result["previous_witnesses"][0]["state"], status)
 
     def test_new_detector_can_retain_a_site_while_the_old_witness_regresses(self):
         baseline = [trial("a", "value_change", True), trial("b", "value_change", True)]
         head = [trial("a", "value_change", True, "other"), trial("b", "value_change", True, "other")]
         retry = [trial("a", "survived"), trial("b", "compiler_error")]
-        result = report(self.base, self.base, [baseline], [head, retry])
+        result = inspect(self.base, self.base, [baseline], [head, retry])
         self.assertEqual(result["previous_counts"], {"retained": 2})
         self.assertEqual(result["observation_counts"], {"survived": 1, "unconfirmed": 1})
         a, b = result["previous_witnesses"]
@@ -105,7 +125,7 @@ class IncrementalScoreTest(unittest.TestCase):
         head[0]["observations"]["reader"]["witnesses"]["trace"] = ["first", "second"]
         head[1]["observations"]["reader"]["witnesses"]["application"][1] = "receipt|different"
         moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
-        result = report(self.base, moved, [base], [head[::-1], head[::-1]])
+        result = inspect(self.base, moved, [base], [head[::-1], head[::-1]])
         self.assertEqual(result["observation_counts"], {"reproduced": 1, "changed": 1})
         b, x = result["previous_witnesses"]
         self.assertEqual((x["base"], x["head"]), ("a", "x"))
@@ -119,18 +139,18 @@ class IncrementalScoreTest(unittest.TestCase):
             row["observations"]["suite"]["witnesses"] = {probe: ["1|0|yes", "1|0|no"]}
             return [row, trial("b")]
 
-        result = report(self.base, self.base, [campaign("keys/true")], [campaign("labels/true")])
+        result = inspect(self.base, self.base, [campaign("keys/true")], [campaign("labels/true")])
         self.assertEqual(result["observation_counts"], {"changed": 1})
         check = result["previous_witnesses"][0]["observations"]["suite"]
         self.assertEqual(check["after"][0]["key"], "labels/true")
 
     def test_paired_pending_missing_and_mixed_trials_remain_separate(self):
         base = [trial(k, "value_change", True) for k in "ab"]
-        head = [trial("a"), trial("b")]
-        head[0]["paired"] = ["reader"]
-        result = report(self.base, self.base, [base], [head])
+        head = [trial("a", reached=VERSIONS), trial("b")]
+        result = inspect(self.base, self.base, [base], [head])
         self.assertEqual(result["observation_counts"], {"paired_pending": 1, "no_paired_evidence": 1})
-        mixed = report(self.base, self.base, [base], [base, [trial("a", "survived"), trial("b")]])
+        self.assertEqual(result["coverage_counts"], {"paired": 1, "no_hits": 1})
+        mixed = inspect(self.base, self.base, [base], [base, [trial("a", "survived"), trial("b")]])
         self.assertEqual(mixed["observation_counts"], {"mixed": 1, "reproduced": 1})
 
     def test_missing_private_or_identical_observations_cannot_verify_a_repeat(self):
@@ -140,27 +160,64 @@ class IncrementalScoreTest(unittest.TestCase):
             row["credit"]["witness"] = key
             row["observations"]["reader"]["witnesses"] = evidence
             with self.assertRaises(ValueError):
-                report(self.base, self.base, [[row, trial("b")]])
+                inspect(self.base, self.base, [[row, trial("b")]])
 
     def test_only_a_correctly_labeled_public_diagnostic_can_repeat(self):
         row = trial("a", "diagnostic_change", True)
         ledger = [[row, trial("b")]]
         with self.assertRaises(ValueError):
-            report(self.base, self.base, ledger)
+            inspect(self.base, self.base, ledger)
         row["observations"]["reader"]["witnesses"] = {"REPORT.calls": [2, 1]}
         row["credit"]["witness"] = "REPORT.calls"
-        result = report(self.base, self.base, ledger, ledger)
+        result = inspect(self.base, self.base, ledger, ledger)
         self.assertEqual(result["observation_counts"], {"reproduced": 1})
         row["observations"]["reader"]["status"] = "value_change"
         with self.assertRaises(ValueError):
-            report(self.base, self.base, ledger)
+            inspect(self.base, self.base, ledger)
 
     def test_invalid_credits_and_partial_inventories_are_rejected(self):
         for status in ("compiler_error", "timed_out", "survived", "version_disagreement"):
             with self.assertRaises(ValueError):
-                report(self.base, self.base, after=[[trial("a", status, True), trial("b")]])
+                inspect(self.base, self.base, after=[[trial("a", status, True), trial("b")]])
         with self.assertRaises(ValueError):
-            report(self.base, self.base, after=[[trial("a")]])
+            inspect(self.base, self.base, after=[[trial("a")]])
         self.head[0]["selected"].pop()
         with self.assertRaises(ValueError):
-            report(self.base, self.head)
+            inspect(self.base, self.head)
+
+    def test_control_manifest_pins_the_inputs_even_if_they_miss_every_site(self):
+        with TemporaryDirectory() as root:
+            manifest = dict(profiles=["reader"])
+            path = Path(root) / "manifest.json"
+            path.write_text(json.dumps(manifest))
+            self.assertEqual(measured_profiles(root, digest(manifest)), {"reader"})
+            path.write_text(json.dumps(dict(profiles=["other"])))
+            with self.assertRaises(ValueError):
+                measured_profiles(root, digest(manifest))
+
+    def test_unmeasured_control_is_distinct_from_a_missing_hit_on_one_or_both_compilers(self):
+        before = [[trial("a", "value_change", True), trial("b", "value_change", True)]]
+        moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
+        for version in VERSIONS:
+            head = [trial("b"), trial("x", reached=[version])]
+            result = inspect(self.base, moved, before, [head, head])
+            self.assertEqual(result["coverage_counts"], {"no_hits": 1, "one_version": 1})
+            b, x = result["previous_witnesses"]
+            self.assertEqual(b["coverage"]["reader"]["hits"], [[]])
+            self.assertEqual(x["coverage"]["reader"]["hits"], [[version]])
+            self.assertEqual(result["observation_counts"], {"no_paired_evidence": 2})
+        other = [trial(k, "value_change", True, "other") for k in "bx"]
+        result = inspect(self.base, moved, before, [other])
+        self.assertEqual(result["coverage_counts"], {"not_measured": 2})
+        self.assertEqual(result["previous_counts"], {"retained": 2})
+
+    def test_complementary_one_sided_controls_never_become_a_paired_trial(self):
+        before = [[trial("a", "value_change", True), trial("b")]]
+        heads = [[trial("a", reached=[v]), trial("b")] for v in VERSIONS]
+        result = inspect(self.base, self.base, before, heads)
+        self.assertEqual(result["coverage_counts"], {"mixed": 1})
+        self.assertEqual(result["observation_counts"], {"no_paired_evidence": 1})
+        self.assertEqual(result["confirmed"], 0)
+        heads[0][0]["paired"] = ["reader"]
+        with self.assertRaises(ValueError):
+            inspect(self.base, self.base, before, heads)

@@ -8,7 +8,7 @@ from compiler_branch_paths import default_asm, scan_payloads
 from compiler_mutation.evidence import requirements
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_pilot_deltas import replay
-from compiler_profile_grade import CHANGES, PUBLIC, STATUSES, suite_witness
+from compiler_profile_grade import CHANGES, PUBLIC, STATUSES, check_coverage, suite_witness
 
 
 def method(site):
@@ -123,13 +123,31 @@ def compare_observations(before, after, paired):
     return dict(state=state, before=details(before), after=details(after))
 
 
-def evidence(plan, ledgers):
+def coverage(samples):
+    # Keep contradictory reruns separate. Two one-sided controls cannot form a pair.
+    if not samples:
+        state = "not_measured"
+    elif len(samples) > 1:
+        state = "mixed"
+    else:
+        versions, = samples
+        state = "paired" if len(versions) == len(VERSIONS) else "one_version" if versions else "no_hits"
+    return dict(state=state, hits=[list(versions) for versions in sorted(samples)])
+
+
+def evidence(plan, ledgers, watch=None):
     paired, trials, kills = defaultdict(set), defaultdict(dict), defaultdict(set)
-    for ledger in ledgers:
+    hits = defaultdict(set)
+    sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
+    for profiles, ledger in ledgers:
         if [row["id"] for row in ledger] != plan["selected"]:
             raise ValueError("Replay inventory mismatch")
         for row in ledger:
             key = row["id"]
+            check_coverage(row, sites[key], profiles)
+            if watch and key in watch:
+                for name in watch[key] & profiles:
+                    hits[key, name].add(tuple(v for v in VERSIONS if name in row["profiles"][v]))
             paired[key].update(row["paired"])
             credit = row["credit"]
             if credit and credit["profile"] not in row["observations"]:
@@ -141,13 +159,14 @@ def evidence(plan, ledgers):
             # Only the independently replayed dispatcher's credit can enter the numerator.
             if credit:
                 kills[key].add(credit["profile"])
-    return paired, trials, kills
+    return paired, trials, kills, hits
 
 
 def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
-    _, originals, prior = evidence(base[0], before)
-    paired, trials, kills = evidence(head[0], after)
+    _, originals, prior, _ = evidence(base[0], before)
+    watch = {key: prior[old] for key, old in matches.items() if old in prior}
+    paired, trials, kills, hits = evidence(head[0], after, watch)
     ids = sorted(key for key, group in groups.items() if group != "unchanged")
     sites = {s["id"]: s for s in head[0]["sites"]}
     rows = []
@@ -175,7 +194,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
             for name in sorted(prior[old])
         }
         checks.append(dict(base=old, head=key, state=state, previous=sorted(prior[old]), repeated=sorted(repeated),
-                           current=sorted(kills.get(key, ())), observations=observations))
+                           current=sorted(kills.get(key, ())), observations=observations,
+                           coverage={name: coverage(hits[key, name]) for name in observations}))
     total = len(ids)
     tested = sum(key in trials for key in ids)
     credited = sum(key in kills for key in ids)
@@ -185,6 +205,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
     return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
                 status=status, previous_counts=Counter(item["state"] for item in checks),
                 observation_counts=Counter(o["state"] for row in checks for o in row["observations"].values()),
+                coverage_counts=Counter(c["state"] for row in checks for c in row["coverage"].values()),
                 inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,
                 denominator=total, tested=tested, confirmed=credited, remaining=total - tested,
                 paired_pending=pending, unpaired=sum(not paired[k] for k in ids) if paired else None,
@@ -192,6 +213,14 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
                 previous_witnesses=checks, sites=rows)
+
+
+def measured_profiles(archive, bundle):
+    # A profile with no hits anywhere is absent from every row of the coverage map.
+    manifest = json.loads((Path(archive) / "manifest.json").read_bytes())
+    if digest(manifest) != bundle:
+        raise ValueError("Control manifest differs from its independent pin")
+    return set(manifest["profiles"])
 
 
 def main():
@@ -212,7 +241,8 @@ def main():
         for kind in ("pilot", "campaign"):
             for checkout, archive, bundle, results, summary in getattr(args, side + "_" + kind):
                 pins.append(dict(side=side, kind=kind, bundle=bundle, results=results, summary=summary))
-                yield replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign")
+                rows = replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign")
+                yield measured_profiles(archive, bundle), rows
 
     result = report(base, head, ledgers("base", args.base[2]), ledgers("head", args.head[2]),
                     full_campaign=bool(args.head_campaign))
