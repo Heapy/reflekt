@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|java-parents|recovery|friends|all) ;;
+    module|dsl|factory|dependency|plain|eligibility|incomplete|parents|java-parents|recovery|friends|direct|all) ;;
     *) echo "Unknown constructor edit sequence $2" >&2; exit 2 ;;
 esac
 folder=build/constructor-history-$version
@@ -961,5 +961,75 @@ KOTLIN
             assert_incremental friends/Hidden friends/test/Query
             diff -u "$folder/friends-$producer-"{base,restored}.bytecode
         done
+        ;;&
+    direct|all)
+        # A compiler-only JAR added by the build author is absent from compileClasspath.
+        echo 'include("vendor", "direct")' >> "$folder/settings.gradle.kts"
+        direct=$folder/direct
+        vendor=$folder/vendor
+        mkdir -p "$direct/src/main/kotlin" "$vendor/src/main/kotlin"
+        echo 'plugins { kotlin("jvm") }' > "$vendor/build.gradle.kts"
+        cat > "$direct/build.gradle.kts" <<'GRADLE'
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+plugins {
+    kotlin("jvm")
+    id("io.heapy.reflekt")
+    application
+}
+val library = files("plain.jar")
+tasks.named<KotlinCompile>("compileKotlin") { libraries.from(library) }
+dependencies { runtimeOnly(library) }
+application { mainClass = "query.QueryKt" }
+GRADLE
+        cat > "$direct/src/main/kotlin/Query.kt" <<'KOTLIN'
+package query
+import kotlin.reflect.full.createInstance
+import vendor.Plain
+fun main() {
+    check(runCatching { Class.forName("kotlin.reflect.jvm.internal.KClassImpl") }.isFailure)
+    val result = try { Plain::class.createInstance().n.toString() }
+        catch (_: IllegalArgumentException) { "ambiguous" }
+    println("state " + result + " calls=" + Plain.calls)
+}
+KOTLIN
+        echo 'package unrelated; class Sentinel' > "$direct/src/main/kotlin/Sentinel.kt"
+        replace_library() {
+            cat > "$vendor/src/main/kotlin/Plain.kt" <<KOTLIN
+package vendor
+class Plain(val n: Int = 9) {
+    companion object { var calls = 0 }
+    init { calls++ }
+    private constructor(s: String $1) : this($2)
+}
+KOTLIN
+            build vendor-"$3" :vendor:jar
+            cp "$vendor/build/libs/vendor.jar" "$direct/plain.jar"
+        }
+        run_direct() {
+            local tag=$1
+            shift
+            build direct-"$tag" --configuration-cache "$@" :direct:run
+            grep '^state ' "$folder/direct-$tag.log" | tee "$folder/direct-$tag.txt"
+            javap -p -c "$direct/build/classes/kotlin/main/query/QueryKt"*.class > "$folder/direct-$tag.bytecode"
+        }
+        replace_library '' 1 initial
+        run_direct initial
+        grep -Fxq 'state 9 calls=1' "$folder/direct-initial.txt"
+        replace_library '= "default"' 2 edited
+        run_direct edited
+        run_direct rebuilt :direct:clean
+        grep -Fq 'Configuration cache entry reused.' "$folder/direct-edited.log"
+        grep -Fxq 'state ambiguous calls=0' "$folder/direct-rebuilt.txt"
+        diff -u "$folder/direct-"{rebuilt,edited}.txt
+        diff -u "$folder/direct-"{rebuilt,edited}.bytecode
+        replace_library '= "changed"' 3 body
+        run_direct body
+        grep -Fq ':direct:compileKotlin UP-TO-DATE' "$folder/direct-body.log"
+        diff -u "$folder/direct-"{rebuilt,body}.txt
+        replace_library '' 4 restored
+        run_direct restored
+        diff -u "$folder/direct-"{initial,restored}.txt
+        diff -u "$folder/direct-"{initial,restored}.bytecode
         ;;
 esac
