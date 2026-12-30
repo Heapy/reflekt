@@ -1,6 +1,7 @@
 package cases
 
 import kotlin.reflect.KClass
+import kotlin.reflect.full.companionObject
 import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.declaredMembers
 import kotlin.reflect.full.isSubclassOf
@@ -30,6 +31,20 @@ annotation class ReadRelation(val value: RelationFlag = RelationFlag.YES)
 @ReadCreation class HeaderCreation
 @ReadConstructors class HeaderConstructor
 @ReadRelation class HeaderRelation
+
+enum class BeforeCompanion { YES; init { classReads += "before" } }
+enum class AtCompanion { YES; init { classReads += "companion" } }
+enum class AfterCompanion { YES; init { classReads += "after" } }
+annotation class ReadBefore(val value: BeforeCompanion = BeforeCompanion.YES)
+annotation class ReadCompanion(val value: AtCompanion = AtCompanion.YES)
+annotation class ReadAfter(val value: AfterCompanion = AfterCompanion.YES)
+@ReadBefore open class NestedBase
+class HeaderOrder {
+    private class Zebra : NestedBase()
+    @ReadCompanion companion object
+    @ReadAfter class Apple
+    fun ping() = "ok"
+}
 
 enum class GetterOwner { YES; init { classReads += "getter" } }
 enum class SetterOwner { YES; init { classReads += "setter" } }
@@ -62,6 +77,7 @@ private fun compareAccessorHeaders() {
 
 private fun declared(type: KClass<*>) = type.declaredMembers.single().name
 private fun constructors(type: KClass<*>) = type.constructors.size
+private fun companion(type: KClass<*>) = type.companionObject
 
 fun compareClassAnnotations() {
     val instance = HeaderChild()
@@ -83,4 +99,9 @@ fun compareClassAnnotations() {
     check(HeaderRelation::class.isSubclassOf(Any::class))
     println("case class-annotations subclass $classReads")
     compareAccessorHeaders()
+    classReads.clear()
+    check(companion(HeaderOrder::class) == HeaderOrder.Companion::class)
+    println("case class-annotations companion $classReads")
+    check(declared(HeaderOrder::class) == "ping")
+    println("case class-annotations nested $classReads")
 }

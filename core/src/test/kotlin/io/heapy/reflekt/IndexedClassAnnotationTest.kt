@@ -4,13 +4,14 @@ import io.heapy.reflekt.contract.IndexFormat
 import io.heapy.reflekt.index.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.*
+import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.isKotlinSubclass
 import java.net.URL
 import java.util.Enumeration
 import kotlin.reflect.*
 import kotlin.test.*
 
-internal class HeaderIndex(val policy: Int) : HeaderClasses(IndexedHeaders::class.java.name) {
+internal class HeaderIndex(val policy: Int, val hidden: Boolean = false) : HeaderClasses(IndexedHeaders::class.java.name) {
     override fun getResources(name: String): Enumeration<URL> =
         if (name == IndexFormat.SERVICE) parent.getResources("class-headers/$name") else super.getResources(name)
 
@@ -44,8 +45,13 @@ internal class IndexedHeaders : ReflektIndex {
         sink.addType(Subject::class, "", "", null, loader.policy or CLASS_FINAL or CLASS_CONCRETE, null) { table ->
             with(table) {
                 superclasses(listOf(HeaderCases.Left::class, Service::class, HeaderCases.Right::class))
-                nestedClasses(listOf(Subject.Companion::class, Subject.Sibling::class))
-                companionObject(Subject.Companion::class)
+                annotations(listOf(Deprecated("subject")))
+                val nested = listOf(Subject.Companion::class, Subject.Sibling::class)
+                if (loader.hidden) nestedClassHeaders(nested, Subject.Companion::class)
+                else {
+                    nestedClasses(nested)
+                    companionObject(Subject.Companion::class)
+                }
                 add(::Subject, typeOf<() -> Subject>(), FUNCTION_CONSTRUCTOR, emptyList()) { Subject() }
                 add(Subject::ping, typeOf<(Subject) -> String>(), FUNCTION_PUBLIC, emptyList()) { (it[0] as Subject).ping() }
                 plainParameter(null, PARAMETER_INSTANCE)
@@ -86,6 +92,11 @@ class IndexedClassAnnotationTest {
         assertEquals(declaration + "left", classes.reads)
         assertFalse(isKotlinSubclass(classes.type, String::class))
         assertEquals(jvm, classes.reads)
+
+        val ancestor = HeaderIndex(modern)
+        val root = ancestor.loadClass(HeaderCases.Root::class.java.name).kotlin
+        assertTrue(isKotlinSubclass(ancestor.type, root))
+        assertEquals(declaration + listOf("left", "root"), ancestor.reads)
     }
 
     @Test fun companionLookupStopsBeforeUnusedNestedTypes() {
@@ -97,6 +108,32 @@ class IndexedClassAnnotationTest {
         val classes = HeaderIndex(CLASS_ANNOTATION_MASK)
         assertNotNull(classes.entry.uniqueMember("ping", invoke = false))
         assertEquals(descriptors + listOf("nested", "other"), classes.reads)
+    }
+
+    @Test fun headerTokensDoNotPublishAnIncompleteListOrAHiddenCompanion() {
+        val classes = HeaderIndex(modern, hidden = true)
+        val entry = classes.entry
+        assertNull(entry.details.companionObject)
+        assertNull(entry.details.nestedClasses)
+        assertSame(Unavailable, entry.resolve(ClassOperation.NESTED_CLASSES))
+        assertEquals(declaration, classes.reads)
+        for (operation in listOf(ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE)) {
+            assertSame(Unavailable, entry.resolve(operation))
+            assertEquals(declaration + "nested", classes.reads)
+        }
+        val members = HeaderIndex(CLASS_ANNOTATION_MASK, hidden = true)
+        assertNotNull(members.entry.uniqueMember("ping", invoke = false))
+        assertEquals(descriptors + listOf("nested", "other"), members.reads)
+    }
+
+    @Test fun annotationFilteringAndSubclassChecksDoNotRequireParentOrMemberTables() {
+        val filter = HeaderIndex(modern)
+        assertTrue(annotationMatches(filter.type, Suppress::class).isEmpty())
+        assertEquals(declaration, filter.reads)
+        assertEquals("subject", annotationMatches(filter.type, Deprecated::class).single().message)
+        val owner = HeaderIndex(CLASS_ANNOTATION_LOOKUP)
+        assertTrue(isKotlinSubclass(owner.type, Any::class))
+        assertEquals(declaration, owner.reads)
     }
 
     @Test fun executableShortcutsReadOnlyTheRelevantTables() {

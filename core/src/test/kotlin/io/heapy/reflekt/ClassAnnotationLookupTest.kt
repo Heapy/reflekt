@@ -86,7 +86,8 @@ class ClassAnnotationLookupTest {
             dynamic.entry(policy).resolve(operation)
             assertEquals(expected + "members", dynamic.reads)
         }
-        for (operation in listOf(ClassOperation.MEMBERS, ClassOperation.DECLARED_MEMBERS)) {
+        for (operation in listOf(ClassOperation.MEMBERS, ClassOperation.DECLARED_MEMBERS,
+            ClassOperation.MEMBER_PROPERTIES, ClassOperation.DECLARED_FUNCTIONS)) {
             verify(0, descriptors + "nested", operation)
         }
         verify(CLASS_JVM_MEMBER_DISPATCH, jvm, ClassOperation.MEMBERS)
