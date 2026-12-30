@@ -391,3 +391,11 @@ Read prices before items. A bound getter must initialize the enums from the map 
 Keep `service-discovery` and `class-queries` alongside `shelf`. Replaying both selections against those two inputs, `mail-annotations` and `binary-labels` confirmed **17 additions and nine retained on 39 shared sites**, including one overlapping change with service discovery. Every addition had at least one previous survivor. On macOS, the four earlier inputs in command order used 64, 26, 46 and 40 K2 invocations in 177, 90, 170 and 157 s. The two final selections shared controls and used 112 launches in 445 s. Both versions matched Full. All eight warnings passed REPORT and STRICT with optimization enabled and disabled (26 s).
 
 The array comparison repeated the three additions on five shared sites and four changes at seven newly reached sites (18 and 46 launches in 65 and 186 s). Together these comparisons yielded 20 distinct additions on 44 shared sites of this plan. Keep the prior plan separate. Both versions passed the mode checks for arrays, annotation text, getter views, setter visibility and portable parent queries.
+
+### Runtime catalog choice on 67c60180
+
+All roots carry annotations. Select twice through a function that returns a different annotation on each call. Check order, deduplication, singleton and data flags, and factory availability without invoking the factory. Full and the JVM portable compiler agreed on both K2s, including two evaluations. The REPORT and STRICT comparison stayed quiet (18 s).
+
+Independent replay confirmed **six additions on 18 shared sites**. Two mutations lost both selections while still evaluating the selector. A third skipped both evaluations. Two removed regular factories and one lost the singleton factory. The new input also had two survivors, nine application failures and a compiler failure (56 K2 launches in 202 s). `portable-views` had three survivors, nine application failures and six compiler failures (44 launches in 157 s). `portable-factories` had one survivor, ten application failures and six compiler failures on 17 sites (42 launches in 169 s). Two additions reversed survivors. Four had only failures on the earlier inputs.
+
+Replaying the union with bound getters and array bounds on this plan gave 26 distinct additions and nine retained on 62 shared sites.

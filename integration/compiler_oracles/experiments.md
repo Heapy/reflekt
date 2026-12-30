@@ -872,4 +872,8 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-t
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-dispatch-views dispatch-views
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-access-grants access-grants
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-portable-parents portable-parents
+at_slots choice-views portable-views 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3586 3627 3872 3992 4096 4243 4363
+at_slots choice-factory portable-factories 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3627 3872 3992 4096 4243 4363
+at_slots choice-dynamic portable-choice 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3586 3627 3872 3992 4096 4243 4363
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-choice portable-choice
 ```
