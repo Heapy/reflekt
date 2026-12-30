@@ -73,6 +73,8 @@ The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) co
 
 The [frozen STRICT client](../integration/annotation-replacement.sh) replaces two marker annotations with enum defaults. Neither an ordinary method call nor an explicit argument may initialize them. The first method annotation read loads both on 2.4.21 and just the method on 2.5.0. Reading the parameter’s local wrapper then loads the nested binary default on both.
 
+At `bd319a66` a JDK 17 comparison with fresh enums on signature classes found 28/29 differing initialization traces on 2.4.21 and 18/29 on 2.5.0. Full 2.4.21 reads property types before function parameter and return types during member enumeration. Full 2.5.0 leaves these cold until a call or a value parameter annotation read. Check bound properties separately. Direct Kotlin invocation and ordinary property access must stay cold.
+
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing
@@ -112,7 +114,7 @@ At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the requir
 
 The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally.
 
-At `54bce05f` local JDK 17 PIT killed 2,725/3,021 core mutations. The 241 survivors, 39 uncovered sites and 16 timeouts remain in the denominator. Types reached 377/390, binding 197/205 and resolution 309/324. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
+At `bd319a66` local JDK 17 PIT killed 2,799/3,105 core mutations. The 246 survivors, 42 uncovered sites and 18 timeouts remain in the denominator. Types reached 373/386, binding 197/205 and resolution 309/324. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
 
 #### Compiler calibration
 
@@ -165,7 +167,7 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-[Header lookup](../integration/query-history.sh) adds an enum default to a marker on the superclass of a nested class, edits the caller alone and removes the default. Before `9e6bb61a`, both K2 versions missed initialization on companion lookup even on a clean build. Before `26f7c7ad` the same call on an excluded owner initialized a sibling declared after its companion. Both versions now match clean builds. Removing the generated reader recompiles only the owner and caller.
+[Header lookup](../integration/query-history.sh) adds an enum default to a marker on the superclass of a nested class, edits the caller alone and removes the default. Before `9e6bb61a`, both K2 versions missed initialization on companion lookup even on a clean build. Before `26f7c7ad` the same call on an excluded owner initialized a sibling declared after its companion. Both versions now match clean builds. Removing the generated reader recompiles only the owner and caller. The same edit moves `End` before `Base()` without changing the JVM superclass or interface list. `Base::class.isSuperclassOf(Order::class)` must then initialize the enum on `End` before returning true.
 
 The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers ten edits to query helpers, argument conversions, scalar invokers, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Changing `TripleInvoker`, `rejectPrimitive` or `constructionFailure` recompiled only the edited dependency and its one emitter. Restoring the dependency recovered the original bytecode and behavior.
 
@@ -463,7 +465,9 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-The Linux `matrix.json` files at [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) match the macOS replay and Linux at `59820d5b`, `e416abfb`, `afe847cc`, `a0a6471b` and [`c6f06c2f`](https://github.com/Heapy/reflekt/actions/runs/52689270122) byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+The Linux `matrix.json` files at [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) match the macOS replay and Linux at `59820d5b`, `e416abfb`, `afe847cc`, `a0a6471b`, `c6f06c2f` and [`82335f4d`](https://github.com/Heapy/reflekt/actions/runs/52699462288) byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+
+Both optimization jobs at `82335f4d` rejected the operation token used to prepare a direct `Local::class.objectInstance` read. The [bytecode check](../integration/benchmark_passes.py) now verifies the receiver, annotation read and `INSTANCE` loads in `staticReflection`. With direct invocation disabled it requires the indexed lookup and cast. All seven configurations passed locally on both compilers at `734a0565`.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -489,6 +493,8 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
 At `58e4111b` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,240 links. Both Kotlin versions passed 18 JVM samples and the format 45 → 46 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. The [release rehearsal](https://github.com/Heapy/reflekt/actions/runs/52685889270/attempts/3) at `a0a6471b` passed all four JVM and Apple jobs. [Portable catalogs](https://github.com/Heapy/reflekt/actions/runs/52685321587/attempts/3) passed on Linux and Apple 2.4.21. GitHub could not allocate an Apple 2.5.0 runner in three attempts. The [Pages deployment](https://github.com/Heapy/reflekt/actions/runs/52689270061) at `c6f06c2f` matched ten files at each site root.
+
+The [format 47 rehearsal](https://github.com/Heapy/reflekt/actions/runs/52699470430) at `82335f4d` passed the 46 → 47 migration in both JVM jobs and the 2.5.0 Apple job. All 43 common files matched byte for byte. Two attempts failed to acquire a 2.4.21 Apple runner. This gate remains open.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
