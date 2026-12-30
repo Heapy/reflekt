@@ -115,8 +115,8 @@ fun compareMemberAnnotations() {
     check(property.getter.annotations.single() is ReadGetter)
     // Two processes can enumerate the same class in different orders.
     if ("setter" in memberEvents) {
-        val order = TimedProperty::class.java.declaredMethods.mapNotNull {
-            when (it.name) {
+        val order = MemberOrder.names(TimedProperty::class.java).mapNotNull {
+            when (it) {
                 "getTitle" -> "getter"
                 "setTitle" -> "setter"
                 "getTitle\$annotations" -> "property"
