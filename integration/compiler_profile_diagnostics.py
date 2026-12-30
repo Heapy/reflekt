@@ -299,6 +299,7 @@ SOURCE_CONTRACTS = {
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (35, 40), (43, 32)),
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (37, 37), (39, 24), (45, 25), (47, 32)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (40, 25), (41, 27), (46, 24)),
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (67, 23)),
     ]),
     "stock-levels": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (23, 52)),

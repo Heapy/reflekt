@@ -103,7 +103,8 @@ PROFILES = {
                     "[count, equals, hashCode, toString];[title];[equals, hashCode, item, open, toString]"),
     "stamp-methods": ("Stamps", None, "boundary.StampsKt", stamp_methods()),
     "parcel-rates": ("ParcelRates", None, "boundary.ParcelRatesKt",
-                     "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"),
+                     "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"
+                     "|[]rejected:[L]:[L4]|[]rejected:[L]:[Lzone]"),
     "stock-levels": ("Loads", None, "boundary.LoadsKt",
                      "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
     "dispatch-orders": ("Dispatches", None, "boundary.DispatchesKt",

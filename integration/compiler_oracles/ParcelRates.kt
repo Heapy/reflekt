@@ -45,5 +45,29 @@ fun main() {
     val direct = method.call(receiver, null)
     val named = method.callBy(mapOf(item to Price(9), owner to receiver))
     val raw = failure { method.call(receiver, 6) }
-    println("parcel|[$before]|$invalid:[$rejected]|$zero|$boxed|$omitted|$direct|$named|$raw|$events")
+    val calls = events.toString()
+    val weight = entry(Weight::class, 4)
+    val label = entry(Label::class, "zone")
+    println("parcel|[$before]|$invalid:[$rejected]|$zero|$boxed|$omitted|$direct|$named|$raw|$calls|$weight|$label")
+}
+
+class Weight(val grams: Number) {
+    companion object { init { events.append('L') } }
+    init { events.append(grams) }
+}
+
+class Label<T : CharSequence>(val name: T) {
+    companion object { init { events.append('L') } }
+    init { events.append(name) }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun entry(type: kotlin.reflect.KClass<*>, value: Any): String {
+    events.clear()
+    val create = type.constructors.single() as (Any?) -> Any
+    val before = events.toString()
+    val invalid = failure { create(false) }
+    val rejected = events.toString()
+    create(value)
+    return "[$before]$invalid:[$rejected]:[$events]"
 }

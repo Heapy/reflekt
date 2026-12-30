@@ -2231,15 +2231,17 @@ class CompilerInputTest(unittest.TestCase):
         name = "parcel-rates"
         self.assertNotIn(name, profiles.PARTIAL)
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 12)
+        self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
             "35:40 parameters", "37:37 call", "39:24 call", "40:25 callBy", "41:27 callBy",
-            "43:32 parameters", "45:25 call", "46:24 callBy", "47:32 call",
+            "43:32 parameters", "45:25 call", "46:24 callBy", "47:32 call", "67:23 constructors",
         ])
         expected = profiles.PROFILES[name][-1]
         self.assertEqual(expected, "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|"
-                                   "Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe")
+                                   "Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe|"
+                                   "[]rejected:[L]:[L4]|[]rejected:[L]:[Lzone]")
         for output in (expected.replace("Price(amount=0)", "null"), expected.replace("rejected:[]", "rejected:[L]"),
+                       expected.replace("[L]:[L4]", "[]:[L4]"), expected.replace("[L]:[Lzone]", "[]:[Lzone]"),
                        expected.replace("|rejected|", "|accepted|") + "e", expected.replace("0/a/1", "0/a/null")):
             response = audit.observations(name, output, {}, False)["values"]["application"]
             self.assertEqual(response, output)
