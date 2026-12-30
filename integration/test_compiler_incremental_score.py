@@ -17,8 +17,11 @@ def inventory(*methods):
 
 
 def trial(key, status=None, credit=False, profile="reader"):
+    result = dict(status=status)
+    if credit:
+        result["witnesses"] = {"application": ["receipt|ok", "receipt|wrong"]}
     return dict(id=key, paired=[profile] if status else [],
-                observations={profile: dict(status=status)} if status else {},
+                observations={profile: result} if status else {},
                 credit=dict(profile=profile, witness="application") if credit else None)
 
 
@@ -81,6 +84,76 @@ class IncrementalScoreTest(unittest.TestCase):
             after = [[trial("a", "survived", profile=name), trial("b")]]
             result = report(self.base, self.base, before, after)
             self.assertEqual(result["previous_witnesses"][0]["state"], status)
+
+    def test_new_detector_can_retain_a_site_while_the_old_witness_regresses(self):
+        baseline = [trial("a", "value_change", True), trial("b", "value_change", True)]
+        head = [trial("a", "value_change", True, "other"), trial("b", "value_change", True, "other")]
+        retry = [trial("a", "survived"), trial("b", "compiler_error")]
+        result = report(self.base, self.base, [baseline], [head, retry])
+        self.assertEqual(result["previous_counts"], {"retained": 2})
+        self.assertEqual(result["observation_counts"], {"survived": 1, "unconfirmed": 1})
+        a, b = result["previous_witnesses"]
+        self.assertEqual(a["current"], ["other"])
+        self.assertEqual(b["observations"]["reader"]["after"], [
+            dict(status="compiler_error", key=None, digest=None),
+        ])
+        self.assertEqual(result["confirmed"], 0)
+
+    def test_public_pairs_ignore_uncredited_traces_and_detect_changes_even_when_the_site_moves(self):
+        base = [trial("a", "value_change", True), trial("b", "value_change", True)]
+        head = [trial("x", "value_change", True), trial("b", "value_change", True)]
+        head[0]["observations"]["reader"]["witnesses"]["trace"] = ["first", "second"]
+        head[1]["observations"]["reader"]["witnesses"]["application"][1] = "receipt|different"
+        moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
+        result = report(self.base, moved, [base], [head[::-1], head[::-1]])
+        self.assertEqual(result["observation_counts"], {"reproduced": 1, "changed": 1})
+        b, x = result["previous_witnesses"]
+        self.assertEqual((x["base"], x["head"]), ("a", "x"))
+        observation = b["observations"]["reader"]
+        self.assertNotEqual(observation["before"][0]["digest"], observation["after"][0]["digest"])
+        self.assertNotIn("trace", str(result))
+
+    def test_different_suite_probes_are_distinct_even_with_identical_output(self):
+        def campaign(probe):
+            row = trial("a", "value_change", True, "suite")
+            row["observations"]["suite"]["witnesses"] = {probe: ["1|0|yes", "1|0|no"]}
+            return [row, trial("b")]
+
+        result = report(self.base, self.base, [campaign("keys/true")], [campaign("labels/true")])
+        self.assertEqual(result["observation_counts"], {"changed": 1})
+        check = result["previous_witnesses"][0]["observations"]["suite"]
+        self.assertEqual(check["after"][0]["key"], "labels/true")
+
+    def test_paired_pending_missing_and_mixed_trials_remain_separate(self):
+        base = [trial(k, "value_change", True) for k in "ab"]
+        head = [trial("a"), trial("b")]
+        head[0]["paired"] = ["reader"]
+        result = report(self.base, self.base, [base], [head])
+        self.assertEqual(result["observation_counts"], {"paired_pending": 1, "no_paired_evidence": 1})
+        mixed = report(self.base, self.base, [base], [base, [trial("a", "survived"), trial("b")]])
+        self.assertEqual(mixed["observation_counts"], {"mixed": 1, "reproduced": 1})
+
+    def test_missing_private_or_identical_observations_cannot_verify_a_repeat(self):
+        for key, evidence in [("trace", {"trace": [1, 2]}), ("application", {}),
+                              ("application", {"application": ["same", "same"]})]:
+            row = trial("a", "value_change", True)
+            row["credit"]["witness"] = key
+            row["observations"]["reader"]["witnesses"] = evidence
+            with self.assertRaises(ValueError):
+                report(self.base, self.base, [[row, trial("b")]])
+
+    def test_only_a_correctly_labeled_public_diagnostic_can_repeat(self):
+        row = trial("a", "diagnostic_change", True)
+        ledger = [[row, trial("b")]]
+        with self.assertRaises(ValueError):
+            report(self.base, self.base, ledger)
+        row["observations"]["reader"]["witnesses"] = {"REPORT.calls": [2, 1]}
+        row["credit"]["witness"] = "REPORT.calls"
+        result = report(self.base, self.base, ledger, ledger)
+        self.assertEqual(result["observation_counts"], {"reproduced": 1})
+        row["observations"]["reader"]["status"] = "value_change"
+        with self.assertRaises(ValueError):
+            report(self.base, self.base, ledger)
 
     def test_invalid_credits_and_partial_inventories_are_rejected(self):
         for status in ("compiler_error", "timed_out", "survived", "version_disagreement"):

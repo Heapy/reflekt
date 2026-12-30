@@ -8,7 +8,7 @@ from compiler_branch_paths import default_asm, scan_payloads
 from compiler_mutation.evidence import requirements
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_pilot_deltas import replay
-from compiler_profile_grade import CHANGES
+from compiler_profile_grade import CHANGES, PUBLIC, STATUSES, suite_witness
 
 
 def method(site):
@@ -80,6 +80,49 @@ def classify(base, head):
     return groups, matches, removed
 
 
+def observation(profile, trial, credit):
+    """Fingerprint only the public before/after pair selected by the original verifier."""
+    status = trial["status"]
+    if status not in STATUSES:
+        raise ValueError("Invalid trial status")
+    if not credit or credit["profile"] != profile:
+        return status, "", ""
+    if status not in CHANGES:
+        raise ValueError("Missing credited trial")
+    changes = trial.get("witnesses", {})
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("Missing credited observation")
+    key = credit["witness"]
+    if profile == "suite":
+        if not key or suite_witness(trial) != key:
+            raise ValueError("Invalid suite witness")
+        key, = changes
+    elif key not in PUBLIC | {"application"}:
+        raise ValueError("Expected public witness")
+    elif (key == "application") != (status == "value_change") or ("application" in changes) != (key == "application"):
+        raise ValueError("Mislabeled public observation")
+    pair = changes.get(key)
+    if not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]:
+        raise ValueError("Missing credited observation")
+    return status, key, digest(pair)
+
+
+def compare_observations(before, after, paired):
+    def details(samples):
+        return [dict(status=status, key=key or None, digest=pin or None) for status, key, pin in sorted(samples)]
+
+    if not after:
+        state = "paired_pending" if paired else "no_paired_evidence"
+    elif len(before) > 1 or len(after) > 1:
+        state = "mixed"
+    elif before == after:
+        state = "reproduced"
+    else:
+        (status, key, _), = after
+        state = "changed" if key else "survived" if status == "survived" else "unconfirmed"
+    return dict(state=state, before=details(before), after=details(after))
+
+
 def evidence(plan, ledgers):
     paired, trials, kills = defaultdict(set), defaultdict(dict), defaultdict(set)
     for ledger in ledgers:
@@ -88,22 +131,22 @@ def evidence(plan, ledgers):
         for row in ledger:
             key = row["id"]
             paired[key].update(row["paired"])
+            credit = row["credit"]
+            if credit and credit["profile"] not in row["observations"]:
+                raise ValueError("Missing credited trial")
             for profile, result in row["observations"].items():
                 if profile not in row["paired"]:
                     raise ValueError("Unpaired trial")
-                trials[key].setdefault(profile, set()).add(result["status"])
+                trials[key].setdefault(profile, set()).add(observation(profile, result, credit))
             # Only the independently replayed dispatcher's credit can enter the numerator.
-            if row["credit"]:
-                profile = row["credit"]["profile"]
-                if row["observations"].get(profile, {}).get("status") not in CHANGES:
-                    raise ValueError("Missing credited trial")
-                kills[key].add(profile)
+            if credit:
+                kills[key].add(credit["profile"])
     return paired, trials, kills
 
 
 def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
-    _, _, prior = evidence(base[0], before)
+    _, originals, prior = evidence(base[0], before)
     paired, trials, kills = evidence(head[0], after)
     ids = sorted(key for key, group in groups.items() if group != "unchanged")
     sites = {s["id"]: s for s in head[0]["sites"]}
@@ -112,7 +155,8 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
         site = sites[key]
         rows.append(dict(id=key, kind=groups[key], method=method(site), targets=site["targets"],
                          operation=site["operation"], paired=sorted(paired.get(key, ())),
-                         trials={p: sorted(outcomes) for p, outcomes in trials.get(key, {}).items()},
+                         trials={p: sorted({status for status, _, _ in outcomes})
+                                 for p, outcomes in trials.get(key, {}).items()},
                          witnesses=sorted(kills.get(key, ()))))
     checks = []
     for key, old in sorted(matches.items()):
@@ -125,7 +169,13 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
             state = "unconfirmed_on_repeat"
         else:
             state = "needs_replay"
-        checks.append(dict(base=old, head=key, state=state, previous=sorted(prior[old]), repeated=sorted(repeated)))
+        observations = {
+            name: compare_observations(originals[old][name], trials.get(key, {}).get(name, set()),
+                                       name in paired.get(key, ()))
+            for name in sorted(prior[old])
+        }
+        checks.append(dict(base=old, head=key, state=state, previous=sorted(prior[old]), repeated=sorted(repeated),
+                           current=sorted(kills.get(key, ())), observations=observations))
     total = len(ids)
     tested = sum(key in trials for key in ids)
     credited = sum(key in kills for key in ids)
@@ -134,6 +184,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
     status = "empty" if not total else "measured" if complete else "incomplete"
     return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
                 status=status, previous_counts=Counter(item["state"] for item in checks),
+                observation_counts=Counter(o["state"] for row in checks for o in row["observations"].values()),
                 inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,
                 denominator=total, tested=tested, confirmed=credited, remaining=total - tested,
                 paired_pending=pending, unpaired=sum(not paired[k] for k in ids) if paired else None,
