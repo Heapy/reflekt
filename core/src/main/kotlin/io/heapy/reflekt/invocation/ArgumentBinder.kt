@@ -17,6 +17,7 @@ private val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
 private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
+    if (!hasCallerMetadata) return
     val reader = callerAnnotations
     // Full 2.5 discovers an unbound property directly from the JVM method.
     // A bound property still searches the descriptor for @JvmStatic.
@@ -26,9 +27,7 @@ private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
     (bound ?: this).variableHeaders?.prepareCaller()
 }
 
-private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
-    // Full resolves the JVM caller before asking it for the expected arity.
-    if (hasCallerMetadata) loadCaller(bound)
+private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
 }
 
@@ -82,9 +81,9 @@ private fun GeneratedFunction.checkValueArguments(args: Arguments, bound: BoundF
 // A plain call has neither a bound receiver nor an injected continuation. Keeping these
 // types out of its hot path lets the JVM eliminate a caller's fresh vararg array.
 internal fun GeneratedFunction.unboundArguments(args: Arguments): Arguments {
-    if (isSuspend) return positional(args, null)
-    checkArity(args, parameterCount, null)
-    checkValueArguments(args)
+    val count = plainArity
+    if (count < 0) return positional(args, null)
+    checkArity(args, count)
     return args
 }
 
@@ -94,7 +93,9 @@ internal fun InvocationView.positional(args: Arguments, continuation: Continuati
     val bound = this as? BoundFunction
     val rawSuspend = target.isSuspend && continuation == null
     val count = (bound?.slots?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
-    target.checkArity(args, count, bound)
+    // Full resolves the JVM caller before asking it for the expected arity.
+    target.loadCaller(bound)
+    target.checkArity(args, count)
     target.checkValueArguments(args, bound)
     if (this !== target) {
         if (bound == null) target.validateReceiver(args, defaults = false)

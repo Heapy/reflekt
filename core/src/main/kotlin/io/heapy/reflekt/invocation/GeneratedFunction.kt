@@ -83,7 +83,9 @@ internal class GeneratedFunction(
 
         private const val CALLER_METADATA = 1 shl 29
         private const val INSTANCE_RECEIVER = 1 shl 30
-        private const val OBJECT_RECEIVER = 1 shl 31
+        private const val OBJECT_RECEIVER = 1 shl 28
+        private const val ARITY_MASK = OBJECT_RECEIVER - 1
+        private const val NEEDS_BINDING = Int.MIN_VALUE
     }
 
     override val declaration get() = this
@@ -152,10 +154,13 @@ internal class GeneratedFunction(
         val singleton = first is ParameterMetadata && first.objectReceiver
         // Bound property views can expose descriptor headers hidden on the declaration.
         val caller = callerHeaders != null || generics is DescriptorVariables || has(FUNCTION_CALL_ANNOTATIONS)
-        layout = slots.size or (if (caller) CALLER_METADATA else 0) or
+        val bind = caller || isSuspend || bits and UNBOXES_VALUES != 0
+        layout = slots.size or (if (bind) NEEDS_BINDING else 0) or (if (caller) CALLER_METADATA else 0) or
             (if (instance) INSTANCE_RECEIVER else 0) or (if (singleton) OBJECT_RECEIVER else 0)
     }
-    val parameterCount get() = layout and (CALLER_METADATA or INSTANCE_RECEIVER or OBJECT_RECEIVER).inv()
+    val parameterCount get() = layout and ARITY_MASK
+    // Negative when the binder needs caller preparation, value-class checks or a continuation.
+    val plainArity get() = layout and (NEEDS_BINDING or ARITY_MASK)
     val hasCallerMetadata get() = layout and CALLER_METADATA != 0
     val hasInstanceReceiver get() = layout and INSTANCE_RECEIVER != 0
     val hasObjectReceiver get() = layout and OBJECT_RECEIVER != 0
