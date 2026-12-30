@@ -103,7 +103,7 @@ class ParameterKeysTest {
     @Test fun stdlibOnlyKeysDoNotInitializeMirrorsOrForceMarkedReturnTypes() {
         val unexpected = reference { error("reference") }
         val local = GeneratedFunction(unexpected, method.signature, FUNCTION_MARKED_RETURN, null,
-            emptyList(), method.body, slots, null, null)
+            MethodVariables.Empty, method.body, slots, null, null)
         assertSame(slots, local.parameters)
         assertEquals(typeOf<Unit>(), local.returnType)
         val owner = Owner("first")

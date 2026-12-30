@@ -451,7 +451,7 @@ private fun GeneratedFunction.withImplementation(
     val getter = reference is KProperty<*> && !isSetter
     val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
-        variables, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
+        generics, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
         delegate, callerHeaders)
 }
 

@@ -51,7 +51,7 @@ class DescriptorVariablesTest {
             }
         }
         val method = GeneratedFunction(source.reference, source.signature, source.bits, source.metadata,
-            source.variables, source.body, slots, null, null)
+            source.generics, source.body, slots, null, null)
         armed = true
         val pool = Executors.newFixedThreadPool(2)
         try {
@@ -70,7 +70,10 @@ class DescriptorVariablesTest {
 
     @Test fun indexingMethodVariablesNeverResolvesBounds() {
         val classes = HeaderClasses()
-        val variables: List<Any?> = assertIs<DescriptorVariables>(classes.method().variables)
+        val method = classes.method()
+        val headers = assertIs<DescriptorVariables>(method.generics)
+        val variables: List<Any?> = method.variables
+        assertSame(headers.source, variables)
         val (first, second) = variables
         assertNotEquals(first, second)
         assertTrue(first in variables)

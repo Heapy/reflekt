@@ -11,15 +11,12 @@ internal abstract class InvocationView : IndexedInvoker {
     abstract val declaration: GeneratedFunction
 
     val variableHeaders: DescriptorVariables? get() {
-        val variables = declaration.variables as? DescriptorVariables ?: return null
+        val variables = declaration.generics as? DescriptorVariables ?: return null
         return if (!variables.boundOnly || this is BoundFunction && descriptorProperty) variables else null
     }
 
     override val parameters: List<KParameter> get() = declaration.parameters
-    override val typeParameters get() = when (val variables = declaration.variables) {
-        is DescriptorVariables -> variables.source.also { variableHeaders?.prepare() }
-        else -> variables
-    }
+    override val typeParameters get() = declaration.variables.also { variableHeaders?.prepare() }
     override val isSuspend: Boolean get() = declaration.isSuspend
 
     override val visibility get() = declaration.reflectedVisibility
@@ -71,10 +68,12 @@ internal abstract class InvocationView : IndexedInvoker {
 internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
-    @JvmField val variables: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
+    @JvmField val generics: MethodVariables, @JvmField internal val body: (Arguments) -> Any?,
     parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
     @JvmField val callerHeaders: CallerHeaders? = null,
 ) : InvocationView() {
+    val variables: List<KTypeParameter> get() = generics.source
+
     companion object {
         // Synthesized by the builder so ordinary invocations never scan the parameter table.
         const val UNBOXES_VALUES = 1 shl 28

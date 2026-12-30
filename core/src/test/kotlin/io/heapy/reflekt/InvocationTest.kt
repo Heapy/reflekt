@@ -89,7 +89,7 @@ class InvocationTest {
             override fun get(index: Int) = method.parameters[index].also { reads.add(index) }
         }
         return GeneratedFunction(method.reference, method.signature, bits, method.metadata,
-            method.typeParameters, method.body, inputs, null, null)
+            method.generics, method.body, inputs, null, null)
     }
 
     @Test fun retainedHandlesReuseTheReceiverCheckButObserveEveryGrantChange() {

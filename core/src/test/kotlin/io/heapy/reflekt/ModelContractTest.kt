@@ -5,6 +5,7 @@ import io.heapy.reflekt.index.buildFor
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.types.graph.TypeLookup
 import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.invocation.MethodVariables
 import io.heapy.reflekt.invocation.ParameterMetadata
 import io.heapy.reflekt.invocation.ErasedParameter
 import io.heapy.reflekt.model.*
@@ -23,7 +24,7 @@ private class KeyOwner(var left: String, val right: Int) {
 }
 
 internal fun functionWithFlags(bits: Int) = GeneratedFunction(
-    KeyOwner::read, typeOf<(KeyOwner) -> Int>(), bits, emptyList(), emptyList(), { (it[0] as KeyOwner).read() },
+    KeyOwner::read, typeOf<(KeyOwner) -> Int>(), bits, emptyList(), MethodVariables.Empty, { (it[0] as KeyOwner).read() },
     listOf(parameterWithFlags(PARAMETER_INSTANCE)), emptyList(), null,
 )
 

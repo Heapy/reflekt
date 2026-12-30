@@ -1,6 +1,7 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.DescriptorVariables
+import io.heapy.reflekt.invocation.MethodVariables
 import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.model.FUNCTION_CONSTRUCTOR
 import kotlin.jvm.internal.TypeReference
@@ -35,9 +36,9 @@ internal class DescriptorSignature private constructor(
         fun variables(
             source: List<KTypeParameter>, signature: KType, flags: Int, jvmDispatch: Boolean,
             genericOwner: Boolean, property: Boolean,
-        ): List<KTypeParameter> = when {
-            flags and FUNCTION_CONSTRUCTOR != 0 || jvmDispatch && !property -> source
-            source.isEmpty() && !genericOwner -> source
+        ): MethodVariables = when {
+            flags and FUNCTION_CONSTRUCTOR != 0 || jvmDispatch && !property -> MethodVariables.plain(source)
+            source.isEmpty() && !genericOwner -> MethodVariables.Empty
             // JVM properties switch to descriptors when their instance is captured.
             // Repeated reads through the same reference must share the exposed token.
             else -> DescriptorSignature(source, signature, boundOnly = jvmDispatch)
