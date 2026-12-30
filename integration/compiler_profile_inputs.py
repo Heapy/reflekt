@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "pickup": ("Pickup", None, "boundary.PickupReaderKt",
+               "pickup|Pickup:true:[]|Desk:[route, pickup]|true:[route, pickup]|null:[route, pickup, locker]|true:[route, pickup, locker, extra]"),
     "product": ("Product", None, "boundary.ProductKt", "product|labels|parcel|[]|true"),
     "store-providers": ("StoreProviders", None, "boundary.StoreProvidersKt",
                         "stores|Registry:[]|Main:[west, local]|true:[west, local]|true:[west, local, late]|null:[west, local, late, hidden, disk]"),
@@ -382,7 +384,7 @@ PORTABLE_PROFILES = {"portable", "catalog", "portable-views", "portable-binary",
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
-             "columns": "ColumnQueries", "message-formats": "MessageQueries"}
+             "columns": "ColumnQueries", "message-formats": "MessageQueries", "pickup": "PickupReader"}
 REPLACEMENTS = {
     "live-policy": "CurrentPolicy",
     "schema-update": "UpdatedHeader",

@@ -313,3 +313,11 @@ Independent replay verified **three additions on nine shared sites**. All three 
 `header-history` adds an enum default to a marker on the superclass of a private nested class. Require the previous and clean outputs to match Full. The canary must observe the edit. The unmodified plugin refreshes both the nested owner and the caller through their annotation dependencies. Full needs neither refresh.
 
 **One addition on one shared site** in `AnnotationAccess`. The plugin control and both mutant runs rebuilt the annotated class. The mutation skipped the two additional files. The unchanged caller returned the correct companion with no enum initialization on both marked and plain runs. A clean rebuild initialized it. The macOS history took 50 K2 invocations in 143 s including the drivers and refresh iterations. `service-discovery` survived (ten invocations in 56 s). The three application snapshots are independent of the private lookup messages, which only check that the edit ran as planned.
+
+### Excluded companions on f8f88e33
+
+`pickup` compiles the consumer separately with only a sentinel indexed. At `51dd8b77` both K2s loaded a later sibling first and missed the private child on the second owner. The new compiler matches Full. REPORT and STRICT were clean on both K2s with optimizations enabled and disabled.
+
+The first comparison with `compatibility` found 20 new application changes. Including `message-formats` reduced this to **15 additions on 48 shared sites**, all former survivors. Five affect collecting classes, four replacing literal queries, three calling the nested reader and three publishing or retrieving the reader flag. Exclude three more changes on five sites without a prior paired comparison. Five application changes and one warning repeated prior credit.
+
+On macOS `compatibility` had 44 survivors and four compiler failures (112 K2 launches in 326 s), `message-formats` had ten survivors (106 in 286 s), and `pickup` had 18 survivors, ten compiler failures and one application failure (326 in 882 s). The combined replay with `header-history` and `product` yielded **19 distinct additions on 58 shared sites**.
