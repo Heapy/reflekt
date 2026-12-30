@@ -26,6 +26,8 @@ grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
 test "$(grep -c '^case class-annotations ' "$folder/oracle.txt")" -eq 10
 test "$(grep -c '^case signature-annotations ' "$folder/oracle.txt")" -eq 3
 test "$(grep -c '^case overload-annotations ' "$folder/oracle.txt")" -eq 3
+test "$(grep -c '^case inherited-overloads ' "$folder/oracle.txt")" -eq 4
+grep -Fxq 'case inherited-overloads property [nested, last]' "$folder/oracle.txt"
 test "$(grep -c '^case bound-annotations ' "$folder/oracle.txt")" -eq 4
 grep -Fxq 'case bound-annotations keys []' "$folder/oracle.txt"
 test "$(grep -c '^case variable-annotations ' "$folder/oracle.txt")" -eq 4
@@ -63,6 +65,9 @@ if [[ $version == 2.4.21 ]]; then
     grep -Fxq 'case overload-annotations declared [final, open, base, child]' "$folder/oracle.txt"
     grep -Fxq 'case overload-annotations property [final, open, base, child]' "$folder/oracle.txt"
     grep -Fxq 'case overload-annotations inherited [final, open, base, child]' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads declared [argument, local, fixed]' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads merged [argument, local, fixed]' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads bounds [first, second]' "$folder/oracle.txt"
     grep -Fxq 'case bound-annotations result [class, interface]' "$folder/oracle.txt"
     grep -Fxq 'case bound-annotations input [argument]' "$folder/oracle.txt"
     grep -Fxq 'case bound-annotations variables [variable]' "$folder/oracle.txt"
@@ -97,6 +102,9 @@ else
     grep -Fxq 'case overload-annotations declared []' "$folder/oracle.txt"
     grep -Fxq 'case overload-annotations property [final]' "$folder/oracle.txt"
     grep -Fxq 'case overload-annotations inherited [final, base, child]' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads declared []' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads merged [local, fixed, argument]' "$folder/oracle.txt"
+    grep -Fxq 'case inherited-overloads bounds [first]' "$folder/oracle.txt"
     test "$(grep -c '^case bound-annotations [a-z]* \[\]$' "$folder/oracle.txt")" -eq 4
     test "$(grep -c '^case variable-annotations [a-z]* \[\]$' "$folder/oracle.txt")" -eq 4
     grep -Fxq 'case generic-caller named [key0, key1]' "$folder/oracle.txt"

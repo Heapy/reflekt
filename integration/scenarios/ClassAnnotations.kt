@@ -334,6 +334,7 @@ fun compareClassAnnotations() {
     compareSignatureHeaders()
     compareCallerHeaders()
     compareOverloadHeaders()
+    compareInheritedOverloads()
     compareBoundHeaders()
     compareVariableHeaders()
     compareGenericCalls()

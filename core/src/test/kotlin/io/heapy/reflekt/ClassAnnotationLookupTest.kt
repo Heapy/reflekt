@@ -44,12 +44,34 @@ internal class HeaderCases {
     @Local class Child : Base(), Left, Right {
         @Member class Nested
     }
+
+    @First interface Input<T, U>
+    open class Pairing<T>
+    class MixedEdges<T> :
+        Input<Array<List<Remote>>, MutableList<in Code>>,
+        Pairing<Array<Root>>(), Right, Comparable<T> {
+        override fun compareTo(other: T) = 0
+    }
 }
 
 class ClassAnnotationLookupTest {
     private val declaration = listOf("child", "base")
     private val descriptors = declaration + listOf("left", "right", "remote", "root")
     private val jvm = declaration + listOf("remote", "left", "root", "right")
+
+    @Test fun anExcludedDescriptorResolvesArgumentsOnEachEdgeInKotlinOrder() {
+        fun verify(operation: ClassOperation, dispatch: Int, vararg expected: String) {
+            val classes = HeaderClasses()
+            val owner = classes.loadClass(HeaderCases.MixedEdges::class.java.name).kotlin
+            prepareClassQuery(owner, operation, CLASS_INTERFACE_ANNOTATIONS or dispatch)
+            assertEquals(expected.toList(), classes.reads)
+        }
+        verify(ClassOperation.DECLARED_MEMBERS, 0, "left", "remote", "nested", "root", "right")
+        verify(ClassOperation.MEMBERS, 0, "left", "remote", "nested", "root", "right")
+        verify(ClassOperation.SUPERTYPES, 0, "left")
+        verify(ClassOperation.DECLARED_MEMBERS, CLASS_JVM_MEMBER_DISPATCH)
+        verify(ClassOperation.MEMBERS, CLASS_JVM_MEMBER_DISPATCH, "left", "right", "root")
+    }
 
     private fun HeaderClasses.entry(bits: Int) = TypeEntry(
         child, emptyList(), emptyList(), { reads += "instance"; this }, bits or CLASS_FINAL,
