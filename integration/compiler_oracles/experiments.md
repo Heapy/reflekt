@@ -1017,6 +1017,8 @@ at_slots recheck-handles handles 4157
 at_slots recheck-links links 1546 4157
 at_slots recheck-platform-types platform-types 3534
 at_slots recheck-rejections rejections 1320
+at_slots offers-before hierarchy 538 625 974 1119 2571 3112 3291 3429 3535 3643 4003 4063 4161 4212 4242 4531
+at_slots offers-platform platform-types 303 427 1504 1699 2321 2664 3003 3375 3746 3995 4210 4425
 ```
 
 On `e808b536` run
@@ -1030,4 +1032,13 @@ at_slots orders-shelf-check shelf 919 3707 4409
 at_slots orders-lots-check published-types 919 973 3707 4409
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zj-freight freight
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zj-pickup pickup
+```
+
+On `366385c6` run the matching inputs below. For exact replay of the archived pilot launcher use `integration/compiler_profile_hybrid.py` from `a4a51597` in this disposable checkout. A single input leaves no choice for the planner.
+
+```bash
+select_plan c938085ab557f7f3ba84dd44bbf9788a3b1db26426deab8d456f82eea1e02e2f
+at_slots offers-select2 supplier-types 538 625 974 1119 2571 3112 3291 3429 3535 3643 4003 4063 4161 4212 4242 4531
+at_slots offers-variants supplier-types 303 427 1504 1699 2321 2664 3003 3375 3746 3995 4210 4425
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-offers supplier-types
 ```
