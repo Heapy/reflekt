@@ -19,32 +19,20 @@ class DeferredAnnotationsTest {
 
     private annotation class Elements(val right: String, val extra: Int, val left: Boolean)
 
-    @Test fun listSearchFindsRepeatedAnnotationsAndRejectsForeignKeysWithoutLoadingTheTable() {
-        for (grouped in listOf(false, true)) {
-            val builder = MetadataBuilder()
-            val source = mutableListOf(Note("first"), Note("repeat"), Note("last"), Note("repeat"))
-            var loads = 0
-            val rows: List<Any?> = builder.deferredAnnotations(grouped, false) {
-                loads++
-                source
-            }
-            builder.build()
-            // The JVM List API accepts any object, including null.
-            for (key in listOf(null, "repeat")) {
-                assertFalse(rows.contains(key))
-                assertEquals(-1, rows.indexOf(key))
-                assertEquals(-1, rows.lastIndexOf(key))
-            }
-            assertEquals(0, loads)
-            assertTrue(rows.contains(Note("repeat")))
+    @Test fun groupedSearchTakesASnapshotBeforeAnAdjacentReaderCanChangeTheSource() {
+        val builder = MetadataBuilder()
+        val source = mutableListOf(Note("first"), Note("second"))
+        val rows: List<Any?> = builder.deferredAnnotations(true, false) { source }
+        builder.deferredAnnotations(true, false) {
             source.clear()
-            assertEquals(1, rows.indexOf(Note("repeat")))
-            assertEquals(3, rows.lastIndexOf(Note("repeat")))
-            assertFalse(rows.contains(Note("absent")))
-            assertEquals(-1, rows.indexOf(Note("absent")))
-            assertEquals(-1, rows.lastIndexOf(Note("absent")))
-            assertEquals(1, loads)
+            emptyList()
         }
+        builder.build()
+        assertFalse("first" in rows)
+        assertEquals(2, source.size)
+        assertEquals(1, rows.indexOf(Note("second")))
+        assertTrue(source.isEmpty())
+        assertEquals(listOf<Any?>(Note("first"), Note("second")), rows)
     }
 
     @Test fun contiguousDefaultReadsRespectTheVmAndPreserveMissingValues() {

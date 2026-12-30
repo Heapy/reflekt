@@ -19,6 +19,24 @@ class ClassMethodBodyTest {
         for (name in listOf("a", "b", "c", "d")) plainParameter(name, PARAMETER_VALUE or PARAMETER_OPTIONAL)
     }.functions.getValue(Writer::write)
 
+    @Test fun inheritedDefaultsReturnTheChosenBodyResultWithOmissionsInPlace() {
+        val visited = mutableListOf<String>()
+        fun target(name: String) = method(FUNCTION_DELEGATED_DEFAULTS) { args ->
+            visited += name
+            assertTrue(isOmitted(args[2]))
+            assertTrue(isOmitted(args[4]))
+            (args[0] as Writer).write(a = args[1] as Int, c = args[3] as Int)
+        }
+        val body = ClassMethodBody(Child::class.java, target("logical"), target("physical"))
+        val call = method(FUNCTION_CHECKED_BODY, body)
+        val p = call.parameters
+        for (receiver in listOf(Child(), Writer())) {
+            val result = call.callBy(mapOf(p[0] to receiver, p[1] to 4, p[3] to 7))
+            assertEquals(receiver.write(4, c = 7), result)
+        }
+        assertEquals(listOf("logical", "physical"), visited)
+    }
+
     @Test fun eachCallWrapsATargetFailureOnceEvenWhenOnlyOneParentDelegatesDefaults() {
         val logicalFailure = IllegalStateException("logical")
         val physicalFailure = IllegalStateException("physical")
