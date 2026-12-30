@@ -989,3 +989,32 @@ at_slots tokens-missing manifests 192 296 338 466 592 679 716 763 1057 1365 1531
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-missing manifests
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-entry admissions
 ```
+
+On `ef396648` run
+
+```bash
+select_plan c938085ab557f7f3ba84dd44bbf9788a3b1db26426deab8d456f82eea1e02e2f
+at_slots recheck-scope scope 1261 1438
+at_slots recheck-classes classes 1438
+at_slots recheck-generic generic 1158
+at_slots recheck-unindexed-members unindexed-members 1361 2167
+at_slots recheck-jvm-factories jvm-factories 1320 2692
+at_slots recheck-creation-full creation-full 1320 2692
+at_slots recheck-exact-lookup exact-lookup 2167 4157
+at_slots recheck-slots slots 1041 1374 2079
+at_slots recheck-hierarchy hierarchy 1546
+at_slots recheck-access-grants access-grants 3554
+at_slots recheck-numeric-slots numeric-slots 3534
+at_slots recheck-flags member-contract 1041 4071
+at_slots recheck-settings settings 1261 1438 3554
+at_slots recheck-generic-key generic-key 1158
+at_slots recheck-member-contract member-contract 1041 1374 2079 4071
+at_slots recheck-route-registry route-registry 1041 2079
+at_slots recheck-archived-annotations archived-annotations 4071
+at_slots recheck-bindings bindings 2167
+at_slots recheck-restricted restricted 1361
+at_slots recheck-handles handles 4157
+at_slots recheck-links links 1546 4157
+at_slots recheck-platform-types platform-types 3534
+at_slots recheck-rejections rejections 1320
+```

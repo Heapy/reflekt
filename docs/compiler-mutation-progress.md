@@ -2,7 +2,7 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `e808b536`, 4,594 sites require **1,838** and **3,905** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ef396648`, 4,594 sites require **1,838** and **3,905** kills respectively. The compiler source tree is unchanged through `d4c400aa`, but runtime changes require fresh controls. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -51,7 +51,9 @@ Both replays verified original hits, controls and raw trials independently. The 
 
 [Replaying 26 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **128 distinct additions on 134 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 88 application results, 39 warnings and one call count. The 128 include the factory from the residual replay once. Three sites still had application failures, one had a compiler failure and two survived. The pilots used 1,150 K2 launches in 3,494 s summed across workers. The original 41.0% is unchanged.
 
-The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with 131 measured profiles omitted every known witness at 24 of 1,769 sites with `e7a4395d` preferences. After checking constructor selection, operation dispatch and class flags on `fccd5223`, routing preserved nine more witnesses and dropped none. Fifteen omissions and one mixed result for the repaired `access-grants` observer remain. This comparison predicts no score.
+The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with 131 measured profiles omitted every known witness at 24 of 1,769 sites with `e7a4395d` preferences. Constructor and dispatch checks reduced that to 15. The next revision restored 13 more and lost none. `FileAnalyzer.analyze` still omits `scope` and `LiteralAnalyzer.analyze` omits `creation-full` on one site each. The repaired `access-grants` observer has one mixed result.
+
+With only each campaign's original controls, the four-input budget at `a4a51597` omitted 11, 11 and one known witness respectively. Revised preferences reduced these to **8/1,171**, **0/1,301** and **0/1,641**, displacing none. All eight are in the older `TypeAnalyzer.hasExtensionType`. These comparisons predict no score.
 
 The total includes all 100 [cross-revision proposals](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) from `646b0741`. Twenty-six had paired coverage and 74 needed fresh controls. The 87 proposals from `1777b518` were a subset. None earned credit until it ran on this compiler.
 
@@ -148,6 +150,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ef396648 | Rechecked omitted observations. Two retained. Four positions were in modified methods. | 13 / 15 |
 | d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |
 | 914d1d20 | Excluded binary overloads and member counts. Thirteen retained and eight further changes on newly paired sites. | 2 / 39 |
 | 914d1d20 | Missing required arguments with nested type arguments. Eleven earlier constructor changes retained. | 5 / 29 |

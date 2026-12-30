@@ -134,6 +134,44 @@ class ProfileRoutesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.assign(per_site=1, hybrid=2)
 
+    def test_four_inputs_keep_the_suite_and_require_paired_coverage_for_the_last_observer(self):
+        cases = {
+            "QuerySpecialization.specialize": "compatibility exact-lookup hidden links",
+            "QuerySpecialization.creation": "rejections jvm-factories hidden creation-full",
+            "ReflectionLowering.visitCall": "compatibility migration handles links",
+            "ReflectionOperation.getMayFallback": "access-grants accessors lite-shadow revoked-defaults",
+            "IncrementalFacts.blocks": "stored private-table local-rows scope",
+            "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
+            "GenericTokens.classToken": "java-arrays generic definite receiver-types",
+            "GenericTokens.declare": "generic generic-registry generic-key definite",
+            "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
+            "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
+            "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
+            "MemberGenerator.annotations": "release-marks post-arguments archived-annotations member-contract",
+            "MemberGenerator.callables": "unindexed-members exact-lookup bindings accessors",
+            "CallableAnalyzer.constructorsFor": "unindexed-members related-indexed restricted hidden",
+            "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
+            "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
+            "Discovery.generate": "partitions scope settings catalog-keys",
+            "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
+        }
+        for operation, choices in cases.items():
+            with self.subTest(operation=operation):
+                source, method = operation.split(".")
+                first, second, third, alternate = choices.split()
+                names = [alternate, third, second, first, "suite"]
+                plan = population("abc")
+                for site in plan["sites"]:
+                    site["method"] = method
+                    for target in site["targets"].values():
+                        target["path"] = source + ".kt"
+                hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+                for slot, version in enumerate(VERSIONS, 1):
+                    hits[third][version].remove(slot)
+                rows = route(plan, hits, {}, names, shards=1, hybrid=4)
+                self.assertEqual([row["planned"] for row in rows],
+                                 [[first, "suite", second, last] for last in (third, alternate, alternate)])
+
     def test_member_coverage_checks_constructor_completeness_with_source_and_binary_parents(self):
         names = ["actions", "internal-paths", "parent-rows", "local-rows", "slots", "defaults", "bridges"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
