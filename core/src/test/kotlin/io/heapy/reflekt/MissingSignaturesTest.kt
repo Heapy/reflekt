@@ -7,9 +7,16 @@ import kotlin.test.*
 
 class MissingSignaturesTest {
     private class Target {
+        var state = 0
         fun plus(delta: Int = 7) = delta + 1000
         fun unavailable() = "value"
         fun other() = "other"
+        fun <T> read(): T? = null
+    }
+
+    private class Overloaded(val value: String) {
+        constructor() : this("default")
+        fun read() = value
     }
 
     private fun failure(name: String = "foreign.Missing") =
@@ -93,6 +100,84 @@ class MissingSignaturesTest {
         for (failure in listOf(direct, named)) {
             assertEquals("foreign.Missing", failure.typeName())
             assertEquals(failure.typeName(), assertIs<ClassNotFoundException>(failure.cause).message)
+        }
+    }
+
+    @Test fun missingConstructorDescriptorsCannotPoisonTheMethodTable() {
+        val empty: KFunction0<Overloaded> = ::Overloaded
+        val input: KFunction1<String, Overloaded> = ::Overloaded
+        for (jvm in listOf(false, true)) {
+            val builder = MetadataBuilder(jvm)
+            with(builder) {
+                val owner = typeOf<Overloaded>()
+                val flags = FUNCTION_PUBLIC or FUNCTION_CONSTRUCTOR
+                addPlain(input, flags, owner, missingType(failure(), false), null) { error("input") }
+                plainParameter("value", PARAMETER_VALUE)
+                addPlain(empty, flags, owner, null, null) { error("empty") }
+                addPlain(Overloaded::read, FUNCTION_PUBLIC, typeOf<String>(), owner, null) {
+                    (it.single() as Overloaded).read()
+                }
+                plainParameter(null, PARAMETER_INSTANCE)
+            }
+            val rows = builder.build().functions
+            assertEquals("value", rows.getValue(input).parameters.single().name)
+            assertFailsWith<ClassNotFoundException> { rows.getValue(input).call("arg") }
+            val sibling = rows.getValue(empty)
+            assertFailsWith<NoClassDefFoundError> { sibling.call() }
+            assertFailsWith<NoClassDefFoundError> { sibling.callBy(emptyMap()) }
+            assertEquals("default", rows.getValue(Overloaded::read).call(Overloaded()))
+        }
+    }
+
+    @Test fun aMissingMethodAlsoBlocksWritesButLeavesTheSyntheticSetterKeyReadable() {
+        for (synthetic in listOf(false, true)) {
+            val builder = MetadataBuilder(true)
+            with(builder) {
+                addPlain(Target::state, FUNCTION_PUBLIC, typeOf<Int>(), typeOf<Target>(), null) { (it[0] as Target).state }
+                plainParameter(null, PARAMETER_INSTANCE)
+                addPlain(Target::state, FUNCTION_PUBLIC or FUNCTION_SETTER, typeOf<Unit>(), typeOf<Target>(), typeOf<Int>()) {
+                    (it[0] as Target).state = it[1] as Int
+                }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter(if (synthetic) null else "value", PARAMETER_VALUE)
+                row(missingType(failure(), false))
+            }
+            val table = builder.build()
+            val obj = Target()
+            val setter = table.setters.getValue(Target::state)
+            val (key, value) = setter.parameters
+            assertTrue(key.annotations.isEmpty())
+            if (synthetic) assertTrue(value.annotations.isEmpty())
+            else assertFailsWith<NoClassDefFoundError> { value.annotations }
+            assertFailsWith<NoClassDefFoundError> { table.functions.getValue(Target::state).call(obj) }
+            assertFailsWith<NoClassDefFoundError> { setter.call(obj, 42) }
+            assertFailsWith<NoClassDefFoundError> { setter.callBy(mapOf(key to obj, value to 42)) }
+            assertEquals(0, obj.state)
+        }
+    }
+
+    @Test fun methodBoundsAffectSiblingCallsOnlyWhenErasedIntoTheDescriptor() {
+        val read: KFunction1<Target, String?> = Target::read
+        for (nested in listOf(false, true)) {
+            val builder = MetadataBuilder(true)
+            with(builder) {
+                declare(read, "T", KVariance.INVARIANT)
+                val token = missingType(failure(), false)
+                bounds(0, if (nested) classType(List::class, false, false, KTypeProjection.invariant(token)) else token)
+                row(parameterType(0, true), read)
+                available()
+            }
+            val rows = builder.build().functions
+            val obj = Target()
+            val method = rows.getValue(read)
+            val other = rows.getValue(Target::plus)
+            if (nested) {
+                assertFailsWith<TypeNotPresentException> { method.call(obj) }
+                assertEquals(1003, other.call(obj, 3))
+            } else {
+                assertFailsWith<ClassNotFoundException> { method.call(obj) }
+                assertFailsWith<NoClassDefFoundError> { other.call(obj, 3) }
+            }
         }
     }
 
