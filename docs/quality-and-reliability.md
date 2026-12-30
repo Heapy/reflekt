@@ -126,7 +126,7 @@ At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the requir
 
 The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally.
 
-On Linux JDK 17 at `bccd7bf0` [generic binding](../core/src/test/kotlin/io/heapy/reflekt/GenericBindingTest.kt) and singleton key tests brought binding to 233/244, above its 232 minimum. Types passed at 373/386 and resolution at 309/324. Core killed 3,054/3,438, **41 short** of 90%. The denominator includes all 294 survivors, 71 uncovered sites and 19 timeouts. [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) isolate Kotlin reflection so ordinary core tests run without it.
+Binding passed at 233/244 on Linux `bccd7bf0` and macOS `aab751ec`, above its 232 minimum. Both passed types at 373/386 and resolution at 309/324. On macOS JDK 17, format 50 core killed 3,084/3,482, **50 short** of 90%. The denominator includes 313 survivors, 68 uncovered sites and 17 timeouts. [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) isolate Kotlin reflection so ordinary core tests run without it.
 
 #### Compiler calibration
 
