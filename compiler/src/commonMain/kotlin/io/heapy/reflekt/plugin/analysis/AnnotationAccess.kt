@@ -7,6 +7,9 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.name.FqName
+
+private val jvmField = FqName("kotlin.jvm.JvmField")
 
 internal const val ANNOTATION_FACTORY_KEY = "io.heapy.reflekt.annotation.factory.v2"
 
@@ -142,22 +145,55 @@ internal class AnnotationAccess(
         return bits
     }
 
+    // The JVM moves class companion fields onto the enclosing type. An
+    // interface keeps ordinary fields on its companion and copies constants.
+    fun annotationFields(owner: IrClass): List<IrField> = buildList {
+        val inInterface = owner.isCompanion && owner.parentClassOrNull?.isInterface == true
+        fun collect(source: IrClass, outer: Boolean) {
+            for (property in source.declarations.filterIsInstance<IrProperty>()) {
+                val field = property.backingField ?: continue
+                val exposed = field.hasAnnotation(jvmField)
+                val present = when {
+                    outer -> !owner.isInterface || exposed || property.isConst
+                    owner.isCompanion -> inInterface && !exposed
+                    else -> true
+                }
+                if (present && mayInitializeEnum(field)) add(field)
+            }
+        }
+        collect(owner, false)
+        owner.companionDeclaration()?.let { collect(it, true) }
+    }
+
     // Both versions use descriptors for a bound member property. Full 2.5
     // otherwise reads the member's JVM annotation table independently.
     fun needsAnnotationScan(owner: IrClass): Boolean = memberGroups.getOrPut(owner) {
         if (lookupJvmMethodAnnotations && owner.declarations.none { it is IrProperty && it.hasAnnotatedAccessor() })
             return@getOrPut false
-        fun IrFunction.loadsEnum() = mayInitializeEnum(annotationDeclaration()) ||
-            parameters.any { mayInitializeEnum(it.annotationDeclaration()) }
+        if (owner.companionDeclaration()?.declarations?.any { it.hasStaticAnnotations() } == true)
+            return@getOrPut true
+        if (annotationFields(owner).isNotEmpty()) return@getOrPut true
         owner.declarations.any { declaration ->
             when (declaration) {
                 is IrFunction -> declaration.loadsEnum()
                 is IrProperty -> mayInitializeEnum(declaration.annotationDeclaration()) ||
-                    declaration.backingField?.let(::mayInitializeEnum) == true ||
                     declaration.getter?.loadsEnum() == true || declaration.setter?.loadsEnum() == true
                 else -> false
             }
         }
+    }
+
+    private fun IrFunction.loadsEnum() = mayInitializeEnum(annotationDeclaration()) ||
+        parameters.any { mayInitializeEnum(it.annotationDeclaration()) }
+
+    private fun IrDeclaration.hasStaticAnnotations(): Boolean = when (this) {
+        is IrSimpleFunction -> hasAnnotation(jvmStatic) && loadsEnum()
+        is IrProperty -> {
+            val both = hasAnnotation(jvmStatic)
+            fun IrSimpleFunction.copied() = (both || hasAnnotation(jvmStatic)) && loadsEnum()
+            getter?.copied() == true || setter?.copied() == true
+        }
+        else -> false
     }
 
     private fun IrProperty.hasAnnotatedAccessor(): Boolean {

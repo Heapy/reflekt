@@ -143,7 +143,7 @@ internal class MetadataGenerator(
     ) {
         val access = index.annotationAccess(owner.file)
         if (!access.needsAnnotationScan(owner)) return
-        val fields = owner.declarations.mapNotNull { (it as? IrProperty)?.backingField?.takeIf(access::mayInitializeEnum) }
+        val fields = access.annotationFields(owner)
         if (fields.isEmpty()) return
         val list = builtins.listClass.typeWith(builtins.annotationType)
         emitRows(initializer, sink, null, allowInline, "fields", fields) { enclosing, input, _, field ->

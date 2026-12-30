@@ -61,7 +61,7 @@ private fun IrValueParameter.hasGeneratedName(): Boolean {
     return slot?.generatedContextParameterName != null
 }
 
-private val jvmStatic = FqName("kotlin.jvm.JvmStatic")
+internal val jvmStatic = FqName("kotlin.jvm.JvmStatic")
 
 internal fun IrProperty.isStaticObjectProperty(): Boolean {
     val owner = parentClassOrNull ?: return false

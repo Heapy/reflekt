@@ -2,6 +2,7 @@ package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.model.FUNCTION_SETTER
+import java.lang.reflect.Modifier
 import java.util.IdentityHashMap
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -42,8 +43,8 @@ internal class MemberAnnotations {
         for (slot in parameters) bind(slot.metadata)
     }
 
-    // Only the order and physical owner of the methods matter here. Values
-    // still come from generated readers. Never hash a row before publication.
+    // Never hash a row before publication. JVM static bridges have no Kotlin
+    // declaration on the enclosing type, so read their tables in method order.
     private fun partition(): Map<DeferredAnnotations, Scan> {
         val result = IdentityHashMap<DeferredAnnotations, Scan>()
         fun schedule(rows: List<DeferredAnnotations>, trailing: List<DeferredAnnotations>) {
@@ -53,22 +54,11 @@ internal class MemberAnnotations {
         val type = owner
         val groups = mutableMapOf<String?, MutableList<DeferredAnnotations>>()
         for (row in methods) groups.getOrPut(signatures[row]) { mutableListOf() }.add(row)
-        if (type == null || groups.size == 1) {
+        if (type == null) {
             schedule(methods, trailing)
             return result
         }
-        fun ordered(carrier: Class<*>): MutableList<DeferredAnnotations> {
-            val rows = mutableListOf<DeferredAnnotations>()
-            val declared = try {
-                carrier.declaredMethods
-            } catch (_: NoClassDefFoundError) {
-                // An unindexed signature may refer to a missing optional dependency.
-                return rows
-            }
-            for (method in declared) groups.remove(JvmMemberSignatures.of(method))?.let(rows::addAll)
-            return rows
-        }
-        val main = ordered(type)
+        val main = ordered(type, groups)
         // Compatibility mode moves the property markers to a separate JVM class.
         if (type.isInterface && groups.isNotEmpty()) {
             val carrier = try {
@@ -76,11 +66,35 @@ internal class MemberAnnotations {
             } catch (_: ClassNotFoundException) {
                 null
             }
-            if (carrier != null) schedule(ordered(carrier), emptyList())
+            if (carrier != null) schedule(ordered(carrier, groups), emptyList())
         }
         for (other in groups.values) main.addAll(other)
         schedule(main, trailing)
         return result
+    }
+
+    private fun ordered(
+        carrier: Class<*>, groups: MutableMap<String?, MutableList<DeferredAnnotations>>,
+    ): MutableList<DeferredAnnotations> {
+        val rows = mutableListOf<DeferredAnnotations>()
+        val declared = try {
+            carrier.declaredMethods
+        } catch (_: NoClassDefFoundError) {
+            // An unindexed signature may refer to a missing optional dependency.
+            return rows
+        }
+        for (method in declared) {
+            val registered = groups.remove(JvmMemberSignatures.of(method))
+            if (registered != null) rows.addAll(registered)
+            else if (carrier == owner && Modifier.isStatic(method.modifiers) && !method.isSynthetic) {
+                rows += DeferredAnnotations(null) {
+                    method.declaredAnnotations
+                    method.parameterAnnotations
+                    emptyList()
+                }
+            }
+        }
+        return rows
     }
 
     // The generator appends fields after constructors. They cause initialization
