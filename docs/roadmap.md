@@ -8,9 +8,9 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 46](architecture.md#changes-across-modules) defers member annotations that can initialize enums. Rebuild all indexed modules together. Both versions passed the [45 → 46 migration](quality-and-reliability.md#16-published-artifacts) on Linux and macOS. Core PIT reached its exact minimum. Resolve annotation timing on static calls and verify the [hosted Apple targets](quality-and-reliability.md#16-published-artifacts).
+[Format 46](architecture.md#changes-across-modules) defers member annotations that can initialize enums. Rebuild all indexed modules together. Both versions passed the [45 → 46 migration](quality-and-reliability.md#16-published-artifacts) on Linux and macOS. Static calls, value-class defaults and bound properties now match Full’s [initialization order](quality-and-reliability.md#1-differential-fuzzing). [Core PIT](quality-and-reliability.md#3-mutation-testing) reached its exact minimum. Verify hosted Apple targets and repeat the gates on the integrated candidate.
 
-Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The format 46 compiler at `27331d26` requires 3,577 observed changes across 4,208 sites.
+Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The format 46 compiler at `94bfbe49` requires 3,615 observed changes across 4,252 sites.
 
 The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Repeats confirmed three Lite slowdowns and five allocation misses. Check constructor lookup, modifier reads and rotating dispatch against the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056).
 

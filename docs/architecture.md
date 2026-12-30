@@ -154,7 +154,7 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
-Format 46 adds `MetadataBuilder.deferredAnnotations`. A generated reader captures member annotations that can initialize enums, including nested defaults. Reading a parameter key or supplying an explicit argument leaves the reader cold. Resolving a default stub reads the method annotations. Publish immutable results without holding a lock across user initialization. [Rebuild indexed libraries and consumers together](migration.html).
+Format 46 adds `MetadataBuilder.deferredAnnotations`. A generated reader captures member annotations that can initialize enums, including nested defaults. Ordinary explicit arguments and constructor defaults leave the reader cold. An instance default stub or static caller can read method annotations during binding. Bound properties can trigger a [descriptor scan](quality-and-reliability.md#1-differential-fuzzing) even on Kotlin 2.5. Publish immutable results without holding a lock across user initialization. [Rebuild indexed libraries and consumers together](migration.html).
 
 Kotlin 2.5 reads JVM declarations separately. Reading any argument’s annotations loads [all physical parameters](../core/src/main/kotlin/io/heapy/reflekt/metadata/MetadataBuilder.kt) in order, even when the requested parameter has none. Instance receivers stay separate. Both versions use this rule for constructors.
 
