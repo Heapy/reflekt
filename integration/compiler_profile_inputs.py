@@ -233,6 +233,8 @@ PROFILES = {
                          "projection.views|parent|child|relay|replacement|method"),
     "erased-gauges": ("Gauges", None, "boundary.GaugesKt",
                       "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"),
+    "text-relays": ("RelayKeys", None, "frozen.RelayKeysKt",
+                    "relay|[" + ", ".join(["[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"] * 3) + "]"),
     "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",
                       "kotlin.relays|String,String?,List<String?>?,List<String?>?,N=null/42|"
                       "String,String?,List<String?>?,List<String?>?,N=null/42|"
@@ -517,7 +519,7 @@ LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 LIBRARIES["supplier-types"] = FIXTURES / "Suppliers.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
-for profile in ("platform-types", "kotlin-relays", "java-bounds"):
+for profile in ("platform-types", "kotlin-relays", "text-relays", "java-bounds"):
     LIBRARIES[profile] = LIBRARIES["java-arrays"]
     JAVA_LIBRARIES[profile] = JAVA_LIBRARIES["java-arrays"]
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
@@ -545,7 +547,7 @@ LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"invoice-defaults", "hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
-                     "projection-views", "kotlin-relays", "java-bounds", "schema-update", "release-marks",
+                     "projection-views", "kotlin-relays", "text-relays", "java-bounds", "schema-update", "release-marks",
                      "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:

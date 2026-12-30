@@ -168,6 +168,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
             "InheritedDeclaration.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
+            "InheritedTypes.bindings": "platform-types text-relays kotlin-relays java-arrays",
             "InterfaceBridge.dispatchBridge": "binary-arguments depot-routes stock-levels actions",
             "InterfaceBridge.dispatchBridge$lambda$1$0": "binary-arguments depot-routes stock-levels actions",
             "InheritedDeclaration.classDeclaration": "method-owners courier-calls binary-arguments erased-gauges",

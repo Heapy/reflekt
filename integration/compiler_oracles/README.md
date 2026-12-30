@@ -23,6 +23,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | numeric-slots | Reject a Byte for boxed Java and Kotlin integer parameters by position and name, including enhanced, nullable, generic and definitely non-null parameters. |
 | erased-gauges | Check that an inherited Int parameter still accepts boxed Byte and Short values through its erased JVM signature. Inspect positional and named arguments, a mutable setter and the input read by an omitted default through two interfaces and a class. |
 | kotlin-relays | Read Kotlin declarations through Java parents. Preserve written question marks, erase methods only on raw paths and invoke with a named null argument. |
+| text-relays | Compare parameter and result nullability for a concrete String through Kotlin, Java and a further Kotlin subclass. Pass null by name and check nested list identity by position. |
 | raw-types | Compare raw Java collections, a raw superclass and an explicit `Object` argument. Check wildcards, nested arrays, erased method variables and invocation after a Kotlin relay. |
 | projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
 | stock-levels | Read and write through inherited generic property accessors. Check the stored value and accessor entries on a sibling receiver, with both a class and its subclass as lookup owners. |

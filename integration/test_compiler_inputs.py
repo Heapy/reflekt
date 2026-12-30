@@ -500,6 +500,30 @@ class CompilerInputTest(unittest.TestCase):
             "38:24 call", "39:24 callBy", "40:12 callBy", "41:29 call", "42:26 callBy",
         ])
 
+    def test_text_relays_keep_nonnullable_arguments_through_concrete_java_parents(self):
+        from compiler_profile_grade import witness
+
+        name = "text-relays"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["kotlin-relays"])
+        row = "[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, f"relay|[{row}, {row}, {row}]")
+        for change in (row.replace("s/s", "s?/s?"), row.replace("l?s?/l?s?", "l?s/l?s"),
+                       row.replace("null:true", "null:false")):
+            output = f"relay|[{row}, {change}, {change}]"
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 12)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "22:35 members", "25:22 parameters", "25:67 returnType",
+            "28:35 parameters", "29:27 callBy", "31:49 call",
+        ])
+
     def test_kotlin_relays_keep_declared_nulls_and_erase_raw_method_variables(self):
         from compiler_profile_hybrid import plan_inputs
 
