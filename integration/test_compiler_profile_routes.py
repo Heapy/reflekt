@@ -151,6 +151,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "MemberGenerator.callables": "unindexed-members exact-lookup bindings accessors",
             "CallableAnalyzer.constructorsFor": "unindexed-members related-indexed restricted hidden",
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
+            "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
+            "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",

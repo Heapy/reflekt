@@ -1019,6 +1019,13 @@ at_slots recheck-platform-types platform-types 3534
 at_slots recheck-rejections rejections 1320
 at_slots offers-before hierarchy 538 625 974 1119 2571 3112 3291 3429 3535 3643 4003 4063 4161 4212 4242 4531
 at_slots offers-platform platform-types 303 427 1504 1699 2321 2664 3003 3375 3746 3995 4210 4425
+at_slots flexible-arrays java-arrays 427 1039 1270 1277 1860 1893 2754 3017 3049 3173 3375 3572 3746 3870 3953 4051 4425
+at_slots flexible-platform platform-types 1039 1270 1277 1860 1893 2754 3017 3049 3173 3572 3870 3953 4051
+at_slots flexible-receivers receiver-types 427 3375 3746 4425
+at_slots flexible-parents parent-shapes 427 3746 4425
+at_slots flexible-generic generic 1893 3173 3375
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-platform platform-types
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-arrays java-arrays
 ```
 
 On `e808b536` run

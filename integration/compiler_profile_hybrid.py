@@ -52,7 +52,7 @@ RULES = (
      "portable-tags portable-binary portable-views catalog"),
     (r"TypeAnalyzer\.(extensionMarker|hasTypeMarkers)$|ParentGenerator\.(markedEdge|typeToken)$",
      "receiver-types hierarchy generic"),
-    (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$", "java-arrays generic receiver-types"),
+    (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$", "java-arrays generic platform-types receiver-types"),
     (r"GenericTokens\.(array|arrayClassType)$", "array-bounds generic java-arrays generic-registry"),
     (r"GenericTokens\.classToken$", "java-arrays generic generic-registry definite receiver-types"),
     (r"GenericTokens\.(declare|token)$", "generic generic-registry generic-key platform-types definite wide-signature reified"),
