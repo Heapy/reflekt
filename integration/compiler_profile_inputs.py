@@ -401,7 +401,7 @@ PROFILES = {
     "nested-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
                         "foreign.readers|foreign.Vault$Secret|int|java.lang.String|[foreign.Vault$Secret]|[long]"),
     "jvm-factories": ("JavaFactories", None, "boundary.JavaFactoriesKt",
-                      "jvm.factories|start|finish|true|1|17|23|[visible]"),
+                      "jvm.factories|start|finish|true|1|17|23|[visible]|mixed|rejected"),
     "replacement": ("Retained", None, "boundary.RetainedKt", "replacement.rows|current|[current]|[current]|[current]|1"),
     "origin-queries": ("OriginQueries", None, "boundary.OriginQueriesKt",
                        "source.members|[code=7]|[token=ok, value=13]|[label=test, remote=remote]|[label=self]|[remote=remote]"),
@@ -505,6 +505,7 @@ for profile in ("platform-types", "kotlin-relays", "java-bounds"):
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
 LIBRARIES["masks"] = FIXTURES / "MaskLibrary.kt"
 LIBRARIES["creation-full"] = LIBRARIES["creation"]
+LIBRARIES["jvm-factories"] = LIBRARIES["creation"]
 LIBRARIES["rejections"] = LIBRARIES["creation"]
 LIBRARIES["factory-keys"] = LIBRARIES["creation"]
 LIBRARIES["links"] = LIBRARIES["inherited"]
