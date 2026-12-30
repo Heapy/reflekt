@@ -166,7 +166,22 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual((x["base"], x["head"]), ("a", "x"))
         observation = b["observations"]["reader"]
         self.assertNotEqual(observation["before"][0]["digest"], observation["after"][0]["digest"])
+        self.assertEqual(observation["changed_parts"], ["mutant"])
+        self.assertNotIn("changed_parts", x["observations"]["reader"])
         self.assertNotIn("trace", str(result))
+
+    def test_control_changes_do_not_look_like_a_mutant_only_change(self):
+        baseline = [trial(k, "value_change", True) for k in "ab"]
+        current = [trial(k, "value_change", True) for k in "ab"]
+        for row in current:
+            row["observations"]["reader"]["witnesses"]["application"][0] = "receipt|new"
+        current[1]["observations"]["reader"]["witnesses"]["application"][1] = "receipt|new-wrong"
+        result = inspect(self.base, self.base, [baseline], [current, current])
+        self.assertEqual(result["previous_counts"], {"retained": 2})
+        self.assertEqual(result["observation_counts"], {"changed": 2})
+        self.assertEqual([r["observations"]["reader"]["changed_parts"] for r in result["previous_witnesses"]],
+                         [["control"], ["control", "mutant"]])
+        self.assertNotIn("receipt|", str(result))
 
     def test_different_suite_probes_are_distinct_even_with_identical_output(self):
         def campaign(probe):
@@ -178,6 +193,7 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(result["observation_counts"], {"changed": 1})
         check = result["previous_witnesses"][0]["observations"]["suite"]
         self.assertEqual(check["after"][0]["key"], "labels/true")
+        self.assertEqual(check["changed_parts"], ["key"])
 
     def test_paired_pending_missing_and_mixed_trials_remain_separate(self):
         base = [trial(k, "value_change", True) for k in "ab"]
@@ -187,6 +203,7 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual(result["coverage_counts"], {"paired": 1, "no_hits": 1})
         mixed = inspect(self.base, self.base, [base], [base, [trial("a", "survived"), trial("b")]])
         self.assertEqual(mixed["observation_counts"], {"mixed": 1, "reproduced": 1})
+        self.assertNotIn("changed_parts", mixed["previous_witnesses"][0]["observations"]["reader"])
 
     def test_reruns_group_moved_positions_by_previous_input_and_require_fresh_coverage(self):
         baseline = [[trial(k, "value_change", True, name) for k in "ab"] for name in ("reader", "catalog")]
@@ -277,6 +294,18 @@ class IncrementalScoreTest(unittest.TestCase):
         row["observations"]["reader"]["status"] = "value_change"
         with self.assertRaises(ValueError):
             inspect(self.base, self.base, ledger)
+
+    def test_public_warning_changes_keep_the_control_distinct_from_the_mutant(self):
+        def replay(warning):
+            row = trial("a", "diagnostic_change", True)
+            row["credit"]["witness"] = "REPORT.fallback"
+            row["observations"]["reader"]["witnesses"] = {"REPORT.fallback": [[], [warning]]}
+            return [row, trial("b")]
+
+        result = inspect(self.base, self.base, [replay("9:48 createInstance")], [replay("14:39 createInstance")])
+        check = result["previous_witnesses"][0]["observations"]["reader"]
+        self.assertEqual(check["changed_parts"], ["mutant"])
+        self.assertNotIn("createInstance", str(check))
 
     def test_invalid_credits_and_partial_inventories_are_rejected(self):
         for status in ("compiler_error", "timed_out", "survived", "version_disagreement"):

@@ -19,7 +19,7 @@
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
-All 11 tested constructor witnesses reproduced the same public control and mutant values across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s. As a sensitivity check, extending the `published-types` fixture at `67c60180` retained 14 sites while changing all 14 public pairs. Review fixture revisions alongside [observation changes](../integration/compiler_oracles/incremental-score.md).
+All 11 tested constructor witnesses reproduced the same public control and mutant values across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s. As a sensitivity check, extending `published-types` at `67c60180` retained 14 sites. The control changed at all 14 and the mutant value at ten. Review fixture revisions alongside [observation changes](../integration/compiler_oracles/incremental-score.md).
 
 ## Verified baselines
 
