@@ -129,6 +129,9 @@ PROFILES = {
                           "service|Mail:true:[]|true:[module, base]|[send]:[module, base, capability]|Companion:[module, base, capability, factory]|Inbox:[module, base, capability, factory, channel, instance]"),
     "post-arguments": ("PostArguments", None, "boundary.PostArgumentsKt",
                        "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
+    "gate-settings": ("Gates", None, "boundary.GatesKt",
+                      "gates|[0:[limit], 0:[limit, permit], 0:[limit, permit, mode], "
+                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]"),
     "batch-fields": ("Batch", None, "boundary.BatchKt",
                      "batch|5:0:[]|0:[arrival, shelf]|0:0:6:[arrival, shelf]"),
     "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",

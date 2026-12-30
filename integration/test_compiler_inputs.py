@@ -1507,6 +1507,22 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("true", "false")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_gate_settings_load_each_accessor_owner_once_and_skip_companion_property_annotations(self):
+        name = "gate-settings"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)"
+                                for site in ("50:27 getter", "50:34 annotations")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        events = ["limit", "permit", "mode", "check"]
+        phases = [f"0:[{', '.join(events[:i])}]" for i in (1, 2, 3, 4, 4)]
+        self.assertEqual(expected, f"gates|[{', '.join(phases)}]")
+        for event in events:
+            self.assertNotEqual(audit.sample(expected.replace(event, ""), expected), expected)
+        self.assertNotEqual(audit.sample(expected[:-2] + ", ticket]]", expected), expected)
+
     def test_explicit_and_omitted_market_regions_match_with_source_and_binary_defaults(self):
         source, binary = "market-local", "market-refresh"
         self.assertEqual(profiles.PROFILES[source], profiles.PROFILES[binary])
