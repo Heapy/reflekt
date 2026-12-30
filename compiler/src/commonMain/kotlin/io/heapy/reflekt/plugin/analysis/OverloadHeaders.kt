@@ -17,6 +17,8 @@ private fun IrType.boundName(): String {
     return if (descriptor.startsWith("[")) descriptor.replace('/', '.') else Type.getType(descriptor).className
 }
 
+private val boundOrder = Comparator<IrType> { a, b -> a.boundName().compareTo(b.boundName()) }
+
 /** Full 2.5 compares Kotlin signatures while merging inherited members by name.
  * Observe the same finality tests and supertype walks in the compiler's type
  * checker. A nullability mismatch can stop it before even the first header. */
@@ -63,8 +65,8 @@ private class SignatureComparison(
         for ((index, parameter) in parameters.withIndex()) {
             val bounds = previous.typeParameters[index].superTypes
             if (bounds.size != parameter.superTypes.size) return false
-            val left = parameter.superTypes.map(::substitute).sortedBy(IrType::boundName)
-            val right = bounds.sortedBy(IrType::boundName)
+            val left = parameter.superTypes.map(::substitute).sortedWith(boundOrder)
+            val right = bounds.sortedWith(boundOrder)
             for (i in left.indices) if (!equalTypes(left[i], right[i])) return false
         }
         for ((index, slot) in candidate.parameters.withIndex()) {
