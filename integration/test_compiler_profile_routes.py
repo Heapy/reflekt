@@ -467,9 +467,11 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = owner + ".kt"
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual([row["planned"] for row in table[:3]],
-                         [["service-discovery", "suite", "class-queries", "release-parents"]] * 2
-                         + [["service-discovery", "suite", "class-queries", "replacement"]])
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["service-discovery", "suite", "class-queries", "release-parents"],
+            ["replacement", "suite", "class-queries", "service-discovery"],
+            ["service-discovery", "suite", "class-queries", "replacement"],
+        ])
 
     def test_excluded_companions_are_exercised_from_a_separate_module_when_paired(self):
         names = ["classes", "compatibility", "pickup", "suite", "published-defaults"]
@@ -553,8 +555,9 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:5]],
-                         [["service-discovery", "suite", "class-queries", "replacement"]] * 4
-                         + [["class-queries", "suite", "replacement"]])
+                         [["service-discovery", "suite", "class-queries", "replacement"]] * 3
+                         + [["replacement", "suite", "class-queries", "service-discovery"],
+                            ["class-queries", "suite", "replacement"]])
 
     def test_changed_binary_markers_complement_local_annotation_reads(self):
         names = ["post-arguments", "release-marks", "enum-layers", "mail-annotations", "suite"]
@@ -925,7 +928,7 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
 
     def test_lite_parents_complement_class_queries_only_for_paired_class_flags(self):
-        names = ["lite-parents", "suite", "published-types", "class-queries", "service-discovery"]
+        names = ["lite-parents", "suite", "published-types", "class-queries", "service-discovery", "replacement"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
         hits["lite-parents"][VERSIONS[-1]].remove(1)
         for i, site in enumerate(self.plan["sites"][:3]):
@@ -933,9 +936,10 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = "IndexScope.kt" if i < 2 else "AnnotationAccess.kt"
             site["method"] = "classModifiers" if i < 2 else "inspectHierarchy"
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        common = ["service-discovery", "suite", "class-queries"]
         self.assertEqual([row["planned"] for row in table[:3]], [
-            [*common, "lite-parents"], [*common, "published-types"], [*common, "published-types"],
+            ["lite-parents", "suite", "replacement", "class-queries"],
+            ["replacement", "suite", "class-queries", "service-discovery"],
+            ["service-discovery", "suite", "class-queries", "published-types"],
         ])
 
     def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):
