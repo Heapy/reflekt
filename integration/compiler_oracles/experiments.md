@@ -1213,3 +1213,33 @@ at_slots orders-separate print-registry 747 822 903 1011 1118 1259 1308 1482 166
 at_slots jvm-factories-after jvm-factories 126 482 576 1223 1332 1358 1780 2169 2306 2371 2762 3037 3218 3283 3353 3580 3789 3940 4077 4084 4519
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zs-factories jvm-factories
 ```
+
+On `d710e0de` run
+
+```bash
+select_plan 105ea016e79da0da1a0127d917b973265b0ef4e1cd4a83ae6ffb2364f3ed9ded
+at_slots gauge-prior kotlin-relays 548 672 1305 1586 2600 2630 2754 2855 3028 3602 3861 3975 4154
+# Apply only Gauges.kt, its input and diagnostic contract from 8dbe8576.
+# For this first run remove blank line 29 of Gauges.kt and subtract 1 from its decision rows.
+at_slots terminal-input erased-gauges 548 672 1305 1586 2600 2855 3028 3861 4154 4370
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zt-terminal erased-gauges
+```
+
+On `ee73e17c` run
+
+```bash
+select_plan 0c6c8838c4c839278c810bbfd7c3c4166e09af153b61950d15e95943f595b3ab
+# Apply only the Shipping, InitialPolicy, CurrentPolicy, input and diagnostic changes from 3c481976.
+at_slots order-local51 market-local 123 994 1488 1909 2091 3157 3536 3566 3774
+at_slots order-refresh51 market-refresh 123 994 1488 1909 2091 3157 3536 3566 3774
+```
+
+On `5bb30838` run
+
+```bash
+select_plan d8ec028620ace0977323b40916c306eab613a69e971c5c5d0efbd52b79f342f1
+at_slots terminal-prev kotlin-relays 53 583 676 1618 2918 2923 4019
+# Apply only Gauges.kt, its input and diagnostic contract from 8dbe8576.
+at_slots terminal-now erased-gauges 53 260 583 676 1618 2918 2923 4019
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-terminal erased-gauges
+```
