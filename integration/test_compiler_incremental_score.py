@@ -68,6 +68,39 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertEqual((result["minimum"], result["target"]), (0, 0))
         self.assertIsNone(result["score_percent"])
 
+    def test_first_witnesses_preserve_earlier_evidence_and_count_each_unchanged_position_once(self):
+        base = inventory(("read", "abcde", "AB"), ("changed", "f", "CD"))
+        head = inventory(("read", "ghijk", "AB"), ("changed", "f", "DC"))
+        before = [[trial("a", "survived"), trial("b", "survived", profile="other"), trial("c", "compiler_error"),
+                   trial("d", reached=VERSIONS), trial("e"), trial("f", "survived")]]
+        after = [trial(key, "value_change", True) for key in "fghijk"]
+        second = [trial(key, "value_change", True, profile="second") for key in "fghijk"]
+        result = inspect(base, head, before, [after, second, after])
+        states = ["same_profile_survived", "other_profile_survived", "unconfirmed", "paired_pending", "not_paired"]
+        self.assertEqual(result["first_witness_counts"], {state: 1 for state in states})
+        rows = result["first_witnesses"]
+        self.assertEqual([(r["base"], r["head"], r["state"]) for r in rows], list(zip("abcde", "ghijk", states)))
+        self.assertEqual(rows[1]["previous"], {"other": ["survived"]})
+        self.assertEqual(rows[2]["previous"], {"reader": ["compiler_error"]})
+        self.assertTrue(all(r["current"] == ["reader", "second"] for r in rows))
+        self.assertEqual((result["denominator"], result["confirmed"]), (1, 1))
+        self.assertEqual(inspect(base, head, after=[after])["first_witnesses"], [])
+
+    def test_first_witnesses_distinguish_mixed_trials_and_skip_retained_and_uncredited_changes(self):
+        plan = inventory(("read", "abcd", "AB"))
+        before = [[trial("a", "survived"), trial("b", "survived"), trial("c", "value_change", True), trial("d")],
+                  [trial("a", "timed_out"), trial("b"), trial("c"), trial("d")]]
+        after = [[trial("a", "value_change", True), trial("b", "value_change", True),
+                  trial("c", "value_change", True, profile="other"), trial("d", "value_change")],
+                 [trial("a"), trial("b", "survived"), trial("c"), trial("d")]]
+        result = inspect(plan, plan, before, after)
+        self.assertEqual(result["first_witness_counts"], {"mixed": 2})
+        self.assertEqual([r["head"] for r in result["first_witnesses"]], ["a", "b"])
+        self.assertEqual(result["first_witnesses"][0]["previous"], {"reader": ["survived", "timed_out"]})
+        self.assertEqual(result["previous_counts"], {"retained": 1})
+        self.assertEqual(result["confirmed"], 0)
+        self.assertIsNone(result["score_percent"])
+
     def test_changed_pairing_on_identical_bytecode_keeps_ambiguous_sites(self):
         base = inventory(("read", "ab", "AB"))
         head = inventory(("read", "cd", "AB"))
