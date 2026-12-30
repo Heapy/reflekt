@@ -52,7 +52,11 @@ class PassTest(unittest.TestCase):
             controls = (f"case value\ncontext dispatch target{suffix}\ncontext-access private\n"
                         "checked-grant hidden [true, false]\nchecked-grant secret isolated\n"
                         "direct-alias sample\ndirect-revoked sample\nenum entries sample\n"
-                        "typed-denied ctor IllegalAccessException\nsuspend masks sample\nrevoked defaults sample\n")
+                        "typed-denied ctor IllegalAccessException\nsuspend masks sample\nrevoked defaults sample\n"
+                        "F16 absent.map false enter;=null\nF17 load.map false enter;init;=Text(text=generic7)\n"
+                        "projected-vararg String[]\nprojected-storage sample\nprojected-nested sample\n"
+                        "static-accessor reader sample\nprivate dynamic sample\njava unindexed sample\n"
+                        f"external type annotations [{int(full == 'true')}, 0, 1]\n")
             (project / f"probe{suffix}.log").write_text(f"Probe runtime full={full} disabled=none\n" + controls)
             observed.append(f"Probe runtime full={full} disabled={','.join(sorted(PASSES))}\n" + controls)
         (project / "no-all.log").write_text("".join(observed))
@@ -75,6 +79,11 @@ class PassTest(unittest.TestCase):
                     target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))
                     with self.subTest(index=i, denied=changed), self.assertRaisesRegex(ValueError, "typed-denied"):
                         main()
+                if row.startswith(("F16 ", "F17 ", "projected-vararg ", "external type ")):
+                    for changed in (row.strip() + " wrong\n", row * 2):
+                        target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))
+                        with self.subTest(index=i, changed=changed), self.assertRaisesRegex(ValueError, target.name):
+                            main()
                 if row.startswith("checked-grant hidden "):
                     for changed in (row.replace("true, false", "true, true"), row * 2):
                         target.write_text("".join(rows[:i] + [changed] + rows[i + 1:]))

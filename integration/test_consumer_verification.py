@@ -119,11 +119,37 @@ class ConsumerEvidenceTest(unittest.TestCase):
         self.folder = self.root / "consumer fixture"
         self.folder.mkdir()
 
-    def run_guard(self, name, *args, **env):
+    def run_guard(self, name, *args, subject=None, **env):
         script = Path(__file__).with_name("consumer-evidence.sh").resolve()
         return subprocess.run(["bash", "-euo", "pipefail", "-c", 'source "$1"; shift; "$@"',
-                               "guard", script, name, self.folder, *args], cwd=self.root,
+                               "guard", script, name, subject or self.folder, *args], cwd=self.root,
                               text=True, capture_output=True, env=dict(os.environ, **env))
+
+    def test_projected_and_suspend_results_need_exact_values_and_multiplicity(self):
+        log = self.folder / "result.log"
+        for version in ("2.4.21", "2.5.0"):
+            for name, count in (("oracle", 1), ("probe", 1), ("all", 2)):
+                def verify(rows):
+                    log.write_text("\n".join(rows) + "\n")
+                    return self.run_guard("check_arrays_and_suspend", log, str(count),
+                                          subject=name, version=version).returncode
+
+                erased = name == "oracle" and version == "2.5.0"
+                array = "Object" if erased else "String"
+                bounded = "IllegalArgumentException" if erased else "java.lang.Integer[]"
+                absent = "Text(text=null)" if name == "oracle" else "null"
+                load = "java.lang.IllegalArgumentException/null" if name == "oracle" else "Text(text=generic7)"
+                rows = [f"projected-vararg 1/java.lang.{array}[]/0 3/java.lang.{array}[]/0 {bounded}"]
+                for path in ("pos", "map", "raw"):
+                    rows += [f"F16 absent.{path} false enter;={absent}", f"F17 load.{path} false enter;init;={load}"]
+                rows *= count
+                with self.subTest(version=version, name=name):
+                    self.assertEqual(0, verify(rows))
+                    self.assertNotEqual(0, verify(rows[1:]))
+                    self.assertNotEqual(0, verify(rows + [rows[-1]]))
+                    for i in (0, 3, 6):
+                        self.assertNotEqual(0, verify(rows[:i] + [rows[i] + " wrong"] + rows[i + 1:]))
+                    self.assertNotEqual(0, verify(rows[:3] + [rows[1]] + rows[4:]))
 
     def test_dependency_edit_requires_both_rejections_and_exact_source_invalidation(self):
         wrapper = self.root / "gradlew"

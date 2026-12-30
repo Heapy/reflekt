@@ -43,9 +43,32 @@ check_static_accessors() {
     test "$(grep -Fxc "static-accessor both $getter $setter" "$log")" -eq "$count"
 }
 
+# Pin the complete F15–F17 observations even on classpaths where the normal case rows agree.
+check_arrays_and_suspend() {
+    local name=$1 log=$2 count=${3:-1} path
+    local projected='1/java.lang.String[]/0 3/java.lang.String[]/0 java.lang.Integer[]'
+    local absent=null load='Text(text=generic7)'
+    if [[ $name == oracle ]]; then
+        absent='Text(text=null)'
+        load='java.lang.IllegalArgumentException/null'
+        case "$version" in
+            2.4.21) ;;
+            2.5.0) projected='1/java.lang.Object[]/0 3/java.lang.Object[]/0 IllegalArgumentException' ;;
+            *) return 1 ;;
+        esac
+    fi
+    test "$(grep -Ec '^(projected-vararg |F16 |F17 )' "$log")" -eq "$((7 * count))"
+    test "$(grep -Fxc "projected-vararg $projected" "$log")" -eq "$count"
+    for path in pos map raw; do
+        test "$(grep -Fxc "F16 absent.$path false enter;=$absent" "$log")" -eq "$count"
+        test "$(grep -Fxc "F17 load.$path false enter;init;=$load" "$log")" -eq "$count"
+    done
+}
+
 check_known_differences() {
     check_value_storage "$@"
     check_static_accessors "$@"
+    check_arrays_and_suspend "$@"
 }
 
 # Run the installed application unchanged on the second JVM. A successful process and

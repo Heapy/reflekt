@@ -200,13 +200,6 @@ grep -Fxq 'case nullable-array wrong-rank [null, IllegalArgumentException, null,
 grep -Fxq 'case nullable-array absent-array [7, null, null, 3, 2, 1]' "$folder/oracle.txt"
 grep -Fxq 'case supplied-vararg 2/java.lang.Object[]/1 saved 3' "$folder/oracle.txt"
 grep -Fxq 'case method-vararg java.lang.String[]' "$folder/oracle.txt"
-projected='projected-vararg 1/java.lang.String[]/0 3/java.lang.String[]/0 java.lang.Integer[]'
-grep -Fxq "$projected" "$folder/probe.log"
-if [[ "$version" = "2.5.0" ]]; then
-    grep -Fxq 'projected-vararg 1/java.lang.Object[]/0 3/java.lang.Object[]/0 IllegalArgumentException' "$folder/oracle.log"
-else
-    grep -Fxq "$projected" "$folder/oracle.log"
-fi
 grep -Fxq 'case borrowed-constructors wide 10 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors pair 3 90' "$folder/oracle.txt"
 grep -Fxq 'case borrowed-constructors short 6 null' "$folder/oracle.txt"
@@ -307,14 +300,6 @@ check_known_differences probe "$folder/probe-full.log"
 diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
 test "$(grep -c '^case suspend-result ' "$folder/oracle.txt")" -eq 84
 grep -Fxq 'case suspend-result echo.default true init;enter;resume;init;=Text(text=default7)' "$folder/oracle.txt"
-for path in pos map raw; do
-    grep -Fxq "F16 absent.$path false enter;=Text(text=null)" "$folder/oracle.log"
-    grep -Fxq "F17 load.$path false enter;init;=java.lang.IllegalArgumentException/null" "$folder/oracle.log"
-    for probe in probe probe-full; do
-        grep -Fxq "F16 absent.$path false enter;=null" "$folder/$probe.log"
-        grep -Fxq "F17 load.$path false enter;init;=Text(text=generic7)" "$folder/$probe.log"
-    done
-done
 grep -Fxq 'external type annotations [1, 0, 1]' "$folder/oracle.log"
 grep -Fxq 'external type annotations [1, 0, 1]' "$folder/probe-full.log"
 grep -Fxq 'external type annotations [0, 0, 1]' "$folder/probe.log"

@@ -29,7 +29,9 @@ def operations(disabled):
 def verify_probes(project, disabled):
     """compare.sh validates the Full oracle and the intentional differences on each runtime classpath."""
     specific = ("context ", "context-", "direct-alias ", "direct-revoked ", "checked-grant ",
-                "enum entries ", "suspend masks ", "revoked defaults ", "typed-denied ")
+                "enum entries ", "suspend masks ", "revoked defaults ", "typed-denied ",
+                "F16 ", "F17 ", "projected-vararg ", "projected-storage ", "projected-nested ",
+                "static-accessor ", "private dynamic ", "java unindexed ", "external type annotations ")
     path = project / f"no-{disabled}.log"
     output = path.read_text().splitlines(keepends=True)
     passes = ",".join(sorted(disabled_passes(disabled)))
