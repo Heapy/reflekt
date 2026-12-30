@@ -19,7 +19,7 @@ internal open class ParameterMetadata(
 
     override val type get() = if (!hasMarkedType || !fullReferences) token
         else declared().type
-    override val annotations get() = metadata ?: declared().annotations
+    override val annotations get() = DeferredAnnotations.materialize(metadata) ?: declared().annotations
     private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
 
     // A weak registry can rebuild the declaration while its old callBy keys are still in use.

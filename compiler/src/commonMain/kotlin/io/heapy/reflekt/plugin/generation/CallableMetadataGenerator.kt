@@ -85,7 +85,8 @@ internal class CallableMetadataGenerator(
         val any = actual?.classOrNull == builtins.anyClass && omitted == actual
         val erased = !any && (actual != null || omitted != null)
         val method = symbols.metadataMethod(sink, parameterMethod(erased, plain))
-        val annotations = if (erased || !plain) members.annotations(this, parent, p.annotationDeclaration()) else null
+        val annotations = if (erased || !plain)
+            members.memberAnnotations(this, parent, sink, p.parent as IrFunction, p.annotationDeclaration()) else null
         +irCall(method).apply {
             arguments[0] = irGet(sink)
             arguments[1] = parameterName(p)
@@ -252,7 +253,7 @@ internal class CallableMetadataGenerator(
         if (property?.getter != target) return
         val source = target.annotationDeclaration()
         if (!source.hasBinaryAnnotations()) return
-        val annotations = members.annotations(this, parent, source)
+        val annotations = members.memberAnnotations(this, parent, sink, target, source)
         +irCall(symbols.metadataMethod(sink, "getterAnnotations")).apply {
             arguments[0] = irGet(sink)
             arguments[1] = annotations ?: irNull()
@@ -272,7 +273,7 @@ internal class CallableMetadataGenerator(
             }
         } else {
             val source = (if (property?.getter == target) property else target).annotationDeclaration()
-            val annotations = members.annotations(this, parent, source)
+            val annotations = members.memberAnnotations(this, parent, sink, target, source)
             val invoke = invokers.generate(this, parent, target, defaults, kind)
             +irCall(symbols.metadataMethod(sink, "add")).apply {
                 arguments[0] = irGet(sink)

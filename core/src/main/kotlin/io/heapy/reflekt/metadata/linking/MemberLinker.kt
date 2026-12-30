@@ -339,9 +339,6 @@ internal fun GeneratedFunction.narrowerThan(
     return resolveSubtype(offered, current) == true && resolveSubtype(current, offered) != true
 }
 
-// The JVM method supplies parameter annotations independently of the declaration's method flag.
-private fun GeneratedFunction.permitsMethodAnnotations() = hasMethodAnnotations || !metadata.isNullOrEmpty()
-
 // Declare all projected parameters before translating any recursive bounds.
 private fun GeneratedFunction.bindMethodParameters(
     key: KCallable<*>, arguments: Map<KTypeParameter, KTypeProjection>,
@@ -436,13 +433,17 @@ private fun GeneratedFunction.implementationFlags(
     return flags
 }
 
+// Choosing an implementation must not read an annotation or enter an enum initializer.
+private fun GeneratedFunction.permitsMethodAnnotations() = hasMethodAnnotations ||
+    reference is KFunction<*> && (metadata is DeferredAnnotations || !metadata.isNullOrEmpty())
+
 private fun GeneratedFunction.withImplementation(
     implementation: GeneratedFunction, method: GeneratedFunction, other: GeneratedFunction, jvmDispatch: Boolean,
     frozen: BridgeAnnotations? = null,
 ): GeneratedFunction {
     val flags = implementationFlags(implementation, other, jvmDispatch)
     if (method === this && flags == bits && frozen == null) return this
-    val annotated = hasMethodAnnotations || reference is KFunction<*> && permitsMethodAnnotations()
+    val annotated = permitsMethodAnnotations()
     val physical = if (annotated) method else this
     val stored = if (annotated) frozen?.declaration() else null
     val getter = reference is KProperty<*> && !isSetter

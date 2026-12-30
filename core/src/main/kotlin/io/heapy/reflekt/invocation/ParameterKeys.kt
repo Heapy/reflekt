@@ -53,6 +53,7 @@ internal object ParameterKeys {
         // Full may not open a private repeatable container. Never force that
         // reader or a deferred indexed reader just to select a parameter key.
         val annotations = slot.metadata ?: return false
+        if (annotations is DeferredAnnotations) return false
         if (annotations.isNotEmpty()) {
             for (note in annotations) if (!Modifier.isPublic(note.annotationClass.java.modifiers)) return false
             if (!annotations.match(key)) return false

@@ -86,6 +86,8 @@ internal class IndexMethods(
             "plainClass" -> method(name, token)
             "valueArgument" -> method(name, token, bool, builtins.functionN(0).typeWith(builtins.anyType))
             "annotationDefaults" -> method(name, builtins.functionN(1).typeWith(text, builtins.anyNType))
+            "deferredAnnotations" -> method(name, bool, bool, builtins.functionN(0).typeWith(annotations),
+                result = annotations)
             "annotations" -> method(name, annotations)
             "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses" ->
                 method(name, builtins.listClass.typeWith(token))

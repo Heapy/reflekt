@@ -15,7 +15,32 @@ internal class AnnotationAccess(
     // Both positive and negative proofs can change without altering the annotation class.
     // Memoize the traversal per source file so each dependent receives the same lookups.
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
+    private val memberGroups = mutableMapOf<IrClass, Boolean>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
+
+    // Enum values can be hidden behind a nested default or an empty array.
+    // Track the signature even if today's annotation has no such value.
+    fun initializesEnum(source: IrAnnotationContainer): Boolean = source.annotations.any { annotation ->
+        val type = annotation.classSymbol.owner
+        if (!type.isRuntimeAnnotation()) return@any false
+        record(type)
+        type.primaryConstructor?.parameters?.any {
+            it.type.containsEnumArray(inArray = true, record = record)
+        } == true
+    }
+
+    fun groupedAnnotations(owner: IrClass): Boolean = !lookupJvmMethodAnnotations && memberGroups.getOrPut(owner) {
+        fun IrFunction.loadsEnum() = initializesEnum(annotationDeclaration()) ||
+            parameters.any { initializesEnum(it.annotationDeclaration()) }
+        owner.declarations.any { declaration ->
+            when (declaration) {
+                is IrFunction -> declaration.loadsEnum()
+                is IrProperty -> initializesEnum(declaration.annotationDeclaration()) ||
+                    declaration.getter?.loadsEnum() == true || declaration.setter?.loadsEnum() == true
+                else -> false
+            }
+        }
+    }
 
     fun constructor(call: IrAnnotation): IrConstructor? {
         val owner = call.classSymbol.owner

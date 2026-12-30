@@ -104,6 +104,8 @@ private fun <P> InvocationView.bindNamed(
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
+    // Full consults the method's annotations when resolving its default stub.
+    if (defaults) DeferredAnnotations.materialize(target.metadata)
     target.checkValueArguments(values)
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)

@@ -32,17 +32,21 @@ internal fun IrBuilderWithScope.lambda(
 
 internal fun IrBuilderWithScope.supplier(
     plugin: IrPluginContext, enclosing: IrDeclarationParent, create: IrBuilderWithScope.() -> IrExpression,
-): IrExpression {
-    val builtins = plugin.irBuiltIns
+): IrExpression = requireNotNull(typedSupplier(plugin, enclosing, plugin.irBuiltIns.anyType) { create() })
+
+internal fun IrBuilderWithScope.typedSupplier(
+    plugin: IrPluginContext, enclosing: IrDeclarationParent, output: IrType,
+    create: IrBuilderWithScope.(IrSimpleFunction) -> IrExpression?,
+): IrExpression? {
     val fn = plugin.irFactory.buildFun {
         name = Name.special("<anonymous>")
-        returnType = builtins.anyType
+        returnType = output
         visibility = DescriptorVisibilities.LOCAL
         origin = IrDeclarationOrigin.LOCAL_FUNCTION_FOR_LAMBDA
-    }.apply {
-        parent = enclosing
-        body = DeclarationIrBuilder(plugin, symbol).irBlockBody { +irReturn(create()) }
-    }
-    return IrFunctionExpressionImpl(startOffset, endOffset, builtins.functionN(0).typeWith(builtins.anyType),
+    }.apply { parent = enclosing }
+    val builder = DeclarationIrBuilder(plugin, fn.symbol)
+    val result = builder.create(fn) ?: return null
+    fn.body = builder.irBlockBody { +irReturn(result) }
+    return IrFunctionExpressionImpl(startOffset, endOffset, plugin.irBuiltIns.functionN(0).typeWith(output),
         fn, IrStatementOrigin.LAMBDA)
 }

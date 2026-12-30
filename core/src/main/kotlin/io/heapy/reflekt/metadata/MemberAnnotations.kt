@@ -1,0 +1,92 @@
+package io.heapy.reflekt.metadata
+
+import io.heapy.reflekt.invocation.*
+import java.util.IdentityHashMap
+import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.ClassBasedDeclarationContainer
+import kotlin.reflect.KProperty
+
+// Descriptor-based Full reads the annotations on all methods of one JVM class,
+// then its constructors. A direct constructor read remains independent.
+internal class MemberAnnotations {
+    private val methods = mutableListOf<DeferredAnnotations>()
+    private val constructors = mutableListOf<DeferredAnnotations>()
+    private val signatures = IdentityHashMap<DeferredAnnotations, String>()
+    private var owner: Class<*>? = null
+    private val scans by lazy(LazyThreadSafetyMode.PUBLICATION) { partition() }
+
+    private fun load(row: DeferredAnnotations) {
+        scans.getValue(row).failure?.let { throw it }
+    }
+
+    fun register(function: GeneratedFunction) {
+        if (function.isConstructor) return
+        val ref = function.reference as? CallableReference ?: return
+        val signature = if (function.isSetter) JvmMemberSignatures.setter(ref.signature) ?: return else ref.signature
+        fun bind(rows: List<Annotation>?, property: Boolean = false) {
+            if (rows !is DeferredAnnotations) return
+            if (owner == null) owner = (ref.owner as? ClassBasedDeclarationContainer)?.jClass
+            signatures[rows] = if (property) JvmMemberSignatures.property(signature) else signature
+        }
+        bind(function.metadata, ref is KProperty<*> && !function.isSetter)
+        bind(function.getterAnnotations)
+        for (slot in function.slots) bind((slot as? ParameterMetadata)?.metadata)
+    }
+
+    // Only the order and physical owner of the methods matter here. Values
+    // still come from generated readers. Never hash a row before publication.
+    private fun partition(): Map<DeferredAnnotations, Scan> {
+        val result = IdentityHashMap<DeferredAnnotations, Scan>()
+        fun schedule(rows: List<DeferredAnnotations>, trailing: List<DeferredAnnotations>) {
+            val scan = Scan(rows, trailing)
+            for (row in rows) result[row] = scan
+        }
+        val type = owner
+        val groups = mutableMapOf<String?, MutableList<DeferredAnnotations>>()
+        for (row in methods) groups.getOrPut(signatures[row]) { mutableListOf() }.add(row)
+        if (type == null || groups.size == 1) {
+            schedule(methods, constructors)
+            return result
+        }
+        fun ordered(carrier: Class<*>): MutableList<DeferredAnnotations> {
+            val rows = mutableListOf<DeferredAnnotations>()
+            val declared = try {
+                carrier.declaredMethods
+            } catch (_: NoClassDefFoundError) {
+                // An unindexed signature may refer to a missing optional dependency.
+                return rows
+            }
+            for (method in declared) groups.remove(JvmMemberSignatures.of(method))?.let(rows::addAll)
+            return rows
+        }
+        val main = ordered(type)
+        // Compatibility mode moves the property markers to a separate JVM class.
+        if (type.isInterface && groups.isNotEmpty()) {
+            val carrier = try {
+                Class.forName(type.name + "\$DefaultImpls", false, type.classLoader)
+            } catch (_: ClassNotFoundException) {
+                null
+            }
+            if (carrier != null) schedule(ordered(carrier), emptyList())
+        }
+        for (other in groups.values) main.addAll(other)
+        schedule(main, constructors)
+        return result
+    }
+
+    fun add(constructor: Boolean, read: () -> List<Annotation>): List<Annotation> =
+        if (constructor) DeferredAnnotations(null, read).also(constructors::add)
+        else DeferredAnnotations(::load, read).also(methods::add)
+
+    private class Scan(methods: List<DeferredAnnotations>, constructors: List<DeferredAnnotations>) {
+        val failure by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            try {
+                for (method in methods) method.values
+                for (constructor in constructors) constructor.values
+                null
+            } catch (error: ExceptionInInitializerError) {
+                error
+            }
+        }
+    }
+}

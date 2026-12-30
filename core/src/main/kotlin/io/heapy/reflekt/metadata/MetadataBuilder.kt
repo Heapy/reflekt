@@ -21,6 +21,7 @@ public class MetadataBuilder internal constructor() {
     private lateinit var body: (Arguments) -> Any?
     private var callableBits = 0
     private var callableAnnotations: List<Annotation>? = null
+    private var annotationGroup: MemberAnnotations? = null
     private var getterAnnotations: List<Annotation>? = emptyList()
     private var delegate: ((Arguments) -> Any?)? = null
     private var callableParameters: List<KTypeParameter> = emptyList()
@@ -64,6 +65,16 @@ public class MetadataBuilder internal constructor() {
     }
 
     public fun annotationDefaults(read: (String) -> Any?) { annotationDefaults = read }
+    public fun deferredAnnotations(
+        grouped: Boolean, constructor: Boolean, read: () -> List<Annotation>,
+    ): List<Annotation> {
+        check(!finished)
+        val snapshot = { read().immutableCopy() }
+        if (!grouped) return DeferredAnnotations(null, snapshot)
+        val group = annotationGroup ?: MemberAnnotations().also { annotationGroup = it }
+        return group.add(constructor, snapshot)
+    }
+
     public fun annotations(value: List<Annotation>) { annotations = value }
     public fun superclasses(value: List<KClass<*>>) { superclasses = value }
     public fun allSuperclasses(value: List<KClass<*>>) { allSuperclasses = value }
@@ -218,10 +229,14 @@ public class MetadataBuilder internal constructor() {
         }
     }
 
+    private fun List<Annotation>.annotationSnapshot(): List<Annotation> =
+        if (this is DeferredAnnotations) this else immutableCopy()
+
     private fun commit(reference: KCallable<*>) {
-        val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.immutableCopy(),
-            callableParameters, body, inputs.immutableCopy(), getterAnnotations?.immutableCopy(), delegate)
+        val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
+            callableParameters, body, inputs.immutableCopy(), getterAnnotations?.annotationSnapshot(), delegate)
         val table = if (function.isSetter) setters else functions
+        annotationGroup?.register(function)
         table[function.reference] = function
         if (function.isPrimary) {
             primaryConstructor = function.reference as KFunction<*>
@@ -338,7 +353,7 @@ public class MetadataBuilder internal constructor() {
         val reference = requireNotNull(current)
         val index = inputs.size
         val type = requireNotNull(callableType.arguments[index].type)
-        val metadata = annotations?.immutableCopy()
+        val metadata = annotations?.annotationSnapshot()
         // Parameters are registered before the callable row can be published.
         if (flags and PARAMETER_UNBOXES_VALUE != 0) callableBits = callableBits or GeneratedFunction.UNBOXES_VALUES
         val setter = callableBits and FUNCTION_SETTER != 0

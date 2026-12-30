@@ -79,6 +79,24 @@ internal class MemberGenerator(
         return if (selection.single) values.single() else collection(call, values)
     }
 
+    fun memberAnnotations(
+        builder: IrBuilderWithScope, parent: IrSimpleFunction, sink: IrValueParameter,
+        target: IrFunction, source: IrAnnotationContainer,
+    ): IrExpression? = with(builder) {
+        val access = index.annotationAccess(parent.file)
+        val grouped = target.parentClassOrNull?.let(access::groupedAnnotations) == true
+        if (!source.annotations.any { it.classSymbol.owner.isRuntimeAnnotation() } ||
+            !grouped && !access.initializesEnum(source)) return annotations(this, parent, source)
+        val list = plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)
+        val load = typedSupplier(plugin, parent, list) { fn -> annotations(this, fn, source) } ?: return null
+        irCall(symbols.metadataMethod(sink, "deferredAnnotations")).apply {
+            arguments[0] = irGet(sink)
+            arguments[1] = irBoolean(grouped)
+            arguments[2] = irBoolean(target is IrConstructor)
+            arguments[3] = load
+        }
+    }
+
     fun annotations(
         builder: IrBuilderWithScope, parent: IrDeclarationParent, declaration: IrAnnotationContainer, callSite: IrCall? = null,
     ): IrExpression? = with(builder) {
