@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.readMember
+import io.heapy.reflekt.access.writeMember
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
@@ -38,6 +40,44 @@ class StaticPropertyCallsTest {
         plainParameter(null, dispatch)
         plainParameter("value", PARAMETER_VALUE)
         build()
+    }
+
+    @Test fun aStaticPropertyKeepsItsMarkerSeparateFromTheAnnotatedGetterSetterAndInput() {
+        val events = mutableListOf<String>()
+        val table = MetadataBuilder().run {
+            fun row(name: String) = deferredAnnotations(false, false) {
+                events += name
+                listOf(Marker(name))
+            }
+            val dispatch = PARAMETER_INSTANCE or PARAMETER_OBJECT_RECEIVER
+            val flags = FUNCTION_PUBLIC or FUNCTION_CALL_ANNOTATIONS
+            add(Settings::label, typeOf<(Settings) -> String>(), flags, row("property")) { Settings.label }
+            getterAnnotations(row("getter"))
+            plainParameter(null, dispatch)
+            add(Settings::label, typeOf<(Settings, String) -> Unit>(),
+                flags or FUNCTION_SETTER or FUNCTION_SETTER_METHOD, row("setter")) {
+                Settings.label = it[1] as String
+            }
+            plainParameter(null, dispatch)
+            parameter("value", PARAMETER_VALUE, row("value"))
+            build()
+        }
+        val read = table.functions.getValue(Settings::label)
+        val write = table.setters.getValue(Settings::label)
+        val getter = readMember(Settings::label, read)
+        val setter = writeMember(Settings::label, write)
+        assertTrue(setter.parameters.first().annotations.isEmpty())
+        assertTrue(events.isEmpty())
+        assertEquals(Marker("value"), setter.parameters.last().annotations.single())
+        assertEquals(listOf("value"), events)
+        assertEquals(Marker("setter"), setter.annotations.single())
+        assertEquals(Marker("getter"), getter.annotations.single())
+        assertEquals(listOf("value", "setter", "getter"), events)
+        assertEquals(Unit, BoundFunction(write, Settings).call("bound"))
+        assertEquals(listOf("value", "setter", "getter", "property"), events)
+        assertEquals(Marker("property"), read.annotations.single())
+        assertEquals("bound", getter.call(Settings))
+        assertEquals(4, events.size)
     }
 
     @Test fun eitherStaticAccessorCanBeFirstToResolveThePropertyMarker() {

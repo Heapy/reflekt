@@ -18,11 +18,12 @@ internal class HeaderIndex(val policy: Int, val hidden: Boolean = false) : Heade
     val type = loadClass(IndexedHeaders.Subject::class.java.name).kotlin
     val entry get() = checkNotNull(indexedEntry(type))
 
-    fun property(bound: Boolean): KMutableProperty<*> {
+    fun reference(name: String, bound: Boolean): KCallable<*> {
         val owner = loadClass(IndexedHeaders::class.java.name)
-        return owner.getMethod("property", Boolean::class.javaPrimitiveType)
-            .invoke(null, bound) as KMutableProperty<*>
+        return owner.getMethod(name, Boolean::class.javaPrimitiveType).invoke(null, bound) as KCallable<*>
     }
+
+    fun property(bound: Boolean) = reference("property", bound) as KMutableProperty<*>
 }
 
 internal class IndexedHeaders : ReflektIndex {
@@ -69,6 +70,7 @@ internal class IndexedHeaders : ReflektIndex {
 
     companion object {
         @JvmStatic fun property(bound: Boolean): KMutableProperty<*> = if (bound) Subject()::text else Subject::text
+        @JvmStatic fun method(bound: Boolean): KFunction<*> = if (bound) Subject()::ping else Subject::ping
     }
 }
 
@@ -146,6 +148,21 @@ class IndexedClassAnnotationTest {
         val method = HeaderIndex(modern)
         assertNotNull(method.entry.uniqueMember("ping", invoke = true))
         assertEquals(jvm, method.reads)
+    }
+
+    @Test fun onlyBindingAPropertySwitchesJvmLookupToDescriptorOrder() {
+        for (bound in listOf(false, true)) for (name in listOf("method", "property")) {
+            val classes = HeaderIndex(modern)
+            val ref = classes.reference(name, bound)
+            val args = if (bound) emptyArray() else arrayOf(classes.type.java.getConstructor().newInstance())
+            assertTrue(classes.reads.isEmpty())
+            val expected = if (name == "property") "initial" else "ok"
+            val order = if (bound && name == "property") descriptors else jvm
+            assertEquals(expected, indexedCallable(ref).call(*args))
+            assertEquals(order, classes.reads)
+            assertEquals(args.size, indexedCallable(ref).parameters.size)
+            assertEquals(order, classes.reads)
+        }
     }
 
     @Test fun accessorIdentityDoesNotForceTheDescriptor() {
