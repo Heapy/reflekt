@@ -817,7 +817,7 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual((contract["REPORT.calls"], len(contract["REPORT.fallback"])), (18, 13))
 
     def test_lite_profiles_load_the_official_adapter_only_in_the_transformed_program(self):
-        for name in ("lite", "lite-shadow", "lite-owners", "facades"):
+        for name in ("lite", "lite-shadow", "lite-owners", "lite-parents", "facades"):
             oracle, plugin = self.commands(name)
             with self.subTest(name=name):
                 def paths(command):
@@ -825,6 +825,24 @@ class CompilerInputTest(unittest.TestCase):
                 self.assertEqual(paths(oracle), ["runtime", "dsl", "lite"])
                 self.assertEqual(paths(plugin), [*paths(oracle), "bridge"])
                 self.assertIn(name, profiles.ADAPTER_PROFILES)
+
+    def test_lite_parents_keep_explicit_any_and_preserve_declaration_order(self):
+        profile = "lite-parents"
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected.split("|"), [
+            "parents", "[Named, Tagged]", "[Tagged, Named, Any]", "[Base, Named]",
+        ])
+        for before, after in (("[Named, Tagged]", "[Named, Tagged, Any]"),
+                              ("[Tagged, Named, Any]", "[Tagged, Named]"),
+                              ("[Base, Named]", "[Named, Base]")):
+            changed = expected.replace(before, after)
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
+        contract = reports.observations(profile)
+        self.assertEqual(contract["REPORT.calls"], 6)
+        self.assertEqual([s.split(" (")[0] for s in contract["REPORT.fallback"]], [
+            "14:10 supertypes", "14:31 classifier", "14:58 simpleName",
+        ])
 
     def test_lite_user_getters_are_distinct_from_the_two_library_conversions(self):
         profile = "lite-owners"

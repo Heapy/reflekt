@@ -185,6 +185,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | portable | A local filter type with no stable class ID must not match an unrelated root. |
 | lite-shadow | The official Class.kotlin getter resolves the anchor. A same-package CharSequence overload must keep its side effect and return null. |
 | lite-owners | Convert classes with and without a companion through Lite. A user-defined companionObject getter in the same package must execute twice and return null both times. |
+| lite-parents | Compare declared supertypes in order across two marker interfaces, explicit `Any` and an ordinary superclass. Lite omits implicit `Any`. |
 | lite | The official Lite runtime and its Reflekt adapter agree on a literal and ordinary visibility enum calls. |
 | serialization | Executing the serialization compiler first makes the generated writer and its parameter kinds observable. |
 | hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |
@@ -225,7 +226,7 @@ Read `audit.json` for the inventory digest and source identities, the per-target
 
 For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match the reference and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
 
-For `lite`, `lite-owners` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
+For `lite`, `lite-owners`, `lite-parents` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections

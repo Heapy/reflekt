@@ -67,6 +67,8 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",
+                     "parents|[Named, Tagged]|[Tagged, Named, Any]|[Base, Named]"),
     "histogram-keys": ("Histogram", None, "boundary.HistogramKt", "histogram|"
                        "[3, 5]|[-0.0, NaN]|[sample, null, other]|[true, true, false, false]|[true, true]|true"),
     "projected-keys": ("ProjectedKeys", None, "boundary.ProjectedKeysKt", "projected.keys|"
@@ -499,7 +501,7 @@ for profile in (*PORTABLE_READERS, "portable-tags"):
     ADDITIONAL_SOURCES[profile] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags",
                      "portable-choice"}
-LITE_PROFILES = {"lite", "lite-shadow", "facades", "lite-owners"}
+LITE_PROFILES = {"lite", "lite-shadow", "facades", "lite-owners", "lite-parents"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "freight": "FreightQueries",

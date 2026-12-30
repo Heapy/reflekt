@@ -114,8 +114,9 @@ RULES = (
     (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.signatureHeaders(\$.*)?$"
      r"|^MetadataGenerator\.emitSignatureHeaders$",
      "service-discovery class-queries shelf published-types release-parents replacement mail-annotations array-roles defaults spelling"),
-    (r"^AnnotationAccess\.inspectHierarchy$|^LiteralAnalyzer\.getAnnotationLookup$"
-     r"|^IndexScope\.classModifiers$",
+    (r"^IndexScope\.classModifiers$",
+     "service-discovery class-queries lite-parents published-types release-parents replacement scope inherited"),
+    (r"^AnnotationAccess\.inspectHierarchy$|^LiteralAnalyzer\.getAnnotationLookup$",
      "service-discovery class-queries published-types release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^AnnotationAccess\.(annotationFields|hasStaticAnnotations)(\$|$)",

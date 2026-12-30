@@ -207,6 +207,13 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "lite-parents": source_contract([
+        (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (17, 46), (18, 47), (19, 46)),
+    ], [
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|supertypes|0||kotlin.collections.List", (14, 10)),
+        (("LITE", LITE + ".KType", LITE + ".KType"), "GET|classifier|0||kotlinx.reflect.lite.KClassifier", (14, 31)),
+        (("LITE", LITE + ".KClass", LITE + ".KClass"), "GET|simpleName|0||kotlin.String", (14, 58)),
+    ]),
     "histogram-keys": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (12, 33)),
     ], []),

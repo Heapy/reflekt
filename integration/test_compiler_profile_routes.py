@@ -924,6 +924,20 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
 
+    def test_lite_parents_complement_class_queries_only_for_paired_class_flags(self):
+        names = ["lite-parents", "suite", "published-types", "class-queries", "service-discovery"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["lite-parents"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt" if i < 2 else "AnnotationAccess.kt"
+            site["method"] = "classModifiers" if i < 2 else "inspectHierarchy"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        common = ["service-discovery", "suite", "class-queries"]
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            [*common, "lite-parents"], [*common, "published-types"], [*common, "published-types"],
+        ])
+
     def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):
         names = ["scope", "replacement", "suite", "marker-edges"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

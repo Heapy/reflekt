@@ -72,7 +72,7 @@ class OracleModesTest(unittest.TestCase):
 
     def test_adapter_modes_cover_only_checked_sources_and_keep_the_bridge_in_both_policies(self):
         names = mode_profiles(adapters=True)
-        self.assertEqual(names, sorted([*mode_profiles(), "facades", "lite", "lite-owners"]))
+        self.assertEqual(names, sorted([*mode_profiles(), "facades", "lite", "lite-owners", "lite-parents"]))
         self.assertEqual(observations("lite")["REPORT.fallback"], [])
         self.assertEqual(len(observations("facades")["REPORT.fallback"]), 4)
         root = Path("mode")
