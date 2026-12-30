@@ -2,6 +2,7 @@ package io.heapy.reflekt.invocation;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
+import kotlin.jvm.internal.CallableReference;
 import kotlin.jvm.internal.Intrinsics;
 import kotlin.reflect.KParameter;
 import kotlin.reflect.KType;
@@ -24,7 +25,11 @@ final class ViewParameter implements KParameter {
     @Override public Kind getKind() { return original.getKind(); }
     @Override public boolean isOptional() { return original.isOptional(); }
     @Override public boolean isVararg() { return original.isVararg(); }
-    @Override public List<Annotation> getAnnotations() { return original.getAnnotations(); }
+    @Override public List<Annotation> getAnnotations() {
+        if (owner != CallableReference.NO_RECEIVER && original instanceof ParameterMetadata slot)
+            return slot.boundAnnotations();
+        return original.getAnnotations();
+    }
 
     @Override public boolean equals(Object other) {
         if (this == other) return true;

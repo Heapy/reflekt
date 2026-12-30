@@ -4,18 +4,20 @@ package io.heapy.reflekt.invocation
 // while holding a publication lock, including on the grouped read path.
 internal class DeferredAnnotations(
     private val beforeRead: ((DeferredAnnotations) -> Unit)?,
+    private val descriptorRead: ((DeferredAnnotations) -> Unit)? = null,
     load: () -> List<Annotation>,
 ) : AbstractList<Annotation>() {
     companion object {
-        @JvmStatic fun materialize(rows: List<Annotation>?): List<Annotation>? =
-            if (rows is DeferredAnnotations) rows.read() else rows
+        @JvmStatic fun materialize(rows: List<Annotation>?, descriptor: Boolean = false): List<Annotation>? =
+            if (rows is DeferredAnnotations) rows.read(descriptor) else rows
     }
 
     val values by lazy(LazyThreadSafetyMode.PUBLICATION, load)
     val independent get() = beforeRead == null
 
-    fun read(): List<Annotation> {
-        beforeRead?.invoke(this)
+    fun read(descriptor: Boolean = false): List<Annotation> {
+        val prepare = if (descriptor && descriptorRead != null) descriptorRead else beforeRead
+        prepare?.invoke(this)
         return values
     }
 

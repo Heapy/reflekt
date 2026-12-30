@@ -71,9 +71,8 @@ public class MetadataBuilder internal constructor() {
     ): List<Annotation> {
         check(!finished)
         val snapshot = { read().immutableCopy() }
-        if (!grouped) return DeferredAnnotations(null, snapshot)
         val group = annotationGroup ?: MemberAnnotations().also { annotationGroup = it }
-        return group.add(constructor, snapshot)
+        return group.add(grouped, constructor, snapshot)
     }
 
     public fun annotations(value: List<Annotation>) { annotations = value }
@@ -253,7 +252,7 @@ public class MetadataBuilder internal constructor() {
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
             callableParameters, body, parameterSnapshot(), getterAnnotations?.annotationSnapshot(), delegate)
         val table = if (function.isSetter) setters else functions
-        annotationGroup?.register(function)
+        annotationGroup?.register(function, inputs)
         table[function.reference] = function
         if (function.isPrimary) {
             primaryConstructor = function.reference as KFunction<*>

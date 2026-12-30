@@ -19,7 +19,7 @@ internal class MemberAnnotations {
         scans.getValue(row).failure?.let { throw it }
     }
 
-    fun register(function: GeneratedFunction) {
+    fun register(function: GeneratedFunction, parameters: List<ParameterMetadata>) {
         if (function.isConstructor) return
         val ref = function.reference as? CallableReference ?: return
         val signature = if (function.isSetter) JvmMemberSignatures.setter(ref.signature) ?: return else ref.signature
@@ -30,7 +30,9 @@ internal class MemberAnnotations {
         }
         bind(function.metadata, ref is KProperty<*> && !function.isSetter)
         bind(function.getterAnnotations)
-        for (slot in function.slots) bind((slot as? ParameterMetadata)?.metadata)
+        // The JVM parameter view wraps these rows to read a complete table.
+        // The descriptor scan needs the original declaration identities.
+        for (slot in parameters) bind(slot.metadata)
     }
 
     // Only the order and physical owner of the methods matter here. Values
@@ -74,9 +76,11 @@ internal class MemberAnnotations {
         return result
     }
 
-    fun add(constructor: Boolean, read: () -> List<Annotation>): List<Annotation> =
-        if (constructor) DeferredAnnotations(null, read).also(constructors::add)
-        else DeferredAnnotations(::load, read).also(methods::add)
+    fun add(grouped: Boolean, constructor: Boolean, read: () -> List<Annotation>): List<Annotation> = when {
+        constructor -> DeferredAnnotations(null, load = read).also(constructors::add)
+        grouped -> DeferredAnnotations(::load, load = read).also(methods::add)
+        else -> DeferredAnnotations(null, ::load, read).also(methods::add)
+    }
 
     private class Scan(methods: List<DeferredAnnotations>, constructors: List<DeferredAnnotations>) {
         val failure by lazy(LazyThreadSafetyMode.PUBLICATION) {

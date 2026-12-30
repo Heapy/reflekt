@@ -84,14 +84,15 @@ internal class MemberGenerator(
         target: IrFunction, source: IrAnnotationContainer,
     ): IrExpression? = with(builder) {
         val access = index.annotationAccess(parent.file)
-        val grouped = target.parentClassOrNull?.let(access::groupedAnnotations) == true
+        val grouped = (!lookupJvmMethodAnnotations || (target as? IrSimpleFunction)?.correspondingPropertySymbol != null) &&
+            target.parentClassOrNull?.let(access::needsAnnotationScan) == true
         if (!source.annotations.any { it.classSymbol.owner.isRuntimeAnnotation() } ||
             !grouped && !access.initializesEnum(source)) return annotations(this, parent, source)
         val list = plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)
         val load = typedSupplier(plugin, parent, list) { fn -> annotations(this, fn, source) } ?: return null
         irCall(symbols.metadataMethod(sink, "deferredAnnotations")).apply {
             arguments[0] = irGet(sink)
-            arguments[1] = irBoolean(grouped)
+            arguments[1] = irBoolean(grouped && !lookupJvmMethodAnnotations)
             arguments[2] = irBoolean(target is IrConstructor)
             arguments[3] = load
         }

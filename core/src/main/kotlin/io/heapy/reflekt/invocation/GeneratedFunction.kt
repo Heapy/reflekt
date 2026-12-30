@@ -29,7 +29,7 @@ internal abstract class InvocationView : IndexedInvoker {
     override val companionExtensionClass: KClass<*>? get() = null
     override val container: KDeclarationContainer? get() = (declaration.reference as? CallableReference)?.owner
     override val annotations get() = with(declaration) {
-        DeferredAnnotations.materialize(metadata)
+        DeferredAnnotations.materialize(metadata, this@InvocationView is BoundFunction && this@InvocationView.descriptorProperty)
             ?: if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     }
     override val returnType: KType get() = with(declaration) {

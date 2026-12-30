@@ -89,7 +89,7 @@ internal class MetadataGenerator(
     fun constructors(builder: IrBuilderWithScope, parent: IrSimpleFunction, owner: IrClass): IrExpression? {
         if (owner.kind != ClassKind.CLASS || owner.modality !in setOf(Modality.OPEN, Modality.FINAL) ||
             owner.isInner || owner.typeParameters.isNotEmpty() ||
-            index.annotationAccess(owner.file).groupedAnnotations(owner)) return null
+            index.annotationAccess(owner.file).needsAnnotationScan(owner)) return null
         return builder.lambda(plugin, parent, symbols.links(parent).index.builder.defaultType, builtins.unitType) { initializer, sink ->
             emitConstructors(initializer, sink, owner, null, true)
         }

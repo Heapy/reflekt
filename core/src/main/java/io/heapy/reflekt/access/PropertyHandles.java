@@ -1,6 +1,7 @@
 package io.heapy.reflekt.access;
 
 import io.heapy.reflekt.invocation.DeferredAnnotations;
+import io.heapy.reflekt.invocation.BoundFunction;
 import io.heapy.reflekt.invocation.GeneratedFunction;
 import io.heapy.reflekt.invocation.IndexedInvoker;
 import io.heapy.reflekt.invocation.ParameterKeys;
@@ -61,8 +62,9 @@ abstract class Accessor<R, V, P extends KProperty<V>> implements KFunction<R>, K
     @Override public final List<Annotation> getAnnotations() {
         GeneratedFunction target = AccessPolicyKt.declarationOf(function);
         if (target == null) return function.getAnnotations();
-        if (target.isSetter()) return target.getAnnotations();
-        List<Annotation> stored = DeferredAnnotations.materialize(target.getterAnnotations);
+        if (target.isSetter()) return function.getAnnotations();
+        boolean descriptor = function instanceof BoundFunction bound && bound.getDescriptorProperty();
+        List<Annotation> stored = DeferredAnnotations.materialize(target.getterAnnotations, descriptor);
         return stored == null ? ((KProperty<?>) target.reference).getGetter().getAnnotations() : stored;
     }
     @Override public final boolean isInline() { return function.isInline(); }

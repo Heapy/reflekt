@@ -29,7 +29,11 @@ internal class AnnotationAccess(
         } == true
     }
 
-    fun groupedAnnotations(owner: IrClass): Boolean = !lookupJvmMethodAnnotations && memberGroups.getOrPut(owner) {
+    // Both versions use descriptors for a bound member property. Full 2.5
+    // otherwise reads the member's JVM annotation table independently.
+    fun needsAnnotationScan(owner: IrClass): Boolean = memberGroups.getOrPut(owner) {
+        if (lookupJvmMethodAnnotations && owner.declarations.none { it is IrProperty && it.hasAnnotatedAccessor() })
+            return@getOrPut false
         fun IrFunction.loadsEnum() = initializesEnum(annotationDeclaration()) ||
             parameters.any { initializesEnum(it.annotationDeclaration()) }
         owner.declarations.any { declaration ->
@@ -40,6 +44,12 @@ internal class AnnotationAccess(
                 else -> false
             }
         }
+    }
+
+    private fun IrProperty.hasAnnotatedAccessor(): Boolean {
+        fun IrFunction.marked() = annotationDeclaration().hasBinaryAnnotations() ||
+            parameters.any { it.annotationDeclaration().hasBinaryAnnotations() }
+        return annotationDeclaration().hasBinaryAnnotations() || getter?.marked() == true || setter?.marked() == true
     }
 
     fun constructor(call: IrAnnotation): IrConstructor? {

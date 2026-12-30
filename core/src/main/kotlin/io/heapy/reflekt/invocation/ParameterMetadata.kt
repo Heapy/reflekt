@@ -1,6 +1,7 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.model.*
+import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 internal open class ParameterMetadata(
@@ -20,12 +21,19 @@ internal open class ParameterMetadata(
     override val type get() = if (!hasMarkedType || !fullReferences) token
         else declared().type
     override val annotations get() = DeferredAnnotations.materialize(metadata) ?: declared().annotations
+    fun boundAnnotations(): List<Annotation> {
+        if (metadata is DeferredAnnotations && reference is KProperty<*> &&
+            reference is CallableReference && reference.owner is KClass<*>) return metadata.read(descriptor = true)
+        return annotations
+    }
     private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
 
     fun withAnnotationBatch(batch: (DeferredAnnotations) -> Unit): ParameterMetadata {
         val rows = metadata ?: return this
         if (kind == KParameter.Kind.INSTANCE) return this
-        val view = DeferredAnnotations(batch) { if (rows is DeferredAnnotations) rows.values else rows }
+        val view = DeferredAnnotations(batch, { if (rows is DeferredAnnotations) rows.read(descriptor = true) }) {
+            if (rows is DeferredAnnotations) rows.values else rows
+        }
         return if (this is ErasedParameter)
             ErasedParameter(index, name, token, bits, view, reference, setter, direct, defaults)
         else ParameterMetadata(index, name, token, bits, view, reference, setter)
