@@ -649,3 +649,13 @@ Raw replay raised the measured count from 50 to 65, retaining all 50. The 15 add
 ### Value-class parameters
 
 At `6c54511f` compare `rates-old` and `rates-sales` (138 K2 launches in 595 s) with both plus `rates-checks` (94 in 395 s). On 36 shared positions two detections remained, six were added and 28 stayed uncredited. The new input alone gave six changes, 13 survivors, 13 compiler errors and five application errors. Four changes accepted the raw integer and initialized the class too early. Two lost the boxed zero on an erased call. REPORT and STRICT passed with enabled and disabled passes in 40 s. All six observations reproduced at `ea345321` (32 launches in 106 s).
+
+### Receiver checks and unintended exceptions
+
+With the [guarded fixtures](experiments.md#additional-selections-on-macos-arm64) from `f1b94664`, only deliberately invalid calls translate `IllegalArgumentException` to a rejection. A valid receiver that starts failing now terminates the application. This affects local pilots only. Historical archives and their scoring remain unchanged.
+
+- At `ff944698`, repeat `forward-bind` as `forward-safe` (70 K2 launches in 192 s). Two of the five earlier changes became application errors. The three remaining changes still retain the addition on 28 shared positions and one newly reached witness. Four survivors, 14 application errors and seven compiler errors earned nothing. REPORT and STRICT passed with optimization on and off on both K2s in 22 s.
+- At `63d2cb69`, compare the first five `entry-` runs (218 launches in 897 s) with those plus `entry-safe` (62 in 170 s). Eight witnesses retained, none added and 16 common positions uncredited. The new input had two value changes, 12 survivors, three compiler errors, seven application errors and one disagreement. Its mode checks passed in 20 s. The earlier `entry-stamp` and `again-stamp` pilots caught two unexpected rejections and are excluded from gains.
+- In an exploratory generic array input all eight apparent differences depended on catching an unexpected rejection or a different exception. Repeating those eight with exact checks yielded eight application errors (24 launches in 65 s). Omit the input.
+
+For [unchanged methods](incremental-score.md) compare `ticket-keys-now`, `repeat-text`, `repeat-fixed`, `station-visible`, `revisit-job-more` and the four `signals-` runs through `signals-next-platform-types` on `b3864986` with the first seven `again-` runs at `ea345321` (302 launches in 986 s). All 52 application and seven REPORT observations reproduced. Seven IDs moved.

@@ -1357,6 +1357,9 @@ at_slots forward-bridges bridges 719 1770 2018 2067 2484 3470 4275 4553
 # Add Dispatches.kt and its input and diagnostic entries from d6a04708.
 at_slots forward-bind dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zx-dispatch dispatch-orders
+# Start again at ff944698 with Dispatches.kt and its input and diagnostic entries from f1b94664.
+at_slots forward-safe dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zx-dispatchsafe dispatch-orders
 ```
 
 On `6c54511f` run
@@ -1380,10 +1383,39 @@ at_slots rates-checks parcel-rates 450 483 611 867 952 1485 1518 1673 1736 1747 
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zy-parcel parcel-rates
 ```
 
+On `63d2cb69` run
+
+```bash
+select_plan 3db7af89783f94e3a88d8bf8a541516560cfb60f9e130d5733f29af188050c48
+at_slots entry-actions actions 380 678 1184 2063 2389 2573 3099 3152 3610 4017 4022 4545
+at_slots entry-owners method-owners 119 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3099 3152 3610 4017 4022 4434 4545
+at_slots entry-couriers courier-calls 380 678 1184 1292 2063 2360 2573 3099 3152 3610 4017 4022 4545
+at_slots entry-arguments binary-arguments 380 678 1184 2063 2389 3099 3152 3610 4017 4022 4545
+at_slots entry-gauges erased-gauges 380 678 1184 1292 1423 1469 2063 2280 2489 2573 2595 3099 3152 3610 4017 4022 4434 4545
+# Add Stamps.kt and its input and diagnostic entries from 8187731b.
+at_slots entry-stamp stamp-methods 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3024 3099 3152 3533 3610 4017 4022 4434 4540 4545
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-stamp2 stamp-methods
+# Start again at 63d2cb69 with Stamps.kt and its input and diagnostic entries from f1b94664.
+at_slots entry-safe stamp-methods 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3024 3099 3152 3533 3610 4017 4022 4434 4540 4545
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-stampsafe stamp-methods
+```
+
 On `ea345321` run
 
 ```bash
 select_plan 8f07c7979262d370e08b417e23cc420a91bd3bfa5e9dc72f094bd754a2b12f70
 # Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
 at_slots rates-replay parcel-rates 1481 1824 1891 3803 4479 4631
+# Start again at ea345321.
+at_slots again-unindexed-members unindexed-members 789 809 815 1626 2749 2967
+at_slots again-text-relays text-relays 285 1381 2618 2690 3248 4032
+at_slots again-job-index job-index 4284
+at_slots again-binary-arguments binary-arguments 2023 2973 3916 4114 4635
+at_slots again-platform-types platform-types 1358 2420 3630 3661
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots again-ticket-keys ticket-keys 506 566 748 2041
+# Start again at ea345321 with Station.kt and its input and diagnostic entries from f291b97b.
+at_slots again-station-labels station-labels 139 173 179 419 492 505 901 1039 1116 1205 1473 1550 1557 1699 1752 1852 1916 1991 2526 2803 3050 3322 3466 3564 3615 3677 3801 3830 3921 4047 4325 4339 4730
+# Start again at ea345321 with Stamps.kt and its input and diagnostic entries from 8187731b.
+at_slots again-stamp stamp-methods 1423 1965 3099 3610
 ```

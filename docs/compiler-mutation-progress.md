@@ -189,9 +189,10 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| ea345321 | Reproduced six argument conversions and class initialization observations. | Repeat only |
+| ea345321 | Reproduced 59 earlier observations (52 application and seven REPORT) and six argument conversion or initialization observations. | Repeat only |
+| 63d2cb69 | Object methods with guarded receivers. Two apparent additions were unexpected rejections. Eight detections retained, 16 still uncredited. | 0 / 24 |
 | 6c54511f | Value-class constructor and erased invocation. Retained both earlier detections. | 6 / 36 |
-| 6c54511f | Reproduced all five dispatch and nine selected reference, annotation and diagnostic observations. | Repeat only |
+| 6c54511f | Nine selected reference, annotation and diagnostic observations reproduced. Of five earlier dispatch observations, two involved unexpected rejections. | Repeat only |
 | ff944698 | Inherited interface defaults and fully supplied receivers. Retained 12 and found another outside prior paired coverage. | 1 / 28 |
 | b3864986 | Specialized override and inner constructor keys. Retained 15. | 4 / 29 |
 | b3864986 | Companion fields and copied static annotations. Retained 16 and found 20 more outside earlier paired coverage. | 2 / 40 |
