@@ -194,14 +194,14 @@ MARKET_READER = source_contract([], [
 
 SOURCE_CONTRACTS = {
     "stamp-methods": source_contract([
-        ("KCallable", "GET|name|0||kotlin.String", (30, 16), (42, 47)),
+        ("KCallable", "GET|name|0||kotlin.String", (29, 27), (46, 47)),
     ], [
-        ("KCallable", "GET|parameters|0||kotlin.collections.List", (31, 16), (35, 30), (42, 57)),
-        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (35, 16)),
-        ("KClass", "GET|members|0||kotlin.collections.Collection", (42, 25)),
-        ("KCallable", "GET|isAbstract|0||kotlin.Boolean", (44, 17)),
-        ("KCallable", "GET|isOpen|0||kotlin.Boolean", (44, 52)),
-        ("KCallable", "GET|isFinal|0||kotlin.Boolean", (44, 83)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (30, 40), (36, 27), (46, 57)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (38, 16)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (46, 25)),
+        ("KCallable", "GET|isAbstract|0||kotlin.Boolean", (48, 17)),
+        ("KCallable", "GET|isOpen|0||kotlin.Boolean", (48, 52)),
+        ("KCallable", "GET|isFinal|0||kotlin.Boolean", (48, 83)),
     ]),
     "parcel-rates": source_contract([
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (34, 33)),
@@ -223,12 +223,12 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (30, 24), (32, 15)),
     ]),
     "dispatch-orders": source_contract([
-        ("KCallable", "GET|name|0||kotlin.String", (31, 42)),
+        ("KCallable", "GET|name|0||kotlin.String", (32, 42)),
     ], [
-        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 22)),
-        ("KCallable", "GET|parameters|0||kotlin.collections.List", (32, 44)),
-        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (35, 33)),
-        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (36, 35), (37, 22), (38, 21), (39, 21)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (32, 22)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (33, 44)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (36, 42)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (37, 44), (38, 22), (39, 21), (40, 21)),
     ]),
     "depot-routes": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (29, 49)),

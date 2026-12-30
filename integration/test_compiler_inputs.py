@@ -439,21 +439,22 @@ class CompilerInputTest(unittest.TestCase):
         contract = reports.observations(name)
         self.assertEqual(contract["REPORT.calls"], 10)
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
-            "31:16 parameters", "35:16 callBy", "35:30 parameters", "42:25 members",
-            "42:57 parameters", "44:17 isAbstract", "44:52 isOpen", "44:83 isFinal",
+            "30:40 parameters", "36:27 parameters", "38:16 callBy", "46:25 members",
+            "46:57 parameters", "48:17 isAbstract", "48:52 isOpen", "48:83 isFinal",
         ])
         expected = profiles.PROFILES[name][-1]
         restricted = "ok:true/rejected,19/rejected,signed/rejected,2-card/rejected"
         physical = "ok:true/true,19/7,signed/7,2-card/rejected"
         self.assertEqual(expected.partition("|")[2].split(";"),
                          [restricted, restricted, physical, physical, restricted, restricted, restricted])
-        for output in (expected.replace(physical, restricted), expected.replace(restricted, physical, 1),
+        for output in (expected.replace("signed/7", "signed/8", 1), expected.replace(restricted, physical, 1),
                        expected.replace("ok:", "unexpected:O/O/O/O:", 1), expected.replace("2-card/rejected", "2-card/7")):
             response = audit.observations(name, output, {}, False)["values"]["application"]
             self.assertEqual(response, output)
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
         self.assertIsNone(witness(name, dict(status="version_disagreement")))
+        self.assertIsNone(witness(name, dict(status="application_error")))
 
     def test_inherited_dispatch_selects_a_receiver_and_preserves_partial_default_order(self):
         from compiler_profile_grade import witness
@@ -463,8 +464,8 @@ class CompilerInputTest(unittest.TestCase):
         contract = reports.observations(name)
         self.assertEqual(contract["REPORT.calls"], 8)
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
-            "31:22 members", "32:44 parameters", "35:33 call", "36:35 callBy",
-            "37:22 callBy", "38:21 callBy", "39:21 callBy",
+            "32:22 members", "33:44 parameters", "36:42 call", "37:44 callBy",
+            "38:22 callBy", "39:21 callBy", "40:21 callBy",
         ])
         expected = profiles.PROFILES[name][-1]
         sibling = "rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs"
@@ -472,7 +473,7 @@ class CompilerInputTest(unittest.TestCase):
         direct = "box-1-5:null-2-7:van-2-6:null-2-0:van-2-3:sspscspcs"
         self.assertEqual(expected, f"dispatch|[{sibling}, {sibling}, {parent}, {direct}]")
         for output in (expected.replace("rejected:rejected", "rejected:null-2-7").replace(":pscspcs", ":spscspcs"),
-                       expected.replace("box-1-5", "rejected", 1).replace("sspscspcs", "spscspcs", 1),
+                       expected.replace("box-1-5", "office-1-5", 1), expected.replace("sspscspcs", "spscspcs", 1),
                        expected.replace("null-2-0", "van-2-3", 1), expected.replace("pscspcs", "pscscps", 1)):
             actual = audit.observations(name, output, {}, False)["values"]["application"]
             self.assertEqual(actual, output)

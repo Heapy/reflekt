@@ -25,15 +25,19 @@ class Card : Subclass(), Contract {
     override fun toString(prefix: Int) = "$prefix-card"
 }
 
-private fun invoke(method: KCallable<*>, receiver: Any): String {
+private fun invoke(method: KCallable<*>, receiver: Any, throughObject: Boolean = false): String {
+    val equality = method.name == "equals"
+    val overload = !equality && method.parameters.size == 2
     val args = when {
-        method.name == "equals" -> arrayOf(receiver, receiver)
-        method.parameters.size == 2 -> arrayOf(receiver, 2)
+        equality -> arrayOf(receiver, receiver)
+        overload -> arrayOf(receiver, 2)
         else -> arrayOf(receiver)
     }
+    val bindings = method.parameters.zip(args).reversed().toMap()
     return try {
-        method.callBy(method.parameters.zip(args).reversed().toMap()).toString()
-    } catch (_: IllegalArgumentException) {
+        method.callBy(bindings).toString()
+    } catch (failure: IllegalArgumentException) {
+        if (receiver is Card || throughObject && !overload) throw failure
         "rejected"
     }
 }
@@ -45,7 +49,8 @@ private fun read(owner: KClass<*>, expected: String): String {
     }
     val shape = if (flags == expected) "ok" else "unexpected:$flags"
     val card = Card()
-    val calls = methods.joinToString(",") { "${invoke(it, card)}/${invoke(it, 7)}" }
+    val throughObject = owner == Stamp::class || owner == Batch::class
+    val calls = methods.joinToString(",") { "${invoke(it, card)}/${invoke(it, 7, throughObject)}" }
     return "$shape:$calls"
 }
 

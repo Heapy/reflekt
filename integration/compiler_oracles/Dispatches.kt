@@ -21,19 +21,20 @@ class Courier : Dispatch<Int> { override val code = "van" }
 @JvmDefaultWithoutCompatibility
 class Counter : Dispatch<Int> { override val code = "counter" }
 
-private fun attempt(call: () -> Any?) = try {
+private fun attempt(rejects: Boolean, call: () -> Any?) = try {
     call()
-} catch (_: IllegalArgumentException) {
+} catch (failure: IllegalArgumentException) {
+    if (!rejects) throw failure
     "rejected"
 }
 
-private fun read(owner: KClass<*>, receiver: Any): String {
+private fun read(owner: KClass<*>, receiver: Any, rejects: Boolean = false): String {
     val send = owner.members.single { it.name == "send" }
     val (target, id, prefix, count) = send.parameters
     val args = mapOf(id to 2, target to receiver)
     events.clear()
-    val direct = attempt { send.call(receiver, 1, "box", 5) }
-    val supplied = attempt { send.callBy(args + (count to 7) + (prefix to null)) }
+    val direct = attempt(rejects) { send.call(receiver, 1, "box", 5) }
+    val supplied = attempt(rejects) { send.callBy(args + (count to 7) + (prefix to null)) }
     val first = send.callBy(args + (count to 6))
     val last = send.callBy(args + (prefix to null))
     val both = send.callBy(args)
@@ -43,7 +44,7 @@ private fun read(owner: KClass<*>, receiver: Any): String {
 fun main() {
     val other = Courier()
     val results = listOf(
-        read(Office::class, other), read(Annex::class, other),
+        read(Office::class, other, rejects = true), read(Annex::class, other, rejects = true),
         read(Annex::class, Office()), read(Counter::class, other),
     )
     println("dispatch|$results")
