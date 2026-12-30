@@ -113,6 +113,7 @@ RULES = (
     (r"CallableOperations\.callables$", "method-parameters mixer origin-queries method-owners"),
     (r"CallableOperations\.types$", "method-parameters method-owners"),
     (r"InheritedDeclaration\.reflectiveSetter$", "access-grants method-owners binary-arguments"),
+    (r"^InheritedDeclaration\.inheritedDeclaration$", "supplier-types method-owners hierarchy intersections"),
     (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|classDeclaration|physicalDeclaration|"
      r"reflectiveDeclaration)$",
      "method-owners binary-arguments"),

@@ -188,6 +188,17 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "supplier-types": source_contract([
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (12, 22)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (12, 49)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (13, 25)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (13, 51)),
+        ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (14, 39)),
+        ("KCallable", "GET|name|0||kotlin.String", (18, 45), (19, 29)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (18, 25)),
+        ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (19, 45)),
+    ]),
     "freight": source_contract([
         ("KClass", "GET|simpleName|0||kotlin.String", (8, 32)),
         (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (9, 34)),

@@ -1387,6 +1387,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["method-parameters", "suite"], ["method-parameters", "suite"], ["method-owners", "suite"]])
 
+    def test_declaration_selection_uses_covariant_platform_returns_only_when_both_compilers_hit(self):
+        names = ["method-owners", "hierarchy", "suite", "supplier-types"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["supplier-types"][VERSIONS[0]].remove(1)
+        hits["supplier-types"][VERSIONS[-1]].remove(2)
+        for site, method in zip(self.plan["sites"], ["inheritedDeclaration"] * 3 + ["annotationDeclaration"]):
+            for target in site["targets"].values():
+                target["path"] = "InheritedDeclaration.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in rows[:4]],
+                         [["supplier-types", "suite"]] + [["method-owners", "suite"]] * 3)
+
     def test_parent_selection_and_parameter_names_have_distinct_paired_consumers(self):
         names = ["binary-arguments", "slots", "method-parameters", "method-owners"]
         hits = {name: {v: [0, 1, 2, 3, 4] for v in VERSIONS} for name in names}

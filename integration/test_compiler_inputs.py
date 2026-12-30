@@ -328,6 +328,28 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["17:23 members", "18:24 typeParameters", "20:28 parameters", "21:25 returnType"])
 
+    def test_java_covariant_members_keep_the_narrow_type_across_both_parent_orders_and_a_relay(self):
+        from compiler_profile_grade import witness
+
+        name = "supplier-types"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/Suppliers-external")])
+        self.assertEqual(profiles.units(name), ["Supply"])
+        self.assertIn("integration/compiler_oracles/Suppliers.java", profiles.source_hashes())
+        expected = profiles.PROFILES[name][-1]
+        narrow = "[batch=ListString, cells=ArrayString, item=String, lookup=String]"
+        self.assertEqual(expected.split("|"), ["supply", narrow, narrow, narrow])
+        for change in (expected.replace("String", "CharSequence", 4), expected.replace("ArrayString", "ArrayString?"),
+                       expected.replace("lookup=String", "lookup=Any"), expected.replace("item=String, ", "")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
+                             "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 9)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["18:25 members", "19:45 returnType"])
+
     def test_java_method_bounds_are_compared_independently_of_relayed_array_types(self):
         from compiler_profile_grade import witness
 
