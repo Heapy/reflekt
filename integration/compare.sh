@@ -30,6 +30,8 @@ test "$(grep -c '^case bound-annotations ' "$folder/oracle.txt")" -eq 4
 grep -Fxq 'case bound-annotations keys []' "$folder/oracle.txt"
 test "$(grep -c '^case variable-annotations ' "$folder/oracle.txt")" -eq 4
 grep -Fxq 'case variable-annotations cold []' "$folder/oracle.txt"
+grep -Fxq 'case annotation-defaults nested [omitted, explicit]' "$folder/oracle.txt"
+grep -Fxq 'case annotation-defaults failing [failure]' "$folder/oracle.txt"
 test "$(grep -c '^case generic-caller ' "$folder/oracle.txt")" -eq 5
 grep -Fxq 'case generic-caller token []' "$folder/oracle.txt"
 grep -Fxq 'case generic-caller classifier [property]' "$folder/oracle.txt"

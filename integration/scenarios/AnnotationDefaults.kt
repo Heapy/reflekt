@@ -33,6 +33,7 @@ annotation class NestedArrayDefault(val entries: Array<GateToken> = [GateToken()
 @NestedArrayDefault([]) class NestedGate
 
 fun compareAnnotationDefaults() {
+    compareDefaultOrder()
     check(annotationEvents.isEmpty())
     val empty = (EmptyGate::class.annotations.single() as EmptyArrayDefault).entries
     println("case enum-default empty " + empty.size + " " + annotationEvents)
@@ -43,4 +44,42 @@ fun compareAnnotationDefaults() {
     val failure = runCatching { NestedGate::class.annotations }.exceptionOrNull()
     println("case enum-default nested " + (failure is ExceptionInInitializerError) + " " +
         failure?.cause?.message + " " + annotationEvents)
+}
+
+private val defaultEvents = mutableListOf<String>()
+
+enum class OmittedFlag { YES; init { defaultEvents += "omitted" } }
+enum class ExplicitFlag { YES; init { defaultEvents += "explicit" } }
+enum class UnreachedFlag { YES; init { defaultEvents += "unreached" } }
+enum class ThrowingFlag {
+    YES;
+    init {
+        defaultEvents += "failure"
+        error("omitted default")
+    }
+}
+
+annotation class Flags(val values: Array<OmittedFlag> = [OmittedFlag.YES])
+annotation class WithFlags(val explicit: ExplicitFlag, val omitted: Flags = Flags())
+annotation class WithFailure(val omitted: ThrowingFlag = ThrowingFlag.YES, val explicit: UnreachedFlag)
+
+class OrderedNote {
+    @WithFlags(ExplicitFlag.YES) fun read() = Unit
+}
+
+class FailingNote {
+    @WithFailure(explicit = UnreachedFlag.YES) fun read() = Unit
+}
+
+private fun compareDefaultOrder() {
+    val read = OrderedNote::read
+    check(defaultEvents.isEmpty())
+    val note = read.annotations.single() as WithFlags
+    println("case annotation-defaults nested $defaultEvents")
+    check(note.omitted.values.single().name == "YES" && note.explicit.name == "YES")
+    defaultEvents.clear()
+    val failure = runCatching { FailingNote::read.annotations }.exceptionOrNull()
+    check(failure is ExceptionInInitializerError && failure.cause is IllegalStateException)
+    println("case annotation-defaults failing $defaultEvents")
+    defaultEvents.clear()
 }
