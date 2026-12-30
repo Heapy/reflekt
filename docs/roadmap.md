@@ -8,7 +8,7 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
-[Format 48](architecture.md#changes-across-modules) preserves signature annotation reads during member discovery and reflective calls. Rebuild all indexed modules together. Both versions passed the [incremental history](quality-and-reliability.md#4-stateful-incremental-testing) and the [47 → 48 migration](quality-and-reliability.md#16-published-artifacts). [Overload lookup](quality-and-reliability.md#1-differential-fuzzing) now matches the tested cases. Resolve generic bound initialization and finish the hosted checks.
+[Format 48](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. Both versions passed the [47 → 48 migration](quality-and-reliability.md#16-published-artifacts), [Java ancestor edits](quality-and-reliability.md#4-stateful-incremental-testing) and [generic method checks](quality-and-reliability.md#1-differential-fuzzing). Resolve class-variable initialization without Full, then recheck the hosted matrix.
 
 Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
