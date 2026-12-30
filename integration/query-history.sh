@@ -5,12 +5,13 @@ cd "$(dirname "$0")/.."
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 case ${2:-all} in
-    private|nested|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection|class-of) ;;
+    private|nested|header-lookup|strict|proof|invalidated|internal|excluded|strict-private|report|private-excluded|metadata|named|retry|fusion|selection|class-of) ;;
     private-this|companion-hybrid|argument-slots|binary-arguments|unindexed-arguments|multifile|annotation-access|companion|defaults|external-defaults|ordinary-access|unindexed-defaults|history-controls|all) ;;
     *) echo "Unknown edit sequence $2" >&2; exit 2 ;;
 esac
 # The unindexed dependency history changes the project graph. Run it in its own fixture.
 if [[ ${2:-all} == all ]]; then
+    integration/query-history.sh "$version" header-lookup
     integration/query-history.sh "$version" multifile
     integration/query-history.sh "$version" unindexed-defaults
     integration/query-history.sh "$version" ordinary-access
@@ -115,6 +116,53 @@ internal class Settings : Base()
 class Excluded(val value: Int = 7)
 KOTLIN
 case ${2:-all} in
+    header-lookup)
+        # A marker gains an enum default on the superclass of a nested declaration.
+        cat > "$src/Trace.kt" <<'KOTLIN'
+package api
+
+val events = mutableListOf<String>()
+enum class Active { YES; init { events += "base" } }
+KOTLIN
+        cat > "$src/Parent.kt" <<'KOTLIN'
+package api
+@Header open class Parent
+KOTLIN
+        cat > "$src/Catalog.kt" <<'KOTLIN'
+package api
+class Catalog {
+    class Zebra : Parent()
+    companion object
+    class Apple
+}
+KOTLIN
+        cat > "$src/Query.kt" <<'KOTLIN'
+package query
+import api.Catalog
+import api.events
+import kotlin.reflect.full.companionObject
+
+fun main() {
+    val companion = Catalog::class.companionObject
+    println("state ${companion?.simpleName} $events")
+}
+KOTLIN
+        echo 'package api; annotation class Header' > "$src/Header.kt"
+        compile cold :history:clean
+        grep -Fxq 'state Companion []' "$folder/cold.txt"
+        echo 'package api; annotation class Header(val value: Active = Active.YES)' > "$src/Header.kt"
+        compile introduced
+        compile fresh :history:clean
+        grep -Fxq 'state Companion [base]' "$folder/fresh.txt"
+        diff -u "$folder/"{fresh,introduced}.txt
+        echo '// Edit only the call site.' >> "$src/Query.kt"
+        compile reread
+        assert_recompiled Query
+        diff -u "$folder/"{fresh,reread}.txt
+        echo 'package api; annotation class Header' > "$src/Header.kt"
+        compile removed
+        diff -u "$folder/"{cold,removed}.txt
+        ;;
     private|all)
         query 'Changing::class.declaredMemberProperties.map { it.name }.sorted()'
         compile public :history:clean
