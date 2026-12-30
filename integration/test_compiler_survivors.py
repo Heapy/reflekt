@@ -148,6 +148,8 @@ class SurvivorTest(unittest.TestCase):
         result = summarize(plan, rows, lambda r, p: changes.get((r["id"], p), []))
         self.assertEqual((result["denominator"], result["uncredited"], result["paired"]), (6, 5, 5))
         self.assertEqual((result["frozen_ceiling"], result["clean_only_ceiling"]), (3, 4))
+        self.assertEqual((result["minimum"], result["target"]), (3, 6))
+        self.assertNotIn("passed", result)
         self.assertEqual(result["artifacts"], dict(both_changed=1, one_changed=1, unchanged=2, no_survival=1))
         self.assertEqual(result["trials"]["survived"], 6)
         self.assertEqual(result["outcomes"]["survived"], 4)

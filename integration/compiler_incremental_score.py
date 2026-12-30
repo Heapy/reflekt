@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from compiler_branch_paths import default_asm, scan_payloads
-from compiler_mutation.evidence import minimum_kills
+from compiler_mutation.evidence import requirements
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_pilot_deltas import replay
 from compiler_profile_grade import CHANGES
@@ -137,7 +137,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
                 inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,
                 denominator=total, tested=tested, confirmed=credited, remaining=total - tested,
                 paired_pending=pending, unpaired=sum(not paired[k] for k in ids) if paired else None,
-                required=minimum_kills(total),
+                **requirements(total),
                 lower_bound_percent=100 * credited / total if total and paired else None,
                 score_percent=100 * credited / total if complete else None,
                 previous_witnesses=checks, sites=rows)

@@ -16,7 +16,8 @@ import compiler_audit as audit
 import compiler_campaign as campaign
 import compiler_shards as shards
 from compiler_followup import controls as setup_cost
-from compiler_mutation.evidence import minimum_kills, save
+from compiler_mutation import evidence
+from compiler_mutation.evidence import save
 from compiler_mutation.plan import ROOT, VERSIONS, digest
 from compiler_mutation.runner import artifact
 from compiler_profile_control import controls, equal, load, payload
@@ -84,7 +85,10 @@ def bounds(ledger, rows, results, prior, fresh):
         else:
             states[key] = "unresolved"
     clean = sum(all(t["status"] == "survived" for t in trials.values()) for trials in closed.values())
-    return dict(denominator=len(ledger), minimum=minimum_kills(len(ledger)), paired=paired,
+    # Retain the exact pre-target diagnostic for independent replay of its original digest.
+    limits = (evidence.requirements(len(ledger)) if hasattr(evidence, "requirements")
+              else dict(minimum=evidence.minimum_kills(len(ledger))))
+    return dict(denominator=len(ledger), **limits, paired=paired,
                 prior_exhausted=previous, residual=Counter(states.values()), ceiling=paired - len(closed),
                 clean_only_ceiling=paired - clean, states=states)
 

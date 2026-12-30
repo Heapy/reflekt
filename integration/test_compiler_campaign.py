@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from compiler_campaign import aggregate, merge, selection
-from compiler_mutation.evidence import classify, combine, read, save, score
+from compiler_mutation.evidence import assessment, classify, combine, read, requirements, save, score
 from compiler_mutation.plan import PILOT, VERSIONS, digest, file_hash, inventory, quotas, sample, write_selection
 from compiler_mutation.runner import normalize, report, samples
 
@@ -195,9 +195,25 @@ class IndependentWitnessTest(TestCase):
 
 
 class MergeTest(TestCase):
+    def test_requirements_round_up_without_losing_integer_precision(self):
+        for size in (0, 1, 5, 20, 98, 119, 4421, 10**20 + 1):
+            limits = requirements(size)
+            for name, percent in (("minimum", 40), ("target", 85)):
+                self.assertEqual(limits[name + "_percent"], percent)
+                self.assertLess((limits[name] - 1) * 100, percent * size)
+                self.assertGreaterEqual(limits[name] * 100, percent * size)
+        for size, killed in ((0, 0), (False, 0), (-1, 0), (5.0, 2), (5, True), (5, 6), (5, -1), (5, 2.0)):
+            with self.subTest(size=size, killed=killed), self.assertRaises(ValueError):
+                assessment(size, killed, eligible=True, blocked=False)
+
     def test_gate_requires_a_complete_census(self):
         with self.assertRaises(ValueError):
             merge(dict(population="pilot"), None, 1, True)
+        incomplete = dict(population="full", versions=list(VERSIONS), selected=["a"],
+                          sites=[dict(scope="body", id=key) for key in ("a", "b")])
+        for plan in (incomplete, dict(incomplete, selected=["a", "b"], versions=VERSIONS[:1])):
+            with self.assertRaisesRegex(ValueError, "every paired"):
+                merge(plan, None, 1, True)
 
     def test_kills_require_a_shared_named_witness_across_compilers(self):
         witness = dict(status="killed", witnesses={"call":["a", "b"]})

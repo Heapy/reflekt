@@ -109,6 +109,35 @@ class CeilingPilotTest(unittest.TestCase):
             self.assertIsNone(summary["historical"])
             grade = summary["current_score"]
             self.assertEqual((grade["killed"], grade["passed"]), (2, mode == "hybrid"))
+            self.assertEqual(grade["target_met"], mode == "hybrid")
+
+    def test_only_the_mandatory_minimum_controls_a_complete_hybrid_merge(self):
+        plan = dict(population("abcde"), compiler="jar")
+        profiles = sorted(REQUIRED)
+        hits = {name: {VERSIONS[0]: [0], VERSIONS[1]: [1]} for name in profiles}
+        hits["selectors"] = {v: list(range(5)) for v in VERSIONS}
+        (self.bundle / "controls").mkdir(parents=True)
+        self.out.mkdir()
+        write_map(self.bundle, plan, hits)
+        for targeted in (False, True):
+            options = dict(shards=1, max_sites=None, per_site=None, hybrid=1)
+            if targeted:
+                options["pilot_sites"] = plan["selected"]
+            rows = route(plan, hits, {}, profiles, **options)
+            save(self.bundle / "routes.json", rows)
+            save(self.bundle / "budget.json", summarize(rows, {}))
+            manifest = dict(original=None, profiles=profiles, purpose="current-hybrid", options=options)
+            save(self.bundle / "manifest.json", manifest)
+            for n in (1, 2, 4, 5):
+                trials = {key: {"selectors": value() if i < n else dict(status="survived")}
+                          for i, key in enumerate(plan["selected"])}
+                with redirect_stdout(StringIO()):
+                    code = report(self.out, self.bundle, digest(manifest), plan, rows, {}, trials, gate=True)
+                self.assertEqual(code, int(targeted or n < 2))
+                grade = load(self.out / "summary.json")["current_score"]
+                self.assertEqual((grade["minimum"], grade["target"]), (2, 5))
+                self.assertEqual(grade["passed"], n >= 2 and not targeted)
+                self.assertEqual(grade["target_met"], n == 5 and not targeted)
 
     def test_impossible_bound_or_blocker_fails_a_diagnostic_pilot_and_keeps_unfinished_sites(self):
         plan = dict(population("abc"), compiler="jar")
@@ -122,25 +151,28 @@ class CeilingPilotTest(unittest.TestCase):
         save(self.bundle / "budget.json", summarize(rows, {}))
         manifest = dict(original=None, profiles=list(hits), purpose="current-hybrid", options=options)
         save(self.bundle / "manifest.json", manifest)
-        for observation, result, verdict, ceiling in (
-            (dict(status="survived"), 1, "unreachable", 2),
-            (dict(status="timed_out"), 1, "inconclusive", 3),
-            (value(), 0, "inconclusive", 3),
+        for first, observation, result, minimum, target, ceiling in (
+            (dict(status="survived"), dict(status="survived"), 1, "unreachable", "unreachable", 1),
+            (value(), dict(status="survived"), 0, "inconclusive", "unreachable", 2),
+            (value(), dict(status="timed_out"), 1, "inconclusive", "inconclusive", 3),
+            (value(), value(), 0, "inconclusive", "inconclusive", 3),
         ):
-            with self.subTest(observation=observation):
-                trials = dict(a={"selectors": value()}, b={"selectors": observation}, c={})
+            with self.subTest(first=first, observation=observation):
+                trials = dict(a={"selectors": first}, b={"selectors": observation}, c={})
                 with redirect_stdout(StringIO()):
                     code = report(self.out, self.bundle, digest(manifest), plan, rows, {}, trials)
                 self.assertEqual(code, result)
                 summary = load(self.out / "summary.json")
-                self.assertEqual((summary["paired_sites"], summary["minimum"]), (3, 3))
+                self.assertEqual((summary["paired_sites"], summary["minimum"], summary["target"]), (3, 2, 3))
                 states = {"survived": "exhausted", "timed_out": "blocked", "value_change": "credited"}
                 self.assertEqual([entry["availability"] for entry in load(self.out / "profile-results.json")],
-                                 ["credited", states[observation["status"]], "deferred"])
-                self.assertEqual(summary["ceiling_pilot"], dict(max_marked_per_version=1, verdict=verdict))
+                                 [states[first["status"]], states[observation["status"]], "deferred"])
+                self.assertEqual(summary["ceiling_pilot"], dict(max_marked_per_version=1, minimum_verdict=minimum,
+                                                                target_verdict=target))
                 grade = summary["current_score"]
                 self.assertEqual((grade["possible_with_remaining_inputs"], grade["deferred"]), (ceiling, 1))
                 self.assertFalse(grade["passed"])
+                self.assertFalse(grade["target_met"])
         for root in (self.bundle, self.out):
             (root / "original").mkdir()
             with self.assertRaisesRegex(ValueError, "Unexpected historical"):

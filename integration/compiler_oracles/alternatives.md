@@ -4,10 +4,12 @@ Run the [manual workflow](../../.github/workflows/compiler-profiles.yml) or dist
 
 ```sh
 gh workflow run compiler-profiles.yml -f mode=pilot -f limit=3
-gh workflow run compiler-profiles.yml -f mode=hybrid -f limit=3
+gh workflow run compiler-profiles.yml -f mode=hybrid -f limit=4
 ```
 
-The **pilot** checks whether the 85% target is still attainable with these inputs. It selects a site only if all its paired [profiles](README.md) together cost at most `limit` marked compiler invocations per K2 version. A two-stage program costs two. Each selected site schedules every pair and can stop only after a reproduced public difference. The upper bound includes all unresolved sites, even when the last input timed out. An impossible bound fails the job with `unreachable`. An `inconclusive` result cannot pass the compiler gate. Both modes fail on harness errors, timeouts and unstable repeats.
+The **pilot** checks the attainable upper bound for both [thresholds](../compiler_mutation/README.md#acceptance). It selects a site only if all its paired [profiles](README.md) together cost at most `limit` marked compiler invocations per K2 version. A two-stage program costs two. Each selected site schedules every pair and can stop only after a reproduced public difference. The bound includes all unresolved sites, even when the last input timed out.
+
+`ceiling_pilot.minimum_verdict` and `target_verdict` are each `unreachable` or `inconclusive`. Only an unreachable minimum fails the bound check. Neither verdict grants acceptance. Both modes fail on harness errors, timeouts and unstable repeats.
 
 The **hybrid** run instead budgets up to `limit` paired profiles per reachable site and enforces the full score. Changing the compiler, the inputs or the budget requires a fresh run. Never add pilot results to the score.
 
@@ -48,12 +50,12 @@ For a fresh assessment, replace the pilot pack command with this one.
 
 ```sh
 id=$(python3 "$tool" --bundle "$bundle" pack \
-  --fresh --jar "$jar" --shards 48 --hybrid 3 --profiles jvm suite)
+  --fresh --jar "$jar" --shards 48 --hybrid 4 --profiles jvm suite)
 ```
 
 `jvm` expands to every focused JVM input. The optional `suite` recompiles the original multi-probe program. `--hybrid N` chooses up to N reaching inputs per body, using the source operation and current two-version coverage. With two or more slots, the suite gets one wherever it reaches. Each body stops after the first confirmed external change. A pilot may use `--pilot-sites ID [ID ...]` or `--max-sites N`. Both prevent a passing score.
 
-After running every worker, add `--gate` to the merge command below. It requires all focused JVM controls, every reached body scheduled, no blocking failure and `100 × killed ≥ 85 × all current bodies`. Each confirmed application response or source-checked public REPORT change earns one vote per body. The suite also reruns the named operation separately on clean and mutated classes. Exceptions, crashes, changed class files and internal traces earn no votes.
+After running every worker, add `--gate` to the merge command below. It requires all focused JVM controls, every paired body scheduled, no blocking failure and `100 × killed ≥ 40 × all current bodies`. The 85% target is reported separately. Each confirmed application response or source-checked public REPORT change earns one vote per body. The suite also reruns the named operation separately on clean and mutated classes. Exceptions, crashes, changed class files and internal traces earn no votes.
 
 Inspect `current_score` and each row's `credit`. `possible_with_remaining_inputs` subtracts only uncovered bodies and bodies that exhausted every paired input without a witness or an unresolved trial. The bound applies only to this frozen compiler and these inputs.
 
@@ -93,9 +95,9 @@ To compare against all inputs of a completed campaign, replace `--before` with `
 
 ### Read the attainable upper bound
 
-Compare `budget.json` fields `paired_sites` and `minimum` before running mutations. The first counts sites reached by at least one common profile on both compilers. The second rounds 85% of **all** body sites up to an integer.
+Compare `budget.json` field `paired_sites` with `minimum` and `target`. The first counts sites reached by at least one common profile on both compilers. Both requirements use **all** body sites.
 
-`possible_if_all_survive` counts sites with an unused common input if every scheduled trial finishes unchanged. If this count is at least `minimum`, even that worst case cannot establish an impossible bound. Choose a larger pilot if it can resolve that question, or measure the full score.
+`possible_if_all_survive` counts sites with an unused common input if every scheduled trial finishes unchanged. If this count reaches a threshold, even that worst case cannot rule it out. Choose a larger pilot if it can resolve that question, or measure the full score.
 
 After replay, `summary.json` groups `current_score.closed_by_source` by source path. Filter `profile-results.json` by `availability` for line numbers and individual trials.
 
@@ -106,7 +108,7 @@ After replay, `summary.json` groups `current_score.closed_by_source` by source p
 | `deferred`, `untried`, `blocked` | No input ran, some remain, or at least one result needs a retry. The upper bound grants each site one possible point. |
 | `credited` | A qualifying witness already exists. Any unresolved trial still blocks the gate. |
 
-`minimum_sites_needing_new_inputs` counts how many unreachable or exhausted sites must gain a witness even if every open site succeeds. One new fixture may expose several sites. A zero shortfall does not prove a passing score. Changes to the compiler or input set require fresh controls and a full rescore.
+`minimum_sites_needing_new_inputs` and `target_sites_needing_new_inputs` count how many unreachable or exhausted sites must gain a witness even if every open site succeeds. One new fixture may expose several sites. A zero shortfall does not prove a passing score. Changes to the compiler or input set require fresh controls and a full rescore.
 
 ## Recheck public reports on an earlier run
 

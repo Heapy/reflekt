@@ -5,7 +5,7 @@ import json
 from compiler_profile_hybrid import plan_inputs
 from compiler_profile_history import NAMES as HISTORIES
 from compiler_profile_inputs import PROFILE_NAMES, units
-from compiler_mutation.evidence import combine, minimum_kills, score
+from compiler_mutation.evidence import combine, requirements, score
 from compiler_mutation.plan import VERSIONS, digest, file_hash
 from compiler_observability import map_sites
 
@@ -102,7 +102,7 @@ def summarize(table, previous):
         if row["planned"]:
             distribution[str(row["shard"])] += len(VERSIONS) * weight(row)
     historical = score([dict(status=v) for v in previous.values()], len(previous)) if previous else None
-    return dict(current=len(table), historical=historical, minimum=minimum_kills(len(table)),
+    return dict(current=len(table), historical=historical, **requirements(len(table)),
                 paired_sites=sum(bool(row["paired"]) for row in table),
                 possible_if_all_survive=sum(bool(set(row["paired"]) - set(row["planned"])) for row in table),
                 new=sorted(current - previous.keys()) if previous else None,

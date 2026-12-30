@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 import re
 
-from compiler_mutation.evidence import JAVA, changed_cause, minimum_kills
+from compiler_mutation.evidence import JAVA, assessment, changed_cause
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_observability import source_locations
 from compiler_profile_diagnostics import complete_lookups, observations
@@ -157,15 +157,15 @@ def current(plan, table, results, profiles, *, pilot=False):
             # Pair two target-specific locations under one key to avoid counting the site twice.
             files = sorted({s.rsplit(":", 1)[0] for s in row["source"]})
             closed[", ".join(files)][state] += 1
-    killed, minimum = credits.total(), minimum_kills(len(ids))
     uncovered = sum(states[key] for key in NO_PAIR)
     exhausted, deferred = states["exhausted"], states["deferred"]
     possible = len(ids) - uncovered - exhausted
     eligible = not pilot and not deferred and REQUIRED.issubset(profiles)
-    return dict(denominator=len(ids), minimum=minimum, killed=killed, uncredited=len(ids) - killed,
-                more_needed=max(0, minimum - killed), exhausted=exhausted,
+    grade = assessment(len(ids), credits.total(), eligible=eligible, blocked=bool(blocking))
+    return dict(**grade, uncredited=len(ids) - grade["killed"], exhausted=exhausted,
                 availability=dict(states), closed_by_source=dict(closed),
-                possible_with_remaining_inputs=possible, minimum_sites_needing_new_inputs=max(0, minimum - possible),
+                possible_with_remaining_inputs=possible,
+                minimum_sites_needing_new_inputs=max(0, grade["minimum"] - possible),
+                target_sites_needing_new_inputs=max(0, grade["target"] - possible),
                 credits=dict(credits), by_profile=dict(by_profile), uncovered=uncovered, deferred=deferred,
-                skipped_after_proof=skipped, blocking=dict(blocking), missing_profiles=sorted(REQUIRED - set(profiles)),
-                eligible=eligible, passed=eligible and not blocking and killed >= minimum)
+                skipped_after_proof=skipped, blocking=dict(blocking), missing_profiles=sorted(REQUIRED - set(profiles)))

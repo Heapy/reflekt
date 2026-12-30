@@ -37,15 +37,28 @@ def run(count, hits, profiles=JVM):
 class CurrentScoreTest(unittest.TestCase):
     def test_exact_threshold_uses_current_bodies_once_and_never_credits_the_archive(self):
         plan, rows, results, profiles = run(20, 16)
-        self.assertFalse(current(plan, rows, results, profiles)["passed"])
+        initial = current(plan, rows, results, profiles)
+        self.assertTrue(initial["passed"])
+        self.assertFalse(initial["target_met"])
         results["0016"]["enums"] = report()
         grade = current(plan, rows, results, profiles)
-        self.assertEqual((grade["denominator"], grade["minimum"], grade["killed"]), (20, 17, 17))
+        self.assertEqual((grade["denominator"], grade["minimum"], grade["target"], grade["killed"]), (20, 8, 17, 17))
         self.assertEqual(grade["credits"], {"application": 16, "REPORT.enums": 1})
         self.assertEqual(grade["skipped_after_proof"], 16)
         self.assertTrue(grade["passed"])
-        # 101/119 rounds to 85%, but is below the gate.
-        self.assertFalse(current(*run(119, 101))["passed"])
+        self.assertTrue(grade["target_met"])
+
+    def test_minimum_and_target_use_exact_counts_even_when_percentages_round_up(self):
+        for size, killed, passed, target in (
+            (20, 7, False, False), (20, 8, True, False), (20, 17, True, True),
+            (98, 39, False, False), (98, 40, True, False),
+            (119, 101, True, False), (119, 102, True, True),
+        ):
+            with self.subTest(size=size, killed=killed):
+                grade = current(*run(size, killed))
+                self.assertEqual((grade["passed"], grade["target_met"]), (passed, target))
+                self.assertEqual(grade["more_needed"], max(0, grade["minimum"] - killed))
+                self.assertEqual(grade["more_to_target"], max(0, grade["target"] - killed))
 
     def test_unreached_and_deferred_sites_remain_in_the_denominator(self):
         plan, rows, results, profiles = run(20, 19)
@@ -100,9 +113,10 @@ class CurrentScoreTest(unittest.TestCase):
             "Source.kt": dict(no_hits=1, one_version=1, exhausted=1),
             "Other.kt, Source.kt": dict(disjoint=1),
         })
-        self.assertEqual((grade["minimum"], grade["possible_with_remaining_inputs"]), (8, 5))
-        self.assertEqual(grade["minimum_sites_needing_new_inputs"], 3)
-        self.assertEqual(grade["more_needed"], 6)
+        self.assertEqual((grade["minimum"], grade["target"], grade["possible_with_remaining_inputs"]), (4, 8, 5))
+        self.assertEqual(grade["minimum_sites_needing_new_inputs"], 0)
+        self.assertEqual(grade["target_sites_needing_new_inputs"], 3)
+        self.assertEqual((grade["more_needed"], grade["more_to_target"]), (2, 6))
         self.assertFalse(grade["passed"])
 
     def test_bounds_reject_ambiguous_evidence_even_when_the_intersection_looks_valid(self):
@@ -144,8 +158,9 @@ class CurrentScoreTest(unittest.TestCase):
                     self.assertEqual((grade["exhausted"], grade["possible_with_remaining_inputs"]), (0, 17))
 
     def test_a_pilot_or_missing_profile_cannot_pass_even_at_one_hundred_percent(self):
-        self.assertFalse(current(*run(2, 2, ["selectors", "enums"]))["passed"])
-        self.assertFalse(current(*run(2, 2), pilot=True)["passed"])
+        for grade in (current(*run(2, 2, ["selectors", "enums"])), current(*run(2, 2), pilot=True)):
+            self.assertFalse(grade["passed"])
+            self.assertFalse(grade["target_met"])
         plan, rows, results, profiles = run(2, 2)
         plan["population"] = "pilot"
         with self.assertRaises(ValueError):
@@ -175,6 +190,7 @@ class CurrentScoreTest(unittest.TestCase):
             results["0019"] = {"selectors": {"status": failure}, "enums": report()}
             grade = current(plan, rows, results, profiles)
             self.assertFalse(grade["passed"])
+            self.assertFalse(grade["target_met"])
             self.assertIn(failure, grade["blocking"])
             self.assertEqual(grade["availability"], {"credited": 20})
             self.assertEqual(grade["minimum_sites_needing_new_inputs"], 0)

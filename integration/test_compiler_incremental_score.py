@@ -41,6 +41,7 @@ class IncrementalScoreTest(unittest.TestCase):
         result = report(self.base, moved)
         self.assertEqual(result["categories"], {"unchanged": 2})
         self.assertEqual(result["denominator"], 0)
+        self.assertEqual((result["minimum"], result["target"]), (0, 0))
         self.assertIsNone(result["score_percent"])
 
     def test_changed_pairing_on_identical_bytecode_keeps_ambiguous_sites(self):
@@ -62,6 +63,9 @@ class IncrementalScoreTest(unittest.TestCase):
         self.assertAlmostEqual(result["lower_bound_percent"], 100 / 3)
         full = report(self.base, self.head, after=[data], full_campaign=True)
         self.assertAlmostEqual(full["score_percent"], 100 / 3)
+        self.assertEqual((full["minimum"], full["target"]), (2, 3))
+        self.assertNotIn("passed", full)
+        self.assertNotIn("target_met", full)
 
     def test_paired_unexecuted_site_is_scheduled_and_uncredited_changes_are_excluded(self):
         data = [trial("a", "diagnostic_change"), trial("c", "application_error"), trial("d")]
