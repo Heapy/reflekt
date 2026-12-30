@@ -172,6 +172,16 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "service-discovery": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (38, 66), (38, 92)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (39, 68), (43, 31), (50, 52)),
+        ("KClass", "FUNCTION|isInstance|0|kotlin.Any|kotlin.Boolean", (44, 29)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (46, 30)),
+        (FULL_CLASS, "GET|companionObject|0||kotlin.reflect.KClass", (50, 35)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (38, 46)),
+        (FULL_CLASS, "FUNCTION|createInstance|1||*", (39, 44)),
+    ]),
     "post-arguments": source_contract([
         ("KParameter", "GET|annotations|0||kotlin.collections.List", (23, 29), (25, 26), (26, 26)),
     ], [

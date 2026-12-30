@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "service-discovery": ("ServiceDiscovery", None, "boundary.ServiceDiscoveryKt",
+                          "service|Mail:true:[]|true:[module, base]|[send]:[module, base, capability]|Companion:[module, base, capability, factory]|Inbox:[module, base, capability, factory, channel, instance]"),
     "post-arguments": ("PostArguments", None, "boundary.PostArgumentsKt",
                        "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
     "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",

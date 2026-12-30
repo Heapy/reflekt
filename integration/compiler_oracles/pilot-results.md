@@ -259,3 +259,11 @@ On macOS `enum-layers` reached 39 (35 survivors, four compiler failures, 86 K2 l
 All six observed changes were disagreements under `mail-annotations`. The expanded `enum-layers` control already detected one. That control had 12 value changes, six survivors and two compiler errors on 20 sites (64 additional K2 launches in 187 s). The eight extra mail comparisons repeated three earlier changes, left two survivors, two disagreements and one compiler failure (22 additional launches in 105 s). Keep `enum-layers` first for nested arrays.
 
 The new profile left six survivors, one disagreement and one failure each during compilation and execution. Both hosts reproduced every observation and all three warnings under REPORT and STRICT with optimizations on and off (50 launches per host in 179 / 178 s on macOS / Linux). Linux also repeated all 19 mail value changes and five disagreements (94 launches, 381 s), 23 of those comparisons against `member-contract` (54 launches, 200 s), and the 11 mail warnings under both settings.
+
+### Service discovery on 7ea2dacc
+
+Name and instance queries keep five enums cold. Reading a modifier loads class and superclass annotations. Discovering inherited methods reaches an indirect interface. Looking up the companion initializes its own enum. The final annotation must load before the constructor body.
+
+Both hosts verified **14 additions on 45 shared sites** against `class-queries`, `literals` and `enum-layers`. Seven changes were in `classLookup`, four in `inspectHierarchy` and three in `getAnnotationLookup`. All replaced survivors. Keep the three earlier modifier checks, of which this test repeats one. Two more changes on eight newly paired sites lack a prior comparison.
+
+The new profile had 17 value changes, 30 survivors, five compiler failures and one disagreement. Its 148 K2 launches took 496 s on macOS and 534 s on Linux. Controls for the comparison took 122 launches in 377 s and 158 in 494 s respectively, including 18 more literal trials on Linux. Both hosts repeated the two public warnings under REPORT and STRICT with optimizations enabled and disabled.

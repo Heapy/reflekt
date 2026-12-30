@@ -235,6 +235,23 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["schema-update"], ["schema-update"], ["indexed-layout"], ["live-policy"]])
 
+    def test_discovery_keeps_the_older_class_queries_when_both_have_paired_coverage(self):
+        names = ["class-queries", "service-discovery", "suite", "replacement"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["service-discovery"][VERSIONS[-1]].remove(4)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "classLookup"), ("AnnotationAccess", "inspectHierarchy"),
+            ("LiteralAnalyzer", "getAnnotationLookup"), ("IndexScope", "classModifiers"),
+            ("AnnotationAccess", "classLookup"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:5]],
+                         [["service-discovery", "suite", "class-queries", "replacement"]] * 4
+                         + [["class-queries", "suite", "replacement"]])
+
     def test_top_level_inputs_complement_bound_accessors_within_the_hybrid_budget(self):
         names = ["enum-layers", "post-arguments", "mail-annotations", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

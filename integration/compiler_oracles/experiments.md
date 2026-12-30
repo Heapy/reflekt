@@ -704,3 +704,25 @@ at_slots post-reads post-arguments 14 261 516 658 843 1164 1308 1786 1831 2222 2
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-mail mail-annotations
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
 ```
+
+On `7ea2dacc` run
+
+```bash
+select_plan 0a292b483a07ec3e03b77616c00e79fdb765eb23dda3d83b8713fc7f547984ed
+at_slots service-baseline class-queries 48 119 370 423 652 695 888 1112 1123 1128 1245 1279 1501 1563 1601 1836 2205 2517 2626 3069 3301 3317 3493 3542 3586 3622 3779 3938 3940 3996 4182 4221 4256
+at_slots service-literals literals 1310 1398 2166 2628 2921 2935 3075 3926
+at_slots service-enums enum-layers 278 1912 2677 3382
+at_slots service-trigger service-discovery 48 119 158 278 343 370 423 538 554 652 695 888 1112 1123 1128 1245 1279 1310 1398 1501 1563 1601 1836 1912 2094 2166 2205 2517 2626 2628 2677 2921 2935 3069 3075 3301 3317 3382 3465 3493 3542 3586 3622 3779 3926 3938 3940 3996 4007 4182 4221 4256 4293
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tt-service service-discovery
+```
+
+For `7ea2dacc` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan e2f8763ad44f0d0754a604be7866712861f3a8af3ba7e52871da1c87521733ba
+at_slots service-original class-queries 48 119 370 423 652 695 888 1112 1123 1128 1245 1279 1501 1563 1601 1836 2205 2517 2626 3069 3301 3317 3493 3542 3586 3622 3779 3938 3940 3996 4182 4221 4256
+at_slots service-modifiers literals 48 652 888 1112 1245 1279 1310 1398 1467 1501 1836 2166 2628 2921 2935 3069 3075 3301 3317 3542 3586 3926 3938 3940 4221 4256
+at_slots service-parents enum-layers 278 1912 2677 3382
+at_slots service-effects service-discovery 48 119 158 278 343 370 423 538 554 652 695 888 1112 1123 1128 1245 1279 1310 1398 1501 1563 1601 1836 1912 2094 2166 2205 2517 2626 2628 2677 2921 2935 3069 3075 3301 3317 3382 3465 3493 3542 3586 3622 3779 3926 3938 3940 3996 4007 4182 4221 4256 4293
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tt-service service-discovery
+```
