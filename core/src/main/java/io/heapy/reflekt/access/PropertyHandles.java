@@ -27,9 +27,13 @@ abstract class Accessor<R, V, P extends KProperty<V>> implements KFunction<R>, K
         return (this instanceof KProperty.Getter ? "<get-" : "<set-") + property.getName() + ">";
     }
     @Override public final boolean equals(Object other) {
-        return this == other || other instanceof Accessor &&
-            (this instanceof KProperty.Getter) == (other instanceof KProperty.Getter) &&
-            property.equals(((Accessor<?, ?, ?>) other).property);
+        if (this == other) return true;
+        if (!(other instanceof KProperty.Accessor<?> accessor)) return false;
+        if (this instanceof KProperty.Getter
+                ? !(other instanceof KProperty.Getter) : !(other instanceof KMutableProperty.Setter)) return false;
+        // Full 2.4 only accepts its own accessors. Full 2.5 accepts the public
+        // interface. Use the actual peer's rule even with a mixed stdlib.
+        return property.equals(accessor.getProperty()) && (other instanceof Accessor || other.equals(this));
     }
     @Override public final int hashCode() { return property.hashCode(); }
 

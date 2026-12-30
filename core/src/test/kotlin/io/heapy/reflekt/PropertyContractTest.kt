@@ -161,6 +161,31 @@ class PropertyContractTest {
         assertEquals("updated", getter.callBy(mapOf(alias.parameters.single() to owner)))
     }
 
+    @Test fun equivalentAccessorsFromAnotherImplementationSharePropertyIdentity() {
+        val ref = Cell::text
+        val getter = indexedGetter1(ref)
+        val setter = indexedSetter1(ref)
+        val read = object : KProperty1.Getter<Cell, String> by getter {
+            override fun equals(other: Any?) = other is KProperty.Getter<*> && other.property == ref
+            override fun hashCode() = ref.hashCode()
+        }
+        val write = object : KMutableProperty1.Setter<Cell, String> by setter {
+            override fun equals(other: Any?) = other is KMutableProperty.Setter<*> && other.property == ref
+            override fun hashCode() = ref.hashCode()
+        }
+        assertEquals(getter, read)
+        assertEquals(setter, write)
+        assertEquals(2, hashSetOf<KCallable<*>>(read, write, getter, setter).size)
+        assertEquals(2, hashSetOf<KCallable<*>>(getter, setter, read, write).size)
+        assertFalse(getter.equals(write))
+        assertFalse(setter.equals(read))
+        assertFalse(indexedGetter1(Cell::late).equals(read))
+        assertFalse(indexedSetter1(Cell::late).equals(write))
+        val localOnly = object : KProperty1.Getter<Cell, String> by getter {}
+        assertFalse(getter.equals(localOnly))
+        assertFalse(localOnly.equals(getter))
+    }
+
     @OptIn(ExperimentalCompanionExtensions::class)
     @Test fun accessorViewsDescribeTheirOwnFunctionAndParameterTypes() {
         val ref = Cell::text
