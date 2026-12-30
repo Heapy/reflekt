@@ -1,5 +1,7 @@
 # Reflection regressions
 
+**Inherited Java members.** [ThreadMembers](ThreadMembers.kt) reads only the name of the inherited `getStackTrace` method. No thread is started. Full prints `member|getStackTrace`. Both indexed classpaths fail during member enumeration with `IllegalAccessError` on a non-exported JDK annotation (`jdk.internal.reflect.CallerSensitive`). Reproduced twice per classpath at `b3864986` and `ea345321` on JDK 17, both K2s and both optimization modes. Investigate JVM annotation lookup during registration. Compare the package export check in `PortableJvmTokens`. Reading public member names should work without resolving an inaccessible annotation class. Keep this failure outside mutation scoring.
+
 **Member extension order.** [ExtensionOrder](ExtensionOrder.kt) mixes ordinary and extension properties and functions. On 2.4.21 Full lists `[width, alignment, render, append]` but both index classpaths list `[alignment, width, append, render]`. This affects dynamic `members`, dynamic `declaredMembers` and literal `declaredMembers`. On 2.5.0 all three agree on `[render, append, width, alignment]`. Each result repeated in two fresh JVMs at `b3864986` and `ea345321` with optional passes enabled and disabled. Check extension receivers before name sorting within each declared property or function group on the descriptor path of `ReflectionOrder.sortMembers`. No mutation credit.
 
 **Erased value-class parameters.** [NestedValue](NestedValue.kt) prints the argument inside `Rack<T>.place`. With `T = Count`, `Units` wrapping Count or `Units?`, Full passes `5` for the supplied wrapper and `0` for null. Both index classpaths pass the wrapper and a boxed zero (null for `Units?`). A nullable inner property in `Pending` preserves the wrapper and null everywhere. Positional, fully supplied and defaulted calls agree within each path. Reproduced twice per classpath on both K2s at `6c54511f` and `ea345321`, including disabled optimizations at the latter. Inspect conversion into the erased Object slot separately from boxing a generic return. No mutation credit.
@@ -18,7 +20,7 @@ At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T :
 
 ## Reproduce
 
-After the [JDK 17 build](../../compiler_mutation/README.md#run) with `jar` set, run each check separately from the repository root. A mismatch after successful runs returns exit 1.
+After the [JDK 17 build](../../compiler_mutation/README.md#run) with `jar` set, run each check separately from the repository root. A mismatch or failed application returns exit 1. Application stderr is preserved.
 
 ```bash
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
@@ -49,4 +51,8 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json ExtensionOrder
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json ExtensionOrder --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ThreadMembers
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ThreadMembers --disable-passes
 ```

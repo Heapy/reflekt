@@ -31,7 +31,7 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("fixture", nargs="?", default="OwnerBound",
                         choices=("OwnerBound", "OmittedVararg", "BridgeDefault", "InheritedAny", "NestedValue",
-                                 "WideCounts", "ExtensionOrder"))
+                                 "WideCounts", "ExtensionOrder", "ThreadMembers"))
     parser.add_argument("--disable-passes", action="store_true", help="Disable all optional Reflekt optimizations")
     parser.add_argument("--split-parent", action="store_true",
                         help="Compile Entry separately for InheritedAny, indexing it on both plugin classpaths")
@@ -64,7 +64,15 @@ def main():
                         runtime.append(cp["full"])
                     command = [*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(runtime),
                                f"boundary.{args.fixture}Kt"]
-                    observed = [subprocess.check_output(command, text=True, timeout=30).strip() for _ in range(2)]
+                    observed = []
+                    for _ in range(2):
+                        run = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=30)
+                        if run.returncode:
+                            # Keep stderr and finish the other classpaths, even when both indexed runs fail.
+                            mismatch = True
+                            observed.append(f"exit {run.returncode}")
+                        else:
+                            observed.append(run.stdout.strip())
                     if not observed[0] or observed[0] != observed[1]:
                         raise ValueError(f"Unstable {version} {label}: {observed}")
                     samples[label] = observed[0]

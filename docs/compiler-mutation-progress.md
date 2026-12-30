@@ -40,7 +40,9 @@ These historical campaigns used an 85% gate. All three failed it. The 41.0% run 
 
 The [independent regression checks](../integration/compiler_oracles/regressions/README.md) reproduce a value-class mismatch at `ea345321` on both K2s, including with optional passes disabled. Full passes the unboxed argument into an inherited generic method. Both index classpaths pass the wrapper. Check `NestedValue` and `WideCounts` separately to cover the short and wide default binders. These checks carry no mutation credit.
 
-## Member order regression
+## Member lookup regressions
+
+[ThreadMembers](../integration/compiler_oracles/regressions/README.md) fails on both K2s at `b3864986` and `ea345321`. Enumerating a Thread subclass fails to link an internal JDK annotation. Full reads the inherited method name. No mutation credit.
 
 [ExtensionOrder](../integration/compiler_oracles/regressions/README.md) reproduces a 2.4.21 ordering mismatch for ordinary and extension members at `b3864986` and `ea345321` with optimizations on and off. Both indexed classpaths agree with Full on 2.5.0. Keep it outside mutation scoring pending a fix.
 
