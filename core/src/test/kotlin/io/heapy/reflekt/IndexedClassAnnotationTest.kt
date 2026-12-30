@@ -36,6 +36,9 @@ internal class IndexedHeaders : ReflektIndex {
     annotation class Other(val value: OtherValue = OtherValue.YES)
     @Remote interface FromBase
     @HeaderCases.Parent open class Service : FromBase
+    @Other class Box<T>
+    @HeaderCases.Parent open class Parent<T>
+    class Chain : HeaderCases.Input<Box<*>, List<HeaderCases.Remote>>, Parent<HeaderCases.Root>(), HeaderCases.Right
     @HeaderCases.Local class Subject : HeaderCases.Left, Service(), HeaderCases.Right {
         @HeaderCases.Member companion object
         @Other class Sibling
@@ -46,6 +49,14 @@ internal class IndexedHeaders : ReflektIndex {
     override fun formatVersion() = IndexFormat.VERSION
     override fun register(sink: IndexSink) {
         val loader = javaClass.classLoader as HeaderIndex
+        sink.addType(Chain::class, "", "", null, loader.policy or CLASS_FINAL or CLASS_CONCRETE, null) { table ->
+            val left = typeOf<HeaderCases.Input<Box<*>, List<HeaderCases.Remote>>>()
+            val base = typeOf<Parent<HeaderCases.Root>>()
+            val right = typeOf<HeaderCases.Right>()
+            val edges = if (loader.alternateOrder) listOf(base, right, left) else listOf(left, base, right)
+            table.superclasses(edges.map { it.classifier as KClass<*> })
+            table.supertypes(edges)
+        }
         sink.addType(Subject::class, "", "", null, loader.policy or CLASS_FINAL or CLASS_CONCRETE, null) { table ->
             with(table) {
                 val parents = if (loader.alternateOrder) listOf(Service::class, HeaderCases.Left::class)
@@ -85,6 +96,31 @@ class IndexedClassAnnotationTest {
     private val descriptors = declaration + listOf("left", "right", "root", "remote")
     private val jvm = declaration + listOf("left", "root", "remote", "right")
     private val modern = CLASS_ANNOTATION_MASK or CLASS_JVM_MEMBER_DISPATCH
+
+    @Test fun descriptorLookupFollowsEachIndexedEdgeBeforeProceedingToTheNextParent() {
+        fun verify(alternate: Boolean, operation: ClassOperation, dispatch: Int, vararg expected: String) {
+            val classes = HeaderIndex(CLASS_INTERFACE_ANNOTATIONS or dispatch, alternateOrder = alternate)
+            val type = classes.loadClass(IndexedHeaders.Chain::class.java.name).kotlin
+            val entry = assertNotNull(indexedEntry(type))
+            assertTrue(classes.reads.isEmpty())
+            entry.prepareQuery(operation)
+            assertEquals(expected.toList(), classes.reads)
+        }
+        verify(false, ClassOperation.DECLARED_MEMBERS, 0, "left", "other", "remote", "root", "right")
+        verify(true, ClassOperation.MEMBERS, 0, "root", "right", "left", "other", "remote")
+        verify(false, ClassOperation.SUPERTYPES, 0, "left")
+        verify(true, ClassOperation.SUPERTYPES, 0)
+        verify(false, ClassOperation.DECLARED_MEMBERS, CLASS_JVM_MEMBER_DISPATCH)
+        verify(true, ClassOperation.MEMBERS, CLASS_JVM_MEMBER_DISPATCH, "base", "right", "root", "left")
+    }
+
+    @Test fun anExcludedParentStillVisitsTheRawClassOfAStarProjectedArgument() {
+        val classes = HeaderClasses(IndexedHeaders::class.java.name)
+        val type = classes.loadClass(IndexedHeaders.Chain::class.java.name).kotlin
+        assertNull(indexedEntry(type))
+        prepareClassQuery(type, ClassOperation.MEMBERS, CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS)
+        assertEquals(listOf("base", "left", "other", "remote", "root", "right"), classes.reads)
+    }
 
     @Test fun lookupUsesTheIndexedParentOrderAndStopsAtTheClass() {
         for (operation in listOf(ClassOperation.SUPERTYPES, ClassOperation.SUPERCLASSES)) {

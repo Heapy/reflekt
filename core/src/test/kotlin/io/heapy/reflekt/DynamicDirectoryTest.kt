@@ -18,6 +18,16 @@ class DynamicDirectoryTest {
         override fun hashCode() = System.identityHashCode(this)
     }
 
+    private inner class ReentrantMirror : Mirror() {
+        var onCopy: (() -> Unit)? = null
+        override fun hashCode(): Int {
+            val action = onCopy
+            onCopy = null
+            action?.invoke()
+            return super.hashCode()
+        }
+    }
+
     private inner class Directory(
         val classes: List<KClass<*>> = listOf(type, type),
         val register: (Int) -> Unit = {},
@@ -92,6 +102,53 @@ class DynamicDirectoryTest {
             resume.countDown()
             worker.shutdownNow()
         }
+    }
+
+    @Test fun copyingShadowedKeysCanPublishTheSameOrAnotherClass() {
+        for (same in listOf(true, false)) {
+            val witness = ReentrantMirror()
+            val requested = Mirror()
+            val nested = if (same) requested else Mirror()
+            val directory = Directory(listOf(type, witness, requested, nested))
+            val index = Lookup(listOf(directory))
+            val original = assertNotNull(index.entry(type))
+            directory.position = 1
+            val previous = assertNotNull(index.entry(witness))
+            var winner: TypeEntry? = null
+            witness.onCopy = {
+                directory.position = 3
+                winner = index.entry(nested)
+            }
+            directory.position = 2
+            val result = assertNotNull(index.entry(requested))
+            assertEquals(3, assertNotNull(winner).instance?.invoke())
+            assertEquals(if (same) 3 else 2, result.instance?.invoke())
+            directory.position = -1
+            assertSame(winner, index.entry(nested))
+            assertSame(previous, index.entry(witness))
+            assertSame(original, index.entry(type))
+            assertSame(type, index.find(name))
+            assertSame(result, index.all.types[requested])
+            assertSame(winner, index.all.types[nested])
+        }
+    }
+
+    @Test fun discoveryDuringACopySupersedesThePendingShadowedEntry() {
+        val witness = ReentrantMirror()
+        val requested = Mirror()
+        val directory = Directory(listOf(type, witness, requested, requested))
+        val index = Lookup(listOf(directory))
+        val original = assertNotNull(index.entry(type))
+        directory.position = 1
+        val previous = assertNotNull(index.entry(witness))
+        witness.onCopy = { index.all }
+        directory.position = 2
+        val result = assertNotNull(index.entry(requested))
+        assertEquals(3, result.instance?.invoke())
+        assertSame(result, index.all.types[requested])
+        assertSame(previous, index.all.types[witness])
+        assertSame(original, index.all.types[type])
+        assertSame(type, index.find(name))
     }
 
     @Test fun aLookupStartingBeforeDiscoveryUsesTheFrozenMappingWhenItReturns() {
