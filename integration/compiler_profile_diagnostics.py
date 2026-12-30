@@ -172,6 +172,14 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "delivery-draft": source_contract([
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (33, 31)),
+        ("KCallable", "GET|name|0||kotlin.String", (34, 49)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (34, 29)),
+    ], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (35, 30), (36, 37)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (41, 70), (44, 14)),
+    ]),
     "revoked-defaults": source_contract([], [
         (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (17, 33)),
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (18, 39)),

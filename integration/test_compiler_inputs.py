@@ -88,6 +88,24 @@ class CompilerInputTest(unittest.TestCase):
             "33:23 cause",
         ])
 
+    def test_delivery_observes_default_results_and_class_initialization_independently(self):
+        from compiler_profile_grade import witness
+
+        name = "delivery-draft"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = "draft|[S/SL/SLT/SLTM, -/-L/-LT/B, S/A/-/-M, -/A/-/B]|CS!LTM.LT.S!M.."
+        self.assertEqual(profiles.PROFILES[name][-1], expected)
+        for change in (expected.replace("CS!", "S!C"), expected.replace("S/SL/SLT/SLTM", "S/SL/?/?"),
+                       expected.replace("-/-L", "S/SL"), expected.replace("LT.", "LTT.")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 7)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["35:30 parameters", "36:37 parameters", "41:70 callBy", "44:14 callBy"])
+
     def test_ledger_observes_rejections_before_valid_widened_and_omitted_arguments(self):
         from compiler_profile_grade import witness
 

@@ -233,3 +233,9 @@ Across all 54 ledger trials, 22 survived, 16 failed compilation and 13 failed in
 Four of 30 shared sites in `access-grants` and `revoked-defaults` **added application witnesses**. All four failed in the property test. A lost `ReflectionResolver.needsBridge` rewrite let a private method with access set to false return 9 a second time and repeat both side effects. Full has [F6](../../docs/library-bugs.md), so its independent negative control passes the last argument explicitly. The plugin must deny the call with the argument omitted. An exception while access is granted still fails the application.
 
 Both hosts reproduced four changes, seven survivors, 12 compiler failures, two application failures and five invalid reports. One invalid report claimed the Lite adapter was missing on Kotlin calls. Keep it uncredited even though the body ran twice. The arms used 68 / 78 K2 launches per host (203 / 233 s macOS, 237 / 249 s Linux). Both optimization settings matched ten REPORT and STRICT sites on Linux.
+
+### Dependent defaults on 8727f323
+
+On 33 paired sites `delivery-draft` **added seven witnesses**. Three mutations skipped method defaults and four also skipped constructor defaults. The program accepts nullable values, so it can observe each missing effect and return a result. All seven had survived `omissions` and failed in the `publish-order` application. Three other mutations moved the first default ahead of class initialization in both readers. Keep `publish-order` for one further change in file initialization. The new input alone left 22 survivors and one compiler failure.
+
+Linux ran `omissions` on 35 sites (78 K2 launches, 245 s), then `publish-order` and `delivery-draft` on 33 each (82 / 94 launches, 204 / 285 s). The same 33 comparisons on macOS matched every outcome and changed value (82 / 94 launches, 219 / 299 s including one set of controls per input). Four REPORT and STRICT sites agreed with optimizations on and off on Linux.

@@ -145,6 +145,7 @@ RULES = (
     (r"Portable\.", "catalog portable"),
     (r"OuterReceivers\.", "outer-local outer"),
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),
+    (r"InvokerGenerator\.(localCall|kind)$", "delivery-draft publish-order masks outer slots"),
     (r"DefaultArguments\.|InvokerGenerator\.|IndexedCallGenerator\.", "masks outer slots"),
     (r"SharedReferences\.(supported|isSimpleOwner)$", "keys catalog-keys handles bridges"),
     (r"SharedReferences\.(descriptor|collectionDescriptor|signature|isSimpleGetter)$", "keys handles bridges"),
