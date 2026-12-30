@@ -147,6 +147,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
+            "MetadataGenerator.generate": "generic-registry local-rows array-roles slots",
+            "MetadataGenerator.generate$lambda$0": "generic-registry local-rows array-roles slots",
             "MemberGenerator.annotations": "release-marks post-arguments archived-annotations member-contract",
             "MemberGenerator.memberAnnotations": "mail-annotations batch-fields release-marks static-orders",
             "AnnotationAccess.needsAnnotationScan": "mail-annotations batch-fields release-marks static-orders",
@@ -168,14 +170,14 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationFactory.annotationFactory": "schema-update indexed-layout hub-upgrade defaults",
             "AnnotationFactory.elementReader": "indexed-layout hub-upgrade invoice-defaults schema-update",
             "AnnotationFactory.prepareDefaults": "indexed-layout hub-upgrade invoice-defaults schema-update",
-            "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
+            "IndexGenerator.generatePart": "partitions settings scope catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
         }
         additional = [
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
             ("AnnotationGenerator.instance", "live-policy hub-upgrade offer-page schema-update"),
-            ("IndexGenerator.generatePart", "partitions scope print-registry settings"),
+            ("IndexGenerator.generatePart", "partitions settings print-registry scope"),
         ]
         for operation, choices in [*cases.items(), *additional]:
             with self.subTest(operation=operation):
