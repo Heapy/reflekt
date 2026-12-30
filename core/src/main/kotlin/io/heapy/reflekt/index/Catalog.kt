@@ -90,7 +90,7 @@ internal class Entries {
         val entry = prepare()
         val declarations = topLevel.getOrPut(owner) { LinkedHashMap() }
         // Only a published initializer may link handles.
-        declarations[key] = lazy(LazyThreadSafetyMode.PUBLICATION) { buildMetadata(details) }
+        declarations[key] = Registry.lazyEntry { buildMetadata(details) }
         return entry
     }
 }

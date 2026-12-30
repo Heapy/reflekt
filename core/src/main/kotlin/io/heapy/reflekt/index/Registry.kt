@@ -6,8 +6,15 @@ import java.lang.ref.WeakReference
 import java.util.ServiceLoader
 
 internal object Registry : ClassCache<Registry.Scope>() {
+    // Emit ordinary initializer classes for the cold lookup path. Each invokedynamic site
+    // would otherwise bootstrap a new lambda factory before the first constructor call.
+    inline fun <T> lazyEntry(crossinline load: () -> T): Lazy<T> =
+        lazy(LazyThreadSafetyMode.PUBLICATION, object : () -> T {
+            override fun invoke(): T = load()
+        })
+
     internal class Scope(val loader: ClassLoader) {
-        private val indexes = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        private val indexes = lazyEntry {
             val fixed = if (this === primary) begin() else null
             if (fixed != null) Lookup(fixed) else {
                 val legacy = loader.getResource(IndexFormat.LEGACY_SERVICE)
@@ -31,7 +38,7 @@ internal object Registry : ClassCache<Registry.Scope>() {
         val publishedLookup: Lookup? get() = if (indexes.isInitialized()) indexes.value else null
 
         // Publish even an absent provider, but let a failed service lookup retry.
-        private val services = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        private val services = lazyEntry {
             val service = ServiceLoader.load(PlatformFallback::class.java, loader).firstOrNull()
             // A context lookup can precede every class lookup. An inherited provider outlives this loader.
             if (this !== primary && service != null && service.javaClass.classLoader === loader) {
