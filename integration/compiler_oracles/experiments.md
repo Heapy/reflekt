@@ -1061,3 +1061,40 @@ at_slots hubs-frozen hub-upgrade 450 569 1911 2067 2158 2687 3104 3123 3207 3592
 at_slots hubs-nested hub-upgrade 168 660 912 1255 1812 1820 2333 2531 3170 3230 3275 3529 4079 4162 4325 4563
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-hubs hub-upgrade
 ```
+
+On `bccd7bf0` run
+
+```bash
+select_plan 5606e7b87e9bbc852507e0c2a17938398fd13b2172034a20f7320b44d0db6351
+at_slots default-pre array-roles 39 87 179 196 288 445 676 750 761 1171 1313 1541 1630 1832 1923 1999 2030 2062 2334 2410 2894 3102 3177 3226 3391 3686 3926 4287 4472 4511 4521
+at_slots default-schema schema-update 761 1630 1832 1923 2030 3177 3275 3481 3686 3899 3926 4163 4472 4511 4521 4575
+at_slots stamp-marker marker-edges 2398 3177 3391
+at_slots marker-final lite 969
+```
+
+The `lite` pilot adds the adapter classpath when packing. Its selected IDs match above and its resulting `current-plan.json` must hash to `3310ed16538da7f282a3b6aac01a64b920bc5a9ec7b583bc4c0c05d56b11d0d5`.
+
+On `97f37f20` run
+
+```bash
+select_plan 5606e7b87e9bbc852507e0c2a17938398fd13b2172034a20f7320b44d0db6351
+at_slots default-hubs hub-upgrade 196 907 1832 1923 2030 2693 3107 3177 3210 3275 3481 3899 3926 4163 4175 4287 4472 4575
+at_slots checks-prior annotation-keys 210 235 239 709 1000 1039 1418 1737 1895 2077 2187 2796 2958 3031
+at_slots resume-supplier-types supplier-types 622 971 1116 2577 3115 3295 3434 3539 3647 4009 4168 4219 4250 4542
+at_slots resume-java-arrays java-arrays 1036 1270 1277 1863 2759 3021 3052 3175 3576 3874 3959 4057
+at_slots resume-route-registry route-registry 1038
+at_slots resume-generic-key generic-key 1155
+at_slots resume-settings settings 1261 3558
+at_slots resume-platform-types platform-types 1270 1896 3175 3538 3749
+at_slots resume-rejections rejections 1322
+at_slots resume-restricted restricted 1363
+at_slots resume-member-contract member-contract 1376 2087
+at_slots resume-scope scope 1440
+at_slots resume-links links 1549
+at_slots resume-generic generic 1896
+at_slots resume-bindings bindings 2171
+at_slots resume-creation-full creation-full 2698
+at_slots resume-archived-annotations archived-annotations 4077
+at_slots resume-handles handles 4164
+at_slots stamp-existing transit-labels 2398 3177 3391
+```
