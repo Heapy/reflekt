@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 
+# Full can pollute a generic field and can box a nullable result containing null.
+check_value_storage() {
+    local name=$1 log=$2 count=${3:-1} expected='Id 7 null Id(value=0) 10'
+    if [[ $name == oracle ]]; then expected='Integer ClassCastException Label 0 10'; fi
+    test "$(grep -c '^projected-storage ' "$log")" -eq "$count"
+    test "$(grep -Fxc "projected-storage $expected" "$log")" -eq "$count"
+}
+
 # Run the installed application unchanged on the second JVM. A successful process and
 # the complete output are both required, even when the last case precedes a failure.
 run_scenarios() {
     local folder=$1 name=$2 classpath=$3
     "$REFLEKT_CONVERSION_JAVA" -cp "$classpath" cases.ScenariosKt > "$folder/jvm-$name.log"
+    check_value_storage "$name" "$folder/jvm-$name.log"
     grep '^case ' "$folder/jvm-$name.log" > "$folder/jvm-$name.txt"
 }
 

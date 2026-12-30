@@ -11,10 +11,17 @@ for module in oracle probe; do
     ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" ":$module:installDist" > "$folder/$module.log" 2>&1 ||
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
+    check_value_storage "$module" "$folder/$module.log"
 done
 test "$(grep -c '^case conversion ' "$folder/oracle.txt")" -eq 37
 check_value_unboxing() {
     local cases=$1
+    test "$(grep -c '^case projected-value ' "$cases")" -eq 72
+    grep -Fxq 'case projected-value CodeStore 1 by Id(value=0) 1' "$cases"
+    grep -Fxq 'case projected-value CodeStore 2 typed IllegalArgumentException(null) 0' "$cases"
+    grep -Fxq 'case projected-default Id(value=8) Id(value=8) 10' "$cases"
+    grep -Fxq 'case projected-default null Id(value=0) 10' "$cases"
+    grep -Fxq 'case projected-default 2 IllegalArgumentException(null) 0' "$cases"
     test "$(grep -c '^case value-unbox ' "$cases")" -eq 19
     test "$(grep -c '^case value-unbox .* IllegalArgumentException(null) \[\]$' "$cases")" -eq 13
     test "$(grep -c '^case value-unbox option-.* NullPointerException(null) \[\]$' "$cases")" -eq 3
@@ -186,6 +193,7 @@ done
 ./gradlew -p "$folder" -Pcompiler="$version" --console=plain :probe:runWithFull > "$folder/probe-full.log" 2>&1 ||
     { cat "$folder/probe-full.log"; exit 1; }
 grep '^case ' "$folder/probe-full.log" > "$folder/probe-full.txt"
+check_value_storage probe "$folder/probe-full.log"
 diff -u "$folder/oracle.txt" "$folder/probe-full.txt"
 test "$(grep -c '^case suspend-result ' "$folder/oracle.txt")" -eq 84
 grep -Fxq 'case suspend-result echo.default true init;enter;resume;init;=Text(text=default7)' "$folder/oracle.txt"

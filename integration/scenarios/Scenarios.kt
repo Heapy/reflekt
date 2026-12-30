@@ -149,6 +149,7 @@ suspend fun main() {
     cases.staticinit.compareConversions()
     cases.valueslots.compareValueArguments(cases.valueslots.ValueArguments::class, cases.valueslots.ValueConstructor::class)
     cases.valueslots.compareValueUnboxing()
+    cases.valueslots.compareInheritedValues()
     compareDelegate()
     modality()
     typeContracts()
