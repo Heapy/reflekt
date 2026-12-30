@@ -4,7 +4,9 @@ import io.heapy.reflekt.access.*
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
+import java.lang.module.ModuleFinder
 import java.net.URLClassLoader
+import java.nio.file.Path
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.FunctionReference
 import kotlin.jvm.internal.TypeReference
@@ -17,6 +19,7 @@ class FullBoundaryTest {
     @Test fun preserveNativeClassNamesAndTypeFactories() = withFull(Types::class.java)
     @Test fun exposeTheSameMarkedTypesAsTheNativeDeclaration() = withFull(Marked::class.java)
     @Test fun declaredBoundsResistElementReplacementWithFull() = withFull(Bounds::class.java)
+    @Test fun declaredBoundsResistElementReplacementOnTheModulePath() = withFull(Bounds::class.java, modular = true)
     @Test fun declaredBoundsResistElementReplacementWithStdlib() = Bounds().run()
 
     class Constrained<T> where T : CharSequence, T : java.io.Serializable {
@@ -42,6 +45,7 @@ class FullBoundaryTest {
             val owner = checkNotNull(table.typeParameters).single()
             val parameter = method.typeParameters.single()
             for (variable in listOf(owner, parameter)) {
+                if (Unit::class.java.module.isNamed) check(variable.javaClass.module.name == "kotlin.reflect")
                 val bounds = variable.upperBounds
                 try {
                     (bounds as MutableList<KType>)[0] = typeOf<Int>()
@@ -55,12 +59,22 @@ class FullBoundaryTest {
         }
     }
 
-    private fun withFull(probe: Class<out Runnable>) {
+    private fun withFull(probe: Class<out Runnable>, modular: Boolean = false) {
         assertFalse(fullReferences)
         val full = requireNotNull(javaClass.getResource("/isolated/kotlin-reflect.jar"))
-        val roots = listOf(probe, MetadataBuilder::class.java, Class.forName("io.heapy.reflekt.access.FunctionHandle"),
-            Unit::class.java).map { it.protectionDomain.codeSource.location }.distinct()
-        URLClassLoader((roots + full).toTypedArray(), ClassLoader.getPlatformClassLoader()).use { loader ->
+        val stdlib = Unit::class.java.protectionDomain.codeSource.location
+        val roots = listOf(probe, MetadataBuilder::class.java, Class.forName("io.heapy.reflekt.access.FunctionHandle"))
+            .map { it.protectionDomain.codeSource.location }.distinct()
+        val platform = ClassLoader.getPlatformClassLoader()
+        val parent = if (modular) {
+            val boot = ModuleLayer.boot()
+            val finder = ModuleFinder.of(Path.of(stdlib.toURI()), Path.of(full.toURI()))
+            val modules = boot.configuration().resolve(finder, ModuleFinder.of(), setOf("kotlin.reflect"))
+            boot.defineModulesWithOneLoader(modules, platform).findLoader("kotlin.reflect")
+        } else platform
+        val path = if (modular) roots else roots + stdlib + full
+        URLClassLoader(path.toTypedArray(), parent).use { loader ->
+            assertEquals(modular, loader.loadClass("kotlin.Unit").module.isNamed)
             (loader.loadClass(probe.name).getDeclaredConstructor().newInstance() as Runnable).run()
         }
         assertFalse(fullReferences)

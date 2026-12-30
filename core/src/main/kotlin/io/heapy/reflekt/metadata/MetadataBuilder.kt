@@ -15,12 +15,14 @@ internal object VariableBounds {
         if (parameter is TypeParameterReference) {
             parameter.setUpperBounds(snapshot)
         } else {
-            // Full's classifier participates in native type equality. Keep it even when
-            // JPMS hides the list setter or a shrinker renames it.
+            // Full's classifier participates in native type equality.
             try {
                 parameter.javaClass.getMethod("setUpperBounds", List::class.java).invoke(parameter, snapshot)
             } catch (_: IllegalAccessException) {
-                Reflection.setUpperBounds(parameter, *bounds)
+                // On the module path the public setter is in a package exported only
+                // to stdlib. Full can invoke its own callable without opening the module.
+                FunctionReferenceImpl(2, parameter.javaClass, "setUpperBounds", "setUpperBounds(Ljava/util/List;)V", 0)
+                    .call(parameter, snapshot)
             } catch (_: NoSuchMethodException) {
                 Reflection.setUpperBounds(parameter, *bounds)
             }
