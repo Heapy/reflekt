@@ -252,6 +252,23 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["service-discovery", "suite", "class-queries", "replacement"]] * 4
                          + [["class-queries", "suite", "replacement"]])
 
+    def test_changed_binary_markers_complement_local_annotation_reads(self):
+        names = ["post-arguments", "release-marks", "enum-layers", "mail-annotations", "suite"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["release-marks"][VERSIONS[-1]].remove(3)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "replaceable$lambda$0"), ("MemberGenerator", "memberAnnotations"),
+            ("AnnotationAccess", "containsEnumArray"), ("AnnotationAccess", "containsEnumArray"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["mail-annotations", "suite", "release-marks", "post-arguments"]] * 2
+                         + [["enum-layers", "suite", "release-marks", "post-arguments"],
+                            ["enum-layers", "suite", "post-arguments", "mail-annotations"]])
+
     def test_top_level_inputs_complement_bound_accessors_within_the_hybrid_budget(self):
         names = ["enum-layers", "post-arguments", "mail-annotations", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

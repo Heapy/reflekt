@@ -273,3 +273,11 @@ The new profile had 17 value changes, 30 survivors, five compiler failures and o
 A caller rejected under STRICT cannot supply a subsequent compiler invocation. Compile replacement libraries in their own output directory with neither the old library nor its client on the classpath. Launch the original caller with the new library only. Compare clean STRICT artifacts with REPORT even when only the library compiled successfully.
 
 On both K2s, `schema-update` kept five application changes, four compiler failures and one application failure across ten sites (72 K2 launches per arm, 204 / 232 s). `live-policy` retained six changes on six sites (66 launches per arm, 195 / 182 s). All 16 observations matched exactly on macOS. No new credit. Both hosts verified both clean STRICT compilations with optimizations on and off.
+
+### New annotation elements on 8f5f62db
+
+The old library contains empty markers. Its replacement adds enum and nested enum-array defaults. Invoke two members before reading an unrelated getter and setter parameter. The reads must initialize exactly the markers on the corresponding owners. The library then renders both updated annotations.
+
+On macOS, **three additions on 21 shared sites** reversed two survivors and a disagreement that survived a second input. The comparison includes both mail selections, `member-contract`, both `enum-layers` selections, `post-arguments` and `schema-update`. A fourth change in the decision to defer external markers had no prior paired test. Thirteen changes overlapped. Four sites survived and one application failed (174 K2 launches in 454 s).
+
+Linux repeated four changes including both prior survivors, one overlap and the newly reached site (50 launches, 165 s). It also repeated the older enum and mail comparisons with an extra enum survivor (74 and 30 launches, 230 and 79 s). Both hosts matched eight REPORT and STRICT warnings under both optimization settings. An earlier shared-output prototype failed STRICT verification because its rejected caller could not supply the next module. Exclude its 43 trials (240 launches, 707 s).

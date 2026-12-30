@@ -79,10 +79,10 @@ RULES = (
     (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
      r"|^IndexScope\.classModifiers$", "service-discovery class-queries replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
-    (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?)$"
+    (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?|replaceable(\$.*)?)$"
      r"|^MemberGenerator\.memberAnnotations$|^MetadataGenerator\.constructors$",
-     "mail-annotations post-arguments member-contract enum-layers"),
-    (r"AnnotationAccess\.containsEnumArray$", "enum-layers post-arguments mail-annotations array-roles defaults"),
+     "mail-annotations release-marks post-arguments member-contract enum-layers"),
+    (r"AnnotationAccess\.containsEnumArray$", "enum-layers release-marks post-arguments mail-annotations array-roles defaults"),
     (r"AnnotationAccess\.(mayOmitEnum|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),

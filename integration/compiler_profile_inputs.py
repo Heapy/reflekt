@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
+                      "release|alpha:[]|[key]:[read]|[body]:[read, write]|QUERY:[EDIT]"),
     "service-discovery": ("ServiceDiscovery", None, "boundary.ServiceDiscoveryKt",
                           "service|Mail:true:[]|true:[module, base]|[send]:[module, base, capability]|Companion:[module, base, capability, factory]|Inbox:[module, base, capability, factory, channel, instance]"),
     "post-arguments": ("PostArguments", None, "boundary.PostArgumentsKt",
@@ -372,7 +374,7 @@ LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries"}
-REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader"}
+REPLACEMENTS = {"live-policy": "CurrentPolicy", "schema-update": "UpdatedHeader", "release-marks": "ReleaseMarks"}
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
              "replacement": "Replacement", "portable-binary": "PortableReader", "portable-tags": "TagReader"}
@@ -428,12 +430,13 @@ LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
+LIBRARIES["release-marks"] = FIXTURES / "InitialMarks.kt"
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays", "java-bounds", "schema-update"}
+                     "kotlin-relays", "java-bounds", "schema-update", "release-marks"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

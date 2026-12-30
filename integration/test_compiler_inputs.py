@@ -1094,6 +1094,22 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("remote", "required")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_replacement_markers_defer_new_enum_defaults_until_the_correct_accessor_read(self):
+        name = "release-marks"
+        self.assertEqual(profiles.units(name), ["MarkReader", "ReleaseMarks"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialMarks-indexed")])
+        self.assertEqual(reports.report_unit(name), "MarkReader")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        report = reports.observations(name)
+        self.assertEqual(report["REPORT.calls"], 14)
+        self.assertEqual(len(report["REPORT.fallback"]), 8)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "release|alpha:[]|[key]:[read]|[body]:[read, write]|QUERY:[EDIT]")
+        for change in (expected.replace("alpha:[]", "alpha:[write]"), expected.replace("[read]", "[]"),
+                       expected.replace("read, write", "write, read"), expected.replace("QUERY:[EDIT]", "initial")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_releases_compile_independently_and_run_without_the_old_library(self):
         for name in sorted(profiles.REPLACEMENTS):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as work:
