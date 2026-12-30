@@ -18,6 +18,10 @@ open class ActionStore<T>(override var value: T) : ActionSlot<T> {
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.VALUE_PARAMETER)
 annotation class SlotMark
 
+abstract class SlotLabel {
+    @SlotMark abstract override fun toString(): String
+}
+
 interface MarkedSlot {
     @SlotMark override fun equals(@SlotMark other: Any?): Boolean
     @SlotMark override fun hashCode(): Int

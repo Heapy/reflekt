@@ -714,6 +714,9 @@ class ProjectedMemberTest {
     private interface Alias : Identity
     private abstract class Item : Identity
     private abstract class Child : Item()
+    private abstract class Label
+    private abstract class LabelItem : Label(), Identity
+    private abstract class NamedItem : Identity, Label()
 
     @Test fun objectDispatchAndAbstractInterfaceMetadataFollowTheInstalledParent() {
         val tags = listOf(ReaderMark("method"))
@@ -736,6 +739,15 @@ class ProjectedMemberTest {
             assertFailsWith<IllegalArgumentException> { iface.call(1, 1) }
             val item = link(mapOf(Identity::class to contract), jvm, target = Item::class) { typeParameters(emptyList()) }
             val child = link(mapOf(Item::class to item), jvm, target = Child::class)
+            val label = table(Label::class) { addAnyMethod(it, "equals", FUNCTION_OPEN) }
+            val base = Label::class to label
+            val faceRow = Identity::class to contract
+            for ((type, rows) in listOf(LabelItem::class to mapOf(base, faceRow), NamedItem::class to mapOf(faceRow, base))) {
+                val method = link(rows, jvm, target = type).functions.values.single()
+                assertEquals(jvm, method.isOpen)
+                assertEquals(!jvm, method.isAbstract)
+                assertEquals(true, method.call(1, 1))
+            }
             for (model in listOf(item, child)) {
                 val fn = model.functions.values.single()
                 assertEquals(jvm, fn.isOpen)

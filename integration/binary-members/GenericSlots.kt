@@ -46,12 +46,16 @@ private fun KType.className() = (classifier as KClass<*>).simpleName
 interface MarkedChild : MarkedSlot
 abstract class SlotBase : MarkedSlot
 abstract class SlotLeaf : SlotBase()
+abstract class SlotFirst : MarkedSlot, SlotLabel()
+abstract class LabelFirst : SlotLabel(), MarkedSlot
 abstract class DeclaredSlot : MarkedSlot {
     @SlotMark abstract override fun equals(@SlotMark other: Any?): Boolean
 }
 
 private fun inheritedObjectMethods() {
-    for (owner in listOf(MarkedSlot::class, MarkedChild::class, SlotBase::class, SlotLeaf::class, DeclaredSlot::class)) {
+    val owners = listOf(MarkedSlot::class, MarkedChild::class, SlotBase::class, SlotLeaf::class,
+        DeclaredSlot::class, SlotFirst::class, LabelFirst::class)
+    for (owner in owners) {
         for (fn in owner.members.sortedBy { it.name }) {
             val method = fn.annotations.count { it is SlotMark }
             val values = fn.parameters.sumOf { parameter -> parameter.annotations.count { it is SlotMark } }
