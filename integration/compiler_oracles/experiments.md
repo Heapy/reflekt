@@ -1164,6 +1164,20 @@ at_slots repeat-invoice-order invoice-defaults 998 1900
 at_slots repeat-statics50 array-roles 362 462 530 598 705 807 890 964 973 998 1107 1241 1251 1491 1559 1583 1676 1725 1800 1900 1972 2074 2083 2151 2482 3147 3445 4224 4313 4591 4626
 at_slots board-before extension-annotations 93 661 1634 2504 2692 2710 2897 2950 3358 3573 4089 4402
 at_slots board-after flag-board 93 661 1634 2504 2692 2710 2897 2950 3358 3573 4089 4402
+at_slots rescue-defaults defaults 998 1491 1900 2074
+at_slots rescue-members member-contract 998 1491 1900
+at_slots orders-flags array-roles 118 3142 3526 3556 3762
+# Start a clean 2d260efd fixture tree. Apply only the Shipping, InitialPolicy, CurrentPolicy,
+# input and diagnostic changes from 3c481976. Keep the compiler, runtime and routes pinned.
+# For the one-owner control, remove lines 9, 11 and 12 from Shipping.kt, change
+# Delivery::deliver to Shipping::deliver and subtract 3 from each MARKET_READER line.
+at_slots shipping-local market-local 118 998 1491 1900 2074 3142 3526 3556 3762
+at_slots shipping-refresh market-refresh 118 998 1491 1900 2074 3142 3526 3556 3762
+# Restore those three edits for the separate owners.
+at_slots separate-local market-local 118 998 1491 1900 2074 3142 3526 3556 3762
+at_slots separate-refresh market-refresh 118 998 1491 1900 2074 3142 3526 3556 3762
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-source-market market-local
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-binary-market market-refresh
 ```
 
 On `10f48d48` run
