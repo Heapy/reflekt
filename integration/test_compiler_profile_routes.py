@@ -1356,6 +1356,22 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["command-factory", "suite", "lite-shadow", "dispatch"],
                           ["lite-shadow", "suite", "dispatch"]])
 
+    def test_annotation_rendering_combines_nested_keys_and_enum_text_where_paired(self):
+        names = ["spelling", "suite", "annotation-keys", "array-roles", "transit-labels"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["transit-labels"][VERSIONS[-1]].remove(2)
+        hits["annotation-keys"][VERSIONS[0]].remove(3)
+        methods = ["render", "legacyText", "versionSensitive", "render", "hash"]
+        for site, method in zip(self.plan["sites"], methods, strict=True):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationObject.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table],
+                         [["annotation-keys", "suite", "transit-labels"]] * 2 +
+                         [["annotation-keys", "suite", "array-roles"], ["transit-labels", "suite", "array-roles"],
+                          ["annotation-keys", "suite", "array-roles"]])
+
     def test_generated_annotation_contracts_precede_array_defaults_only_on_paired_hits(self):
         names = ["spelling", "suite", "annotation-keys", "array-roles"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

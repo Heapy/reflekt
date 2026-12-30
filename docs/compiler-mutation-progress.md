@@ -107,6 +107,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| c9e79149 | Annotation spellings on a separate BellSoft 21 plan. No additions on 17. | 15 / 21 |
 | c9e79149 | Unexpected JVM parent lookups for two catalog roots | 4 / 9 |
 | b5862c48 | Setter visibility after choosing shared getters | 1 / 10 |
 | b5862c48 | REPORT for inherited getter calls and singleton queries | 4 / 12 |
@@ -207,3 +208,5 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 ## Next campaign
 
 The [last merge](quality-and-reliability.md#compiler-calibration) left 2,359 sites uncredited, including one harness error. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls for a changed compiler. Preserve the 85% gate and all bodies.
+
+Run the [JDK 21 annotation comparison](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) as a separate pilot. Do not combine host digests or apply its gains to the JDK 17 campaign.

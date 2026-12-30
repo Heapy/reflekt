@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "transit-labels": ("TransitLabels", None, "boundary.TransitLabelsKt", "transit|[true, true, true, true, true]"),
     "portable-parents": ("PortablePublisher", None, "boundary.AdderReaderKt",
                          "adders|[Any, Number, Serializable, Striped64]|[Any, Number, Serializable, Striped64]"),
     "dispatch-views": ("Parcel", None, "boundary.ParcelKt", "parcel|true|true|rush|rush|rush|rush"),

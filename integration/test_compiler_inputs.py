@@ -1035,6 +1035,24 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(audit.sample(record, expected), record)
             self.assertNotEqual(record, expected)
 
+    def test_transit_labels_compare_five_independent_spellings_without_fallback(self):
+        from compiler_profile_grade import witness
+
+        profile = "transit-labels"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(passes(profile), 1)
+        self.assertEqual(reports.observations(profile), {"REPORT.calls": 1, "REPORT.fallback": []})
+        expected = profiles.PROFILES[profile][-1]
+        self.assertEqual(expected, "transit|[true, true, true, true, true]")
+        for index in range(5):
+            parts = ["true"] * 5
+            parts[index] = "false"
+            changed = "transit|[" + ", ".join(parts) + "]"
+            result = audit.observations(profile, changed, {}, False)
+            self.assertEqual(result["values"]["application"], changed)
+            outcome = dict(status="value_change", witnesses={"application": [expected, changed]})
+            self.assertEqual(witness(profile, outcome), "application")
+
     def test_annotation_keys_compare_ordinary_construction_and_generated_metadata(self):
         profile = "annotation-keys"
         self.assertNotIn(profile, profiles.PARTIAL)
