@@ -156,6 +156,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
             "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
+            "CallableMetadataGenerator.emitParameter": "member-contract erased-gauges slots defaults",
+            "ParameterLayout.differentErasure": "erased-gauges numeric-slots platform-types kotlin-relays",
             "ParameterLayout.hasPropertyShape": "bindings reified route-order restricted",
             "ParameterLayout.unboxesValue": "ticket-sales parcel-rates slots reified",
             "ParameterLayout.hasContextSlots": "slots reified route-order bridges",

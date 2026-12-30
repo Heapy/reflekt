@@ -931,16 +931,18 @@ SOURCE_CONTRACTS = {
         ],
     ),
     "erased-gauges": source_contract([
-        ("KCallable", "GET|name|0||kotlin.String", (32, 38), (33, 37)),
+        ("KCallable", "GET|name|0||kotlin.String", (32, 38), (33, 37), (75, 51)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (37, 64)),
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (37, 69)),
         ("KParameter", "GET|isOptional|0||kotlin.Boolean", (43, 38)),
+        ("KParameter", "GET|isVararg|0||kotlin.Boolean", (82, 20)),
     ], [
-        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 24)),
-        ("KCallable", "GET|parameters|0||kotlin.collections.List", (34, 23), (36, 24)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 24), (75, 31)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (34, 23), (36, 24), (76, 35)),
         ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (35, 24)),
-        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 24), (41, 29)),
-        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (39, 24), (40, 12), (42, 26)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 24), (41, 29), (81, 20)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*",
+         (39, 24), (40, 12), (42, 26), (78, 13), (78, 54), (80, 24)),
     ]),
     "text-relays": source_contract([
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (12, 27)),

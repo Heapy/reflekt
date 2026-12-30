@@ -288,7 +288,9 @@ PROFILES = {
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
     "erased-gauges": ("Gauges", None, "boundary.GaugesKt",
-                      "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"),
+                      "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"
+                      "|true:count/Integer/0,now/Integer/0,count/Integer/2,now/Integer/2"
+                      "|true:label/String/0,now/String/0,label/String/1,now/String/1"),
     "text-relays": ("RelayKeys", None, "frozen.RelayKeysKt",
                     "relay|[" + ", ".join(["[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"] * 3) + "]"),
     "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",

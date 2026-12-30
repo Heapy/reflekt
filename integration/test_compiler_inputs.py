@@ -583,19 +583,29 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn(name, profiles.PARTIAL)
         expected = profiles.PROFILES[name][-1]
         row = "true:true:byte:3:short:4:byte:5:byte:5"
-        self.assertEqual(expected, f"gauge|[{row}, {row}, {row}]")
+        counts = "true:count/Integer/0,now/Integer/0,count/Integer/2,now/Integer/2"
+        labels = "true:label/String/0,now/String/0,label/String/1,now/String/1"
+        suffix = f"|{counts}|{labels}"
+        self.assertEqual(expected, f"gauge|[{row}, {row}, {row}]" + suffix)
+        outputs = [
+            expected.replace("Integer/0", "Object/0"),
+            expected.replace("String/0", "CharSequence/0"),
+            expected.replace("true:count", "false:count"),
+        ]
         for change in (row.replace("byte:3", "int:3"), row.replace("short:4", "int:4"),
                        row.replace("byte:5", "int:5"), row.removesuffix("byte:5") + "short:4"):
-            output = f"gauge|[{change}, {change}, {row}]"
+            outputs.append(f"gauge|[{change}, {change}, {row}]" + suffix)
+        for output in outputs:
             response = audit.observations(name, output, {}, False)["values"]["application"]
             self.assertEqual(response, output)
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 14)
+        self.assertEqual(contract["REPORT.calls"], 22)
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
             "31:24 members", "34:23 parameters", "35:24 setter", "36:24 parameters",
             "38:24 call", "39:24 callBy", "40:12 callBy", "41:29 call", "42:26 callBy",
+            "75:31 members", "76:35 parameters", "78:13 callBy", "78:54 callBy", "80:24 callBy", "81:20 call",
         ])
 
     def test_text_relays_keep_nonnullable_arguments_through_concrete_java_parents(self):
