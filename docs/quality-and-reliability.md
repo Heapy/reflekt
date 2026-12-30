@@ -110,7 +110,9 @@ At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5263627
 
 At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
-The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally. Keep all 233 survivors, 39 uncovered sites and 17 hosted timeouts in the denominator. Types reached 371/385, binding 197/205 and resolution 282/296. On Linux `afe847cc` reached 2,538/2,819 and detected all 16 seeded defects on both Kotlin versions. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
+The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally.
+
+At `54bce05f` local JDK 17 PIT killed 2,725/3,021 core mutations. The 241 survivors, 39 uncovered sites and 16 timeouts remain in the denominator. Types reached 377/390, binding 197/205 and resolution 309/324. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
 
 #### Compiler calibration
 
@@ -163,7 +165,7 @@ Constructor access must fail before class initialization or default evaluation o
 
 [Checklist](roadmap.md#stateful-incremental-testing)
 
-[Header lookup](../integration/query-history.sh) adds an enum default to a marker on the superclass of a nested class, edits the caller alone and removes the default. Before `9e6bb61a`, both K2 versions missed initialization on companion lookup even on a clean build. Both now match the clean result after each change.
+[Header lookup](../integration/query-history.sh) adds an enum default to a marker on the superclass of a nested class, edits the caller alone and removes the default. Before `9e6bb61a`, both K2 versions missed initialization on companion lookup even on a clean build. Before `26f7c7ad` the same call on an excluded owner initialized a sibling declared after its companion. Both versions now match clean builds. Removing the generated reader recompiles only the owner and caller.
 
 The [catalog history](../integration/portable-history.sh) removes `generatedEntry` or swaps its arguments. The [adapter history](../integration/adapter-history.sh) covers ten edits to query helpers, argument conversions, scalar invokers, the index sink and the metadata builder. On both K2 versions, incremental and clean builds rejected every edit. Changing `TripleInvoker`, `rejectPrimitive` or `constructionFailure` recompiled only the edited dependency and its one emitter. Restoring the dependency recovered the original bytecode and behavior.
 
