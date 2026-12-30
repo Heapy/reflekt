@@ -101,4 +101,7 @@ check_history present
 marker missingClass
 observe absent-incremental
 check_history absent
-echo "Lite adapter addition and removal matched clean builds on $version"
+marker liteClass
+echo 'fun liteClass(value: String) = value' >> "$lib/Marker.kt"
+verify_broken_link "$folder" "$version" ambiguous "Missing or ambiguous helper liteClass" library/Marker app/First app/Second
+echo "Lite adapter addition, removal and ambiguity matched clean builds on $version"
