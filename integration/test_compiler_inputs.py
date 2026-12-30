@@ -1008,6 +1008,30 @@ class CompilerInputTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.observations("method-owners", prefix + old, {}, False)
 
+    def test_binary_array_overloads_match_method_and_parameter_by_boxed_component(self):
+        from compiler_profile_grade import witness
+
+        name = "transfers"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(profiles.dependencies(Path("fixture"), name), [Path("fixture/Transfers-external")])
+        for command in self.commands(name):
+            self.assertNotIn(profiles.LIBRARIES[name], command)
+            self.assertEqual(command[-1], profiles.FIXTURES / "TransferQueue.kt")
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("12:32", "members"), ("14:28", "parameters"), ("21:21", "annotations")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]")
+        for change in ("transfers|[large:long:byte, number:String:int]",
+                       "transfers|[large:String[]:Integer[][], number:Long[]:Byte[][]]"):
+            observed = audit.sample(change, expected)
+            self.assertEqual(observed, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, observed]})),
+                             "application")
+
     def test_archived_annotations_use_a_separate_unmodified_interface_jar(self):
         name = "archived-annotations"
         self.assertIn(name, profiles.PROFILES)
