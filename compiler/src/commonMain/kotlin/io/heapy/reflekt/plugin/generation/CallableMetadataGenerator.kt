@@ -274,12 +274,15 @@ internal class CallableMetadataGenerator(
         } else {
             val source = (if (property?.getter == target) property else target).annotationDeclaration()
             val annotations = members.memberAnnotations(this, parent, sink, target, source)
+            val staticLookup = property == null && source.hasBinaryAnnotations() &&
+                (lookupJvmMethodAnnotations && target.parent is IrFile ||
+                    target.dispatchReceiverParameter?.isObjectReceiver() == true || target.implicitDispatchReceiver != null)
             val invoke = invokers.generate(this, parent, target, defaults, kind)
             +irCall(symbols.metadataMethod(sink, "add")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = reference
                 arguments[2] = signature
-                arguments[3] = irInt(flags)
+                arguments[3] = irInt(if (staticLookup) flags or FUNCTION_CALL_ANNOTATIONS else flags)
                 arguments[4] = annotations ?: irNull()
                 arguments[5] = invoke
             }

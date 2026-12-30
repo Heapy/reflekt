@@ -37,6 +37,9 @@ internal const val FUNCTION_INHERITED_BRIDGE = 1 shl 25
 internal const val FUNCTION_INTERNAL_GETTER = 1 shl 26
 // The provider permits scalar dispatch after binding. Older pairs can override the array entry.
 internal const val FUNCTION_PAIR_BODY = 1 shl 27
+// Bit 28 is reserved for the runtime's unboxing check. Static JVM callers can
+// inspect the declaration's annotations even when every argument is supplied.
+internal const val FUNCTION_CALL_ANNOTATIONS = 1 shl 29
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
 
 // Descriptor-based Full inherits operator and infix from every overridden function.

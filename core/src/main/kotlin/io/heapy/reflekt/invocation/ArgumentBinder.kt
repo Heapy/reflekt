@@ -15,7 +15,26 @@ private val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
+    // Full resolves the JVM caller before asking it for the expected arity.
+    callerAnnotations?.read()
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
+}
+
+// Computing omitted-argument placeholders can resolve the static caller
+// before the first user Map lookup. Required arguments bind first.
+private fun GeneratedFunction.prepareNamedCaller(): Boolean {
+    val reader = callerAnnotations ?: return false
+    if (slots.none { it.isOptional }) return false
+    reader.read()
+    return true
+}
+
+private fun GeneratedFunction.resolveNamedCaller(defaults: Boolean) {
+    val reader = metadata as? DeferredAnnotations ?: return
+    // Default constructors and descriptor-based package functions have no
+    // instance method to inspect when selecting the default stub.
+    if (callerAnnotations != null || defaults && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE)
+        reader.read()
 }
 
 // A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
@@ -87,6 +106,7 @@ private fun <P> InvocationView.bindNamed(
     val target = declaration
     val bound = this as? BoundFunction
     bound?.fill(values, positional = null)
+    val callerReady = target.prepareNamedCaller()
     var firstDefault = target.parameterCount
     for (i in 0 until (bound?.slots?.size ?: target.parameterCount)) {
         val index = bound?.physical(i) ?: i
@@ -104,9 +124,7 @@ private fun <P> InvocationView.bindNamed(
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
-    // Full checks a method for @JvmStatic when resolving its default stub.
-    // A default constructor has no method annotations to inspect.
-    if (defaults && !target.isConstructor) DeferredAnnotations.materialize(target.metadata)
+    if (!callerReady) target.resolveNamedCaller(defaults)
     target.checkValueArguments(values)
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)

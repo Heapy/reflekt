@@ -50,3 +50,4 @@
 45	breaking	9184ee2727bc23dc21c8802069d9832b4a0dda0dcbf4f3efec11057a30793d50	Children that bind a parent parameter to a value class register its JVM representation through MetadataBuilder.valueArgument. Format 44 lacks this method.
 45	compatible	2ccd09a17688ef2e976f794684c5b150d1e6b750c5f8e3693666b23c0aa0b9ba	The runtime overloads hasTypeMarkers for return types. Providers keep their entry points. Older private setter rows retain indexed keys.
 46	breaking	8eaf354188aa2c3e6fd353e51ff31237bc5aef6a18ee55cc659ebc830970bcf7	Member annotations that can initialize enums use MetadataBuilder.deferredAnnotations. Older runtimes cannot link those registrations.
+46	compatible	fc235b02dc18e9ea39d59809d5daaf531a1a0fec54476d8ab2072a1acd2d4b80	FUNCTION_CALL_ANNOTATIONS is an optional static invocation hint. Older providers and runtimes retain their previous annotation timing.

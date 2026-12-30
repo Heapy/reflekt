@@ -197,6 +197,10 @@ public class MetadataBuilder internal constructor() {
             signature.arguments.lastOrNull()?.type?.hasTypeMarkers(includeDefinite = true) == true
         ) flags or FUNCTION_MARKED_RETURN else flags
         callableAnnotations = annotations
+        // Full locates a static method before asking for its parameter table.
+        // A grouped reader already scans all annotated slots together.
+        if (flags and FUNCTION_CALL_ANNOTATIONS != 0 && annotations is DeferredAnnotations && annotations.independent)
+            inputReaders = mutableListOf(annotations)
         // A constructor exposes the declaring class's parameters, including their recursive bounds.
         val parameters = if (flags and FUNCTION_CONSTRUCTOR != 0) typeParameters.orEmpty() else methodParameters
         callableParameters = parameters.immutableCopy()
@@ -237,8 +241,8 @@ public class MetadataBuilder internal constructor() {
     // The descriptor-based class scan already includes its method parameters.
     private fun parameterSnapshot(): List<KParameter> {
         val readers = inputReaders ?: return inputs.immutableCopy()
-        if (inputs.size < 2 || inputs.size == 2 && inputs.first().kind == KParameter.Kind.INSTANCE)
-            return inputs.immutableCopy()
+        val physical = inputs.size - if (inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
+        if (physical == 0 || physical == 1 && callableBits and FUNCTION_CALL_ANNOTATIONS == 0) return inputs.immutableCopy()
         val batch: (DeferredAnnotations) -> Unit = { for (reader in readers) reader.values }
         return buildList(inputs.size) {
             for (input in inputs) add(input.withAnnotationBatch(batch))
