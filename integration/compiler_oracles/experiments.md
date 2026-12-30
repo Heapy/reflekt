@@ -1519,6 +1519,10 @@ at_slots enum-was21 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 300
 at_slots java-order21 java-arrays 434 1042 1300 1306 1932 1968 2813 3086 3118 3236 3438 3646 3836 3977 4068 4176 4557
 # Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
 at_slots order-fallback22 shelf-views 3699
+# Retain the compiler and replace integration/ with the snapshot from 7eca40d6.
+at_slots ticket-final22 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 3004 3257 3556 3865 3892 3982 4585
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-zw22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1724,4 +1728,8 @@ at_slots mail-flags21 mail-annotations 592 664 952 1286 1761 2137 2225 2985 3426
 at_slots repeat-factory22 factory-keys 3462
 at_slots repeat-static22 publish-order 3756 4118
 at_slots repeat-companions22 compatibility 1725 3425
+# Retain the compiler and replace integration/ with the snapshot from 7eca40d6.
+at_slots ticket-current22 enum-layers 1055 1946 2171 2433 2656 2896 2913 2914 2960 3008 3257 3572 3878 3909 3991 4605
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-xd22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
 ```
