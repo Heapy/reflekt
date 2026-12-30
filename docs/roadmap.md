@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 46](architecture.md#changes-across-modules) defers member annotations that can initialize enums. Rebuild all indexed modules together. Both versions passed the [45 → 46 migration](quality-and-reliability.md#16-published-artifacts) on Linux and macOS. Static calls, value-class defaults and bound properties now match Full’s [initialization order](quality-and-reliability.md#1-differential-fuzzing). [Core PIT](quality-and-reliability.md#3-mutation-testing) reached its exact minimum. Verify hosted Apple targets and repeat the gates on the integrated candidate.
+[Format 46](architecture.md#changes-across-modules) defers member annotations that can initialize enums. Rebuild all indexed modules together. Both versions passed the [45 → 46 migration](quality-and-reliability.md#16-published-artifacts) on Linux and macOS. The [frozen client](../integration/annotation-replacement.sh) now defers new enum defaults until the appropriate annotation read. Class queries can still skip enum initialization on the owner or its parents. Close that gap and repeat [core PIT](quality-and-reliability.md#3-mutation-testing), one detection short on Linux.
 
-Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The format 46 compiler at `94bfbe49` requires 3,615 observed changes across 4,252 sites.
+Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The format 46 compiler at `3743f108` requires 3,621 observed changes across 4,260 sites.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Repeats confirmed three Lite slowdowns and five allocation misses. Check constructor lookup, modifier reads and rotating dispatch against the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056).
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Repeats confirmed three Lite slowdowns and five allocation misses. Verify the Lite constructor and modifier changes at `31993bdc` on Linux. Compare rotating dispatch with the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056).
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

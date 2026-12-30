@@ -1,6 +1,7 @@
 package io.heapy.reflekt.types
 
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.prepareSubclass
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.types.graph.*
 import io.heapy.reflekt.types.graph.resolveSubtype as subtype
@@ -13,9 +14,12 @@ private val installed: TypeLookup = { indexedEntry(it)?.details }
 public fun resolveSubtype(type: KType, other: KType): Boolean? =
     with(installed) { subtype(type, other) }
 
-public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean =
-    if (source.isPlatformClass()) target.isPlatformClass() && mappedSubclass(source, target)
-    else source == target || followsParents(source, target)
+public fun isKotlinSubclass(source: KClass<*>, target: KClass<*>): Boolean {
+    if (!source.isPlatformClass()) return source == target || followsParents(source, target)
+    if (!target.isPlatformClass()) return false
+    if (source != target) indexedEntry(source)?.prepareSubclass(target)
+    return mappedSubclass(source, target)
+}
 
 // Full visits direct parents in declaration order. After a match it still compares pending
 // siblings, but never asks for their parents. Equality and the getters can run user code.

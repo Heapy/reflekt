@@ -83,7 +83,7 @@ internal class IndexScope(
     private val linked = mutableMapOf<IrClass, Boolean>()
 
     fun classModifiers(type: IrClass): Int {
-        var bits = type.modifierBits() or type.abstractCreation()
+        var bits = type.modifierBits() or type.abstractCreation() or annotationAccess(type.file).classLookup(type)
         if (type.superTypes.isNotEmpty() && type.hasImplicitAny()) bits = bits or CLASS_IMPLICIT_ANY
         if (linksMembers(type)) bits = bits or CLASS_LINK_MEMBERS
         if (hasOnlyMarkerInterfaces(type)) {

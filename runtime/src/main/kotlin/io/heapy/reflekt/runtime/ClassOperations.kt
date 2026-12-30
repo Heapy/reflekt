@@ -7,6 +7,7 @@ import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.annotationMatches
 import io.heapy.reflekt.resolution.indexedCallable
 import io.heapy.reflekt.resolution.indexedFunction
+import io.heapy.reflekt.resolution.readClassFlag
 import io.heapy.reflekt.resolution.resolve
 import io.heapy.reflekt.resolution.uniqueConstructor
 import io.heapy.reflekt.resolution.uniqueMember
@@ -49,7 +50,7 @@ public fun indexedMemberTarget(type: KClass<*>, name: String): KCallable<*> =
 public fun indexedConstructorTarget(type: KClass<*>): KCallable<*> =
     type.platformEntry()?.uniqueConstructor(invoke = true) ?: indexedCallable(indexedConstructors(type).single())
 
-public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = type.platformEntry()?.has(flag) ?: when (flag) {
+public fun indexedClassFlag(type: KClass<*>, flag: Int): Boolean = type.platformEntry()?.readClassFlag(flag) ?: when (flag) {
     CLASS_FINAL -> type.isFinal
     CLASS_OPEN -> type.isOpen
     CLASS_ABSTRACT -> type.isAbstract

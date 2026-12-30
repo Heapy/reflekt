@@ -107,6 +107,9 @@ internal class RuntimeFunctions(
     private val operation by lazy { requiredClass("io.heapy.reflekt.model.ClassOperation").defaultType }
     private val callable by lazy { builtins.kCallableClass.starProjectedType }
     val classValue by lazy { helper("indexedClassValue", builtins.anyNType, token, operation) }
+    val prepareClassQuery by lazy {
+        link("io.heapy.reflekt.index", "prepareClassQuery", builtins.unitType, token, operation, builtins.intType)
+    }
     val classFlag by lazy { helper("indexedClassFlag", builtins.booleanType, token, builtins.intType) }
     val singleMember by lazy { helper("indexedSingleMember", callable, token, builtins.stringType) }
     val singleConstructor by lazy { helper("indexedSingleConstructor", builtins.kFunctionClass.starProjectedType, token) }

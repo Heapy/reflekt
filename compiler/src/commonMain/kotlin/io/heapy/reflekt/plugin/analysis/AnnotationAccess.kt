@@ -1,5 +1,6 @@
 package io.heapy.reflekt.plugin.analysis
 
+import io.heapy.reflekt.model.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.ir.declarations.*
@@ -21,6 +22,7 @@ internal class AnnotationAccess(
     // Memoize the traversal per source file so each dependent receives the same lookups.
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
     private val memberGroups = mutableMapOf<IrClass, Boolean>()
+    private val classReads = mutableMapOf<IrClass, Int>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
     // A replacement library can add an enum default, even to a marker.
@@ -34,6 +36,36 @@ internal class AnnotationAccess(
         replaceable(type) || type.primaryConstructor?.parameters?.any {
             it.type.containsEnumArray(inArray = true, record = record, replaceable = replaceable)
         } == true
+    }
+
+    // A superclass participates in Class.getAnnotation even without @Inherited.
+    // Interfaces are inspected separately when Full walks the type hierarchy.
+    fun classLookup(owner: IrClass): Int {
+        val parents = hierarchy(owner)
+        if (!scope.inCurrentModule(owner)) return parents
+        if (owner.declarations.none { it is IrClass && !it.isLocal && mayInitializeEnum(it) }) return parents
+        return parents or CLASS_NESTED_ANNOTATIONS
+    }
+
+    private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }
+
+    private fun inspectHierarchy(owner: IrClass): Int {
+        if (!scope.inCurrentModule(owner)) {
+            val name = owner.fqNameWhenAvailable?.asString()
+            if (name != null && (name.startsWith("kotlin.") || name.startsWith("java."))) return 0
+            // A replacement may add an annotation or a superinterface.
+            return CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS
+        }
+        record(owner)
+        var bits = if (mayInitializeEnum(owner)) CLASS_ANNOTATION_LOOKUP else 0
+        for (edge in owner.superTypes) {
+            if (edge.isAny()) continue
+            val parent = edge.classOrNull?.owner ?: continue
+            val inherited = hierarchy(parent)
+            if (inherited == 0) continue
+            bits = bits or if (parent.isInterface) CLASS_INTERFACE_ANNOTATIONS else inherited
+        }
+        return bits
     }
 
     // Both versions use descriptors for a bound member property. Full 2.5

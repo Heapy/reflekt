@@ -11,7 +11,10 @@ echo 'plugins { kotlin("jvm") }' > "$folder/ordinary/build.gradle.kts"
 cat >> "$folder/lib/build.gradle.kts" <<'GRADLE'
 dependencies { implementation(project(":ordinary")) }
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
-reflekt { indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag", "intermediate.Marker", "intermediate.Shift")) }
+reflekt {
+    indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag",
+        "intermediate.Marker", "intermediate.Shift", "intermediate.MethodMark", "intermediate.InputMark"))
+}
 GRADLE
 for lane in oracle probe; do
     mkdir -p "$folder/$lane/interop"
@@ -29,7 +32,7 @@ done
 cat >> "$folder/probe/build.gradle.kts" <<'GRADLE'
 reflekt {
     mode.set(io.heapy.reflekt.ReflectionMode.STRICT)
-    indexIncludes.set(setOf("frozen.Model", "frozen.IndexedShift"))
+    indexIncludes.set(setOf("frozen.Model", "frozen.IndexedShift", "frozen.Timed", "frozen.Envelope"))
 }
 val adapter by configurations.creating { isTransitive = false }
 dependencies { adapter("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT") }
@@ -51,6 +54,9 @@ $1 class Secret { companion object { init { error("class initialized") } } }
 annotation class Plain(val type: kotlin.reflect.KClass<*> = Secret::class)
 
 // An untransformed library receives the frozen client's resolved handle.
+fun read(target: kotlin.reflect.KCallable<*>, instance: Any) = target.call(instance)
+fun only(target: kotlin.reflect.KCallable<*>) = target.annotations.single()
+
 fun invoke(target: kotlin.reflect.KCallable<*>, instance: Any): kotlin.reflect.KParameter {
     val (owner, input) = target.parameters
     check(target.callBy(mapOf(owner to instance, input to "echo")) == "echo")
@@ -105,13 +111,21 @@ for phase in initial added opaque removed; do
             fields="val keep: Int = 8, val replacement: Int$default, val label: String = \"updated\""
             readField=replacement ;;
     esac
-    element='' marker='' extra=''
+    element='' marker='' extra='' methodMark='' inputMark='' timing=0/0/0
     markerValue='fun value(tag: Marker) = 0'
     reader='fun readB(tag: Tag) = 0'
     if [[ $phase == added ]]; then
         # A generated entry point must survive changes to the first declaration in the file.
         extra='internal class First'
         element=', val b: Int = 2'
+        # A marker can gain a default without recompiling the method or its local envelope.
+        methodMark='(val signal: MethodSignal = MethodSignal.READY)'
+        inputMark='(val signal: InputSignal = InputSignal.READY)'
+        case "$version" in
+            2.4.21) timing=0/2/2 ;;
+            2.5.0) timing=0/1/2 ;;
+            *) exit 1 ;;
+        esac
         marker='(val codes: IntArray = [2, 3])'
         markerValue='fun value(tag: Marker): Int { tag.codes[0] = 9; return tag.codes.first() }'
         reader='fun readB(tag: Tag) = tag.b'
@@ -120,6 +134,11 @@ for phase in initial added opaque removed; do
 package intermediate
 import plain.Plain
 $extra
+object Timing { var loads = 0 }
+enum class MethodSignal { READY; init { Timing.loads++ } }
+enum class InputSignal { READY; init { Timing.loads++ } }
+annotation class MethodMark$methodMark
+annotation class InputMark$inputMark
 annotation class Marker$marker
 $markerValue
 annotation class Tag(val a: Int = 1$element)
@@ -161,6 +180,7 @@ KOTLIN
     esac
     run_parameters "$phase" "$indexed"
     for lane in oracle adapter minimal; do
+        grep -Fxq "added-defaults=$timing" "$folder/$phase-$lane.txt"
         printf 'shift-indexed=%s\nshift-literal=%s\nshift-explicit=%s\n' "$indexed" "$literal" "$explicit" |
             diff -u - <(grep '^shift-' "$folder/$phase-$lane.txt")
     done
