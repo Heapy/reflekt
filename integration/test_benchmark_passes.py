@@ -4,7 +4,7 @@ import re
 import tempfile
 from unittest.mock import patch
 
-from benchmark_passes import CONTROL, PASSES, main, operations, verify_code, verify_lite
+from benchmark_passes import CONTROL, PASSES, main, operations, verify_code, verify_lite, verify_object_instance
 
 
 def provider_calls(*names):
@@ -22,6 +22,20 @@ def lite_fixture(folded, fused):
             f"       {literal}\n      10: ireturn\n\n  public static final void main();\n    Code:\n       {member}\n}}\n")
 
 
+def object_fixture(direct):
+    field = "getstatic #7 // Field demo/Local.INSTANCE:Ldemo/Local;"
+    path = (["ldc #5 // int 524288",
+             "invokestatic #6 // Method io/heapy/reflekt/index/ClassAnnotationLookupKt.prepareClassQuery:",
+             field] if direct else
+            ["invokestatic #8 // Method io/heapy/reflekt/runtime/ClassOperationsKt.indexedClassValue:",
+             "checkcast #2 // class demo/Local"])
+    code = ["ldc #2 // class demo/Local",
+            "invokestatic #3 // Method kotlin/jvm/internal/Reflection.getOrCreateKotlinClass:",
+            "getstatic #4 // Field io/heapy/reflekt/model/ClassOperation.OBJECT_INSTANCE:",
+            *path, field, "if_acmpne 200"]
+    return "\nboolean staticReflection();\n" + "\n".join(f"{i}: {op}" for i, op in enumerate(code)) + "\n\n"
+
+
 class PassTest(unittest.TestCase):
     def consumer_fixture(self, project):
         classes = project / "app/build/classes/kotlin/main/demo"
@@ -29,7 +43,7 @@ class PassTest(unittest.TestCase):
         (classes / "ReflektIndex_fixture.class").write_bytes(b"provider")
         (project / "no-all.txt").write_text(
             "class perf.LiteralsKt indexedClassFlag: indexedClassValue: class demo.FastPathKt "
-            "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
+            "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: " + object_fixture(False) +
             "KClass.isInstance: indexedSafeCast: class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
         (project / "no-all-lite.bytecode").write_text(lite_fixture(False, False))
         (project / "oracle.txt").write_text("case value\n")
@@ -122,9 +136,9 @@ class PassTest(unittest.TestCase):
 
     def test_literal_invocation_is_independent_of_fusion(self):
         source = "class perf.LiteralsKt class demo.FastPathKt "
-        direct = source + 'demo/Empty."<init>": class cases.DirectConstructionKt cases/WorkingDefault."<init>":'
+        direct = source + object_fixture(True) + 'demo/Empty."<init>": class cases.DirectConstructionKt cases/WorkingDefault."<init>":'
         slow = ("indexedSingleMember: indexedSingleConstructor: " + source +
-                "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: ClassOperation.OBJECT_INSTANCE: "
+                "ReflektKt.constructorFor: ClassOperation.CREATE_INSTANCE: " + object_fixture(False) +
                 "KClass.isInstance: indexedSafeCast: "
                 "class cases.DirectConstructionKt ClassOperation.CREATE_INSTANCE:")
         providers = provider_calls("sharedFunctionReference", "addPlain", "addShared", "plainClass", "addAnyMethod")
@@ -135,6 +149,21 @@ class PassTest(unittest.TestCase):
                 verify_code("DIRECT_INVOCATION", slow.replace(token, ""), providers, consumer=True)
         with self.assertRaisesRegex(ValueError, "WorkingDefault"):
             verify_code("DIRECT_INVOCATION", slow + ' cases/WorkingDefault."<init>":', providers, consumer=True)
+
+    def test_object_token_requires_the_expected_receiver_guard_and_dispatch(self):
+        for direct in (True, False):
+            source = object_fixture(direct)
+            wrong = "prepareClassQuery" if direct else "indexedClassValue"
+            for broken in (object_fixture(not direct), source + source,
+                           source.replace("staticReflection", "unrelated"),
+                           source.replace("class demo/Local", "class demo/Other", 1),
+                           source.replace(wrong, "other"),
+                           source.replace("demo/Local.INSTANCE", "demo/Other.INSTANCE", 1),
+                           source.replace("if_acmpne", "pop")):
+                with self.subTest(direct=direct, code=broken), self.assertRaisesRegex(ValueError, "OBJECT_INSTANCE"):
+                    verify_object_instance("pass", broken, direct)
+        with self.assertRaisesRegex(ValueError, "OBJECT_INSTANCE"):
+            verify_object_instance("pass", object_fixture(True).replace("524288", "0"), True)
 
     def test_compact_class_facts_and_any_methods_must_switch_independently(self):
         text = ("indexedSingleMember: indexedSingleConstructor: indexedMemberTarget: indexedConstructorTarget:"

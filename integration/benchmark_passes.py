@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 from statistics import median
 from zipfile import ZipFile
 
@@ -88,6 +89,37 @@ def provider_method(name):
     return b"\x01" + len(name).to_bytes(2, "big") + name.encode("ascii")
 
 
+def verify_object_instance(disabled, fast, direct):
+    """Local has a replaceable annotation. Both paths use the operation token."""
+    method = fast.partition("boolean staticReflection();")[2].partition("\n\n")[0]
+    code = []
+    for opcode, rest in re.findall(r"^ *\d+: +(\w+)(.*)$", method, re.MULTILINE):
+        symbol = rest.partition("// ")[2].partition(":")[0]
+        code.append(("ldc" if opcode == "ldc_w" else opcode, symbol))
+    operation = ("getstatic", "Field io/heapy/reflekt/model/ClassOperation.OBJECT_INSTANCE")
+    field = ("getstatic", "Field demo/Local.INSTANCE")
+    expected = [
+        ("ldc", "class demo/Local"),
+        ("invokestatic", "Method kotlin/jvm/internal/Reflection.getOrCreateKotlinClass"),
+        operation,
+    ]
+    if direct:
+        expected.extend([
+            ("ldc", f"int {1 << 19}"),  # CLASS_ANNOTATION_LOOKUP
+            ("invokestatic", "Method io/heapy/reflekt/index/ClassAnnotationLookupKt.prepareClassQuery"),
+            field,
+        ])
+    else:
+        expected.extend([
+            ("invokestatic", "Method io/heapy/reflekt/runtime/ClassOperationsKt.indexedClassValue"),
+            ("checkcast", "class demo/Local"),
+        ])
+    expected.extend([field, ("if_acmpne", "")])
+    start = code.index(operation) - 2 if operation in code else -1
+    if fast.count("ClassOperation.OBJECT_INSTANCE:") != 1 or code[start:start + len(expected)] != expected:
+        raise ValueError(f"{disabled} expected OBJECT_INSTANCE on Local with direct={direct}")
+
+
 def verify_code(disabled, text, providers, *, consumer=False):
     """Reject controls in which the compiled workload did not take the intended path."""
     off = disabled_passes(disabled)
@@ -121,13 +153,13 @@ def verify_code(disabled, text, providers, *, consumer=False):
     ]
     if consumer:
         # Literal construction, factory and type operations are independent of lookup fusion.
+        verify_object_instance(disabled, fast, literal)
         checks.extend([
             ('cases/WorkingDefault."<init>":', construction, literal),
             ("ClassOperation.CREATE_INSTANCE:", construction, not literal),
             ('demo/Empty."<init>":', fast, literal),
             ("ClassOperation.CREATE_INSTANCE:", fast, not literal),
             ("ReflektKt.constructorFor:", fast, not literal),
-            ("ClassOperation.OBJECT_INSTANCE:", fast, not literal),
             ("KClass.isInstance:", fast, not literal),
             ("indexedSafeCast:", fast, not literal),
         ])
