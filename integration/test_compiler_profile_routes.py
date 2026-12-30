@@ -1745,6 +1745,35 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table],
                          [["annotation-keys", "suite", "array-roles"]] * 4 + [["array-roles", "suite", "spelling"]])
 
+    def test_primitive_rendering_keeps_the_class_and_enum_observers(self):
+        names = ["histogram-keys", "array-roles", "annotation-keys", "transit-labels", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["histogram-keys"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "AnnotationObject.kt"
+            site["method"] = "render"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["annotation-keys", "suite", "transit-labels", "histogram-keys"],
+            ["annotation-keys", "suite", "transit-labels", "array-roles"],
+        ])
+
+    def test_annotation_getters_pair_reference_and_primitive_array_reads(self):
+        names = ["spelling", "defaults", "suite", "histogram-keys", "array-roles"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["array-roles"][VERSIONS[0]].remove(1)
+        hits["histogram-keys"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationInstance.kt"
+            site["method"] = "getter" if i < 3 else "jvmAnnotationValue"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["array-roles", "suite", "histogram-keys"], ["histogram-keys", "suite", "spelling"],
+            ["array-roles", "suite", "spelling"], ["array-roles", "suite", "spelling"],
+        ])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}

@@ -101,6 +101,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | unindexed-members | Compare ordinary and extension properties, overloaded methods and the single and multiple constructor paths on excluded classes. Only the delegated and restricted properties need fallback. |
 | job-index | Store the single constructor, constructor list, declared members and direct parents of an excluded class in a heterogeneous registry. Compare sorted names, kinds and collection nesting with Full. Keep JVM fallback available and check for unexpected warnings. |
 | delivery-labels | Require `value=` beside an explicitly empty enum array in either JVM member order. Check default initialization, symmetric equality, hash agreement and lookup with a Kotlin-created key. |
+| histogram-keys | Write through primitive annotation array copies. Recheck the values, JVM spelling, signed zero, NaN, equality and key lookup with a distinct key of equal hash. |
 | annotation-keys | Use reflected annotations as map keys. Check equality in both directions, hash agreement with Kotlin constructors, array order, defensive copies and JVM-specific spelling of nested names and class arrays. |
 | transit-labels | Check scalar and array rendering of enums with an overridden string form, nested class literals and a nested marker. Compare to the executing JDK's spelling on either side of JDK 19. |
 | dispatch | An ordinary member named invoke, a public extension of that name and a private helper require distinct diagnostic decisions. Check exact argument types and call sites. |

@@ -207,6 +207,9 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "histogram-keys": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (12, 33)),
+    ], []),
     "projected-keys": source_contract(
         [(*TYPE_OF, (26, 39), (27, 45))],
         [(*STAR_TYPE, (16, 22))],

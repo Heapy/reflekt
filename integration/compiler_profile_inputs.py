@@ -67,6 +67,8 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "histogram-keys": ("Histogram", None, "boundary.HistogramKt", "histogram|"
+                       "[3, 5]|[-0.0, NaN]|[sample, null, other]|[true, true, false, false]|[true, true]|true"),
     "projected-keys": ("ProjectedKeys", None, "boundary.ProjectedKeysKt", "projected.keys|"
                        "[true, true, true, true, true, true]|[true, true, true, true, true, true]"),
     "bill-totals": ("Bills", None, "boundary.BillsKt",

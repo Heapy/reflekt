@@ -1589,6 +1589,27 @@ class CompilerInputTest(unittest.TestCase):
             "REPORT.fallback": ["13:43 annotations (indexed operation may require JVM fallback)"],
         })
 
+    def test_histogram_map_keys_preserve_signed_zero_nan_and_collisions_after_array_writes(self):
+        name = "histogram-keys"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "histogram", "[3, 5]", "[-0.0, NaN]", "[sample, null, other]",
+            "[true, true, false, false]", "[true, true]", "true",
+        ])
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 1, "REPORT.fallback": []})
+        for before, after in (
+            ("[3, 5]", "[3, -1]"),
+            ("[-0.0, NaN]", "[0.0, NaN]"),
+            ("[sample, null, other]", "[other, null, other]"),
+            ("|true", "|false"),
+        ):
+            changed = expected.replace(before, after)
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
+            with self.assertRaises(audit.SampleError):
+                audit.sample(expected.replace(before, ""), expected)
+
     def test_annotation_keys_compare_ordinary_construction_and_generated_metadata(self):
         profile = "annotation-keys"
         self.assertNotIn(profile, profiles.PARTIAL)
