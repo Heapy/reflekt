@@ -57,13 +57,20 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(expected.split("|")[1:3], ["true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="] * 2)
         self.assertEqual(expected.split("|")[3], "true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+")
         self.assertEqual(expected.split("|")[4], "true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-")
+        self.assertEqual(expected.split("|")[5:], ["==,+=", "=,==,=="])
         for changed in (expected.replace("==+", "+++"), expected.replace("++,-+", "==,-="),
+                        expected.replace("|==,+=", "|=+,++"), expected.replace("|=,==,==", "|+,==,++"),
+                        expected.replace("|=,==,==", "|=,=+,=="),
                         expected.replace(":=:", ":-:"), expected.replace("=-,=-,=-", "--,+-,+-"),
                         expected.replace("=,=,=", "=/+,=,="), expected.replace("true:true", "true:false")):
             self.assertNotEqual(audit.sample(changed, expected), expected)
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 13)
-        self.assertEqual(len(contract["REPORT.fallback"]), 6)
+        self.assertEqual(contract["REPORT.calls"], 16)
+        self.assertEqual(len(contract["REPORT.fallback"]), 8)
+        self.assertEqual(contract["REPORT.fallback"][-2:], [
+            "61:25 members (indexed operation may require JVM fallback)",
+            "64:16 returnType (indexed operation may require JVM fallback)",
+        ])
 
     def test_static_calls_order_argument_reads_annotation_loading_and_bodies(self):
         name = "static-orders"

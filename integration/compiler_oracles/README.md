@@ -16,7 +16,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | Profile | Observable contract |
 | --- | --- |
 | exact-lookup | Disable both lookup passes. Select unique methods and properties beside reified siblings on included and excluded classes. Preserve overload rejection, visits to every candidate and all five fallback warnings. |
-| java-arrays | Check inherited Java array elements, redundant and necessary wildcards, a recursive bound and vararg identity without Full. Preserve explicit projections in Kotlin type arguments. |
+| java-arrays | Check inherited Java arrays, wildcards, recursive bounds and vararg identity without Full. Check the variance of inferred Java arrays inside Kotlin lists and matrices through ordinary and generic parents. |
 | array-bounds | Substitute one- and two-dimensional arrays into an inherited method bound. Compare JVM classifiers for the bound, parameter and result, including a projected nested array, and verify that the innermost type belongs to the method. |
 | java-bounds | Check variance and type variable identity in two inherited Java method bounds. Compare the first argument with the bound variable, then verify the return type and invoke the identity method. |
 | platform-types | Track marked nullability across Java arrays, bounds and a Kotlin superclass. Check variance when only the parameter is an array, nullable replacements, boxed number calls and primitive widening. |

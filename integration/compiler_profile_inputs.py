@@ -309,7 +309,8 @@ PROFILES = {
                        "|INVARIANT|null/7,null/7|8"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
-                    "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
+                    "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"
+                    "|==,+=|=,==,=="),
     "collection-views": ("CollectionViews", None, "boundary.CollectionViewsKt",
                          "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
                          "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
