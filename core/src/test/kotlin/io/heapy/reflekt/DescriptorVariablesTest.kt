@@ -67,6 +67,23 @@ class DescriptorVariablesTest {
         }
     }
 
+    @Test fun indexingMethodVariablesNeverResolvesBounds() {
+        val classes = HeaderClasses()
+        val variables: List<Any?> = classes.method().variables
+        val (first, second) = variables
+        assertNotEquals(first, second)
+        assertTrue(first in variables)
+        assertTrue(second in variables)
+        assertEquals(1, variables.indexOf(second))
+        assertEquals(1, variables.lastIndexOf(second))
+        for (other in listOf(null, "R", Generic<String>().native().classifier)) {
+            assertFalse(other in variables)
+            assertEquals(-1, variables.indexOf(other))
+            assertEquals(-1, variables.lastIndexOf(other))
+        }
+        assertTrue(classes.reads.isEmpty())
+    }
+
     @Test fun descriptorSubstitutionWaitsForTheFirstMethodType() {
         for (access in listOf<(GeneratedFunction) -> Unit>(
             { assertEquals(typeOf<Int>(), it.returnType) },
