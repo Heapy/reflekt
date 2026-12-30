@@ -42,6 +42,8 @@ The [independent regression checks](../integration/compiler_oracles/regressions/
 
 ## Member lookup regressions
 
+[ZoneTypes](../integration/compiler_oracles/regressions/README.md) shows different projection and nullability for an inferred Java array. Both K2s agree on the failure at `b3864986` and `ea345321`. Explicit arrays and scalar getters agree with Full.
+
 [ThreadMembers](../integration/compiler_oracles/regressions/README.md) fails on both K2s at `b3864986` and `ea345321`. Enumerating a Thread subclass fails to link an internal JDK annotation. Full reads the inherited method name. No mutation credit.
 
 [ExtensionOrder](../integration/compiler_oracles/regressions/README.md) reproduces a 2.4.21 ordering mismatch for ordinary and extension members at `b3864986` and `ea345321` with optimizations on and off. Both indexed classpaths agree with Full on 2.5.0. Keep it outside mutation scoring pending a fix.

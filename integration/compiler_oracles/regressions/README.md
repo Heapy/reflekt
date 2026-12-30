@@ -1,5 +1,7 @@
 # Reflection regressions
 
+**Inferred Java arrays.** [ZoneTypes](ZoneTypes.kt) compares a Kotlin method returning `TimeZone.getAvailableIDs()` with an explicit `Array<String>` and a scalar Java getter. Full reports an invariant array and no nullable marks for both array methods, on both declaring and inheriting classes. The index reports `OUT` on the inferred declaration, then invariant with both array and element marked nullable on the inherited method. Scalar and explicit controls agree. Both indexed classpaths repeated these differences twice on both K2s at `b3864986` and `ea345321` with optional passes enabled and disabled. Compare direct signature generation with `GenericTokens` on a fake override. Test variance and nullability separately. No mutation credit.
+
 **Inherited Java members.** [ThreadMembers](ThreadMembers.kt) reads only the name of the inherited `getStackTrace` method. No thread is started. Full prints `member|getStackTrace`. Both indexed classpaths fail during member enumeration with `IllegalAccessError` on a non-exported JDK annotation (`jdk.internal.reflect.CallerSensitive`). Reproduced twice per classpath at `b3864986` and `ea345321` on JDK 17, both K2s and both optimization modes. Investigate JVM annotation lookup during registration. Compare the package export check in `PortableJvmTokens`. Reading public member names should work without resolving an inaccessible annotation class. Keep this failure outside mutation scoring.
 
 **Member extension order.** [ExtensionOrder](ExtensionOrder.kt) mixes ordinary and extension properties and functions. On 2.4.21 Full lists `[width, alignment, render, append]` but both index classpaths list `[alignment, width, append, render]`. This affects dynamic `members`, dynamic `declaredMembers` and literal `declaredMembers`. On 2.5.0 all three agree on `[render, append, width, alignment]`. Each result repeated in two fresh JVMs at `b3864986` and `ea345321` with optional passes enabled and disabled. Check extension receivers before name sorting within each declared property or function group on the descriptor path of `ReflectionOrder.sortMembers`. No mutation credit.
@@ -55,4 +57,8 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json ThreadMembers
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json ThreadMembers --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ZoneTypes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json ZoneTypes --disable-passes
 ```
