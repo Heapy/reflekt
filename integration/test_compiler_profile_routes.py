@@ -263,6 +263,21 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:5]],
                          [["live-policy"], ["live-policy"], ["array-roles"], ["live-policy"], ["array-roles"]])
 
+    def test_nested_marker_spelling_requires_paired_coverage(self):
+        names = ["marker-edges", "route-registry", "callbacks", "transit-labels", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        for slot, version in enumerate(VERSIONS, 1):
+            hits["transit-labels"][version].remove(slot)
+        plan = population("abc")
+        for site in plan["sites"]:
+            site["method"] = "instance"
+            for target in site["targets"].values():
+                target["path"] = "AnnotationGenerator.kt"
+        rows = route(plan, hits, {}, names, shards=1, hybrid=4)
+        self.assertEqual(rows[0]["planned"][:2], ["transit-labels", "suite"])
+        for row in rows[1:]:
+            self.assertCountEqual(row["planned"], ["suite", "marker-edges", "route-registry", "callbacks"])
+
     def test_annotation_factory_prefers_new_schema_only_with_both_targets(self):
         names = ["indexed-layout", "schema-update", "live-policy"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
