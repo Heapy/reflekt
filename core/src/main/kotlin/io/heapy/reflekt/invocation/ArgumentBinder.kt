@@ -130,22 +130,29 @@ internal fun <P> InvocationView.named(
     return if (defaults && target.delegatesDefaults) target.body(values) else target.invoke(values, caller = null)
 }
 
-private val singletonMapType = java.util.Collections.singletonMap(null, null).javaClass
-
 // Full compares the owning callable even for a missing key. Only the JDK immutable
 // singleton with an exact published key can use identity for all the other slots.
-private fun InvocationView.singleArgument(args: Map<*, *>, keys: List<*>, values: Array<Any?>): Int {
-    if (!fullReferences || args.javaClass !== singletonMapType || this !is GeneratedFunction || !ownsNativeKeys(keys)) return -1
-    // SingletonMap.forEach visits its fields directly, avoiding a fresh entry set for one-shot maps.
-    var index = -1
-    args.forEach(java.util.function.BiConsumer { key, value ->
-        for (i in keys.indices) if (keys[i] === key) {
-            values[i] = value
-            index = i
-            break
-        }
-    })
-    return index
+private fun InvocationView.singleArgument(args: Map<*, *>, keys: List<*>, values: Array<Any?>): Int =
+    if (fullReferences && this is GeneratedFunction && ownsNativeKeys(keys)) NativeArguments.bindSingleton(args, keys, values)
+    else -1
+
+internal object NativeArguments {
+    private val singletonMapType = java.util.Collections.singletonMap(null, null).javaClass
+
+    // Return the supplied index, including for an explicit null. No match leaves the snapshot untouched.
+    @JvmStatic fun bindSingleton(args: Map<*, *>, keys: List<*>, values: Array<Any?>): Int {
+        if (args.javaClass !== singletonMapType) return -1
+        // SingletonMap.forEach visits its fields directly, avoiding a fresh entry set for one-shot maps.
+        var index = -1
+        args.forEach(java.util.function.BiConsumer { key, value ->
+            for (i in keys.indices) if (keys[i] === key) {
+                values[i] = value
+                index = i
+                break
+            }
+        })
+        return index
+    }
 }
 
 private fun <P> Map<out P, Any?>.supply(
