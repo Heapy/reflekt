@@ -6,13 +6,13 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 ## Delivery sequence
 
-**Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
+**Current work** — close [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) on one [integrated candidate](#candidate-acceptance). Feature work resumes with [Zero-overhead Reflection](#zero-overhead-reflection) when both pass.
 
-[Format 51](architecture.md#changes-across-modules) requires rebuilding all indexed modules together. The [50 → 51 rehearsal](quality-and-reliability.md#16-published-artifacts) passed at `e2b773b7`. Restore the [core mutation threshold](quality-and-reliability.md#3-mutation-testing), repeat the [seven independent reviews](architecture.md#acceptance-audit) and verify the integrated revision.
+[Format 51](architecture.md#changes-across-modules) requires a coordinated rebuild. The [50 → 51 rehearsal](quality-and-reliability.md#16-published-artifacts) passed. The [independent reviews](architecture.md#acceptance-audit) passed after two corrections to `33fdcbb8`.
 
-Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
+The [compiler campaign](https://github.com/Heapy/reflekt/actions/runs/52770661250), [quality suite](https://github.com/Heapy/reflekt/actions/runs/52770666958), [costs](https://github.com/Heapy/reflekt/actions/runs/52770672251) and [release rehearsal](https://github.com/Heapy/reflekt/actions/runs/52770677820) target `33fdcbb8`. Use them to identify blockers. Only results from the integrated revision can establish acceptance.
 
-The [standard campaign](quality-and-reliability.md#13-performance-regressions) at `478bd058` met 264 of 319 budgets, missed 26 and left 28 uncertain. Control drift invalidated the clean compilation comparison. [Retained private handles](https://github.com/Heapy/reflekt/actions/runs/52759445338) passed all 36 checks on `e2b773b7`. Verify Full default calls, first use and rotating Lite dispatch, then repeat all budgets on the integrated revision.
+The remaining measured gaps are [core mutation coverage](quality-and-reliability.md#3-mutation-testing) and [paired costs](quality-and-reliability.md#13-performance-regressions). Recheck Full defaults, first use and rotating Lite dispatch.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
@@ -53,7 +53,8 @@ Keep the feature freeze through acceptance of both milestones. Then lift it imme
 - [ ] **Phase 6 · Cost.** Complete the [paired comparison](#performance-regressions) against the original architecture, Full, Lite, Java reflection and direct calls where applicable. Against the original, verify warm calls and cold start within 5%, no extra allocation, at least 50% smaller compressed full indexes and at least 30% less clean compilation overhead. Report the advisory 200 KiB runtime target separately.
 - [x] **Phase 7 · Enforcement.** Guard module and package boundaries, explicit public API, binary compatibility, generated ABI, pass isolation, registry completeness and consumer bytecode in CI.
 - [x] **Control change.** Add [`KCallable.contextParameters`](architecture.md#control-change--kcallablecontextparameters) through the registry and shared parameter model. Verify the generated helper, diagnostics and capability row without a second Lite implementation.
-- [ ] **Acceptance.** Review architecture, compiler transformations, runtime and concurrency, performance, tests, incremental compilation and public API independently. Resolve confirmed findings. Verify both Kotlin targets, the [migration guide](migration.html) and deployed documentation on the final candidate.
+- [x] **Independent review.** Review architecture, compiler transformations, runtime and concurrency, performance, tests, incremental compilation and public API independently. Resolve confirmed findings. See the [review results](architecture.md#acceptance-audit).
+- [ ] **Acceptance.** Verify both Kotlin targets, the [migration guide](migration.html) and deployed documentation on the final candidate. Review subsequent changes in the affected areas.
 
 ## Quality and reliability
 
