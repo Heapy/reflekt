@@ -538,6 +538,13 @@ SOURCE_CONTRACTS = {
         [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 30))],
     ),
     "print-registry": source_contract([], []),
+    "ticket-keys": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (38, 46), (40, 29), (41, 16), (42, 44)),
+    ], [
+        (FULL_CLASS, "GET|declaredMembers|0||kotlin.collections.Collection", (37, 25)),
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (37, 49), (47, 23)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (44, 90), (45, 41), (46, 41), (47, 45)),
+    ]),
     "catalog-keys": source_contract([], []),
     "generic-registry": source_contract([], []),
     "factory-keys": source_contract(

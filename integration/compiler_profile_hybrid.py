@@ -218,7 +218,7 @@ RULES = (
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),
     (r"InvokerGenerator\.(localCall|kind)$", "delivery-draft publish-order masks outer slots"),
     (r"DefaultArguments\.|InvokerGenerator\.|IndexedCallGenerator\.", "masks outer slots"),
-    (r"SharedReferences\.(supported|isSimpleOwner)$", "keys catalog-keys handles bridges"),
+    (r"SharedReferences\.(supported|isSimpleOwner)$", "keys catalog-keys ticket-keys handles bridges"),
     (r"SharedReferences\.isSimpleGetter$", "keys access-grants handles bridges"),
     (r"SharedReferences\.(descriptor|collectionDescriptor|signature)$", "keys handles bridges"),
     (r"SuspendViews\.result$|CompilerSymbols\.coroutineSuspended", "suspend-results handles"),

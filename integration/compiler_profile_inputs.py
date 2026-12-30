@@ -293,6 +293,7 @@ PROFILES = {
                   "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
                   "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
                   "[Envelope]|[Any, Envelope, Left, Right, Stream]|[Any, Stream]|[Closed, Created]|[Closed, Created, Expired]|true"),
+    "ticket-keys": ("Tickets", None, "boundary.TicketsKt", "ticket|[]|[42, 42, 2, 42]|2|45|7"),
     "keys": ("Keys", None, "boundary.KeysKt", "registry.keys|29|29|29|[]|[]"),
     "aliases": ("Aliases", None, "boundary.AliasesKt",
                 "routes.alias|left/1|left|left|right|true|no match|no match|no match"),

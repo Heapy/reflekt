@@ -952,6 +952,26 @@ class CompilerInputTest(unittest.TestCase):
         for missing in (expected.replace("true", "false", 1), expected.replace("|7|", "|1|")):
             self.assertEqual(audit.sample(missing, expected), missing)
 
+    def test_inherited_primitive_and_inner_constructor_keys_are_interchangeable(self):
+        from compiler_profile_grade import witness
+
+        name = "ticket-keys"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "ticket|[]|[42, 42, 2, 42]|2|45|7")
+        for missing in ("[current, read, plus]", "[<init>]", "[get, length]", "[toInt]"):
+            output = expected.replace("[]", missing)
+            actual = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(actual, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, actual]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 11)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "37:25 declaredMembers", "37:49 constructors", "44:90 call", "45:41 call",
+            "46:41 call", "47:23 constructors", "47:45 call",
+        ])
+
     def test_catalog_compares_handles_with_keys_compiled_by_an_independent_reader(self):
         profile = "catalog-keys"
         self.assertEqual(profiles.units(profile), ["Directory"])

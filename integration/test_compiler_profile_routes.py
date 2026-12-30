@@ -145,6 +145,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "GenericTokens.classToken": "java-arrays generic definite receiver-types",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
             "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
+            "SharedReferences.supported": "keys catalog-keys ticket-keys handles",
+            "SharedReferences.isSimpleOwner": "keys catalog-keys ticket-keys handles",
             "ParentGenerator.lower": "packet-edges job-index hierarchy compatibility",
             "CallableAnalyzer.getSingle": "job-index unindexed-members exact-lookup related",
             "CallableAnalyzer.analyzeCallables": "unindexed-members job-index related-indexed hidden",
