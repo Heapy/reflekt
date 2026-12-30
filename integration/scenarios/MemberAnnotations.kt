@@ -46,7 +46,52 @@ class TimedFailure {
     fun broken(value: String = "default") = value
 }
 
+enum class CtorFirst { READY; init { memberEvents += "first" } }
+enum class CtorSecond { READY; init { memberEvents += "second" } }
+enum class CallFirst { READY; init { memberEvents += "first" } }
+enum class CallSecond { READY; init { memberEvents += "second" } }
+
+annotation class ReadCtorFirst(val signal: CtorFirst)
+annotation class ReadCtorSecond(val signal: CtorSecond)
+annotation class ReadCallFirst(val signal: CallFirst)
+annotation class ReadCallSecond(val signal: CallSecond)
+
+class TimedArguments(
+    @ReadCtorFirst(CtorFirst.READY) first: String,
+    @ReadCtorSecond(CtorSecond.READY) second: Int,
+    bare: Boolean,
+) {
+    val value = read(first, second, bare)
+    fun read(@ReadCallFirst(CallFirst.READY) first: String, @ReadCallSecond(CallSecond.READY) second: Int,
+             bare: Boolean) = if (bare) first else second.toString()
+}
+
+private fun compareArgumentReads() {
+    val ctor = TimedArguments::class.constructors.single()
+    val instance = ctor.call("ctor", 1, true)
+    val arguments = ctor.parameters
+    check(instance.value == "ctor" && memberEvents.isEmpty())
+    check(arguments.last().annotations.isEmpty())
+    println("case member-annotations bare-constructor $memberEvents")
+    check(arguments[1].annotations.single() is ReadCtorSecond)
+    check(arguments.first().annotations.single() is ReadCtorFirst)
+    check(memberEvents == listOf("first", "second"))
+    memberEvents.clear()
+
+    val method = TimedArguments::class.members.single { it.name == "read" }
+    val parameters = method.parameters
+    check(method.call(instance, "method", 2, false) == "2")
+    check(parameters.first().annotations.isEmpty() && memberEvents.isEmpty())
+    check(parameters.last().annotations.isEmpty())
+    println("case member-annotations bare-method $memberEvents")
+    check(parameters[2].annotations.single() is ReadCallSecond)
+    check(parameters[1].annotations.single() is ReadCallFirst)
+    check(memberEvents == listOf("first", "second"))
+    memberEvents.clear()
+}
+
 fun compareMemberAnnotations() {
+    compareArgumentReads()
     val ctor = TimedMember::class.constructors.single()
     val owner = ctor.call()
     val method = TimedMember::class.members.single { it.name == "marked" }

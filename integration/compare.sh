@@ -23,15 +23,18 @@ grep -Fxq 'case foreign-keys omitted one:default one:default' "$folder/oracle.tx
 grep -Fxq 'case foreign-keys null one:null one:null' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys suspend one:now one:default' "$folder/oracle.txt"
 grep -Fxq 'case foreign-keys rejected changed two' "$folder/oracle.txt"
-test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 6
+test "$(grep -c '^case member-annotations ' "$folder/oracle.txt")" -eq 8
+grep -Fxq 'case member-annotations bare-constructor [first, second]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations explicit []' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations constructor [constructor]' "$folder/oracle.txt"
 grep -Fxq 'case member-annotations input [constructor, method, input]' "$folder/oracle.txt"
 if [[ $version == 2.4.21 ]]; then
+    grep -Fxq 'case member-annotations bare-method []' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method, input]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations getter true/true' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations retry ExceptionInInitializerError [broken]' "$folder/oracle.txt"
 else
+    grep -Fxq 'case member-annotations bare-method [first, second]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations default default [constructor, method]' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations getter true/false' "$folder/oracle.txt"
     grep -Fxq 'case member-annotations retry NoClassDefFoundError [broken]' "$folder/oracle.txt"
