@@ -317,6 +317,7 @@ private fun compareStaticCalls() {
 }
 
 fun compareMemberAnnotations() {
+    compareInheritedAnyAnnotations()
     compareCompanionScan()
     compareFieldOrder()
     compareStaticProperties()

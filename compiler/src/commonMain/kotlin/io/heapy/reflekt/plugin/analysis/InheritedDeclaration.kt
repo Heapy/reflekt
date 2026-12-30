@@ -105,6 +105,13 @@ internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContaine
     return if (this is IrValueParameter) actual.parameters.getOrNull(indexInParameters) ?: this else actual
 }
 
+// A redeclaring interface can hide Any from the direct override edges. An explicit
+// class declaration still wins, even when abstract or listed after the interface.
+internal fun IrSimpleFunction.anyMethodDeclaration(): IrSimpleFunction? {
+    if (!isMethodOfAny()) return null
+    return classDeclaration() ?: allOverridden().firstOrNull { it.parentAsClass.classId == StandardClassIds.Any }
+}
+
 private fun IrSimpleFunction.physicalDeclaration(logical: IrSimpleFunction): IrSimpleFunction {
     val member = classDeclaration()
     if (member != null) {
@@ -117,9 +124,12 @@ private fun IrSimpleFunction.physicalDeclaration(logical: IrSimpleFunction): IrS
             return logical
         }
     }
-    return overriddenSymbols.firstNotNullOfOrNull {
+    val target = overriddenSymbols.firstNotNullOfOrNull {
         it.owner.resolveFakeOverrideMaybeAbstract()?.takeIf(logical::matchesDescriptor)
     } ?: logical
+    // An interface still invokes its own declaration and checks the interface receiver.
+    if (parentAsClass.isInterface || !target.parentAsClass.isInterface) return target
+    return target.anyMethodDeclaration() ?: target
 }
 
 private fun IrSimpleFunction.matchesDescriptor(other: IrSimpleFunction): Boolean {
