@@ -4,6 +4,7 @@ import java.lang.reflect.Array as JvmArray
 import kotlin.coroutines.Continuation
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
+import kotlin.reflect.KProperty
 import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KTypeProjection
@@ -14,9 +15,17 @@ public typealias Arguments = Array<out Any?>
 private val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
-private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
+private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
+    val reader = callerAnnotations ?: return
+    // Full 2.5 discovers an unbound property directly from the JVM method.
+    // A bound property still searches the descriptor for @JvmStatic.
+    val descriptor = bound?.descriptorProperty == true
+    if (descriptor || !reader.independent || reference !is KProperty<*>) reader.read(descriptor)
+}
+
+private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
     // Full resolves the JVM caller before asking it for the expected arity.
-    callerAnnotations?.read()
+    loadCaller(bound)
     require(args.size == count) { "$name expects $count arguments, got ${args.size}" }
 }
 
@@ -29,12 +38,12 @@ private fun GeneratedFunction.prepareNamedCaller(): Boolean {
     return true
 }
 
-private fun GeneratedFunction.resolveNamedCaller(defaults: Boolean) {
-    val reader = metadata as? DeferredAnnotations ?: return
+private fun GeneratedFunction.resolveNamedCaller(defaults: Boolean, bound: BoundFunction?) {
     // Default constructors and descriptor-based package functions have no
     // instance method to inspect when selecting the default stub.
-    if (callerAnnotations != null || defaults && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE)
-        reader.read()
+    if (defaults && metadata is DeferredAnnotations && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE)
+        metadata.read()
+    else loadCaller(bound)
 }
 
 // A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
@@ -54,7 +63,7 @@ private fun GeneratedFunction.checkValueArguments(args: Arguments, bound: BoundF
 // types out of its hot path lets the JVM eliminate a caller's fresh vararg array.
 internal fun GeneratedFunction.unboundArguments(args: Arguments): Arguments {
     if (isSuspend) return positional(args, null)
-    checkArity(args, parameterCount)
+    checkArity(args, parameterCount, null)
     checkValueArguments(args)
     return args
 }
@@ -65,7 +74,7 @@ internal fun InvocationView.positional(args: Arguments, continuation: Continuati
     val bound = this as? BoundFunction
     val rawSuspend = target.isSuspend && continuation == null
     val count = (bound?.slots?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
-    target.checkArity(args, count)
+    target.checkArity(args, count, bound)
     target.checkValueArguments(args, bound)
     if (this !== target) {
         if (bound == null) target.validateReceiver(args, defaults = false)
@@ -124,7 +133,7 @@ private fun <P> InvocationView.bindNamed(
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.
     val defaults = firstDefault < target.parameterCount
-    if (!callerReady) target.resolveNamedCaller(defaults)
+    if (!callerReady) target.resolveNamedCaller(defaults, bound)
     target.checkValueArguments(values)
     if (this !== target) {
         if (this !is BoundFunction) target.validateReceiver(values, defaults)

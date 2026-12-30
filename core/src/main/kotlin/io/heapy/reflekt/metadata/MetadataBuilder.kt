@@ -198,7 +198,8 @@ public class MetadataBuilder internal constructor() {
         callableAnnotations = annotations
         // Full locates a static method before asking for its parameter table.
         // A grouped reader already scans all annotated slots together.
-        if (flags and FUNCTION_CALL_ANNOTATIONS != 0 && annotations is DeferredAnnotations && annotations.independent)
+        if (flags and FUNCTION_CALL_ANNOTATIONS != 0 && reference !is KProperty<*> &&
+            annotations is DeferredAnnotations && annotations.independent)
             inputReaders = mutableListOf(annotations)
         // A constructor exposes the declaring class's parameters, including their recursive bounds.
         val parameters = if (flags and FUNCTION_CONSTRUCTOR != 0) typeParameters.orEmpty() else methodParameters
@@ -249,8 +250,12 @@ public class MetadataBuilder internal constructor() {
     }
 
     private fun commit(reference: KCallable<*>) {
+        // A static setter consults the property's @JvmStatic marker, even
+        // when the setter itself has no annotations. The getter is registered first.
+        val peer = if (callableBits and FUNCTION_SETTER != 0 && callableBits and FUNCTION_CALL_ANNOTATIONS != 0)
+            functions[reference]?.metadata else getterAnnotations?.annotationSnapshot()
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
-            callableParameters, body, parameterSnapshot(), getterAnnotations?.annotationSnapshot(), delegate)
+            callableParameters, body, parameterSnapshot(), peer, delegate)
         val table = if (function.isSetter) setters else functions
         annotationGroup?.register(function, inputs)
         table[function.reference] = function

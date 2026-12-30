@@ -274,9 +274,9 @@ internal class CallableMetadataGenerator(
         } else {
             val source = (if (property?.getter == target) property else target).annotationDeclaration()
             val annotations = members.memberAnnotations(this, parent, sink, target, source)
-            val staticLookup = property == null && source.hasBinaryAnnotations() &&
+            val staticLookup = property?.isStaticObjectProperty() ?: (source.hasBinaryAnnotations() &&
                 (lookupJvmMethodAnnotations && target.parent is IrFile ||
-                    target.dispatchReceiverParameter?.isObjectReceiver() == true || target.implicitDispatchReceiver != null)
+                    target.dispatchReceiverParameter?.isObjectReceiver() == true || target.implicitDispatchReceiver != null))
             val invoke = invokers.generate(this, parent, target, defaults, kind)
             +irCall(symbols.metadataMethod(sink, "add")).apply {
                 arguments[0] = irGet(sink)

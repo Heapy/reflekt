@@ -99,7 +99,8 @@ internal class GeneratedFunction(
     val isPrimary get() = has(FUNCTION_PRIMARY)
     val isDeclared get() = has(FUNCTION_DECLARED)
     val isStatic get() = has(FUNCTION_STATIC)
-    val callerAnnotations get() = if (has(FUNCTION_CALL_ANNOTATIONS)) metadata as? DeferredAnnotations else null
+    val callerAnnotations get() = if (has(FUNCTION_CALL_ANNOTATIONS))
+        (if (isSetter) getterAnnotations else metadata) as? DeferredAnnotations else null
     val delegatesDefaults get() = has(FUNCTION_DELEGATED_DEFAULTS)
     val isSetter get() = has(FUNCTION_SETTER)
     val isExtension get() = has(FUNCTION_EXTENSION)

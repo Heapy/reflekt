@@ -29,7 +29,7 @@ internal class MemberAnnotations {
             signatures[rows] = if (property) JvmMemberSignatures.property(signature) else signature
         }
         bind(function.metadata, ref is KProperty<*> && !function.isSetter)
-        bind(function.getterAnnotations)
+        if (!function.isSetter) bind(function.getterAnnotations)
         // The JVM parameter view wraps these rows to read a complete table.
         // The descriptor scan needs the original declaration identities.
         for (slot in parameters) bind(slot.metadata)

@@ -63,6 +63,11 @@ private fun IrValueParameter.hasGeneratedName(): Boolean {
 
 private val jvmStatic = FqName("kotlin.jvm.JvmStatic")
 
+internal fun IrProperty.isStaticObjectProperty(): Boolean {
+    val owner = parentClassOrNull ?: return false
+    return owner.kind == ClassKind.OBJECT && !owner.isCompanion && hasAnnotation(jvmStatic)
+}
+
 // Serialization emits a JVM static method as a Kotlin member. Full and Lite expose and check
 // its INSTANCE slot, but the JVM target only consumes the following value parameters.
 internal val IrFunction.implicitDispatchReceiver: IrValueParameter?
