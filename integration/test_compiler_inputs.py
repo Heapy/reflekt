@@ -410,6 +410,27 @@ class CompilerInputTest(unittest.TestCase):
             "23:27 returnType", "23:59 typeParameters",
         ]))
 
+    def test_inherited_accessors_reject_an_unrelated_implementor_without_touching_its_state(self):
+        from compiler_profile_grade import witness
+
+        name = "stock-levels"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 10)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "23:26 members", "24:25 getter", "25:26 setter", "26:34 parameters", "29:11 callBy",
+            "30:24 call", "32:15 call", "38:14 callBy", "38:32 parameters",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]")
+        for outcome, events in (("written:4:4", "write4, read4"), ("written:rejected:4", "write4"),
+                                ("rejected:3:3", "read3")):
+            output = expected.replace("rejected:rejected:3", outcome).replace("read2", "read2, " + events)
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+
     def test_generic_default_method_only_checks_a_class_receiver_on_compatibility_bridges(self):
         from compiler_profile_grade import witness
 

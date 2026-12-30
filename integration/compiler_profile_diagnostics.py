@@ -193,6 +193,16 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "stock-levels": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (23, 52)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (23, 26)),
+        ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (24, 25)),
+        ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (25, 26)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (26, 34), (38, 32)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (29, 11), (38, 14)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (30, 24), (32, 15)),
+    ]),
     "depot-routes": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (29, 49)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (31, 43)),

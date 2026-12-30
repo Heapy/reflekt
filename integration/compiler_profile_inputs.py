@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "stock-levels": ("Loads", None, "boundary.LoadsKt",
+                     "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
     "depot-routes": ("Depots", None, "boundary.DepotsKt",
                      "depot|[true:warehouse-1:warehouse-2, true:warehouse-1:warehouse-2, "
                      "true:counter-1:counter-2, rejected, rejected, true:vendor-1:vendor-2]|"
