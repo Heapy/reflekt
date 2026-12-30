@@ -79,8 +79,9 @@ RULES = (
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?)$"
      r"|^MemberGenerator\.memberAnnotations$|^MetadataGenerator\.constructors$",
-     "mail-annotations member-contract enum-layers"),
-    (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
+     "mail-annotations post-arguments member-contract enum-layers"),
+    (r"AnnotationAccess\.containsEnumArray$", "enum-layers post-arguments mail-annotations array-roles defaults"),
+    (r"AnnotationAccess\.(mayOmitEnum|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),
     (r"CallableOperations\.types$", "method-parameters method-owners"),

@@ -65,6 +65,22 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_bare_argument_triggers_earlier_parameter_annotations_in_declaration_order(self):
+        name = "post-arguments"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 6,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("19:24", "parameters"), ("21:24", "call"), ("27:28", "callBy")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|"
+                                   "two/1/false:[post, gate, seal, post]")
+        for change in (expected.replace("[]", "[gate]"), expected.replace("gate, seal", "seal, gate", 1),
+                       expected.replace("0:[post, gate, seal]", "0:[post]"), expected.replace("two/1", "two/0")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_bound_accessors_observe_when_related_member_annotations_load(self):
         name = "mail-annotations"
         self.assertNotIn(name, profiles.PARTIAL)

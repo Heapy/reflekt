@@ -172,6 +172,13 @@ SHEET_READER = source_contract([
 ], [])
 
 SOURCE_CONTRACTS = {
+    "post-arguments": source_contract([
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (23, 29), (25, 26), (26, 26)),
+    ], [
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (19, 24)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (21, 24)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (27, 28)),
+    ]),
     "mail-annotations": source_contract([
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (44, 30)),
         ("KClass", "GET|members|0||kotlin.collections.Collection", (46, 29), (47, 30)),

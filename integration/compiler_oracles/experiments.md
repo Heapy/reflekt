@@ -679,4 +679,19 @@ at_slots mail-baseline enum-layers 60 146 157 250 469 783 843 891 976 1335 1452 
 at_slots mail-members member-contract 14 23 60 146 157 250 261 469 783 843 891 1164 1270 1308 1335 1452 1634 1708 1739 1740 1776 1786 1831 1875 1961 2062 2222 2260 2347 2390 2422 2536 2553 2668 2786 2840 2897 2973 2980 2986 3070 3088 3157 3168 3234 3236 3545 3569 3713 4136
 at_slots mail-values mail-annotations 14 23 60 146 157 250 261 469 783 843 891 976 1164 1270 1308 1335 1452 1634 1708 1739 1740 1776 1786 1831 1875 1961 2062 2222 2260 2347 2390 2422 2536 2553 2668 2786 2840 2897 2973 2980 2986 3070 3088 3157 3168 3234 3236 3545 3569 3713 4136
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-mail mail-annotations
+at_slots mail-extra mail-annotations 111 516 658 1989 2239 2407 3196 3583
+at_slots mail-older enum-layers 506 516 606 658 892 988 1189 1460 1989 2239 2411 2715 2757 2941 3012 3196 3556 3583 3963 4040
+at_slots post-reads post-arguments 14 261 516 658 843 1164 1308 1786 1831 2222 2239 2260 2897 3088 3157
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
+```
+
+For `8f5f62db` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan ba5fe2fefaa5c403bc8de0c4537dc125a344529a1c6c02c04137fa24fb6f42a6
+at_slots mail-prior member-contract 23 146 157 469 891 1335 1634 1708 1740 1786 1961 2222 2260 2390 2536 2553 2668 2840 2897 2980 2986 3088 3569
+at_slots mail-check mail-annotations 23 146 157 469 891 976 1335 1634 1708 1740 1786 1961 2222 2260 2390 2536 2553 2668 2840 2897 2980 2986 3088 3569
+at_slots post-reads post-arguments 14 261 516 658 843 1164 1308 1786 1831 2222 2239 2260 2897 3088 3157
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-mail mail-annotations
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
 ```

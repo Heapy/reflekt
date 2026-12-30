@@ -96,6 +96,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 8f5f62db | Top-level argument annotations before and after the first read of a bare parameter | 5 / 15 |
 | 8f5f62db | Bound accessor reads and lazy initialization of related member annotations | 19 / 51 |
 | a0a6471b | Explicit empty list of mutable properties in access observations | 2 / 20 |
 | a0a6471b | Dependent defaults after the argument binding changes | 7 / 42 |
