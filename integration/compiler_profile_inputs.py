@@ -217,7 +217,9 @@ PROFILES = {
                         "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
                         "[(java.lang.String, [int[], java.lang.String[]])]|true"),
     "ticket-sales": ("TicketSales", None, "boundary.TicketSalesKt",
-                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]"),
+                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]|"
+                     "[[]:[]:[open, built], []:[open]:[open, built], []:[]:[open, built], "
+                     "[]:[]:[open, built], []:[]:[open, built], []:[open]:[open, built]]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
                     "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]"),
     "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),

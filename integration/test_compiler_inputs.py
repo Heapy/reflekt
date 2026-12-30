@@ -2248,16 +2248,30 @@ class CompilerInputTest(unittest.TestCase):
         self.assertIsNone(witness(name, dict(status="application_error")))
 
     def test_typed_constructor_publishes_initialization_separately_from_successful_calls(self):
+        from compiler_profile_grade import witness
+
         profile = "ticket-sales"
         self.assertNotIn(profile, profiles.PARTIAL)
         self.assertEqual(reports.observations(profile), {
-            "REPORT.calls": 3,
-            "REPORT.fallback": ["42:25 call (indexed operation may require JVM fallback)"],
+            "REPORT.calls": 4,
+            "REPORT.fallback": [
+                "43:25 call (indexed operation may require JVM fallback)",
+                "86:23 constructors (indexed operation may require JVM fallback)",
+            ],
         })
         expected = profiles.PROFILES[profile][-1]
-        self.assertEqual(expected, "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]")
-        changed = expected.replace("[open]", "[]")
-        self.assertEqual(audit.sample(changed, expected), changed)
+        prefix, entries = expected.rsplit("|", 1)
+        self.assertEqual(prefix, "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]")
+        opened = "[]:[open]:[open, built]"
+        cold = "[]:[]:[open, built]"
+        self.assertEqual(entries, f"[{cold}, {opened}, {cold}, {cold}, {cold}, {opened}]")
+        for changed in (expected.replace("[open]", "[]", 1), expected.replace(cold, opened, 1),
+                        expected.replace(opened, cold, 1), expected.replace("[open, built]", "[open]")):
+            response = audit.sample(changed, expected)
+            self.assertEqual(response, changed)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(profile, trial), "application")
+        self.assertIsNone(witness(profile, dict(status="application_error")))
 
     def test_job_binding_observes_arity_checks_even_when_both_calls_return_the_right_value(self):
         profile = "job-binding"
