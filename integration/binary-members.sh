@@ -115,6 +115,14 @@ run() {
     local projections=$folder/$tag-$module-projections.txt
     signature_views "$dir/lib/*" "$projections"
     if [[ $module == probe ]]; then
+        # A dependency can supply Full without installing the fallback adapter.
+        # Its parameter keys must not replace more complete indexed facts.
+        local full="$dir/lib/*:$folder/$module/build/optional/kotlin-reflect-$version.jar"
+        java -cp "$full" frozen.ArrayBoundsKt "$version-$module"
+        java -cp "$full" frozen.BoundChildKt "$version-$module" > "$folder/$tag-$module-bounds-full.txt"
+        java -cp "$full" frozen.RawArraysKt "$version-$module" >> "$folder/$tag-$module-bounds-full.txt"
+        java -cp "$full" frozen.RelayArraysKt "$version-$module" >> "$folder/$tag-$module-bounds-full.txt"
+        diff -u "$folder/$tag-$module-bounds.txt" "$folder/$tag-$module-bounds-full.txt"
         java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FieldSlotsKt "$version-$module"
         signature_views "$dir/lib/*:$folder/$module/build/optional/*" "$projections-full"
         diff -u "$projections" "$projections-full"
