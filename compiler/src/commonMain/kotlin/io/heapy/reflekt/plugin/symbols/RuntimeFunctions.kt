@@ -32,7 +32,12 @@ internal class RuntimeFunctions(
 
     // Even a missing adapter is a dependency of each file whose Lite calls we leave unchanged.
     val liteAvailable by lazy {
-        finder.findFunctions(CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))).singleOrNull() != null
+        val marker = CallableId(FqName(LITE_BRIDGE), Name.identifier("liteClass"))
+        when (finder.findFunctions(marker).count()) {
+            0 -> false
+            1 -> true
+            else -> throw RuntimeMismatch("helper liteClass")
+        }
     }
 
     fun adapter(operation: IrSimpleFunction, rule: Rule.Helper) = adapters.getOrPut(operation) {
