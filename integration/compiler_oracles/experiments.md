@@ -917,3 +917,21 @@ at_slots tickets-shelf shelf 432 505 547 627 673 992 1239 1689 2254 2386 2527 25
 at_slots tickets-repeat admissions 505 541 547 673 866 992 1239 1689 2254 2349 2386 2527 2571 2711 2943 2979 3221 3403 3406 3515 3739 3934
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zd-entry admissions
 ```
+
+For `fccd5223` and later, overlay only the current harness after building each revision. Omit the `00f06be4` overlay so the grader matches the dual-threshold launcher.
+
+On `fccd5223` run
+
+```bash
+select_plan eb896404839abb0c4b0ef3700f5b51992c3236aabdf743fa26caee1ec7dc15e8
+at_slots ze-founders-old abstract 124 211 413 821 860 2521 2835
+at_slots ze-founders-new creator-rows 124 211 821 860 1902 2521 2835
+at_slots ze-rejected-old creation 310 1228 1341 1549 1785 2342 3020 3428 3587
+at_slots ze-rejected-new rejections 310 1228 1341 1549 1785 2342 3020 3428 3587
+at_slots ze-resolution-old compound 69 345 1741 2283 3659
+at_slots ze-resolution-new origin-queries 69 345 1265 1741 2283 3659 4386
+at_slots ze-packet-old dispatch 521 1875
+at_slots ze-packet-new packet-edges 521 1875
+at_slots ze-companions-old compatibility 211 1902 2835
+at_slots ze-handles-old hidden 310 1228 1341 1785 2342 3020
+```
