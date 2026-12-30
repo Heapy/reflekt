@@ -113,10 +113,10 @@ PROFILES = {
                       "[equals, hashCode, select, toString, version]|[index, items]|[equals, hashCode, open, toString]|"
                       "[close, equals, hashCode, toString]|[id]|[label]|[title]"),
     "access-grants": ("AccessGrants", None, "boundary.AccessGrantsKt", "settings.access|"
-                      "computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---|"
-                      "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---|"
-                      "limited:[PUBLIC, PUBLIC, PRIVATE]:---/PGS/PGS/---/---/--S/PGS/---/---|"
-                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---"),
+                      "[computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---, "
+                      "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---, "
+                      "limited:[PUBLIC, PUBLIC, PRIVATE]:---/PGS/PGS/---/---/--S/PGS/---/---, "
+                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---]"),
     "intersections": ("Intersections", None, "boundary.IntersectionsKt",
                       "method.intersections|[minus:PUBLIC:-I:4, plus:PUBLIC:--:6, scale:PUBLIC:--:10]"
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),

@@ -4,7 +4,7 @@ Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) fo
 
 ## Historical controls
 
-Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv) and [646b0741](646b0741.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
@@ -13,6 +13,7 @@ cd "$work"
 case "$campaign" in
   1777b518) compiler_id=80bf74bea75d412bd5f6ec65d693955e682223aeb657461a2acba9e8aad12039 ;;
   646b0741) compiler_id=c09e26794adfe46b3ae343faf02bf5af193827ab8ef86153ed427cca4e046cee ;;
+  33c60d07) compiler_id=9110e9c1116cd58528eb83e82957fab86221ef50945ab8423742d3e992366651 ;;
   *) exit 2 ;;
 esac
 PYTHONPATH="$frozen/integration" python3 - "$compiler" "${pins[5]}" "$compiler_id" <<'PY'
@@ -646,4 +647,26 @@ at_slots draft-previous omissions 554 626 730 845 912 1068 1074 1094 1156 1253 1
 at_slots draft-publish publish-order 554 626 730 845 912 1068 1074 1094 1156 1253 1320 1491 1649 1690 1724 2018 2091 2153 2368 2423 2426 2457 2633 2844 2916 2924 3071 3201 3381 3475 3571 3872 3967
 at_slots draft-local delivery-draft 554 626 730 845 912 1068 1074 1094 1156 1253 1320 1491 1649 1690 1724 2018 2091 2153 2368 2423 2426 2457 2633 2844 2916 2924 3071 3201 3381 3475 3571 3872 3967
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-qq-draft delivery-draft
+```
+
+For the two blocks below use the updated `access-grants` inputs except on the last line of each block. Run that line with the original inputs at `a0a6471b` in a clean checkout. Expect the original merge to exit nonzero on two harness errors. Pin both raw result files for replay even in that case.
+
+On `a0a6471b` run
+
+```bash
+select_plan 64f9224f8b6d3cdb8fb76a4e6bae2cb3afceb870613572aaab308cc3e92d15e6
+at_slots access-complete access-grants 585 1153 3238 3243 3264 3811 4106 4166
+at_slots access-bits access-grants 206 1200 1225 1652 2451 2658 2886 2946 3026 3276 3758 3786
+at_slots access-format access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+```
+
+For `a0a6471b` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan b54f4b94df21b1168d89632ce513f6d7947caffb21dec08668b3a57b05addfcd
+at_slots delivery-before publish-order 103 259 365 497 616 692 1057 1176 1238 1344 1431 1564 1849 2053 2110 2197 2215 2279 2382 2418 2437 2455 2484 2519 2737 2753 2795 2819 3076 3132 3232 3492 3493 3526 3555 3557 3667 3893 3915 3995 4077 4151
+at_slots delivery-review delivery-draft 103 259 365 497 616 692 1057 1176 1238 1344 1431 1564 1849 2053 2110 2197 2215 2279 2382 2418 2437 2455 2484 2519 2737 2753 2795 2819 3076 3132 3232 3492 3493 3526 3555 3557 3667 3893 3915 3995 4077 4151
+at_slots access-observed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rr-access access-grants
+at_slots access-unframed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
 ```
