@@ -61,6 +61,9 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "job-index": ("JobIndex", None, "boundary.JobIndexKt",
+                  "jobs|{create=fun <init>, all=[fun <init>], commands=[fun run], fields=[val code], "
+                  "parents=[type Any, type Work], owners=[Any, Work]}"),
     "market-refresh": ("Shipping", None, "boundary.ShippingKt",
                        "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]"),
     "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
@@ -472,6 +475,7 @@ INCLUDES["settings"] = "|".join("boundary." + name for name in (
 ))
 INCLUDES["factory-keys"] = "boundary.Sentinel"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
+INCLUDES["job-index"] = "boundary.Sentinel"
 INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
     "Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered",
 ))
@@ -486,7 +490,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
-           "jvm-factories", "derivations", "packet-edges",
+           "jvm-factories", "derivations", "packet-edges", "job-index",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "revoked-defaults", "product", "dispatch-views", "mixer",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",

@@ -193,6 +193,16 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "job-index": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (16, 38), (17, 38)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (18, 39)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (19, 26)),
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (25, 34), (26, 31)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (27, 36)),
+        (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (28, 34)),
+        ("KClass", "GET|supertypes|0||kotlin.collections.List", (29, 35)),
+        (FULL_CLASS, "GET|superclasses|0||kotlin.collections.List", (30, 34)),
+    ], []),
     "market-local": MARKET_READER,
     "market-refresh": MARKET_READER,
     "offer-page": source_contract([], [

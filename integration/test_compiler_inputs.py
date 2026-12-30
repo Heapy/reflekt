@@ -1793,6 +1793,30 @@ class CompilerInputTest(unittest.TestCase):
                                 ("16:28 parameters", "17:26 call", "18:28 callBy", "22:36 callBy")],
         })
 
+    def test_job_index_distinguishes_single_members_collections_and_parent_shapes(self):
+        from compiler_profile_grade import witness
+
+        name = "job-index"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(name)[1])
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 10, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        for field, changed in (
+            ("create=fun <init>", "create=[fun <init>]"),
+            ("all=[fun <init>]", "all=fun <init>"),
+            ("commands=[fun run]", "commands=fun run"),
+            ("fields=[val code]", "fields=val code"),
+            ("parents=[type Any, type Work]", "parents=[[type Any, type Work], [type Any]]"),
+            ("owners=[Any, Work]", "owners=[Work]"),
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, expected)
+                output = expected.replace(field, changed)
+                response = audit.observations(name, output, {}, False)["values"]["application"]
+                self.assertEqual(response, output)
+                trial = dict(status="value_change", witnesses={"application": [expected, response]})
+                self.assertEqual(witness(name, trial), "application")
+
     def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
         profile = "unindexed-members"
         self.assertIn(profile, profiles.PARTIAL)
