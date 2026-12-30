@@ -76,6 +76,7 @@ abstract class Accessor<R, V, P extends KProperty<V>> implements KFunction<R>, K
         KFunction<?> function = function();
         GeneratedFunction target = AccessPolicyKt.declarationOf(function);
         if (target == null || target.isSetter()) return function.getAnnotations();
+        target.prepareMethodAnnotations();
         boolean descriptor = function instanceof BoundFunction bound && bound.getDescriptorProperty();
         List<Annotation> stored = DeferredAnnotations.materialize(target.getterAnnotations, descriptor);
         return stored == null ? ((KProperty<?>) target.reference).getGetter().getAnnotations() : stored;

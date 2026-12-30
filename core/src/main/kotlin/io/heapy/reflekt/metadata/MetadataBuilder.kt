@@ -6,7 +6,9 @@ import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
 /** The generated provider owns this builder only while registering one metadata table. */
-public class MetadataBuilder internal constructor() {
+public class MetadataBuilder internal constructor(private val jvmDispatch: Boolean) {
+    internal constructor() : this(false)
+
     private var finished = false
     // One active declaration per builder. Every retained list is copied before these slots are reused.
     private var committing = false
@@ -261,25 +263,18 @@ public class MetadataBuilder internal constructor() {
     private fun List<Annotation>.annotationSnapshot(): List<Annotation> =
         if (this is DeferredAnnotations) this else immutableCopy()
 
-    // Executable.getParameterAnnotations reads all JVM parameters in one call.
-    // The descriptor-based class scan already includes its method parameters.
-    private fun parameterSnapshot(): List<KParameter> {
-        val readers = inputReaders ?: return inputs.immutableCopy()
-        val physical = inputs.size - if (inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
-        if (physical == 0 || physical == 1 && callableBits and FUNCTION_CALL_ANNOTATIONS == 0) return inputs.immutableCopy()
-        val batch: (DeferredAnnotations) -> Unit = { for (reader in readers) reader.values }
-        return buildList(inputs.size) {
-            for (input in inputs) add(input.withAnnotationBatch(batch))
-        }
-    }
-
     private fun commit(reference: KCallable<*>) {
         // A static setter consults the property's @JvmStatic marker, even
         // when the setter itself has no annotations. The getter is registered first.
         val peer = if (callableBits and FUNCTION_SETTER != 0 && callableBits and FUNCTION_CALL_ANNOTATIONS != 0)
             functions[reference]?.metadata else getterAnnotations?.annotationSnapshot()
+        val headers = if (callableBits and FUNCTION_CALL_HEADERS == 0) null else CallerHeaders(
+            callableType, callableBits and FUNCTION_CONSTRUCTOR != 0, inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE,
+            jvmDispatch,
+        )
+        val parameters = MemberAnnotations.snapshotParameters(inputs, callableBits, inputReaders, headers)
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
-            callableParameters, body, parameterSnapshot(), peer, delegate)
+            callableParameters, body, parameters, peer, delegate, headers)
         val table = if (function.isSetter) setters else functions
         annotationGroup?.register(function, inputs)
         table[function.reference] = function

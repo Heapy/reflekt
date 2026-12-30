@@ -1,9 +1,12 @@
 package io.heapy.reflekt.metadata
 
 import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.model.FUNCTION_CALL_ANNOTATIONS
+import io.heapy.reflekt.model.FUNCTION_SETTER
 import java.util.IdentityHashMap
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
+import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
 
 // Descriptor-based Full reads the annotations on all methods of one JVM class,
@@ -90,6 +93,31 @@ internal class MemberAnnotations {
                 null
             } catch (error: ExceptionInInitializerError) {
                 error
+            }
+        }
+    }
+
+    companion object {
+        // Executable.getParameterAnnotations reads all JVM parameters in one call.
+        // The descriptor-based class scan already includes its method parameters.
+        fun snapshotParameters(
+            inputs: List<ParameterMetadata>, flags: Int, readers: List<DeferredAnnotations>?, headers: CallerHeaders?,
+        ): List<KParameter> {
+            if (headers == null && readers == null) return inputs.immutableCopy()
+            val physical = inputs.size - if (inputs.firstOrNull()?.kind == KParameter.Kind.INSTANCE) 1 else 0
+            if (physical == 0 || physical == 1 && headers == null && flags and FUNCTION_CALL_ANNOTATIONS == 0)
+                return inputs.immutableCopy()
+            val batch: (DeferredAnnotations) -> Unit = {
+                headers?.read()
+                if (readers != null) for (reader in readers) reader.values
+            }
+            return buildList(inputs.size) {
+                for (input in inputs) {
+                    // A synthetic setter value has no parameter in Kotlin metadata.
+                    val synthetic = flags and FUNCTION_SETTER != 0 &&
+                        input.kind == KParameter.Kind.VALUE && input.name == null
+                    add(if (synthetic) input else input.withAnnotationBatch(batch))
+                }
             }
         }
     }

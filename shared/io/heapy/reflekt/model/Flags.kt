@@ -40,6 +40,8 @@ internal const val FUNCTION_PAIR_BODY = 1 shl 27
 // Bit 28 is reserved for the runtime's unboxing check. Static JVM callers can
 // inspect the declaration's annotations even when every argument is supplied.
 internal const val FUNCTION_CALL_ANNOTATIONS = 1 shl 29
+// Preparing the JVM caller inspects signature classifiers for value classes.
+internal const val FUNCTION_CALL_HEADERS = 1 shl 30
 internal const val FUNCTION_ACCESS_MASK = FUNCTION_FIELD or FUNCTION_GETTER_METHOD or FUNCTION_SETTER_METHOD
 
 // Descriptor-based Full inherits operator and infix from every overridden function.

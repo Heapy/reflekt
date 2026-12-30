@@ -29,6 +29,7 @@ internal abstract class InvocationView : IndexedInvoker {
     override val companionExtensionClass: KClass<*>? get() = null
     override val container: KDeclarationContainer? get() = (declaration.reference as? CallableReference)?.owner
     override val annotations get() = with(declaration) {
+        if (isSetter || reference !is KProperty<*>) prepareMethodAnnotations()
         DeferredAnnotations.materialize(metadata, this@InvocationView is BoundFunction && this@InvocationView.descriptorProperty)
             ?: if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     }
@@ -59,6 +60,7 @@ internal class GeneratedFunction(
     @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
     parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
+    @JvmField val callerHeaders: CallerHeaders? = null,
 ) : InvocationView() {
     companion object {
         // Synthesized by the builder so ordinary invocations never scan the parameter table.
@@ -74,6 +76,11 @@ internal class GeneratedFunction(
     override val parameters get() = if (!fullReferences) slots
         else keys ?: ParameterKeys.of(reference, slots, bits).also { keys = it }
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
+
+    fun prepareMethodAnnotations() {
+        val headers = callerHeaders ?: return
+        if (headers.descriptorConstructor || hasMethodAnnotations) headers.read()
+    }
 
     val reflectedVisibility get() = when (bits and (FUNCTION_VISIBILITY_MASK or INVISIBLE_INHERITED_SETTER)) {
         FUNCTION_PUBLIC -> KVisibility.PUBLIC

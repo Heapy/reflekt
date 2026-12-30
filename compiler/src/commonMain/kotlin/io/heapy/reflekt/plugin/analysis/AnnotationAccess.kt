@@ -59,6 +59,19 @@ internal class AnnotationAccess(
         owner.signatureHeaders { it != owner && hierarchy(it) and CLASS_ANNOTATION_LOOKUP != 0 }
     }
 
+    // Descriptor-based functions have already resolved their signature. JVM
+    // callers check direct classifiers only. Constructors also inspect erased bounds.
+    fun needsCallerHeaders(target: IrFunction): Boolean {
+        val constructor = target is IrConstructor
+        if (!constructor && !lookupJvmMethodAnnotations) return false
+        fun marked(type: IrType): Boolean {
+            val classifier = (if (constructor) type.eraseTypeParameters() else type).classOrNull?.owner ?: return false
+            return hierarchy(classifier) and CLASS_ANNOTATION_LOOKUP != 0
+        }
+        return target.parameters.any { it.kind != IrParameterKind.DispatchReceiver && marked(it.type) } ||
+            !constructor && marked(target.returnType)
+    }
+
     private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }
 
     private fun inspectHierarchy(owner: IrClass): Int {

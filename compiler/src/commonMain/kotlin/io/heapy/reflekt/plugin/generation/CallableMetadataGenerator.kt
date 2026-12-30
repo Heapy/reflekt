@@ -149,7 +149,7 @@ internal class CallableMetadataGenerator(
     ): Boolean = with(body) {
         val defaults = target.analyzeDefaults()
         val inheritedEnum = target.isInheritedEnumMethod()
-        val base = target.registrationFlags(property, defaults, inheritedEnum)
+        val base = target.registrationFlags(property, defaults, inheritedEnum) or members.callerFlags(parent, target)
         val anyOwner = target.anyMethodOwner()
         val inheritedAny = anyOwner?.symbol == builtins.anyClass && target.annotations.isEmpty()
         if (inheritedAny && emitAnyMethod(target, sink, generic, base)) return true

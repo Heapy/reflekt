@@ -406,7 +406,7 @@ private fun GeneratedFunction.inherit(
         ValueArgumentBody(body, boxes)
     }
     return GeneratedFunction(key, signature, bits, metadata,
-        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate)
+        method, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders)
 }
 
 // The JVM descriptor alone loses nullability and nested generic arguments. Full picks the
@@ -449,7 +449,8 @@ private fun GeneratedFunction.withImplementation(
     val getter = reference is KProperty<*> && !isSetter
     val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
-        typeParameters, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations, delegate)
+        typeParameters, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations,
+        delegate, callerHeaders)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for

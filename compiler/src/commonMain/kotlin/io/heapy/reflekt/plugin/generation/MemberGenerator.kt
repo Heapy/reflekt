@@ -1,6 +1,8 @@
 package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.model.ClassOperation
+import io.heapy.reflekt.model.FUNCTION_CALL_HEADERS
+import io.heapy.reflekt.model.FUNCTION_METHOD_ANNOTATIONS
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.analysis.*
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
@@ -77,6 +79,13 @@ internal class MemberGenerator(
             }
         }
         return if (selection.single) values.single() else collection(call, values)
+    }
+
+    fun callerFlags(parent: IrSimpleFunction, target: IrFunction): Int {
+        if (!index.annotationAccess(parent.file).needsCallerHeaders(target)) return 0
+        // Even a binary-only marker makes Full request the executable's annotations.
+        return if (target.annotationDeclaration().hasBinaryAnnotations()) FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS
+            else FUNCTION_CALL_HEADERS
     }
 
     fun memberAnnotations(

@@ -17,11 +17,12 @@ private val omittedArgument = Any()
 public fun isOmitted(value: Any?): Boolean = value === omittedArgument
 
 private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
-    val reader = callerAnnotations ?: return
+    val reader = callerAnnotations
     // Full 2.5 discovers an unbound property directly from the JVM method.
     // A bound property still searches the descriptor for @JvmStatic.
     val descriptor = bound?.descriptorProperty == true
-    if (descriptor || !reader.independent || reference !is KProperty<*>) reader.read(descriptor)
+    if (reader != null && (descriptor || !reader.independent || reference !is KProperty<*>)) reader.read(descriptor)
+    callerHeaders?.read()
 }
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
@@ -33,19 +34,27 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: Bou
 // Full requests the Java type of an ordinary optional parameter before the
 // first Map lookup. A value class, including a nullable one, skips that step.
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
-    val reader = callerAnnotations ?: return false
+    val reader = callerAnnotations
+    val headers = callerHeaders
+    if (headers == null && reader == null) return false
+    if (headers?.descriptorConstructor == true) {
+        headers.read()
+        return true
+    }
     if (slots.none { it.isOptional && (it !is ParameterMetadata || it.bits and PARAMETER_INLINE_DEFAULT == 0) })
         return false
-    reader.read()
+    reader?.read()
+    headers?.read()
     return true
 }
 
 private fun GeneratedFunction.resolveNamedCaller(defaults: Boolean, bound: BoundFunction?) {
     // Default constructors and descriptor-based package functions have no
     // instance method to inspect when selecting the default stub.
-    if (defaults && metadata is DeferredAnnotations && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE)
+    if (defaults && metadata is DeferredAnnotations && !isConstructor && slots.firstOrNull()?.kind == KParameter.Kind.INSTANCE) {
         metadata.read()
-    else loadCaller(bound)
+        callerHeaders?.read()
+    } else loadCaller(bound)
 }
 
 // A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
@@ -128,7 +137,11 @@ private fun <P> InvocationView.bindNamed(
                 firstDefault = minOf(index, firstDefault)
                 omittedArgument
             } else {
-                require(parameter.isVararg) { "Missing argument $parameter for $name" }
+                require(parameter.isVararg) {
+                    // Full resolves the caller when rendering the missing parameter.
+                    target.callerHeaders?.read()
+                    "Missing argument $parameter for $name"
+                }
                 parameter.emptyVararg()
             }
         }
