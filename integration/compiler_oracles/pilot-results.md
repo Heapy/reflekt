@@ -570,3 +570,25 @@ Use the [8ce3d55d selections](experiments.md#additional-selections-on-macos-arm6
 - The four earlier runs used 122 K2 launches in 627 s. The suite yielded seven application failures, two compiler failures and one survivor. Reviewing all five profiles before and after `ca661664` reduced omissions among 19 known witnesses from five to zero. At each omission `GenericTokens.signatureToken` needed the frozen provider. All nine tested generic witnesses reproduced the same public observations on `5bb30838` (58 launches in 217 s). Five other trials survived and one failed compilation.
 - At `5bb30838` compare `lite-earlier` with `lite-functions` on the adapter plan. The public function list exposed four survivors despite unchanged facade results. Slot 1471 returned no public functions and 1845 exposed internal and private ones. Four earlier detections remained, five survived and four failed compilation. The runs used 50 and 58 launches in 145 and 185 s. REPORT and STRICT passed with optimization on and off on both K2s for both original Lite inputs and the revised facade (63 s).
 - Two discarded variants illustrate limits. Adding subtype discovery to argument reads gained one and lost one on 12 positions (92 launches in 561 s). Replacing a binary library while omitting a type nested in a secondary constructor parameter added nothing on 13 shared positions (116 launches in 491 s). Seven applications failed loading the missing class.
+
+### Single and collection results
+
+Use the [5bb30838 selections](experiments.md#additional-selections-on-macos-arm64). Put the first four `jobs-` runs on both sides, then add `jobs-full` on the second side. On 32 common positions the replay gained five, retained 19 and left eight uncredited. The four-input planner retained a witness at all 24. Replacing the earlier inputs would have lost three on 30 shared positions.
+
+- The original controls took 136 K2 launches in 480 s with reuse for `jobs-react`. The new test recorded 12 value changes, nine public warning changes and nine survivors (112 launches in 359 s). REPORT and STRICT passed with optimization on and off on both K2s (34 s).
+- Returning a list instead of the selected constructor, returning single functions or properties instead of collections and nesting lists of supertypes exposed four changes. Unexpected fallback warnings for both parent queries exposed the fifth. Keeping the ordinary fallback available let ten more programs finish than in a standalone variant (90 launches in 301 s).
+
+### Abstract superclass receiver precedence
+
+On `5bb30838` put `terminal-now` and `joined-existing` on both sides. Add `joined-orders` on the second side. On 21 shared positions the replay gained **six** and retained three. The four-input planner preserved all nine. Twelve positions remain uncredited.
+
+- The original method-owner test yielded eight survivors, three compiler errors and six disagreements (46 K2 launches in 144 s). All six disagreements became observable on both K2s through positional and named calls. A receiver implementing only the interface entered the body twice in interface-first order. With the abstract class first the receiver was correctly rejected.
+- The other trials in `joined-orders` yielded three survivors, one compiler failure and two disagreements with compilation failing only on 2.5.0 (44 launches in 198 s). REPORT and STRICT passed with optimization on and off on both K2s in 19 s. The same interface-first regression appeared on the unmodified compiler before `ee73e17c`. Neither this regression nor the disagreements earn credit.
+- An independent check of inherited Any methods against callable references and a separate data-class receiver yielded 25 survivors and one compiler failure on 26 paired sites (60 launches in 189 s). No new input retained for this shape.
+
+### Checking earlier evidence on unchanged methods
+
+Use [method comparison](incremental-score.md) with the original `33c60d07` campaign and all five `jobs-` runs, both `terminal-` runs at `5bb30838`, `token-recent` and both `joined-` runs. Of 1,424 previous witnesses, 14 retained a detector and 1,410 need replay. Thirteen original observation pairs repeated exactly.
+
+- Of 16 first detections relative to the campaign, six had no paired input, seven had survived under another profile and three had only unconfirmed outcomes. The earlier 26 follow-ups had already covered five of the 16 via `packet-edges`. The remaining eleven are the five registry and six dispatch changes above. No historical credit changes.
+- Compare `terminal-now`, `token-recent` and `jobs-full` with the three `revisit-` runs on `b3864986`. All 33 public observation pairs reproduced (160 launches in 553 s). Substituting the four earlier `jobs-` runs for `jobs-full` on the base side identified exactly the five first detections again.

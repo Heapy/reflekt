@@ -4,6 +4,8 @@
 
 **40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b3864986`, 4,741 sites require **1,897** and **4,030** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
+The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986`. The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
+
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
@@ -158,6 +160,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 5bb30838 | Abstract superclass receiver precedence in both parent orders. Retained all three erased argument detections. | 6 / 21 |
+| 5bb30838 | Single and collection results with fallback. Four additional values and one new warning pair. All 19 earlier detections retained. | 5 / 32 |
 | 5bb30838 | Public function discovery alongside Lite facade enumeration. Recovered the omitted file-selection witness. Four retained. Separate adapter classpath. | 4 / 17 |
 | 5bb30838 | Erased positional, named and defaulted arguments. A third detection lacked an earlier pair. One compiler error. | 2 / 7 |
 | ee73e17c | All 16 method annotation observations reproduced on nine unchanged sites. | Repeat only |

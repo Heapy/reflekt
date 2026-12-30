@@ -1257,4 +1257,27 @@ at_slots lite-functions facades 51 683 904 1203 1253 1301 1471 1845 2324 2399 31
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-facades facades
 # Verify the adapter-inclusive current-plan.json digest for both facades pilots.
 # 2c807f6a2d34320a72f4b192708a8c9f0177312821376dcc7727024fd882574d
+# Start again at 5bb30838.
+at_slots jobs-unindexed unindexed-members 8 89 998 2408 3197 3483 3697
+at_slots jobs-react unindexed-members 206 397 656 706 1605 1820 2411 2539 3248 3613 3728 4251 4638
+at_slots jobs-hierarchy hierarchy 1410 2373 2752 3304 3511 4667
+at_slots jobs-packet packet-edges 1103 1410 2752 3260 3304 3683 3933 4151 4537
+# Add JobIndex.kt and the input and diagnostic entries from 6d4529f2.
+at_slots jobs-full job-index 8 89 206 397 656 706 998 1103 1410 1605 1820 2373 2408 2411 2539 2752 3197 3248 3260 3304 3483 3613 3683 3697 3728 3933 4151 4251 4537 4638
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zv-fallbackjobs job-index
+# Start again at 5bb30838.
+at_slots joined-existing method-owners 260 446 583 670 974 1113 1638 2019 2441 2608 2669 2918 3317 3425 3909 4019 4399
+# Add Couriers.kt and its input and diagnostic entries from 858a9fe4.
+at_slots joined-orders courier-calls 260 583 670 974 1113 2019 2669 2918 3317 3425 3909 4019
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-courier-calls courier-calls
+```
+
+On `b3864986` run
+
+```bash
+select_plan 9c62d120aa1693f6337c2185e772c19a0016a29976f0cde666a361092d5809f9
+at_slots revisit-gauge erased-gauges 272 588 4052
+at_slots revisit-token generic-registry 137 319 1354 1841 2058 3087 3904 4591 4664
+# Add JobIndex.kt and the input and diagnostic entries from 6d4529f2.
+at_slots revisit-job job-index 216 403 659 708 1098 1603 1817 2372 2407 2410 2539 3260 3315 3501 3708 3722 3757 4178 4280 4569 4671
 ```
