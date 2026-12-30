@@ -2,10 +2,11 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ef396648`, 4,594 sites require **1,838** and **3,905** kills respectively. The compiler source tree is unchanged through `d4c400aa`, but runtime changes require fresh controls. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `bccd7bf0`, 4,605 sites require **1,842** and **3,915** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `bccd7bf0` Lite markers and annotation order since `ef396648` | 4,605 | 4,534 | 4,567 | 15 | 23 |
 | `e808b536` format 49 | 4,594 | 4,593 | 4,568 | 0 | 26 |
 | `2a70705f` query-side overload reads | 4,593 | 4,289 | 4,517 | 27 | 49 |
 | `d5010b88` generic bounds | 4,591 | 4,322 | 4,535 | 37 | 19 |
@@ -150,7 +151,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| ef396648 | Java parent selection, array variance and missed observations. The same projection change occurred in two comparisons. Count it once. Fifteen retained. | 28 / 56 |
+| ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
 | e808b536 | Excluded overloads after query specialization. Retained 24. Of 13 older observations, 12 reproduced and one lost its 2.4.21 hit. | 1 / 62 |
 | d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |
 | 914d1d20 | Excluded binary overloads and member counts. Thirteen retained and eight further changes on newly paired sites. | 2 / 39 |
