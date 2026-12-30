@@ -32,6 +32,20 @@ class VersionPathsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "contradicts"):
                 classify(self.plan, self.flags + self.answers, hits | {key: {v: ["example"] for v in VERSIONS}})
 
+    def test_callback_hint_needs_a_guard_and_cannot_override_a_real_hit(self):
+        first, second = VERSIONS
+        answers = [r.replace("guarded_callers", "guarded_receiver") for r in self.answers]
+        result = classify(self.plan, self.flags + answers)
+        self.assertEqual(result["sites"]["b"]["paths"], {second: "guarded_receiver"})
+        self.assertEqual(result["denominator"], 4)
+        hits = {key: {first: [], second: []} for key in "abcd"}
+        hits["b"][second] = ["example"]
+        with self.assertRaisesRegex(ValueError, "contradicts"):
+            classify(self.plan, self.flags + answers, hits)
+        with self.assertRaisesRegex(ValueError, "classification"):
+            classify(self.plan, [r.replace("\tguarded", "\topen") if r.endswith("\tguarded") else r
+                                 for r in answers])
+
     def test_reject_incomplete_instructions_duplicate_flags_and_unpaired_plans(self):
         for flags in ([], self.flags[:1], self.flags * 2, [f[:-1] + "1" for f in self.flags]):
             with self.assertRaises(ValueError):

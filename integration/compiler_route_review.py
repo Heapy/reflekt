@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from compiler_mutation.plan import VERSIONS, digest
-from compiler_pilot_deltas import read_ledger
+from compiler_pilot_deltas import read_ledger, replay
 from compiler_profile_grade import CHANGES, PUBLIC, STATUSES, check_coverage, suite_witness
 from compiler_profile_inputs import PROFILE_NAMES
 from compiler_profile_routes import route
@@ -86,16 +86,31 @@ def read_review(replay, pin, archives, budget):
     return dict(review(plan, ledgers, budget), replay=pin)
 
 
+def read_campaign(checkout, archive, bundle, plan_id, results, summary, budget):
+    plan = json.loads((Path(archive) / "current-plan.json").read_bytes())
+    if digest(plan) != plan_id:
+        raise ValueError("Campaign and compiler plan differ")
+    ledger = replay(plan_id, checkout, archive, bundle, results, summary, campaign=True)
+    return dict(review(plan, [ledger], budget), campaign=dict(bundle=bundle, results=results, summary=summary))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--replay", nargs=2, required=True, metavar=("REPORT", "SHA256"))
-    parser.add_argument("--archives", nargs="+", type=Path, required=True, help="All before then after archives in replay order")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--replay", nargs=2, metavar=("REPORT", "SHA256"), help="Pinned pilot comparison")
+    source.add_argument("--campaign", nargs=6, metavar=("CHECKOUT", "ARCHIVE", "BUNDLE", "PLAN", "RESULTS", "SUMMARY"),
+                        help="Verify one full campaign using its original checkout and four independent pins")
+    parser.add_argument("--archives", nargs="+", type=Path, help="All before then after archives for --replay")
     parser.add_argument("--hybrid", type=int, default=4)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if any(args.out.resolve().is_relative_to(p.resolve()) for p in args.archives):
+    if bool(args.archives) != bool(args.replay):
+        parser.error("Use --archives only with --replay and supply both together")
+    archives = args.archives or [Path(args.campaign[1])]
+    if any(args.out.resolve().is_relative_to(p.resolve()) for p in archives):
         parser.error("Choose output outside the archives")
-    result = read_review(*args.replay, args.archives, args.hybrid)
+    result = (read_campaign(*args.campaign, args.hybrid) if args.campaign
+              else read_review(*args.replay, archives, args.hybrid))
     with args.out.open("x") as stream:
         json.dump(result, stream, indent=2, sort_keys=True)
         stream.write("\n")

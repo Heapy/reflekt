@@ -62,7 +62,15 @@ python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5
 
 ### Check the four-input schedule
 
-After independent replay, use the same shell and keep the archives in replay order. The review rechecks the ledger pins and control coverage. It runs the current planner on the union of measured profiles, then lists sites where no previously detecting input would run. Empty status lists mean untried pairs. Mixed results flag a repeated name whose outcome or credit changed, for example after a fixture repair.
+For a full campaign alone, use the [archived checkout and pins](../../docs/compiler-mutation-progress.md#reproduce) from the repository root. This verifies every shard before applying the current input priorities. Use the same budget on both sides when comparing schedules. No new score is assigned.
+
+```bash
+python3 integration/compiler_route_review.py --hybrid 4 \
+  --campaign "$frozen" "$archive" "${pins[3]}" "${pins[5]}" "${pins[7]}" "${pins[9]}" \
+  --out "$frozen/schedule.json"
+```
+
+For a comparison including pilots, use the same shell as the independent replay and keep the archives in replay order. The review rechecks the ledger pins and control coverage. It runs the current planner on the union of measured profiles, then lists sites where no previously detecting input would run. Empty status lists mean untried pairs. Mixed results flag a repeated name whose outcome or credit changed, for example after a fixture repair.
 
 ```bash
 python3 "$branch/integration/compiler_route_review.py" --hybrid 4 \

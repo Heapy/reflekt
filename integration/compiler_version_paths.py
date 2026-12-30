@@ -7,7 +7,7 @@ from pathlib import Path
 from compiler_branch_paths import default_asm, scan_payloads
 from compiler_mutation.plan import VERSIONS, digest
 
-KINDS = {"guarded", "guarded_callers", "no_direct_caller", "open"}
+KINDS = {"guarded", "guarded_callers", "guarded_receiver", "no_direct_caller", "open"}
 
 
 def requests(plan):

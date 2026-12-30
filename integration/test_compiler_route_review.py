@@ -1,13 +1,16 @@
+from contextlib import redirect_stderr
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_observability import map_sites
-from compiler_route_review import read_review, review
+from compiler_route_review import main, read_campaign, read_review, review
 from test_compiler_profile_routes import population
 
 
@@ -103,6 +106,39 @@ class RouteReviewTest(unittest.TestCase):
                 review(self.plan, [bad], 1)
         with self.assertRaisesRegex(ValueError, "inventory"):
             review(dict(self.plan, population="pilot"), [ledger], 1)
+
+    def test_command_keeps_campaign_and_comparison_archives_separate(self):
+        with TemporaryDirectory() as work:
+            campaign = ["--campaign", "src", work, "bundle", "plan", "results", "summary"]
+            comparison = ["--replay", "report", "sha"]
+            archives = ["--archives", work]
+            for args in [campaign + comparison, campaign + archives, comparison, archives, campaign]:
+                with self.subTest(args=args), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as failure:
+                    with patch("sys.argv", ["review", *args, "--out", str(Path(work) / "report")]):
+                        main()
+                self.assertEqual(failure.exception.code, 2)
+            self.assertEqual(list(Path(work).iterdir()), [])
+
+    def test_campaign_requires_full_replay_and_preserves_every_pin(self):
+        rows = self.ledger("foreign", "enums")
+        trial(rows[0], "foreign")
+        with TemporaryDirectory() as work, patch("compiler_route_review.replay", return_value=rows) as verify:
+            path = Path(work) / "current-plan.json"
+            path.write_text(json.dumps(self.plan))
+            args = ("checkout", work, "bundle", digest(self.plan), "results", "summary", 1)
+            result = read_campaign(*args)
+            verify.assert_called_once_with(digest(self.plan), "checkout", work, "bundle", "results", "summary",
+                                           campaign=True)
+            self.assertEqual(result["purpose"], "routing-review-no-score")
+            self.assertEqual(result["campaign"], dict(bundle="bundle", results="results", summary="summary"))
+            self.assertEqual(result["plan"], digest(self.plan))
+            self.assertEqual([row["id"] for row in result["displaced"]], ["a"])
+            verify.side_effect = ValueError("Incomplete campaign")
+            with self.assertRaisesRegex(ValueError, "Incomplete campaign"):
+                read_campaign(*args)
+            path.write_text(json.dumps(dict(self.plan, population="pilot")))
+            with self.assertRaisesRegex(ValueError, "plan differ"):
+                read_campaign(*args)
 
     def test_replay_binds_both_ledgers_in_order_and_the_plan(self):
         with TemporaryDirectory() as work:
