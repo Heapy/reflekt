@@ -8,6 +8,7 @@ import kotlin.reflect.KType
 // never request the caller, even when they share this declaration.
 internal class CallerHeaders(
     signature: KType, private val constructor: Boolean, instance: Boolean, jvmDispatch: Boolean,
+    unavailable: (() -> Nothing)? = null,
 ) {
     val descriptorConstructor = constructor && !jvmDispatch
     private val slots = signature.arguments
@@ -15,6 +16,7 @@ internal class CallerHeaders(
 
     // Enum initialization can reenter reflection. Publish only successful reads.
     private val ready by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        unavailable?.invoke()
         var result = if (constructor) null else slots.last().type
         for (i in start until slots.lastIndex) {
             // The first value parameter requiring an adapter selects the return

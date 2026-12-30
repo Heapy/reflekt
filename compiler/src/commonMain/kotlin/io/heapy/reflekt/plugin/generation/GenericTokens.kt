@@ -68,7 +68,8 @@ internal class GenericTokens(
         val bounds = parameters.map { p ->
             val declared = original?.typeParameters?.getOrNull(p.index)?.superTypes
             p.superTypes.mapIndexed { index, type ->
-                token(type.inheritedType(declared?.getOrNull(index), inherited, bound = true)) ?: return false
+                val bound = type.inheritedType(declared?.getOrNull(index), inherited, bound = true)
+                signatureToken(bound, member = owner != null) ?: return false
             }
         }
         for (p in parameters) {
@@ -79,7 +80,9 @@ internal class GenericTokens(
         true
     }
 
-    fun token(type: IrType): IrExpression? = with(body) {
+    fun token(type: IrType): IrExpression? = signatureToken(type, member = false)
+
+    fun signatureToken(type: IrType, member: Boolean): IrExpression? = with(body) {
         val simple = type as? IrSimpleType ?: return null
         when (val classifier = simple.classifier.owner) {
             is IrTypeParameter -> {
@@ -92,17 +95,24 @@ internal class GenericTokens(
                     invoke("definiteParameterType", irInt(index))
                 else invoke("parameterType", irInt(index), irBoolean(simple.isMarkedNullable()))
             }
-            is IrClass -> classToken(simple, classifier)
+            is IrClass -> {
+                val value = classToken(simple, classifier, member) ?: return null
+                if (!member || !(classifier.isOptionalClassifier(sink.parent) ||
+                        classifier.symbol == builtins.arrayClass && simple.hasOptionalClassifier(sink.parent))) return value
+                catchAbsentClass(symbols, sink.parent, value) { error ->
+                    invoke("missingType", irGet(error), irBoolean(simple.isMarkedNullable()))
+                }
+            }
             else -> null
         }
     }
 
-    private fun classToken(simple: IrSimpleType, classifier: IrClass): IrExpression? = with(body) {
+    private fun classToken(simple: IrSimpleType, classifier: IrClass, member: Boolean): IrExpression? = with(body) {
         val javaArray = simple.hasFlexibleArrayElements()
         val projections = simple.arguments.map { arg ->
             if (arg is IrTypeProjection) {
                 val kind = if (javaArray) Variance.INVARIANT else arg.variance
-                invoke("projection", variance(kind), token(arg.type) ?: return null)
+                invoke("projection", variance(kind), signatureToken(arg.type, member) ?: return null)
             } else invoke("projection", irNull(), irNull())
         }
         val owner = if (classifier.symbol == builtins.arrayClass) {

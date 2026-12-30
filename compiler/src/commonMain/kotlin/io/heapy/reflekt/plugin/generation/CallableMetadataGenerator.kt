@@ -176,7 +176,9 @@ internal class CallableMetadataGenerator(
         if (generic != null || target is IrSimpleFunction && target.typeParameters.isNotEmpty()) return generic
         val flexible = target is IrSimpleFunction && target.isFakeOverride &&
             (target.returnType.containsFlexibleArray() || target.parameters.any { it.type.containsFlexibleArray() })
-        if (!flexible && flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasTypeMarkers() }) return null
+        val optional = target.parent is IrClass && (target.returnType.hasOptionalClassifier(sink.parent) ||
+            target.parameters.any { it.type.hasOptionalClassifier(sink.parent) })
+        if (!optional && !flexible && flags and FUNCTION_MARKED_RETURN == 0 && target.parameters.none { it.type.hasTypeMarkers() }) return null
         return GenericTokens(symbols, this, sink, target.parentClassOrNull)
     }
 
@@ -234,7 +236,7 @@ internal class CallableMetadataGenerator(
         val tokens = if (function == null) generic else GenericTokens(symbols, this, sink, target.parentClassOrNull, target as IrSimpleFunction)
         val signature = if (tokens == null) irCall(typeOf).apply { typeArguments[0] = functionType }
         else {
-            val value = tokens.token(functionType) ?: return false
+            val value = tokens.signatureToken(functionType, member = target.parent is IrClass) ?: return false
             if (target.signatureSize() > REGISTRATION_LIMIT) boundedPayload(plugin, parent, value) else value
         }
         if (function != null && tokens?.declare(function, inherited) != true) return false

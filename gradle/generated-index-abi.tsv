@@ -59,3 +59,4 @@
 48	compatible	b46184be4f614551687c2d495e2d1a2813f22be58ceec45a71c221ba4081d7dc	ClassOperation adds an internal readsSignatures predicate. JVM overload groups use the existing signatureHeaders call. Older providers omit these reads.
 49	breaking	7b44d8a645cbd5d7d66f160aa51470e86c98fcf7259eb3b27d058a2d23ba1ec5	KType.classifier queries call indexedClassifier to resolve descriptor bounds. Format 48 runtimes lack this method.
 50	breaking	1d215826e326dc0aafec9a315668e2d966faaf9b9c516b97ed9b8a2bfaf97fbe	Generated annotation queries use orderedAnnotationDefaults and providers register backing fields with MetadataBuilder.fieldAnnotations. Rebuild all indexed modules.
+51	breaking	7143046d15583d8b9cd24ceda0527057382814d7f2e08dc6a79efdcd836069b3	Generated member signatures report absent classifiers through MetadataBuilder.missingType. Rebuild all indexed modules.

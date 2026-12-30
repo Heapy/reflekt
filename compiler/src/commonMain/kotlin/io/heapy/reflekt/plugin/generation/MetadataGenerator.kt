@@ -230,7 +230,16 @@ internal class MetadataGenerator(
 
     private fun IrBlockBodyBuilder.emitSignatureHeaders(sink: IrValueParameter, owner: IrClass) {
         for (group in index.annotationAccess(owner.file).signatureHeaders(owner)) {
-            val types = literalList(plugin, symbols, builtins.kClassClass.starProjectedType, group.types.map { ownerToken(it) })
+            val element = builtins.kClassClass.starProjectedType
+            var guarded = false
+            val rows = group.types.map { type ->
+                val value = ownerToken(type)
+                if (!type.isOptionalClassifier(sink.parent)) value else {
+                    guarded = true
+                    isolate(symbols, sink.parent, type, value, irNull(element.makeNullable()))
+                }
+            }
+            val types = literalList(plugin, symbols, element, rows, guarded)
             +irCall(symbols.metadataMethod(sink, "signatureHeaders")).apply {
                 arguments[0] = irGet(sink)
                 arguments[1] = irString(group.name)

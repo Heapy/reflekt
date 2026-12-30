@@ -49,6 +49,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     private var callableBits = 0
     private var callableAnnotations: List<Annotation>? = null
     private var annotationGroup: MemberAnnotations? = null
+    private var missingSignature = false
     private var getterAnnotations: List<Annotation>? = emptyList()
     private var delegate: ((Arguments) -> Any?)? = null
     private var callableParameters: List<KTypeParameter> = emptyList()
@@ -202,6 +203,11 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
         VariableBounds.install(typeParameter(index), bounds)
     }
 
+    public fun missingType(failure: NoClassDefFoundError, nullable: Boolean): KType {
+        check(!finished)
+        return MissingType(failure, nullable).also { missingSignature = true }
+    }
+
     public fun definiteParameterType(index: Int): KType = DefinitelyNotNull(parameterType(index, false))
 
     public fun parameterType(index: Int, nullable: Boolean): KType {
@@ -217,18 +223,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     /** Zero-based positions whose use-site projection repeats the declared Kotlin variance. */
     public fun projectedClassType(
         type: KClass<*>, nullable: Boolean, mutable: Boolean, redundant: IntArray, vararg args: KTypeProjection,
-    ): KType {
-        require(redundant.isNotEmpty())
-        val positions = redundant.copyOf()
-        for (i in positions.indices) {
-            val index = positions[i]
-            require(index in args.indices && (i == 0 || positions[i - 1] < index))
-            require(args[index].variance == KVariance.IN || args[index].variance == KVariance.OUT)
-        }
-        val arguments = MarkedList(args.asList().immutableCopy(), emptyList(), positions)
-        val token = TypeReference(type, arguments, nullable)
-        return if (mutable) token.asMutable() else token
-    }
+    ): KType = type.projectedToken(nullable, mutable, redundant, args)
 
     public fun extensionType(type: KType, marker: ExtensionFunctionType): KType =
         TypeReference(requireNotNull(type.classifier), MarkedList(type.arguments, listOf(marker)), type.isMarkedNullable)
@@ -329,6 +324,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
         finishCallable()
         finished = true
         annotationGroup?.close()
+        if (missingSignature) MissingSignatures.link(this, jvmDispatch)
         return ClassMetadata(
             annotations = annotations?.annotationSnapshot(),
             superclasses = superclasses?.immutableCopy(),

@@ -179,6 +179,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun fieldAnnotations (Lkotlin/jvm/functions/Function0;)V
 	public final fun getterAnnotations (Ljava/util/List;)V
 	public final fun inheritedFrom ([I)V
+	public final fun missingType (Ljava/lang/NoClassDefFoundError;Z)Lkotlin/reflect/KType;
 	public final fun nestedClassHeaders (Ljava/util/List;Lkotlin/reflect/KClass;)V
 	public final fun nestedClasses (Ljava/util/List;)V
 	public final fun parameter (Ljava/lang/String;ILjava/util/List;)V

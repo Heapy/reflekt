@@ -148,7 +148,7 @@ internal fun buildMetadata(initialize: MetadataBuilder.() -> Unit): ClassMetadat
 private fun List<KTypeProjection>.needsLocalType(): Boolean {
     for (argument in this) {
         val type = argument.type
-        if (type is DefinitelyNotNull || type is TypeReference) return true
+        if (type is DefinitelyNotNull || type is TypeReference || type is MissingType) return true
     }
     return false
 }
@@ -167,6 +167,21 @@ internal fun KClassifier.token(arguments: List<KTypeProjection>, nullable: Boole
     arguments.size == 1 -> Reflection.typeOf(java, arguments[0])
     arguments.size == 2 -> Reflection.typeOf(java, arguments[0], arguments[1])
     else -> Reflection.typeOf(java, *arguments.toTypedArray())
+}
+
+internal fun KClass<*>.projectedToken(
+    nullable: Boolean, mutable: Boolean, redundant: IntArray, args: Array<out KTypeProjection>,
+): KType {
+    require(redundant.isNotEmpty())
+    val positions = redundant.copyOf()
+    for (i in positions.indices) {
+        val index = positions[i]
+        require(index in args.indices && (i == 0 || positions[i - 1] < index))
+        require(args[index].variance == KVariance.IN || args[index].variance == KVariance.OUT)
+    }
+    val arguments = MarkedList(args.asList().immutableCopy(), emptyList(), positions)
+    val token = TypeReference(this, arguments, nullable)
+    return if (mutable) token.asMutable() else token
 }
 
 /** Both candidates share a KClass. A flexible or foreign type may match neither KType. */

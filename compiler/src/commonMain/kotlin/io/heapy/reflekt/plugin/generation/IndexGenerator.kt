@@ -129,18 +129,26 @@ internal class IndexGenerator(
 internal fun IrBuilderWithScope.isolate(
     symbols: CompilerSymbols, parent: IrDeclarationParent, source: IrDeclarationWithName,
     registration: IrExpression, fallback: IrExpression? = null,
-): IrExpression {
+): IrExpression = catchAbsentClass(symbols, parent, registration) { missing ->
     val unavailable = symbols.links(parent).unavailable
-    val missing = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
-        Name.identifier("missing"), unavailable.owner.parameters.first().type)
     val report = irCall(unavailable).apply {
         arguments[0] = irGet(missing)
         arguments[1] = irString(source.fqNameWhenAvailable?.asString() ?: source.name.asString())
     }
-    val handler = if (fallback == null) report else irBlock(resultType = fallback.type) {
+    if (fallback == null) report else irBlock(resultType = fallback.type) {
         +report
         +fallback
     }
+}
+
+internal fun IrBuilderWithScope.catchAbsentClass(
+    symbols: CompilerSymbols, parent: IrDeclarationParent, registration: IrExpression,
+    recover: (IrVariable) -> IrExpression,
+): IrExpression {
+    val failure = symbols.links(parent).unavailable.owner.parameters.first().type
+    val missing = buildVariable(parent, startOffset, endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
+        Name.identifier("missing"), failure)
+    val handler = recover(missing)
     return irTry(handler.type, registration, listOf(IrCatchImpl(startOffset, endOffset, missing, handler)), null)
 }
 

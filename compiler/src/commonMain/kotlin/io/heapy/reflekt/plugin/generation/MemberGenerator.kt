@@ -201,6 +201,3 @@ internal class MemberGenerator(
         return literalList(plugin, symbols, element, values)
     }
 }
-
-internal fun IrClass.mayBeMissing(parent: IrDeclarationParent): Boolean =
-    fileOrNull == null || fileOrNull !== (parent as? IrDeclaration)?.fileOrNull

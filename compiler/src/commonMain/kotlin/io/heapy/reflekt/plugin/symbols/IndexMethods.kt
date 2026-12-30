@@ -104,6 +104,7 @@ internal class IndexMethods(
             "bounds" -> method(name, int, array(type), varargElement = type)
             "definiteParameterType" -> method(name, int, result = type)
             "parameterType" -> method(name, int, bool, result = type)
+            "missingType" -> method(name, requiredClass("java.lang.NoClassDefFoundError").symbol.defaultType, bool, result = type)
             "classType" -> method(name, token, bool, bool, array(projection), result = type, varargElement = projection)
             "projectedClassType" -> method(name, token, bool, bool, builtins.intArray.defaultType, array(projection),
                 result = type, varargElement = projection)
