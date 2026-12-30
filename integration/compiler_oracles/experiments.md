@@ -759,3 +759,13 @@ at_slots parent-classes class-queries 1595 2199 2622 3620 4229
 at_slots parent-release release-parents 115 274 367 420 553 650 884 1114 1117 1122 1271 1558 1595 1831 2156 2199 2514 2622 3299 3376 3620 3787 3943 4013 4123 4190 4229
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-uu-parents release-parents
 ```
+
+On `51dd8b77` run
+
+```bash
+select_plan c0085e7d3f7b08bc934bca199ac5bc70d6afeac005aa160f561af4b545ca3206
+at_slots hidden-service service-discovery 162 384 985 1016 1228 1505 1602 1881 1917 2028 2497 2516 3066 3361 3633 3685 3821 3922 3962 3993 4033 4237
+at_slots hidden-creators creator-rows 162 864 985 1016 1505 1602 1881 2368 3361 3821 3922 3993 4033 4237
+at_slots hidden-providers store-providers 162 384 864 985 1016 1228 1505 1602 1881 1917 2028 2368 2497 2516 3066 3361 3580 3633 3685 3821 3922 3962 3993 4033 4217 4237 4261
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-vv-hidden store-providers
+```

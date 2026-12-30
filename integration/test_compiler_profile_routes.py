@@ -269,6 +269,22 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["service-discovery", "suite", "class-queries", "release-parents"]] * 2
                          + [["service-discovery", "suite", "class-queries", "replacement"]])
 
+    def test_private_nested_headers_require_a_paired_provider_input(self):
+        names = ["abstract", "creator-rows", "store-providers", "service-discovery", "suite"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["store-providers"][VERSIONS[-1]].remove(3)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("TypeAnalyzer", "nestedTypes"), ("MetadataGenerator", "emitNestedHeaders"),
+            ("ClassAnalyzer", "companionDeclaration"), ("ClassAnalyzer", "companionDeclaration"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["store-providers", "suite", "service-discovery", "creator-rows"]] * 3
+                         + [["service-discovery", "suite", "creator-rows", "abstract"]])
+
     def test_discovery_keeps_the_older_class_queries_when_both_have_paired_coverage(self):
         names = ["class-queries", "service-discovery", "suite", "replacement"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

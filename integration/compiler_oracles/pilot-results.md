@@ -295,3 +295,9 @@ A separate probe passed smaller numeric values through inherited generic paramet
 Compile a courier against an unannotated class and interface. Replace only the binary dependency, adding annotations to both parents and a new superinterface. Check the original caller's class flags, transitive parents and member dispatch before reading an unrelated binary class.
 
 On macOS, **five additions on 27 shared sites** reversed survivors. Three lost all parent initialization, one missed both interfaces and one skipped the unrelated class. The sixth change also failed under `class-queries`. `service-discovery` and `kotlin-relays` added no overlapping credit. The three earlier selections took 100 K2 launches in 369 s and the replacement arm took 150 in 460 s with 21 survivors. Both K2s agreed at four warnings in REPORT and STRICT under both optimization settings.
+
+### Private siblings on 51dd8b77
+
+Look up a named companion by class token. The private sibling before it and the companion each inherit a different enum annotation. A later sibling stays cold until queried. A second owner without a companion must visit both its children. At `9a8fa8d4` both K2s loaded the later sibling first and missed both children of the second owner. The unmodified compiler now agrees with Full.
+
+Of 17 paired changes on macOS, 15 repeated earlier credit. **One addition on 24 shared sites** reversed a `creator-rows` survivor, changing which siblings initialized and in what order. Another omitted all nested reads without a prior paired comparison. Five survived and five failed compilation. `store-providers` used 96 K2 launches in 314 s, `service-discovery` and `creator-rows` used 186 in 601 s. Both K2s matched two public warnings in REPORT and STRICT under both settings.

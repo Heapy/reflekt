@@ -83,6 +83,24 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("ship, has", "has, ship"), expected.replace("pen/2/3", "pen/0/0")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_companion_lookup_reads_private_siblings_until_the_first_match(self):
+        name = "store-providers"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 5,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("37:46", "companionObject"), ("38:46", "companionObjectInstance")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "stores", "Registry:[]", "Main:[west, local]", "true:[west, local]",
+            "true:[west, local, late]", "null:[west, local, late, hidden, disk]",
+        ])
+        for change in (expected.replace("west, local", "late, local"), expected.replace("Main:", "null:"),
+                       expected.replace("true:[west, local]", "false:[west, local]"), expected.replace(", hidden", "")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
         name = "service-discovery"
         self.assertNotIn(name, profiles.PARTIAL)

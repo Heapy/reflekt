@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "store-providers": ("StoreProviders", None, "boundary.StoreProvidersKt",
+                        "stores|Registry:[]|Main:[west, local]|true:[west, local]|true:[west, local, late]|null:[west, local, late, hidden, disk]"),
     "release-parents": ("CourierReader", None, "boundary.CourierReaderKt",
                         "directory|Courier:[]|true:[region]|[Any, Channel, Source, Transport]:[region, access, origin]|"
                         "ready:true:[region, access, origin, kind]"),
