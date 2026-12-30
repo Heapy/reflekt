@@ -75,6 +75,8 @@ RULES = (
     (r"^CallableMetadataGenerator\.(registrationFlags|emitAnyMethod|generate)$",
      "member-contract intersections route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitFull$", "catalog-keys facts platform-types route-registry slots defaults bridges"),
+    # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
+    (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
@@ -176,7 +178,7 @@ RULES = (
     # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
     (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation hidden java-history"),
     (r"IndexScope\.", "scope inherited hidden"),
-    (r"^IndexGenerator\.generatePart$", "partitions scope print-registry settings"),
+    (r"^IndexGenerator\.generatePart$", "partitions settings print-registry scope"),
     (r"IndexPartitions\.|IndexGenerator\.|^Discovery\.generate$", "partitions scope settings"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
     (r"ReferenceGenerator\.prepareConstructorEntry$", "ticket-sales handles bridges"),
