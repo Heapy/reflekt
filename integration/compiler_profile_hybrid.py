@@ -168,8 +168,9 @@ RULES = (
     (r"\.(abstractCreation|modifierBits|companionDeclaration)", "abstract related-indexed enums"),
     (r"LiteralAnalyzer\.indexCovers$", "class-queries stored related-indexed bindings"),
     (r"^MemberGenerator\.callables$", "unindexed-members exact-lookup bindings accessors"),
-    (r"MemberGenerator\.(collection|property)$|LiteralCallGenerator\.lowerMembers$"
-     r"|ClassEmission\.getEmittedByMembers$", "unindexed-members exact-lookup accessors bindings"),
+    (r"MemberGenerator\.(collection|property)$|LiteralCallGenerator\.lowerMembers$",
+     "unindexed-members exact-lookup accessors bindings"),
+    (r"^ClassEmission\.getEmittedByMembers$", "unindexed-members job-index exact-lookup accessors bindings"),
     (r"^CallableAnalyzer\.constructorsFor$", "unindexed-members related-indexed restricted hidden related"),
     (r"^CallableAnalyzer\.getSingle$", "job-index unindexed-members exact-lookup related scope hidden"),
     (r"^CallableAnalyzer\.analyzeCallables$", "unindexed-members job-index related-indexed hidden related"),

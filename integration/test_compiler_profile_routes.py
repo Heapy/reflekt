@@ -148,6 +148,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "ParentGenerator.lower": "packet-edges job-index hierarchy compatibility",
             "CallableAnalyzer.getSingle": "job-index unindexed-members exact-lookup related",
             "CallableAnalyzer.analyzeCallables": "unindexed-members job-index related-indexed hidden",
+            "ClassEmission.getEmittedByMembers": "unindexed-members job-index exact-lookup accessors",
             "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
@@ -1552,6 +1553,18 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["unindexed-members", "suite", "exact-lookup"]] * 2 +
                          [["exact-lookup", "suite", "accessors"]] +
                          [["unindexed-members", "suite", "exact-lookup"]] * 2)
+
+    def test_member_emission_pairs_supertype_warnings_only_with_a_shared_observer(self):
+        names = ["suite", "accessors", "job-index", "exact-lookup", "unindexed-members"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["job-index"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"]:
+            site["method"] = "getEmittedByMembers"
+            for target in site["targets"].values():
+                target["path"] = "ClassEmission.kt"
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(rows[0]["planned"], ["unindexed-members", "suite", "job-index", "exact-lookup"])
+        self.assertEqual(rows[1]["planned"], ["unindexed-members", "suite", "exact-lookup", "accessors"])
 
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
