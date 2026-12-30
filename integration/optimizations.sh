@@ -12,8 +12,13 @@ if [[ $# -lt 2 ]]; then set -- "$version" all; fi
 for pass in "${@:2}"; do
     log="$folder/no-$pass.log"
     ./gradlew -p "$folder" -Pcompiler="$version" -PdisabledOptimizations="$pass" -Pfallback=false \
-        --console=plain :probe:run :probe:runWithFull :lite:run :app:withoutReflect > "$log" 2>&1 ||
+        --console=plain :probe:run :probe:runWithFull :probe:installDist :lite:run :app:withoutReflect > "$log" 2>&1 ||
         { tail -80 "$log"; exit 1; }
+    if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then
+        "$REFLEKT_CONVERSION_JAVA" -cp "$folder/probe/build/install/probe/lib/*" \
+            cases.staticinit.ConversionFailuresKt > "$folder/conversions-$pass.txt"
+        diff -u "$folder/conversions-oracle.txt" "$folder/conversions-$pass.txt"
+    fi
     diff -u <(grep '^lite-access ' "$folder/lite-true.log") <(grep '^lite-access ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")
     grep -Fxq 'Static reflection OK' "$log"

@@ -146,6 +146,7 @@ suspend fun main() {
     compareInitialization()
     compareInitializationEdges()
     cases.staticinit.compareStaticInitialization()
+    cases.staticinit.compareConversions()
     cases.valueslots.compareValueArguments(cases.valueslots.ValueArguments::class, cases.valueslots.ValueConstructor::class)
     compareDelegate()
     modality()

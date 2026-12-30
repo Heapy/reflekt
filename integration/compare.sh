@@ -7,10 +7,22 @@ folder=build/consumer-$version
 python3 integration/sync_consumer.py "$folder"
 python3 integration/generate.py "$folder" "$version"
 for module in oracle probe; do
-    ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" > "$folder/$module.log" 2>&1 ||
+    ./gradlew -p "$folder" -Pcompiler="$version" --console=plain ":$module:run" ":$module:installDist" > "$folder/$module.log" 2>&1 ||
         { cat "$folder/$module.log"; exit 1; }
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
+test "$(grep -c '^case conversion ' "$folder/oracle.txt")" -eq 37
+if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then
+    for module in oracle probe; do
+        "$REFLEKT_CONVERSION_JAVA" -cp "$folder/$module/build/install/$module/lib/*" \
+            cases.staticinit.ConversionFailuresKt > "$folder/conversions-$module.txt"
+    done
+    grep -Fxq 'case conversion create-2-7-typed ClassCastException' "$folder/conversions-oracle.txt"
+    grep -Fxq 'case conversion before-default NullPointerException' "$folder/conversions-oracle.txt"
+    grep -Fxq 'case conversion last-null NullPointerException' "$folder/conversions-oracle.txt"
+    grep -Fxq 'case conversion last-wrong ClassCastException' "$folder/conversions-oracle.txt"
+    diff -u "$folder/conversions-oracle.txt" "$folder/conversions-probe.txt"
+fi
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'case custom-class [false, true, 8, [8, 3], read, member, created, custom visibility] [members, members, constructors]' "$folder/oracle.txt"
 # ParentView delegates equals to MirrorOwner::class. Even the self-query traverses its parents.

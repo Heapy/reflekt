@@ -34,7 +34,7 @@ val partialCore = tasks.register<Jar>("partialCore") {
     from(original.elements.map { zipTree(it.single().asFile) })
     exclude("io/heapy/reflekt/index/IndexSink.class", "io/heapy/reflekt/metadata/MetadataBuilder.class")
     exclude("io/heapy/reflekt/invocation/ArgumentBinderKt.class", "io/heapy/reflekt/invocation/PairInvoker.class")
-    exclude("io/heapy/reflekt/invocation/TripleInvoker.class")
+    exclude("io/heapy/reflekt/invocation/TripleInvoker.class", "io/heapy/reflekt/invocation/ConversionErrorsKt.class")
 }
 dependencies {
     runtimeOnly(files(original))
@@ -57,7 +57,7 @@ cat > "$app/Flag.kt" <<'KOTLIN'
 package query
 import kotlin.reflect.KClass
 fun finalFlag(type: KClass<*>) = type.isFinal
-fun join(first: String, second: String, third: String) = first + second + third
+fun join(first: String, second: String, third: Boolean) = first + second + third
 KOTLIN
 cat > "$app/Explicit.kt" <<'KOTLIN'
 package io.heapy.reflekt.runtime
@@ -73,6 +73,7 @@ package query
 import io.heapy.reflekt.runtime.*
 import kotlin.reflect.KCallable
 class Box
+class Parcel(first: String, second: String, third: String)
 private fun ordinary(): KCallable<*> = ::Box
 fun main() {
     check(readFirst(::main).isEmpty() && readSecond(::main).isEmpty())
@@ -105,6 +106,18 @@ numbers() {
 package io.heapy.reflekt.invocation
 fun isOmitted(value: Any?): Boolean = false
 fun intArgument(value: Any?): $1 = $2
+KOTLIN
+}
+primitive() {
+    cat > "$lib/Primitive.kt" <<KOTLIN
+package io.heapy.reflekt.invocation
+fun rejectPrimitive(value: $1): Nothing = throw IllegalArgumentException()
+KOTLIN
+}
+construction() {
+    cat > "$lib/Construction.kt" <<KOTLIN
+package io.heapy.reflekt.invocation
+fun constructionFailure(failure: Throwable): $1 = failure
 KOTLIN
 }
 pair() {
@@ -144,6 +157,8 @@ valid() {
     sink MetadataBuilder
     builder ', flags: Int'
     numbers Int 'value as Int'
+    primitive 'Any?'
+    construction Throwable
     build "$@" :app:run > "$folder/$tag.log" 2>&1 || { tail -40 "$folder/$tag.log"; exit 1; }
     grep -Fxq 'Both adapters linked' "$folder/$tag.log"
     local classes=$folder/app/build/classes/kotlin/main/query
@@ -153,8 +168,10 @@ valid() {
     [[ $(grep -c 'NumbersKt.intArgument:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokePair:' "$folder/$tag.bytecode") -eq 2 ]]
     [[ $(grep -c 'InvokeDynamic .*:invokeTriple:' "$folder/$tag.bytecode") -eq 1 ]]
-    [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 3 ]]
+    [[ $(grep -c 'IndexSink.addType:' "$folder/$tag.bytecode") -eq 4 ]]
     [[ $(grep -c 'MetadataBuilder.plainParameter:' "$folder/$tag.bytecode") -eq 6 ]]
+    grep -q 'PrimitiveKt.rejectPrimitive:' "$folder/$tag.bytecode"
+    grep -q 'ConstructionKt.constructionFailure:' "$folder/$tag.bytecode"
     [[ $(grep -c 'AdapterKt.indexedContextParameters:' "$folder/$tag.bytecode") -eq 2 ]]
     grep -q 'ExplicitKt.indexedSingleConstructor:' "$folder/$tag.bytecode"
     grep -q 'FlagsKt.indexedClassFlag:' "$folder/$tag.bytecode"
@@ -188,6 +205,14 @@ triple String
 verify_broken_link "$folder" "$version" triple "Incompatible interface TripleInvoker" library/Triple app/Flag
 valid triple-restored
 diff -u "$folder/baseline.bytecode" "$folder/triple-restored.bytecode"
+primitive Any
+verify_broken_link "$folder" "$version" primitive "Incompatible helper rejectPrimitive" library/Primitive app/Flag
+valid primitive-restored
+diff -u "$folder/baseline.bytecode" "$folder/primitive-restored.bytecode"
+construction Any
+verify_broken_link "$folder" "$version" construction "Incompatible helper constructionFailure" library/Construction app/Main
+valid construction-restored
+diff -u "$folder/baseline.bytecode" "$folder/construction-restored.bytecode"
 sink String
 verify_broken_link "$folder" "$version" sink "Incompatible method IndexSink[.]addType" library/Sink app/First app/Second app/Main
 valid sink-restored

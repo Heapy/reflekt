@@ -18,6 +18,7 @@ open class Base {
 interface Greeter {
     fun greet(user: User): String
 }
+class Delivery(val enabled: Boolean, val amount: Int, val label: String)
 class User(val name: String = "Ada") {
     fun rank(offset: Int, factor: Int) = (name.length + offset) * factor
     fun <T> missing(value: T): Pair<T, Nothing?> = value to null
@@ -46,6 +47,11 @@ fun main() {
     check(user.name == "Ada")
     val rank = type.members.single { it.name == "rank" }
     check(rank.call(user, 4.toByte(), 6.toShort()) == 42)
+    val delivery = requireNotNull(Reflekt.findClass("domain.Delivery"))
+    @Suppress("UNCHECKED_CAST")
+    val create = delivery.constructors.single() as Function3<Any?, Any?, Any?, *>
+    check(runCatching { create(null, 2, "wrong") }.exceptionOrNull() is IllegalArgumentException)
+    check((create(true, 3.toByte(), "ok") as domain.Delivery).amount == 3)
     val welcome = requireNotNull(Reflekt.findClass("sample.Welcome"))
     val greet = welcome.members.single { it.name == "greet" }
     check(greet.parameters.first().type.classifier == Welcome::class)

@@ -126,8 +126,8 @@ jobs:
       COMPILER: ${{ matrix.kotlin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install a second JVM for annotation proxies and core contracts
-        if: matrix.suite == 'incremental' || (matrix.suite == 'consumer' && matrix.kotlin == '2.5.0')
+      - name: Install a second JVM for annotations, argument conversions and core contracts
+        if: matrix.suite == 'incremental' || matrix.suite == 'optimizations' || (matrix.suite == 'consumer' && matrix.kotlin == '2.5.0')
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -135,6 +135,9 @@ jobs:
       - name: Keep the annotation runner when switching the build back to JDK 17
         if: matrix.suite == 'incremental'
         run: echo "REFLEKT_ANNOTATION_JAVA=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
+      - name: Replay generated invocation failures on JDK 25
+        if: matrix.suite == 'optimizations'
+        run: echo "REFLEKT_CONVERSION_JAVA=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
