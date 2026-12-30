@@ -19,3 +19,16 @@ class Screen(val title: String, val size: Int) : Base() {
     fun render(id: String) = id
     fun label(id: Long) = "$label$id"
 }
+
+class Labels {
+    context(code: String, scale: Int, _: Boolean)
+    val amount: Int get() = scale * code.length
+
+    context(code: String, scale: Int, unit: Char)
+    private val Int.caption: String get() = "$code:${this * scale}$unit"
+
+    context(prefix: String, width: Int, _: Long)
+    var String.title: String
+        get() = prefix + this.padStart(width)
+        set(value) { require(value == prefix + this.padStart(width)) }
+}

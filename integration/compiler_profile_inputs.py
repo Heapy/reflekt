@@ -69,7 +69,8 @@ def stamp_methods():
 PROFILES = {
     "route-order": ("ScreenLayout", "RouteOrder", "boundary.RouteOrderKt",
                     "routing|7:true:true/4:true:true/5:true:true/2:true:true|"
-                    "17:true:true/11:true:true/10:true:true/7:true:true"),
+                    "17:true:true/11:true:true/10:true:true/7:true:true|"
+                    "6:true:true/3:true:true/3:true:true/0:true:true"),
     "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
                       "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"
                       "-/-/[id]/-/[id]|"

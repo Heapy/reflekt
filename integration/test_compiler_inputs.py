@@ -1258,14 +1258,17 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.FIXTURES / "RouteOrder.kt", command)
         self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        prefix, base, screen = expected.split("|")
+        prefix, base, screen, labels = expected.split("|")
         self.assertEqual(prefix, "routing")
-        for group, sizes in [(base, [7, 4, 5, 2]), (screen, [17, 11, 10, 7])]:
+        for group, sizes in [(base, [7, 4, 5, 2]), (screen, [17, 11, 10, 7]), (labels, [6, 3, 3, 0])]:
             self.assertEqual(group.split("/"), [f"{size}:true:true" for size in sizes])
         for replacement in ("-", "16:true:true", "17:true:false", "17:false:false"):
             changed = expected.replace("17:true:true", replacement)
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
+
+        self.assertEqual(audit.sample(f"routing|{base}|{screen}|-/-/3:true:true/-", expected),
+                         f"routing|{base}|{screen}|-/-/3:true:true/-")
 
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
