@@ -373,7 +373,8 @@ PROFILES = {
     "accessors": ("Accessors", None, "boundary.AccessorsKt",
                   "accessors.read|false:open:false|L:false:value:true|2|7|[tag]"),
     "abstract": ("Abstract", None, "boundary.AbstractKt", "class.creation|"
-                 "[abstract, denied, abstract, required, denied]|[abstract, sealed, abstract fun, final value, "
+                 "[abstract, denied, abstract, required, denied]|"
+                 "[abstract, abstract, abstract, abstract, sealed, abstract fun, final value, "
                  "final inner, open, final companion, final data]"),
     "binary-layout": ("SheetReader", None, "boundary.SheetReaderKt", "binary.layout|[]:[INITIAL, FINAL]|0|"
                       "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"

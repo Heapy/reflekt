@@ -44,7 +44,8 @@ private fun flags(type: KClass<*>): String = buildList {
 fun main(args: Array<String>) {
     val owners = listOf(OpenCtor::class, ClosedCtor::class, Optional::class, Required::class, Root::class)
     val outcomes = owners.map { attempt(it, args.single() == "oracle") }
-    val kinds = listOf(OpenCtor::class, Root::class, Task::class, Key::class, Holder.Item::class, Holder::class,
+    val kinds = listOf(OpenCtor::class, ClosedCtor::class, Optional::class, Required::class,
+        Root::class, Task::class, Key::class, Holder.Item::class, Holder::class,
         Holder.Companion::class, Record::class).map(::flags)
     println("class.creation|$outcomes|$kinds")
 }

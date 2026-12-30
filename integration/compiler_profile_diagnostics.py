@@ -34,8 +34,6 @@ WARNINGS = {
     "parent-rows": ["13:24 memberFunctions", "14:27 memberProperties", "19:27 memberFunctions", "22:29 memberProperties"],
     "binary-slots": ["11:22 members"],
     "links": ["memberProperties", "members"],
-    "abstract": ["createInstance", "isAbstract", "isCompanion", "isData", "isFinal", "isFun", "isInner", "isOpen",
-                 "isSealed", "isValue"],
     "private-table": ["13:31 members", "6:59 visibility", "7:52 visibility", "companionObject", "constructors",
                       "createInstance", "declaredMemberExtensionFunctions", "declaredMemberExtensionProperties",
                       "declaredMemberProperties", "nestedClasses", "primaryConstructor"],
@@ -207,6 +205,12 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "abstract": source_contract([], [
+        (FULL_CLASS, "FUNCTION|createInstance|1||*", (20, 38)),
+        *(("KClass", f"GET|{name}|0||kotlin.Boolean", (line, 14)) for line, name in enumerate((
+            "isAbstract", "isSealed", "isFinal", "isOpen", "isFun", "isValue", "isInner", "isCompanion", "isData",
+        ), start=33)),
+    ]),
     "chart-labels": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (20, 37)),
     ], [

@@ -530,6 +530,20 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(witness(name, trial), "application")
         self.assertIsNone(witness(name, dict(status="application_error")))
 
+    def test_dynamic_constructor_queries_check_the_modifiers_on_every_abstract_owner(self):
+        expected = profiles.PROFILES["abstract"][-1]
+        self.assertEqual(expected.split("|"), [
+            "class.creation", "[abstract, denied, abstract, required, denied]",
+            "[abstract, abstract, abstract, abstract, sealed, abstract fun, final value, "
+            "final inner, open, final companion, final data]",
+        ])
+        report = reports.observations("abstract")
+        self.assertEqual(report["REPORT.calls"], 10)
+        flags = "isAbstract isSealed isFinal isOpen isFun isValue isInner isCompanion isData".split()
+        self.assertEqual([s.split(" (")[0] for s in report["REPORT.fallback"]], [
+            "20:38 createInstance", *(f"{line}:14 {name}" for line, name in enumerate(flags, start=33)),
+        ])
+
     def test_both_abstract_parent_orders_require_a_class_receiver_before_dispatch(self):
         from compiler_profile_grade import witness
 
